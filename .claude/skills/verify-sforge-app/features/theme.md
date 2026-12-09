@@ -8,7 +8,8 @@ cultures show zh-TW, every other one English) unless `--locale` fixes it. All te
 ## Entry points
 - Windows Settings > Personalization > Colors (light/dark).
 - Windows display language, or the `--locale zh-TW|en` start-up option.
-- `--data-dir <folder>` start-up option (where the app writes its files).
+- `--data-dir <folder>` start-up option (where the app writes its files); a bad option shows an error dialog and
+  exits with code 2.
 
 ## Cases
 
@@ -26,8 +27,18 @@ cultures show zh-TW, every other one English) unless `--locale` fixes it. All te
 ### startup.options  [auto]
 - Steps:
   1. No arguments -> data under `%USERPROFILE%\.sforge\app`; `--data-dir X --locale zh-TW` -> data under
-     `X\webview2`, zh-TW UI; a bad value -> error message and exit code 2.
+     `X\webview2`, zh-TW UI; a known option without a valid value -> `AppOptions.Parse` throws with the reason.
 - Evidence: `dotnet test -c Release --filter "AC=startup.options"` (AppOptionsTests).
+
+### startup.bad-option  [agent]
+- Preconditions: the built exe; no instance of this run open.
+- Steps:
+  1. `& $sforge ui launch $exe --args "--locale fr" --timeout 15`, `& $sforge ui tree` -> Window "sforge-app" with
+     Text #65535 "--locale takes zh-TW or en, not 'fr'." and Button #2 "OK"; no main window.
+  2. `& $sforge ui click 2` -> the process ends (`sforge ui doctor` reports no running app).
+  3. Exit code, for each of `--locale fr`, `--locale`, `--data-dir` -> as "Launches that must fail" in the
+     verify skill -> exit code 2.
+- Evidence: tree.txt of the dialog, the exit codes.
 
 ## States
 light / dark / zh-TW / en; loading, empty, error, disabled: n/a

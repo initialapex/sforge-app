@@ -9,9 +9,12 @@ sforge-app is a WPF window: a navigation rail (Inbox, Workspaces, Chat), the pag
 collapsible chat panel on the right that hosts a WebView2 page talking to C# through `bridge.js`. Drive it only
 with `sforge ui` and AutomationIds, never with coordinates.
 
-`sforge` below is the executable that git config records for this repository:
-`git config sforge.exe` (for example `C:\Users\<you>\.claude\plugins\cache\sforge\sforge\<version>\tools\sforge.exe`).
-Run every command from the worktree root.
+`$sforge` below is the executable that git config records for this repository. Set it once per shell, from the
+worktree root, where every command runs:
+
+```powershell
+$sforge = git config sforge.exe
+```
 
 ## Build
 
@@ -24,12 +27,13 @@ The exe is `src\Sforge.App\bin\Release\net10.0-windows10.0.19041.0\sforge-app.ex
 
 ## Launch
 
-Always pass `--data-dir` to a folder of this run, so the developer's own `%USERPROFILE%\.sforge\app` is never
-touched. `--locale zh-TW` or `--locale en` fixes the UI language (otherwise it follows Windows).
+Always pass `--data-dir` to a new folder of this run, so the developer's own `%USERPROFILE%\.sforge\app` and
+earlier runs are never touched. `--locale zh-TW` or `--locale en` fixes the UI language (otherwise it follows
+Windows).
 
 ```powershell
 $exe  = "$PWD\src\Sforge.App\bin\Release\net10.0-windows10.0.19041.0\sforge-app.exe"
-$data = "$PWD\.sforge\scratch\verify-data"
+$data = "$PWD\.sforge\scratch\verify-$(Get-Date -Format yyyyMMdd-HHmmss)"
 & $sforge ui launch $exe --args "--data-dir `"$data`" --locale zh-TW" --timeout 20
 ```
 
@@ -74,12 +78,31 @@ launch again; do not drive an instance this run did not start.
 The content of the web page is not readable through UI Automation text; what the page received is proven by
 `ChatPanelStatus`, which C# sets only from the page's `init-ack` message.
 
+## Launches that must fail
+
+A bad start-up option shows an error dialog titled "sforge-app" (Text #65535 with the reason, Button #2 "OK") and
+exits with code 2 after it is closed. `sforge ui launch` finds the dialog, but it cannot report an exit code. For
+the code, start the process yourself and read `Handle` right away (PowerShell returns no `ExitCode` otherwise):
+
+```powershell
+$p = Start-Process $exe -ArgumentList '--locale fr' -PassThru; $null = $p.Handle
+Start-Sleep -Seconds 3
+$null = $p.CloseMainWindow()          # closes the error dialog
+if ($p.WaitForExit(10000)) { $p.ExitCode } else { 'still running' }
+```
+
+If it is still running, close the window you started yourself (`$p.CloseMainWindow()` again), never other
+sforge-app processes.
+
 ## Evidence
 
-Into `.sforge/evidence/<case id>/` of the workshop:
+Into `.sforge/evidence/<case id>/` of the workshop, only from the run that records the case (put trial runs
+under `.sforge/scratch/`):
 
 - `sforge ui tree` output (`> tree.txt`) of the part the case is about,
-- a screenshot that shows the window title "sforge": `& $sforge ui screenshot .sforge/evidence/<case id>/<name>.png`,
+- a screenshot that shows the window title "sforge": `& $sforge ui screenshot .sforge/evidence/<case id>/<name>.png`
+  (a whole-window shot can include a few pixels of the windows behind at the edges; that is the frame, not the
+  app),
 - a value read back another way, for example `sforge ui read ChatPanelStatus` next to the screenshot of the page.
 
 A final screenshot alone is not proof.

@@ -25,8 +25,8 @@ panel (the standard WebView2 control would hide them).
 - Preconditions: app launched, `ChatPanelStatus` connected.
 - Steps:
   1. Panel open -> `sforge ui tree --id ChatPanel` -> `ChatPanelToggle`, `ChatPanelStatus`, `ChatWebView`.
-  2. Collapse -> `sforge ui click ChatPanelToggle`, `sforge ui tree --id ChatPanel` -> only `ChatPanelToggle`
-     (status and web view hidden); the screenshot shows a thin edge with the toggle.
+  2. Collapse -> `sforge ui click ChatPanelToggle`, `sforge ui tree --id ChatPanel` -> `ChatPanelToggle` and an
+     empty unnamed `Text`; no `ChatPanelStatus`, no `ChatWebView`; the screenshot shows a thin edge with the toggle.
   3. Expand -> `sforge ui click ChatPanelToggle`, `sforge ui wait ChatPanelStatus --match "網頁已連線"` -> the
      status and page are back.
 - Evidence: tree.txt before and after, screenshots open and collapsed.
@@ -38,3 +38,5 @@ disabled: n/a
 ## Gotchas
 - The window title bar stays light in dark mode (Windows non-client area, not themed yet).
 - Page titles exist only on the page that is shown; read a title after selecting its item.
+- While the panel is collapsed, `sforge ui read ChatPanelStatus` fails with "No control": expected, the status is
+  hidden.

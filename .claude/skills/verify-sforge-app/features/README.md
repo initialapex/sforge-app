@@ -7,7 +7,7 @@ that tests (`[Trait("AC", ...)]`), req files and PRs use.
 |---|---|---|
 | Shell: navigation and chat panel | [shell.md](shell.md) | shell.navigation, shell.chat-panel |
 | Bridge between C# and the web pages | [bridge.md](bridge.md) | bridge.roundtrip |
-| Theme and language | [theme.md](theme.md) | theme.follow-windows, strings.plural, startup.options |
+| Theme and language | [theme.md](theme.md) | theme.follow-windows, strings.plural, startup.options, startup.bad-option |
 
 ## Common preconditions
 
