@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Sforge.App.Core.Localization;
 using Sforge.App.Core.Theming;
 using Sforge.App.Services;
@@ -19,6 +20,11 @@ public partial class App : Application
     public App()
     {
         var builder = Host.CreateApplicationBuilder();
+
+        // A desktop app has no console: log to the debugger only, not to the stdout of whoever started it.
+        builder.Logging.ClearProviders();
+        builder.Logging.AddDebug();
+
         var services = builder.Services;
 
         // The UI language follows the Windows display language.
