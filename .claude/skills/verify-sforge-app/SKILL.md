@@ -41,7 +41,7 @@ $exe  = "$PWD\src\Sforge.App\bin\Release\net10.0-windows10.0.19041.0\sforge-app.
 $data = "$PWD\.sforge\scratch\verify-$(Get-Date -Format yyyyMMdd-HHmmss)"
 $cli  = "<a sforge.exe 0.3.0 or later>"   # for example tools\sforge.exe of the sforge repository
 & $sforge ui launch $exe --args "--data-dir `"$data`" --locale zh-TW --repo `"$PWD`" --sforge `"$cli`"" --timeout 20
-& $sforge ui wait TopBarRepoName --timeout 30
+& $sforge ui wait TopBarRepoName --match "." --timeout 30
 ```
 
 Ready when the chat page has answered the bridge handshake:

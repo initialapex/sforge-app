@@ -32,8 +32,7 @@ message instead of rows.
 | `CheckProgress` | Indeterminate bar while doctor runs |
 | `CheckCliError` | Warning-red text when the CLI gave no report |
 | `CheckGroupMachine`, `CheckGroupRepo` | The two groups |
-| `Check_<id>` | One row; `<id>` is the doctor item id (claude, plugin, cli, git, host-login, git-repo, sforge-config, git-hooks, repo-cli) |
-| `CheckStatus_<id>` | Status mark; its Name is the status word: 正常 / 要處理 / 要先解決 / 等待中 (ok / need / block / wait) |
+| `CheckStatus_<id>` | Status mark of one row; `<id>` is the doctor item id (claude, plugin, cli, git, host-login, git-repo, sforge-config, git-hooks, repo-cli); its Name is the status word: 正常 / 要處理 / 要先解決 / 等待中 (ok / need / block / wait). The row itself is not in the UIA tree (it shows as a CheckRowViewModel data item) |
 | `CheckDetail_<id>`, `CheckWhy_<id>` | Detail and reason |
 | `CheckFix_<id>` | App-fix button (only on the first row of a shared fix) |
 | `CheckCommands_<id>`, `CheckCopy_<id>`, `CheckTerminal_<id>` | A terminal fix: commands, copy, run in a terminal |

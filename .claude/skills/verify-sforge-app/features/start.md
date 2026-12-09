@@ -51,4 +51,5 @@ line, badges empty until `sforge list` answers / error: the machine line in warn
 
 ## Gotchas
 - `sforge ui` cannot drag; the drop is covered by the auto test and the manual case.
-- The folder dialog is a Windows common dialog: close it with its Cancel button (`sforge ui click 2`) or Esc.
+- The folder dialog is a Windows common dialog: close it with its Cancel button (`sforge ui click 2`) or Esc. On the
+  lock screen its Cancel has no Invoke pattern; a WM_CLOSE to the dialog window (same as Esc) closes it.
