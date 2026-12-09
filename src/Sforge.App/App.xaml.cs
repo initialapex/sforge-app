@@ -17,9 +17,51 @@ namespace Sforge.App;
 /// <summary>Composition root: the Generic Host creates every service, ViewModel, and the main window.</summary>
 public partial class App : Application
 {
-    private readonly IHost _host;
+    private IHost? _host;
 
-    public App()
+    protected override async void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+
+        AppOptions options;
+        try
+        {
+            options = AppOptions.Parse(e.Args, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+        }
+        catch (ArgumentException ex)
+        {
+            // A WinExe has no console to print to: show the bad start-up argument, then exit with code 2.
+            MessageBox.Show(ex.Message, "sforge-app", MessageBoxButton.OK, MessageBoxImage.Error);
+            Shutdown(2);
+            return;
+        }
+
+        _host = BuildHost(options);
+        await _host.StartAsync();
+
+        // Apply the Windows theme before the window shows, so it does not flash in the wrong one.
+        _host.Services.GetRequiredService<ThemeService>().Start();
+
+        var window = _host.Services.GetRequiredService<MainWindow>();
+        var shell = _host.Services.GetRequiredService<MainViewModel>();
+        window.DataContext = shell;
+        MainWindow = window;
+        window.Show();
+        shell.Start();
+    }
+
+    protected override async void OnExit(ExitEventArgs e)
+    {
+        if (_host is not null)
+        {
+            await _host.StopAsync();
+            _host.Dispose();
+        }
+
+        base.OnExit(e);
+    }
+
+    private static IHost BuildHost(AppOptions options)
     {
         var builder = Host.CreateApplicationBuilder();
 
@@ -28,8 +70,6 @@ public partial class App : Application
         builder.Logging.AddDebug();
 
         var services = builder.Services;
-
-        var options = ParseOptions();
         services.AddSingleton(options);
         WebViewEnvironment.Configure(options.WebView2Folder);
 
@@ -50,45 +90,6 @@ public partial class App : Application
         services.AddTransient<WorkspacesViewModel>();
         services.AddTransient<ChatViewModel>();
 
-        _host = builder.Build();
-    }
-
-    private static AppOptions ParseOptions()
-    {
-        try
-        {
-            return AppOptions.Parse(Environment.GetCommandLineArgs()[1..],
-                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
-        }
-        catch (ArgumentException ex)
-        {
-            // A WinExe has no console to print to, so a bad start-up argument is shown, then the app exits.
-            MessageBox.Show(ex.Message, "sforge-app", MessageBoxButton.OK, MessageBoxImage.Error);
-            Environment.Exit(2);
-            throw;
-        }
-    }
-
-    protected override async void OnStartup(StartupEventArgs e)
-    {
-        base.OnStartup(e);
-        await _host.StartAsync();
-
-        // Apply the Windows theme before the window shows, so it does not flash in the wrong one.
-        _host.Services.GetRequiredService<ThemeService>().Start();
-
-        var window = _host.Services.GetRequiredService<MainWindow>();
-        var shell = _host.Services.GetRequiredService<MainViewModel>();
-        window.DataContext = shell;
-        MainWindow = window;
-        window.Show();
-        shell.Start();
-    }
-
-    protected override async void OnExit(ExitEventArgs e)
-    {
-        await _host.StopAsync();
-        _host.Dispose();
-        base.OnExit(e);
+        return builder.Build();
     }
 }
