@@ -52,8 +52,9 @@ hang. Read its output as it is.
 & $sforge ui doctor
 ```
 
-It must report the process as running and responding with a window "sforge". Anything else: close it and
-launch again; do not drive an instance this run did not start.
+It must report the process as running and responding with a window "sforge" (the main window). A window
+"sforge-app" is the start-up error dialog: see "Launches that must fail". Anything else: close it and launch
+again; do not drive an instance this run did not start.
 
 ## Drive
 
@@ -93,6 +94,11 @@ if ($p.WaitForExit(10000)) { $p.ExitCode } else { 'still running' }
 
 If it is still running, close the window you started yourself (`$p.CloseMainWindow()` again), never other
 sforge-app processes.
+
+These launches need no `--data-dir`: the app reads its options before it writes anything, and exits there.
+Clicking OK (`sforge ui click 2`) and closing the dialog both return from the same `MessageBox.Show` call in
+`App.OnStartup`, which is followed by `Shutdown(2)`; `sforge ui` cannot read the exit code, so take the code
+from the `Start-Process` run above.
 
 ## Evidence
 
