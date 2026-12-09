@@ -8,11 +8,14 @@ that tests (`[Trait("AC", ...)]`), req files and PRs use.
 | Shell: navigation and chat panel | [shell.md](shell.md) | shell.navigation, shell.chat-panel |
 | Bridge between C# and the web pages | [bridge.md](bridge.md) | bridge.roundtrip |
 | Theme and language | [theme.md](theme.md) | theme.follow-windows, strings.plural, startup.options, startup.bad-option |
+| Start screen: open a folder | [start.md](start.md) | start.recent-list, start.machine-line, start.drop-folder, start.screen, start.drag-drop |
+| Environment check and the top bar | [envcheck.md](envcheck.md) | envcheck.items, envcheck.enter-rule, envcheck.app-fix, envcheck.terminal-fix, envcheck.cli-problem, envcheck.ready-repo, envcheck.fresh-repo, envcheck.not-a-repo, envcheck.cli-too-old, cli.exe-locator, cli.json-client, startup.repo-option |
 
 ## Common preconditions
 
 - Built with `dotnet build -c Release`; launched as the verify skill says, with `--data-dir` under
-  `.sforge/scratch/` and an explicit `--locale`.
+  `.sforge/scratch/`, an explicit `--locale`, and, to reach the app itself, `--repo` this worktree with
+  `--sforge` a CLI that has `doctor`.
 - WebView2 runtime installed (Windows 11 has it).
 
 ## Driving conventions
@@ -25,4 +28,6 @@ that tests (`[Trait("AC", ...)]`), req files and PRs use.
 
 - A case is PASS only when every step's observable result was seen in this run, with evidence in
   `.sforge/evidence/<case id>/`.
-- Auto cases are proven by their tests (`dotnet test -c Release --filter "AC=<case id>"`).
+- Auto cases are proven by their tests (`dotnet test -c Release --filter "AC=<case id>"`). The filter runs both
+  test projects; the one without tests for that case prints "No test matches the given testcase filter". That
+  line is harmless: the case passes when the other project reports its tests passed.

@@ -31,10 +31,17 @@ Always pass `--data-dir` to a new folder of this run, so the developer's own `%U
 earlier runs are never touched. `--locale zh-TW` or `--locale en` fixes the UI language (otherwise it follows
 Windows).
 
+The app opens on the start screen, or with `--repo <folder>` on that folder: it runs `sforge doctor` there and
+enters the app when every item is ok, otherwise it stays on the environment check
+([features/envcheck.md](features/envcheck.md)). `--sforge <exe>` picks the sforge CLI. The CLI needs `doctor`
+(0.3.0 or later); the plugin's pinned 0.2.0 does not have it. To reach the app, open this worktree:
+
 ```powershell
 $exe  = "$PWD\src\Sforge.App\bin\Release\net10.0-windows10.0.19041.0\sforge-app.exe"
 $data = "$PWD\.sforge\scratch\verify-$(Get-Date -Format yyyyMMdd-HHmmss)"
-& $sforge ui launch $exe --args "--data-dir `"$data`" --locale zh-TW" --timeout 20
+$cli  = "<a sforge.exe 0.3.0 or later>"   # for example tools\sforge.exe of the sforge repository
+& $sforge ui launch $exe --args "--data-dir `"$data`" --locale zh-TW --repo `"$PWD`" --sforge `"$cli`"" --timeout 20
+& $sforge ui wait TopBarRepoName --timeout 30
 ```
 
 Ready when the chat page has answered the bridge handshake:
