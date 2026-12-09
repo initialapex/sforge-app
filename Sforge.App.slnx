@@ -10,5 +10,6 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Sforge.App.Core.Tests/Sforge.App.Core.Tests.csproj" />
+    <Project Path="tests/Sforge.App.Tests/Sforge.App.Tests.csproj" />
   </Folder>
 </Solution>
