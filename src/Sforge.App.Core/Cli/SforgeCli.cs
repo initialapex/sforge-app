@@ -1,6 +1,5 @@
-// Target stubs: the parameters are read once the members are implemented; remove this line then.
-#pragma warning disable CS9113
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Sforge.App.Core.Processes;
 
 namespace Sforge.App.Core.Cli;
@@ -41,17 +40,199 @@ public sealed class SforgeCli(string exePath, IProcessRunner runner, TimeSpan ti
     /// <summary>The exit code the CLI uses for a usage error, such as a command it does not know.</summary>
     public const int UsageExitCode = 64;
 
+    private const string UnknownCommand = "unknown command";
+
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new StringMapConverter() },
+    };
+
     public string ExePath { get; } = exePath;
 
     /// <summary>Runs <c>sforge &lt;arguments&gt; --json</c> in <paramref name="workingDirectory"/>.</summary>
-    public Task<CliResult<CliResponse>> RunAsync(string? workingDirectory, IReadOnlyList<string> arguments, CancellationToken cancellationToken = default) =>
-        throw new NotImplementedException();
+    public async Task<CliResult<CliResponse>> RunAsync(string? workingDirectory, IReadOnlyList<string> arguments, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(arguments);
+        var request = new ProcessRequest(ExePath, [.. arguments, "--json"], workingDirectory, timeout);
+        var result = await runner.RunAsync(request, cancellationToken).ConfigureAwait(false);
+        if (!result.Started)
+        {
+            return CliResult<CliResponse>.Failed($"{ExePath} could not be started.");
+        }
+
+        if (result.TimedOut)
+        {
+            return CliResult<CliResponse>.Failed($"{ExePath} timed out after {timeout.TotalSeconds:0} s.");
+        }
+
+        var envelope = ReadEnvelope(result.StdOut);
+        if (envelope is not null)
+        {
+            return CliResult<CliResponse>.Ok(envelope, envelope.Message);
+        }
+
+        if (result.ExitCode == UsageExitCode || IsUnknownCommand(result.StdOut) || IsUnknownCommand(result.StdErr))
+        {
+            return CliResult<CliResponse>.TooOld(FirstLine(result.StdOut, result.StdErr) ?? $"{ExePath} exited with code {result.ExitCode}.");
+        }
+
+        return CliResult<CliResponse>.Failed(FirstLine(result.StdOut, result.StdErr) ?? $"{ExePath} exited with code {result.ExitCode} without output.");
+    }
 
     /// <summary><c>sforge doctor --repo &lt;folder&gt; --json</c>: a report even when items are not ok.</summary>
-    public Task<CliResult<DoctorReport>> DoctorAsync(string folder, CancellationToken cancellationToken = default) =>
-        throw new NotImplementedException();
+    public async Task<CliResult<DoctorReport>> DoctorAsync(string folder, CancellationToken cancellationToken = default)
+    {
+        // No working folder: --repo names it, and a folder that does not exist must still get a report.
+        var run = await RunAsync(null, ["doctor", "--repo", folder], cancellationToken).ConfigureAwait(false);
+        if (run.Status != CliStatus.Ok)
+        {
+            return new CliResult<DoctorReport>(run.Status, null, run.Message);
+        }
+
+        var response = run.Value!;
+        if (response.ExitCode == UsageExitCode || IsUnknownCommand(response.Message))
+        {
+            return CliResult<DoctorReport>.TooOld(response.Message);
+        }
+
+        var report = Read<DoctorReport>(response.Data);
+        return report?.Items is null
+            ? CliResult<DoctorReport>.Failed(Fallback(response.Message, "sforge doctor gave no report."))
+            : CliResult<DoctorReport>.Ok(Normalize(report), response.Message);
+    }
 
     /// <summary><c>sforge list --json</c>, run inside <paramref name="folder"/> (list has no --repo option).</summary>
-    public Task<CliResult<IReadOnlyList<WorkshopSummary>>> ListAsync(string folder, CancellationToken cancellationToken = default) =>
-        throw new NotImplementedException();
+    public async Task<CliResult<IReadOnlyList<WorkshopSummary>>> ListAsync(string folder, CancellationToken cancellationToken = default)
+    {
+        var run = await RunAsync(folder, ["list"], cancellationToken).ConfigureAwait(false);
+        if (run.Status != CliStatus.Ok)
+        {
+            return new CliResult<IReadOnlyList<WorkshopSummary>>(run.Status, null, run.Message);
+        }
+
+        var response = run.Value!;
+        if (response.ExitCode != 0)
+        {
+            return CliResult<IReadOnlyList<WorkshopSummary>>.Failed(Fallback(response.Message, $"sforge list exited with code {response.ExitCode}."));
+        }
+
+        var list = Read<WorkshopList>(response.Data);
+        return list?.Workshops is null
+            ? CliResult<IReadOnlyList<WorkshopSummary>>.Failed(Fallback(response.Message, "sforge list gave no workshops."))
+            : CliResult<IReadOnlyList<WorkshopSummary>>.Ok(list.Workshops, response.Message);
+    }
+
+    private static CliResponse? ReadEnvelope(string output)
+    {
+        var text = output.Trim();
+        if (!text.StartsWith('{'))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(text);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object
+                || !root.TryGetProperty("exitCode", out var exitCode)
+                || exitCode.ValueKind != JsonValueKind.Number)
+            {
+                return null;
+            }
+
+            var message = root.TryGetProperty("message", out var m) && m.ValueKind == JsonValueKind.String ? m.GetString() ?? string.Empty : string.Empty;
+            JsonElement? data = root.TryGetProperty("data", out var d) && d.ValueKind != JsonValueKind.Null ? d.Clone() : null;
+            return new CliResponse(exitCode.GetInt32(), message, data);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
+    }
+
+    private static T? Read<T>(JsonElement? data)
+        where T : class
+    {
+        if (data is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return data.Value.Deserialize<T>(Json);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    // Fills the lists and maps a CLI may leave out, so the screens never meet a null collection.
+    private static DoctorReport Normalize(DoctorReport report) => report with
+    {
+        Minimums = report.Minimums ?? new Dictionary<string, string>(),
+        Summary = report.Summary ?? new DoctorSummary(0, 0, 0, 0),
+        Items = [.. report.Items.Select(item => item with
+        {
+            Title = item.Title ?? item.Id,
+            Detail = item.Detail ?? string.Empty,
+            Why = item.Why ?? string.Empty,
+            WaitsFor = item.WaitsFor ?? [],
+            Facts = item.Facts ?? new Dictionary<string, string>(),
+            Fix = item.Fix is null ? null : item.Fix with { Commands = item.Fix.Commands ?? [], Label = item.Fix.Label ?? string.Empty },
+        })],
+    };
+
+    private static bool IsUnknownCommand(string? text) =>
+        text?.Contains(UnknownCommand, StringComparison.OrdinalIgnoreCase) == true;
+
+    private static string? FirstLine(params string[] outputs) =>
+        outputs.SelectMany(o => o.Split('\n')).Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0);
+
+    private static string Fallback(string message, string fallback) =>
+        string.IsNullOrWhiteSpace(message) ? fallback : message;
+
+    private sealed record WorkshopList(IReadOnlyList<WorkshopSummary> Workshops);
+
+    /// <summary>Reads a JSON object of facts as strings, whatever the type of each value (numbers, booleans).</summary>
+    private sealed class StringMapConverter : JsonConverter<IReadOnlyDictionary<string, string>>
+    {
+        public override IReadOnlyDictionary<string, string>? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            using var document = JsonDocument.ParseValue(ref reader);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return root.ValueKind == JsonValueKind.Null ? null : throw new JsonException("Expected an object of facts.");
+            }
+
+            var map = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var property in root.EnumerateObject())
+            {
+                switch (property.Value.ValueKind)
+                {
+                    case JsonValueKind.Null:
+                    case JsonValueKind.Undefined:
+                        break;
+                    case JsonValueKind.String:
+                        map[property.Name] = property.Value.GetString()!;
+                        break;
+                    default:
+                        map[property.Name] = property.Value.GetRawText();
+                        break;
+                }
+            }
+
+            return map;
+        }
+
+        public override void Write(Utf8JsonWriter writer, IReadOnlyDictionary<string, string> value, JsonSerializerOptions options) =>
+            JsonSerializer.Serialize(writer, value.ToDictionary(p => p.Key, p => p.Value), options);
+    }
 }

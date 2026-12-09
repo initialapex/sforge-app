@@ -22,6 +22,8 @@ public sealed record AppOptions(string DataRoot, AppLocale? Locale, string? Repo
         ArgumentNullException.ThrowIfNull(args);
         var dataRoot = Path.Combine(userProfile, ".sforge", "app");
         AppLocale? locale = null;
+        string? repo = null;
+        string? sforge = null;
         for (var i = 0; i < args.Count; i++)
         {
             switch (args[i])
@@ -37,10 +39,16 @@ public sealed record AppOptions(string DataRoot, AppLocale? Locale, string? Repo
                         var other => throw new ArgumentException($"--locale takes zh-TW or en, not '{other}'."),
                     };
                     break;
+                case "--repo":
+                    repo = Path.GetFullPath(ValueOf(args, ref i));
+                    break;
+                case "--sforge":
+                    sforge = Path.GetFullPath(ValueOf(args, ref i));
+                    break;
             }
         }
 
-        return new AppOptions(dataRoot, locale);
+        return new AppOptions(dataRoot, locale, repo, sforge);
     }
 
     private static string ValueOf(IReadOnlyList<string> args, ref int i)

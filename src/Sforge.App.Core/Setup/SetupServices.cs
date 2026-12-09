@@ -1,5 +1,6 @@
-// Target stubs: the parameters are read once the members are implemented; remove this line then.
-#pragma warning disable CS9113
+using System.Diagnostics;
+using System.Text;
+using System.Text.Json;
 using Sforge.App.Core.Cli;
 using Sforge.App.Core.Processes;
 
@@ -35,11 +36,43 @@ public interface ISforgeService
 /// <summary>Runs <see cref="ISforgeService"/> with the exe the locator finds for each folder.</summary>
 public sealed class SforgeService(string? sforgeOption, SforgeExeLocator locator, IProcessRunner runner, IFileSystem files) : ISforgeService
 {
-    public Task<CheckOutcome> CheckAsync(string folder, CancellationToken cancellationToken = default) =>
-        throw new NotImplementedException();
+    private static readonly TimeSpan DoctorTimeout = TimeSpan.FromSeconds(120);
+    private static readonly TimeSpan ListTimeout = TimeSpan.FromSeconds(30);
 
-    public Task<FolderBadge> DescribeAsync(string folder, CancellationToken cancellationToken = default) =>
-        throw new NotImplementedException();
+    public async Task<CheckOutcome> CheckAsync(string folder, CancellationToken cancellationToken = default)
+    {
+        var location = await locator.LocateAsync(sforgeOption, folder, cancellationToken).ConfigureAwait(false);
+        if (location.Path is null)
+        {
+            return new CheckOutcome(null, CheckProblem.CliNotFound, null, location.Looked, string.Empty);
+        }
+
+        var result = await new SforgeCli(location.Path, runner, DoctorTimeout).DoctorAsync(folder, cancellationToken).ConfigureAwait(false);
+        var problem = result.Status switch
+        {
+            CliStatus.Ok => CheckProblem.None,
+            CliStatus.TooOld => CheckProblem.CliTooOld,
+            _ => CheckProblem.CliFailed,
+        };
+        return new CheckOutcome(result.Value, problem, location.Path, location.Looked, result.Message);
+    }
+
+    public async Task<FolderBadge> DescribeAsync(string folder, CancellationToken cancellationToken = default)
+    {
+        if (!files.FileExists(Path.Combine(folder, ".sforge.json")))
+        {
+            return new FolderBadge(false, null);
+        }
+
+        var location = await locator.LocateAsync(sforgeOption, folder, cancellationToken).ConfigureAwait(false);
+        if (location.Path is null)
+        {
+            return new FolderBadge(true, null);
+        }
+
+        var list = await new SforgeCli(location.Path, runner, ListTimeout).ListAsync(folder, cancellationToken).ConfigureAwait(false);
+        return new FolderBadge(true, list.Status == CliStatus.Ok ? list.Value!.Count : null);
+    }
 }
 
 /// <summary>The output of running a fix's commands: success only when every command exited 0.</summary>
@@ -54,8 +87,38 @@ public interface ICommandRunner
 /// <summary>Runs each command as <c>powershell -NoProfile -Command "&lt;command&gt;; exit $LASTEXITCODE"</c>.</summary>
 public sealed class PowerShellCommandRunner(IProcessRunner runner, TimeSpan timeout) : ICommandRunner
 {
-    public Task<CommandOutcome> RunAsync(IReadOnlyList<string> commands, string? workingDirectory, CancellationToken cancellationToken = default) =>
-        throw new NotImplementedException();
+    public async Task<CommandOutcome> RunAsync(IReadOnlyList<string> commands, string? workingDirectory, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(commands);
+        var output = new StringBuilder();
+        foreach (var command in commands)
+        {
+            var result = await runner.RunAsync(
+                new ProcessRequest("powershell.exe", ["-NoProfile", "-Command", command + "; exit $LASTEXITCODE"], workingDirectory, timeout),
+                cancellationToken).ConfigureAwait(false);
+            if (!result.Started)
+            {
+                output.Append("powershell.exe could not be started.\n");
+                return new CommandOutcome(false, output.ToString());
+            }
+
+            output.Append(result.StdOut);
+            output.Append(result.StdErr);
+            if (result.TimedOut)
+            {
+                output.Append(FormattableString.Invariant($"Stopped after {timeout.TotalMinutes:0} min: {command}\n"));
+                return new CommandOutcome(false, output.ToString());
+            }
+
+            if (result.ExitCode != 0)
+            {
+                output.Append(FormattableString.Invariant($"Exit code {result.ExitCode}: {command}\n"));
+                return new CommandOutcome(false, output.ToString());
+            }
+        }
+
+        return new CommandOutcome(true, output.ToString());
+    }
 }
 
 /// <summary>Opens a terminal that runs the commands of a terminal fix, for the developer to watch and answer.</summary>
@@ -67,15 +130,51 @@ public interface ITerminalLauncher
 /// <summary>Windows Terminal when it is installed, otherwise a PowerShell console window.</summary>
 public sealed class TerminalLauncher(Func<string, bool> canStart) : ITerminalLauncher
 {
+    private const string WindowsTerminal = "wt.exe";
+
     /// <summary>
     /// The wt.exe arguments: a new window, <c>-d &lt;folder&gt;</c> when given, then PowerShell that stays open and
     /// runs the commands joined with <c>\;</c> (wt splits its own command line at a bare <c>;</c>).
     /// </summary>
-    public static IReadOnlyList<string> WtArguments(IReadOnlyList<string> commands, string? workingDirectory) =>
-        throw new NotImplementedException();
+    public static IReadOnlyList<string> WtArguments(IReadOnlyList<string> commands, string? workingDirectory)
+    {
+        ArgumentNullException.ThrowIfNull(commands);
+        var arguments = new List<string> { "-w", "new" };
+        if (!string.IsNullOrEmpty(workingDirectory))
+        {
+            arguments.Add("-d");
+            arguments.Add(workingDirectory);
+        }
 
-    public void Open(IReadOnlyList<string> commands, string? workingDirectory) =>
-        throw new NotImplementedException();
+        arguments.AddRange(["powershell", "-NoExit", "-Command", string.Join(@"\; ", commands.Select(c => c.Replace(";", @"\;", StringComparison.Ordinal)))]);
+        return arguments;
+    }
+
+    public void Open(IReadOnlyList<string> commands, string? workingDirectory)
+    {
+        ArgumentNullException.ThrowIfNull(commands);
+        ProcessStartInfo info;
+        if (canStart(WindowsTerminal))
+        {
+            info = new ProcessStartInfo(WindowsTerminal);
+            foreach (var argument in WtArguments(commands, workingDirectory))
+            {
+                info.ArgumentList.Add(argument);
+            }
+        }
+        else
+        {
+            // A console program started from a windowed app gets a console window of its own.
+            info = new ProcessStartInfo("powershell.exe") { ArgumentList = { "-NoExit", "-Command", string.Join("; ", commands) } };
+            if (!string.IsNullOrEmpty(workingDirectory))
+            {
+                info.WorkingDirectory = workingDirectory;
+            }
+        }
+
+        info.UseShellExecute = false;
+        using var process = Process.Start(info);
+    }
 }
 
 /// <summary>File system questions the screens ask; tests replace it.</summary>
@@ -114,9 +213,35 @@ public sealed class RecentFolders(string dataRoot, IFileSystem files)
 {
     public const int Limit = 10;
 
+    private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
+
     public string FilePath => Path.Combine(dataRoot, "recent.json");
 
-    public IReadOnlyList<string> Load() => throw new NotImplementedException();
+    public IReadOnlyList<string> Load() => [.. Stored().Where(files.DirectoryExists)];
 
-    public void Add(string folder) => throw new NotImplementedException();
+    public void Add(string folder)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(folder);
+        var list = Stored().Where(f => !string.Equals(f, folder, StringComparison.OrdinalIgnoreCase)).Prepend(folder).Take(Limit).ToList();
+        files.WriteAllText(FilePath, JsonSerializer.Serialize(list, Json));
+    }
+
+    // Every stored folder, existing or not; a missing or broken file reads as empty.
+    private List<string> Stored()
+    {
+        var text = files.ReadAllText(FilePath);
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return [];
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<List<string?>>(text)?.OfType<string>().Where(f => f.Length > 0).ToList() ?? [];
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+    }
 }
