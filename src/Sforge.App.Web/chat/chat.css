@@ -1,0 +1,13 @@
+main { padding: 16px; }
+
+h1 { font-size: 17px; font-weight: 500; margin: 0 0 8px; }
+
+#received { color: var(--mute); margin: 0 0 12px; }
+
+.swatches { display: flex; gap: 8px; }
+
+.swatches span { font-size: 12px; font-weight: 500; border-radius: 4px; padding: 0 6px; }
+
+.need { background: var(--need-bg); color: var(--need); }
+.ok { background: var(--add); color: var(--add-ink); }
+.bad { background: var(--del); color: var(--del-ink); }

@@ -1,6 +1,7 @@
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
@@ -58,6 +59,9 @@ public sealed class BridgedWebView : ContentControl
         try
         {
             var element = CreateWebView();
+
+            // The host has no automation peer of its own; UI tools find the web view by this control's id.
+            AutomationProperties.SetAutomationId(element, AutomationProperties.GetAutomationId(this));
             Content = element;
             var view = (IWebView2)element;
             await view.EnsureCoreWebView2Async(await WebViewEnvironment.GetAsync());

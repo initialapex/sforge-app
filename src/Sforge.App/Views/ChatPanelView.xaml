@@ -12,8 +12,7 @@
     <!-- Open: 400 wide with the web page. Collapsed: a thin edge with only the toggle. -->
     <Border BorderThickness="1,0,0,0"
             BorderBrush="{DynamicResource App.Brush.Line}"
-            Background="{DynamicResource App.Brush.Surface}"
-            AutomationProperties.AutomationId="ChatPanel">
+            Background="{DynamicResource App.Brush.Surface}">
         <Border.Style>
             <Style TargetType="Border">
                 <Setter Property="Width" Value="400" />

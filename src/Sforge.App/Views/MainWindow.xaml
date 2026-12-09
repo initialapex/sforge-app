@@ -33,6 +33,8 @@
                             AutomationProperties.AutomationId="Navigation">
                     <TabControl.ItemContainerStyle>
                         <Style TargetType="TabItem" BasedOn="{StaticResource MaterialDesignNavigationRailTabItem}">
+                            <!-- Wide enough for "Workspaces" in English. -->
+                            <Setter Property="Width" Value="96" />
                             <Setter Property="AutomationProperties.AutomationId" Value="{Binding AutomationId}" />
                             <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
                         </Style>
@@ -61,6 +63,6 @@
             </Grid>
         </materialDesign:DialogHost>
 
-        <views:ChatPanelView Grid.Column="1" DataContext="{Binding ChatPanel}" />
+        <views:ChatPanelView Grid.Column="1" DataContext="{Binding ChatPanel}" AutomationProperties.AutomationId="ChatPanel" />
     </Grid>
 </Window>
