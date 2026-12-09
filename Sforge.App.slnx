@@ -5,6 +5,7 @@
     <File Path="global.json" />
   </Folder>
   <Folder Name="/src/">
+    <Project Path="src/Sforge.App/Sforge.App.csproj" />
     <Project Path="src/Sforge.App.Core/Sforge.App.Core.csproj" />
   </Folder>
   <Folder Name="/tests/">

@@ -1,0 +1,66 @@
+<Window x:Class="Sforge.App.Views.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
+        xmlns:vm="clr-namespace:Sforge.App.ViewModels"
+        xmlns:views="clr-namespace:Sforge.App.Views"
+        mc:Ignorable="d"
+        d:DataContext="{d:DesignInstance Type=vm:MainViewModel, IsDesignTimeCreatable=False}"
+        Style="{StaticResource AppWindowStyle}"
+        Title="{Binding Title}"
+        Width="1280" Height="800" MinWidth="800" MinHeight="500"
+        WindowStartupLocation="CenterScreen"
+        AutomationProperties.AutomationId="MainWindow">
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+
+        <!-- The native main area. The chat panel's WebView2 is an HWND that WPF cannot draw over, so in-tree
+             overlays (DialogHost, Snackbar, drawers, adorners) live in here and never reach the web panel.
+             Popups (menus, tooltips, combo boxes) may overlap it. -->
+        <materialDesign:DialogHost Identifier="Root" DialogTheme="Inherit">
+            <Grid>
+                <!-- Navigation rail with the current page on its right. -->
+                <TabControl Style="{StaticResource MaterialDesignNavigationRailTabControl}"
+                            TabStripPlacement="Left"
+                            ItemsSource="{Binding NavigationItems}"
+                            SelectedItem="{Binding SelectedNavigationItem}"
+                            AutomationProperties.AutomationId="Navigation">
+                    <TabControl.ItemContainerStyle>
+                        <Style TargetType="TabItem" BasedOn="{StaticResource MaterialDesignNavigationRailTabItem}">
+                            <Setter Property="AutomationProperties.AutomationId" Value="{Binding AutomationId}" />
+                            <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
+                        </Style>
+                    </TabControl.ItemContainerStyle>
+                    <TabControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:NavigationItem}">
+                            <StackPanel>
+                                <materialDesign:PackIcon Kind="{Binding Icon}" Width="24" Height="24" HorizontalAlignment="Center" />
+                                <TextBlock Text="{Binding Title}" HorizontalAlignment="Center" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </TabControl.ItemTemplate>
+                    <TabControl.ContentTemplate>
+                        <DataTemplate>
+                            <!-- Show the shell's current page, not the navigation item. -->
+                            <ContentControl Focusable="False"
+                                            Content="{Binding DataContext.CurrentViewModel, RelativeSource={RelativeSource AncestorType=TabControl}}" />
+                        </DataTemplate>
+                    </TabControl.ContentTemplate>
+                </TabControl>
+
+                <materialDesign:Snackbar HorizontalAlignment="Stretch"
+                                         VerticalAlignment="Bottom"
+                                         MessageQueue="{materialDesign:MessageQueue}"
+                                         AutomationProperties.AutomationId="MainSnackbar" />
+            </Grid>
+        </materialDesign:DialogHost>
+
+        <views:ChatPanelView Grid.Column="1" DataContext="{Binding ChatPanel}" />
+    </Grid>
+</Window>

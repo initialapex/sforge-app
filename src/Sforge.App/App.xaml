@@ -1,0 +1,22 @@
+<Application x:Class="Sforge.App.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <!-- 1. Material Design theme. Its colors are replaced at startup, before the window shows, from the
+                        palette below (MaterialThemeApplier), so the bundled colors here are only a starting point. -->
+                <materialDesign:BundledTheme BaseTheme="Light" PrimaryColor="Grey" SecondaryColor="Orange" />
+
+                <!-- 2. Material Design 2 control styles. -->
+                <ResourceDictionary Source="pack://application:,,,/MaterialDesignThemes.Wpf;component/Themes/MaterialDesign2.Defaults.xaml" />
+
+                <!-- 3. The app's palette (light or dark, swapped by MaterialThemeApplier), styles, and page templates. -->
+                <ResourceDictionary Source="Themes/Palette.Light.xaml" />
+                <ResourceDictionary Source="Themes/AppStyles.xaml" />
+                <ResourceDictionary Source="Views/ViewTemplates.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

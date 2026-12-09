@@ -1,0 +1,24 @@
+<!-- The app's own styles. Colors come from Palette.*.xaml through DynamicResource, so a light/dark switch updates them. -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- Roboto for Latin text, Microsoft JhengHei UI for Chinese (wpf-theme default for Chinese text). -->
+    <FontFamily x:Key="App.Font">pack://application:,,,/MaterialDesignThemes.Wpf;component/Resources/Roboto/#Roboto, Microsoft JhengHei UI</FontFamily>
+
+    <Style x:Key="AppWindowStyle" TargetType="Window" BasedOn="{StaticResource MaterialDesignWindow}">
+        <Setter Property="FontFamily" Value="{StaticResource App.Font}" />
+    </Style>
+
+    <!-- Popups and menus do not inherit the window's font. -->
+    <Style TargetType="ContextMenu" BasedOn="{StaticResource MaterialDesignContextMenu}">
+        <Setter Property="FontFamily" Value="{StaticResource App.Font}" />
+    </Style>
+    <Style TargetType="ToolTip" BasedOn="{StaticResource MaterialDesignToolTip}">
+        <Setter Property="FontFamily" Value="{StaticResource App.Font}" />
+    </Style>
+    <Style TargetType="Menu" BasedOn="{StaticResource MaterialDesignMenu}">
+        <Setter Property="FontFamily" Value="{StaticResource App.Font}" />
+    </Style>
+
+    <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
+</ResourceDictionary>

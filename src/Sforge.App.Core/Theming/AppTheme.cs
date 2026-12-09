@@ -7,6 +7,12 @@ public enum AppTheme
     Dark,
 }
 
+public static class AppThemes
+{
+    /// <summary>The name used on the wire and shown in diagnostics: <c>light</c> or <c>dark</c>.</summary>
+    public static string ToWire(this AppTheme theme) => theme == AppTheme.Dark ? "dark" : "light";
+}
+
 /// <summary>Windows' own "app mode" setting (Settings, Personalization, Colors).</summary>
 public interface IWindowsThemeSource
 {
