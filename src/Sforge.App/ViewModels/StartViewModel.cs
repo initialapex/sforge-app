@@ -153,8 +153,12 @@ public partial class StartViewModel : ObservableObject
             return;
         }
 
+        // The machine check runs on a folder that is not a repository, so an item that waits for a repository item
+        // (the gh or glab login waits for git-repo to know the platform) cannot be judged here: leave it out.
+        var repoItems = outcome.Report.Items.Where(i => i.Group == DoctorGroup.Repo).Select(i => i.Id).ToHashSet(StringComparer.Ordinal);
         var machine = outcome.Report.Items.Where(i => i.Group == DoctorGroup.Machine).ToList();
-        var problems = machine.Count(i => i.Status != DoctorStatus.Ok);
+        var problems = machine.Count(i => i.Status != DoctorStatus.Ok
+            && !(i.Status == DoctorStatus.Wait && i.WaitsFor.Any(repoItems.Contains)));
         if (problems > 0)
         {
             MachineStatus = _localizer.Format("start.machineProblems", problems);

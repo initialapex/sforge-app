@@ -21,10 +21,11 @@
                         Content="{Binding OpenFolderText}" Command="{Binding OpenFolderCommand}" Margin="0,0,12,0"
                         AutomationProperties.AutomationId="StartOpenFolder" />
                 <!-- Dashed outline like the prototype's drop area; the whole page accepts the drop. -->
-                <Grid MinHeight="48" AutomationProperties.AutomationId="StartDropZone">
+                <Grid MinHeight="48">
                     <Rectangle Stroke="{DynamicResource App.Brush.Line}" StrokeThickness="1.5" StrokeDashArray="4 3" RadiusX="10" RadiusY="10" />
+                    <!-- The id is on the text: a Grid has no automation peer, so UI Automation cannot see it. -->
                     <TextBlock Style="{StaticResource App.Muted}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="14"
-                               Text="{Binding DropText}" />
+                               Text="{Binding DropText}" AutomationProperties.AutomationId="StartDropZone" />
                 </Grid>
             </DockPanel>
 

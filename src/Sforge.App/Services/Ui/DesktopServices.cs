@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Windows;
 using Microsoft.Win32;
 
@@ -16,5 +17,25 @@ public sealed class FolderPicker : IFolderPicker
 /// <summary>The Windows clipboard.</summary>
 public sealed class ClipboardService : IClipboardService
 {
-    public void SetText(string text) => Clipboard.SetText(text);
+    public void SetText(string text)
+    {
+        // Another program (or a locked session) can hold the clipboard for a moment: try a few times.
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                Clipboard.SetDataObject(text, copy: true);
+                return;
+            }
+            catch (ExternalException) when (attempt < 5)
+            {
+                Thread.Sleep(50);
+            }
+            catch (ExternalException)
+            {
+                // Still held: copying is a convenience and the commands stay selectable on the page, so go on.
+                return;
+            }
+        }
+    }
 }
