@@ -1,0 +1,72 @@
+// @ts-check
+// The page side of the WebView2 message channel. Messages are JSON objects { type, ... } both ways; the C# side
+// is Sforge.App.Core.Bridge. No build step: pages import this file as an ES module.
+
+/** @typedef {'light' | 'dark'} Theme */
+/** @typedef {{ type: 'ready' }} ReadyMessage */
+/** @typedef {{ type: 'init', theme: Theme, locale: string, strings: Record<string, string> }} InitMessage */
+/** @typedef {{ type: 'init-ack', theme: Theme, locale: string, stringCount: number }} InitAckMessage */
+/** @typedef {{ type: 'theme', theme: Theme }} ThemeMessage */
+/** @typedef {InitMessage | ThemeMessage} AppMessage Sent by the app. */
+/** @typedef {ReadyMessage | InitAckMessage} PageMessage Sent by the page. */
+
+/**
+ * The WebView2 channel; undefined when the page is opened in a normal browser.
+ * @type {{ postMessage(message: unknown): void, addEventListener(type: 'message', listener: (event: MessageEvent) => void): void } | undefined}
+ */
+const webview = /** @type {any} */ (globalThis).chrome?.webview;
+
+/** @type {Record<string, string>} */
+let strings = {};
+
+/** @param {PageMessage} message */
+export function send(message) {
+  webview?.postMessage(message);
+}
+
+/** @param {Theme} theme */
+export function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+}
+
+/**
+ * The text of a key with its arguments filled in. An English plural is written "{0} comment|{0} comments":
+ * argument {0} chooses the form (1 takes the first, every other number the second), as in Strings.cs.
+ * @param {string} key
+ * @param {...(string | number)} args
+ * @returns {string}
+ */
+export function t(key, ...args) {
+  const text = strings[key] ?? key;
+  const forms = text.split('|');
+  const chosen = forms.length > 1 ? (args[0] === 1 ? forms[0] : forms[1]) : text;
+  return chosen.replace(/\{(\d+)\}/g, (match, index) => {
+    const value = args[Number(index)];
+    return value === undefined ? match : String(value);
+  });
+}
+
+/**
+ * Starts the handshake: sends `ready`; on `init` applies the theme, the locale, and the strings, calls
+ * `onInit` so the page can draw, and answers `init-ack`. Later `theme` messages switch the theme.
+ * @param {(init: InitMessage) => void} onInit
+ */
+export function connect(onInit) {
+  webview?.addEventListener('message', (event) => {
+    /** @type {AppMessage} */
+    const message = event.data;
+    switch (message?.type) {
+      case 'init':
+        strings = message.strings;
+        document.documentElement.lang = message.locale;
+        applyTheme(message.theme);
+        onInit(message);
+        send({ type: 'init-ack', theme: message.theme, locale: message.locale, stringCount: Object.keys(strings).length });
+        break;
+      case 'theme':
+        applyTheme(message.theme);
+        break;
+    }
+  });
+  send({ type: 'ready' });
+}

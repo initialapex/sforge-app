@@ -1,0 +1,27 @@
+using System.Text.Json.Serialization;
+using Sforge.App.Core.Theming;
+
+namespace Sforge.App.Core.Bridge;
+
+/// <summary>
+/// A message on the WebView2 channel, both ways. On the wire it is one JSON object whose <c>type</c> names the
+/// message: <c>{ "type": "init", "theme": "light", ... }</c>.
+/// </summary>
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
+[JsonDerivedType(typeof(ReadyMessage), "ready")]
+[JsonDerivedType(typeof(InitMessage), "init")]
+[JsonDerivedType(typeof(InitAckMessage), "init-ack")]
+[JsonDerivedType(typeof(ThemeMessage), "theme")]
+public abstract record BridgeMessage;
+
+/// <summary>Page to app: the page is loaded and waits for <see cref="InitMessage"/>.</summary>
+public sealed record ReadyMessage : BridgeMessage;
+
+/// <summary>App to page: the theme, the locale tag, and the string table in that locale.</summary>
+public sealed record InitMessage(AppTheme Theme, string Locale, IReadOnlyDictionary<string, string> Strings) : BridgeMessage;
+
+/// <summary>Page to app: what the page applied from <see cref="InitMessage"/>.</summary>
+public sealed record InitAckMessage(AppTheme Theme, string Locale, int StringCount) : BridgeMessage;
+
+/// <summary>App to page: the theme changed.</summary>
+public sealed record ThemeMessage(AppTheme Theme) : BridgeMessage;

@@ -1,0 +1,48 @@
+using Sforge.App.Core.Localization;
+using Sforge.App.Core.Theming;
+using Sforge.App.Tests.Fakes;
+using Sforge.App.ViewModels;
+
+namespace Sforge.App.Tests.ViewModels;
+
+public sealed class MainViewModelTests : IDisposable
+{
+    private readonly FakeNavigationService _navigation = new();
+    private readonly ThemeService _theme = new(new FakeWindowsThemeSource(appsUseLightTheme: true), new NullThemeApplier());
+    private readonly MainViewModel _viewModel;
+
+    public MainViewModelTests()
+    {
+        var localizer = new Localizer(AppLocale.English);
+        _viewModel = new MainViewModel(_navigation, localizer, new ChatPanelViewModel(_theme, localizer));
+    }
+
+    public void Dispose() => _theme.Dispose();
+
+    [Fact]
+    [Trait("AC", "shell.navigation")]
+    public void NavigationItems_AreInboxWorkspacesChat()
+    {
+        Assert.Equal(["Inbox", "Workspaces", "Chat"], _viewModel.NavigationItems.Select(i => i.Title));
+        Assert.Equal(["NavInbox", "NavWorkspaces", "NavChat"], _viewModel.NavigationItems.Select(i => i.AutomationId));
+    }
+
+    [Fact]
+    [Trait("AC", "shell.navigation")]
+    public void Start_ShowsInbox()
+    {
+        _viewModel.Start();
+
+        Assert.Equal([typeof(InboxViewModel)], _navigation.Requested);
+    }
+
+    [Fact]
+    [Trait("AC", "shell.navigation")]
+    public void SelectingAnItem_NavigatesToItsPage()
+    {
+        _viewModel.SelectedNavigationItem = _viewModel.NavigationItems[1];
+        _viewModel.SelectedNavigationItem = _viewModel.NavigationItems[2];
+
+        Assert.Equal([typeof(WorkspacesViewModel), typeof(ChatViewModel)], _navigation.Requested);
+    }
+}

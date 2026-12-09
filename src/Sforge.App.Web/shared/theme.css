@@ -1,0 +1,42 @@
+/* Theme of every app page. Same values as src/Sforge.App/Themes/Palette.Light.xaml and Palette.Dark.xaml
+   (from the confirmed prototype). The app sets data-theme="light" or "dark" on <html> through bridge.js;
+   before that the page follows the system setting.
+   Black / grey / white; muted orange = needs you, muted green = good, muted red = failed;
+   saturated red (--warn) only for real errors. */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#e7e7e5, #0b0b0b);
+  --surface: light-dark(#ffffff, #171717);
+  --sunk: light-dark(#f4f4f3, #111111);
+  --ink: light-dark(#1b1b1b, #ebebeb);
+  --mute: light-dark(#5e5e5e, #a3a3a3);
+  --line: light-dark(#d9d9d7, #2f2f2f);
+  --pri: light-dark(#1b1b1b, #ebebeb);
+  --on-pri: light-dark(#ffffff, #121212);
+  --bar: light-dark(#232323, #000000);
+  --sel: color-mix(in srgb, var(--ink) 7%, transparent);
+  --agent: light-dark(#f1f1f0, #202020);
+  --need: light-dark(#a8662f, #d9a06c);
+  --need-bg: light-dark(#f5e9dc, #352718);
+  --add: light-dark(#e5eee7, #1b2a1f);
+  --add-ink: light-dark(#466f51, #9fc7a8);
+  --del: light-dark(#f5e5e3, #2f1c1b);
+  --del-ink: light-dark(#9c4f48, #dc9f98);
+  --warn: light-dark(#d32f2f, #ff5a52);
+  --warn-bg: light-dark(#fdeceb, #3b1514);
+}
+
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body { margin: 0; }
+
+body {
+  background: var(--surface);
+  color: var(--ink);
+  font: 15px/1.6 Roboto, "Microsoft JhengHei UI", "Noto Sans TC", sans-serif;
+}
+
+.mono { font-family: "Roboto Mono", Consolas, monospace; }

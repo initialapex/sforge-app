@@ -13,3 +13,27 @@ Status: in development; nothing is released yet.
 
 WPF on .NET 10 (self-contained), MVVM with CommunityToolkit.Mvvm, MaterialDesignThemes, and WebView2 for
 the views drawn in HTML.
+
+## Build and run
+
+Needs the .NET 10 SDK (pinned in `global.json`) and the WebView2 runtime (part of Windows 11).
+
+```powershell
+dotnet build -c Release
+dotnet test -c Release
+.\src\Sforge.App\bin\Release\net10.0-windows10.0.19041.0\sforge-app.exe
+```
+
+Start-up options: `--data-dir <folder>` moves every file the app writes (default `%USERPROFILE%\.sforge\app`);
+`--locale zh-TW|en` fixes the UI language (default: the Windows display language).
+
+## Layout
+
+| Folder | What it holds |
+|---|---|
+| `src/Sforge.App` | WPF: views, ViewModels, the View-layer services, the composition root |
+| `src/Sforge.App.Core` | Everything without WPF: strings, theme logic, the bridge messages |
+| `src/Sforge.App.Web` | The HTML pages shown in WebView2: plain ES modules, no build step |
+| `tests/` | xUnit tests of Core, and the ViewModel and XAML rule tests of the app |
+
+How an agent drives the app to verify a change: [.claude/skills/verify-sforge-app](.claude/skills/verify-sforge-app/SKILL.md).

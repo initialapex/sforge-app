@@ -1,0 +1,38 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using Sforge.App.Core.Localization;
+using Sforge.App.Services;
+
+namespace Sforge.App.ViewModels;
+
+/// <summary>The shell: navigation rail, the current page, and the chat panel.</summary>
+public partial class MainViewModel : ObservableObject
+{
+    public MainViewModel(INavigationService navigation, Localizer localizer, ChatPanelViewModel chatPanel)
+    {
+        Title = localizer.Get("app.title");
+        ChatPanel = chatPanel;
+        NavigationItems =
+        [
+            new NavigationItem(localizer.Get("nav.inbox"), "Inbox", "NavInbox", () => navigation.NavigateTo<InboxViewModel>()),
+            new NavigationItem(localizer.Get("nav.workspaces"), "FolderOutline", "NavWorkspaces", () => navigation.NavigateTo<WorkspacesViewModel>()),
+            new NavigationItem(localizer.Get("nav.chat"), "MessageOutline", "NavChat", () => navigation.NavigateTo<ChatViewModel>()),
+        ];
+    }
+
+    public string Title { get; }
+
+    public IReadOnlyList<NavigationItem> NavigationItems { get; }
+
+    public ChatPanelViewModel ChatPanel { get; }
+
+    [ObservableProperty]
+    private object? _currentViewModel;
+
+    [ObservableProperty]
+    private NavigationItem? _selectedNavigationItem;
+
+    /// <summary>Called once by the composition root after the window is shown.</summary>
+    public void Start() => SelectedNavigationItem = NavigationItems[0];
+
+    partial void OnSelectedNavigationItemChanged(NavigationItem? value) => value?.Navigate();
+}

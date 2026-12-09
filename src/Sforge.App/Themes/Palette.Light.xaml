@@ -1,0 +1,42 @@
+<!-- Light palette. Same values as web/shared/theme.css (from the confirmed prototype). The theme applier swaps
+     this dictionary with Palette.Dark.xaml and gives the Material Design theme its colors from it. -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Color x:Key="App.Color.Background">#E7E7E5</Color>
+    <Color x:Key="App.Color.Surface">#FFFFFF</Color>
+    <Color x:Key="App.Color.Sunken">#F4F4F3</Color>
+    <Color x:Key="App.Color.Ink">#1B1B1B</Color>
+    <Color x:Key="App.Color.Muted">#5E5E5E</Color>
+    <Color x:Key="App.Color.Line">#D9D9D7</Color>
+    <Color x:Key="App.Color.Primary">#1B1B1B</Color>
+    <Color x:Key="App.Color.OnPrimary">#FFFFFF</Color>
+    <Color x:Key="App.Color.Bar">#232323</Color>
+    <Color x:Key="App.Color.Agent">#F1F1F0</Color>
+    <Color x:Key="App.Color.Attention">#A8662F</Color>
+    <Color x:Key="App.Color.AttentionBackground">#F5E9DC</Color>
+    <Color x:Key="App.Color.Ok">#466F51</Color>
+    <Color x:Key="App.Color.OkBackground">#E5EEE7</Color>
+    <Color x:Key="App.Color.Failed">#9C4F48</Color>
+    <Color x:Key="App.Color.FailedBackground">#F5E5E3</Color>
+    <Color x:Key="App.Color.Error">#D32F2F</Color>
+    <Color x:Key="App.Color.ErrorBackground">#FDECEB</Color>
+
+    <SolidColorBrush x:Key="App.Brush.Background" Color="{StaticResource App.Color.Background}" />
+    <SolidColorBrush x:Key="App.Brush.Surface" Color="{StaticResource App.Color.Surface}" />
+    <SolidColorBrush x:Key="App.Brush.Sunken" Color="{StaticResource App.Color.Sunken}" />
+    <SolidColorBrush x:Key="App.Brush.Ink" Color="{StaticResource App.Color.Ink}" />
+    <SolidColorBrush x:Key="App.Brush.Muted" Color="{StaticResource App.Color.Muted}" />
+    <SolidColorBrush x:Key="App.Brush.Line" Color="{StaticResource App.Color.Line}" />
+    <SolidColorBrush x:Key="App.Brush.Primary" Color="{StaticResource App.Color.Primary}" />
+    <SolidColorBrush x:Key="App.Brush.OnPrimary" Color="{StaticResource App.Color.OnPrimary}" />
+    <SolidColorBrush x:Key="App.Brush.Bar" Color="{StaticResource App.Color.Bar}" />
+    <SolidColorBrush x:Key="App.Brush.Agent" Color="{StaticResource App.Color.Agent}" />
+    <SolidColorBrush x:Key="App.Brush.Attention" Color="{StaticResource App.Color.Attention}" />
+    <SolidColorBrush x:Key="App.Brush.AttentionBackground" Color="{StaticResource App.Color.AttentionBackground}" />
+    <SolidColorBrush x:Key="App.Brush.Ok" Color="{StaticResource App.Color.Ok}" />
+    <SolidColorBrush x:Key="App.Brush.OkBackground" Color="{StaticResource App.Color.OkBackground}" />
+    <SolidColorBrush x:Key="App.Brush.Failed" Color="{StaticResource App.Color.Failed}" />
+    <SolidColorBrush x:Key="App.Brush.FailedBackground" Color="{StaticResource App.Color.FailedBackground}" />
+    <SolidColorBrush x:Key="App.Brush.Error" Color="{StaticResource App.Color.Error}" />
+    <SolidColorBrush x:Key="App.Brush.ErrorBackground" Color="{StaticResource App.Color.ErrorBackground}" />
+</ResourceDictionary>
