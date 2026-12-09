@@ -1,10 +1,14 @@
 using System.Globalization;
+using System.IO;
 using System.Windows;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Sforge.App.Core;
+using Sforge.App.Core.Cli;
 using Sforge.App.Core.Localization;
+using Sforge.App.Core.Processes;
+using Sforge.App.Core.Setup;
 using Sforge.App.Core.Theming;
 using Sforge.App.Services;
 using Sforge.App.Services.Ui;
@@ -43,11 +47,13 @@ public partial class App : Application
         _host.Services.GetRequiredService<ThemeService>().Start();
 
         var window = _host.Services.GetRequiredService<MainWindow>();
-        var shell = _host.Services.GetRequiredService<MainViewModel>();
-        window.DataContext = shell;
+        var app = _host.Services.GetRequiredService<AppWindowViewModel>();
+        window.DataContext = app;
         MainWindow = window;
         window.Show();
-        shell.Start();
+
+        // The start screen, or the environment check of --repo; the shell starts once a folder is entered.
+        await app.StartAsync();
     }
 
     protected override async void OnExit(ExitEventArgs e)
@@ -80,8 +86,25 @@ public partial class App : Application
         services.AddSingleton<ThemeService>();
         services.AddSingleton<INavigationService, NavigationService>();
 
+        // The sforge CLI and the folder services of the start screen and the environment check (APP-18).
+        services.AddSingleton<IProcessRunner, ProcessRunner>();
+        services.AddSingleton<IFileSystem, FileSystem>();
+        services.AddSingleton(sp => new SforgeExeLocator(sp.GetRequiredService<IProcessRunner>(), File.Exists));
+        services.AddSingleton<ISforgeService>(sp => new SforgeService(
+            options.Sforge, sp.GetRequiredService<SforgeExeLocator>(), sp.GetRequiredService<IProcessRunner>(), sp.GetRequiredService<IFileSystem>()));
+        services.AddSingleton<ICommandRunner>(sp => new PowerShellCommandRunner(sp.GetRequiredService<IProcessRunner>(), TimeSpan.FromMinutes(10)));
+        services.AddSingleton<ITerminalLauncher>(new TerminalLauncher(IsOnPath));
+        services.AddSingleton(sp => new RecentFolders(options.DataRoot, sp.GetRequiredService<IFileSystem>()));
+        services.AddSingleton<IFolderPicker, FolderPicker>();
+        services.AddSingleton<IClipboardService, ClipboardService>();
+
         // Shell: one instance for the application's lifetime.
         services.AddSingleton<MainWindow>();
+        services.AddSingleton<AppWindowViewModel>();
+        services.AddSingleton<Func<StartViewModel>>(sp => () => ActivatorUtilities.CreateInstance<StartViewModel>(
+            sp, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)));
+        services.AddSingleton<Func<string, EnvironmentCheckViewModel>>(sp => folder =>
+            ActivatorUtilities.CreateInstance<EnvironmentCheckViewModel>(sp, folder));
         services.AddSingleton<MainViewModel>();
         services.AddSingleton<ChatPanelViewModel>();
 
@@ -92,4 +115,10 @@ public partial class App : Application
 
         return builder.Build();
     }
+
+    // Whether a program can be started by name: it is in one of the PATH folders.
+    private static bool IsOnPath(string program) =>
+        (Environment.GetEnvironmentVariable("PATH") ?? string.Empty)
+            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Any(folder => File.Exists(Path.Combine(folder, program)));
 }

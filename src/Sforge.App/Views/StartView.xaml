@@ -1,0 +1,81 @@
+<UserControl x:Class="Sforge.App.Views.StartView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
+             xmlns:vm="clr-namespace:Sforge.App.ViewModels"
+             mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance Type=vm:StartViewModel, IsDesignTimeCreatable=False}"
+             AllowDrop="True" Drop="OnDrop" DragOver="OnDragOver"
+             AutomationProperties.AutomationId="StartPage">
+
+    <!-- Start screen of the confirmed prototype (APP-18): open a folder, drop one, or pick a recent one. -->
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Background="{DynamicResource App.Brush.Background}">
+        <StackPanel MaxWidth="720" Margin="24,48,24,24">
+            <TextBlock Style="{StaticResource App.PageTitle}" Text="{Binding TitleText}" AutomationProperties.AutomationId="StartTitle" />
+            <TextBlock Style="{StaticResource App.Muted}" Margin="0,4,0,28" Text="{Binding LeadText}" />
+
+            <DockPanel Margin="0,0,0,28">
+                <Button DockPanel.Dock="Left" Style="{StaticResource MaterialDesignRaisedButton}"
+                        Content="{Binding OpenFolderText}" Command="{Binding OpenFolderCommand}" Margin="0,0,12,0"
+                        AutomationProperties.AutomationId="StartOpenFolder" />
+                <!-- Dashed outline like the prototype's drop area; the whole page accepts the drop. -->
+                <Grid MinHeight="48" AutomationProperties.AutomationId="StartDropZone">
+                    <Rectangle Stroke="{DynamicResource App.Brush.Line}" StrokeThickness="1.5" StrokeDashArray="4 3" RadiusX="10" RadiusY="10" />
+                    <TextBlock Style="{StaticResource App.Muted}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="14"
+                               Text="{Binding DropText}" />
+                </Grid>
+            </DockPanel>
+
+            <TextBlock Style="{StaticResource App.SectionTitle}" Text="{Binding RecentTitle}" />
+            <Border BorderBrush="{DynamicResource App.Brush.Line}" BorderThickness="1" CornerRadius="10"
+                    Background="{DynamicResource App.Brush.Surface}"
+                    Visibility="{Binding Recent.Count, Converter={StaticResource PresenceToVisibilityConverter}}">
+                <ItemsControl ItemsSource="{Binding Recent}" AutomationProperties.AutomationId="StartRecentList">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:RecentFolderItem}">
+                            <Button Command="{Binding OpenCommand}"
+                                    Style="{StaticResource MaterialDesignFlatButton}"
+                                    Foreground="{DynamicResource App.Brush.Ink}"
+                                    Height="Auto" Padding="14,10"
+                                    HorizontalContentAlignment="Stretch"
+                                    materialDesign:ButtonAssist.CornerRadius="0"
+                                    AutomationProperties.AutomationId="{Binding AutomationId}"
+                                    AutomationProperties.Name="{Binding Name}"
+                                    AutomationProperties.HelpText="{Binding Badge}">
+                                <DockPanel>
+                                    <Border DockPanel.Dock="Right" Style="{StaticResource App.Badge}" Margin="12,0,0,0"
+                                            Visibility="{Binding Badge, Converter={StaticResource PresenceToVisibilityConverter}}">
+                                        <TextBlock FontSize="11" FontWeight="Medium" Foreground="{DynamicResource App.Brush.Muted}" Text="{Binding Badge}" />
+                                    </Border>
+                                    <StackPanel>
+                                        <TextBlock FontWeight="Medium" Text="{Binding Name}" />
+                                        <TextBlock Style="{StaticResource App.Mono}" TextTrimming="CharacterEllipsis" Text="{Binding Path}" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </Border>
+            <TextBlock Style="{StaticResource App.Muted}" Text="{Binding RecentEmptyText}"
+                       Visibility="{Binding Recent.Count, Converter={StaticResource PresenceToVisibilityConverter}, ConverterParameter=Invert}"
+                       AutomationProperties.AutomationId="StartRecentEmpty" />
+
+            <TextBlock Margin="0,28,0,0" FontSize="13" TextWrapping="Wrap" Text="{Binding MachineStatus}"
+                       AutomationProperties.AutomationId="StartMachineStatus">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="{DynamicResource App.Brush.Muted}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding MachineStatusIsWarning}" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource App.Brush.Error}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

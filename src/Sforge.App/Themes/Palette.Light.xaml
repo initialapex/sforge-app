@@ -11,6 +11,8 @@
     <Color x:Key="App.Color.Primary">#1B1B1B</Color>
     <Color x:Key="App.Color.OnPrimary">#FFFFFF</Color>
     <Color x:Key="App.Color.Bar">#232323</Color>
+    <!-- Text on the top bar: the bar is dark in both themes. -->
+    <Color x:Key="App.Color.OnBar">#FFFFFF</Color>
     <Color x:Key="App.Color.Agent">#F1F1F0</Color>
     <Color x:Key="App.Color.Attention">#A8662F</Color>
     <Color x:Key="App.Color.AttentionBackground">#F5E9DC</Color>
@@ -30,6 +32,7 @@
     <SolidColorBrush x:Key="App.Brush.Primary" Color="{StaticResource App.Color.Primary}" />
     <SolidColorBrush x:Key="App.Brush.OnPrimary" Color="{StaticResource App.Color.OnPrimary}" />
     <SolidColorBrush x:Key="App.Brush.Bar" Color="{StaticResource App.Color.Bar}" />
+    <SolidColorBrush x:Key="App.Brush.OnBar" Color="{StaticResource App.Color.OnBar}" />
     <SolidColorBrush x:Key="App.Brush.Agent" Color="{StaticResource App.Color.Agent}" />
     <SolidColorBrush x:Key="App.Brush.Attention" Color="{StaticResource App.Color.Attention}" />
     <SolidColorBrush x:Key="App.Brush.AttentionBackground" Color="{StaticResource App.Color.AttentionBackground}" />
