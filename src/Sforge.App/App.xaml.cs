@@ -3,10 +3,12 @@ using System.Windows;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Sforge.App.Core;
 using Sforge.App.Core.Localization;
 using Sforge.App.Core.Theming;
 using Sforge.App.Services;
 using Sforge.App.Services.Ui;
+using Sforge.App.Services.Web;
 using Sforge.App.ViewModels;
 using Sforge.App.Views;
 
@@ -27,8 +29,12 @@ public partial class App : Application
 
         var services = builder.Services;
 
-        // The UI language follows the Windows display language.
-        services.AddSingleton(new Localizer(AppLocales.FromCulture(CultureInfo.CurrentUICulture)));
+        var options = ParseOptions();
+        services.AddSingleton(options);
+        WebViewEnvironment.Configure(options.WebView2Folder);
+
+        // The UI language follows the Windows display language unless --locale fixes it.
+        services.AddSingleton(new Localizer(options.Locale ?? AppLocales.FromCulture(CultureInfo.CurrentUICulture)));
         services.AddSingleton<IWindowsThemeSource, WindowsThemeSource>();
         services.AddSingleton<IThemeApplier, MaterialThemeApplier>();
         services.AddSingleton<ThemeService>();
@@ -45,6 +51,22 @@ public partial class App : Application
         services.AddTransient<ChatViewModel>();
 
         _host = builder.Build();
+    }
+
+    private static AppOptions ParseOptions()
+    {
+        try
+        {
+            return AppOptions.Parse(Environment.GetCommandLineArgs()[1..],
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+        }
+        catch (ArgumentException ex)
+        {
+            // A WinExe has no console to print to, so a bad start-up argument is shown, then the app exits.
+            MessageBox.Show(ex.Message, "sforge-app", MessageBoxButton.OK, MessageBoxImage.Error);
+            Environment.Exit(2);
+            throw;
+        }
     }
 
     protected override async void OnStartup(StartupEventArgs e)
