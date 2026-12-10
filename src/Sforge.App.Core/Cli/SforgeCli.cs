@@ -124,11 +124,39 @@ public sealed class SforgeCli(string exePath, IProcessRunner runner, TimeSpan ti
 
     /// <summary><c>sforge req show --json</c>, run inside the workshop's <paramref name="worktree"/> (no --repo option).</summary>
     public Task<CliResult<ReqView>> ReqShowAsync(string worktree, CancellationToken cancellationToken = default) =>
-        throw new NotImplementedException();
+        ReadWorkshopAsync<ReqView>(worktree, ["req", "show"], Normalize, cancellationToken);
 
     /// <summary><c>sforge verify list --json</c>, run inside the workshop's <paramref name="worktree"/> (no --repo option).</summary>
     public Task<CliResult<VerifyList>> VerifyListAsync(string worktree, CancellationToken cancellationToken = default) =>
-        throw new NotImplementedException();
+        ReadWorkshopAsync<VerifyList>(worktree, ["verify", "list"], Normalize, cancellationToken);
+
+    // A view of the workshop the worktree belongs to; an exe that does not know the command is too old.
+    private async Task<CliResult<T>> ReadWorkshopAsync<T>(string worktree, string[] arguments, Func<T, T> normalize, CancellationToken cancellationToken)
+        where T : class
+    {
+        var run = await RunAsync(worktree, arguments, cancellationToken).ConfigureAwait(false);
+        if (run.Status != CliStatus.Ok)
+        {
+            return new CliResult<T>(run.Status, null, run.Message);
+        }
+
+        var response = run.Value!;
+        var command = "sforge " + string.Join(' ', arguments);
+        if (response.ExitCode == UsageExitCode || IsUnknownCommand(response.Message))
+        {
+            return CliResult<T>.TooOld(Fallback(response.Message, $"{command} is not known to {ExePath}."));
+        }
+
+        if (response.ExitCode != 0)
+        {
+            return CliResult<T>.Failed(Fallback(response.Message, $"{command} exited with code {response.ExitCode}."));
+        }
+
+        var view = Read<T>(response.Data);
+        return view is null
+            ? CliResult<T>.Failed($"{command} printed no data.")
+            : CliResult<T>.Ok(normalize(view), response.Message);
+    }
 
     private static CliResponse? ReadEnvelope(string output)
     {
@@ -195,6 +223,22 @@ public sealed class SforgeCli(string exePath, IProcessRunner runner, TimeSpan ti
             Facts = item.Facts ?? new Dictionary<string, string>(),
             Fix = item.Fix is null ? null : item.Fix with { Commands = item.Fix.Commands ?? [], Label = item.Fix.Label ?? string.Empty },
         })],
+    };
+
+    private static ReqView Normalize(ReqView req) => req with
+    {
+        Frontmatter = req.Frontmatter ?? new Dictionary<string, string>(),
+        Goal = req.Goal ?? string.Empty,
+        Decisions = [.. (req.Decisions ?? []).Select(d => d with { Fields = d.Fields ?? new Dictionary<string, string>() })],
+        Acceptance = [.. (req.Acceptance ?? []).Select(c => c with { Steps = c.Steps ?? [], Fields = c.Fields ?? new Dictionary<string, string>() })],
+        Open = [.. (req.Open ?? []).Select(o => o with { Options = o.Options ?? [], Fields = o.Fields ?? new Dictionary<string, string>() })],
+        Progress = req.Progress is null ? new ProgressView([], null, 0, 0) : req.Progress with { Steps = req.Progress.Steps ?? [] },
+    };
+
+    private static VerifyList Normalize(VerifyList list) => list with
+    {
+        Cases = list.Cases ?? [],
+        Summary = list.Summary ?? new VerifySummary(0, 0, 0, 0, 0, 0),
     };
 
     private static bool IsUnknownCommand(string? text) =>
