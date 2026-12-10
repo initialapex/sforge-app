@@ -1,0 +1,37 @@
+# Permission prompts (back end)
+
+When a session the app started needs the developer's permission, claude calls the MCP tool
+`mcp__sforge_app__approve`: `sforge-app.exe --mcp-permission --pipe <name> --session <id>`, a stdio MCP server
+with no window (`Program.Main`). It hands the request over the named pipe `sforge-app-permission-<app pid>`, whose
+DACL allows only the current user, to the running app's `PermissionBroker`. For Bash and PowerShell commands the
+broker runs `sforge guard --command <command> --cwd <worktree> --json`: "ask" is Risky with guard's findings,
+"allow" is Normal, a guard that cannot run is Risky with the note "sforge guard could not check: <why>"; other
+tools are Normal without guard. The broker raises `PermissionAsked`; `Answer` returns
+`{"behavior":"allow","updatedInput":...}` or `{"behavior":"deny","message":...}` to claude. While it waits the
+tool sends an MCP progress notification every 60 s (claude gives up after 30 minutes of silence). A cancelled call
+raises `PermissionWithdrawn`. Without a running app the tool denies at once: "sforge-app is not running, so the
+developer cannot be asked."
+
+## Entry points
+- `PermissionBroker` (DI singleton, started in `App.OnStartup`): `PermissionAsked`, `PermissionWithdrawn`, `Answer`.
+- `sforge-app.exe --mcp-permission ...` (started by claude through the session's MCP config).
+
+## Cases
+
+### permission.pipe-current-user, ask-allow, ask-deny, risk, progress, app-unreachable, withdrawn  [auto]
+- Through the real MCP protocol (the SDK's client on in-memory streams) and a real named pipe:
+  `dotnet test -c Release --filter "AC=<case id>"` (`tests/Sforge.App.Core.Tests/Permissions/PermissionTests.cs`).
+
+### permission.mcp-mode  [agent]
+- Preconditions: a logged-in claude; the probe repo; the Release build; see "Live claude" in the verify skill.
+- Steps:
+  1. Ask the session to run Bash `echo live > perm-live.txt` -> PermissionAsked Normal, no tool process with a
+     window; allow -> the file exists.
+  2. Ask it to run Bash `git push --force origin develop` -> PermissionAsked Risky with finding `git-push-force`;
+     deny "Do not push." -> the agent's tool result contains "Do not push.".
+- Evidence: the test output and the `.events.jsonl` files in `SFORGE_LIVE_EVIDENCE`.
+
+## Gotchas
+- claude passes only `tool_name`, `input`, `tool_use_id` (and `_meta.progressToken`): a PreToolUse hook's reason
+  does not reach the tool, which is why the broker runs `sforge guard` itself.
+- A PreToolUse hook answering "ask" sends even an allowed command to the tool.
