@@ -136,6 +136,9 @@ public partial class WorkspacesViewModel : ObservableObject
 public sealed record WorkspaceGroupViewModel(string Key, string Title, int Count, IReadOnlyList<WorkspaceRowViewModel> Rows)
 {
     public string AutomationId => $"WorkspaceGroup-{Key}";
+
+    // UI Automation names the list item after it.
+    public override string ToString() => Title;
 }
 
 /// <summary>
@@ -152,4 +155,8 @@ public sealed record WorkspaceRowViewModel(
     IReadOnlyList<PhaseSegment> Segments,
     string StateKey,
     string StateText,
-    string? TimeText);
+    string? TimeText)
+{
+    // UI Automation names the list item after it.
+    public override string ToString() => Title;
+}
