@@ -1,5 +1,6 @@
 using System.Windows;
 using Sforge.App.ViewModels;
+using Sforge.App.Views.Chrome;
 
 namespace Sforge.App.Views;
 
@@ -8,6 +9,10 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+
+        // The title bar: Snap Layouts on the maximize button and the maximized inset (after InitializeComponent,
+        // so its hook answers WM_NCHITTEST before WindowChrome's).
+        TitleBarChrome.Attach(this, TitleBar, MaximizeButton, Root);
 
         // Coming back from a terminal fix re-checks the environment (APP-18); the ViewModel decides whether to.
         Activated += async (_, _) =>
@@ -18,4 +23,11 @@ public partial class MainWindow : Window
             }
         };
     }
+
+    // Window state is the View's business; the ViewModel only provides the button names.
+    private void OnMinimizeClick(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
+
+    private void OnMaximizeClick(object sender, RoutedEventArgs e) => TitleBarChrome.ToggleMaximize(this);
+
+    private void OnCloseClick(object sender, RoutedEventArgs e) => SystemCommands.CloseWindow(this);
 }

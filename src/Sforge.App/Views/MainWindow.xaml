@@ -14,59 +14,103 @@
         WindowStartupLocation="CenterScreen"
         AutomationProperties.AutomationId="MainWindow">
 
-    <DockPanel>
-        <!-- Top bar: the app name, the opened repository, and the environment button (APP-18). Dark in both themes. -->
-        <Border DockPanel.Dock="Top" Background="{DynamicResource App.Brush.Bar}" MinHeight="46" Padding="16,6">
-            <DockPanel>
+    <!-- The Windows title bar is gone: the top bar below is the title bar. WindowChrome keeps dragging, snapping,
+         resizing, the shadow, and the system menu; TitleBarChrome sets the caption height from the bar's Height. -->
+    <WindowChrome.WindowChrome>
+        <WindowChrome GlassFrameThickness="0,0,0,1" UseAeroCaptionButtons="False" CornerRadius="0"
+                      ResizeBorderThickness="{x:Static SystemParameters.WindowResizeBorderThickness}" />
+    </WindowChrome.WindowChrome>
+
+    <DockPanel x:Name="Root">
+        <!-- Title bar: the app name, the opened repository, the environment button (APP-18), and the window buttons.
+             Dark in both themes. Text is caption (drag, double-click, system menu); only buttons take clicks. -->
+        <Grid x:Name="TitleBar" DockPanel.Dock="Top" Background="{DynamicResource App.Brush.Bar}" Height="46">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <DockPanel Margin="16,0,12,0" Style="{StaticResource App.TitleBarContent}">
                 <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" FontSize="16" FontWeight="Medium"
-                           Foreground="{DynamicResource App.Brush.OnBar}" Text="{Binding Shell.Title}" />
-                <Button DockPanel.Dock="Right"
-                        Command="{Binding ShowEnvironmentCommand}"
-                        Visibility="{Binding IsShellVisible, Converter={StaticResource BooleanToVisibilityConverter}}"
-                        Height="28" Padding="10,0" FontSize="12"
-                        materialDesign:ButtonAssist.CornerRadius="14"
-                        AutomationProperties.AutomationId="TopBarEnvironment"
-                        AutomationProperties.Name="{Binding EnvironmentText}">
+                           Foreground="{DynamicResource App.Brush.OnBar}" Text="{Binding Shell.Title}"
+                           AutomationProperties.AutomationId="TitleBarAppName" />
+                <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" Margin="12,0,0,0"
+                           Foreground="{DynamicResource App.Brush.OnBar}" FontFamily="{StaticResource App.Font.Mono}" FontSize="13"
+                           Visibility="{Binding IsShellVisible, Converter={StaticResource BooleanToVisibilityConverter}}"
+                           Text="{Binding RepositoryName}" AutomationProperties.AutomationId="TopBarRepoName" />
+                <TextBlock VerticalAlignment="Center" HorizontalAlignment="Left" Margin="10,0,0,0"
+                           Foreground="{DynamicResource App.Brush.OnBar}" FontFamily="{StaticResource App.Font.Mono}" FontSize="13"
+                           Opacity="0.7" TextTrimming="CharacterEllipsis"
+                           Visibility="{Binding IsShellVisible, Converter={StaticResource BooleanToVisibilityConverter}}"
+                           Text="{Binding RepositoryPath}" AutomationProperties.AutomationId="TopBarRepoPath" />
+            </DockPanel>
+
+            <Button Grid.Column="1" Margin="0,0,12,0"
+                    Command="{Binding ShowEnvironmentCommand}"
+                    Visibility="{Binding IsShellVisible, Converter={StaticResource BooleanToVisibilityConverter}}"
+                    Height="28" Padding="10,0" FontSize="12"
+                    WindowChrome.IsHitTestVisibleInChrome="True"
+                    materialDesign:ButtonAssist.CornerRadius="14"
+                    AutomationProperties.AutomationId="TopBarEnvironment"
+                    AutomationProperties.Name="{Binding EnvironmentText}">
+                <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource MaterialDesignOutlinedButton}">
+                        <Setter Property="Foreground" Value="{DynamicResource App.Brush.OnBar}" />
+                        <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.OnBar}" />
+                        <Style.Triggers>
+                            <!-- Items left to fix: the muted orange of "needs you" (APP-14). -->
+                            <DataTrigger Binding="{Binding EnvironmentNeedsAttention}" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource App.Brush.AttentionBackground}" />
+                                <Setter Property="Foreground" Value="{DynamicResource App.Brush.Attention}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Attention}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Button.Style>
+                <StackPanel Orientation="Horizontal">
+                    <materialDesign:PackIcon Width="14" Height="14" VerticalAlignment="Center" Margin="0,0,6,0">
+                        <materialDesign:PackIcon.Style>
+                            <Style TargetType="materialDesign:PackIcon">
+                                <Setter Property="Kind" Value="Check" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding EnvironmentNeedsAttention}" Value="True">
+                                        <Setter Property="Kind" Value="AlertCircleOutline" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </materialDesign:PackIcon.Style>
+                    </materialDesign:PackIcon>
+                    <TextBlock Text="{Binding EnvironmentText}" VerticalAlignment="Center" />
+                </StackPanel>
+            </Button>
+
+            <!-- Window buttons, flush with the window's right edge (commands in MainWindow.xaml.cs). -->
+            <StackPanel Grid.Column="2" Orientation="Horizontal">
+                <Button Style="{StaticResource App.CaptionButton}" Content="&#xE921;" Click="OnMinimizeClick"
+                        AutomationProperties.AutomationId="TitleBarMinimize"
+                        AutomationProperties.Name="{Binding MinimizeText}" ToolTip="{Binding MinimizeText}" />
+                <Button x:Name="MaximizeButton" Click="OnMaximizeClick" AutomationProperties.AutomationId="TitleBarMaximize">
                     <Button.Style>
-                        <Style TargetType="Button" BasedOn="{StaticResource MaterialDesignOutlinedButton}">
-                            <Setter Property="Foreground" Value="{DynamicResource App.Brush.OnBar}" />
-                            <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.OnBar}" />
+                        <Style TargetType="Button" BasedOn="{StaticResource App.CaptionButton}">
+                            <Setter Property="Content" Value="&#xE922;" />
+                            <Setter Property="AutomationProperties.Name" Value="{Binding MaximizeText}" />
+                            <Setter Property="ToolTip" Value="{Binding MaximizeText}" />
                             <Style.Triggers>
-                                <!-- Items left to fix: the muted orange of "needs you" (APP-14). -->
-                                <DataTrigger Binding="{Binding EnvironmentNeedsAttention}" Value="True">
-                                    <Setter Property="Background" Value="{DynamicResource App.Brush.AttentionBackground}" />
-                                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.Attention}" />
-                                    <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Attention}" />
+                                <DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType=Window}}" Value="Maximized">
+                                    <Setter Property="Content" Value="&#xE923;" />
+                                    <Setter Property="AutomationProperties.Name" Value="{Binding RestoreText}" />
+                                    <Setter Property="ToolTip" Value="{Binding RestoreText}" />
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
                     </Button.Style>
-                    <StackPanel Orientation="Horizontal">
-                        <materialDesign:PackIcon Width="14" Height="14" VerticalAlignment="Center" Margin="0,0,6,0">
-                            <materialDesign:PackIcon.Style>
-                                <Style TargetType="materialDesign:PackIcon">
-                                    <Setter Property="Kind" Value="Check" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding EnvironmentNeedsAttention}" Value="True">
-                                            <Setter Property="Kind" Value="AlertCircleOutline" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </materialDesign:PackIcon.Style>
-                        </materialDesign:PackIcon>
-                        <TextBlock Text="{Binding EnvironmentText}" VerticalAlignment="Center" />
-                    </StackPanel>
                 </Button>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0"
-                            Visibility="{Binding IsShellVisible, Converter={StaticResource BooleanToVisibilityConverter}}">
-                    <TextBlock Foreground="{DynamicResource App.Brush.OnBar}" FontFamily="{StaticResource App.Font.Mono}" FontSize="13"
-                               Text="{Binding RepositoryName}" AutomationProperties.AutomationId="TopBarRepoName" />
-                    <TextBlock Foreground="{DynamicResource App.Brush.OnBar}" FontFamily="{StaticResource App.Font.Mono}" FontSize="13"
-                               Opacity="0.7" Margin="10,0,0,0" TextTrimming="CharacterEllipsis"
-                               Text="{Binding RepositoryPath}" AutomationProperties.AutomationId="TopBarRepoPath" />
-                </StackPanel>
-            </DockPanel>
-        </Border>
+                <Button Style="{StaticResource App.CaptionCloseButton}" Content="&#xE8BB;" Click="OnCloseClick"
+                        AutomationProperties.AutomationId="TitleBarClose"
+                        AutomationProperties.Name="{Binding CloseText}" ToolTip="{Binding CloseText}" />
+            </StackPanel>
+        </Grid>
 
         <Grid>
             <!-- The app for the opened repository. -->
