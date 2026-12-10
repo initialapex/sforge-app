@@ -68,6 +68,7 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
             _exePath = exePath ?? string.Empty;
         }
 
+        _details?.Open(repository, exePath ?? string.Empty);
         if (opened)
         {
             _hub.Apply(new RepositoryOpened(repository, _time.GetUtcNow()));
@@ -204,6 +205,11 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
         }
 
         _hub.Apply(result);
+        if (result is WorkspacesListed listed)
+        {
+            _details?.Listed(repository, listed.Workspaces);
+        }
+
         if (paths is not null)
         {
             try
