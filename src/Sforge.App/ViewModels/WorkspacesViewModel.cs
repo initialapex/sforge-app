@@ -21,7 +21,7 @@ public enum PhaseSegment
 public partial class WorkspacesViewModel : ObservableObject
 {
     /// <summary>The phases of the bar, in order; any other phase shows its name and no filled segment.</summary>
-    private static readonly string[] Phases = ["spec", "target", "implement", "verify", "integrate", "pr"];
+    internal static readonly string[] Phases =["spec", "target", "implement", "verify", "integrate", "pr"];
 
     /// <summary>The groups in the order the page shows them.</summary>
     private static readonly (AgentActivity Activity, string Key)[] GroupOrder =
@@ -52,6 +52,7 @@ public partial class WorkspacesViewModel : ObservableObject
         RefreshLabel = localizer.Get("workspaces.refresh");
         LoadingText = localizer.Get("workspaces.loading");
         EmptyText = localizer.Get("workspaces.empty");
+        OpenLabel = localizer.Get("workspaces.open");
 
         // Relative times are recomputed on every hub change, so they are at most one safety refresh (60 s) old.
         hub.Changed += (_, e) => Build(e.State);
@@ -93,10 +94,30 @@ public partial class WorkspacesViewModel : ObservableObject
     private Task RefreshAsync() => _source.RefreshAsync();
 
     /// <summary>The 開啟 button of a row (entry-and-back decision).</summary>
-    public string OpenLabel => string.Empty;
+    public string OpenLabel { get; }
 
     [RelayCommand]
-    private void Open(WorkspaceRowViewModel row) => throw new NotImplementedException();
+    private void Open(WorkspaceRowViewModel row) => _opener?.Open(row.Id);
+
+    /// <summary>The bar's six segments: done before the phase, current at it, todo after; a phase outside the six fills none.</summary>
+    internal static IReadOnlyList<PhaseSegment> Segments(string phase)
+    {
+        var at = Array.IndexOf(Phases, phase);
+        return [.. Phases.Select((_, k) => at < 0 || k > at ? PhaseSegment.Todo : k < at ? PhaseSegment.Done : PhaseSegment.Current)];
+    }
+
+    /// <summary>The state key of a workspace, the same on every screen: waiting, running, or idle.</summary>
+    internal static string StateKey(AgentActivity activity) => GroupOrder.First(g => g.Activity == activity).Key;
+
+    /// <summary>剛剛 under a minute, then whole minutes, hours (under a day), and days.</summary>
+    internal static string Ago(Localizer localizer, TimeProvider time, DateTimeOffset at)
+    {
+        var age = time.GetUtcNow() - at;
+        return age < TimeSpan.FromMinutes(1) ? localizer.Get("time.justNow")
+            : age < TimeSpan.FromHours(1) ? localizer.Format("time.minutes", (int)age.TotalMinutes)
+            : age < TimeSpan.FromDays(1) ? localizer.Format("time.hours", (int)age.TotalHours)
+            : localizer.Format("time.days", (int)age.TotalDays);
+    }
 
     private void Build(HubState state)
     {
@@ -122,7 +143,7 @@ public partial class WorkspacesViewModel : ObservableObject
     private WorkspaceRowViewModel Row(WorkspaceInfo workspace)
     {
         var at = Array.IndexOf(Phases, workspace.Phase);
-        var key = GroupOrder.First(g => g.Activity == workspace.Activity).Key;
+        var key = StateKey(workspace.Activity);
         return new WorkspaceRowViewModel(
             workspace.Id,
             workspace.Title,
@@ -130,21 +151,13 @@ public partial class WorkspacesViewModel : ObservableObject
             ShowTerminal: workspace.ActivityUpdatedAt is not null,
             _localizer.Get("workspaces.terminal"),
             at < 0 ? workspace.Phase : $"{workspace.Phase} · {at + 1}/{Phases.Length}",
-            [.. Phases.Select((_, k) => at < 0 || k > at ? PhaseSegment.Todo : k < at ? PhaseSegment.Done : PhaseSegment.Current)],
+            Segments(workspace.Phase),
             key,
             _localizer.Get("workspaces.state." + key),
             workspace.ActivityUpdatedAt is { } updated ? _localizer.Format("workspaces.updated", Ago(updated)) : null);
     }
 
-    // 剛剛 under a minute, then whole minutes, hours (under a day), and days.
-    private string Ago(DateTimeOffset at)
-    {
-        var age = _time.GetUtcNow() - at;
-        return age < TimeSpan.FromMinutes(1) ? _localizer.Get("time.justNow")
-            : age < TimeSpan.FromHours(1) ? _localizer.Format("time.minutes", (int)age.TotalMinutes)
-            : age < TimeSpan.FromDays(1) ? _localizer.Format("time.hours", (int)age.TotalHours)
-            : _localizer.Format("time.days", (int)age.TotalDays);
-    }
+    private string Ago(DateTimeOffset at) => Ago(_localizer, _time, at);
 }
 
 /// <summary>A state group of the list: its key (waiting, running, idle), title, count, and rows.</summary>
