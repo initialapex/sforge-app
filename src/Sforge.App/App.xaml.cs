@@ -74,6 +74,7 @@ public partial class App : Application
             // Stop the list runs, timers and file watchers before the first await: the app may end before the code
             // after it runs. Disposing the host disposes the source again, which does nothing.
             _host.Services.GetRequiredService<WorkspaceSource>().Dispose();
+            _host.Services.GetRequiredService<WorkspaceDetailSource>().Dispose();
 
             // The app owns the claude sessions it started: stop them, then close the permission pipe.
             await _host.Services.GetRequiredService<ClaudeSessionLauncher>().StopAllAsync();
@@ -125,6 +126,9 @@ public partial class App : Application
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton(_ => new ForgeHub(SynchronizationContext.Current));
         services.AddSingleton<IRepositoryWatcher, RepositoryWatcher>();
+        services.AddSingleton<WorkspaceDetailSource>();
+        services.AddSingleton<IWorkspaceDetailSource>(sp => sp.GetRequiredService<WorkspaceDetailSource>());
+        // The container fills WorkspaceSource's optional detail source with the registered one.
         services.AddSingleton<WorkspaceSource>();
         services.AddSingleton<IWorkspaceSource>(sp => sp.GetRequiredService<WorkspaceSource>());
 
