@@ -31,6 +31,7 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
     private readonly TimeProvider _time;
     private readonly ITimer _debounce;
     private readonly ITimer _safety;
+    private readonly WorkspaceDetailSource? _details;
     private readonly object _lock = new();
 
     // The triggers since the current run started: the next run completes them all.
@@ -40,7 +41,8 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
     private bool _running;
     private bool _disposed;
 
-    public WorkspaceSource(ForgeHub hub, IProcessRunner runner, IRepositoryWatcher watcher, TimeProvider time)
+    /// <param name="details">The detail source this source hands the exe and every list to; null reads no details.</param>
+    public WorkspaceSource(ForgeHub hub, IProcessRunner runner, IRepositoryWatcher watcher, TimeProvider time, WorkspaceDetailSource? details = null)
     {
         ArgumentNullException.ThrowIfNull(watcher);
         ArgumentNullException.ThrowIfNull(time);
@@ -48,6 +50,7 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
         _runner = runner;
         _watcher = watcher;
         _time = time;
+        _details = details;
         _debounce = time.CreateTimer(OnTimer, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         _safety = time.CreateTimer(OnTimer, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         watcher.Changed += OnFileEvent;
@@ -65,6 +68,7 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
             _exePath = exePath ?? string.Empty;
         }
 
+        _details?.Open(repository, exePath ?? string.Empty);
         if (opened)
         {
             _hub.Apply(new RepositoryOpened(repository, _time.GetUtcNow()));
@@ -201,6 +205,11 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
         }
 
         _hub.Apply(result);
+        if (result is WorkspacesListed listed)
+        {
+            _details?.Listed(repository, listed.Workspaces);
+        }
+
         if (paths is not null)
         {
             try
@@ -227,6 +236,12 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
 
     private void OnFileEvent(object? sender, EventArgs e)
     {
+        // A recorded result changes no list column; the detail source reads it.
+        if (e is WorkspaceFileEventArgs { File: WorkspaceFile.Verify })
+        {
+            return;
+        }
+
         try
         {
             // Every event restarts the wait, so a burst ends in one run 300 ms after its last event.

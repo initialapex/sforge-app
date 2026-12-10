@@ -2,6 +2,30 @@ using System.Text.Json;
 
 namespace Sforge.App.Core.Hub;
 
+/// <summary>The file of a workspace's <c>.sforge</c> folder that an event is about.</summary>
+public enum WorkspaceFile
+{
+    /// <summary><c>req.md</c>.</summary>
+    Req,
+
+    /// <summary><c>verify.json</c>.</summary>
+    Verify,
+
+    /// <summary><c>sessions/*.json</c>.</summary>
+    Session,
+}
+
+/// <summary>
+/// The arguments of an event under a workspace's <c>.sforge</c> folder; <see cref="WorkspacePath"/> is the path as
+/// given to <see cref="IRepositoryWatcher.Watch"/>. Events of the worktree root carry <see cref="EventArgs.Empty"/>.
+/// </summary>
+public sealed class WorkspaceFileEventArgs(string workspacePath, WorkspaceFile file) : EventArgs
+{
+    public string WorkspacePath { get; } = workspacePath;
+
+    public WorkspaceFile File { get; } = file;
+}
+
 /// <summary>Tells the workspace source that a workspace may have changed on disk (file-events decision).</summary>
 public interface IRepositoryWatcher : IDisposable
 {
@@ -14,7 +38,7 @@ public interface IRepositoryWatcher : IDisposable
 
 /// <summary>
 /// FileSystemWatcher on <c>&lt;repo&gt;/&lt;worktreeRoot&gt;</c> (folders, not recursive) and on each workspace's
-/// <c>.sforge</c> folder, passing on only <c>req.md</c> and <c>sessions/*.json</c>.
+/// <c>.sforge</c> folder, passing on only <c>req.md</c>, <c>verify.json</c> and <c>sessions/*.json</c>.
 /// </summary>
 public sealed class RepositoryWatcher : IRepositoryWatcher
 {
@@ -45,7 +69,7 @@ public sealed class RepositoryWatcher : IRepositoryWatcher
                 Path.Combine(repository, workspace, ".sforge"),
                 recursive: true,
                 NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite,
-                OnWorkspaceEvent);
+                (_, e) => OnWorkspaceEvent(workspace, e));
         }
 
         List<FileSystemWatcher> old;
@@ -78,22 +102,29 @@ public sealed class RepositoryWatcher : IRepositoryWatcher
         DisposeAll(old);
     }
 
-    /// <summary>Whether an event under a workspace's <c>.sforge</c> folder matters: <c>req.md</c> or <c>sessions/*.json</c>.</summary>
-    private static bool IsRelevant(string? relativeName)
+    /// <summary>The file an event under a workspace's <c>.sforge</c> folder is about; null when it does not matter.</summary>
+    private static WorkspaceFile? Classify(string? relativeName)
     {
         if (string.IsNullOrEmpty(relativeName))
         {
-            return false;
+            return null;
         }
 
         var name = relativeName.Replace('/', Path.DirectorySeparatorChar);
         if (string.Equals(name, "req.md", StringComparison.OrdinalIgnoreCase))
         {
-            return true;
+            return WorkspaceFile.Req;
+        }
+
+        if (string.Equals(name, "verify.json", StringComparison.OrdinalIgnoreCase))
+        {
+            return WorkspaceFile.Verify;
         }
 
         return string.Equals(Path.GetDirectoryName(name), "sessions", StringComparison.OrdinalIgnoreCase)
-            && string.Equals(Path.GetExtension(name), ".json", StringComparison.OrdinalIgnoreCase);
+            && string.Equals(Path.GetExtension(name), ".json", StringComparison.OrdinalIgnoreCase)
+            ? WorkspaceFile.Session
+            : null;
     }
 
     // The worktreeRoot of .sforge.json; the default when the file is missing or unreadable.
@@ -143,7 +174,7 @@ public sealed class RepositoryWatcher : IRepositoryWatcher
             watcher.Changed += handler;
             watcher.Deleted += handler;
             watcher.Renamed += (sender, e) => handler(sender, e);
-            watcher.Error += (_, _) => Raise();
+            watcher.Error += (_, _) => Raise(EventArgs.Empty);
             watcher.EnableRaisingEvents = true;
             watchers.Add(watcher);
             watcher = null;
@@ -158,16 +189,16 @@ public sealed class RepositoryWatcher : IRepositoryWatcher
         }
     }
 
-    private void OnRootEvent(object sender, FileSystemEventArgs e) => Raise();
+    private void OnRootEvent(object sender, FileSystemEventArgs e) => Raise(EventArgs.Empty);
 
-    private void OnWorkspaceEvent(object sender, FileSystemEventArgs e)
+    private void OnWorkspaceEvent(string workspacePath, FileSystemEventArgs e)
     {
         // A rename counts by either name: s.json.tmp -> s.json writes a state, s.json -> elsewhere removes one.
-        if (IsRelevant(e.Name) || (e is RenamedEventArgs renamed && IsRelevant(renamed.OldName)))
+        if ((Classify(e.Name) ?? (e is RenamedEventArgs renamed ? Classify(renamed.OldName) : null)) is { } file)
         {
-            Raise();
+            Raise(new WorkspaceFileEventArgs(workspacePath, file));
         }
     }
 
-    private void Raise() => Changed?.Invoke(this, EventArgs.Empty);
+    private void Raise(EventArgs e) => Changed?.Invoke(this, e);
 }

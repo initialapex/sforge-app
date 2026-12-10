@@ -1,3 +1,5 @@
+using Sforge.App.Core.Cli;
+
 namespace Sforge.App.Core.Hub;
 
 /// <summary>What the agents of a workspace are doing, as <c>sforge list</c> reports it (any other value reads as idle).</summary>
@@ -23,8 +25,15 @@ public sealed record WorkspaceInfo(
     DateTimeOffset? ActivityUpdatedAt);
 
 /// <summary>
-/// The app's shared state (hub-shape decision): one immutable snapshot that every screen reads. This task holds the
-/// workspace slice only; later slices add their own fields.
+/// What <c>sforge req show</c> and <c>sforge verify list</c> last said about one workspace. A view is null until its
+/// first successful read; <see cref="Error"/> is the message of the last read when it failed (the views stay as they
+/// were) and null after a read succeeds. <see cref="ReadAt"/> is when the last read, successful or not, ended.
+/// </summary>
+public sealed record WorkspaceDetail(string WorkspaceId, ReqView? Req, VerifyList? Verify, DateTimeOffset ReadAt, string? Error);
+
+/// <summary>
+/// The app's shared state (hub-shape decision): one immutable snapshot that every screen reads. It holds the
+/// workspace slice and, per workspace, its details.
 /// </summary>
 /// <param name="RepositoryPath">The opened repository, or null before one is opened.</param>
 /// <param name="Workspaces">The workspaces in the order the CLI lists them.</param>
@@ -40,7 +49,12 @@ public sealed record HubState(
     DateTimeOffset? RefreshedAt,
     string? Error)
 {
+    private static readonly IReadOnlyDictionary<string, WorkspaceDetail> NoDetails = new Dictionary<string, WorkspaceDetail>(StringComparer.Ordinal);
+
     public static HubState Empty { get; } = new(null, [], false, false, null, null);
+
+    /// <summary>The details of the listed workspaces that have been read, by workspace id.</summary>
+    public IReadOnlyDictionary<string, WorkspaceDetail> Details { get; init; } = NoDetails;
 }
 
 /// <summary>What one input changed, for subscribers that animate or update in place.</summary>
@@ -54,6 +68,9 @@ public sealed record WorkspaceChanged(WorkspaceInfo Before, WorkspaceInfo After)
 
 public sealed record WorkspaceRemoved(WorkspaceInfo Workspace) : HubChange;
 
+/// <summary>A workspace's details: <see cref="Before"/> is null when added, <see cref="After"/> null when removed.</summary>
+public sealed record DetailChanged(string WorkspaceId, WorkspaceDetail? Before, WorkspaceDetail? After) : HubChange;
+
 /// <summary>Something a source tells the hub; each carries the time it happened (APP-24 records these later).</summary>
 public abstract record HubInput(DateTimeOffset At);
 
@@ -64,6 +81,12 @@ public sealed record ListStarted(DateTimeOffset At) : HubInput(At);
 public sealed record WorkspacesListed(IReadOnlyList<WorkspaceInfo> Workspaces, DateTimeOffset At) : HubInput(At);
 
 public sealed record ListFailed(string Message, DateTimeOffset At) : HubInput(At);
+
+/// <summary>A read of one workspace ended; a null view was not read this time and keeps its previous value.</summary>
+public sealed record DetailsRead(string WorkspaceId, ReqView? Req, VerifyList? Verify, DateTimeOffset At) : HubInput(At);
+
+/// <summary>A read of one workspace failed; its previous views stay.</summary>
+public sealed record DetailsFailed(string WorkspaceId, string Message, DateTimeOffset At) : HubInput(At);
 
 /// <summary>The new snapshot and what the input changed in it.</summary>
 public sealed class HubChangedEventArgs(HubState state, IReadOnlyList<HubChange> changes) : EventArgs

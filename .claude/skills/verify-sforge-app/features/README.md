@@ -14,7 +14,7 @@ that tests (`[Trait("AC", ...)]`), req files and PRs use.
 | Chat session (back end, no screen) | [chat-session.md](chat-session.md) | chat-session.start-args, chat-session.resume-args, chat-session.mcp-config, chat-session.env-host-removed, chat-session.env-outside-claude, chat-session.env-fixed-list, chat-session.send, chat-session.events, chat-session.turn-cost, chat-session.stop, chat-session.live |
 | Permission prompts (back end, no screen) | [permission.md](permission.md) | permission.pipe-current-user, permission.ask-allow, permission.ask-deny, permission.risk, permission.progress, permission.app-unreachable, permission.withdrawn, permission.mcp-mode |
 | Environment check and the top bar | [envcheck.md](envcheck.md) | envcheck.items, envcheck.enter-rule, envcheck.app-fix, envcheck.terminal-fix, envcheck.cli-problem, envcheck.ready-repo, envcheck.fresh-repo, envcheck.not-a-repo, envcheck.cli-too-old, cli.exe-locator, cli.json-client, startup.repo-option |
-| Workspace list (screen B) and the state hub | [workspaces.md](workspaces.md) | hub.snapshot-changes, hub.list-failure, hub.dispatch, cli.list-fields, workspaces.refresh-triggers, workspaces.file-watch, workspaces.rows, workspaces.page-states, shell.landing, app.workspace-source, workspaces.list, workspaces.live-update |
+| Workspace list (screen B) and the state hub | [workspaces.md](workspaces.md) | hub.snapshot-changes, hub.list-failure, hub.dispatch, cli.list-fields, workspaces.refresh-triggers, workspaces.file-watch, workspaces.rows, workspaces.page-states, shell.landing, app.workspace-source, workspaces.list, workspaces.live-update, cli.req-show, cli.verify-list, hub.details, details.read-triggers, details.concurrency, workspaces.file-watch-verify |
 
 ## Common preconditions
 
