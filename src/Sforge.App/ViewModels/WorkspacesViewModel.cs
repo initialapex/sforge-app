@@ -31,8 +31,17 @@ public partial class WorkspacesViewModel : ObservableObject
     private readonly Localizer _localizer;
     private readonly TimeProvider _time;
 
+    private readonly IWorkspaceOpener? _opener;
+
     public WorkspacesViewModel(ForgeHub hub, IWorkspaceSource source, Localizer localizer, TimeProvider time)
+        : this(hub, source, localizer, time, null)
     {
+    }
+
+    /// <summary>The app's constructor: <paramref name="opener"/> shows a workspace's detail page (screen D).</summary>
+    public WorkspacesViewModel(ForgeHub hub, IWorkspaceSource source, Localizer localizer, TimeProvider time, IWorkspaceOpener? opener)
+    {
+        _opener = opener;
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(localizer);
         _source = source;
@@ -82,6 +91,12 @@ public partial class WorkspacesViewModel : ObservableObject
 
     [RelayCommand]
     private Task RefreshAsync() => _source.RefreshAsync();
+
+    /// <summary>The 開啟 button of a row (entry-and-back decision).</summary>
+    public string OpenLabel => string.Empty;
+
+    [RelayCommand]
+    private void Open(WorkspaceRowViewModel row) => throw new NotImplementedException();
 
     private void Build(HubState state)
     {
