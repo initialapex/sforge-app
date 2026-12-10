@@ -12,6 +12,12 @@
     <Color x:Key="App.Color.Bar">#000000</Color>
     <!-- Text on the top bar: the bar is dark in both themes. -->
     <Color x:Key="App.Color.OnBar">#FFFFFF</Color>
+    <!-- Title bar buttons, as Windows 11 draws them on a dark bar: the same in both themes. -->
+    <Color x:Key="App.Color.CaptionHover">#1AFFFFFF</Color>
+    <Color x:Key="App.Color.CaptionPressed">#0FFFFFFF</Color>
+    <Color x:Key="App.Color.CaptionCloseHover">#C42B1C</Color>
+    <Color x:Key="App.Color.CaptionClosePressed">#E6C42B1C</Color>
+    <Color x:Key="App.Color.OnCaptionClose">#FFFFFF</Color>
     <Color x:Key="App.Color.Agent">#202020</Color>
     <Color x:Key="App.Color.Attention">#D9A06C</Color>
     <Color x:Key="App.Color.AttentionBackground">#352718</Color>
@@ -32,6 +38,11 @@
     <SolidColorBrush x:Key="App.Brush.OnPrimary" Color="{StaticResource App.Color.OnPrimary}" />
     <SolidColorBrush x:Key="App.Brush.Bar" Color="{StaticResource App.Color.Bar}" />
     <SolidColorBrush x:Key="App.Brush.OnBar" Color="{StaticResource App.Color.OnBar}" />
+    <SolidColorBrush x:Key="App.Brush.CaptionHover" Color="{StaticResource App.Color.CaptionHover}" />
+    <SolidColorBrush x:Key="App.Brush.CaptionPressed" Color="{StaticResource App.Color.CaptionPressed}" />
+    <SolidColorBrush x:Key="App.Brush.CaptionCloseHover" Color="{StaticResource App.Color.CaptionCloseHover}" />
+    <SolidColorBrush x:Key="App.Brush.CaptionClosePressed" Color="{StaticResource App.Color.CaptionClosePressed}" />
+    <SolidColorBrush x:Key="App.Brush.OnCaptionClose" Color="{StaticResource App.Color.OnCaptionClose}" />
     <SolidColorBrush x:Key="App.Brush.Agent" Color="{StaticResource App.Color.Agent}" />
     <SolidColorBrush x:Key="App.Brush.Attention" Color="{StaticResource App.Color.Attention}" />
     <SolidColorBrush x:Key="App.Brush.AttentionBackground" Color="{StaticResource App.Color.AttentionBackground}" />
