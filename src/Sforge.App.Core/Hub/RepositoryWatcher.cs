@@ -2,6 +2,30 @@ using System.Text.Json;
 
 namespace Sforge.App.Core.Hub;
 
+/// <summary>The file of a workspace's <c>.sforge</c> folder that an event is about.</summary>
+public enum WorkspaceFile
+{
+    /// <summary><c>req.md</c>.</summary>
+    Req,
+
+    /// <summary><c>verify.json</c>.</summary>
+    Verify,
+
+    /// <summary><c>sessions/*.json</c>.</summary>
+    Session,
+}
+
+/// <summary>
+/// The arguments of an event under a workspace's <c>.sforge</c> folder; <see cref="WorkspacePath"/> is the path as
+/// given to <see cref="IRepositoryWatcher.Watch"/>. Events of the worktree root carry <see cref="EventArgs.Empty"/>.
+/// </summary>
+public sealed class WorkspaceFileEventArgs(string workspacePath, WorkspaceFile file) : EventArgs
+{
+    public string WorkspacePath { get; } = workspacePath;
+
+    public WorkspaceFile File { get; } = file;
+}
+
 /// <summary>Tells the workspace source that a workspace may have changed on disk (file-events decision).</summary>
 public interface IRepositoryWatcher : IDisposable
 {

@@ -122,6 +122,14 @@ public sealed class SforgeCli(string exePath, IProcessRunner runner, TimeSpan ti
             : CliResult<IReadOnlyList<WorkshopSummary>>.Ok(list.Workshops, response.Message);
     }
 
+    /// <summary><c>sforge req show --json</c>, run inside the workshop's <paramref name="worktree"/> (no --repo option).</summary>
+    public Task<CliResult<ReqView>> ReqShowAsync(string worktree, CancellationToken cancellationToken = default) =>
+        throw new NotImplementedException();
+
+    /// <summary><c>sforge verify list --json</c>, run inside the workshop's <paramref name="worktree"/> (no --repo option).</summary>
+    public Task<CliResult<VerifyList>> VerifyListAsync(string worktree, CancellationToken cancellationToken = default) =>
+        throw new NotImplementedException();
+
     private static CliResponse? ReadEnvelope(string output)
     {
         var text = output.Trim();

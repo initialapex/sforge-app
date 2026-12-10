@@ -31,6 +31,7 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
     private readonly TimeProvider _time;
     private readonly ITimer _debounce;
     private readonly ITimer _safety;
+    private readonly WorkspaceDetailSource? _details;
     private readonly object _lock = new();
 
     // The triggers since the current run started: the next run completes them all.
@@ -40,7 +41,8 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
     private bool _running;
     private bool _disposed;
 
-    public WorkspaceSource(ForgeHub hub, IProcessRunner runner, IRepositoryWatcher watcher, TimeProvider time)
+    /// <param name="details">The detail source this source hands the exe and every list to; null reads no details.</param>
+    public WorkspaceSource(ForgeHub hub, IProcessRunner runner, IRepositoryWatcher watcher, TimeProvider time, WorkspaceDetailSource? details = null)
     {
         ArgumentNullException.ThrowIfNull(watcher);
         ArgumentNullException.ThrowIfNull(time);
@@ -48,6 +50,7 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
         _runner = runner;
         _watcher = watcher;
         _time = time;
+        _details = details;
         _debounce = time.CreateTimer(OnTimer, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         _safety = time.CreateTimer(OnTimer, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         watcher.Changed += OnFileEvent;

@@ -15,6 +15,8 @@ public static class HubReducer
                 state with { Workspaces = listed.Workspaces, Loaded = true, Refreshing = false, RefreshedAt = listed.At, Error = null },
                 Diff(state.Workspaces, listed.Workspaces)),
             ListFailed failed => (state with { Refreshing = false, Error = failed.Message }, []),
+            DetailsRead => throw new NotImplementedException(),
+            DetailsFailed => throw new NotImplementedException(),
             _ => throw new ArgumentException($"The hub does not know the input {input.GetType().Name}.", nameof(input)),
         };
     }
