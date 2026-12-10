@@ -6,7 +6,11 @@ namespace Sforge.App.Core.Hub;
 /// <summary>Keeps the hub's details slice current (detail-refresh decision).</summary>
 public interface IWorkspaceDetailSource
 {
-    /// <summary>Reads one workspace now (the detail page opened); completes when the hub holds the result.</summary>
+    /// <summary>
+    /// Reads one workspace now (the detail page opened). Completes when the result has been handed to the hub: a hub
+    /// without a context holds it already; a hub on the UI context applies it before any continuation posted later
+    /// there, so an await on the UI thread sees it.
+    /// </summary>
     Task RefreshDetailAsync(string workspaceId, CancellationToken cancellationToken = default);
 }
 

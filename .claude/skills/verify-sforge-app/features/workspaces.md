@@ -16,8 +16,18 @@ warning red above the last rows, which stay.
 Behind the page is the state hub (`ForgeHub`, Sforge.App.Core/Hub): one immutable `HubState` snapshot plus a
 `Changed` event with the list of changes; the page only subscribes. `WorkspaceSource` runs `sforge list` with the
 exe of the environment check when the repository is entered, 300 ms after the last file event of a burst
-(`<repo>/<worktreeRoot>` folders, each workspace's `.sforge/req.md` and `.sforge/sessions/*.json`), when the window
+(`<repo>/<worktreeRoot>` folders, each workspace's `.sforge/req.md` and `.sforge/sessions/*.json`; events name the workspace and the file), when the window
 is activated, every 60 s, and on 「重新整理」; runs never overlap.
+
+The hub also holds, per listed workspace, its details (`HubState.Details`, a `WorkspaceDetail` by workspace id): the
+whole `sforge req show --json` view and `sforge verify list --json` view (CLI 0.3.0 or later; an older exe gives
+TooOld), the time of the last read and the error of the last read when it failed (the views stay). No screen shows
+them yet; C (inbox) and D (workspace detail) read them. `WorkspaceDetailSource` runs both commands in the
+workspace's worktree when the workspace is new or its list row changed; `verify list` only for every list of a
+workspace in phase verify, integrate or pr; both 300 ms after the last `.sforge/req.md` event of a burst, only
+`verify list` after a `.sforge/verify.json` event (which runs no `sforge list`); both on
+`IWorkspaceDetailSource.RefreshDetailAsync(id)`. At most 4 processes run at once, reads of one workspace never
+overlap and queue one more; there is no periodic re-read. A detail leaves with its workspace or repository.
 
 ## Entry points
 - Entering a repository (`--repo`, the start screen) lands here; `NavWorkspaces` in the rail.
@@ -71,6 +81,11 @@ repository has no red item (git-hooks and repo-cli are orange), so the app shows
 ### workspaces.refresh-triggers / workspaces.file-watch  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (WorkspaceSourceTests, RepositoryWatcherTests; the
   file-watch tests use a real temporary folder).
+
+### cli.req-show / cli.verify-list / hub.details / details.read-triggers / details.concurrency / workspaces.file-watch-verify  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (SforgeCliDetailsTests with the real 0.3.0-alpha1
+  output in Cli/Data, HubDetailsTests, WorkspaceDetailSourceTests, RepositoryWatcherDetailTests on a real temporary
+  folder). Run the trigger and concurrency cases more than once: they wait on background reads.
 
 ### workspaces.rows / workspaces.page-states / shell.landing / app.workspace-source  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (WorkspacesViewModelTests, MainViewModelTests,
