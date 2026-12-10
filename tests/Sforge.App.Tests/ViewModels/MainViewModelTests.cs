@@ -28,12 +28,14 @@ public sealed class MainViewModelTests : IDisposable
     }
 
     [Fact]
-    [Trait("AC", "shell.navigation")]
-    public void Start_ShowsInbox()
+    [Trait("AC", "shell.landing")]
+    public void Start_ShowsTheWorkspaceList()
     {
         _viewModel.Start();
 
-        Assert.Equal([typeof(InboxViewModel)], _navigation.Requested);
+        Assert.Equal([typeof(WorkspacesViewModel)], _navigation.Requested);
+        Assert.Same(_viewModel.NavigationItems[1], _viewModel.SelectedNavigationItem);
+        Assert.Equal(["Inbox", "Workspaces", "Chat"], _viewModel.NavigationItems.Select(i => i.Title));
     }
 
     [Fact]

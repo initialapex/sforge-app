@@ -44,6 +44,10 @@ $cli  = "<a sforge.exe 0.3.0 or later>"   # for example tools\sforge.exe of the 
 & $sforge ui wait TopBarRepoName --match "." --timeout 30
 ```
 
+A repository whose doctor has orange items (a fresh fixture repository, see features/workspaces.md) stays on the
+environment check, where `TopBarRepoName` is empty and this wait times out: there, wait for `CheckEnter` instead,
+click it, then wait for the page the case needs.
+
 Ready when the chat page has answered the bridge handshake:
 
 ```powershell
@@ -69,7 +73,8 @@ again; do not drive an instance this run did not start.
 |---|---|
 | `Navigation` | The navigation rail (tab control) |
 | `NavInbox`, `NavWorkspaces`, `NavChat` | Navigation items; `click` selects the page |
-| `InboxPageTitle`, `WorkspacesPageTitle`, `ChatPageTitle` | Title text of each (still empty) page |
+| `InboxPageTitle`, `WorkspacesPageTitle`, `ChatPageTitle` | Title text of each page (the app lands on Workspaces) |
+| `WorkspacesCount`, `WorkspaceGroup-<key>`, `WorkspaceRow-<id>`, ... | The workspace list: see [features/workspaces.md](features/workspaces.md), which also says how to make a fixture repository |
 | `ChatPanel` | The chat panel |
 | `ChatPanelToggle` | Collapses the panel to a thin edge, or expands it |
 | `ChatPanelStatus` | Bridge status: "網頁已連線 · zh-TW · dark · 11 個字串" / "Web page connected · en · dark · 11 strings" |
@@ -138,6 +143,13 @@ under `.sforge/scratch/`):
 - a screenshot that shows the window title "sforge": `& $sforge ui screenshot .sforge/evidence/<case id>/<name>.png`
   (a whole-window shot can include a few pixels of the windows behind at the edges; that is the frame, not the
   app),
+- `sforge ui screenshot` copies the screen area of the window: if another window covers it (for example another
+  sforge-app that the developer runs), the image shows that window. Check that every shot shows your repository
+  name in the top bar. Neither `sforge ui click` nor a bare `SetForegroundWindow` reliably brings the window to
+  the front (Windows' foreground lock). Use [scripts/window.ps1](scripts/window.ps1) with the process id of your
+  instance: `-Action front` (attaches to the foreground thread, then BringWindowToTop and SetForegroundWindow),
+  `-Action check` before each shot, or `-Action capture -Out <png>` (PrintWindow of that window only, whatever
+  covers it),
 - a value read back another way, for example `sforge ui read ChatPanelStatus` next to the screenshot of the page.
 
 A final screenshot alone is not proof.

@@ -46,3 +46,23 @@ public sealed class FakeNavigationService : INavigationService
     public void NavigateTo<TViewModel>()
         where TViewModel : class => Requested.Add(typeof(TViewModel));
 }
+
+/// <summary>Records what the app asks of the workspace source.</summary>
+public sealed class FakeWorkspaceSource : Sforge.App.Core.Hub.IWorkspaceSource
+{
+    public List<(string Repository, string ExePath)> Opened { get; } = [];
+
+    public int Refreshes { get; private set; }
+
+    public Task OpenAsync(string repository, string exePath, CancellationToken cancellationToken = default)
+    {
+        Opened.Add((repository, exePath));
+        return Task.CompletedTask;
+    }
+
+    public Task RefreshAsync(CancellationToken cancellationToken = default)
+    {
+        Refreshes++;
+        return Task.CompletedTask;
+    }
+}
