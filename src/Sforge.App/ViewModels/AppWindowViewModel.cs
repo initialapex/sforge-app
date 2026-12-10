@@ -25,12 +25,6 @@ public partial class AppWindowViewModel(
     IMergeSource? merges = null,
     IWorkspaceCloser? closer = null) : ObservableObject
 {
-    // Stub: entering a repository opens the merge source with it and points the closer at it; window activation
-    // checks the merges (close-section).
-    private IMergeSource? Merges { get; } = merges;
-
-    private IWorkspaceCloser? Closer { get; } = closer;
-
     /// <summary>"sforge" on the start screen and the check; "&lt;repository&gt; - sforge" in the app.</summary>
     public string WindowTitle => IsShellVisible
         ? localizer.Format("titleBar.windowTitle", RepositoryName ?? string.Empty, localizer.Get("app.title"))
@@ -127,6 +121,12 @@ public partial class AppWindowViewModel(
         {
             UpdateTopBar(check);
             await workspaces.RefreshAsync().ConfigureAwait(true);
+
+            // A PR may have been merged while the developer was away (close-section).
+            if (merges is not null)
+            {
+                await merges.CheckAsync().ConfigureAwait(true);
+            }
         }
     }
 
@@ -185,6 +185,11 @@ public partial class AppWindowViewModel(
 
         // The list runs the exe the check used (exe-for-the-list); the source reports its own failures on the page.
         _ = workspaces.OpenAsync(check.Folder, check.ExePath ?? string.Empty);
+
+        // The inbox's 可以收尾: the merge check fetches the base branch now and then on its triggers, and 收尾 runs
+        // sforge close with the same exe in this repository (close-section).
+        closer?.Use(check.Folder, check.ExePath ?? string.Empty);
+        _ = merges?.OpenAsync(check.Folder);
         Page = null;
         if (!_shellStarted)
         {
