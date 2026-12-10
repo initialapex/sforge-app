@@ -17,7 +17,8 @@ public partial class AppWindowViewModel(
     Func<string, EnvironmentCheckViewModel> createCheck,
     RecentFolders recent,
     AppOptions options,
-    Localizer localizer) : ObservableObject
+    Localizer localizer,
+    Func<CloneViewModel>? createClone = null) : ObservableObject
 {
     // The check of the opened folder: the top bar's environment button shows it again without running doctor.
     private EnvironmentCheckViewModel? _check;
@@ -25,7 +26,10 @@ public partial class AppWindowViewModel(
 
     public MainViewModel Shell { get; } = shell;
 
-    /// <summary>The full-window page: a <see cref="StartViewModel"/> or an <see cref="EnvironmentCheckViewModel"/>; null shows the app.</summary>
+    /// <summary>
+    /// The full-window page: a <see cref="StartViewModel"/>, a <see cref="CloneViewModel"/> or an
+    /// <see cref="EnvironmentCheckViewModel"/>; null shows the app.
+    /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsShellVisible))]
     private object? _page;
@@ -61,6 +65,9 @@ public partial class AppWindowViewModel(
             Enter(check);
         }
     }
+
+    /// <summary>Opens a folder the clone page has just cloned: its check shows "剛 clone" on the git-repo row.</summary>
+    public Task OpenClonedAsync(ClonedFolder cloned) => throw new NotImplementedException($"{cloned} {createClone}");
 
     /// <summary>The window became active again (the developer may come back from a terminal).</summary>
     public async Task OnActivatedAsync()
