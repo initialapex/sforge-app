@@ -7,6 +7,8 @@
     <UseWPF>true</UseWPF>
     <AssemblyName>sforge-app</AssemblyName>
     <RootNamespace>Sforge.App</RootNamespace>
+    <!-- Program.Main picks the MCP permission mode or the WPF app (APP-22). -->
+    <StartupObject>Sforge.App.Program</StartupObject>
   </PropertyGroup>
 
   <ItemGroup>

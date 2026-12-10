@@ -5,8 +5,10 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Sforge.App.Core;
+using Sforge.App.Core.Chat;
 using Sforge.App.Core.Cli;
 using Sforge.App.Core.Localization;
+using Sforge.App.Core.Permissions;
 using Sforge.App.Core.Processes;
 using Sforge.App.Core.Setup;
 using Sforge.App.Core.Theming;
@@ -43,6 +45,9 @@ public partial class App : Application
         _host = BuildHost(options);
         await _host.StartAsync();
 
+        // Permission prompts of the claude sessions this app starts arrive on this pipe (APP-22).
+        _host.Services.GetRequiredService<PermissionBroker>().Start();
+
         // Apply the Windows theme before the window shows, so it does not flash in the wrong one.
         _host.Services.GetRequiredService<ThemeService>().Start();
 
@@ -60,6 +65,9 @@ public partial class App : Application
     {
         if (_host is not null)
         {
+            // The app owns the claude sessions it started: stop them, then close the permission pipe.
+            await _host.Services.GetRequiredService<ClaudeSessionLauncher>().StopAllAsync();
+            await _host.Services.GetRequiredService<PermissionBroker>().DisposeAsync();
             await _host.StopAsync();
             _host.Dispose();
         }
@@ -97,6 +105,19 @@ public partial class App : Application
         services.AddSingleton(sp => new RecentFolders(options.DataRoot, sp.GetRequiredService<IFileSystem>()));
         services.AddSingleton<IFolderPicker, FolderPicker>();
         services.AddSingleton<IClipboardService, ClipboardService>();
+
+        // The chat back end (APP-22): headless claude sessions and their permission prompts. The broker is given as
+        // an instance, so the container does not dispose it (it is IAsyncDisposable only; OnExit disposes it).
+        var broker = new PermissionBroker(
+            PermissionBroker.PipeNameFor(Environment.ProcessId), new ProcessRunner(), TimeSpan.FromSeconds(30));
+        services.AddSingleton(broker);
+        services.AddSingleton<IPermissionRegistry>(broker);
+        services.AddSingleton(sp => new ClaudeSessionLauncher(
+            new ClaudeLaunchSettings("claude", Environment.ProcessPath ?? "sforge-app.exe", options.DataRoot),
+            new InteractiveProcessStarter(),
+            new SystemEnvironmentSource(),
+            sp.GetRequiredService<IPermissionRegistry>(),
+            TimeProvider.System));
 
         // Shell: one instance for the application's lifetime.
         services.AddSingleton<MainWindow>();
