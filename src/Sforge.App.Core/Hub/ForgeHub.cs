@@ -11,12 +11,12 @@ public static class HubReducer
         {
             RepositoryOpened opened => OpenRepository(state, opened),
             ListStarted => (state with { Refreshing = true }, []),
-            WorkspacesListed listed => (
-                state with { Workspaces = listed.Workspaces, Loaded = true, Refreshing = false, RefreshedAt = listed.At, Error = null },
-                Diff(state.Workspaces, listed.Workspaces)),
+            WorkspacesListed listed => List(state, listed),
             ListFailed failed => (state with { Refreshing = false, Error = failed.Message }, []),
-            DetailsRead => throw new NotImplementedException(),
-            DetailsFailed => throw new NotImplementedException(),
+            DetailsRead read => SetDetail(state, read.WorkspaceId, before => new WorkspaceDetail(
+                read.WorkspaceId, read.Req ?? before?.Req, read.Verify ?? before?.Verify, read.At, null)),
+            DetailsFailed failed => SetDetail(state, failed.WorkspaceId, before => new WorkspaceDetail(
+                failed.WorkspaceId, before?.Req, before?.Verify, failed.At, failed.Message)),
             _ => throw new ArgumentException($"The hub does not know the input {input.GetType().Name}.", nameof(input)),
         };
     }
@@ -31,7 +31,50 @@ public static class HubReducer
 
         List<HubChange> changes = [new RepositoryChanged(opened.Path)];
         changes.AddRange(state.Workspaces.Select(w => new WorkspaceRemoved(w)));
-        return (state with { RepositoryPath = opened.Path, Workspaces = [], Loaded = false, RefreshedAt = null, Error = null }, changes);
+        changes.AddRange(state.Details.Values.Select(d => new DetailChanged(d.WorkspaceId, d, null)));
+        return (
+            state with
+            {
+                RepositoryPath = opened.Path,
+                Workspaces = [],
+                Loaded = false,
+                RefreshedAt = null,
+                Error = null,
+                Details = new Dictionary<string, WorkspaceDetail>(StringComparer.Ordinal),
+            },
+            changes);
+    }
+
+    // The details of workspaces the list no longer has go with them, after the workspace changes.
+    private static (HubState, IReadOnlyList<HubChange>) List(HubState state, WorkspacesListed listed)
+    {
+        var changes = Diff(state.Workspaces, listed.Workspaces);
+        var listedIds = listed.Workspaces.Select(w => w.Id).ToHashSet(StringComparer.Ordinal);
+        var gone = state.Details.Values.Where(d => !listedIds.Contains(d.WorkspaceId)).ToList();
+        var details = state.Details;
+        if (gone.Count > 0)
+        {
+            details = state.Details.Where(p => listedIds.Contains(p.Key)).ToDictionary(StringComparer.Ordinal);
+            changes.AddRange(gone.Select(d => new DetailChanged(d.WorkspaceId, d, null)));
+        }
+
+        return (
+            state with { Workspaces = listed.Workspaces, Loaded = true, Refreshing = false, RefreshedAt = listed.At, Error = null, Details = details },
+            changes);
+    }
+
+    // A detail input for a workspace that is not listed (gone, or of another repository) changes nothing.
+    private static (HubState, IReadOnlyList<HubChange>) SetDetail(HubState state, string id, Func<WorkspaceDetail?, WorkspaceDetail> update)
+    {
+        if (!state.Workspaces.Any(w => string.Equals(w.Id, id, StringComparison.Ordinal)))
+        {
+            return (state, []);
+        }
+
+        var before = state.Details.GetValueOrDefault(id);
+        var after = update(before);
+        var details = new Dictionary<string, WorkspaceDetail>(state.Details, StringComparer.Ordinal) { [id] = after };
+        return (state with { Details = details }, [new DetailChanged(id, before, after)]);
     }
 
     // The old list in order (changed or removed), then the new workspaces in the new list's order.
