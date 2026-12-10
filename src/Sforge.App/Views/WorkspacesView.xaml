@@ -33,6 +33,9 @@
         <Style x:Key="RowBadge" TargetType="Border">
             <Setter Property="CornerRadius" Value="9" />
             <Setter Property="Padding" Value="6,0" />
+            <!-- A transparent 1 px border gives the badge the chips' height, so their texts line up. -->
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="Margin" Value="0,0,6,0" />
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="Background" Value="{DynamicResource App.Brush.AttentionBackground}" />
@@ -164,7 +167,13 @@
                                                                     <TextBlock Style="{StaticResource ChipText}" Text="{Binding TerminalText}"
                                                                                AutomationProperties.AutomationId="{Binding Id, StringFormat='WorkspaceTerminal-{0}'}" />
                                                                 </Border>
-                                                                <ItemsControl ItemsSource="{Binding Badges}" IsTabStop="False" Focusable="False">
+                                                                <ItemsControl ItemsSource="{Binding Badges}" IsTabStop="False" Focusable="False" VerticalAlignment="Center">
+                                                                    <!-- Screen readers read the badge's text, not the item's type name. -->
+                                                                    <ItemsControl.ItemContainerStyle>
+                                                                        <Style TargetType="ContentPresenter">
+                                                                            <Setter Property="AutomationProperties.Name" Value="{Binding Text}" />
+                                                                        </Style>
+                                                                    </ItemsControl.ItemContainerStyle>
                                                                     <ItemsControl.ItemsPanel>
                                                                         <ItemsPanelTemplate>
                                                                             <WrapPanel />
@@ -173,7 +182,7 @@
                                                                     <ItemsControl.ItemTemplate>
                                                                         <DataTemplate DataType="{x:Type vm:WorkspaceBadgeViewModel}">
                                                                             <Border Style="{StaticResource RowBadge}">
-                                                                                <TextBlock FontSize="11" FontWeight="Medium" LineHeight="18" Text="{Binding Text}"
+                                                                                <TextBlock FontSize="11" FontWeight="Medium" Text="{Binding Text}"
                                                                                            AutomationProperties.AutomationId="{Binding AutomationId}" />
                                                                             </Border>
                                                                         </DataTemplate>
