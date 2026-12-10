@@ -53,10 +53,11 @@
                          chat panel's WebView2. The header shows the path and takes no clicks. -->
                     <Button.ContextMenu>
                         <ContextMenu>
-                            <MenuItem IsHitTestVisible="False" Focusable="False" StaysOpenOnClick="True"
+                            <!-- Height Auto: Material's menu item height fits one line, and the header has two. -->
+                            <MenuItem IsHitTestVisible="False" Focusable="False" StaysOpenOnClick="True" Height="Auto"
                                       AutomationProperties.AutomationId="RepoMenuHeader">
                                 <MenuItem.Header>
-                                    <StackPanel Margin="0,4">
+                                    <StackPanel Margin="0,6,0,8">
                                         <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Text="{Binding RepoMenu.HeaderText}" />
                                         <TextBlock FontFamily="{StaticResource App.Font.Mono}" FontSize="12" Margin="0,2,0,0"
                                                    Text="{Binding RepoMenu.Path}" AutomationProperties.AutomationId="TopBarRepoPath" />
