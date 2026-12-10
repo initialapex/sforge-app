@@ -352,7 +352,9 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
 
         var req = _detail?.Req;
         IsLoading = req is null && _detail?.Error is null && !IsGone;
-        ErrorText = _detail?.Error is { } error ? _localizer.Format("wsDetail.error", error) : null;
+        // Once the workspace has ended, the gone line says why; a read that failed on its deleted worktree would
+        // blame the CLI instead.
+        ErrorText = !IsGone && _detail?.Error is { } error ? _localizer.Format("wsDetail.error", error) : null;
         if (_workspace is not { } workspace || req is null)
         {
             ClearContent();
