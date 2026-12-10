@@ -42,6 +42,10 @@ public partial class App : Application
         }
 
         _host = BuildHost(options);
+
+        // The hub takes SynchronizationContext.Current when it is created: create it here, on the UI thread, before
+        // anything else can resolve it from another thread.
+        _host.Services.GetRequiredService<ForgeHub>();
         await _host.StartAsync();
 
         // Apply the Windows theme before the window shows, so it does not flash in the wrong one.
@@ -61,6 +65,9 @@ public partial class App : Application
     {
         if (_host is not null)
         {
+            // Stop the list runs, timers and file watchers before the first await: the app may end before the code
+            // after it runs. Disposing the host disposes the source again, which does nothing.
+            _host.Services.GetRequiredService<WorkspaceSource>().Dispose();
             await _host.StopAsync();
             _host.Dispose();
         }

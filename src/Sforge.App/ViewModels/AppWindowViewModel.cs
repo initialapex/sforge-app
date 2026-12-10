@@ -25,9 +25,6 @@ public partial class AppWindowViewModel(
     private EnvironmentCheckViewModel? _check;
     private bool _shellStarted;
 
-    // Target-phase stub: the workspace source is wired in the implementation.
-    private readonly IWorkspaceSource _workspaces = workspaces;
-
     public MainViewModel Shell { get; } = shell;
 
     /// <summary>The full-window page: a <see cref="StartViewModel"/> or an <see cref="EnvironmentCheckViewModel"/>; null shows the app.</summary>
@@ -67,7 +64,10 @@ public partial class AppWindowViewModel(
         }
     }
 
-    /// <summary>The window became active again (the developer may come back from a terminal).</summary>
+    /// <summary>
+    /// The window became active again (the developer may come back from a terminal): the check runs again if a fix was
+    /// opened, and in the app the workspace list refreshes.
+    /// </summary>
     public async Task OnActivatedAsync()
     {
         var check = Page as EnvironmentCheckViewModel ?? (IsShellVisible ? _check : null);
@@ -80,6 +80,7 @@ public partial class AppWindowViewModel(
         if (IsShellVisible && check == _check)
         {
             UpdateTopBar(check);
+            await workspaces.RefreshAsync().ConfigureAwait(true);
         }
     }
 
@@ -120,6 +121,9 @@ public partial class AppWindowViewModel(
         RepositoryName = check.Name;
         RepositoryPath = check.Folder;
         UpdateTopBar(check);
+
+        // The list runs the exe the check used (exe-for-the-list); the source reports its own failures on the page.
+        _ = workspaces.OpenAsync(check.Folder, check.ExePath ?? string.Empty);
         Page = null;
         if (!_shellStarted)
         {

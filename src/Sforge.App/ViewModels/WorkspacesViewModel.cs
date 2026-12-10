@@ -20,21 +20,44 @@ public enum PhaseSegment
 /// </summary>
 public partial class WorkspacesViewModel : ObservableObject
 {
+    /// <summary>The phases of the bar, in order; any other phase shows its name and no filled segment.</summary>
+    private static readonly string[] Phases = ["spec", "target", "implement", "verify", "integrate", "pr"];
+
+    /// <summary>The groups in the order the page shows them.</summary>
+    private static readonly (AgentActivity Activity, string Key)[] GroupOrder =
+        [(AgentActivity.Waiting, "waiting"), (AgentActivity.Running, "running"), (AgentActivity.Idle, "idle")];
+
+    private readonly IWorkspaceSource _source;
+    private readonly Localizer _localizer;
+    private readonly TimeProvider _time;
+
     public WorkspacesViewModel(ForgeHub hub, IWorkspaceSource source, Localizer localizer, TimeProvider time)
     {
+        ArgumentNullException.ThrowIfNull(hub);
+        ArgumentNullException.ThrowIfNull(localizer);
+        _source = source;
+        _localizer = localizer;
+        _time = time;
         Title = localizer.Get("nav.workspaces");
-        throw new NotImplementedException();
+        Lead = localizer.Get("workspaces.lead");
+        RefreshLabel = localizer.Get("workspaces.refresh");
+        LoadingText = localizer.Get("workspaces.loading");
+        EmptyText = localizer.Get("workspaces.empty");
+
+        // Relative times are recomputed on every hub change, so they are at most one safety refresh (60 s) old.
+        hub.Changed += (_, e) => Build(e.State);
+        Build(hub.State);
     }
 
     public string Title { get; }
 
-    public string Lead => throw new NotImplementedException();
+    public string Lead { get; }
 
-    public string RefreshLabel => throw new NotImplementedException();
+    public string RefreshLabel { get; }
 
-    public string LoadingText => throw new NotImplementedException();
+    public string LoadingText { get; }
 
-    public string EmptyText => throw new NotImplementedException();
+    public string EmptyText { get; }
 
     /// <summary>The groups that have workspaces, in the order 等你, 執行中, 閒置.</summary>
     public ObservableCollection<WorkspaceGroupViewModel> Groups { get; } = [];
@@ -58,7 +81,55 @@ public partial class WorkspacesViewModel : ObservableObject
     private string? _errorText;
 
     [RelayCommand]
-    private Task RefreshAsync() => throw new NotImplementedException();
+    private Task RefreshAsync() => _source.RefreshAsync();
+
+    private void Build(HubState state)
+    {
+        Count = state.Workspaces.Count;
+        IsLoading = state.RepositoryPath is not null && !state.Loaded;
+        IsEmpty = state.Loaded && state.Workspaces.Count == 0;
+        ErrorText = state.Error is { } error ? _localizer.Format("workspaces.error", error) : null;
+        RefreshText = state.Refreshing ? _localizer.Get("workspaces.refreshing")
+            : state.RefreshedAt is { } at ? _localizer.Format("workspaces.refreshed", Ago(at))
+            : string.Empty;
+
+        Groups.Clear();
+        foreach (var (activity, key) in GroupOrder)
+        {
+            var rows = state.Workspaces.Where(w => w.Activity == activity).Select(Row).ToArray();
+            if (rows.Length > 0)
+            {
+                Groups.Add(new WorkspaceGroupViewModel(key, _localizer.Get("workspaces.state." + key), rows.Length, rows));
+            }
+        }
+    }
+
+    private WorkspaceRowViewModel Row(WorkspaceInfo workspace)
+    {
+        var at = Array.IndexOf(Phases, workspace.Phase);
+        var key = GroupOrder.First(g => g.Activity == workspace.Activity).Key;
+        return new WorkspaceRowViewModel(
+            workspace.Id,
+            workspace.Title,
+            workspace.Type,
+            ShowTerminal: workspace.ActivityUpdatedAt is not null,
+            _localizer.Get("workspaces.terminal"),
+            at < 0 ? workspace.Phase : $"{workspace.Phase} · {at + 1}/{Phases.Length}",
+            [.. Phases.Select((_, k) => at < 0 || k > at ? PhaseSegment.Todo : k < at ? PhaseSegment.Done : PhaseSegment.Current)],
+            key,
+            _localizer.Get("workspaces.state." + key),
+            workspace.ActivityUpdatedAt is { } updated ? _localizer.Format("workspaces.updated", Ago(updated)) : null);
+    }
+
+    // 剛剛 under a minute, then whole minutes, hours (under a day), and days.
+    private string Ago(DateTimeOffset at)
+    {
+        var age = _time.GetUtcNow() - at;
+        return age < TimeSpan.FromMinutes(1) ? _localizer.Get("time.justNow")
+            : age < TimeSpan.FromHours(1) ? _localizer.Format("time.minutes", (int)age.TotalMinutes)
+            : age < TimeSpan.FromDays(1) ? _localizer.Format("time.hours", (int)age.TotalHours)
+            : _localizer.Format("time.days", (int)age.TotalDays);
+    }
 }
 
 /// <summary>A state group of the list: its key (waiting, running, idle), title, count, and rows.</summary>
