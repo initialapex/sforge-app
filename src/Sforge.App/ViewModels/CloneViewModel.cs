@@ -517,7 +517,7 @@ public partial class CloneViewModel : ObservableObject
         {
             _hostKey = key;
             HostKeyTitle = _localizer.Format("clone.hostKeyTitle", address.Host);
-            HostKeyText = _localizer.Format("clone.hostKeyText", key.Fingerprint, key.Type);
+            HostKeyText = _localizer.Get("clone.hostKeyText");
             State = CloneState.HostKey;
         }
         else

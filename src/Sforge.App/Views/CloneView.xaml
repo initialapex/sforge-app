@@ -144,10 +144,20 @@
             <GroupBox Style="{StaticResource ClonePanel}" AutomationProperties.Name="{Binding StatusText}"
                       Visibility="{Binding IsRunning, Converter={StaticResource BooleanToVisibilityConverter}}">
                 <StackPanel>
-                    <TextBlock FontWeight="Medium" TextWrapping="Wrap" Text="{Binding StatusText}"
-                               AutomationProperties.AutomationId="CloneProgressText" />
+                    <DockPanel>
+                        <!-- The prototype's spinner while nothing can be counted (connecting, checking out). -->
+                        <ProgressBar DockPanel.Dock="Left" Style="{StaticResource MaterialDesignCircularProgressBar}"
+                                     Width="16" Height="16" Margin="0,0,8,0" IsIndeterminate="True"
+                                     Foreground="{DynamicResource App.Brush.Ink}"
+                                     Visibility="{Binding IsProgressIndeterminate, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                        <TextBlock FontWeight="Medium" TextWrapping="Wrap" Text="{Binding StatusText}"
+                                   AutomationProperties.AutomationId="CloneProgressText" />
+                    </DockPanel>
+                    <!-- Track in the line colour and fill in ink, as the prototype's bar: the theme's primary is too light for both. -->
                     <ProgressBar Height="6" Margin="0,6" Value="{Binding ProgressPercent, Mode=OneWay}" Maximum="100"
-                                 IsIndeterminate="{Binding IsProgressIndeterminate, Mode=OneWay}"
+                                 Background="{DynamicResource App.Brush.Line}" Foreground="{DynamicResource App.Brush.Ink}"
+                                 BorderThickness="0"
+                                 Visibility="{Binding IsProgressIndeterminate, Converter={StaticResource InverseBooleanToVisibilityConverter}}"
                                  AutomationProperties.AutomationId="CloneProgressBar" />
                     <TextBlock Style="{StaticResource App.Muted}" FontSize="13" Text="{Binding ProgressDetail}"
                                Visibility="{Binding ProgressDetail, Converter={StaticResource PresenceToVisibilityConverter}}"

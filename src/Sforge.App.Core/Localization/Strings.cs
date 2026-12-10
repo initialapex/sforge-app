@@ -68,7 +68,7 @@ public static class Strings
         ("clone.downloaded",     "下載完成",                           "Download complete"),
         ("clone.checkingOut",    "取出檔案…",                          "Checking out files…"),
         ("clone.hostKeyTitle",   "第一次連 {0}",                       "First connection to {0}"),
-        ("clone.hostKeyText",    "主機指紋 {0}（{1}）。請和公司公布的指紋比對，一樣才信任；信任後會寫進 ~/.ssh/known_hosts，之後不會再問。", "Host fingerprint {0} ({1}). Compare it with the fingerprint your company publishes and trust it only if they match; it is then written to ~/.ssh/known_hosts and not asked again."),
+        ("clone.hostKeyText",    "請把下面的主機指紋和公司公布的指紋比對，一樣才信任；信任後會寫進 ~/.ssh/known_hosts，之後不會再問。", "Compare the host fingerprint below with the one your company publishes and trust it only if they match; it is then written to ~/.ssh/known_hosts and not asked again."),
         ("clone.keyType",        "（{0}）",                            "({0})"),
         ("clone.trust",         "指紋一樣，信任並繼續",               "Fingerprints match, trust and continue"),
         ("clone.hostChangedTitle", "{0} 的主機金鑰變了",               "The host key of {0} has changed"),
