@@ -72,39 +72,39 @@ public sealed class ShellInboxTests : IDisposable
 
     [Fact]
     [Trait("AC", "inbox.landing")]
-    public void Start_ShowsAndSelectsTheInbox()
+    public void Start_ShowsTheWorkspaceList_UntilTheFirstRead()
     {
         _fixture.OpenRepository();
 
         _shell.Start();
 
-        Assert.Equal([typeof(InboxViewModel)], _navigation.Requested);
-        Assert.Same(Inbox, _shell.SelectedNavigationItem);
+        Assert.Equal([typeof(WorkspacesViewModel)], _navigation.Requested);
+        Assert.Same(_shell.NavigationItems[1], _shell.SelectedNavigationItem);
     }
 
     [Fact]
     [Trait("AC", "inbox.landing")]
-    public void FirstReadWithItems_TheInboxStays()
+    public void FirstReadWithItems_SwitchesToTheInbox()
     {
         _fixture.OpenRepository();
         _shell.Start();
 
         ReadWithItems();
 
-        Assert.Equal([typeof(InboxViewModel)], _navigation.Requested);
+        Assert.Equal([typeof(WorkspacesViewModel), typeof(InboxViewModel)], _navigation.Requested);
         Assert.Same(Inbox, _shell.SelectedNavigationItem);
     }
 
     [Fact]
     [Trait("AC", "inbox.landing")]
-    public void FirstReadWithNothing_SwitchesToTheWorkspaces()
+    public void FirstReadWithNothing_TheWorkspaceListStays()
     {
         _fixture.OpenRepository();
         _shell.Start();
 
         ReadNothing();
 
-        Assert.Equal([typeof(InboxViewModel), typeof(WorkspacesViewModel)], _navigation.Requested);
+        Assert.Equal([typeof(WorkspacesViewModel)], _navigation.Requested);
         Assert.Same(_shell.NavigationItems[1], _shell.SelectedNavigationItem);
     }
 
@@ -116,29 +116,29 @@ public sealed class ShellInboxTests : IDisposable
         _shell.Start();
         _shell.SelectedNavigationItem = _shell.NavigationItems[2];
 
-        ReadNothing();
+        ReadWithItems();
 
-        Assert.Equal([typeof(InboxViewModel), typeof(ChatViewModel)], _navigation.Requested);
+        Assert.Equal([typeof(WorkspacesViewModel), typeof(ChatViewModel)], _navigation.Requested);
         Assert.Same(_shell.NavigationItems[2], _shell.SelectedNavigationItem);
     }
 
     [Fact]
     [Trait("AC", "inbox.landing")]
-    public void LaterReads_NeverChangeThePage_AfterStayingOnTheInbox()
+    public void LaterReads_NeverChangeThePage_AfterSwitchingToTheInbox()
     {
         _fixture.OpenRepository();
         _shell.Start();
         ReadWithItems();
 
-        _fixture.List(W3 with { Activity = AgentActivity.Running });
+        ReadNothing();
 
-        Assert.Equal([typeof(InboxViewModel)], _navigation.Requested);
+        Assert.Equal([typeof(WorkspacesViewModel), typeof(InboxViewModel)], _navigation.Requested);
         Assert.Same(Inbox, _shell.SelectedNavigationItem);
     }
 
     [Fact]
     [Trait("AC", "inbox.landing")]
-    public void LaterReads_NeverChangeThePage_AfterSwitchingToTheWorkspaces()
+    public void LaterReads_NeverChangeThePage_AfterStayingOnTheWorkspaceList()
     {
         _fixture.OpenRepository();
         _shell.Start();
@@ -146,7 +146,7 @@ public sealed class ShellInboxTests : IDisposable
 
         ReadWithItems();
 
-        Assert.Equal([typeof(InboxViewModel), typeof(WorkspacesViewModel)], _navigation.Requested);
+        Assert.Equal([typeof(WorkspacesViewModel)], _navigation.Requested);
         Assert.Same(_shell.NavigationItems[1], _shell.SelectedNavigationItem);
     }
 }
