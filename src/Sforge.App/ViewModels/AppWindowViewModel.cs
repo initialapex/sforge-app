@@ -32,6 +32,15 @@ public partial class AppWindowViewModel(
 
     public bool IsShellVisible => Page is null;
 
+    /// <summary>Names and tooltips of the title bar buttons, in Windows' own words.</summary>
+    public string MinimizeText => throw new NotImplementedException();
+
+    public string MaximizeText => throw new NotImplementedException();
+
+    public string RestoreText => throw new NotImplementedException();
+
+    public string CloseText => throw new NotImplementedException();
+
     [ObservableProperty]
     private string? _repositoryName;
 
