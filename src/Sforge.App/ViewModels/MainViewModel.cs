@@ -5,21 +5,34 @@ using Sforge.App.Services;
 
 namespace Sforge.App.ViewModels;
 
-/// <summary>The shell: navigation rail, the current page, and the chat panel.</summary>
+/// <summary>The shell: navigation rail with the inbox count, the current page, and the chat panel.</summary>
 public partial class MainViewModel : ObservableObject
 {
+    private readonly Localizer _localizer;
+
+    // Landing decision: after Start, the first full read picks the page unless the developer already chose one.
+    private bool _awaitingLanding;
+    private bool _selectingForLanding;
+
     /// <param name="hub">The hub the rail's inbox count and the landing rule read; null shows no count.</param>
     public MainViewModel(INavigationService navigation, Localizer localizer, ChatPanelViewModel chatPanel, ForgeHub? hub = null)
     {
+        ArgumentNullException.ThrowIfNull(localizer);
+        _localizer = localizer;
         Title = localizer.Get("app.title");
         ChatPanel = chatPanel;
-        Hub = hub;
         NavigationItems =
         [
             new NavigationItem(localizer.Get("nav.inbox"), "Inbox", "NavInbox", () => navigation.NavigateTo<InboxViewModel>()),
             new NavigationItem(localizer.Get("nav.workspaces"), "FolderOutline", "NavWorkspaces", () => navigation.NavigateTo<WorkspacesViewModel>()),
             new NavigationItem(localizer.Get("nav.chat"), "MessageOutline", "NavChat", () => navigation.NavigateTo<ChatViewModel>()),
         ];
+
+        if (hub is not null)
+        {
+            hub.Changed += (_, e) => OnHubChanged(e.State);
+            OnHubChanged(hub.State);
+        }
     }
 
     public string Title { get; }
@@ -34,14 +47,55 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private NavigationItem? _selectedNavigationItem;
 
-    // Stub: the rail count and the landing rule read the hub once they are built.
-    private ForgeHub? Hub { get; }
+    private NavigationItem Inbox => NavigationItems[0];
 
     /// <summary>
-    /// Called once when a repository is entered. Stub: the landing decision (the inbox while the first full read runs,
-    /// then the workspace list when nothing waits, unless the developer chose a page) is not built yet.
+    /// Called once when a repository is entered: shows the workspace list; the first full read then switches to the
+    /// inbox when something waits, unless the developer chose a page before it (landing decision).
     /// </summary>
-    public void Start() => SelectedNavigationItem = NavigationItems[1];
+    public void Start()
+    {
+        Select(NavigationItems[1]);
+        _awaitingLanding = true;
+    }
 
-    partial void OnSelectedNavigationItemChanged(NavigationItem? value) => value?.Navigate();
+    partial void OnSelectedNavigationItemChanged(NavigationItem? value)
+    {
+        if (!_selectingForLanding)
+        {
+            // A page the developer chose stays: no read changes it any more.
+            _awaitingLanding = false;
+        }
+
+        value?.Navigate();
+    }
+
+    private void OnHubChanged(HubState state)
+    {
+        var inbox = InboxBuilder.Build(state);
+        Inbox.Count = inbox.Count;
+        Inbox.AccessibleName = inbox.Count > 0 ? _localizer.Format("nav.inboxPending", inbox.Count) : Inbox.Title;
+
+        if (_awaitingLanding && inbox.IsReady)
+        {
+            _awaitingLanding = false;
+            if (inbox.Count > 0)
+            {
+                Select(Inbox);
+            }
+        }
+    }
+
+    private void Select(NavigationItem item)
+    {
+        _selectingForLanding = true;
+        try
+        {
+            SelectedNavigationItem = item;
+        }
+        finally
+        {
+            _selectingForLanding = false;
+        }
+    }
 }
