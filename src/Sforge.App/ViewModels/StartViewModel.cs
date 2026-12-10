@@ -50,7 +50,7 @@ public partial class StartViewModel : ObservableObject
     /// <summary>"從 remote clone…" was pressed: the window shows the clone page.</summary>
     public event EventHandler? CloneRequested;
 
-    public string CloneText => throw new NotImplementedException();
+    public string CloneText => _localizer.Get("start.clone");
 
     public string TitleText { get; }
 
@@ -116,7 +116,7 @@ public partial class StartViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void Clone() => throw new NotImplementedException(CloneRequested?.Method.Name);
+    private void Clone() => CloneRequested?.Invoke(this, EventArgs.Empty);
 
     private void Choose(string folder) => FolderChosen?.Invoke(this, folder);
 

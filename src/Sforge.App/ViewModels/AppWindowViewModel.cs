@@ -53,9 +53,22 @@ public partial class AppWindowViewModel(
     public Task StartAsync() => options.Repo is { } repo ? OpenFolderAsync(repo) : ShowStartAsync();
 
     /// <summary>Checks the folder; all ok enters the app at once, anything else shows the check.</summary>
-    public async Task OpenFolderAsync(string folder)
+    public Task OpenFolderAsync(string folder) => OpenAsync(folder, null);
+
+    /// <summary>Opens a folder the clone page has just cloned: its check shows "剛 clone" on the git-repo row.</summary>
+    public Task OpenClonedAsync(ClonedFolder cloned)
+    {
+        ArgumentNullException.ThrowIfNull(cloned);
+        var note = cloned.Branch is { } branch
+            ? localizer.Format("clone.checkNote", branch, cloned.Address.Display)
+            : localizer.Format("clone.checkNoteNoBranch", cloned.Address.Display);
+        return OpenAsync(cloned.Folder, note);
+    }
+
+    private async Task OpenAsync(string folder, string? gitRepoNote)
     {
         var check = createCheck(folder);
+        check.GitRepoNote = gitRepoNote;
         check.EnterRequested += (_, _) => Enter(check);
         check.BackRequested += (_, _) => _ = ShowStartAsync();
         Page = check;
@@ -65,9 +78,6 @@ public partial class AppWindowViewModel(
             Enter(check);
         }
     }
-
-    /// <summary>Opens a folder the clone page has just cloned: its check shows "剛 clone" on the git-repo row.</summary>
-    public Task OpenClonedAsync(ClonedFolder cloned) => throw new NotImplementedException($"{cloned} {createClone}");
 
     /// <summary>The window became active again (the developer may come back from a terminal).</summary>
     public async Task OnActivatedAsync()
@@ -99,8 +109,22 @@ public partial class AppWindowViewModel(
         var start = createStart();
         // An event cannot await: the open runs on its own, and its check turns any failure into text on the page.
         start.FolderChosen += (_, folder) => _ = OpenFolderAsync(folder);
+        start.CloneRequested += (_, _) => ShowClone();
         Page = start;
         await start.LoadAsync().ConfigureAwait(true);
+    }
+
+    private void ShowClone()
+    {
+        if (createClone is null)
+        {
+            return;
+        }
+
+        var clone = createClone();
+        clone.BackRequested += (_, _) => _ = ShowStartAsync();
+        clone.Cloned += (_, cloned) => _ = OpenClonedAsync(cloned);
+        Page = clone;
     }
 
     private void Enter(EnvironmentCheckViewModel check)

@@ -195,7 +195,9 @@ public partial class EnvironmentCheckViewModel(
             {
                 Status = item.Status,
                 StatusText = DoctorTexts.Status(localizer, item.Status),
-                Detail = DoctorTexts.Detail(localizer, item, report),
+                Detail = item is { Id: "git-repo", Status: DoctorStatus.Ok } && GitRepoNote is { } note
+                    ? note
+                    : DoctorTexts.Detail(localizer, item, report),
                 Why = DoctorTexts.Why(localizer, item),
             };
             AttachFix(row, item, firstByCommands);
