@@ -77,7 +77,7 @@ again; do not drive an instance this run did not start.
 | `WorkspacesCount`, `WorkspaceGroup-<key>`, `WorkspaceRow-<id>`, ... | The workspace list: see [features/workspaces.md](features/workspaces.md), which also says how to make a fixture repository |
 | `ChatPanel` | The chat panel |
 | `ChatPanelToggle` | Collapses the panel to a thin edge, or expands it |
-| `ChatPanelStatus` | Bridge status: "網頁已連線 · zh-TW · dark · 11 個字串" / "Web page connected · en · dark · 11 strings" |
+| `ChatPanelStatus` | Bridge status: "網頁已連線 · zh-TW · dark · N 個字串" / "Web page connected · en · dark · N strings", N = the number of string entries (see below) |
 | `ChatWebView` | The WebView2 hosting `https://sforge-ui.invalid/chat/index.html` |
 
 ```powershell
@@ -90,6 +90,13 @@ again; do not drive an instance this run did not start.
 
 The content of the web page is not readable through UI Automation text; what the page received is proven by
 `ChatPanelStatus`, which C# sets only from the page's `init-ack` message.
+
+N in the status is the whole string table, so it grows with every new string. Never write it down; take the
+expected N from the source, one entry per line of `Strings.Entries`:
+
+```powershell
+(Select-String -Path src\Sforge.App.Core\Localization\Strings.cs -Pattern '^\s*\("[^"]+",').Count
+```
 
 ## Launches that must fail
 
@@ -149,7 +156,7 @@ under `.sforge/scratch/`):
   the front (Windows' foreground lock). Use [scripts/window.ps1](scripts/window.ps1) with the process id of your
   instance: `-Action front` (attaches to the foreground thread, then BringWindowToTop and SetForegroundWindow),
   `-Action check` before each shot, or `-Action capture -Out <png>` (PrintWindow of that window only, whatever
-  covers it),
+  covers it, in physical pixels at any display scaling; it prints the PNG's size, which equals the window's),
 - a value read back another way, for example `sforge ui read ChatPanelStatus` next to the screenshot of the page.
 
 A final screenshot alone is not proof.
