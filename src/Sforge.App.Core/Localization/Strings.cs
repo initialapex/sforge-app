@@ -124,6 +124,12 @@ public static class Strings
         // Top bar of the app
         ("top.environmentOk",    "環境正常",                           "Environment OK"),
         ("top.environmentNeed",  "{0} 項待處理",                       "{0} item to fix|{0} items to fix"),
+
+        // Title bar buttons: Windows' own words
+        ("titleBar.minimize",    "最小化",                             "Minimize"),
+        ("titleBar.maximize",    "最大化",                             "Maximize"),
+        ("titleBar.restore",     "向下還原",                           "Restore Down"),
+        ("titleBar.close",       "關閉",                               "Close"),
     ];
 
     private static readonly FrozenDictionary<string, (string ZhTw, string En)> ByKey =
