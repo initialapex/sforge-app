@@ -113,6 +113,7 @@ public static class HubReducer
 /// </summary>
 public sealed class ForgeHub(SynchronizationContext? context)
 {
+    private readonly object _apply = new();
     private HubState _state = HubState.Empty;
 
     public event EventHandler<HubChangedEventArgs>? Changed;
@@ -133,10 +134,15 @@ public sealed class ForgeHub(SynchronizationContext? context)
         }
     }
 
+    // Without a context, sources apply from their own threads: one input at a time, so none is lost and handlers
+    // still see the inputs in order.
     private void ApplyNow(HubInput input)
     {
-        var (state, changes) = HubReducer.Apply(_state, input);
-        Volatile.Write(ref _state, state);
-        Changed?.Invoke(this, new HubChangedEventArgs(state, changes));
+        lock (_apply)
+        {
+            var (state, changes) = HubReducer.Apply(_state, input);
+            Volatile.Write(ref _state, state);
+            Changed?.Invoke(this, new HubChangedEventArgs(state, changes));
+        }
     }
 }
