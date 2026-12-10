@@ -198,6 +198,15 @@ public static class Strings
         ("titleBar.maximize",    "最大化",                             "Maximize"),
         ("titleBar.restore",     "向下還原",                           "Restore Down"),
         ("titleBar.close",       "關閉",                               "Close"),
+        ("titleBar.windowTitle", "{0} - {1}",                          "{0} - {1}"),
+
+        // Menu of the repository button on the title bar
+        ("repoMenu.header",      "完整路徑",                           "Full path"),
+        ("repoMenu.copyPath",    "複製路徑",                           "Copy path"),
+        ("repoMenu.copied",      "已複製路徑",                         "Path copied"),
+        ("repoMenu.openExplorer", "在檔案總管開啟",                    "Open in File Explorer"),
+        ("repoMenu.openTerminal", "在這裡開終端機",                    "Open terminal here"),
+        ("repoMenu.changeFolder", "換資料夾…",                         "Change folder…"),
     ];
 
     private static readonly FrozenDictionary<string, (string ZhTw, string En)> ByKey =

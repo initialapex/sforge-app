@@ -1,4 +1,5 @@
 using System.Windows;
+using MaterialDesignThemes.Wpf;
 using Sforge.App.ViewModels;
 using Sforge.App.Views.Chrome;
 
@@ -6,9 +7,12 @@ namespace Sforge.App.Views;
 
 public partial class MainWindow : Window
 {
-    public MainWindow()
+    public MainWindow(SnackbarMessageQueue messages)
     {
         InitializeComponent();
+
+        // Short messages from the ViewModels (INotificationService) arrive through this shared queue.
+        MainSnackbar.MessageQueue = messages;
 
         // The title bar: Snap Layouts on the maximize button and the maximized inset (after InitializeComponent,
         // so its hook answers WM_NCHITTEST before WindowChrome's).

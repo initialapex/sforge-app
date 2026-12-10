@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO;
 using System.Windows;
+using MaterialDesignThemes.Wpf;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -115,6 +116,14 @@ public partial class App : Application
         services.AddSingleton(sp => new RecentFolders(options.DataRoot, sp.GetRequiredService<IFileSystem>()));
         services.AddSingleton<IFolderPicker, FolderPicker>();
         services.AddSingleton<IClipboardService, ClipboardService>();
+
+        // The repository button's menu on the title bar: File Explorer, and the main window's Snackbar for
+        // "path copied" (MainWindow shows this queue; created with the window, on the UI thread).
+        services.AddSingleton<IFolderOpener, FolderOpener>();
+        services.AddSingleton(_ => new SnackbarMessageQueue(TimeSpan.FromSeconds(3)));
+        services.AddSingleton<INotificationService, NotificationService>();
+        services.AddSingleton<Func<string, RepoMenuViewModel>>(sp => folder =>
+            ActivatorUtilities.CreateInstance<RepoMenuViewModel>(sp, folder));
 
         // Clone from a remote (APP-18, screen A2): the ssh git uses, git clone itself, and the last parent folder.
         services.AddSingleton<ISshHostKeys>(sp => new SshHostKeys(sp.GetRequiredService<IProcessRunner>(), File.Exists));

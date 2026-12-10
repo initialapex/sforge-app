@@ -157,9 +157,10 @@
                             </TabControl.ContentTemplate>
                         </TabControl>
 
-                        <materialDesign:Snackbar HorizontalAlignment="Stretch"
+                        <!-- Its MessageQueue is the app's shared queue (set in MainWindow.xaml.cs). -->
+                        <materialDesign:Snackbar x:Name="MainSnackbar"
+                                                 HorizontalAlignment="Stretch"
                                                  VerticalAlignment="Bottom"
-                                                 MessageQueue="{materialDesign:MessageQueue}"
                                                  AutomationProperties.AutomationId="MainSnackbar" />
                     </Grid>
                 </materialDesign:DialogHost>

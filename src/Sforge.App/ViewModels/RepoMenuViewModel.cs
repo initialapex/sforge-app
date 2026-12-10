@@ -10,60 +10,43 @@ namespace Sforge.App.ViewModels;
 /// The menu of the repository button on the title bar: the full path, and what to do with it (copy, File Explorer,
 /// a terminal there), or change to another folder.
 /// </summary>
-public sealed partial class RepoMenuViewModel : ObservableObject
+public sealed partial class RepoMenuViewModel(
+    string path,
+    IClipboardService clipboard,
+    IFolderOpener folders,
+    ITerminalLauncher terminal,
+    INotificationService notifications,
+    Localizer localizer) : ObservableObject
 {
-#pragma warning disable IDE0052 // Stub fields; the implementation uses them.
-    private readonly IClipboardService _clipboard;
-    private readonly IFolderOpener _folders;
-    private readonly ITerminalLauncher _terminal;
-    private readonly INotificationService _notifications;
-    private readonly Localizer _localizer;
-#pragma warning restore IDE0052
-
-    public RepoMenuViewModel(
-        string path,
-        IClipboardService clipboard,
-        IFolderOpener folders,
-        ITerminalLauncher terminal,
-        INotificationService notifications,
-        Localizer localizer)
-    {
-        Path = path;
-        _clipboard = clipboard;
-        _folders = folders;
-        _terminal = terminal;
-        _notifications = notifications;
-        _localizer = localizer;
-    }
-
     /// <summary>Raised by "change folder": the window goes back to the start screen.</summary>
     public event EventHandler? ChangeFolderRequested;
 
-    public string Path { get; }
+    public string Path { get; } = path;
 
-    public string HeaderText => throw new NotImplementedException();
+    public string HeaderText => localizer.Get("repoMenu.header");
 
-    public string CopyPathText => throw new NotImplementedException();
+    public string CopyPathText => localizer.Get("repoMenu.copyPath");
 
-    public string OpenExplorerText => throw new NotImplementedException();
+    public string OpenExplorerText => localizer.Get("repoMenu.openExplorer");
 
-    public string OpenTerminalText => throw new NotImplementedException();
+    public string OpenTerminalText => localizer.Get("repoMenu.openTerminal");
 
-    public string ChangeFolderText => throw new NotImplementedException();
-
-    [RelayCommand]
-    private void CopyPath() => throw new NotImplementedException();
+    public string ChangeFolderText => localizer.Get("repoMenu.changeFolder");
 
     [RelayCommand]
-    private void OpenExplorer() => throw new NotImplementedException();
-
-    [RelayCommand]
-    private void OpenTerminal() => throw new NotImplementedException();
-
-    [RelayCommand]
-    private void ChangeFolder()
+    private void CopyPath()
     {
-        _ = ChangeFolderRequested;
-        throw new NotImplementedException();
+        clipboard.SetText(Path);
+        notifications.Show(localizer.Get("repoMenu.copied"));
     }
+
+    [RelayCommand]
+    private void OpenExplorer() => folders.Open(Path);
+
+    // A plain terminal in the folder: no commands to run.
+    [RelayCommand]
+    private void OpenTerminal() => terminal.Open([], Path);
+
+    [RelayCommand]
+    private void ChangeFolder() => ChangeFolderRequested?.Invoke(this, EventArgs.Empty);
 }
