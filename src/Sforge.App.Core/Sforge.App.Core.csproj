@@ -8,6 +8,8 @@
   <ItemGroup>
     <!-- The permission tool (the MCP mode of sforge-app.exe) is a stdio MCP server (APP-22). -->
     <PackageReference Include="ModelContextProtocol" />
+    <!-- Hosts that server on stdio (WithStdioServerTransport). -->
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
   </ItemGroup>
 
 </Project>
