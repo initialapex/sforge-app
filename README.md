@@ -32,12 +32,16 @@ Start-up options: `--data-dir <folder>` moves every file the app writes (default
 folder instead of the start screen; `--sforge <exe>` picks the sforge CLI (default: the repository's
 `git config sforge.exe`, then the CLI inside the enabled sforge plugin).
 
+`sforge-app.exe --mcp-permission --pipe <name> --session <id>` is not for people: it is the permission tool that
+the app's claude sessions start (a stdio MCP server without a window), which passes each permission prompt to the
+running app over a named pipe open only to the current user.
+
 ## Layout
 
 | Folder | What it holds |
 |---|---|
 | `src/Sforge.App` | WPF: views, ViewModels, the View-layer services, the composition root |
-| `src/Sforge.App.Core` | Everything without WPF: strings, theme logic, the bridge messages, the sforge CLI client and the setup services |
+| `src/Sforge.App.Core` | Everything without WPF: strings, theme logic, the bridge messages, the sforge CLI client, the setup services, the claude sessions and the permission broker |
 | `src/Sforge.App.Web` | The HTML pages shown in WebView2: plain ES modules, no build step |
 | `tests/` | xUnit tests of Core, and the ViewModel and XAML rule tests of the app |
 
