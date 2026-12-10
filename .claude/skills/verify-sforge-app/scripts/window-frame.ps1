@@ -11,16 +11,17 @@
   hit  -Id <AutomationId>    WM_NCHITTEST at the element's center.
   hit  -Id <id> -Above       WM_NCHITTEST at the element's center x, on the work area's top row.
   hit  -Edge <name>          WM_NCHITTEST 2 px inside an edge of the window: top, left, bottomright, or a point
-                             of the bar's empty space: barempty (between TopBarRepoPath and TopBarEnvironment, or
+                             of the bar's empty space: barempty (between TopBarRepoButton and TopBarEnvironment, or
                              right of TitleBarAppName when those are hidden).
   hit  -Id <id> -Below <dip> WM_NCHITTEST that many DIPs below the element's bottom edge, at its center x.
   restore | maximize         ShowWindow SW_RESTORE / SW_MAXIMIZE.
+  title                      The main window's title.
 
   Codes: 1 client, 2 caption, 9 maximize button, 10 left, 12 top, 17 bottom-right.
   Only the process whose path is -Exe is used, so the developer's own sforge-app is never touched.
 #>
 param(
-    [Parameter(Mandatory, Position = 0)][ValidateSet('state', 'rect', 'hit', 'restore', 'maximize')][string]$Command,
+    [Parameter(Mandatory, Position = 0)][ValidateSet('state', 'rect', 'hit', 'restore', 'maximize', 'title')][string]$Command,
     [Parameter(Mandatory)][string]$Exe,
     [string]$Id,
     [ValidateSet('top', 'left', 'bottomright', 'barempty')][string]$Edge,
@@ -109,7 +110,7 @@ switch ($Command) {
                 'barempty' {
                     $app = Get-ElementRect 'TitleBarAppName'
                     $y = [int](($app.T + $app.B) / 2)
-                    try { $left = (Get-ElementRect 'TopBarRepoPath').R; $right = (Get-ElementRect 'TopBarEnvironment').L }
+                    try { $left = (Get-ElementRect 'TopBarRepoButton').R; $right = (Get-ElementRect 'TopBarEnvironment').L }
                     catch { $left = $app.R; $right = (Get-ElementRect 'TitleBarMinimize').L }
                     Write-Hit 'bar empty space' ([int](($left + $right) / 2)) $y
                 }
@@ -118,5 +119,6 @@ switch ($Command) {
         else { throw 'hit needs -Id or -Edge.' }
     }
     'restore' { [void][SforgeWin]::ShowWindow($h, 9); 'restored' }
+    'title' { $procs[0].Refresh(); "title=$($procs[0].MainWindowTitle)" }
     'maximize' { [void][SforgeWin]::ShowWindow($h, 3); 'maximized' }
 }
