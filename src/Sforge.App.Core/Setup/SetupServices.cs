@@ -134,7 +134,8 @@ public sealed class TerminalLauncher(Func<string, bool> canStart) : ITerminalLau
 
     /// <summary>
     /// The wt.exe arguments: a new window, <c>-d &lt;folder&gt;</c> when given, then PowerShell that stays open and
-    /// runs the commands joined with <c>\;</c> (wt splits its own command line at a bare <c>;</c>).
+    /// runs the commands joined with <c>\;</c> (wt splits its own command line at a bare <c>;</c>). No commands: a
+    /// plain PowerShell in the folder.
     /// </summary>
     public static IReadOnlyList<string> WtArguments(IReadOnlyList<string> commands, string? workingDirectory)
     {
@@ -146,9 +147,15 @@ public sealed class TerminalLauncher(Func<string, bool> canStart) : ITerminalLau
             arguments.Add(workingDirectory);
         }
 
-        arguments.AddRange(["powershell", "-NoExit", "-Command", string.Join(@"\; ", commands.Select(c => c.Replace(";", @"\;", StringComparison.Ordinal)))]);
+        arguments.Add("powershell");
+        arguments.AddRange(PowerShellArguments(commands.Select(c => c.Replace(";", @"\;", StringComparison.Ordinal)).ToList(), @"\; "));
         return arguments;
     }
+
+    // PowerShell that stays open and runs the commands; without commands -Command is left out, because
+    // "-Command" with an empty argument makes PowerShell print a usage error.
+    private static List<string> PowerShellArguments(IReadOnlyList<string> commands, string separator) =>
+        commands.Count == 0 ? ["-NoExit"] : ["-NoExit", "-Command", string.Join(separator, commands)];
 
     public void Open(IReadOnlyList<string> commands, string? workingDirectory)
     {
@@ -165,7 +172,12 @@ public sealed class TerminalLauncher(Func<string, bool> canStart) : ITerminalLau
         else
         {
             // A console program started from a windowed app gets a console window of its own.
-            info = new ProcessStartInfo("powershell.exe") { ArgumentList = { "-NoExit", "-Command", string.Join("; ", commands) } };
+            info = new ProcessStartInfo("powershell.exe");
+            foreach (var argument in PowerShellArguments(commands, "; "))
+            {
+                info.ArgumentList.Add(argument);
+            }
+
             if (!string.IsNullOrEmpty(workingDirectory))
             {
                 info.WorkingDirectory = workingDirectory;
