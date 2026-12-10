@@ -162,14 +162,20 @@ public partial class WorkspacesViewModel : ObservableObject
         return badges;
     }
 
+    private string Ago(DateTimeOffset at) => RelativeTime.Ago(_localizer, _time, at);
+}
+
+/// <summary>"剛剛", "3 分鐘前", ...: how long ago a time was, as the list and the inbox show it.</summary>
+internal static class RelativeTime
+{
     // 剛剛 under a minute, then whole minutes, hours (under a day), and days.
-    private string Ago(DateTimeOffset at)
+    public static string Ago(Localizer localizer, TimeProvider time, DateTimeOffset at)
     {
-        var age = _time.GetUtcNow() - at;
-        return age < TimeSpan.FromMinutes(1) ? _localizer.Get("time.justNow")
-            : age < TimeSpan.FromHours(1) ? _localizer.Format("time.minutes", (int)age.TotalMinutes)
-            : age < TimeSpan.FromDays(1) ? _localizer.Format("time.hours", (int)age.TotalHours)
-            : _localizer.Format("time.days", (int)age.TotalDays);
+        var age = time.GetUtcNow() - at;
+        return age < TimeSpan.FromMinutes(1) ? localizer.Get("time.justNow")
+            : age < TimeSpan.FromHours(1) ? localizer.Format("time.minutes", (int)age.TotalMinutes)
+            : age < TimeSpan.FromDays(1) ? localizer.Format("time.hours", (int)age.TotalHours)
+            : localizer.Format("time.days", (int)age.TotalDays);
     }
 }
 

@@ -240,6 +240,12 @@ public static class Strings
         ("inbox.close.confirm",  "確定收尾",                           "Close it"),
         ("inbox.close.error",    "無法收尾：{0}",                      "Could not close: {0}"),
         ("inbox.close.done",     "已收尾 {0}",                         "Closed {0}"),
+        ("inbox.close.baseUnknown", "基礎分支",                        "the base branch"),
+        ("inbox.permission.tool", "agent 想執行 {0}：",                "The agent wants to run {0}:"),
+        ("inbox.failed.restartError", "無法重新啟動 agent：{0}",       "The agent could not be restarted: {0}"),
+        ("inbox.card.waiting",   "等你決定",                           "To decide"),
+        ("inbox.card.otherPlaceholder", "寫下你的答案",                "Write your answer"),
+        ("inbox.verify.separator", "、",                               ", "),
 
         // Title bar buttons: Windows' own words
         ("titleBar.minimize",    "最小化",                             "Minimize"),

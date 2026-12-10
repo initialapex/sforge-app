@@ -3,12 +3,505 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
              xmlns:vm="clr-namespace:Sforge.App.ViewModels"
              mc:Ignorable="d"
              d:DataContext="{d:DesignInstance Type=vm:InboxViewModel, IsDesignTimeCreatable=False}">
-    <Grid Margin="24">
-        <TextBlock Style="{StaticResource MaterialDesignHeadline5TextBlock}"
-                   Text="{Binding Title}"
-                   AutomationProperties.AutomationId="InboxPageTitle" />
-    </Grid>
+
+    <UserControl.Resources>
+        <!-- A container UI Automation can see (a Grid or StackPanel has no automation peer), drawing only its content. -->
+        <Style x:Key="AutomationGroup" TargetType="GroupBox">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="GroupBox">
+                        <ContentPresenter />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Loading and empty text: muted, in a dashed box. -->
+        <Style x:Key="DashedBox" TargetType="Rectangle">
+            <Setter Property="Stroke" Value="{DynamicResource App.Brush.Line}" />
+            <Setter Property="StrokeThickness" Value="1" />
+            <Setter Property="StrokeDashArray" Value="4 3" />
+            <Setter Property="RadiusX" Value="12" />
+            <Setter Property="RadiusY" Value="12" />
+        </Style>
+
+        <!-- One inbox item: a rounded card; IsWarning (a risky prompt, a failed session) turns it warning red. -->
+        <Style x:Key="Item" TargetType="Border">
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="Margin" Value="0,0,0,10" />
+            <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Line}" />
+            <Setter Property="Background" Value="{DynamicResource App.Brush.Surface}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsWarning}" Value="True">
+                    <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Error}" />
+                    <Setter Property="Background" Value="{DynamicResource App.Brush.ErrorBackground}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- The kind of an item ("等你允許", "執行失敗"): bold, warning red on a warning item. -->
+        <Style x:Key="Kind" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsWarning}" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.Error}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="WorkspaceName" TargetType="TextBlock" BasedOn="{StaticResource App.Muted}">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Margin" Value="8,0,0,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style x:Key="Ago" TargetType="TextBlock" BasedOn="{StaticResource App.Muted}">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Margin" Value="8,0,0,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="DockPanel.Dock" Value="Right" />
+        </Style>
+        <Style x:Key="Body" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+
+        <!-- The command of a permission prompt: on the sunken color, on the surface inside a warning item. -->
+        <Style x:Key="Command" TargetType="TextBox" BasedOn="{StaticResource App.CommandBox}">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Margin" Value="0,6,0,0" />
+            <Setter Property="Background" Value="{DynamicResource App.Brush.Sunken}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsWarning}" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource App.Brush.Surface}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- The actions row of an item: right-aligned, 8 apart. -->
+        <Style x:Key="Actions" TargetType="StackPanel">
+            <Setter Property="Orientation" Value="Horizontal" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="Margin" Value="14,10,14,12" />
+        </Style>
+        <Style x:Key="Action" TargetType="Button" BasedOn="{StaticResource MaterialDesignOutlinedButton}">
+            <Setter Property="Height" Value="36" />
+            <Setter Property="Padding" Value="14,0" />
+            <Setter Property="Margin" Value="8,0,0,0" />
+        </Style>
+        <Style x:Key="PrimaryAction" TargetType="Button" BasedOn="{StaticResource MaterialDesignRaisedButton}">
+            <Setter Property="Height" Value="36" />
+            <Setter Property="Padding" Value="14,0" />
+            <Setter Property="Margin" Value="8,0,0,0" />
+        </Style>
+        <!-- The default button of an item: Enter presses it while the focus is inside that item, so the items of the
+             page never compete for Enter. -->
+        <Style x:Key="DefaultAction" TargetType="Button" BasedOn="{StaticResource PrimaryAction}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsKeyboardFocusWithin, RelativeSource={RelativeSource AncestorType=GroupBox}}" Value="True">
+                    <Setter Property="IsDefault" Value="True" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Small status chips: "等你決定" (attention), the phase (muted), "已合併" (success). -->
+        <Style x:Key="NeedChip" TargetType="Border">
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="6,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Background" Value="{DynamicResource App.Brush.AttentionBackground}" />
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource App.Brush.AttentionSmallText}" />
+            <Setter Property="TextElement.FontSize" Value="12" />
+            <Setter Property="TextElement.FontWeight" Value="Medium" />
+        </Style>
+        <Style x:Key="OkChip" TargetType="Border" BasedOn="{StaticResource NeedChip}">
+            <Setter Property="Background" Value="{DynamicResource App.Brush.OkBackground}" />
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource App.Brush.Ok}" />
+        </Style>
+
+        <!-- 其他 and the options of a card: outlined pills with a radio dot, as the prototype draws them. -->
+        <Style x:Key="Option" TargetType="RadioButton" BasedOn="{StaticResource MaterialDesignChoiceChipPrimaryOutlineRadioButton}">
+            <Setter Property="MinHeight" Value="36" />
+            <Setter Property="Margin" Value="0,0,8,8" />
+            <Setter Property="FontSize" Value="14" />
+        </Style>
+        <!-- The radio dot of an option: a ring, filled while its radio button is checked. -->
+        <DataTemplate x:Key="RadioDot">
+            <Grid Width="14" Height="14" Margin="0,0,8,0" VerticalAlignment="Center">
+                <Ellipse Stroke="{DynamicResource App.Brush.Muted}" StrokeThickness="2" />
+                <Ellipse Width="6" Height="6" Fill="{DynamicResource App.Brush.Ink}"
+                         Visibility="{Binding IsChecked, RelativeSource={RelativeSource AncestorType=RadioButton}, Converter={StaticResource BooleanToVisibilityConverter}}" />
+            </Grid>
+        </DataTemplate>
+        <!-- 其他: the dot, then the label. -->
+        <DataTemplate x:Key="OptionContent">
+            <StackPanel Orientation="Horizontal">
+                <ContentPresenter ContentTemplate="{StaticResource RadioDot}" />
+                <TextBlock Text="{Binding}" VerticalAlignment="Center" />
+            </StackPanel>
+        </DataTemplate>
+
+        <!-- 拒絕原因 and the 其他 answer. -->
+        <Style x:Key="Field" TargetType="TextBox" BasedOn="{StaticResource MaterialDesignOutlinedTextBox}">
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="Padding" Value="10,6" />
+            <Setter Property="materialDesign:HintAssist.IsFloating" Value="False" />
+        </Style>
+
+        <!-- 有風險的指令 / 執行失敗: the warning sign before the kind. -->
+        <Style x:Key="WarnIcon" TargetType="materialDesign:PackIcon">
+            <Setter Property="Kind" Value="AlertOutline" />
+            <Setter Property="Width" Value="18" />
+            <Setter Property="Height" Value="18" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{DynamicResource App.Brush.Error}" />
+        </Style>
+
+        <!-- agent 停下來了: a permission prompt of an app session. -->
+        <DataTemplate DataType="{x:Type vm:PermissionItemViewModel}">
+            <GroupBox Style="{StaticResource AutomationGroup}"
+                      AutomationProperties.AutomationId="{Binding RequestId, StringFormat='InboxPermission-{0}'}"
+                      AutomationProperties.Name="{Binding KindText}">
+                <Border Style="{StaticResource Item}">
+                    <StackPanel>
+                        <DockPanel Margin="14,10,14,0">
+                            <TextBlock Style="{StaticResource Ago}" Text="{Binding TimeText}" />
+                            <WrapPanel>
+                                <materialDesign:PackIcon Style="{StaticResource WarnIcon}"
+                                                         Visibility="{Binding IsWarning, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                <TextBlock Style="{StaticResource Kind}" Text="{Binding KindText}"
+                                           AutomationProperties.AutomationId="{Binding RequestId, StringFormat='InboxPermissionKind-{0}'}" />
+                                <TextBlock Style="{StaticResource WorkspaceName}" Text="{Binding WorkspaceTitle}" />
+                            </WrapPanel>
+                        </DockPanel>
+                        <StackPanel Margin="14,6,14,0">
+                            <TextBlock Style="{StaticResource Body}" Text="{Binding ToolText}" />
+                            <TextBox Style="{StaticResource Command}" Text="{Binding CommandText, Mode=OneWay}"
+                                     AutomationProperties.Name="{Binding ToolText}"
+                                     AutomationProperties.AutomationId="{Binding RequestId, StringFormat='InboxPermissionCommand-{0}'}" />
+                            <TextBlock FontSize="13" TextWrapping="Wrap" Margin="0,6,0,0" Text="{Binding ReasonText}"
+                                       Visibility="{Binding ReasonText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                       AutomationProperties.AutomationId="{Binding RequestId, StringFormat='InboxPermissionReason-{0}'}">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{DynamicResource App.Brush.Muted}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsWarning}" Value="True">
+                                                <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </StackPanel>
+
+                        <!-- 拒絕…: the reason box, then 取消 and 確定拒絕. -->
+                        <StackPanel Visibility="{Binding IsDenying, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <TextBox Style="{StaticResource Field}" Margin="14,8,14,0"
+                                     Text="{Binding DenyReason, UpdateSourceTrigger=PropertyChanged}"
+                                     materialDesign:HintAssist.Hint="{Binding DenyPlaceholder}"
+                                     AutomationProperties.Name="{Binding DenyPlaceholder}"
+                                     AutomationProperties.AutomationId="{Binding RequestId, StringFormat='InboxPermissionDenyReason-{0}'}"
+                                     IsVisibleChanged="OnFocusWhenShown" />
+                            <StackPanel Style="{StaticResource Actions}">
+                                <Button Style="{StaticResource Action}" Content="{Binding DenyCancelLabel}" Command="{Binding DenyCancelCommand}"
+                                        AutomationProperties.AutomationId="{Binding RequestId, StringFormat='InboxPermissionDenyCancel-{0}'}" />
+                                <Button Style="{StaticResource DefaultAction}" Content="{Binding DenyConfirmLabel}" Command="{Binding DenyConfirmCommand}"
+                                        AutomationProperties.AutomationId="{Binding RequestId, StringFormat='InboxPermissionDenyConfirm-{0}'}" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <!-- Risky: 仍要允許一次, then 拒絕… (the default); normal: 拒絕…, then 允許一次 (the default). -->
+                        <StackPanel Visibility="{Binding IsDenying, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
+                            <StackPanel Style="{StaticResource Actions}"
+                                        Visibility="{Binding IsDenyDefault, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                <Button Style="{StaticResource Action}" Content="{Binding AllowLabel}" Command="{Binding AllowCommand}"
+                                        AutomationProperties.AutomationId="{Binding RequestId, StringFormat='InboxPermissionAllow-{0}'}" />
+                                <Button Style="{StaticResource DefaultAction}" Content="{Binding DenyLabel}" Command="{Binding DenyCommand}"
+                                        AutomationProperties.AutomationId="{Binding RequestId, StringFormat='InboxPermissionDeny-{0}'}" />
+                            </StackPanel>
+                            <StackPanel Style="{StaticResource Actions}"
+                                        Visibility="{Binding IsAllowDefault, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                <Button Style="{StaticResource Action}" Content="{Binding DenyLabel}" Command="{Binding DenyCommand}"
+                                        AutomationProperties.AutomationId="{Binding RequestId, StringFormat='InboxPermissionDeny-{0}'}" />
+                                <Button Style="{StaticResource DefaultAction}" Content="{Binding AllowLabel}" Command="{Binding AllowCommand}"
+                                        AutomationProperties.AutomationId="{Binding RequestId, StringFormat='InboxPermissionAllow-{0}'}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </GroupBox>
+        </DataTemplate>
+
+        <!-- agent 停下來了: an app session that ended on its own. -->
+        <DataTemplate DataType="{x:Type vm:FailedItemViewModel}">
+            <GroupBox Style="{StaticResource AutomationGroup}"
+                      AutomationProperties.AutomationId="{Binding SessionId, StringFormat='InboxFailed-{0}'}"
+                      AutomationProperties.Name="{Binding TitleText}">
+                <Border Style="{StaticResource Item}">
+                    <StackPanel>
+                        <DockPanel Margin="14,10,14,0">
+                            <TextBlock Style="{StaticResource Ago}" Text="{Binding TimeText}" />
+                            <WrapPanel>
+                                <materialDesign:PackIcon Style="{StaticResource WarnIcon}" />
+                                <TextBlock Style="{StaticResource Kind}" Text="{Binding TitleText}" />
+                                <TextBlock Style="{StaticResource WorkspaceName}" Text="{Binding WorkspaceTitle}" />
+                            </WrapPanel>
+                        </DockPanel>
+                        <TextBlock Style="{StaticResource Body}" Margin="14,6,14,0" Text="{Binding DetailText}"
+                                   AutomationProperties.AutomationId="{Binding SessionId, StringFormat='InboxFailedDetail-{0}'}" />
+                        <!-- 看記錄: the stderr tail the session ended with. -->
+                        <TextBox Style="{StaticResource App.CommandBox}" Margin="14,8,14,0" MaxHeight="240"
+                                 VerticalScrollBarVisibility="Auto" Text="{Binding LogText, Mode=OneWay}"
+                                 Visibility="{Binding IsLogVisible, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                 AutomationProperties.Name="{Binding LogLabel}"
+                                 AutomationProperties.AutomationId="{Binding SessionId, StringFormat='InboxFailedLogText-{0}'}" />
+                        <StackPanel Style="{StaticResource Actions}">
+                            <Button Style="{StaticResource Action}" Content="{Binding LogLabel}" Command="{Binding ToggleLogCommand}"
+                                    AutomationProperties.AutomationId="{Binding SessionId, StringFormat='InboxFailedLog-{0}'}" />
+                            <Button Style="{StaticResource DefaultAction}" Content="{Binding RestartLabel}" Command="{Binding RestartCommand}"
+                                    AutomationProperties.AutomationId="{Binding SessionId, StringFormat='InboxFailedRestart-{0}'}" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </GroupBox>
+        </DataTemplate>
+
+        <!-- agent 停下來了: a session waiting in a terminal; the app can only open its folder. -->
+        <DataTemplate DataType="{x:Type vm:TerminalItemViewModel}">
+            <GroupBox Style="{StaticResource AutomationGroup}"
+                      AutomationProperties.AutomationId="{Binding WorkspaceId, StringFormat='InboxTerminal-{0}'}"
+                      AutomationProperties.Name="{Binding TitleText}">
+                <Border Style="{StaticResource Item}">
+                    <StackPanel>
+                        <DockPanel Margin="14,10,14,0">
+                            <TextBlock Style="{StaticResource Ago}" Text="{Binding TimeText}" />
+                            <WrapPanel>
+                                <TextBlock Style="{StaticResource Kind}" Text="{Binding TitleText}" />
+                                <TextBlock Style="{StaticResource WorkspaceName}" Text="{Binding WorkspaceTitle}" />
+                            </WrapPanel>
+                        </DockPanel>
+                        <TextBlock Style="{StaticResource Body}" Margin="14,6,14,0" Text="{Binding Text}" />
+                        <StackPanel Style="{StaticResource Actions}">
+                            <Button Style="{StaticResource Action}" Content="{Binding OpenFolderLabel}" Command="{Binding OpenFolderCommand}"
+                                    AutomationProperties.AutomationId="{Binding WorkspaceId, StringFormat='InboxTerminalOpenFolder-{0}'}" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </GroupBox>
+        </DataTemplate>
+
+        <!-- 要你決定: the cards of one workspace and the button that copies the picked answers. -->
+        <DataTemplate DataType="{x:Type vm:DecisionGroupViewModel}">
+            <GroupBox Style="{StaticResource AutomationGroup}"
+                      AutomationProperties.AutomationId="{Binding WorkspaceId, StringFormat='InboxDecisionGroup-{0}'}"
+                      AutomationProperties.Name="{Binding WorkspaceTitle}">
+                <Border BorderThickness="1" CornerRadius="12" Margin="0,0,0,12"
+                        BorderBrush="{DynamicResource App.Brush.Line}" Background="{DynamicResource App.Brush.Sunken}">
+                    <StackPanel>
+                        <WrapPanel Margin="14,10,14,10">
+                            <TextBlock FontSize="15" FontWeight="Medium" VerticalAlignment="Center" Margin="0,0,8,0" Text="{Binding WorkspaceTitle}" />
+                            <Border Style="{StaticResource App.Badge}" Margin="0,0,8,0">
+                                <TextBlock Style="{StaticResource App.Mono}" Text="{Binding PhaseText}" />
+                            </Border>
+                            <Border Style="{StaticResource NeedChip}">
+                                <TextBlock Text="{Binding CountText}"
+                                           AutomationProperties.AutomationId="{Binding WorkspaceId, StringFormat='InboxDecisionGroupCount-{0}'}" />
+                            </Border>
+                        </WrapPanel>
+                        <ItemsControl ItemsSource="{Binding Cards}" IsTabStop="False" Focusable="False" Margin="14,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:DecisionCardViewModel}">
+                                    <GroupBox Style="{StaticResource AutomationGroup}" Margin="0,0,0,10"
+                                              AutomationProperties.AutomationId="{Binding Key, StringFormat='InboxCard-{0}'}"
+                                              AutomationProperties.Name="{Binding Question}">
+                                        <Border BorderThickness="1" CornerRadius="10"
+                                                BorderBrush="{DynamicResource App.Brush.Line}" Background="{DynamicResource App.Brush.Surface}">
+                                            <StackPanel>
+                                                <Border BorderThickness="0,0,0,1" BorderBrush="{DynamicResource App.Brush.Line}" Padding="12,6">
+                                                    <DockPanel>
+                                                        <Border Style="{StaticResource NeedChip}" DockPanel.Dock="Right">
+                                                            <TextBlock Text="{Binding StateText}" />
+                                                        </Border>
+                                                        <TextBlock FontFamily="{StaticResource App.Font.Mono}" FontSize="13" FontWeight="Medium"
+                                                                   VerticalAlignment="Center" Text="{Binding Slug}" />
+                                                    </DockPanel>
+                                                </Border>
+                                                <TextBlock FontSize="15" FontWeight="Medium" TextWrapping="Wrap" Margin="12,8,12,0" Text="{Binding Question}"
+                                                           AutomationProperties.AutomationId="{Binding Key, StringFormat='InboxCardQuestion-{0}'}" />
+                                                <WrapPanel Margin="12,8,12,0">
+                                                    <ItemsControl ItemsSource="{Binding Options}" IsTabStop="False" Focusable="False">
+                                                        <ItemsControl.ItemsPanel>
+                                                            <ItemsPanelTemplate>
+                                                                <WrapPanel />
+                                                            </ItemsPanelTemplate>
+                                                        </ItemsControl.ItemsPanel>
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate DataType="{x:Type vm:CardOptionViewModel}">
+                                                                <RadioButton Style="{StaticResource Option}"
+                                                                             GroupName="{Binding DataContext.GroupName, RelativeSource={RelativeSource AncestorType=GroupBox}}"
+                                                                             IsChecked="{Binding IsSelected}"
+                                                                             AutomationProperties.Name="{Binding Text}"
+                                                                             AutomationProperties.AutomationId="{Binding AutomationId}">
+                                                                    <StackPanel Orientation="Horizontal">
+                                                                        <ContentPresenter ContentTemplate="{StaticResource RadioDot}" />
+                                                                        <TextBlock Text="{Binding Text}" VerticalAlignment="Center" />
+                                                                        <Border Style="{StaticResource OkChip}" Margin="6,0,0,0" Padding="5,0"
+                                                                                Visibility="{Binding IsRecommended, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                                                            <TextBlock FontSize="11" FontWeight="Bold" Text="{Binding RecommendText}" />
+                                                                        </Border>
+                                                                    </StackPanel>
+                                                                </RadioButton>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                    <RadioButton Style="{StaticResource Option}" GroupName="{Binding GroupName}"
+                                                                 IsChecked="{Binding IsOtherSelected}" Content="{Binding OtherLabel}"
+                                                                 ContentTemplate="{StaticResource OptionContent}"
+                                                                 AutomationProperties.Name="{Binding OtherLabel}"
+                                                                 AutomationProperties.AutomationId="{Binding Key, StringFormat='InboxCardOther-{0}'}" />
+                                                </WrapPanel>
+                                                <TextBox Style="{StaticResource Field}" Margin="12,0,12,0"
+                                                         Text="{Binding OtherText, UpdateSourceTrigger=PropertyChanged}"
+                                                         materialDesign:HintAssist.Hint="{Binding OtherPlaceholder}"
+                                                         Visibility="{Binding IsOtherSelected, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                                         AutomationProperties.Name="{Binding OtherLabel}"
+                                                         AutomationProperties.AutomationId="{Binding Key, StringFormat='InboxCardOtherText-{0}'}"
+                                                         IsVisibleChanged="OnFocusWhenShown" />
+                                                <TextBlock Style="{StaticResource App.Muted}" FontSize="13" Margin="12,8,12,10" Text="{Binding WhyText}"
+                                                           Visibility="{Binding WhyText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                                           AutomationProperties.AutomationId="{Binding Key, StringFormat='InboxCardWhy-{0}'}" />
+                                            </StackPanel>
+                                        </Border>
+                                    </GroupBox>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <StackPanel Style="{StaticResource Actions}" Margin="14,0,14,12">
+                            <Button Style="{StaticResource PrimaryAction}" Content="{Binding CopyLabel}" Command="{Binding CopyCommand}"
+                                    AutomationProperties.AutomationId="{Binding WorkspaceId, StringFormat='InboxCopyAnswers-{0}'}" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </GroupBox>
+        </DataTemplate>
+
+        <!-- 要你驗收: the manual cases not passed at HEAD; no button until the detail page's 驗收 tab exists. -->
+        <DataTemplate DataType="{x:Type vm:VerifyItemViewModel}">
+            <GroupBox Style="{StaticResource AutomationGroup}"
+                      AutomationProperties.AutomationId="{Binding WorkspaceId, StringFormat='InboxVerify-{0}'}"
+                      AutomationProperties.Name="{Binding KindText}">
+                <Border Style="{StaticResource Item}">
+                    <StackPanel Margin="0,0,0,12">
+                        <DockPanel Margin="14,10,14,0">
+                            <TextBlock Style="{StaticResource Ago}" Text="{Binding TimeText}" />
+                            <WrapPanel>
+                                <TextBlock Style="{StaticResource Kind}" Text="{Binding KindText}" />
+                                <TextBlock Style="{StaticResource WorkspaceName}" Text="{Binding WorkspaceTitle}" />
+                            </WrapPanel>
+                        </DockPanel>
+                        <TextBlock Style="{StaticResource Body}" Margin="14,6,14,0" Text="{Binding Text}"
+                                   AutomationProperties.AutomationId="{Binding WorkspaceId, StringFormat='InboxVerifyCases-{0}'}" />
+                    </StackPanel>
+                </Border>
+            </GroupBox>
+        </DataTemplate>
+
+        <!-- 可以收尾: a merged workspace; 收尾 asks once, then runs sforge close. -->
+        <DataTemplate DataType="{x:Type vm:CloseItemViewModel}">
+            <GroupBox Style="{StaticResource AutomationGroup}"
+                      AutomationProperties.AutomationId="{Binding WorkspaceId, StringFormat='InboxClose-{0}'}"
+                      AutomationProperties.Name="{Binding TitleText}">
+                <Border Style="{StaticResource Item}">
+                    <StackPanel>
+                        <DockPanel Margin="14,10,14,0">
+                            <TextBlock Style="{StaticResource Ago}" Text="{Binding TimeText}" />
+                            <WrapPanel>
+                                <Border Style="{StaticResource OkChip}" Margin="0,0,6,0">
+                                    <TextBlock Text="{Binding MergedText}" />
+                                </Border>
+                                <TextBlock Style="{StaticResource Kind}" Text="{Binding KindText}" />
+                                <TextBlock Style="{StaticResource WorkspaceName}" Text="{Binding WorkspaceTitle}" />
+                            </WrapPanel>
+                        </DockPanel>
+                        <TextBlock Style="{StaticResource Body}" Margin="14,6,14,0" Text="{Binding Text}" />
+                        <TextBlock FontSize="13" TextWrapping="Wrap" Margin="14,6,14,0" Foreground="{DynamicResource App.Brush.Error}"
+                                   Text="{Binding ErrorText}"
+                                   Visibility="{Binding ErrorText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                   AutomationProperties.AutomationId="{Binding WorkspaceId, StringFormat='InboxCloseError-{0}'}" />
+
+                        <!-- The confirmation, in place of the button. -->
+                        <Border CornerRadius="8" Margin="14,10,14,12" Padding="12,8" Background="{DynamicResource App.Brush.Sunken}"
+                                Visibility="{Binding IsConfirming, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button Style="{StaticResource Action}" Height="32" Content="{Binding CancelLabel}" Command="{Binding CancelCommand}"
+                                            AutomationProperties.AutomationId="{Binding WorkspaceId, StringFormat='InboxCloseCancel-{0}'}" />
+                                    <Button Style="{StaticResource DefaultAction}" Height="32" Content="{Binding ConfirmLabel}" Command="{Binding ConfirmCommand}"
+                                            AutomationProperties.AutomationId="{Binding WorkspaceId, StringFormat='InboxCloseConfirm-{0}'}" />
+                                </StackPanel>
+                                <TextBlock FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center" Text="{Binding ConfirmText}" />
+                            </DockPanel>
+                        </Border>
+                        <StackPanel Style="{StaticResource Actions}"
+                                    Visibility="{Binding IsConfirming, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
+                            <Button Style="{StaticResource DefaultAction}" Content="{Binding CloseLabel}" Command="{Binding CloseCommand}"
+                                    AutomationProperties.AutomationId="{Binding WorkspaceId, StringFormat='InboxCloseButton-{0}'}" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </GroupBox>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <!-- Screen C of the confirmed prototype (APP-15): what needs the developer, most urgent first. -->
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Background="{DynamicResource App.Brush.Background}">
+        <StackPanel Margin="24,20,24,40">
+            <TextBlock Style="{StaticResource App.PageTitle}" FontSize="22" Text="{Binding Title}"
+                       AutomationProperties.AutomationId="InboxPageTitle" />
+            <TextBlock Style="{StaticResource App.Muted}" FontSize="14" Margin="0,4,0,16" Text="{Binding Lead}"
+                       AutomationProperties.AutomationId="InboxLead" />
+
+            <Grid Visibility="{Binding IsLoading, Converter={StaticResource BooleanToVisibilityConverter}}">
+                <Rectangle Style="{StaticResource DashedBox}" />
+                <!-- The id is on the text: a Grid has no automation peer. -->
+                <TextBlock Style="{StaticResource App.Muted}" Margin="28" HorizontalAlignment="Center" TextAlignment="Center"
+                           Text="{Binding LoadingText}" AutomationProperties.AutomationId="InboxLoading" />
+            </Grid>
+            <Grid Visibility="{Binding IsEmpty, Converter={StaticResource BooleanToVisibilityConverter}}">
+                <Rectangle Style="{StaticResource DashedBox}" />
+                <TextBlock Style="{StaticResource App.Muted}" Margin="28" HorizontalAlignment="Center" TextAlignment="Center"
+                           Text="{Binding EmptyText}" AutomationProperties.AutomationId="InboxEmpty" />
+            </Grid>
+
+            <ItemsControl ItemsSource="{Binding Sections}" IsTabStop="False" Focusable="False">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type vm:InboxSectionViewModel}">
+                        <GroupBox Style="{StaticResource AutomationGroup}"
+                                  AutomationProperties.AutomationId="{Binding Key, StringFormat='InboxSection-{0}'}"
+                                  AutomationProperties.Name="{Binding Title}">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,14,0,8">
+                                    <TextBlock FontSize="15" FontWeight="Bold" Text="{Binding Title}"
+                                               AutomationProperties.AutomationId="{Binding Key, StringFormat='InboxSectionTitle-{0}'}" />
+                                    <TextBlock Style="{StaticResource App.Muted}" FontSize="12" FontWeight="Medium" Margin="8,0,0,0"
+                                               VerticalAlignment="Center" Text="{Binding Count}"
+                                               AutomationProperties.AutomationId="{Binding Key, StringFormat='InboxSectionCount-{0}'}" />
+                                </StackPanel>
+                                <!-- Each item type has its template above. -->
+                                <ItemsControl ItemsSource="{Binding Items}" IsTabStop="False" Focusable="False" />
+                            </StackPanel>
+                        </GroupBox>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </ScrollViewer>
 </UserControl>
