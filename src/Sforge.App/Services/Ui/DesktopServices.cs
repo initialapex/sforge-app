@@ -1,5 +1,7 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows;
+using MaterialDesignThemes.Wpf;
 using Microsoft.Win32;
 
 namespace Sforge.App.Services.Ui;
@@ -11,6 +13,35 @@ public sealed class FolderPicker : IFolderPicker
     {
         var dialog = new OpenFolderDialog { Title = title, Multiselect = false };
         return dialog.ShowDialog(Application.Current.MainWindow) == true ? dialog.FolderName : null;
+    }
+}
+
+/// <summary>File Explorer, started on the folder.</summary>
+public sealed class FolderOpener : IFolderOpener
+{
+    public void Open(string folder)
+    {
+        var start = new ProcessStartInfo("explorer.exe") { UseShellExecute = false };
+        start.ArgumentList.Add(folder);
+        using var _ = Process.Start(start);
+    }
+}
+
+/// <summary>The main window's Snackbar: its message queue is shared with MainWindow, which binds it.</summary>
+public sealed class NotificationService(SnackbarMessageQueue queue) : INotificationService
+{
+    public void Show(string message)
+    {
+        // The queue is shown by the Snackbar on the UI thread; enqueue there.
+        var dispatcher = Application.Current.Dispatcher;
+        if (dispatcher.CheckAccess())
+        {
+            queue.Enqueue(message);
+        }
+        else
+        {
+            dispatcher.BeginInvoke(() => queue.Enqueue(message));
+        }
     }
 }
 

@@ -20,8 +20,18 @@ public partial class AppWindowViewModel(
     IWorkspaceSource workspaces,
     AppOptions options,
     Localizer localizer,
-    Func<CloneViewModel>? createClone = null) : ObservableObject
+    Func<CloneViewModel>? createClone = null,
+    Func<string, RepoMenuViewModel>? createRepoMenu = null) : ObservableObject
 {
+    /// <summary>"sforge" on the start screen and the check; "&lt;repository&gt; - sforge" in the app.</summary>
+    public string WindowTitle => IsShellVisible
+        ? localizer.Format("titleBar.windowTitle", RepositoryName ?? string.Empty, localizer.Get("app.title"))
+        : localizer.Get("app.title");
+
+    /// <summary>The menu of the repository button; null outside the app.</summary>
+    [ObservableProperty]
+    private RepoMenuViewModel? _repoMenu;
+
     // The check of the opened folder: the top bar's environment button shows it again without running doctor.
     private EnvironmentCheckViewModel? _check;
     private bool _shellStarted;
@@ -34,11 +44,22 @@ public partial class AppWindowViewModel(
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsShellVisible))]
+    [NotifyPropertyChangedFor(nameof(WindowTitle))]
     private object? _page;
 
     public bool IsShellVisible => Page is null;
 
+    /// <summary>Names and tooltips of the title bar buttons, in Windows' own words.</summary>
+    public string MinimizeText => localizer.Get("titleBar.minimize");
+
+    public string MaximizeText => localizer.Get("titleBar.maximize");
+
+    public string RestoreText => localizer.Get("titleBar.restore");
+
+    public string CloseText => localizer.Get("titleBar.close");
+
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(WindowTitle))]
     private string? _repositoryName;
 
     [ObservableProperty]
@@ -152,6 +173,7 @@ public partial class AppWindowViewModel(
         RepositoryName = check.Name;
         RepositoryPath = check.Folder;
         UpdateTopBar(check);
+        RepoMenu = CreateRepoMenu(check.Folder);
 
         // The list runs the exe the check used (exe-for-the-list); the source reports its own failures on the page.
         _ = workspaces.OpenAsync(check.Folder, check.ExePath ?? string.Empty);
@@ -160,6 +182,28 @@ public partial class AppWindowViewModel(
         {
             _shellStarted = true;
             Shell.Start();
+        }
+    }
+
+    // "Change folder" leaves the repository the same way the check page's Back does.
+    private RepoMenuViewModel? CreateRepoMenu(string folder)
+    {
+        if (createRepoMenu is null)
+        {
+            return null;
+        }
+
+        var menu = createRepoMenu(folder);
+        menu.ChangeFolderRequested += (_, _) => _ = ShowStartAsync();
+        return menu;
+    }
+
+    // The menu belongs to the app: any full-window page hides it, and entering the app makes a new one.
+    partial void OnPageChanged(object? value)
+    {
+        if (value is not null)
+        {
+            RepoMenu = null;
         }
     }
 
