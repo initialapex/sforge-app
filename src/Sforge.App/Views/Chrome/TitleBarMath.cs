@@ -13,5 +13,11 @@ public static class TitleBarMath
     /// past the monitor's work area on each side, divided by the DPI scale; never negative.
     /// </summary>
     public static Thickness MaximizedInset(ScreenRect window, ScreenRect workArea, double dpiScale) =>
-        throw new NotImplementedException();
+        new(
+            Spill(workArea.Left - window.Left, dpiScale),
+            Spill(workArea.Top - window.Top, dpiScale),
+            Spill(window.Right - workArea.Right, dpiScale),
+            Spill(window.Bottom - workArea.Bottom, dpiScale));
+
+    private static double Spill(int pixels, double dpiScale) => Math.Max(0, pixels) / dpiScale;
 }
