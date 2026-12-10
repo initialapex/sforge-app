@@ -3,8 +3,62 @@ namespace Sforge.App.Core.Hub;
 /// <summary>Applies one input to a snapshot: the only place the hub's state changes.</summary>
 public static class HubReducer
 {
-    public static (HubState State, IReadOnlyList<HubChange> Changes) Apply(HubState state, HubInput input) =>
-        throw new NotImplementedException();
+    public static (HubState State, IReadOnlyList<HubChange> Changes) Apply(HubState state, HubInput input)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(input);
+        return input switch
+        {
+            RepositoryOpened opened => OpenRepository(state, opened),
+            ListStarted => (state with { Refreshing = true }, []),
+            WorkspacesListed listed => (
+                state with { Workspaces = listed.Workspaces, Loaded = true, Refreshing = false, RefreshedAt = listed.At, Error = null },
+                Diff(state.Workspaces, listed.Workspaces)),
+            ListFailed failed => (state with { Refreshing = false, Error = failed.Message }, []),
+            _ => throw new ArgumentException($"The hub does not know the input {input.GetType().Name}.", nameof(input)),
+        };
+    }
+
+    // Paths on Windows compare without case; the same repository again changes nothing.
+    private static (HubState, IReadOnlyList<HubChange>) OpenRepository(HubState state, RepositoryOpened opened)
+    {
+        if (string.Equals(state.RepositoryPath, opened.Path, StringComparison.OrdinalIgnoreCase))
+        {
+            return (state, []);
+        }
+
+        List<HubChange> changes = [new RepositoryChanged(opened.Path)];
+        changes.AddRange(state.Workspaces.Select(w => new WorkspaceRemoved(w)));
+        return (state with { RepositoryPath = opened.Path, Workspaces = [], Loaded = false, RefreshedAt = null, Error = null }, changes);
+    }
+
+    // The old list in order (changed or removed), then the new workspaces in the new list's order.
+    private static List<HubChange> Diff(IReadOnlyList<WorkspaceInfo> before, IReadOnlyList<WorkspaceInfo> after)
+    {
+        var next = new Dictionary<string, WorkspaceInfo>(StringComparer.Ordinal);
+        foreach (var workspace in after)
+        {
+            next.TryAdd(workspace.Id, workspace);
+        }
+
+        var known = new HashSet<string>(StringComparer.Ordinal);
+        var changes = new List<HubChange>();
+        foreach (var old in before)
+        {
+            known.Add(old.Id);
+            if (!next.TryGetValue(old.Id, out var now))
+            {
+                changes.Add(new WorkspaceRemoved(old));
+            }
+            else if (old != now)
+            {
+                changes.Add(new WorkspaceChanged(old, now));
+            }
+        }
+
+        changes.AddRange(after.Where(w => known.Add(w.Id)).Select(w => new WorkspaceAdded(w)));
+        return changes;
+    }
 }
 
 /// <summary>
@@ -12,16 +66,32 @@ public static class HubReducer
 /// are applied on the SynchronizationContext the hub was created on (inline when there is none), so handlers run
 /// on that thread in input order.
 /// </summary>
-public sealed class ForgeHub
+public sealed class ForgeHub(SynchronizationContext? context)
 {
-    public ForgeHub(SynchronizationContext? context) => throw new NotImplementedException();
+    private HubState _state = HubState.Empty;
 
     public event EventHandler<HubChangedEventArgs>? Changed;
 
-    public HubState State => throw new NotImplementedException();
+    public HubState State => Volatile.Read(ref _state);
 
-    public void Apply(HubInput input) => throw new NotImplementedException();
+    /// <summary>Applies the input now when on the hub's context (or it has none), otherwise posts it there.</summary>
+    public void Apply(HubInput input)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        if (context is null || SynchronizationContext.Current == context)
+        {
+            ApplyNow(input);
+        }
+        else
+        {
+            context.Post(_ => ApplyNow(input), null);
+        }
+    }
 
-    // Keeps the compiler quiet about the unused event until the hub is implemented.
-    private void Raise(HubChangedEventArgs args) => Changed?.Invoke(this, args);
+    private void ApplyNow(HubInput input)
+    {
+        var (state, changes) = HubReducer.Apply(_state, input);
+        Volatile.Write(ref _state, state);
+        Changed?.Invoke(this, new HubChangedEventArgs(state, changes));
+    }
 }
