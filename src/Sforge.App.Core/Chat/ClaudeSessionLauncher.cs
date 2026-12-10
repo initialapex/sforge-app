@@ -23,19 +23,42 @@ public sealed class ClaudeSessionLauncher(
     /// <summary>The MCP tool claude asks for permission (<c>--permission-prompt-tool</c>).</summary>
     public const string PermissionPromptTool = "mcp__sforge_app__approve";
 
+    private readonly List<ClaudeSession> _sessions = [];
+
     /// <summary>A session, not started yet: subscribe to its events, then start it.</summary>
-    public IClaudeSession Create(ClaudeSessionSpec spec) => throw new NotImplementedException();
+    public IClaudeSession Create(ClaudeSessionSpec spec)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        var session = new ClaudeSession(spec, settings, starter, environment, permissions, time);
+        lock (_sessions)
+        {
+            _sessions.Add(session);
+        }
+
+        // An ended session needs no stop at the app's exit.
+        _ = session.Completion.ContinueWith(
+            _ =>
+            {
+                lock (_sessions)
+                {
+                    _sessions.Remove(session);
+                }
+            },
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
+        return session;
+    }
 
     /// <summary>Stops every session this launcher created that is still running (the app's exit).</summary>
-    public Task StopAllAsync() => throw new NotImplementedException();
+    public Task StopAllAsync()
+    {
+        List<ClaudeSession> sessions;
+        lock (_sessions)
+        {
+            sessions = [.. _sessions];
+        }
 
-    internal ClaudeLaunchSettings Settings => settings;
-
-    internal IInteractiveProcessStarter Starter => starter;
-
-    internal IEnvironmentSource Environment => environment;
-
-    internal IPermissionRegistry Permissions => permissions;
-
-    internal TimeProvider Time => time;
+        return Task.WhenAll(sessions.Select(s => s.StopAsync()));
+    }
 }
