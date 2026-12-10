@@ -17,6 +17,8 @@ public static class HubReducer
                 read.WorkspaceId, read.Req ?? before?.Req, read.Verify ?? before?.Verify, read.At, null)),
             DetailsFailed failed => SetDetail(state, failed.WorkspaceId, before => new WorkspaceDetail(
                 failed.WorkspaceId, before?.Req, before?.Verify, failed.At, failed.Message)),
+            PermissionRequested or PermissionResolved or AgentSessionOpened or AgentSessionEnded
+                or DraftAnswerSet or DraftAnswerCleared or MergesChecked or MergeCheckFailed => InboxReducer.Apply(state, input),
             _ => throw new ArgumentException($"The hub does not know the input {input.GetType().Name}.", nameof(input)),
         };
     }

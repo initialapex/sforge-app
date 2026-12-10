@@ -21,8 +21,16 @@ public partial class AppWindowViewModel(
     AppOptions options,
     Localizer localizer,
     Func<CloneViewModel>? createClone = null,
-    Func<string, RepoMenuViewModel>? createRepoMenu = null) : ObservableObject
+    Func<string, RepoMenuViewModel>? createRepoMenu = null,
+    IMergeSource? merges = null,
+    IWorkspaceCloser? closer = null) : ObservableObject
 {
+    // Stub: entering a repository opens the merge source with it and points the closer at it; window activation
+    // checks the merges (close-section).
+    private IMergeSource? Merges { get; } = merges;
+
+    private IWorkspaceCloser? Closer { get; } = closer;
+
     /// <summary>"sforge" on the start screen and the check; "&lt;repository&gt; - sforge" in the app.</summary>
     public string WindowTitle => IsShellVisible
         ? localizer.Format("titleBar.windowTitle", RepositoryName ?? string.Empty, localizer.Get("app.title"))

@@ -157,6 +157,26 @@ public sealed record WorkspaceRowViewModel(
     string StateText,
     string? TimeText)
 {
+    /// <summary>The inbox counts of the workspace (待決定, 權限確認, 要驗收, 已合併), in that order; empty when it has none.</summary>
+    public IReadOnlyList<WorkspaceBadgeViewModel> Badges { get; init; } = [];
+
+    /// <summary>True when the workspace's app session ended on its own: state 已停止（錯誤）, red dot and border, first in 等你.</summary>
+    public bool IsFailed { get; init; }
+
     // UI Automation names the list item after it.
     public override string ToString() => Title;
+}
+
+/// <summary>How a badge stands out: attention (the accent), warning red, or success green.</summary>
+public enum BadgeTone
+{
+    Attention,
+    Warning,
+    Success,
+}
+
+/// <summary>One badge of a workspace row; <see cref="Kind"/> is decide, permission, verify, or merged.</summary>
+public sealed record WorkspaceBadgeViewModel(string WorkspaceId, string Kind, string Text, BadgeTone Tone)
+{
+    public string AutomationId => $"WorkspaceBadge-{Kind}-{WorkspaceId}";
 }

@@ -16,7 +16,7 @@ namespace Sforge.App.Core.Permissions;
 /// the developer's <see cref="Answer"/> to the tool. A request whose tool disconnects first raises
 /// <see cref="PermissionWithdrawn"/>.
 /// </summary>
-public sealed class PermissionBroker(string pipeName, IProcessRunner runner, TimeSpan guardTimeout) : IPermissionRegistry, IAsyncDisposable
+public sealed class PermissionBroker(string pipeName, IProcessRunner runner, TimeSpan guardTimeout) : IPermissionRegistry, IPermissionEvents, IAsyncDisposable
 {
     internal const string UnknownSessionMessage = "This session was not started by this sforge-app.";
 

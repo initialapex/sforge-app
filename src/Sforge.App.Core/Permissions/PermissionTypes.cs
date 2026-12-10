@@ -38,6 +38,17 @@ public sealed record PermissionAnswer(bool Allow, string? Message)
     public static PermissionAnswer Deny(string? reason) => new(false, reason);
 }
 
+/// <summary>The permission prompts of the app's sessions as they arrive and go, and the way to answer them.</summary>
+public interface IPermissionEvents
+{
+    event EventHandler<PermissionAsked>? PermissionAsked;
+
+    event EventHandler<PermissionWithdrawn>? PermissionWithdrawn;
+
+    /// <summary>Answers a waiting request; false when it is unknown, already answered, or withdrawn.</summary>
+    bool Answer(string requestId, PermissionAnswer answer);
+}
+
 /// <summary>Sessions whose permission prompts the app answers, and the pipe their permission tool connects to.</summary>
 public interface IPermissionRegistry
 {

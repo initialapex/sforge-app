@@ -1,7 +1,15 @@
 namespace Sforge.App.Core.Processes;
 
-/// <summary>One run of an outside program: no window, output captured, stopped after <see cref="Timeout"/>.</summary>
-public sealed record ProcessRequest(string FileName, IReadOnlyList<string> Arguments, string? WorkingDirectory, TimeSpan Timeout);
+/// <summary>
+/// One run of an outside program: no window, output captured, stopped after <see cref="Timeout"/>.
+/// <see cref="Environment"/> holds variables set for this run on top of the app's own; null sets none.
+/// </summary>
+public sealed record ProcessRequest(
+    string FileName,
+    IReadOnlyList<string> Arguments,
+    string? WorkingDirectory,
+    TimeSpan Timeout,
+    IReadOnlyDictionary<string, string>? Environment = null);
 
 /// <summary>
 /// What a run produced. <see cref="Started"/> is false when the program could not be started (not found);
