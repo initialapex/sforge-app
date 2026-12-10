@@ -118,6 +118,18 @@ public sealed class GatedGitRunner : IProcessRunner
         }
     }
 
+    /// <summary>The log runs so far: the last git call of a check, one per pr workspace.</summary>
+    public int Logs
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return Requests.Count(r => r.Arguments.FirstOrDefault() == "log");
+            }
+        }
+    }
+
     public int Running => Volatile.Read(ref _running);
 
     public int MaxRunning { get; private set; }

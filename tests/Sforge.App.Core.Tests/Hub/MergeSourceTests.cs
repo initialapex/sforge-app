@@ -44,7 +44,7 @@ public sealed class MergeSourceTests : IDisposable
 
         List(Ws("w1", "pr"));
 
-        await WaitUntil(() => _git.Fetches == 1 && _git.Running == 0);
+        await WaitUntil(() => _git.Fetches == 1 && _git.Logs == 1 && _git.Running == 0);
         await Task.Delay(100);
         Assert.Equal(1, _git.Fetches);
     }
@@ -55,7 +55,7 @@ public sealed class MergeSourceTests : IDisposable
     {
         await _source.OpenAsync(Repo);
         List(Ws("w1", "pr"));
-        await WaitUntil(() => _git.Fetches == 1 && _git.Running == 0);
+        await WaitUntil(() => _git.Fetches == 1 && _git.Logs == 1 && _git.Running == 0);
 
         _time.Advance(TimeSpan.FromMinutes(5) - TimeSpan.FromSeconds(1));
         await Task.Delay(100);
@@ -71,7 +71,7 @@ public sealed class MergeSourceTests : IDisposable
     {
         await _source.OpenAsync(Repo);
         List(Ws("w1", "pr"));
-        await WaitUntil(() => _git.Fetches == 1 && _git.Running == 0);
+        await WaitUntil(() => _git.Fetches == 1 && _git.Logs == 1 && _git.Running == 0);
 
         await _source.CheckAsync();
 
@@ -84,7 +84,7 @@ public sealed class MergeSourceTests : IDisposable
     {
         await _source.OpenAsync(Repo);
         List(Ws("w1", "pr"));
-        await WaitUntil(() => _git.Fetches == 1 && _git.Running == 0);
+        await WaitUntil(() => _git.Fetches == 1 && _git.Logs == 1 && _git.Running == 0);
         _git.Hold();
 
         var first = _source.CheckAsync();
