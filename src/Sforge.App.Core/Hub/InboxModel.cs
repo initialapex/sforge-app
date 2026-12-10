@@ -73,8 +73,162 @@ public sealed record MergesChanged(IReadOnlyList<string> Merged) : HubChange;
 /// <summary>Applies the inbox inputs (permissions, app sessions, drafts, merges) to a snapshot.</summary>
 public static class InboxReducer
 {
-    public static (HubState State, IReadOnlyList<HubChange> Changes) Apply(HubState state, HubInput input) =>
-        throw new NotImplementedException();
+    public static (HubState State, IReadOnlyList<HubChange> Changes) Apply(HubState state, HubInput input)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        return input switch
+        {
+            PermissionRequested requested => RequestPermission(state, requested),
+            PermissionResolved resolved => ResolvePermission(state, resolved),
+            AgentSessionOpened opened => SetSession(state, opened.SessionId, _ =>
+                new AgentSessionInfo(opened.SessionId, opened.WorkspaceId, opened.Name, AgentSessionState.Running, null, null, opened.At)),
+            AgentSessionEnded ended => SetSession(state, ended.SessionId, before => before is null ? null
+                : ended.Stopped ? before with { State = AgentSessionState.Stopped, ExitCode = null, StdErrTail = null, At = ended.At }
+                : before with { State = AgentSessionState.Failed, ExitCode = ended.ExitCode, StdErrTail = ended.StdErrTail, At = ended.At }),
+            DraftAnswerSet set => SetAnswer(state, set.WorkspaceId, set.Slug, set.Answer),
+            DraftAnswerCleared cleared => SetAnswer(state, cleared.WorkspaceId, cleared.Slug, null),
+            MergesChecked checkedMerges => SetMerged(state with { MergeError = null }, checkedMerges.MergedIds),
+            MergeCheckFailed failed => (state with { MergeError = failed.Message }, []),
+            _ => throw new ArgumentException($"The inbox does not know the input {input?.GetType().Name}.", nameof(input)),
+        };
+    }
+
+    /// <summary>
+    /// Keeps the drafts and merges in step with a new list or new details: answers whose Open entry is gone, and
+    /// drafts and merges of workspaces the list no longer has, are dropped (copy-message, hub-merges).
+    /// </summary>
+    internal static (HubState State, IReadOnlyList<HubChange> Changes) Prune(HubState state)
+    {
+        var listed = state.Workspaces.Select(w => w.Id).ToHashSet(StringComparer.Ordinal);
+        var changes = new List<HubChange>();
+        Dictionary<string, ReviewDraft>? drafts = null;
+        foreach (var (id, draft) in state.Drafts)
+        {
+            var open = listed.Contains(id) ? OpenSlugs(state, id) : [];
+            IReadOnlyDictionary<string, CardAnswer> kept = open is null
+                ? draft.Answers
+                : draft.Answers.Where(a => open.Contains(a.Key)).ToDictionary(StringComparer.Ordinal);
+            if (kept.Count == draft.Answers.Count)
+            {
+                continue;
+            }
+
+            drafts ??= new Dictionary<string, ReviewDraft>(state.Drafts, StringComparer.Ordinal);
+            var after = kept.Count == 0 ? null : new ReviewDraft(kept);
+            if (after is null)
+            {
+                drafts.Remove(id);
+            }
+            else
+            {
+                drafts[id] = after;
+            }
+
+            changes.Add(new DraftChanged(id, draft, after));
+        }
+
+        if (drafts is not null)
+        {
+            state = state with { Drafts = drafts };
+        }
+
+        var (merged, mergeChanges) = SetMerged(state, state.Merged);
+        changes.AddRange(mergeChanges);
+        return (merged, changes);
+    }
+
+    // The slugs of a workspace's Open entries; null while its req has not been read (nothing to compare with yet).
+    private static HashSet<string>? OpenSlugs(HubState state, string workspaceId) =>
+        state.Details.GetValueOrDefault(workspaceId)?.Req is { } req
+            ? req.Open.Select(o => o.Name).ToHashSet(StringComparer.Ordinal)
+            : null;
+
+    private static (HubState, IReadOnlyList<HubChange>) RequestPermission(HubState state, PermissionRequested requested)
+    {
+        if (state.Permissions.Any(p => p.Ask.RequestId == requested.Ask.RequestId))
+        {
+            return (state, []);
+        }
+
+        var pending = new PendingPermission(requested.Ask, requested.At);
+        return (state with { Permissions = [.. state.Permissions, pending] }, [new PermissionAdded(pending)]);
+    }
+
+    private static (HubState, IReadOnlyList<HubChange>) ResolvePermission(HubState state, PermissionResolved resolved)
+    {
+        var pending = state.Permissions.FirstOrDefault(p => p.Ask.RequestId == resolved.RequestId);
+        return pending is null
+            ? (state, [])
+            : (state with { Permissions = [.. state.Permissions.Where(p => p != pending)] }, [new PermissionRemoved(pending)]);
+    }
+
+    // An update that returns null (an ended session the hub never saw open) changes nothing.
+    private static (HubState, IReadOnlyList<HubChange>) SetSession(HubState state, Guid sessionId, Func<AgentSessionInfo?, AgentSessionInfo?> update)
+    {
+        var index = state.Sessions.ToList().FindIndex(s => s.SessionId == sessionId);
+        var before = index < 0 ? null : state.Sessions[index];
+        var after = update(before);
+        if (after is null || after == before)
+        {
+            return (state, []);
+        }
+
+        var sessions = state.Sessions.ToList();
+        if (index < 0)
+        {
+            sessions.Add(after);
+        }
+        else
+        {
+            sessions[index] = after;
+        }
+
+        return (state with { Sessions = sessions }, [new AgentSessionChanged(before, after)]);
+    }
+
+    // A null answer clears; answers of a workspace that is not listed change nothing.
+    private static (HubState, IReadOnlyList<HubChange>) SetAnswer(HubState state, string workspaceId, string slug, CardAnswer? answer)
+    {
+        if (!state.Workspaces.Any(w => string.Equals(w.Id, workspaceId, StringComparison.Ordinal)))
+        {
+            return (state, []);
+        }
+
+        var before = state.Drafts.GetValueOrDefault(workspaceId);
+        var answers = new Dictionary<string, CardAnswer>(before?.Answers ?? new Dictionary<string, CardAnswer>(), StringComparer.Ordinal);
+        if (answer is null ? !answers.Remove(slug) : answers.TryGetValue(slug, out var old) && old == answer)
+        {
+            return (state, []);
+        }
+
+        if (answer is not null)
+        {
+            answers[slug] = answer;
+        }
+
+        var after = answers.Count == 0 ? null : new ReviewDraft(answers);
+        var drafts = new Dictionary<string, ReviewDraft>(state.Drafts, StringComparer.Ordinal);
+        if (after is null)
+        {
+            drafts.Remove(workspaceId);
+        }
+        else
+        {
+            drafts[workspaceId] = after;
+        }
+
+        return (state with { Drafts = drafts }, [new DraftChanged(workspaceId, before, after)]);
+    }
+
+    // Merged holds listed workspaces only, in list order; the same set again changes nothing.
+    private static (HubState, IReadOnlyList<HubChange>) SetMerged(HubState state, IReadOnlyList<string> ids)
+    {
+        var set = ids.ToHashSet(StringComparer.Ordinal);
+        IReadOnlyList<string> merged = [.. state.Workspaces.Select(w => w.Id).Where(set.Contains).Distinct(StringComparer.Ordinal)];
+        return merged.SequenceEqual(state.Merged, StringComparer.Ordinal)
+            ? (state, [])
+            : (state with { Merged = merged }, [new MergesChanged(merged)]);
+    }
 }
 
 /// <summary>The four sections of the inbox, in the order the page shows them.</summary>
