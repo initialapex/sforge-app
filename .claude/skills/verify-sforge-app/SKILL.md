@@ -117,6 +117,10 @@ under `.sforge/scratch/`):
 - a screenshot that shows the window title "sforge": `& $sforge ui screenshot .sforge/evidence/<case id>/<name>.png`
   (a whole-window shot can include a few pixels of the windows behind at the edges; that is the frame, not the
   app),
+- `sforge ui screenshot` copies the screen area of the window: if another window covers it (for example another
+  sforge-app that the developer runs), the image shows that window. Check that every shot shows your repository
+  name in the top bar. A `sforge ui click` brings the window to the front; where a case forbids clicking, bring it
+  to the front once before the first step (`SetForegroundWindow` on the process's MainWindowHandle),
 - a value read back another way, for example `sforge ui read ChatPanelStatus` next to the screenshot of the page.
 
 A final screenshot alone is not proof.
