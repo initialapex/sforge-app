@@ -24,8 +24,8 @@ dotnet test -c Release
 .\src\Sforge.App\bin\Release\net10.0-windows10.0.19041.0\sforge-app.exe
 ```
 
-The app opens on a start screen to pick a repository folder, runs `sforge doctor` on it, and enters the
-repository when no check is red. It needs a sforge CLI with `doctor` (0.3.0 or later).
+The app opens on a start screen to pick a repository folder or clone one from a remote (SSH or HTTPS), runs
+`sforge doctor` on it, and enters the repository when no check is red. It needs a sforge CLI with `doctor` (0.3.0 or later).
 
 Start-up options: `--data-dir <folder>` moves every file the app writes (default `%USERPROFILE%\.sforge\app`);
 `--locale zh-TW|en` fixes the UI language (default: the Windows display language); `--repo <folder>` opens that

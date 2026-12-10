@@ -1,6 +1,7 @@
 # Start screen
 
-Without `--repo` the app opens on the start screen ("開啟一個 repo"): "開啟資料夾…" opens the Windows folder dialog, a
+Without `--repo` the app opens on the start screen ("開啟一個 repo"): "開啟資料夾…" opens the Windows folder dialog,
+"從 remote clone…" (`StartClone`) opens the clone page ([clone.md](clone.md)), a
 folder (or a file, whose folder counts) can be dropped anywhere on the page, and "最近開過的" lists up to 10 folders
 opened before (newest first, from `<data-dir>\recent.json`; folders that no longer exist are left out). Each recent
 entry shows the folder name, the full path and a badge: "N 個工作區" / "沒有工作區" from `sforge list --json`, or
