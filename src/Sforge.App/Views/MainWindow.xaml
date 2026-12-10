@@ -195,7 +195,7 @@
                 <materialDesign:DialogHost Identifier="Root" DialogTheme="Inherit">
                     <Grid>
                         <!-- Navigation rail with the current page on its right. -->
-                        <TabControl Style="{StaticResource MaterialDesignNavigationRailTabControl}"
+                        <TabControl x:Name="NavigationRail" Style="{StaticResource MaterialDesignNavigationRailTabControl}"
                                     TabStripPlacement="Left"
                                     ItemsSource="{Binding NavigationItems}"
                                     SelectedItem="{Binding SelectedNavigationItem}"
@@ -206,6 +206,8 @@
                                     <Setter Property="Width" Value="96" />
                                     <Setter Property="AutomationProperties.AutomationId" Value="{Binding AutomationId}" />
                                     <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
+                                    <!-- A click on the selected item shows its page again (from the workspace detail). -->
+                                    <EventSetter Event="PreviewMouseLeftButtonDown" Handler="OnRailItemPreviewMouseLeftButtonDown" />
                                 </Style>
                             </TabControl.ItemContainerStyle>
                             <TabControl.ItemTemplate>
@@ -219,8 +221,8 @@
                             <TabControl.ContentTemplate>
                                 <DataTemplate>
                                     <!-- Show the shell's current page, not the navigation item. -->
-                                    <ContentControl Focusable="False"
-                                                    Content="{Binding DataContext.CurrentViewModel, RelativeSource={RelativeSource AncestorType=TabControl}}" />
+                                    <ContentControl Focusable="False" Binding.TargetUpdated="OnPageChanged"
+                                                    Content="{Binding DataContext.CurrentViewModel, RelativeSource={RelativeSource AncestorType=TabControl}, NotifyOnTargetUpdated=True}" />
                                 </DataTemplate>
                             </TabControl.ContentTemplate>
                         </TabControl>
