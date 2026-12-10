@@ -20,8 +20,19 @@ public partial class AppWindowViewModel(
     IWorkspaceSource workspaces,
     AppOptions options,
     Localizer localizer,
-    Func<CloneViewModel>? createClone = null) : ObservableObject
+    Func<CloneViewModel>? createClone = null,
+    Func<string, RepoMenuViewModel>? createRepoMenu = null) : ObservableObject
 {
+#pragma warning disable IDE0052 // Stub field; the implementation uses it.
+    private readonly Func<string, RepoMenuViewModel>? _createRepoMenu = createRepoMenu;
+#pragma warning restore IDE0052
+
+    /// <summary>"sforge" on the start screen and the check; "&lt;repository&gt; - sforge" in the app.</summary>
+    public string WindowTitle => throw new NotImplementedException();
+
+    /// <summary>The menu of the repository button; null outside the app.</summary>
+    public RepoMenuViewModel? RepoMenu => throw new NotImplementedException();
+
     // The check of the opened folder: the top bar's environment button shows it again without running doctor.
     private EnvironmentCheckViewModel? _check;
     private bool _shellStarted;
