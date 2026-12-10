@@ -135,7 +135,7 @@ public sealed class SforgeCli(string exePath, IProcessRunner runner, TimeSpan ti
     /// CLI printed it (its exitCode is 0 when the workshop was closed).
     /// </summary>
     public Task<CliResult<CliResponse>> CloseAsync(string repository, string workspaceId, CancellationToken cancellationToken = default) =>
-        throw new NotImplementedException();
+        RunAsync(repository, ["close", workspaceId], cancellationToken);
 
     // A view of the workshop the worktree belongs to; an exe that does not know the command is too old.
     private async Task<CliResult<T>> ReadWorkshopAsync<T>(string worktree, string[] arguments, Func<T, T> normalize, CancellationToken cancellationToken)
