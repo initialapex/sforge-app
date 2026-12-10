@@ -47,6 +47,11 @@ public partial class StartViewModel : ObservableObject
 
     public event EventHandler<string>? FolderChosen;
 
+    /// <summary>"從 remote clone…" was pressed: the window shows the clone page.</summary>
+    public event EventHandler? CloneRequested;
+
+    public string CloneText => _localizer.Get("start.clone");
+
     public string TitleText { get; }
 
     public string LeadText { get; }
@@ -109,6 +114,9 @@ public partial class StartViewModel : ObservableObject
             Choose(folder);
         }
     }
+
+    [RelayCommand]
+    private void Clone() => CloneRequested?.Invoke(this, EventArgs.Empty);
 
     private void Choose(string folder) => FolderChosen?.Invoke(this, folder);
 

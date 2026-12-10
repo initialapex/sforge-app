@@ -2,6 +2,7 @@ using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Sforge.App.Core;
+using Sforge.App.Core.Hub;
 using Sforge.App.Core.Localization;
 using Sforge.App.Core.Setup;
 
@@ -16,8 +17,10 @@ public partial class AppWindowViewModel(
     Func<StartViewModel> createStart,
     Func<string, EnvironmentCheckViewModel> createCheck,
     RecentFolders recent,
+    IWorkspaceSource workspaces,
     AppOptions options,
-    Localizer localizer) : ObservableObject
+    Localizer localizer,
+    Func<CloneViewModel>? createClone = null) : ObservableObject
 {
     // The check of the opened folder: the top bar's environment button shows it again without running doctor.
     private EnvironmentCheckViewModel? _check;
@@ -25,7 +28,10 @@ public partial class AppWindowViewModel(
 
     public MainViewModel Shell { get; } = shell;
 
-    /// <summary>The full-window page: a <see cref="StartViewModel"/> or an <see cref="EnvironmentCheckViewModel"/>; null shows the app.</summary>
+    /// <summary>
+    /// The full-window page: a <see cref="StartViewModel"/>, a <see cref="CloneViewModel"/> or an
+    /// <see cref="EnvironmentCheckViewModel"/>; null shows the app.
+    /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsShellVisible))]
     private object? _page;
@@ -58,9 +64,22 @@ public partial class AppWindowViewModel(
     public Task StartAsync() => options.Repo is { } repo ? OpenFolderAsync(repo) : ShowStartAsync();
 
     /// <summary>Checks the folder; all ok enters the app at once, anything else shows the check.</summary>
-    public async Task OpenFolderAsync(string folder)
+    public Task OpenFolderAsync(string folder) => OpenAsync(folder, null);
+
+    /// <summary>Opens a folder the clone page has just cloned: its check shows "剛 clone" on the git-repo row.</summary>
+    public Task OpenClonedAsync(ClonedFolder cloned)
+    {
+        ArgumentNullException.ThrowIfNull(cloned);
+        var note = cloned.Branch is { } branch
+            ? localizer.Format("clone.checkNote", branch, cloned.Address.Display)
+            : localizer.Format("clone.checkNoteNoBranch", cloned.Address.Display);
+        return OpenAsync(cloned.Folder, note);
+    }
+
+    private async Task OpenAsync(string folder, string? gitRepoNote)
     {
         var check = createCheck(folder);
+        check.GitRepoNote = gitRepoNote;
         check.EnterRequested += (_, _) => Enter(check);
         check.BackRequested += (_, _) => _ = ShowStartAsync();
         Page = check;
@@ -71,7 +90,10 @@ public partial class AppWindowViewModel(
         }
     }
 
-    /// <summary>The window became active again (the developer may come back from a terminal).</summary>
+    /// <summary>
+    /// The window became active again (the developer may come back from a terminal): the check runs again if a fix was
+    /// opened, and in the app the workspace list refreshes.
+    /// </summary>
     public async Task OnActivatedAsync()
     {
         var check = Page as EnvironmentCheckViewModel ?? (IsShellVisible ? _check : null);
@@ -84,6 +106,7 @@ public partial class AppWindowViewModel(
         if (IsShellVisible && check == _check)
         {
             UpdateTopBar(check);
+            await workspaces.RefreshAsync().ConfigureAwait(true);
         }
     }
 
@@ -101,8 +124,22 @@ public partial class AppWindowViewModel(
         var start = createStart();
         // An event cannot await: the open runs on its own, and its check turns any failure into text on the page.
         start.FolderChosen += (_, folder) => _ = OpenFolderAsync(folder);
+        start.CloneRequested += (_, _) => ShowClone();
         Page = start;
         await start.LoadAsync().ConfigureAwait(true);
+    }
+
+    private void ShowClone()
+    {
+        if (createClone is null)
+        {
+            return;
+        }
+
+        var clone = createClone();
+        clone.BackRequested += (_, _) => _ = ShowStartAsync();
+        clone.Cloned += (_, cloned) => _ = OpenClonedAsync(cloned);
+        Page = clone;
     }
 
     private void Enter(EnvironmentCheckViewModel check)
@@ -124,6 +161,9 @@ public partial class AppWindowViewModel(
         RepositoryName = check.Name;
         RepositoryPath = check.Folder;
         UpdateTopBar(check);
+
+        // The list runs the exe the check used (exe-for-the-list); the source reports its own failures on the page.
+        _ = workspaces.OpenAsync(check.Folder, check.ExePath ?? string.Empty);
         Page = null;
         if (!_shellStarted)
         {

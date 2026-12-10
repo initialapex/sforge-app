@@ -184,6 +184,9 @@ public interface IFileSystem
 
     bool FileExists(string path);
 
+    /// <summary>True when the folder exists and holds at least one file or folder.</summary>
+    bool DirectoryHasEntries(string path);
+
     string? ReadAllText(string path);
 
     void WriteAllText(string path, string text);
@@ -194,6 +197,8 @@ public sealed class FileSystem : IFileSystem
     public bool DirectoryExists(string path) => Directory.Exists(path);
 
     public bool FileExists(string path) => File.Exists(path);
+
+    public bool DirectoryHasEntries(string path) => Directory.Exists(path) && Directory.EnumerateFileSystemEntries(path).Any();
 
     public string? ReadAllText(string path) => File.Exists(path) ? File.ReadAllText(path) : null;
 

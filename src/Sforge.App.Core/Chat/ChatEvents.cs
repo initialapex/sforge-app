@@ -1,0 +1,40 @@
+using System.Text.Json;
+
+namespace Sforge.App.Core.Chat;
+
+/// <summary>
+/// Something that happened in one claude session (APP-22). The records are the input that the app's state hub
+/// (APP-17/APP-24) takes and records; sessions and the permission broker raise them as C# events.
+/// </summary>
+public abstract record ChatEvent(Guid SessionId);
+
+/// <summary>The claude process started (a new session, or <paramref name="Resumed"/> with <c>--resume</c>).</summary>
+public sealed record SessionStarted(Guid SessionId, bool Resumed) : ChatEvent(SessionId);
+
+/// <summary>claude's <c>system init</c> line: the session id it reports and the model it uses.</summary>
+public sealed record SessionInitialized(Guid SessionId, string ReportedSessionId, string? Model) : ChatEvent(SessionId);
+
+/// <summary>A piece of assistant text as it streams (<c>--include-partial-messages</c>).</summary>
+public sealed record TextDelta(Guid SessionId, string Text) : ChatEvent(SessionId);
+
+/// <summary>A complete text block of an assistant message.</summary>
+public sealed record AssistantText(Guid SessionId, string Text) : ChatEvent(SessionId);
+
+/// <summary>The assistant called a tool.</summary>
+public sealed record ToolCalled(Guid SessionId, string ToolUseId, string ToolName, JsonElement Input) : ChatEvent(SessionId);
+
+/// <summary>A tool call's result as the agent sees it.</summary>
+public sealed record ToolResult(Guid SessionId, string ToolUseId, string Content, bool IsError) : ChatEvent(SessionId);
+
+/// <summary>
+/// One turn ended (claude's <c>result</c> line). <paramref name="TotalCostUsd"/> is the session's total, also across
+/// <c>--resume</c>; <paramref name="TurnCostUsd"/> is this turn's part of it, null when the previous total is unknown.
+/// </summary>
+public sealed record TurnCompleted(Guid SessionId, string Subtype, bool IsError, string? Result, decimal TotalCostUsd, decimal? TurnCostUsd)
+    : ChatEvent(SessionId);
+
+/// <summary>
+/// The claude process ended: <paramref name="Stopped"/> when the app stopped it, otherwise on its own with
+/// <paramref name="ExitCode"/> and the last lines of its stderr.
+/// </summary>
+public sealed record SessionEnded(Guid SessionId, bool Stopped, int ExitCode, string StdErrTail) : ChatEvent(SessionId);

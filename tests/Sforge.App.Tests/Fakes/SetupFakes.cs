@@ -96,6 +96,14 @@ public sealed class FakeFileSystem : IFileSystem
 
     public bool FileExists(string path) => Files.ContainsKey(path);
 
+    public bool DirectoryHasEntries(string path)
+    {
+        var prefix = path.TrimEnd('\\') + "\\";
+        return Directories.Contains(path)
+            && (Directories.Any(d => d.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                || Files.Keys.Any(f => f.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)));
+    }
+
     public string? ReadAllText(string path) => Files.TryGetValue(path, out var text) ? text : null;
 
     public void WriteAllText(string path, string text) => Files[path] = text;

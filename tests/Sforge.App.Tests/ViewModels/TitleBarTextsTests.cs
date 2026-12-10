@@ -27,6 +27,7 @@ public sealed class TitleBarTextsTests : IDisposable
             () => new StartViewModel(recent, sforge, new FakeFolderPicker(), files, localizer, @"C:\Users\dev"),
             folder => new EnvironmentCheckViewModel(folder, sforge, new FakeCommandRunner(), new FakeTerminalLauncher(), new FakeClipboard(), localizer),
             recent,
+            new FakeWorkspaceSource(),
             new AppOptions(Data, locale, null, null),
             localizer);
     }

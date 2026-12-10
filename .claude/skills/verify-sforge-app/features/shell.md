@@ -1,7 +1,8 @@
 # Shell
 
 The main window "sforge": a navigation rail on the left with Inbox, Workspaces and Chat, the selected page in
-the middle (each page shows only its title for now), and the chat panel on the right. The chat panel collapses
+the middle (the workspace list, see workspaces.md; Inbox and Chat show only their title for now), and the chat
+panel on the right. Entering a repository selects Workspaces (shell.landing). The chat panel collapses
 to a thin edge with a toggle button. DialogHost and Snackbar live in the main area only and never cover the chat
 panel (the standard WebView2 control would hide them).
 
@@ -21,6 +22,10 @@ panel (the standard WebView2 control would hide them).
   4. Select Inbox -> `sforge ui click NavInbox`, `sforge ui read InboxPageTitle` -> "收件匣".
 - Evidence: tree.txt of `Navigation`, one screenshot per page.
 
+### shell.landing  [auto]
+- Entering the app selects `NavWorkspaces` and shows the workspace list; the rail order stays Inbox, Workspaces,
+  Chat. Evidence: `dotnet test -c Release --filter "AC=shell.landing"` (MainViewModelTests).
+
 ### shell.chat-panel  [agent]
 - Preconditions: app launched, `ChatPanelStatus` connected.
 - Steps:
@@ -32,7 +37,7 @@ panel (the standard WebView2 control would hide them).
 - Evidence: tree.txt before and after, screenshots open and collapsed.
 
 ## States
-default: panel open / collapsed: thin edge / empty: every page is empty for now / loading, error: see bridge.md /
+default: panel open / collapsed: thin edge / empty: Inbox and Chat are empty for now / loading, error: see bridge.md /
 disabled: n/a
 
 ## Gotchas

@@ -31,8 +31,8 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private NavigationItem? _selectedNavigationItem;
 
-    /// <summary>Called once by the composition root after the window is shown.</summary>
-    public void Start() => SelectedNavigationItem = NavigationItems[0];
+    /// <summary>Called once when a repository is entered: the app lands on the workspace list (landing-and-refresh-ui).</summary>
+    public void Start() => SelectedNavigationItem = NavigationItems[1];
 
     partial void OnSelectedNavigationItemChanged(NavigationItem? value) => value?.Navigate();
 }

@@ -15,6 +15,9 @@
     <DataTemplate DataType="{x:Type vm:StartViewModel}">
         <views:StartView />
     </DataTemplate>
+    <DataTemplate DataType="{x:Type vm:CloneViewModel}">
+        <views:CloneView />
+    </DataTemplate>
     <DataTemplate DataType="{x:Type vm:EnvironmentCheckViewModel}">
         <views:EnvironmentCheckView />
     </DataTemplate>

@@ -38,6 +38,12 @@ public partial class EnvironmentCheckViewModel(
 
     public string Folder { get; } = folder;
 
+    /// <summary>
+    /// The detail of an ok git-repo row in place of doctor's, set when the folder was just cloned (after-clone
+    /// decision): "剛 clone · 目前分支 &lt;branch&gt;（remote 的預設分支）· origin = &lt;host/path&gt;".
+    /// </summary>
+    public string? GitRepoNote { get; set; }
+
     /// <summary>The folder's name, shown as the page title and in the Enter button.</summary>
     public string Name =>
         Path.GetFileName(Folder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)) is { Length: > 0 } name ? name : Folder;
@@ -59,6 +65,9 @@ public partial class EnvironmentCheckViewModel(
     public ObservableCollection<CheckRowViewModel> MachineRows { get; } = [];
 
     public ObservableCollection<CheckRowViewModel> RepoRows { get; } = [];
+
+    /// <summary>The sforge.exe the last check ran; the workspace list runs the same one (exe-for-the-list decision).</summary>
+    public string? ExePath { get; private set; }
 
     /// <summary>The last report; null before the first check ends or when the CLI itself failed.</summary>
     public DoctorReport? Report { get; private set; }
@@ -153,6 +162,7 @@ public partial class EnvironmentCheckViewModel(
     private void Apply(CheckOutcome outcome)
     {
         Report = outcome.Report;
+        ExePath = outcome.ExePath;
         MachineRows.Clear();
         RepoRows.Clear();
         if (outcome.Report is not { } report)
@@ -189,7 +199,9 @@ public partial class EnvironmentCheckViewModel(
             {
                 Status = item.Status,
                 StatusText = DoctorTexts.Status(localizer, item.Status),
-                Detail = DoctorTexts.Detail(localizer, item, report),
+                Detail = item is { Id: "git-repo", Status: DoctorStatus.Ok } && GitRepoNote is { } note
+                    ? note
+                    : DoctorTexts.Detail(localizer, item, report),
                 Why = DoctorTexts.Why(localizer, item),
             };
             AttachFix(row, item, firstByCommands);

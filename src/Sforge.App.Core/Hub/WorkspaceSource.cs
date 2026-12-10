@@ -1,0 +1,240 @@
+using Sforge.App.Core.Cli;
+using Sforge.App.Core.Processes;
+
+namespace Sforge.App.Core.Hub;
+
+/// <summary>Keeps the hub's workspace slice current from <c>sforge list --json</c> (refresh-trigger decision).</summary>
+public interface IWorkspaceSource
+{
+    /// <summary>Opens a repository with the exe its environment check used; the same repository again only refreshes.</summary>
+    Task OpenAsync(string repository, string exePath, CancellationToken cancellationToken = default);
+
+    /// <summary>Runs the list again (window activated, refresh button); queued behind a run in progress.</summary>
+    Task RefreshAsync(CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// Runs <c>sforge list</c> on open, 300 ms after the last file event of a burst, every 60 s, and on request; runs
+/// never overlap, and triggers during a run queue one more run.
+/// </summary>
+public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
+{
+    public static readonly TimeSpan Debounce = TimeSpan.FromMilliseconds(300);
+    public static readonly TimeSpan SafetyInterval = TimeSpan.FromSeconds(60);
+
+    // sforge list takes about 0.3 s; the limit only stops a hung exe.
+    private static readonly TimeSpan ListTimeout = TimeSpan.FromSeconds(30);
+
+    private readonly ForgeHub _hub;
+    private readonly IProcessRunner _runner;
+    private readonly IRepositoryWatcher _watcher;
+    private readonly TimeProvider _time;
+    private readonly ITimer _debounce;
+    private readonly ITimer _safety;
+    private readonly object _lock = new();
+
+    // The triggers since the current run started: the next run completes them all.
+    private List<TaskCompletionSource> _waiting = [];
+    private string? _repository;
+    private string _exePath = string.Empty;
+    private bool _running;
+    private bool _disposed;
+
+    public WorkspaceSource(ForgeHub hub, IProcessRunner runner, IRepositoryWatcher watcher, TimeProvider time)
+    {
+        ArgumentNullException.ThrowIfNull(watcher);
+        ArgumentNullException.ThrowIfNull(time);
+        _hub = hub;
+        _runner = runner;
+        _watcher = watcher;
+        _time = time;
+        _debounce = time.CreateTimer(OnTimer, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        _safety = time.CreateTimer(OnTimer, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        watcher.Changed += OnFileEvent;
+    }
+
+    public Task OpenAsync(string repository, string exePath, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(repository);
+        bool opened;
+        lock (_lock)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            opened = !string.Equals(_repository, repository, StringComparison.OrdinalIgnoreCase);
+            _repository = repository;
+            _exePath = exePath ?? string.Empty;
+        }
+
+        if (opened)
+        {
+            _hub.Apply(new RepositoryOpened(repository, _time.GetUtcNow()));
+        }
+
+        _safety.Change(SafetyInterval, SafetyInterval);
+        return Trigger().WaitAsync(cancellationToken);
+    }
+
+    public Task RefreshAsync(CancellationToken cancellationToken = default) => Trigger().WaitAsync(cancellationToken);
+
+    public void Dispose()
+    {
+        List<TaskCompletionSource> waiting;
+        lock (_lock)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            waiting = _waiting;
+            _waiting = [];
+        }
+
+        _watcher.Changed -= OnFileEvent;
+        _debounce.Dispose();
+        _safety.Dispose();
+        _watcher.Dispose();
+        foreach (var waiter in waiting)
+        {
+            waiter.TrySetResult();
+        }
+    }
+
+    private static WorkspaceInfo ToWorkspace(WorkshopSummary workshop) => new(
+        workshop.Id ?? string.Empty,
+        workshop.Title ?? string.Empty,
+        workshop.Type ?? string.Empty,
+        workshop.Phase ?? string.Empty,
+        workshop.Branch ?? string.Empty,
+        workshop.Path ?? string.Empty,
+        ToActivity(workshop.State),
+        workshop.StateUpdatedAt);
+
+    private static AgentActivity ToActivity(string? state) =>
+        string.Equals(state, "running", StringComparison.OrdinalIgnoreCase) ? AgentActivity.Running
+        : string.Equals(state, "waiting", StringComparison.OrdinalIgnoreCase) ? AgentActivity.Waiting
+        : AgentActivity.Idle;
+
+    // A run starts unless one is running; then the trigger waits for the run after it. Never throws.
+    private Task Trigger()
+    {
+        var waiter = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        lock (_lock)
+        {
+            if (_disposed || _repository is null)
+            {
+                return Task.CompletedTask;
+            }
+
+            _waiting.Add(waiter);
+            if (_running)
+            {
+                return waiter.Task;
+            }
+
+            _running = true;
+        }
+
+        _ = Task.Run(RunLoopAsync);
+        return waiter.Task;
+    }
+
+    private async Task RunLoopAsync()
+    {
+        while (true)
+        {
+            List<TaskCompletionSource> waiters;
+            string repository;
+            string exePath;
+            lock (_lock)
+            {
+                if (_disposed || _waiting.Count == 0 || _repository is null)
+                {
+                    _running = false;
+                    return;
+                }
+
+                waiters = _waiting;
+                _waiting = [];
+                repository = _repository;
+                exePath = _exePath;
+            }
+
+            await RunOnceAsync(repository, exePath).ConfigureAwait(false);
+            foreach (var waiter in waiters)
+            {
+                waiter.TrySetResult();
+            }
+        }
+    }
+
+    private async Task RunOnceAsync(string repository, string exePath)
+    {
+        _hub.Apply(new ListStarted(_time.GetUtcNow()));
+        HubInput result;
+        IReadOnlyList<string>? paths = null;
+        try
+        {
+            var list = await new SforgeCli(exePath, _runner, ListTimeout).ListAsync(repository).ConfigureAwait(false);
+            if (list.Status == CliStatus.Ok && list.Value is { } workshops)
+            {
+                var workspaces = workshops.Select(ToWorkspace).ToArray();
+                paths = [.. workspaces.Select(w => w.Path).Where(p => p.Length > 0)];
+                result = new WorkspacesListed(workspaces, _time.GetUtcNow());
+            }
+            else
+            {
+                result = new ListFailed(list.Message, _time.GetUtcNow());
+            }
+        }
+        catch (Exception ex)
+        {
+            // A failed run is reported on the page; it must not end the run loop.
+            result = new ListFailed(ex.Message, _time.GetUtcNow());
+        }
+
+        // Another repository was opened during the run: drop this result, the run queued by that open follows.
+        if (!IsCurrent(repository))
+        {
+            return;
+        }
+
+        _hub.Apply(result);
+        if (paths is not null)
+        {
+            try
+            {
+                _watcher.Watch(repository, paths);
+            }
+            catch (Exception ex)
+            {
+                // A watch that cannot start leaves the 60 s refresh; report it and go on.
+                _hub.Apply(new ListFailed(ex.Message, _time.GetUtcNow()));
+            }
+        }
+    }
+
+    private bool IsCurrent(string repository)
+    {
+        lock (_lock)
+        {
+            return !_disposed && string.Equals(_repository, repository, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    private void OnTimer(object? state) => _ = Trigger();
+
+    private void OnFileEvent(object? sender, EventArgs e)
+    {
+        try
+        {
+            // Every event restarts the wait, so a burst ends in one run 300 ms after its last event.
+            _debounce.Change(Debounce, Timeout.InfiniteTimeSpan);
+        }
+        catch (ObjectDisposedException)
+        {
+            // An event that raced Dispose: nothing to refresh any more.
+        }
+    }
+}

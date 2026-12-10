@@ -24,20 +24,26 @@ dotnet test -c Release
 .\src\Sforge.App\bin\Release\net10.0-windows10.0.19041.0\sforge-app.exe
 ```
 
-The app opens on a start screen to pick a repository folder, runs `sforge doctor` on it, and enters the
-repository when no check is red. It needs a sforge CLI with `doctor` (0.3.0 or later).
+The app opens on a start screen to pick a repository folder or clone one from a remote (SSH or HTTPS), runs
+`sforge doctor` on it, and enters the repository when no check is red, on the list of its unfinished workspaces,
+which follows `sforge list` as workspaces start, change state or phase, and end. It needs a sforge CLI with
+`doctor` (0.3.0 or later).
 
 Start-up options: `--data-dir <folder>` moves every file the app writes (default `%USERPROFILE%\.sforge\app`);
 `--locale zh-TW|en` fixes the UI language (default: the Windows display language); `--repo <folder>` opens that
 folder instead of the start screen; `--sforge <exe>` picks the sforge CLI (default: the repository's
 `git config sforge.exe`, then the CLI inside the enabled sforge plugin).
 
+`sforge-app.exe --mcp-permission --pipe <name> --session <id>` is not for people: it is the permission tool that
+the app's claude sessions start (a stdio MCP server without a window), which passes each permission prompt to the
+running app over a named pipe open only to the current user.
+
 ## Layout
 
 | Folder | What it holds |
 |---|---|
 | `src/Sforge.App` | WPF: views, ViewModels, the View-layer services, the composition root |
-| `src/Sforge.App.Core` | Everything without WPF: strings, theme logic, the bridge messages, the sforge CLI client and the setup services |
+| `src/Sforge.App.Core` | Everything without WPF: the state hub (`Hub/`, one snapshot every screen subscribes to), strings, theme logic, the bridge messages, the sforge CLI client, the setup services, the claude sessions and the permission broker |
 | `src/Sforge.App.Web` | The HTML pages shown in WebView2: plain ES modules, no build step |
 | `tests/` | xUnit tests of Core, and the ViewModel and XAML rule tests of the app |
 

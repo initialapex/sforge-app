@@ -44,6 +44,10 @@ $cli  = "<a sforge.exe 0.3.0 or later>"   # for example tools\sforge.exe of the 
 & $sforge ui wait TopBarRepoName --match "." --timeout 30
 ```
 
+A repository whose doctor has orange items (a fresh fixture repository, see features/workspaces.md) stays on the
+environment check, where `TopBarRepoName` is empty and this wait times out: there, wait for `CheckEnter` instead,
+click it, then wait for the page the case needs.
+
 Ready when the chat page has answered the bridge handshake:
 
 ```powershell
@@ -69,10 +73,11 @@ again; do not drive an instance this run did not start.
 |---|---|
 | `Navigation` | The navigation rail (tab control) |
 | `NavInbox`, `NavWorkspaces`, `NavChat` | Navigation items; `click` selects the page |
-| `InboxPageTitle`, `WorkspacesPageTitle`, `ChatPageTitle` | Title text of each (still empty) page |
+| `InboxPageTitle`, `WorkspacesPageTitle`, `ChatPageTitle` | Title text of each page (the app lands on Workspaces) |
+| `WorkspacesCount`, `WorkspaceGroup-<key>`, `WorkspaceRow-<id>`, ... | The workspace list: see [features/workspaces.md](features/workspaces.md), which also says how to make a fixture repository |
 | `ChatPanel` | The chat panel |
 | `ChatPanelToggle` | Collapses the panel to a thin edge, or expands it |
-| `ChatPanelStatus` | Bridge status: "網頁已連線 · zh-TW · dark · 11 個字串" / "Web page connected · en · dark · 11 strings" |
+| `ChatPanelStatus` | Bridge status: "網頁已連線 · zh-TW · dark · N 個字串" / "Web page connected · en · dark · N strings", N = the number of string entries (see below) |
 | `ChatWebView` | The WebView2 hosting `https://sforge-ui.invalid/chat/index.html` |
 
 ```powershell
@@ -85,6 +90,13 @@ again; do not drive an instance this run did not start.
 
 The content of the web page is not readable through UI Automation text; what the page received is proven by
 `ChatPanelStatus`, which C# sets only from the page's `init-ack` message.
+
+N in the status is the whole string table, so it grows with every new string. Never write it down; take the
+expected N from the source, one entry per line of `Strings.Entries`:
+
+```powershell
+(Select-String -Path src\Sforge.App.Core\Localization\Strings.cs -Pattern '^\s*\("[^"]+",').Count
+```
 
 ## Launches that must fail
 
@@ -107,6 +119,28 @@ Clicking OK (`sforge ui click 2`) and closing the dialog both return from the sa
 `App.OnStartup`, which is followed by `Shutdown(2)`; `sforge ui` cannot read the exit code, so take the code
 from the `Start-Process` run above.
 
+## Live claude (chat back end)
+
+The chat back end (headless claude sessions and permission prompts, APP-22) has no screen yet. Its agent cases
+are driven by live xUnit tests that start a real, logged-in claude, only in the probe repo
+(`%USERPROFILE%\.sforge\probe\repo`), with `--setting-sources project --strict-mcp-config --model haiku` so the
+developer's own Claude settings, plugins and MCP servers stay out. They are skipped unless `SFORGE_LIVE_CLAUDE=1`,
+and each run costs a few cents.
+
+```powershell
+dotnet build -c Release
+$env:SFORGE_LIVE_CLAUDE = '1'
+$env:SFORGE_LIVE_EVIDENCE = (Resolve-Path .sforge/evidence).Path + '\<case id>'
+dotnet test tests/Sforge.App.Core.Tests -c Release --no-build --filter "AC=<case id>" --logger "console;verbosity=normal"
+Remove-Item Env:SFORGE_LIVE_CLAUDE, Env:SFORGE_LIVE_EVIDENCE
+```
+
+`SFORGE_LIVE_EVIDENCE` receives each session's events as JSONL (one `<EventType> <json>` per line); keep the test
+output next to it. Optional: `SFORGE_APP_EXE` (default: the build of `src\Sforge.App` with the same
+configuration; the permission tool is this exe in `--mcp-permission` mode) and `SFORGE_EXE` (default: the newest
+sforge plugin's `tools\sforge.exe`, used for `sforge guard`). The tests remove the files they create in the probe
+repo.
+
 ## Evidence
 
 Into `.sforge/evidence/<case id>/` of the workshop, only from the run that records the case (put trial runs
@@ -116,6 +150,13 @@ under `.sforge/scratch/`):
 - a screenshot that shows the window title "sforge": `& $sforge ui screenshot .sforge/evidence/<case id>/<name>.png`
   (a whole-window shot can include a few pixels of the windows behind at the edges; that is the frame, not the
   app),
+- `sforge ui screenshot` copies the screen area of the window: if another window covers it (for example another
+  sforge-app that the developer runs), the image shows that window. Check that every shot shows your repository
+  name in the top bar. Neither `sforge ui click` nor a bare `SetForegroundWindow` reliably brings the window to
+  the front (Windows' foreground lock). Use [scripts/window.ps1](scripts/window.ps1) with the process id of your
+  instance: `-Action front` (attaches to the foreground thread, then BringWindowToTop and SetForegroundWindow),
+  `-Action check` before each shot, or `-Action capture -Out <png>` (PrintWindow of that window only, whatever
+  covers it, in physical pixels at any display scaling; it prints the PNG's size, which equals the window's),
 - a value read back another way, for example `sforge ui read ChatPanelStatus` next to the screenshot of the page.
 
 A final screenshot alone is not proof.
