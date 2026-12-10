@@ -29,6 +29,27 @@
             <Setter Property="Foreground" Value="{DynamicResource App.Brush.Muted}" />
         </Style>
 
+        <!-- An inbox badge of a row (list-badges): attention, warning red, or success green. -->
+        <Style x:Key="RowBadge" TargetType="Border">
+            <Setter Property="CornerRadius" Value="9" />
+            <Setter Property="Padding" Value="6,0" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Background" Value="{DynamicResource App.Brush.AttentionBackground}" />
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource App.Brush.AttentionSmallText}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Tone}" Value="{x:Static vm:BadgeTone.Warning}">
+                    <Setter Property="Background" Value="{DynamicResource App.Brush.Error}" />
+                    <!-- White on red in both themes, the same pair as the title bar's close button. -->
+                    <Setter Property="TextElement.Foreground" Value="{DynamicResource App.Brush.OnCaptionClose}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Tone}" Value="{x:Static vm:BadgeTone.Success}">
+                    <Setter Property="Background" Value="{DynamicResource App.Brush.OkBackground}" />
+                    <Setter Property="TextElement.Foreground" Value="{DynamicResource App.Brush.Ok}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
         <!-- Loading and empty text: muted, in a dashed box. -->
         <Style x:Key="DashedBox" TargetType="Rectangle">
             <Setter Property="Stroke" Value="{DynamicResource App.Brush.Line}" />
@@ -103,8 +124,19 @@
                                             <GroupBox Style="{StaticResource AutomationGroup}" Margin="0,0,0,8"
                                                       AutomationProperties.AutomationId="{Binding Id, StringFormat='WorkspaceRow-{0}'}"
                                                       AutomationProperties.Name="{Binding Title}">
-                                                <Border BorderBrush="{DynamicResource App.Brush.Line}" BorderThickness="1" CornerRadius="10"
+                                                <Border BorderThickness="1" CornerRadius="10"
                                                         Background="{DynamicResource App.Brush.Surface}" Padding="14,10">
+                                                    <!-- A workspace whose app session failed has a red border. -->
+                                                    <Border.Style>
+                                                        <Style TargetType="Border">
+                                                            <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Line}" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsFailed}" Value="True">
+                                                                    <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Error}" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Border.Style>
                                                     <Grid>
                                                         <Grid.ColumnDefinitions>
                                                             <ColumnDefinition Width="*" />
@@ -132,6 +164,21 @@
                                                                     <TextBlock Style="{StaticResource ChipText}" Text="{Binding TerminalText}"
                                                                                AutomationProperties.AutomationId="{Binding Id, StringFormat='WorkspaceTerminal-{0}'}" />
                                                                 </Border>
+                                                                <ItemsControl ItemsSource="{Binding Badges}" IsTabStop="False" Focusable="False">
+                                                                    <ItemsControl.ItemsPanel>
+                                                                        <ItemsPanelTemplate>
+                                                                            <WrapPanel />
+                                                                        </ItemsPanelTemplate>
+                                                                    </ItemsControl.ItemsPanel>
+                                                                    <ItemsControl.ItemTemplate>
+                                                                        <DataTemplate DataType="{x:Type vm:WorkspaceBadgeViewModel}">
+                                                                            <Border Style="{StaticResource RowBadge}">
+                                                                                <TextBlock FontSize="11" FontWeight="Medium" LineHeight="18" Text="{Binding Text}"
+                                                                                           AutomationProperties.AutomationId="{Binding AutomationId}" />
+                                                                            </Border>
+                                                                        </DataTemplate>
+                                                                    </ItemsControl.ItemTemplate>
+                                                                </ItemsControl>
                                                             </WrapPanel>
                                                         </StackPanel>
 
@@ -182,6 +229,9 @@
                                                                                 </DataTrigger>
                                                                                 <DataTrigger Binding="{Binding StateKey}" Value="running">
                                                                                     <Setter Property="Fill" Value="{DynamicResource App.Brush.Ink}" />
+                                                                                </DataTrigger>
+                                                                                <DataTrigger Binding="{Binding StateKey}" Value="failed">
+                                                                                    <Setter Property="Fill" Value="{DynamicResource App.Brush.Error}" />
                                                                                 </DataTrigger>
                                                                             </Style.Triggers>
                                                                         </Style>
