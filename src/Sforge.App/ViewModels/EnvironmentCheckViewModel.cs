@@ -66,6 +66,9 @@ public partial class EnvironmentCheckViewModel(
 
     public ObservableCollection<CheckRowViewModel> RepoRows { get; } = [];
 
+    /// <summary>The sforge.exe the last check ran; the workspace list runs the same one (exe-for-the-list decision).</summary>
+    public string? ExePath { get; private set; }
+
     /// <summary>The last report; null before the first check ends or when the CLI itself failed.</summary>
     public DoctorReport? Report { get; private set; }
 
@@ -159,6 +162,7 @@ public partial class EnvironmentCheckViewModel(
     private void Apply(CheckOutcome outcome)
     {
         Report = outcome.Report;
+        ExePath = outcome.ExePath;
         MachineRows.Clear();
         RepoRows.Clear();
         if (outcome.Report is not { } report)

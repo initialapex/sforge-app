@@ -6,9 +6,205 @@
              xmlns:vm="clr-namespace:Sforge.App.ViewModels"
              mc:Ignorable="d"
              d:DataContext="{d:DesignInstance Type=vm:WorkspacesViewModel, IsDesignTimeCreatable=False}">
-    <Grid Margin="24">
-        <TextBlock Style="{StaticResource MaterialDesignHeadline5TextBlock}"
-                   Text="{Binding Title}"
-                   AutomationProperties.AutomationId="WorkspacesPageTitle" />
-    </Grid>
+
+    <UserControl.Resources>
+        <!-- A container UI Automation can see (a Grid or StackPanel has no automation peer), drawing only its content. -->
+        <Style x:Key="AutomationGroup" TargetType="GroupBox">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="GroupBox">
+                        <ContentPresenter />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Type and 終端機 chips of a row. -->
+        <Style x:Key="Chip" TargetType="Border" BasedOn="{StaticResource App.Badge}">
+            <Setter Property="Margin" Value="0,0,6,0" />
+        </Style>
+        <Style x:Key="ChipText" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{DynamicResource App.Brush.Muted}" />
+        </Style>
+
+        <!-- Loading and empty text: muted, in a dashed box. -->
+        <Style x:Key="DashedBox" TargetType="Rectangle">
+            <Setter Property="Stroke" Value="{DynamicResource App.Brush.Line}" />
+            <Setter Property="StrokeThickness" Value="1" />
+            <Setter Property="StrokeDashArray" Value="4 3" />
+            <Setter Property="RadiusX" Value="12" />
+            <Setter Property="RadiusY" Value="12" />
+        </Style>
+    </UserControl.Resources>
+
+    <!-- Screen B of the confirmed prototype (APP-15): the unfinished workspaces grouped by state. -->
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Background="{DynamicResource App.Brush.Background}">
+        <StackPanel Margin="24,20,24,40">
+            <DockPanel Margin="0,0,0,16">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="16,0,0,0">
+                    <TextBlock Style="{StaticResource App.Muted}" FontSize="13" VerticalAlignment="Center" Margin="0,0,12,0"
+                               Text="{Binding RefreshText}" AutomationProperties.AutomationId="WorkspacesRefreshText" />
+                    <Button Style="{StaticResource MaterialDesignOutlinedButton}" Height="32" Padding="10,0"
+                            Content="{Binding RefreshLabel}" Command="{Binding RefreshCommand}"
+                            AutomationProperties.AutomationId="WorkspacesRefresh" />
+                </StackPanel>
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource App.PageTitle}" FontSize="22" Text="{Binding Title}"
+                                   AutomationProperties.AutomationId="WorkspacesPageTitle" />
+                        <!-- No count before the first list: "0" would be wrong while it loads. -->
+                        <Border Style="{StaticResource App.Badge}" Margin="10,0,0,0"
+                                Visibility="{Binding IsLoading, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
+                            <TextBlock FontSize="12" FontWeight="Medium" Foreground="{DynamicResource App.Brush.Muted}"
+                                       Text="{Binding Count}" AutomationProperties.AutomationId="WorkspacesCount" />
+                        </Border>
+                    </StackPanel>
+                    <TextBlock Style="{StaticResource App.Muted}" FontSize="14" Margin="0,4,0,0" Text="{Binding Lead}"
+                               AutomationProperties.AutomationId="WorkspacesLead" />
+                </StackPanel>
+            </DockPanel>
+
+            <!-- A failed list keeps the last rows below this line. -->
+            <TextBlock FontSize="14" TextWrapping="Wrap" Margin="0,0,0,8" Foreground="{DynamicResource App.Brush.Error}"
+                       Text="{Binding ErrorText}" AutomationProperties.AutomationId="WorkspacesError"
+                       Visibility="{Binding ErrorText, Converter={StaticResource PresenceToVisibilityConverter}}" />
+
+            <Grid Margin="0,8,0,0" Visibility="{Binding IsLoading, Converter={StaticResource BooleanToVisibilityConverter}}">
+                <Rectangle Style="{StaticResource DashedBox}" />
+                <!-- The id is on the text: a Grid has no automation peer. -->
+                <TextBlock Style="{StaticResource App.Muted}" Margin="28" HorizontalAlignment="Center" TextAlignment="Center"
+                           Text="{Binding LoadingText}" AutomationProperties.AutomationId="WorkspacesLoading" />
+            </Grid>
+            <Grid Margin="0,8,0,0" Visibility="{Binding IsEmpty, Converter={StaticResource BooleanToVisibilityConverter}}">
+                <Rectangle Style="{StaticResource DashedBox}" />
+                <TextBlock Style="{StaticResource App.Muted}" Margin="28" HorizontalAlignment="Center" TextAlignment="Center"
+                           Text="{Binding EmptyText}" AutomationProperties.AutomationId="WorkspacesEmpty" />
+            </Grid>
+
+            <ItemsControl ItemsSource="{Binding Groups}" IsTabStop="False">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type vm:WorkspaceGroupViewModel}">
+                        <GroupBox Style="{StaticResource AutomationGroup}" Margin="0,0,0,6"
+                                  AutomationProperties.AutomationId="{Binding AutomationId}"
+                                  AutomationProperties.Name="{Binding Title}">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,14,0,8">
+                                    <TextBlock FontSize="15" FontWeight="Bold" Text="{Binding Title}"
+                                               AutomationProperties.AutomationId="{Binding Key, StringFormat='WorkspaceGroupTitle-{0}'}" />
+                                    <TextBlock Style="{StaticResource App.Muted}" FontSize="12" FontWeight="Medium" Margin="8,0,0,0"
+                                               VerticalAlignment="Center" Text="{Binding Count}"
+                                               AutomationProperties.AutomationId="{Binding Key, StringFormat='WorkspaceGroupCount-{0}'}" />
+                                </StackPanel>
+                                <ItemsControl ItemsSource="{Binding Rows}" IsTabStop="False">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="{x:Type vm:WorkspaceRowViewModel}">
+                                            <GroupBox Style="{StaticResource AutomationGroup}" Margin="0,0,0,8"
+                                                      AutomationProperties.AutomationId="{Binding Id, StringFormat='WorkspaceRow-{0}'}"
+                                                      AutomationProperties.Name="{Binding Title}">
+                                                <Border BorderBrush="{DynamicResource App.Brush.Line}" BorderThickness="1" CornerRadius="10"
+                                                        Background="{DynamicResource App.Brush.Surface}" Padding="14,10">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="14" />
+                                                            <ColumnDefinition Width="250" />
+                                                            <ColumnDefinition Width="14" />
+                                                            <ColumnDefinition Width="150" />
+                                                        </Grid.ColumnDefinitions>
+
+                                                        <!-- Title, id, type and 終端機 chips. -->
+                                                        <StackPanel VerticalAlignment="Center">
+                                                            <TextBlock FontSize="15" FontWeight="Medium" TextTrimming="CharacterEllipsis"
+                                                                       Text="{Binding Title}"
+                                                                       AutomationProperties.AutomationId="{Binding Id, StringFormat='WorkspaceTitle-{0}'}" />
+                                                            <TextBlock Style="{StaticResource App.Mono}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                                                       Text="{Binding Id}"
+                                                                       AutomationProperties.AutomationId="{Binding Id, StringFormat='WorkspaceId-{0}'}" />
+                                                            <WrapPanel Margin="0,4,0,0">
+                                                                <Border Style="{StaticResource Chip}">
+                                                                    <TextBlock Style="{StaticResource ChipText}" Text="{Binding Type}"
+                                                                               AutomationProperties.AutomationId="{Binding Id, StringFormat='WorkspaceType-{0}'}" />
+                                                                </Border>
+                                                                <Border Style="{StaticResource Chip}"
+                                                                        Visibility="{Binding ShowTerminal, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                                                    <TextBlock Style="{StaticResource ChipText}" Text="{Binding TerminalText}"
+                                                                               AutomationProperties.AutomationId="{Binding Id, StringFormat='WorkspaceTerminal-{0}'}" />
+                                                                </Border>
+                                                            </WrapPanel>
+                                                        </StackPanel>
+
+                                                        <!-- Six equal segments spec..pr with 3 px gaps, then "phase · n/6". -->
+                                                        <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                                            <ItemsControl ItemsSource="{Binding Segments}" IsTabStop="False" Margin="0,0,-3,0"
+                                                                          AutomationProperties.AutomationId="{Binding Id, StringFormat='WorkspacePhaseBar-{0}'}"
+                                                                          AutomationProperties.Name="{Binding PhaseText}">
+                                                                <ItemsControl.ItemsPanel>
+                                                                    <ItemsPanelTemplate>
+                                                                        <UniformGrid Rows="1" />
+                                                                    </ItemsPanelTemplate>
+                                                                </ItemsControl.ItemsPanel>
+                                                                <ItemsControl.ItemTemplate>
+                                                                    <DataTemplate>
+                                                                        <Border Height="6" CornerRadius="3" Margin="0,0,3,0">
+                                                                            <Border.Style>
+                                                                                <Style TargetType="Border">
+                                                                                    <Setter Property="Background" Value="{DynamicResource App.Brush.Line}" />
+                                                                                    <Style.Triggers>
+                                                                                        <DataTrigger Binding="{Binding}" Value="{x:Static vm:PhaseSegment.Done}">
+                                                                                            <Setter Property="Background" Value="{DynamicResource App.Brush.Muted}" />
+                                                                                        </DataTrigger>
+                                                                                        <DataTrigger Binding="{Binding}" Value="{x:Static vm:PhaseSegment.Current}">
+                                                                                            <Setter Property="Background" Value="{DynamicResource App.Brush.Ink}" />
+                                                                                        </DataTrigger>
+                                                                                    </Style.Triggers>
+                                                                                </Style>
+                                                                            </Border.Style>
+                                                                        </Border>
+                                                                    </DataTemplate>
+                                                                </ItemsControl.ItemTemplate>
+                                                            </ItemsControl>
+                                                            <TextBlock Style="{StaticResource App.Mono}" Margin="0,3,0,0" Text="{Binding PhaseText}"
+                                                                       AutomationProperties.AutomationId="{Binding Id, StringFormat='WorkspacePhase-{0}'}" />
+                                                        </StackPanel>
+
+                                                        <!-- State dot and label, then the time of the last session state. -->
+                                                        <StackPanel Grid.Column="4" VerticalAlignment="Center">
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <Ellipse Width="8" Height="8" Margin="0,0,6,0" VerticalAlignment="Center">
+                                                                    <Ellipse.Style>
+                                                                        <Style TargetType="Ellipse">
+                                                                            <Setter Property="Fill" Value="{DynamicResource App.Brush.Line}" />
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding StateKey}" Value="waiting">
+                                                                                    <Setter Property="Fill" Value="{DynamicResource App.Brush.Attention}" />
+                                                                                </DataTrigger>
+                                                                                <DataTrigger Binding="{Binding StateKey}" Value="running">
+                                                                                    <Setter Property="Fill" Value="{DynamicResource App.Brush.Ink}" />
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </Ellipse.Style>
+                                                                </Ellipse>
+                                                                <TextBlock FontSize="13" Text="{Binding StateText}"
+                                                                           AutomationProperties.AutomationId="{Binding Id, StringFormat='WorkspaceState-{0}'}" />
+                                                            </StackPanel>
+                                                            <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Margin="0,2,0,0" Text="{Binding TimeText}"
+                                                                       Visibility="{Binding TimeText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                                                       AutomationProperties.AutomationId="{Binding Id, StringFormat='WorkspaceTime-{0}'}" />
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </Border>
+                                            </GroupBox>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </GroupBox>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </ScrollViewer>
 </UserControl>

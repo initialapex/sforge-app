@@ -172,6 +172,26 @@ public static class Strings
         // Top bar of the app
         ("top.environmentOk",    "環境正常",                           "Environment OK"),
         ("top.environmentNeed",  "{0} 項待處理",                       "{0} item to fix|{0} items to fix"),
+
+        // Relative times
+        ("time.justNow",         "剛剛",                               "just now"),
+        ("time.minutes",         "{0} 分鐘前",                         "{0} minute ago|{0} minutes ago"),
+        ("time.hours",           "{0} 小時前",                         "{0} hour ago|{0} hours ago"),
+        ("time.days",            "{0} 天前",                           "{0} day ago|{0} days ago"),
+
+        // Workspace list (screen B)
+        ("workspaces.lead",      "這個 repo 所有還沒結束的工作區。",   "Every unfinished workspace of this repository."),
+        ("workspaces.refresh",   "重新整理",                           "Refresh"),
+        ("workspaces.refreshed", "{0}更新",                            "Updated {0}"),
+        ("workspaces.refreshing", "正在更新…",                         "Updating…"),
+        ("workspaces.loading",   "正在讀取工作區…",                    "Reading the workspaces…"),
+        ("workspaces.empty",     "這個 repo 沒有還沒結束的工作區。在 Claude Code 裡用 /sforge:forge 開始一個任務。", "This repository has no unfinished workspace. Start a task with /sforge:forge in Claude Code."),
+        ("workspaces.error",     "無法讀取工作區：{0}",                "The workspaces could not be read: {0}"),
+        ("workspaces.terminal",  "終端機",                             "Terminal"),
+        ("workspaces.updated",   "最後更新 {0}",                       "Last update {0}"),
+        ("workspaces.state.waiting", "等你",                           "Waiting for you"),
+        ("workspaces.state.running", "執行中",                         "Running"),
+        ("workspaces.state.idle", "閒置",                              "Idle"),
     ];
 
     private static readonly FrozenDictionary<string, (string ZhTw, string En)> ByKey =

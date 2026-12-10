@@ -42,6 +42,7 @@ public sealed class CloneEntryTests : IDisposable
             () => new StartViewModel(recent, _sforge, new FakeFolderPicker(), _files, _localizer, @"C:\Users\dev"),
             folder => new EnvironmentCheckViewModel(folder, _sforge, new FakeCommandRunner(), new FakeTerminalLauncher(), new FakeClipboard(), _localizer),
             recent,
+            new FakeWorkspaceSource(),
             new AppOptions(Data, AppLocale.TraditionalChinese, null, null),
             _localizer,
             CreateClone);

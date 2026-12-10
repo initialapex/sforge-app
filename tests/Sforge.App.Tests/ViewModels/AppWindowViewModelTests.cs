@@ -19,6 +19,7 @@ public sealed class AppWindowViewModelTests : IDisposable
     private readonly FakeSforgeService _sforge = new();
     private readonly FakeFileSystem _files = new();
     private readonly Localizer _localizer = new(AppLocale.TraditionalChinese);
+    private readonly FakeWorkspaceSource _workspaces = new();
 
     public AppWindowViewModelTests() => _files.Directories.Add(Root);
 
@@ -33,6 +34,7 @@ public sealed class AppWindowViewModelTests : IDisposable
             () => new StartViewModel(recent, _sforge, new FakeFolderPicker(), _files, _localizer, @"C:\Users\dev"),
             folder => new EnvironmentCheckViewModel(folder, _sforge, new FakeCommandRunner(), new FakeTerminalLauncher(), new FakeClipboard(), _localizer),
             recent,
+            _workspaces,
             new AppOptions(Data, AppLocale.TraditionalChinese, repo, null),
             _localizer);
     }
@@ -60,7 +62,7 @@ public sealed class AppWindowViewModelTests : IDisposable
         Assert.Equal(Root, window.RepositoryPath);
         Assert.Equal("環境正常", window.EnvironmentText);
         Assert.False(window.EnvironmentNeedsAttention);
-        Assert.Equal([typeof(InboxViewModel)], _navigation.Requested);
+        Assert.Equal([typeof(WorkspacesViewModel)], _navigation.Requested);
         Assert.Equal([Root], new RecentFolders(Data, _files).Load());
     }
 
@@ -113,7 +115,7 @@ public sealed class AppWindowViewModelTests : IDisposable
         check.EnterCommand.Execute(null);
 
         Assert.Null(window.Page);
-        Assert.Equal([typeof(InboxViewModel)], _navigation.Requested);
+        Assert.Equal([typeof(WorkspacesViewModel)], _navigation.Requested);
     }
 
     [Fact]
@@ -156,6 +158,45 @@ public sealed class AppWindowViewModelTests : IDisposable
         Assert.IsType<EnvironmentCheckViewModel>(window.Page).BackCommand.Execute(null);
 
         Assert.IsType<StartViewModel>(window.Page);
+    }
+
+    [Fact]
+    [Trait("AC", "app.workspace-source")]
+    public async Task Enter_OpensTheFolderInTheWorkspaceSource_WithTheCheckedExe()
+    {
+        _sforge.Then(Doctor.AllOk(Root));
+        var window = Create();
+
+        await window.OpenFolderAsync(Root);
+
+        Assert.Equal([(Root, @"C:\t\sforge.exe")], _workspaces.Opened);
+    }
+
+    [Fact]
+    [Trait("AC", "app.workspace-source")]
+    public async Task WindowActivated_InTheApp_RefreshesTheWorkspaces()
+    {
+        _sforge.Then(Doctor.AllOk(Root));
+        var window = Create();
+        await window.OpenFolderAsync(Root);
+
+        await window.OnActivatedAsync();
+
+        Assert.Equal(1, _workspaces.Refreshes);
+    }
+
+    [Fact]
+    [Trait("AC", "app.workspace-source")]
+    public async Task WindowActivated_OnTheCheck_DoesNotRefresh()
+    {
+        _sforge.Then(Doctor.Fresh(Root, Setup));
+        var window = Create();
+        await window.OpenFolderAsync(Root);
+
+        await window.OnActivatedAsync();
+
+        Assert.Equal(0, _workspaces.Refreshes);
+        Assert.Empty(_workspaces.Opened);
     }
 
     // The start screen's choice runs the check without awaiting (an event); give it a moment.

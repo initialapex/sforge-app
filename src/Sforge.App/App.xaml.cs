@@ -8,6 +8,7 @@ using Sforge.App.Core;
 using Sforge.App.Core.Chat;
 using Sforge.App.Core.Cli;
 using Sforge.App.Core.Clone;
+using Sforge.App.Core.Hub;
 using Sforge.App.Core.Localization;
 using Sforge.App.Core.Permissions;
 using Sforge.App.Core.Processes;
@@ -44,6 +45,10 @@ public partial class App : Application
         }
 
         _host = BuildHost(options);
+
+        // The hub takes SynchronizationContext.Current when it is created: create it here, on the UI thread, before
+        // anything else can resolve it from another thread.
+        _host.Services.GetRequiredService<ForgeHub>();
         await _host.StartAsync();
 
         // Permission prompts of the claude sessions this app starts arrive on this pipe (APP-22).
@@ -66,6 +71,10 @@ public partial class App : Application
     {
         if (_host is not null)
         {
+            // Stop the list runs, timers and file watchers before the first await: the app may end before the code
+            // after it runs. Disposing the host disposes the source again, which does nothing.
+            _host.Services.GetRequiredService<WorkspaceSource>().Dispose();
+
             // The app owns the claude sessions it started: stop them, then close the permission pipe.
             await _host.Services.GetRequiredService<ClaudeSessionLauncher>().StopAllAsync();
             await _host.Services.GetRequiredService<PermissionBroker>().DisposeAsync();
@@ -112,6 +121,13 @@ public partial class App : Application
         services.AddSingleton<IGitCloner>(sp => new GitCloner("git", sp.GetRequiredService<ISshHostKeys>()));
         services.AddSingleton(sp => new CloneSettings(options.DataRoot, sp.GetRequiredService<IFileSystem>()));
 
+        // The state hub (APP-17, APP-24): created here on the UI thread, so every change reaches the screens there.
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton(_ => new ForgeHub(SynchronizationContext.Current));
+        services.AddSingleton<IRepositoryWatcher, RepositoryWatcher>();
+        services.AddSingleton<WorkspaceSource>();
+        services.AddSingleton<IWorkspaceSource>(sp => sp.GetRequiredService<WorkspaceSource>());
+
         // The chat back end (APP-22): headless claude sessions and their permission prompts. The broker is given as
         // an instance, so the container does not dispose it (it is IAsyncDisposable only; OnExit disposes it).
         var broker = new PermissionBroker(
@@ -139,7 +155,8 @@ public partial class App : Application
 
         // Pages: a new instance each time they are shown.
         services.AddTransient<InboxViewModel>();
-        services.AddTransient<WorkspacesViewModel>();
+        // The workspace list subscribes to the hub once, so it lives as long as the app.
+        services.AddSingleton<WorkspacesViewModel>();
         services.AddTransient<ChatViewModel>();
 
         return builder.Build();
