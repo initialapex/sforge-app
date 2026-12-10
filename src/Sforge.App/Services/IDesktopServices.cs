@@ -11,3 +11,16 @@ public interface IClipboardService
 {
     void SetText(string text);
 }
+
+/// <summary>File Explorer.</summary>
+public interface IFolderOpener
+{
+    /// <summary>Opens a File Explorer window on the folder.</summary>
+    void Open(string folder);
+}
+
+/// <summary>Short messages at the bottom of the main area (the Snackbar).</summary>
+public interface INotificationService
+{
+    void Show(string message);
+}
