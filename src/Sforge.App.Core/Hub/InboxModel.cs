@@ -288,5 +288,96 @@ public sealed record Inbox(
 /// <summary>Derives the inbox from a hub snapshot: one rule for the page, the rail count and the workspace badges.</summary>
 public static class InboxBuilder
 {
-    public static Inbox Build(HubState state) => throw new NotImplementedException();
+    // The phases whose manual cases wait for the developer (verify-item): verification has started.
+    private static readonly HashSet<string> VerifyPhases = new(["verify", "integrate", "pr"], StringComparer.OrdinalIgnoreCase);
+
+    public static Inbox Build(HubState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        var sessions = state.Sessions.ToDictionary(s => s.SessionId);
+        var permissions = state.Permissions
+            .Select(p => new PermissionItem(p, sessions.GetValueOrDefault(p.Ask.SessionId)?.WorkspaceId))
+            .ToList();
+        var failed = state.Sessions.Where(s => s.State == AgentSessionState.Failed).Select(s => new FailedSessionItem(s)).ToList();
+        var merged = state.Merged.ToHashSet(StringComparer.Ordinal);
+
+        var decide = new List<DecisionGroupItem>();
+        var verify = new List<VerifyItem>();
+        var close = new List<CloseItem>();
+        var waits = new List<TerminalWaitItem>();
+        var byWorkspace = new Dictionary<string, WorkspaceInboxCounts>(StringComparer.Ordinal);
+        foreach (var workspace in state.Workspaces)
+        {
+            var detail = state.Details.GetValueOrDefault(workspace.Id);
+            var cards = Cards(detail?.Req);
+            var manual = VerifyPhases.Contains(workspace.Phase) ? ManualCasesToCheck(detail?.Verify) : [];
+            var isMerged = merged.Contains(workspace.Id);
+            if (cards.Count > 0)
+            {
+                decide.Add(new DecisionGroupItem(workspace, cards));
+            }
+
+            if (manual.Count > 0)
+            {
+                verify.Add(new VerifyItem(workspace, manual));
+            }
+
+            if (isMerged)
+            {
+                close.Add(new CloseItem(workspace, detail?.Req?.Frontmatter.GetValueOrDefault("base")));
+            }
+
+            // terminal-wait-rule: a card or a 要你驗收 item already says what the workspace waits for.
+            var appSession = state.Sessions.Any(s => s.WorkspaceId == workspace.Id && s.State != AgentSessionState.Stopped);
+            if (workspace.Activity == AgentActivity.Waiting && !appSession && cards.Count == 0 && manual.Count == 0)
+            {
+                waits.Add(new TerminalWaitItem(workspace));
+            }
+
+            var own = permissions.Where(p => p.WorkspaceId == workspace.Id).ToList();
+            byWorkspace[workspace.Id] = new WorkspaceInboxCounts(
+                cards.Count,
+                own.Count,
+                own.Any(p => p.Permission.Ask.Risk == PermissionRisk.Risky),
+                manual.Count,
+                isMerged,
+                failed.Any(f => f.Session.WorkspaceId == workspace.Id));
+        }
+
+        // rail-count: each card counts, every other item once.
+        var sections = new List<InboxSection>();
+        Add(sections, InboxSectionKey.Stops, [.. permissions, .. failed, .. waits], items => items.Count);
+        Add(sections, InboxSectionKey.Decide, decide, items => items.Sum(i => ((DecisionGroupItem)i).Cards.Count));
+        Add(sections, InboxSectionKey.Verify, verify, items => items.Count);
+        Add(sections, InboxSectionKey.Close, close, items => items.Count);
+
+        var ready = state.Loaded && state.Workspaces.All(w => state.Details.ContainsKey(w.Id));
+        return new Inbox(sections, sections.Sum(s => s.Count), byWorkspace, ready);
+    }
+
+    private static void Add(List<InboxSection> sections, InboxSectionKey key, IReadOnlyList<InboxItem> items, Func<IReadOnlyList<InboxItem>, int> count)
+    {
+        if (items.Count > 0)
+        {
+            sections.Add(new InboxSection(key, items, count(items)));
+        }
+    }
+
+    // open-card-rule: an entry is a card unless its after names an entry still in Open.
+    private static IReadOnlyList<OpenView> Cards(ReqView? req)
+    {
+        if (req is null)
+        {
+            return [];
+        }
+
+        var names = req.Open.Select(o => o.Name).ToHashSet(StringComparer.Ordinal);
+        return [.. req.Open.Where(o => string.IsNullOrWhiteSpace(o.After) || !names.Contains(o.After.Trim()))];
+    }
+
+    // verify-action: the manual cases that are not passed at HEAD.
+    private static IReadOnlyList<string> ManualCasesToCheck(VerifyList? verify) =>
+        verify is null
+            ? []
+            : [.. verify.Cases.Where(c => string.Equals(c.Level, "manual", StringComparison.OrdinalIgnoreCase) && !c.Ok).Select(c => c.Id)];
 }
