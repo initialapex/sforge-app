@@ -44,6 +44,10 @@ $cli  = "<a sforge.exe 0.3.0 or later>"   # for example tools\sforge.exe of the 
 & $sforge ui wait TopBarRepoName --match "." --timeout 30
 ```
 
+A repository whose doctor has orange items (a fresh fixture repository, see features/workspaces.md) stays on the
+environment check, where `TopBarRepoName` is empty and this wait times out: there, wait for `CheckEnter` instead,
+click it, then wait for the page the case needs.
+
 Ready when the chat page has answered the bridge handshake:
 
 ```powershell
@@ -119,8 +123,11 @@ under `.sforge/scratch/`):
   app),
 - `sforge ui screenshot` copies the screen area of the window: if another window covers it (for example another
   sforge-app that the developer runs), the image shows that window. Check that every shot shows your repository
-  name in the top bar. A `sforge ui click` brings the window to the front; where a case forbids clicking, bring it
-  to the front once before the first step (`SetForegroundWindow` on the process's MainWindowHandle),
+  name in the top bar. Neither `sforge ui click` nor a bare `SetForegroundWindow` reliably brings the window to
+  the front (Windows' foreground lock). Use [scripts/window.ps1](scripts/window.ps1) with the process id of your
+  instance: `-Action front` (attaches to the foreground thread, then BringWindowToTop and SetForegroundWindow),
+  `-Action check` before each shot, or `-Action capture -Out <png>` (PrintWindow of that window only, whatever
+  covers it),
 - a value read back another way, for example `sforge ui read ChatPanelStatus` next to the screenshot of the page.
 
 A final screenshot alone is not proof.

@@ -48,11 +48,17 @@ New-Item -ItemType Directory $fx | Out-Null
 git -C $fx init -q -b develop
 Copy-Item .sforge.json $fx
 git -C $fx add .sforge.json; git -C $fx commit -q -m init
-Push-Location $fx; & $cli start --type feat --name list-a --title "Fixture A"; Pop-Location
+$env:CLAUDE_CODE_SESSION_ID = 'fixture-verify'   # sforge state set writes this session's file, not yours
+Push-Location $fx
+& $cli start --type feat --name list-a --title "Fixture A"
+& $cli start --type feat --name list-b --title "Fixture B"
+Pop-Location
+$b = (Get-ChildItem "$fx\.claude\worktrees" -Filter '*-list-b').FullName
+Push-Location $b; & $cli state set waiting; & $cli phase set target; Pop-Location
 ```
 
-Set `$env:CLAUDE_CODE_SESSION_ID = 'fixture-<name>'` before `sforge state set`, so it never writes your own
-session's state file. Run `sforge state set <idle|running|waiting>` and `sforge phase set <phase>` inside a workspace folder
+Keep `$env:CLAUDE_CODE_SESSION_ID` set to a fixture name in every shell that runs `sforge state set`, so it never
+writes your own session's state file. Run `sforge state set <idle|running|waiting>` and `sforge phase set <phase>` inside a workspace folder
 (`$fx\.claude\worktrees\<id>`), and `sforge abandon <id> --yes --reason verify` in `$fx`. The doctor of such a
 repository has no red item (git-hooks and repo-cli are orange), so the app shows the environment check:
 `sforge ui click CheckEnter`, then `sforge ui wait WorkspacesCount --match "." --timeout 30`.
@@ -92,14 +98,20 @@ repository has no red item (git-hooks and repo-cli are orange), so the app shows
   1. `sforge start` workspace C in the fixture -> within 3 s `WorkspaceRow-<C>` is in `WorkspaceGroup-idle` and
      `WorkspacesCount` reads "3" (`sforge ui wait WorkspacesCount --match "^3$" --timeout 3`).
   2. `sforge state set running` inside C -> within 3 s C is in `WorkspaceGroup-running` with `WorkspaceTerminal-<C>`
-     and `WorkspaceTime-<C>`.
-  3. `sforge phase set target` inside A -> within 3 s `WorkspacePhase-<A>` reads "target · 2/6".
+     and `WorkspaceTime-<C>`: `sforge ui wait WorkspaceGroup-running --match "." --timeout 3`, then the same for
+     `WorkspaceTime-<C>` and `WorkspaceTerminal-<C>`, and `sforge ui tree --id WorkspaceGroup-running` lists C.
+  3. `sforge phase set target` inside A -> within 3 s `WorkspacePhase-<A>` reads "target · 2/6"
+     (`sforge ui wait WorkspacePhase-<A> --match "^target · 2/6$" --timeout 3`).
   4. `sforge abandon` A, B and C (`--yes`) -> within 3 s each row is gone: `sforge ui wait` only waits for a
      control to appear or match, so after each abandon `sforge ui wait WorkspacesCount --match "^2$" --timeout 3`
      (then `^1$`, then `sforge ui wait WorkspacesEmpty --match "." --timeout 3`), and
      `sforge ui read WorkspaceRow-<id>` fails with "No control".
-  5. Click `WorkspacesRefresh` -> `sforge ui read WorkspacesRefreshText` right after the click reads "正在更新…"
-     (the run started), then `sforge ui wait WorkspacesRefreshText --match "^剛剛更新$"`; the page stays empty.
+  5. Click `WorkspacesRefresh` -> "正在更新…" shows (the run started), then "剛剛更新"; the page stays empty.
+     The run (0.3 s) ends before `sforge ui click` returns, so a read after the click is too late: start the wait
+     first in a background job that changes to the worktree root (`sforge ui` finds the app by folder), e.g.
+     `$j = Start-Job { Set-Location $using:PWD; & $using:sforge ui wait WorkspacesRefreshText --match 正在更新 --timeout 10 }`,
+     wait 2 s, click, `Receive-Job $j -Wait` (its Chinese output may be garbled by the console code page; the
+     match itself works), then `sforge ui wait WorkspacesRefreshText --match "^剛剛更新$"`.
 - Evidence: tree.txt after each step, screenshots after steps 1, 2 and 4.
 
 ## States
@@ -115,6 +127,6 @@ warning-red line above the kept rows / disabled: n/a
 - The phase bar's segments show in the UIA tree as at most three DataItems (Done / Current / Todo repeat); read the
   phase from `WorkspacePhase-<id>`, not from the bar's children.
 - Group and row containers are GroupBoxes (their Name is the group label or the row title). The page-level
-  `sforge ui tree` does not reach the groups' ids; use `sforge ui tree --id WorkspaceGroup-<key>` (or
-  `--depth 8`) for tree.txt.
+  `sforge ui tree` does not reach the rows (even `--depth 8` stops at the groups); use
+  `sforge ui tree --id WorkspaceGroup-<key>` for tree.txt.
 - Relative times are recomputed on every hub change (at least every 60 s), so a time can lag up to a minute.
