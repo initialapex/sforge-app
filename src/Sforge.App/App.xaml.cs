@@ -6,6 +6,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Sforge.App.Core;
 using Sforge.App.Core.Cli;
+using Sforge.App.Core.Clone;
 using Sforge.App.Core.Localization;
 using Sforge.App.Core.Processes;
 using Sforge.App.Core.Setup;
@@ -98,10 +99,17 @@ public partial class App : Application
         services.AddSingleton<IFolderPicker, FolderPicker>();
         services.AddSingleton<IClipboardService, ClipboardService>();
 
+        // Clone from a remote (APP-18, screen A2): the ssh git uses, git clone itself, and the last parent folder.
+        services.AddSingleton<ISshHostKeys>(sp => new SshHostKeys(sp.GetRequiredService<IProcessRunner>(), File.Exists));
+        services.AddSingleton<IGitCloner>(sp => new GitCloner("git", sp.GetRequiredService<ISshHostKeys>()));
+        services.AddSingleton(sp => new CloneSettings(options.DataRoot, sp.GetRequiredService<IFileSystem>()));
+
         // Shell: one instance for the application's lifetime.
         services.AddSingleton<MainWindow>();
         services.AddSingleton<AppWindowViewModel>();
         services.AddSingleton<Func<StartViewModel>>(sp => () => ActivatorUtilities.CreateInstance<StartViewModel>(
+            sp, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)));
+        services.AddSingleton<Func<CloneViewModel>>(sp => () => ActivatorUtilities.CreateInstance<CloneViewModel>(
             sp, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)));
         services.AddSingleton<Func<string, EnvironmentCheckViewModel>>(sp => folder =>
             ActivatorUtilities.CreateInstance<EnvironmentCheckViewModel>(sp, folder));

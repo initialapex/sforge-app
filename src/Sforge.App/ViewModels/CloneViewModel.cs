@@ -210,6 +210,9 @@ public partial class CloneViewModel : ObservableObject
     /// </summary>
     public bool IsFormEnabled => State is CloneState.Form or CloneState.Failed;
 
+    /// <summary>The address parses: its info line reads as a confirmation rather than a hint.</summary>
+    public bool IsUrlParsed => _address is not null;
+
     public bool IsRunning => State is CloneState.Connecting or CloneState.Receiving or CloneState.CheckingOut;
 
     /// <summary>The bar is a spinner until objects arrive and while files are checked out.</summary>
@@ -381,6 +384,7 @@ public partial class CloneViewModel : ObservableObject
         DestinationText = text;
         DestinationIsError = isError;
         _formValid = _address is not null && _destination is not null;
+        OnPropertyChanged(nameof(IsUrlParsed));
         OnPropertyChanged(nameof(CanClone));
         CloneCommand.NotifyCanExecuteChanged();
     }
