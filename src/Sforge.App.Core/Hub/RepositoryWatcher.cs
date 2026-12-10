@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace Sforge.App.Core.Hub;
 
 /// <summary>Tells the workspace source that a workspace may have changed on disk (file-events decision).</summary>
@@ -16,12 +18,156 @@ public interface IRepositoryWatcher : IDisposable
 /// </summary>
 public sealed class RepositoryWatcher : IRepositoryWatcher
 {
+    /// <summary>The worktree folder sforge uses when <c>.sforge.json</c> does not name one.</summary>
+    public const string DefaultWorktreeRoot = ".claude/worktrees";
+
+    // The largest buffer Windows allows; a burst that still overflows raises Error, which asks for a full list.
+    private const int BufferSize = 64 * 1024;
+
+    private readonly object _lock = new();
+    private List<FileSystemWatcher> _watchers = [];
+    private bool _disposed;
+
     public event EventHandler? Changed;
 
-    public void Watch(string repository, IReadOnlyList<string> workspacePaths) => throw new NotImplementedException();
+    public void Watch(string repository, IReadOnlyList<string> workspacePaths)
+    {
+        ArgumentNullException.ThrowIfNull(repository);
+        ArgumentNullException.ThrowIfNull(workspacePaths);
 
-    public void Dispose() => throw new NotImplementedException();
+        var next = new List<FileSystemWatcher>();
+        // While the worktree root does not exist, the 60 s refresh and window activation find a first workspace.
+        TryAdd(next, Path.Combine(repository, WorktreeRoot(repository)), recursive: false, NotifyFilters.DirectoryName, OnRootEvent);
+        foreach (var workspace in workspacePaths)
+        {
+            TryAdd(
+                next,
+                Path.Combine(repository, workspace, ".sforge"),
+                recursive: true,
+                NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite,
+                OnWorkspaceEvent);
+        }
 
-    // Keeps the compiler quiet about the unused event until the watcher is implemented.
+        List<FileSystemWatcher> old;
+        lock (_lock)
+        {
+            if (_disposed)
+            {
+                old = next;
+            }
+            else
+            {
+                old = _watchers;
+                _watchers = next;
+            }
+        }
+
+        DisposeAll(old);
+    }
+
+    public void Dispose()
+    {
+        List<FileSystemWatcher> old;
+        lock (_lock)
+        {
+            _disposed = true;
+            old = _watchers;
+            _watchers = [];
+        }
+
+        DisposeAll(old);
+    }
+
+    /// <summary>Whether an event under a workspace's <c>.sforge</c> folder matters: <c>req.md</c> or <c>sessions/*.json</c>.</summary>
+    private static bool IsRelevant(string? relativeName)
+    {
+        if (string.IsNullOrEmpty(relativeName))
+        {
+            return false;
+        }
+
+        var name = relativeName.Replace('/', Path.DirectorySeparatorChar);
+        if (string.Equals(name, "req.md", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return string.Equals(Path.GetDirectoryName(name), "sessions", StringComparison.OrdinalIgnoreCase)
+            && string.Equals(Path.GetExtension(name), ".json", StringComparison.OrdinalIgnoreCase);
+    }
+
+    // The worktreeRoot of .sforge.json; the default when the file is missing or unreadable.
+    private static string WorktreeRoot(string repository)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(repository, ".sforge.json")));
+            return document.RootElement.ValueKind == JsonValueKind.Object
+                && document.RootElement.TryGetProperty("worktreeRoot", out var root)
+                && root.ValueKind == JsonValueKind.String
+                && !string.IsNullOrWhiteSpace(root.GetString())
+                ? root.GetString()!
+                : DefaultWorktreeRoot;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return DefaultWorktreeRoot;
+        }
+    }
+
+    private static void DisposeAll(List<FileSystemWatcher> watchers)
+    {
+        foreach (var watcher in watchers)
+        {
+            watcher.Dispose();
+        }
+    }
+
+    private void TryAdd(List<FileSystemWatcher> watchers, string folder, bool recursive, NotifyFilters filter, FileSystemEventHandler handler)
+    {
+        if (!Directory.Exists(folder))
+        {
+            return;
+        }
+
+        FileSystemWatcher? watcher = null;
+        try
+        {
+            watcher = new FileSystemWatcher(folder)
+            {
+                IncludeSubdirectories = recursive,
+                NotifyFilter = filter,
+                InternalBufferSize = BufferSize,
+            };
+            watcher.Created += handler;
+            watcher.Changed += handler;
+            watcher.Deleted += handler;
+            watcher.Renamed += (sender, e) => handler(sender, e);
+            watcher.Error += (_, _) => Raise();
+            watcher.EnableRaisingEvents = true;
+            watchers.Add(watcher);
+            watcher = null;
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            // The folder went away between the check and the watch: the next list watches what is there then.
+        }
+        finally
+        {
+            watcher?.Dispose();
+        }
+    }
+
+    private void OnRootEvent(object sender, FileSystemEventArgs e) => Raise();
+
+    private void OnWorkspaceEvent(object sender, FileSystemEventArgs e)
+    {
+        // A rename counts by either name: s.json.tmp -> s.json writes a state, s.json -> elsewhere removes one.
+        if (IsRelevant(e.Name) || (e is RenamedEventArgs renamed && IsRelevant(renamed.OldName)))
+        {
+            Raise();
+        }
+    }
+
     private void Raise() => Changed?.Invoke(this, EventArgs.Empty);
 }
