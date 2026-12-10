@@ -34,4 +34,13 @@ public partial class MainWindow : Window
     private void OnMaximizeClick(object sender, RoutedEventArgs e) => TitleBarChrome.ToggleMaximize(this);
 
     private void OnCloseClick(object sender, RoutedEventArgs e) => SystemCommands.CloseWindow(this);
+
+    // The repository menu opens below its button, like a drop-down.
+    private void OnRepoButtonClick(object sender, RoutedEventArgs e)
+    {
+        var menu = RepoButton.ContextMenu;
+        menu.PlacementTarget = RepoButton;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        menu.IsOpen = true;
+    }
 }

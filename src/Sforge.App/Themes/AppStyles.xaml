@@ -81,6 +81,36 @@
         </Style.Triggers>
     </Style>
 
+    <!-- The repository button on the title bar: flat text and a chevron at about 90 % white, the caption hover
+         overlay on hover. It takes clicks inside the caption area (IsHitTestVisibleInChrome); the title bar's
+         App.TitleBarContent dims it while the window is not active. -->
+    <Style x:Key="App.TopBarRepoButton" TargetType="Button">
+        <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="Height" Value="30" />
+        <Setter Property="Padding" Value="8,0,6,0" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource App.Brush.OnBar}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter VerticalAlignment="Center" Opacity="0.9" />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="{DynamicResource App.Brush.CaptionHover}" />
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+                <Setter Property="Background" Value="{DynamicResource App.Brush.CaptionPressed}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
     <!-- Title bar buttons as Windows 11 draws them: 46 wide, the bar's full height, a Segoe Fluent Icons glyph
          (the Content), outside the Tab order (Alt+Space reaches the same commands). The maximize button gets no
          WPF mouse input (it is HTMAXBUTTON for Snap Layouts), so TitleBarChrome.IsHovered/IsPressed drive its looks. -->

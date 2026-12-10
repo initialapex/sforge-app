@@ -9,7 +9,7 @@
         mc:Ignorable="d"
         d:DataContext="{d:DesignInstance Type=vm:AppWindowViewModel, IsDesignTimeCreatable=False}"
         Style="{StaticResource AppWindowStyle}"
-        Title="{Binding Shell.Title}"
+        Title="{Binding WindowTitle}"
         Width="1280" Height="800" MinWidth="800" MinHeight="500"
         WindowStartupLocation="CenterScreen"
         AutomationProperties.AutomationId="MainWindow">
@@ -31,19 +31,67 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
-            <DockPanel Margin="16,0,12,0" Style="{StaticResource App.TitleBarContent}">
-                <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" FontSize="16" FontWeight="Medium"
+            <!-- The app name (identity), a divider, and the repository button (where you are; its menu holds the path). -->
+            <DockPanel Margin="16,0,12,0" LastChildFill="False" Style="{StaticResource App.TitleBarContent}">
+                <TextBlock VerticalAlignment="Center" FontSize="16" FontWeight="Bold"
                            Foreground="{DynamicResource App.Brush.OnBar}" Text="{Binding Shell.Title}"
                            AutomationProperties.AutomationId="TitleBarAppName" />
-                <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" Margin="12,0,0,0"
-                           Foreground="{DynamicResource App.Brush.OnBar}" FontFamily="{StaticResource App.Font.Mono}" FontSize="13"
-                           Visibility="{Binding IsShellVisible, Converter={StaticResource BooleanToVisibilityConverter}}"
-                           Text="{Binding RepositoryName}" AutomationProperties.AutomationId="TopBarRepoName" />
-                <TextBlock VerticalAlignment="Center" HorizontalAlignment="Left" Margin="10,0,0,0"
-                           Foreground="{DynamicResource App.Brush.OnBar}" FontFamily="{StaticResource App.Font.Mono}" FontSize="13"
-                           Opacity="0.7" TextTrimming="CharacterEllipsis"
-                           Visibility="{Binding IsShellVisible, Converter={StaticResource BooleanToVisibilityConverter}}"
-                           Text="{Binding RepositoryPath}" AutomationProperties.AutomationId="TopBarRepoPath" />
+                <Border Width="1" Height="18" Margin="12,0" Background="{DynamicResource App.Brush.OnBarSubtle}"
+                        Visibility="{Binding IsShellVisible, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                <Button x:Name="RepoButton" Style="{StaticResource App.TopBarRepoButton}" Click="OnRepoButtonClick"
+                        Visibility="{Binding IsShellVisible, Converter={StaticResource BooleanToVisibilityConverter}}"
+                        ToolTip="{Binding RepositoryPath}"
+                        AutomationProperties.AutomationId="TopBarRepoButton"
+                        AutomationProperties.Name="{Binding RepositoryName}">
+                    <DockPanel>
+                        <materialDesign:PackIcon DockPanel.Dock="Right" Kind="ChevronDown" Width="16" Height="16" Margin="4,1,0,0"
+                                                 VerticalAlignment="Center" />
+                        <TextBlock VerticalAlignment="Center" FontSize="14" TextTrimming="CharacterEllipsis"
+                                   Text="{Binding RepositoryName}" AutomationProperties.AutomationId="TopBarRepoName" />
+                    </DockPanel>
+                    <!-- Opened below the button by a click (MainWindow.xaml.cs). A popup window, so it may overlap the
+                         chat panel's WebView2. The header shows the path and takes no clicks. -->
+                    <Button.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem IsHitTestVisible="False" Focusable="False" StaysOpenOnClick="True"
+                                      AutomationProperties.AutomationId="RepoMenuHeader">
+                                <MenuItem.Header>
+                                    <StackPanel Margin="0,4">
+                                        <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Text="{Binding RepoMenu.HeaderText}" />
+                                        <TextBlock FontFamily="{StaticResource App.Font.Mono}" FontSize="12" Margin="0,2,0,0"
+                                                   Text="{Binding RepoMenu.Path}" AutomationProperties.AutomationId="TopBarRepoPath" />
+                                    </StackPanel>
+                                </MenuItem.Header>
+                            </MenuItem>
+                            <Separator />
+                            <MenuItem Header="{Binding RepoMenu.CopyPathText}" Command="{Binding RepoMenu.CopyPathCommand}"
+                                      AutomationProperties.AutomationId="RepoMenuCopyPath">
+                                <MenuItem.Icon>
+                                    <materialDesign:PackIcon Kind="ContentCopy" />
+                                </MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem Header="{Binding RepoMenu.OpenExplorerText}" Command="{Binding RepoMenu.OpenExplorerCommand}"
+                                      AutomationProperties.AutomationId="RepoMenuOpenExplorer">
+                                <MenuItem.Icon>
+                                    <materialDesign:PackIcon Kind="FolderOpenOutline" />
+                                </MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem Header="{Binding RepoMenu.OpenTerminalText}" Command="{Binding RepoMenu.OpenTerminalCommand}"
+                                      AutomationProperties.AutomationId="RepoMenuOpenTerminal">
+                                <MenuItem.Icon>
+                                    <materialDesign:PackIcon Kind="Console" />
+                                </MenuItem.Icon>
+                            </MenuItem>
+                            <Separator />
+                            <MenuItem Header="{Binding RepoMenu.ChangeFolderText}" Command="{Binding RepoMenu.ChangeFolderCommand}"
+                                      AutomationProperties.AutomationId="RepoMenuChangeFolder">
+                                <MenuItem.Icon>
+                                    <materialDesign:PackIcon Kind="FolderSwapOutline" />
+                                </MenuItem.Icon>
+                            </MenuItem>
+                        </ContextMenu>
+                    </Button.ContextMenu>
+                </Button>
             </DockPanel>
 
             <Button Grid.Column="1" Margin="0,0,12,0"
@@ -56,8 +104,9 @@
                     AutomationProperties.Name="{Binding EnvironmentText}">
                 <Button.Style>
                     <Style TargetType="Button" BasedOn="{StaticResource MaterialDesignOutlinedButton}">
+                        <!-- All ok: a quiet border; only the orange state asks for attention. -->
                         <Setter Property="Foreground" Value="{DynamicResource App.Brush.OnBar}" />
-                        <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.OnBar}" />
+                        <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.OnBarSubtle}" />
                         <Style.Triggers>
                             <!-- Items left to fix: the muted orange of "needs you" (APP-14). -->
                             <DataTrigger Binding="{Binding EnvironmentNeedsAttention}" Value="True">
@@ -65,6 +114,14 @@
                                 <Setter Property="Foreground" Value="{DynamicResource App.Brush.Attention}" />
                                 <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Attention}" />
                             </DataTrigger>
+                            <!-- Inactive window: the ok state dims with the rest of the bar; the orange state stays visible. -->
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsActive, RelativeSource={RelativeSource AncestorType=Window}}" Value="False" />
+                                    <Condition Binding="{Binding EnvironmentNeedsAttention}" Value="False" />
+                                </MultiDataTrigger.Conditions>
+                                <Setter Property="Opacity" Value="0.5" />
+                            </MultiDataTrigger>
                         </Style.Triggers>
                     </Style>
                 </Button.Style>
@@ -81,7 +138,18 @@
                             </Style>
                         </materialDesign:PackIcon.Style>
                     </materialDesign:PackIcon>
-                    <TextBlock Text="{Binding EnvironmentText}" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding EnvironmentText}" VerticalAlignment="Center">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Style.Triggers>
+                                    <!-- 12 px orange text: the darker small-text attention color keeps 4.5:1. -->
+                                    <DataTrigger Binding="{Binding EnvironmentNeedsAttention}" Value="True">
+                                        <Setter Property="Foreground" Value="{DynamicResource App.Brush.AttentionSmallText}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
                 </StackPanel>
             </Button>
 
