@@ -23,7 +23,7 @@ bar stays on the screen.
 |---|---|
 | `TitleBarAppName` | "sforge" |
 | `TopBarRepoButton` | Repository button; contains `TopBarRepoName` (folder name); tooltip = full path |
-| `RepoMenuHeader` | Menu header (not clickable): 完整路徑 and `TopBarRepoPath`, the full path in mono |
+| `RepoMenuHeader` | Menu header (not clickable): 完整路徑 and `TopBarRepoPath`, the full path in mono; a separator below it |
 | `RepoMenuCopyPath` | 複製路徑: clipboard, then the Snackbar text 已複製路徑 |
 | `RepoMenuOpenExplorer` | 在檔案總管開啟 |
 | `RepoMenuOpenTerminal` | 在這裡開終端機: Windows Terminal `-d <folder>` with a plain PowerShell (no commands) |
@@ -43,12 +43,13 @@ button, 10 left, 12 top, 17 bottom-right.
 ### titlebar.start-layout  [agent]
 - Preconditions: new `--data-dir`, `--locale zh-TW`.
 - Steps:
-  1. Launch without `--repo` -> start screen; tree: `TitleBarAppName` "sforge", `TitleBarMinimize` "最小化",
+  1. Launch without `--repo` (and without `--sforge`: the start screen may then show in red that the plugin's
+     sforge CLI is too old; expected, not part of this case) -> start screen; tree: `TitleBarAppName` "sforge", `TitleBarMinimize` "最小化",
      `TitleBarMaximize` "最大化", `TitleBarClose` "關閉"; no `TopBarRepoButton`, `TopBarRepoName`, `TopBarRepoPath`,
      `TopBarEnvironment`; `window-frame.ps1 title` -> "sforge".
   2. Screenshot -> no Windows title bar: the top row is the dark bar.
   3. Launch with `--repo` on a folder outside any git repository (under `%TEMP%`; `git -C <folder> rev-parse`
-     exits 128) and `--sforge` 0.3.0 or later; wait for `CheckEnter` (`CheckPage` has no value to match) -> the
+     exits 128) and `--sforge` 0.3.0 or later; `sforge ui wait CheckEnter --match "."` (`CheckPage` has no value to match) -> the
      check page; the bar is the same.
 - Evidence: tree.txt and a screenshot of each screen.
 
@@ -103,8 +104,14 @@ button, 10 left, 12 top, 17 bottom-right.
   5. Open the menu, click `RepoMenuChangeFolder` -> start screen, `title` "sforge", no `TopBarRepoButton`.
 - Evidence: tree.txt, clipboard text, helper output, screenshots of the menu and the terminal. The menu is a
   popup window, so `scripts/window.ps1 -Action capture` (PrintWindow of the main window) leaves it out: bring
-  the app to the front with `-Action front`, open the menu, then `sforge ui screenshot`. Save the developer's
-  clipboard text before step 2 and put it back after.
+  the app to the front with `-Action front`, open the menu, then `sforge ui screenshot`. Before step 2 save the developer's
+  clipboard in every format it holds (it may be an image, not text) and put it back after; compare it read back.
+- Header spacing (decision repo-button-menu: the header text on the icons' left edge, 24 DIP left and right, 12
+  top and bottom): right after opening the menu run
+  `powershell -NoProfile -File .claude\skills\verify-sforge-app\scripts\menu-rects.ps1 -ProcessId <pid>`. It
+  dumps the menu's UI Automation raw view in physical pixels, including the inner area `SubMenuScrollViewer`
+  that `sforge ui tree` does not show. Gaps: header TextBlocks against that area and the first Separator. The
+  icons are not in the tree; compare their left edge on the screenshot.
 
 ### titlebar.window-title-app  [agent]
 - Steps: in the app `window-frame.ps1 title` -> "20261210-custom-title-bar - sforge" (the worktree's folder name);

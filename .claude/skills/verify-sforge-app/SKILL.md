@@ -183,6 +183,8 @@ data folder under `.sforge/scratch/` is ignored by git.
   the work area and the DPI scale), `rect`, `title`, `restore`, `maximize`. Run it as
   `powershell -NoProfile -File .claude\skills\verify-sforge-app\scripts\window-frame.ps1 <command> -Exe $exe ...`;
   it touches only the process started from `-Exe`.
+- [scripts/menu-rects.ps1](scripts/menu-rects.ps1) `-ProcessId <pid>`: the UI Automation raw view (physical
+  pixels) of an open context menu of that process, for spacing checks (titlebar.md).
 - A folder that must not be a git repository (for example for `envcheck.not-a-repo`) has to be outside this
   worktree: a folder under `.sforge/scratch/` is inside the repository and doctor sees it as one.
 
