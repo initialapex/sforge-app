@@ -111,6 +111,24 @@
         </Style.Triggers>
     </Style>
 
+    <!-- A menu header (not an item): the Header alone, without Material's icon column, so its text starts at the
+         items' icons (MaterialDesignMenuItem's Padding.Left, 24). It takes no clicks or focus; it stays a MenuItem
+         so its AutomationId is in the UIA tree. -->
+    <Style x:Key="App.MenuHeader" TargetType="MenuItem">
+        <Setter Property="IsHitTestVisible" Value="False" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Padding" Value="24,12" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="MenuItem">
+                    <Border Padding="{TemplateBinding Padding}">
+                        <ContentPresenter ContentSource="Header" />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- Title bar buttons as Windows 11 draws them: 46 wide, the bar's full height, a Segoe Fluent Icons glyph
          (the Content), outside the Tab order (Alt+Space reaches the same commands). The maximize button gets no
          WPF mouse input (it is HTMAXBUTTON for Snap Layouts), so TitleBarChrome.IsHovered/IsPressed drive its looks. -->

@@ -52,12 +52,11 @@
                     <!-- Opened below the button by a click (MainWindow.xaml.cs). A popup window, so it may overlap the
                          chat panel's WebView2. The header shows the path and takes no clicks. -->
                     <Button.ContextMenu>
-                        <ContextMenu>
-                            <!-- Height Auto: Material's menu item height fits one line, and the header has two. -->
-                            <MenuItem IsHitTestVisible="False" Focusable="False" StaysOpenOnClick="True" Height="Auto"
-                                      AutomationProperties.AutomationId="RepoMenuHeader">
+                        <!-- No top margin above the items: the header's own padding is the gap to the menu's edge. -->
+                        <ContextMenu materialDesign:MenuAssist.MenuItemsPresenterMargin="0,0,0,16">
+                            <MenuItem Style="{StaticResource App.MenuHeader}" AutomationProperties.AutomationId="RepoMenuHeader">
                                 <MenuItem.Header>
-                                    <StackPanel Margin="0,6,0,8">
+                                    <StackPanel>
                                         <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Text="{Binding RepoMenu.HeaderText}" />
                                         <TextBlock FontFamily="{StaticResource App.Font.Mono}" FontSize="12" Margin="0,2,0,0"
                                                    Text="{Binding RepoMenu.Path}" AutomationProperties.AutomationId="TopBarRepoPath" />
