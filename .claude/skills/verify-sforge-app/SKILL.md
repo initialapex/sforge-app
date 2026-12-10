@@ -112,6 +112,28 @@ Clicking OK (`sforge ui click 2`) and closing the dialog both return from the sa
 `App.OnStartup`, which is followed by `Shutdown(2)`; `sforge ui` cannot read the exit code, so take the code
 from the `Start-Process` run above.
 
+## Live claude (chat back end)
+
+The chat back end (headless claude sessions and permission prompts, APP-22) has no screen yet. Its agent cases
+are driven by live xUnit tests that start a real, logged-in claude, only in the probe repo
+(`%USERPROFILE%\.sforge\probe\repo`), with `--setting-sources project --strict-mcp-config --model haiku` so the
+developer's own Claude settings, plugins and MCP servers stay out. They are skipped unless `SFORGE_LIVE_CLAUDE=1`,
+and each run costs a few cents.
+
+```powershell
+dotnet build -c Release
+$env:SFORGE_LIVE_CLAUDE = '1'
+$env:SFORGE_LIVE_EVIDENCE = (Resolve-Path .sforge/evidence).Path + '\<case id>'
+dotnet test tests/Sforge.App.Core.Tests -c Release --no-build --filter "AC=<case id>" --logger "console;verbosity=normal"
+Remove-Item Env:SFORGE_LIVE_CLAUDE, Env:SFORGE_LIVE_EVIDENCE
+```
+
+`SFORGE_LIVE_EVIDENCE` receives each session's events as JSONL (one `<EventType> <json>` per line); keep the test
+output next to it. Optional: `SFORGE_APP_EXE` (default: the build of `src\Sforge.App` with the same
+configuration; the permission tool is this exe in `--mcp-permission` mode) and `SFORGE_EXE` (default: the newest
+sforge plugin's `tools\sforge.exe`, used for `sforge guard`). The tests remove the files they create in the probe
+repo.
+
 ## Evidence
 
 Into `.sforge/evidence/<case id>/` of the workshop, only from the run that records the case (put trial runs
