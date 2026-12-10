@@ -10,6 +10,7 @@ that tests (`[Trait("AC", ...)]`), req files and PRs use.
 | Theme and language | [theme.md](theme.md) | theme.follow-windows, strings.plural, startup.options, startup.bad-option |
 | Start screen: open a folder | [start.md](start.md) | start.recent-list, start.machine-line, start.drop-folder, start.screen, start.drag-drop |
 | Environment check and the top bar | [envcheck.md](envcheck.md) | envcheck.items, envcheck.enter-rule, envcheck.app-fix, envcheck.terminal-fix, envcheck.cli-problem, envcheck.ready-repo, envcheck.fresh-repo, envcheck.not-a-repo, envcheck.cli-too-old, cli.exe-locator, cli.json-client, startup.repo-option |
+| Workspace list (screen B) and the state hub | [workspaces.md](workspaces.md) | hub.snapshot-changes, hub.list-failure, hub.dispatch, cli.list-fields, workspaces.refresh-triggers, workspaces.file-watch, workspaces.rows, workspaces.page-states, shell.landing, app.workspace-source, workspaces.list, workspaces.live-update |
 
 ## Common preconditions
 

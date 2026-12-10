@@ -1,0 +1,111 @@
+# Workspace list (screen B) and the state hub
+
+After a repository is entered the app opens on the workspace list (the 工作區 item of the rail; the inbox stays
+first in the rail). The page shows every unfinished workspace of the repository as `sforge list --json` reports it,
+grouped 等你 (waiting), 執行中 (running), 閒置 (idle) in that order, each group with its count; an empty group is
+left out and rows keep the CLI's order. A row shows the title, the id, a type chip, a "終端機" chip when the
+workspace has a session (every session is terminal-started until the app starts agents), a six-segment phase bar
+spec..pr with "phase · n/6" (a phase outside the six shows its name and no filled segment), the state dot and
+label, and "最後更新 <relative time>" when there is a session. There are no row buttons yet (D and E add them).
+
+The header shows "工作區" with the count, the lead line, "<relative time>更新" ("正在更新…" while a list runs) and
+「重新整理」. Before the first list the page reads "正在讀取工作區…"; with no workspace it reads "這個 repo 沒有還沒
+結束的工作區。在 Claude Code 裡用 /sforge:forge 開始一個任務。"; a failed list shows "無法讀取工作區：<message>" in
+warning red above the last rows, which stay.
+
+Behind the page is the state hub (`ForgeHub`, Sforge.App.Core/Hub): one immutable `HubState` snapshot plus a
+`Changed` event with the list of changes; the page only subscribes. `WorkspaceSource` runs `sforge list` with the
+exe of the environment check when the repository is entered, 300 ms after the last file event of a burst
+(`<repo>/<worktreeRoot>` folders, each workspace's `.sforge/req.md` and `.sforge/sessions/*.json`), when the window
+is activated, every 60 s, and on 「重新整理」; runs never overlap.
+
+## Entry points
+- Entering a repository (`--repo`, the start screen) lands here; `NavWorkspaces` in the rail.
+- Changes made by `sforge` in a terminal (start, state, phase, abandon, close) show without a click.
+
+## AutomationIds
+
+| AutomationId | What it is |
+|---|---|
+| `WorkspacesPageTitle`, `WorkspacesCount`, `WorkspacesLead` | Header: "工作區", the number of workspaces, the lead line |
+| `WorkspacesRefreshText`, `WorkspacesRefresh` | "剛剛更新" / "N 分鐘前更新" / "正在更新…", and the 「重新整理」 button |
+| `WorkspacesLoading`, `WorkspacesEmpty`, `WorkspacesError` | The three page states (only the one shown is in the tree) |
+| `WorkspaceGroup-<key>` | A group, key `waiting`, `running` or `idle`; `WorkspaceGroupTitle-<key>`, `WorkspaceGroupCount-<key>` its label and count |
+| `WorkspaceRow-<id>` | A row, `<id>` the workspace id |
+| `WorkspaceTitle-<id>`, `WorkspaceId-<id>`, `WorkspaceType-<id>` | Title, id, type chip |
+| `WorkspaceTerminal-<id>` | "終端機" chip (only with a session) |
+| `WorkspacePhase-<id>`, `WorkspacePhaseBar-<id>` | "target · 2/6", and the bar |
+| `WorkspaceState-<id>`, `WorkspaceTime-<id>` | 等你 / 執行中 / 閒置, and "最後更新 …" (only with a session) |
+
+## Fixture repository
+
+Drive the live cases on a throwaway repository, never on this one (`sforge start` and `abandon` change branches
+and worktrees). From the worktree root, with `$cli` a sforge.exe 0.3.0 or later:
+
+```powershell
+$fx = "$PWD\.sforge\scratch\fixture-$(Get-Date -Format HHmmss)"
+New-Item -ItemType Directory $fx | Out-Null
+git -C $fx init -q -b develop
+Copy-Item .sforge.json $fx
+git -C $fx add .sforge.json; git -C $fx commit -q -m init
+Push-Location $fx; & $cli start --type feat --name list-a --title "Fixture A"; Pop-Location
+```
+
+Run `sforge state set <idle|running|waiting>` and `sforge phase set <phase>` inside a workspace folder
+(`$fx\.claude\worktrees\<id>`), and `sforge abandon <id> --yes --reason verify` in `$fx`. The doctor of such a
+repository has no red item (git-hooks and repo-cli are orange), so the app shows the environment check:
+`sforge ui click CheckEnter`, then `sforge ui wait WorkspacesCount --match "." --timeout 30`.
+
+## Cases
+
+### hub.snapshot-changes / hub.list-failure / hub.dispatch / cli.list-fields  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (ForgeHubTests, SforgeCliTests).
+
+### workspaces.refresh-triggers / workspaces.file-watch  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (WorkspaceSourceTests, RepositoryWatcherTests; the
+  file-watch tests use a real temporary folder).
+
+### workspaces.rows / workspaces.page-states / shell.landing / app.workspace-source  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (WorkspacesViewModelTests, MainViewModelTests,
+  AppWindowViewModelTests).
+
+### workspaces.list  [agent]
+- Preconditions: a fixture repository with workspaces A (untouched) and B (`state set waiting`, `phase set target`
+  inside it); the app launched with `--repo <fixture> --sforge <0.3.0 or later> --locale zh-TW` and a new
+  `--data-dir`; `CheckEnter` clicked.
+- Steps:
+  1. The app lands on the list -> `sforge ui read WorkspacesPageTitle` "工作區", `WorkspacesCount` "2".
+  2. Groups -> `sforge ui tree --id WorkspaceGroup-waiting` holds `WorkspaceRow-<B>`, `WorkspaceGroup-idle` holds
+     `WorkspaceRow-<A>`; `sforge ui read WorkspaceGroup-running` fails with "No control".
+  3. Row B -> title, id, "feat", `WorkspaceTerminal-<B>` "終端機", `WorkspacePhase-<B>` "target · 2/6",
+     `WorkspaceState-<B>` "等你", `WorkspaceTime-<B>` "最後更新 剛剛" (or "N 分鐘前"). Row A -> "spec · 1/6",
+     "閒置", no `WorkspaceTerminal-<A>` and no `WorkspaceTime-<A>`.
+  4. Compare with `sforge list --json` run in the fixture in the same run.
+- Evidence: tree.txt of the page, `list.json`, a screenshot.
+
+### workspaces.live-update  [agent]
+- Preconditions: the app of workspaces.list still open on the list; do not click in the app during steps 1-4.
+- Steps:
+  1. `sforge start` workspace C in the fixture -> within 3 s `WorkspaceRow-<C>` is in `WorkspaceGroup-idle` and
+     `WorkspacesCount` reads "3" (`sforge ui wait WorkspacesCount --match "^3$" --timeout 3`).
+  2. `sforge state set running` inside C -> within 3 s C is in `WorkspaceGroup-running` with `WorkspaceTerminal-<C>`
+     and `WorkspaceTime-<C>`.
+  3. `sforge phase set target` inside A -> within 3 s `WorkspacePhase-<A>` reads "target · 2/6".
+  4. `sforge abandon` A, B and C (`--yes`) -> within 3 s each row is gone; at the end `WorkspacesEmpty` shows.
+  5. Click `WorkspacesRefresh` -> `WorkspacesRefreshText` reads "剛剛更新"; the page stays empty.
+- Evidence: tree.txt after each step, screenshots after steps 1, 2 and 4.
+
+## States
+default: grouped rows / loading: "正在讀取工作區…" before the first list / empty: the empty text / error: the
+warning-red line above the kept rows / disabled: n/a
+
+## Gotchas
+- A workspace with no session yet has `stateUpdatedAt: null`: no 終端機 chip and no time is right, not a bug.
+- `sforge state set` writes the state of the session in `CLAUDE_CODE_SESSION_ID`; inside a Claude Code session that
+  is your own session's file in that workspace. Use it only in the fixture.
+- `WorkspacesCount` is collapsed while the first list runs, so `ui wait WorkspacesCount --match "."` waits for the
+  real count.
+- The phase bar's segments show in the UIA tree as at most three DataItems (Done / Current / Todo repeat); read the
+  phase from `WorkspacePhase-<id>`, not from the bar's children.
+- Group and row containers are GroupBoxes (their Name is the group label or the row title).
+- Relative times are recomputed on every hub change (at least every 60 s), so a time can lag up to a minute.
