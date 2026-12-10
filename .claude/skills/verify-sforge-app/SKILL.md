@@ -54,8 +54,9 @@ Ready when the chat page has answered the bridge handshake:
 & $sforge ui wait ChatPanelStatus --match "網頁已連線|Web page connected" --timeout 20
 ```
 
-Do not pipe the output of `sforge ui launch` into another command (for example `Select-String`): the call can
-hang. Read its output as it is.
+Do not pipe the output of `sforge ui launch` into another command (for example `Select-String`), store it in a
+variable, or redirect it: the call can hang. Read its output as it is. The other `sforge ui` commands can be
+redirected to a file.
 
 ## Doctor
 

@@ -47,7 +47,9 @@ button, 10 left, 12 top, 17 bottom-right.
      `TitleBarMaximize` "最大化", `TitleBarClose` "關閉"; no `TopBarRepoButton`, `TopBarRepoName`, `TopBarRepoPath`,
      `TopBarEnvironment`; `window-frame.ps1 title` -> "sforge".
   2. Screenshot -> no Windows title bar: the top row is the dark bar.
-  3. Launch with `--repo` on a folder outside any git repository -> the check page; the bar is the same.
+  3. Launch with `--repo` on a folder outside any git repository (under `%TEMP%`; `git -C <folder> rev-parse`
+     exits 128) and `--sforge` 0.3.0 or later; wait for `CheckEnter` (`CheckPage` has no value to match) -> the
+     check page; the bar is the same.
 - Evidence: tree.txt and a screenshot of each screen.
 
 ### titlebar.app-layout  [agent]
@@ -64,7 +66,7 @@ button, 10 left, 12 top, 17 bottom-right.
   1. `-Id TitleBarAppName`, `-Edge barempty` -> 2.
   2. `-Id TopBarRepoButton`, `TopBarEnvironment`, `TitleBarMinimize`, `TitleBarClose` -> 1.
   3. `-Id TitleBarMaximize` -> 9.
-  4. The page below the bar (`-Id TitleBarAppName -Below 200`) -> 1.
+  4. The page (`-Id Navigation`: the tab control's center lies in the page) -> 1.
   5. `-Edge top` -> 12, `left` -> 10, `bottomright` -> 17.
   6. `maximize`; `-Id TitleBarMaximize` and `-Id TitleBarMaximize -Above` -> 9; `restore`.
 - Evidence: the helper output.
@@ -95,9 +97,14 @@ button, 10 left, 12 top, 17 bottom-right.
   3. Open the menu, click `RepoMenuOpenExplorer` -> a File Explorer window on that folder (Shell.Application
      `Windows()`); close that window only.
   4. Open the menu, click `RepoMenuOpenTerminal` -> a new terminal with a plain PowerShell prompt in that folder,
-     no error; close that terminal only (by its process id).
+     no error. Close that terminal only: list the WindowsTerminal processes before the click; if none ran,
+     close the new process (CloseMainWindow by its id); if one already ran, `wt -w new` may open the window in
+     it, so close only the new window by its handle, never the developer's process.
   5. Open the menu, click `RepoMenuChangeFolder` -> start screen, `title` "sforge", no `TopBarRepoButton`.
-- Evidence: tree.txt, clipboard text, helper output, screenshots of the menu and the terminal.
+- Evidence: tree.txt, clipboard text, helper output, screenshots of the menu and the terminal. The menu is a
+  popup window, so `scripts/window.ps1 -Action capture` (PrintWindow of the main window) leaves it out: bring
+  the app to the front with `-Action front`, open the menu, then `sforge ui screenshot`. Save the developer's
+  clipboard text before step 2 and put it back after.
 
 ### titlebar.window-title-app  [agent]
 - Steps: in the app `window-frame.ps1 title` -> "20261210-custom-title-bar - sforge" (the worktree's folder name);
@@ -121,6 +128,8 @@ and the three buttons / menu open: a popup below the repository button.
 - The repository menu is a popup window: `sforge ui tree`, `read` and `click` reach it, but it closes when the
   app loses focus. Bring the app to the front (`scripts/window.ps1 -Action front`) before opening it, and read it
   right after.
+- A screenshot can show a hover look where the developer's mouse cursor rests (for example the repository
+  button's grey fill); check the cursor position before calling it a defect.
 - The Snackbar has no automation peer: `sforge ui read MainSnackbar` fails; find the message as a Text in the tree.
 - The Snap Layouts flyout cannot be observed by the agent (not in screenshots or the top-level window list with
   injected mouse moves, not even for a native title bar), so titlebar.snap-layouts is manual.
