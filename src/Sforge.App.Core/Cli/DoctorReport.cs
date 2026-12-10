@@ -44,4 +44,11 @@ public sealed record DoctorSummary(int Ok, int Need, int Block, int Wait);
 public sealed record DoctorReport(IReadOnlyDictionary<string, string> Minimums, IReadOnlyList<DoctorItem> Items, DoctorSummary Summary);
 
 /// <summary>One unfinished workshop as <c>sforge list --json</c> gives it.</summary>
-public sealed record WorkshopSummary(string Id, string Title, string Type, string Phase, string Branch, string State);
+public sealed record WorkshopSummary(string Id, string Title, string Type, string Phase, string Branch, string State)
+{
+    /// <summary>The workshop's worktree folder.</summary>
+    public string Path => throw new NotImplementedException();
+
+    /// <summary>When a session last wrote its state; null when no session has.</summary>
+    public DateTimeOffset? StateUpdatedAt => throw new NotImplementedException();
+}

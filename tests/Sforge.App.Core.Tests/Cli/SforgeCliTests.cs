@@ -150,6 +150,32 @@ public class SforgeCliTests
     }
 
     [Fact]
+    [Trait("AC", "cli.list-fields")]
+    public async Task List_ReadsThePathAndTheStateTime()
+    {
+        _runner.On(IsExe, FakeProcessRunner.Exited(0, """
+            {
+              "exitCode": 0,
+              "message": "...",
+              "data": { "workshops": [
+                { "id": "20261210-a", "title": "A", "type": "feat", "phase": "target", "branch": "feat/a", "path": "C:\\w\\a", "state": "waiting", "stateUpdatedAt": "2026-12-10T22:35:30.471+08:00" },
+                { "id": "20261210-b", "title": "B", "type": "fix", "phase": "spec", "branch": "fix/b", "path": "C:\\w\\b", "state": "idle", "stateUpdatedAt": null }
+              ] }
+            }
+            """));
+
+        var result = await Cli.ListAsync(Folder);
+
+        Assert.Equal(CliStatus.Ok, result.Status);
+        var a = result.Value![0];
+        var b = result.Value![1];
+        Assert.Equal(@"C:\w\a", a.Path);
+        Assert.Equal(new DateTimeOffset(2026, 12, 10, 22, 35, 30, 471, TimeSpan.FromHours(8)), a.StateUpdatedAt);
+        Assert.Equal(@"C:\w\b", b.Path);
+        Assert.Null(b.StateUpdatedAt);
+    }
+
+    [Fact]
     [Trait("AC", "cli.json-client")]
     public async Task List_CliError_Fails()
     {

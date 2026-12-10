@@ -6,6 +6,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Sforge.App.Core;
 using Sforge.App.Core.Cli;
+using Sforge.App.Core.Hub;
 using Sforge.App.Core.Localization;
 using Sforge.App.Core.Processes;
 using Sforge.App.Core.Setup;
@@ -98,6 +99,13 @@ public partial class App : Application
         services.AddSingleton<IFolderPicker, FolderPicker>();
         services.AddSingleton<IClipboardService, ClipboardService>();
 
+        // The state hub (APP-17, APP-24): created here on the UI thread, so every change reaches the screens there.
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton(_ => new ForgeHub(SynchronizationContext.Current));
+        services.AddSingleton<IRepositoryWatcher, RepositoryWatcher>();
+        services.AddSingleton<WorkspaceSource>();
+        services.AddSingleton<IWorkspaceSource>(sp => sp.GetRequiredService<WorkspaceSource>());
+
         // Shell: one instance for the application's lifetime.
         services.AddSingleton<MainWindow>();
         services.AddSingleton<AppWindowViewModel>();
@@ -110,7 +118,8 @@ public partial class App : Application
 
         // Pages: a new instance each time they are shown.
         services.AddTransient<InboxViewModel>();
-        services.AddTransient<WorkspacesViewModel>();
+        // The workspace list subscribes to the hub once, so it lives as long as the app.
+        services.AddSingleton<WorkspacesViewModel>();
         services.AddTransient<ChatViewModel>();
 
         return builder.Build();

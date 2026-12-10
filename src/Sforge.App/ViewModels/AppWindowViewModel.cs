@@ -2,6 +2,7 @@ using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Sforge.App.Core;
+using Sforge.App.Core.Hub;
 using Sforge.App.Core.Localization;
 using Sforge.App.Core.Setup;
 
@@ -16,12 +17,16 @@ public partial class AppWindowViewModel(
     Func<StartViewModel> createStart,
     Func<string, EnvironmentCheckViewModel> createCheck,
     RecentFolders recent,
+    IWorkspaceSource workspaces,
     AppOptions options,
     Localizer localizer) : ObservableObject
 {
     // The check of the opened folder: the top bar's environment button shows it again without running doctor.
     private EnvironmentCheckViewModel? _check;
     private bool _shellStarted;
+
+    // Target-phase stub: the workspace source is wired in the implementation.
+    private readonly IWorkspaceSource _workspaces = workspaces;
 
     public MainViewModel Shell { get; } = shell;
 
