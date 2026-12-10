@@ -230,6 +230,12 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
 
     private void OnFileEvent(object? sender, EventArgs e)
     {
+        // A recorded result changes no list column; the detail source reads it.
+        if (e is WorkspaceFileEventArgs { File: WorkspaceFile.Verify })
+        {
+            return;
+        }
+
         try
         {
             // Every event restarts the wait, so a burst ends in one run 300 ms after its last event.
