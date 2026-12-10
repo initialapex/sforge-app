@@ -20,6 +20,9 @@
                 <Button DockPanel.Dock="Left" Style="{StaticResource MaterialDesignRaisedButton}"
                         Content="{Binding OpenFolderText}" Command="{Binding OpenFolderCommand}" Margin="0,0,12,0"
                         AutomationProperties.AutomationId="StartOpenFolder" />
+                <Button DockPanel.Dock="Left" Style="{StaticResource MaterialDesignOutlinedButton}"
+                        Content="{Binding CloneText}" Command="{Binding CloneCommand}" Margin="0,0,12,0"
+                        AutomationProperties.AutomationId="StartClone" />
                 <!-- Dashed outline like the prototype's drop area; the whole page accepts the drop. -->
                 <Grid MinHeight="48">
                     <Rectangle Stroke="{DynamicResource App.Brush.Line}" StrokeThickness="1.5" StrokeDashArray="4 3" RadiusX="10" RadiusY="10" />
