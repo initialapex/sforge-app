@@ -1,0 +1,48 @@
+namespace Sforge.App.Core.Chat;
+
+/// <summary>
+/// What a session to start or resume is: its id, its name (<c>&lt;workshop id&gt;-&lt;role&gt;</c>), the worktree it works in,
+/// the sforge exe that judges its commands (<c>sforge guard</c>), whether it resumes, the session's last known total
+/// cost (0 for a new session, null when a resumed session's total is unknown), and arguments added after the
+/// standard ones (the live tests use them to keep the developer's Claude settings out).
+/// </summary>
+public sealed record ClaudeSessionSpec(
+    Guid SessionId,
+    string Name,
+    string WorkingDirectory,
+    string SforgeExe,
+    bool Resume,
+    decimal? LastTotalCostUsd,
+    IReadOnlyList<string> ExtraArguments)
+{
+    /// <summary>A new session: nothing spent yet.</summary>
+    public static ClaudeSessionSpec New(Guid sessionId, string name, string workingDirectory, string sforgeExe, IReadOnlyList<string>? extraArguments = null) =>
+        new(sessionId, name, workingDirectory, sforgeExe, false, 0m, extraArguments ?? []);
+
+    /// <summary>A session to continue with <c>--resume</c>; <paramref name="lastTotalCostUsd"/> is null when unknown.</summary>
+    public static ClaudeSessionSpec ResumeOf(Guid sessionId, string name, string workingDirectory, string sforgeExe, decimal? lastTotalCostUsd, IReadOnlyList<string>? extraArguments = null) =>
+        new(sessionId, name, workingDirectory, sforgeExe, true, lastTotalCostUsd, extraArguments ?? []);
+}
+
+/// <summary>
+/// One headless claude session (APP-22). Subscribe to <see cref="EventReceived"/> before <see cref="StartAsync"/>;
+/// events are raised on a background thread, in the order claude printed them.
+/// </summary>
+public interface IClaudeSession
+{
+    Guid SessionId { get; }
+
+    event EventHandler<ChatEvent>? EventReceived;
+
+    /// <summary>Completes after <see cref="SessionEnded"/> was raised.</summary>
+    Task Completion { get; }
+
+    /// <summary>Writes the MCP config, registers the session for permission prompts, and starts claude.</summary>
+    Task StartAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Sends one user message.</summary>
+    Task SendAsync(string text, CancellationToken cancellationToken = default);
+
+    /// <summary>Closes claude's stdin and, if it has not exited 5 s later, kills its process tree.</summary>
+    Task StopAsync();
+}

@@ -1,0 +1,44 @@
+# Chat session (back end)
+
+`Sforge.App.Core.Chat`: the app starts and resumes headless claude sessions (APP-22) and reports what happens in
+them as `ChatEvent` records (`SessionStarted`, `SessionInitialized`, `TextDelta`, `AssistantText`, `ToolCalled`,
+`ToolResult`, `TurnCompleted`, `SessionEnded`), raised as `IClaudeSession.EventReceived`. No screen shows them yet;
+the state hub (APP-17/APP-24) and the chat page will subscribe.
+
+Each session is one `claude -p --input-format stream-json --output-format stream-json --verbose
+--include-partial-messages (--session-id|--resume) <id> --name <workshop id>-<role> --mcp-config
+<data folder>\sessions\<id>\mcp.json --permission-prompt-tool mcp__sforge_app__approve` process in the worktree.
+The MCP config names this exe in `--mcp-permission` mode (see [permission.md](permission.md)). The environment
+loses the variables of a Claude Code host (the sforge-cli `RoleProcessEnvironment` rule). `total_cost_usd` is the
+session's total, also across `--resume`; a turn's cost is the difference. Stop closes stdin and kills the process
+tree after 5 s; the app's exit stops every session it started.
+
+## Entry points
+- `ClaudeSessionLauncher.Create(ClaudeSessionSpec)` then `StartAsync`, `SendAsync`, `StopAsync` (registered in DI).
+
+## Cases
+
+### chat-session.start-args, resume-args, mcp-config, send, events, turn-cost, stop  [auto]
+- The exact argument list, MCP config, stdin line, event order of a recorded turn, per-turn cost and stop
+  behavior: `dotnet test -c Release --filter "AC=<case id>"` (`tests/Sforge.App.Core.Tests/Chat/ClaudeSessionTests.cs`).
+
+### chat-session.env-host-removed, env-outside-claude, env-fixed-list  [auto]
+- The environment rule: `tests/Sforge.App.Core.Tests/Chat/ClaudeProcessEnvironmentTests.cs`.
+
+### chat-session.live  [agent]
+- Preconditions: a logged-in claude; the probe repo; see "Live claude" in the verify skill.
+- Steps:
+  1. New session, send `Reply with the single word: one.` -> TextDelta and AssistantText contain "one";
+     TurnCompleted success, total > 0, turn cost = total.
+  2. Stop; resume the same id with that total; send `Reply with the single word: two.` -> SessionInitialized
+     reports the same id; turn cost = new total - old total > 0.
+- Evidence: the test output and `<test>.events.jsonl` in `SFORGE_LIVE_EVIDENCE`.
+
+## Gotchas
+- claude reads stdin as UTF-8 without BOM, one JSON object per line.
+- In stream-json input mode claude prints a `system init` line at every turn, so `SessionInitialized` comes once
+  per turn, not once per process.
+- `total_cost_usd` carries float noise (`0.0016910100000000002`); it is read exactly as decimal, so turn costs
+  carry the same digits. Round only for display.
+- With `--include-partial-messages` an assistant message arrives as several `assistant` lines, one per content
+  block; text also streams as `stream_event` `text_delta` lines before its `assistant` line.
