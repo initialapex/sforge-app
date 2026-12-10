@@ -1,3 +1,7 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Text;
+
 namespace Sforge.App.Core.Chat;
 
 /// <summary>
@@ -38,5 +42,84 @@ public interface IInteractiveProcessStarter
 /// <summary>Starts programs with <see cref="System.Diagnostics.Process"/>, without a window.</summary>
 public sealed class InteractiveProcessStarter : IInteractiveProcessStarter
 {
-    public IInteractiveProcess Start(InteractiveProcessRequest request) => throw new NotImplementedException();
+    private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
+
+    public IInteractiveProcess Start(InteractiveProcessRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var info = new ProcessStartInfo(request.FileName)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardInputEncoding = Utf8NoBom,
+            StandardOutputEncoding = Utf8NoBom,
+            StandardErrorEncoding = Utf8NoBom,
+            WorkingDirectory = request.WorkingDirectory,
+        };
+        foreach (var argument in request.Arguments)
+        {
+            info.ArgumentList.Add(argument);
+        }
+
+        // The request's environment is the whole environment: nothing of this process leaks through.
+        info.Environment.Clear();
+        foreach (var (name, value) in request.Environment)
+        {
+            info.Environment[name] = value;
+        }
+
+        var process = new Process { StartInfo = info };
+        try
+        {
+            if (!process.Start())
+            {
+                throw new InvalidOperationException($"{request.FileName} could not be started.");
+            }
+        }
+        catch (Exception e) when (e is Win32Exception or FileNotFoundException or DirectoryNotFoundException or InvalidOperationException)
+        {
+            process.Dispose();
+            throw e as InvalidOperationException ?? new InvalidOperationException($"{request.FileName} could not be started: {e.Message}", e);
+        }
+
+        return new StartedProcess(process);
+    }
+
+    private sealed class StartedProcess(Process process) : IInteractiveProcess
+    {
+        public int Id => process.Id;
+
+        public TextWriter StandardInput => process.StandardInput;
+
+        public TextReader StandardOutput => process.StandardOutput;
+
+        public TextReader StandardError => process.StandardError;
+
+        public async Task<int> WaitForExitAsync(CancellationToken cancellationToken = default)
+        {
+            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+            return process.ExitCode;
+        }
+
+        public void KillTree()
+        {
+            try
+            {
+                process.Kill(entireProcessTree: true);
+            }
+            catch (InvalidOperationException)
+            {
+                // The process ended on its own before the kill.
+            }
+            catch (Win32Exception)
+            {
+                // A child could not be stopped; the rest of the tree is gone.
+            }
+        }
+
+        public void Dispose() => process.Dispose();
+    }
 }
