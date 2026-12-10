@@ -62,7 +62,7 @@ public sealed class AppWindowViewModelTests : IDisposable
         Assert.Equal(Root, window.RepositoryPath);
         Assert.Equal("環境正常", window.EnvironmentText);
         Assert.False(window.EnvironmentNeedsAttention);
-        Assert.Equal([typeof(WorkspacesViewModel)], _navigation.Requested);
+        Assert.Equal([typeof(InboxViewModel)], _navigation.Requested);
         Assert.Equal([Root], new RecentFolders(Data, _files).Load());
     }
 
@@ -115,7 +115,7 @@ public sealed class AppWindowViewModelTests : IDisposable
         check.EnterCommand.Execute(null);
 
         Assert.Null(window.Page);
-        Assert.Equal([typeof(WorkspacesViewModel)], _navigation.Requested);
+        Assert.Equal([typeof(InboxViewModel)], _navigation.Requested);
     }
 
     [Fact]
