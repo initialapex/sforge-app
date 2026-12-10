@@ -63,7 +63,8 @@ hang. Read its output as it is.
 & $sforge ui doctor
 ```
 
-It must report the process as running and responding with a window "sforge" (the main window). A window
+It must report the process as running and responding with the main window: "sforge" on the start screen and the
+environment check, "<repository folder name> - sforge" in the app ([features/titlebar.md](features/titlebar.md)). A window
 "sforge-app" is the start-up error dialog: see "Launches that must fail". Anything else: close it and launch
 again; do not drive an instance this run did not start.
 
@@ -71,6 +72,7 @@ again; do not drive an instance this run did not start.
 
 | AutomationId | What it is |
 |---|---|
+| `TitleBarAppName`, `TopBarRepoButton`, `TopBarEnvironment`, `TitleBarMinimize`, `TitleBarMaximize`, `TitleBarClose` | The title bar: see [features/titlebar.md](features/titlebar.md) (the repository menu, window state, hit areas) |
 | `Navigation` | The navigation rail (tab control) |
 | `NavInbox`, `NavWorkspaces`, `NavChat` | Navigation items; `click` selects the page |
 | `InboxPageTitle`, `WorkspacesPageTitle`, `ChatPageTitle` | Title text of each page (the app lands on Workspaces) |
@@ -147,7 +149,8 @@ Into `.sforge/evidence/<case id>/` of the workshop, only from the run that recor
 under `.sforge/scratch/`):
 
 - `sforge ui tree` output (`> tree.txt`) of the part the case is about,
-- a screenshot that shows the window title "sforge": `& $sforge ui screenshot .sforge/evidence/<case id>/<name>.png`
+- a screenshot that shows the app's dark title bar ("sforge", and in the app your repository name):
+  `& $sforge ui screenshot .sforge/evidence/<case id>/<name>.png`
   (a whole-window shot can include a few pixels of the windows behind at the edges; that is the frame, not the
   app),
 - `sforge ui screenshot` copies the screen area of the window: if another window covers it (for example another
@@ -172,4 +175,14 @@ data folder under `.sforge/scratch/` is ignored by git.
 
 ## Helpers
 
-None yet. The feature map is in [features/README.md](features/README.md).
+- [scripts/window.ps1](scripts/window.ps1): bring your instance to the front, check it, capture it (Evidence).
+- [scripts/window-frame.ps1](scripts/window-frame.ps1): what `sforge ui` cannot read about the window frame:
+  `hit` (the WM_NCHITTEST answer at an element's center, an edge, or the empty bar: 1 client, 2 caption, 9
+  maximize button, 10 left, 12 top, 17 bottom-right), `state` (Normal/Maximized/Minimized with the window rect,
+  the work area and the DPI scale), `rect`, `title`, `restore`, `maximize`. Run it as
+  `powershell -NoProfile -File .claude\skills\verify-sforge-app\scripts\window-frame.ps1 <command> -Exe $exe ...`;
+  it touches only the process started from `-Exe`.
+- A folder that must not be a git repository (for example for `envcheck.not-a-repo`) has to be outside this
+  worktree: a folder under `.sforge/scratch/` is inside the repository and doctor sees it as one.
+
+The feature map is in [features/README.md](features/README.md).

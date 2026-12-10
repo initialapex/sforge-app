@@ -1,0 +1,126 @@
+# Title bar
+
+The main window has no Windows title bar: the dark bar at the top is the title bar (WPF `WindowChrome`). Left:
+"sforge" (16 Bold), and in the app a divider and the repository button "<repo> ⌄", whose menu holds the full
+path and what to do with it. Right: in the app the environment button (envcheck.md), then minimize,
+maximize/restore and close (46 DIP wide, Segoe Fluent Icons glyphs, close turns red on hover). The bar is dark in
+both themes. The window title is "sforge" on the start screen and the check, "<repo> - sforge" in the app.
+
+Window behavior stays Windows': drag and double-click on the bar's caption area, Aero Snap, Snap Layouts on the
+maximize button (it answers WM_NCHITTEST with HTMAXBUTTON), resize from the edges, the shadow, Alt+Space and the
+right-click system menu. A maximized window gets a margin equal to how far it spills past the work area, so the
+bar stays on the screen.
+
+## Entry points
+- `TitleBarMinimize`, `TitleBarMaximize`, `TitleBarClose`: Buttons named 最小化 / 最大化 (向下還原 while maximized) /
+  關閉 (Minimize / Maximize / Restore Down / Close).
+- `TopBarRepoButton` (in the app): opens the repository menu below it.
+- Keyboard: Alt+Space (the window buttons are not tab stops).
+
+## UI map
+
+| AutomationId | What it is |
+|---|---|
+| `TitleBarAppName` | "sforge" |
+| `TopBarRepoButton` | Repository button; contains `TopBarRepoName` (folder name); tooltip = full path |
+| `RepoMenuHeader` | Menu header (not clickable): 完整路徑 and `TopBarRepoPath`, the full path in mono |
+| `RepoMenuCopyPath` | 複製路徑: clipboard, then the Snackbar text 已複製路徑 |
+| `RepoMenuOpenExplorer` | 在檔案總管開啟 |
+| `RepoMenuOpenTerminal` | 在這裡開終端機: Windows Terminal `-d <folder>` with a plain PowerShell (no commands) |
+| `RepoMenuChangeFolder` | 換資料夾…: back to the start screen |
+| `TopBarEnvironment` | Environment button (envcheck.md) |
+| `TitleBarMinimize`, `TitleBarMaximize`, `TitleBarClose` | Window buttons |
+
+The frame is read with `scripts/window-frame.ps1` (SKILL.md, Helpers): hit codes 1 client, 2 caption, 9 maximize
+button, 10 left, 12 top, 17 bottom-right.
+
+## Cases
+
+### titlebar.maximized-inset / titlebar.texts / titlebar.palette / titlebar.window-title / titlebar.repo-menu-commands / titlebar.bar-colors  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (TitleBarMathTests, TitleBarTextsTests,
+  TitleBarPaletteTests, RepoMenuTests, TitleBarColorsTests).
+
+### titlebar.start-layout  [agent]
+- Preconditions: new `--data-dir`, `--locale zh-TW`.
+- Steps:
+  1. Launch without `--repo` -> start screen; tree: `TitleBarAppName` "sforge", `TitleBarMinimize` "最小化",
+     `TitleBarMaximize` "最大化", `TitleBarClose` "關閉"; no `TopBarRepoButton`, `TopBarRepoName`, `TopBarRepoPath`,
+     `TopBarEnvironment`; `window-frame.ps1 title` -> "sforge".
+  2. Screenshot -> no Windows title bar: the top row is the dark bar.
+  3. Launch with `--repo` on a folder outside any git repository -> the check page; the bar is the same.
+- Evidence: tree.txt and a screenshot of each screen.
+
+### titlebar.app-layout  [agent]
+- Preconditions: `--repo` this worktree, `--sforge` 0.3.0 or later, all doctor items ok.
+- Steps:
+  1. Launch -> the app; left edges in this order: `TitleBarAppName`, `TopBarRepoButton` (`TopBarRepoName` = folder
+     name), `TopBarEnvironment`, `TitleBarMinimize`, `TitleBarMaximize`, `TitleBarClose`; no `TopBarRepoPath`.
+  2. Click `TopBarEnvironment` -> `CheckPage`.
+- Evidence: tree.txt, `window-frame.ps1 rect` output, screenshot.
+
+### titlebar.hit-areas  [agent]
+- Preconditions: the app of titlebar.app-layout, not maximized.
+- Steps (`window-frame.ps1 hit`):
+  1. `-Id TitleBarAppName`, `-Edge barempty` -> 2.
+  2. `-Id TopBarRepoButton`, `TopBarEnvironment`, `TitleBarMinimize`, `TitleBarClose` -> 1.
+  3. `-Id TitleBarMaximize` -> 9.
+  4. The page below the bar (`-Id TitleBarAppName -Below 200`) -> 1.
+  5. `-Edge top` -> 12, `left` -> 10, `bottomright` -> 17.
+  6. `maximize`; `-Id TitleBarMaximize` and `-Id TitleBarMaximize -Above` -> 9; `restore`.
+- Evidence: the helper output.
+
+### titlebar.maximize-restore  [agent]
+- Steps:
+  1. Click `TitleBarMaximize` -> `state` Maximized; its name "向下還原".
+  2. `rect -Id TitleBarClose` -> top = work area top, right = work area right (within 1 px).
+  3. Click `TitleBarMaximize` -> `state` Normal; name "最大化".
+- Evidence: helper output, screenshots.
+
+### titlebar.minimize  [agent]
+- Steps: click `TitleBarMinimize` -> `state` Minimized; `restore` -> Normal, the bar as before.
+- Evidence: helper output, screenshot after restore.
+
+### titlebar.close  [agent]
+- Steps: click `TitleBarClose` -> the process exits within 10 s with code 0.
+- Evidence: the exit code. `sforge ui` cannot report it: start the app with `Start-Process -PassThru` (read
+  `$p.Handle` at once), invoke the Button `TitleBarClose` of that process's main window through UI Automation,
+  then `$p.WaitForExit(10000)` and `$p.ExitCode`.
+
+### titlebar.repo-menu  [agent]
+- Preconditions: the app of titlebar.app-layout.
+- Steps:
+  1. Click `TopBarRepoButton` -> the menu: `TopBarRepoPath` = the full path; `RepoMenuCopyPath`,
+     `RepoMenuOpenExplorer`, `RepoMenuOpenTerminal`, `RepoMenuChangeFolder` in that order.
+  2. Click `RepoMenuCopyPath` -> `Get-Clipboard` = the path; the tree shows the Text "已複製路徑".
+  3. Open the menu, click `RepoMenuOpenExplorer` -> a File Explorer window on that folder (Shell.Application
+     `Windows()`); close that window only.
+  4. Open the menu, click `RepoMenuOpenTerminal` -> a new terminal with a plain PowerShell prompt in that folder,
+     no error; close that terminal only (by its process id).
+  5. Open the menu, click `RepoMenuChangeFolder` -> start screen, `title` "sforge", no `TopBarRepoButton`.
+- Evidence: tree.txt, clipboard text, helper output, screenshots of the menu and the terminal.
+
+### titlebar.window-title-app  [agent]
+- Steps: in the app `window-frame.ps1 title` -> "20261210-custom-title-bar - sforge" (the worktree's folder name);
+  on the start screen -> "sforge".
+- Evidence: helper output.
+
+### titlebar.mouse-window / titlebar.snap-layouts / titlebar.look-and-menu  [manual]
+- The developer drags, double-clicks, snaps and resizes the window; hovers the maximize button for the Snap
+  Layouts flyout; checks the hover, pressed and inactive looks, the bar's typography, and Alt+Space and the
+  right-click system menu. The agent watches `window-frame.ps1 state` meanwhile.
+
+## States
+default: normal window / maximized: restore glyph and name, inset / inactive: bar text, repo button, ok-state
+environment button and glyphs at half opacity; the orange need state stays / start and check pages: only "sforge"
+and the three buttons / menu open: a popup below the repository button.
+
+## Gotchas
+- `sforge ui click` invokes the window buttons through UI Automation, so it works for the maximize button too,
+  although the mouse reaches that button only through WM_NCHITTEST. What the mouse would do at a point is read
+  with `window-frame.ps1 hit`, not with clicks.
+- The repository menu is a popup window: `sforge ui tree`, `read` and `click` reach it, but it closes when the
+  app loses focus. Bring the app to the front (`scripts/window.ps1 -Action front`) before opening it, and read it
+  right after.
+- The Snackbar has no automation peer: `sforge ui read MainSnackbar` fails; find the message as a Text in the tree.
+- The Snap Layouts flyout cannot be observed by the agent (not in screenshots or the top-level window list with
+  injected mouse moves, not even for a native title bar), so titlebar.snap-layouts is manual.

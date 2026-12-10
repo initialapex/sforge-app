@@ -39,7 +39,7 @@ message instead of rows.
 | `CheckOutput_<id>` | Output of a fix that did not work |
 | `CheckConfirmText`, `CheckConfirmOk`, `CheckConfirmCancel` | The question before a fix runs |
 | `CheckSummary`, `CheckRecheck`, `CheckEnter` | Footer |
-| `TopBarRepoName`, `TopBarRepoPath`, `TopBarEnvironment` | Top bar in the app |
+| `TopBarRepoName`, `TopBarEnvironment` | Title bar in the app; the full path `TopBarRepoPath` is in the menu of `TopBarRepoButton` (titlebar.md) |
 
 ## Cases
 
@@ -55,7 +55,7 @@ message instead of rows.
 - Preconditions: this worktree (set up); `--repo <worktree> --sforge <0.3.0 or later> --locale zh-TW`, new
   `--data-dir`.
 - Steps:
-  1. Launch -> the app directly: `TopBarRepoName` = folder name, `TopBarRepoPath` = full path, `TopBarEnvironment`
+  1. Launch -> the app directly: `TopBarRepoName` = folder name, `TopBarRepoPath` = full path (click `TopBarRepoButton` to open its menu), `TopBarEnvironment`
      "環境正常", `Navigation` and `ChatPanelStatus` connected; no `CheckPage`.
   2. Click `TopBarEnvironment` -> `CheckPage`, every `CheckStatus_<id>` "正常" (9 rows with the gh login),
      `CheckEnter` enabled.

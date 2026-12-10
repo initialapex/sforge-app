@@ -1,6 +1,6 @@
 # Shell
 
-The main window "sforge": a navigation rail on the left with Inbox, Workspaces and Chat, the selected page in
+The main window (title "<repository> - sforge"; its title bar is in [titlebar.md](titlebar.md)): a navigation rail on the left with Inbox, Workspaces and Chat, the selected page in
 the middle (the workspace list, see workspaces.md; Inbox and Chat show only their title for now), and the chat
 panel on the right. Entering a repository selects Workspaces (shell.landing). The chat panel collapses
 to a thin edge with a toggle button. DialogHost and Snackbar live in the main area only and never cover the chat
@@ -41,7 +41,6 @@ default: panel open / collapsed: thin edge / empty: Inbox and Chat are empty for
 disabled: n/a
 
 ## Gotchas
-- The window title bar stays light in dark mode (Windows non-client area, not themed yet).
 - Page titles exist only on the page that is shown; read a title after selecting its item.
 - While the panel is collapsed, `sforge ui read ChatPanelStatus` fails with "No control": expected, the status is
   hidden.

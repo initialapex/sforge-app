@@ -6,6 +6,7 @@ that tests (`[Trait("AC", ...)]`), req files and PRs use.
 | Feature | File | Cases |
 |---|---|---|
 | Shell: navigation and chat panel | [shell.md](shell.md) | shell.navigation, shell.chat-panel |
+| Title bar, window buttons and the repository menu | [titlebar.md](titlebar.md) | titlebar.maximized-inset, titlebar.texts, titlebar.palette, titlebar.window-title, titlebar.repo-menu-commands, titlebar.bar-colors, titlebar.start-layout, titlebar.app-layout, titlebar.hit-areas, titlebar.maximize-restore, titlebar.minimize, titlebar.close, titlebar.repo-menu, titlebar.window-title-app, titlebar.mouse-window, titlebar.snap-layouts, titlebar.look-and-menu |
 | Bridge between C# and the web pages | [bridge.md](bridge.md) | bridge.roundtrip |
 | Theme and language | [theme.md](theme.md) | theme.follow-windows, strings.plural, startup.options, startup.bad-option |
 | Start screen: open a folder | [start.md](start.md) | start.recent-list, start.machine-line, start.drop-folder, start.screen, start.drag-drop |
