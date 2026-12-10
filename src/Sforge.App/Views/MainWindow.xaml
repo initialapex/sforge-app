@@ -7,62 +7,127 @@
         xmlns:vm="clr-namespace:Sforge.App.ViewModels"
         xmlns:views="clr-namespace:Sforge.App.Views"
         mc:Ignorable="d"
-        d:DataContext="{d:DesignInstance Type=vm:MainViewModel, IsDesignTimeCreatable=False}"
+        d:DataContext="{d:DesignInstance Type=vm:AppWindowViewModel, IsDesignTimeCreatable=False}"
         Style="{StaticResource AppWindowStyle}"
-        Title="{Binding Title}"
+        Title="{Binding Shell.Title}"
         Width="1280" Height="800" MinWidth="800" MinHeight="500"
         WindowStartupLocation="CenterScreen"
         AutomationProperties.AutomationId="MainWindow">
 
-    <Grid>
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="Auto" />
-        </Grid.ColumnDefinitions>
-
-        <!-- The native main area. The chat panel's WebView2 is an HWND that WPF cannot draw over, so in-tree
-             overlays (DialogHost, Snackbar, drawers, adorners) live in here and never reach the web panel.
-             Popups (menus, tooltips, combo boxes) may overlap it. -->
-        <materialDesign:DialogHost Identifier="Root" DialogTheme="Inherit">
-            <Grid>
-                <!-- Navigation rail with the current page on its right. -->
-                <TabControl Style="{StaticResource MaterialDesignNavigationRailTabControl}"
-                            TabStripPlacement="Left"
-                            ItemsSource="{Binding NavigationItems}"
-                            SelectedItem="{Binding SelectedNavigationItem}"
-                            AutomationProperties.AutomationId="Navigation">
-                    <TabControl.ItemContainerStyle>
-                        <Style TargetType="TabItem" BasedOn="{StaticResource MaterialDesignNavigationRailTabItem}">
-                            <!-- Wide enough for "Workspaces" in English. -->
-                            <Setter Property="Width" Value="96" />
-                            <Setter Property="AutomationProperties.AutomationId" Value="{Binding AutomationId}" />
-                            <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
+    <DockPanel>
+        <!-- Top bar: the app name, the opened repository, and the environment button (APP-18). Dark in both themes. -->
+        <Border DockPanel.Dock="Top" Background="{DynamicResource App.Brush.Bar}" MinHeight="46" Padding="16,6">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" FontSize="16" FontWeight="Medium"
+                           Foreground="{DynamicResource App.Brush.OnBar}" Text="{Binding Shell.Title}" />
+                <Button DockPanel.Dock="Right"
+                        Command="{Binding ShowEnvironmentCommand}"
+                        Visibility="{Binding IsShellVisible, Converter={StaticResource BooleanToVisibilityConverter}}"
+                        Height="28" Padding="10,0" FontSize="12"
+                        materialDesign:ButtonAssist.CornerRadius="14"
+                        AutomationProperties.AutomationId="TopBarEnvironment"
+                        AutomationProperties.Name="{Binding EnvironmentText}">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource MaterialDesignOutlinedButton}">
+                            <Setter Property="Foreground" Value="{DynamicResource App.Brush.OnBar}" />
+                            <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.OnBar}" />
+                            <Style.Triggers>
+                                <!-- Items left to fix: the muted orange of "needs you" (APP-14). -->
+                                <DataTrigger Binding="{Binding EnvironmentNeedsAttention}" Value="True">
+                                    <Setter Property="Background" Value="{DynamicResource App.Brush.AttentionBackground}" />
+                                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.Attention}" />
+                                    <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Attention}" />
+                                </DataTrigger>
+                            </Style.Triggers>
                         </Style>
-                    </TabControl.ItemContainerStyle>
-                    <TabControl.ItemTemplate>
-                        <DataTemplate DataType="{x:Type vm:NavigationItem}">
-                            <StackPanel>
-                                <materialDesign:PackIcon Kind="{Binding Icon}" Width="24" Height="24" HorizontalAlignment="Center" />
-                                <TextBlock Text="{Binding Title}" HorizontalAlignment="Center" />
-                            </StackPanel>
-                        </DataTemplate>
-                    </TabControl.ItemTemplate>
-                    <TabControl.ContentTemplate>
-                        <DataTemplate>
-                            <!-- Show the shell's current page, not the navigation item. -->
-                            <ContentControl Focusable="False"
-                                            Content="{Binding DataContext.CurrentViewModel, RelativeSource={RelativeSource AncestorType=TabControl}}" />
-                        </DataTemplate>
-                    </TabControl.ContentTemplate>
-                </TabControl>
+                    </Button.Style>
+                    <StackPanel Orientation="Horizontal">
+                        <materialDesign:PackIcon Width="14" Height="14" VerticalAlignment="Center" Margin="0,0,6,0">
+                            <materialDesign:PackIcon.Style>
+                                <Style TargetType="materialDesign:PackIcon">
+                                    <Setter Property="Kind" Value="Check" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding EnvironmentNeedsAttention}" Value="True">
+                                            <Setter Property="Kind" Value="AlertCircleOutline" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </materialDesign:PackIcon.Style>
+                        </materialDesign:PackIcon>
+                        <TextBlock Text="{Binding EnvironmentText}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0"
+                            Visibility="{Binding IsShellVisible, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <TextBlock Foreground="{DynamicResource App.Brush.OnBar}" FontFamily="{StaticResource App.Font.Mono}" FontSize="13"
+                               Text="{Binding RepositoryName}" AutomationProperties.AutomationId="TopBarRepoName" />
+                    <TextBlock Foreground="{DynamicResource App.Brush.OnBar}" FontFamily="{StaticResource App.Font.Mono}" FontSize="13"
+                               Opacity="0.7" Margin="10,0,0,0" TextTrimming="CharacterEllipsis"
+                               Text="{Binding RepositoryPath}" AutomationProperties.AutomationId="TopBarRepoPath" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
 
-                <materialDesign:Snackbar HorizontalAlignment="Stretch"
-                                         VerticalAlignment="Bottom"
-                                         MessageQueue="{materialDesign:MessageQueue}"
-                                         AutomationProperties.AutomationId="MainSnackbar" />
+        <Grid>
+            <!-- The app for the opened repository. -->
+            <Grid DataContext="{Binding Shell}"
+                  Visibility="{Binding DataContext.IsShellVisible, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibilityConverter}}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <!-- The native main area. The chat panel's WebView2 is an HWND that WPF cannot draw over, so in-tree
+                     overlays (DialogHost, Snackbar, drawers, adorners) live in here and never reach the web panel.
+                     Popups (menus, tooltips, combo boxes) may overlap it. -->
+                <materialDesign:DialogHost Identifier="Root" DialogTheme="Inherit">
+                    <Grid>
+                        <!-- Navigation rail with the current page on its right. -->
+                        <TabControl Style="{StaticResource MaterialDesignNavigationRailTabControl}"
+                                    TabStripPlacement="Left"
+                                    ItemsSource="{Binding NavigationItems}"
+                                    SelectedItem="{Binding SelectedNavigationItem}"
+                                    AutomationProperties.AutomationId="Navigation">
+                            <TabControl.ItemContainerStyle>
+                                <Style TargetType="TabItem" BasedOn="{StaticResource MaterialDesignNavigationRailTabItem}">
+                                    <!-- Wide enough for "Workspaces" in English. -->
+                                    <Setter Property="Width" Value="96" />
+                                    <Setter Property="AutomationProperties.AutomationId" Value="{Binding AutomationId}" />
+                                    <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
+                                </Style>
+                            </TabControl.ItemContainerStyle>
+                            <TabControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:NavigationItem}">
+                                    <StackPanel>
+                                        <materialDesign:PackIcon Kind="{Binding Icon}" Width="24" Height="24" HorizontalAlignment="Center" />
+                                        <TextBlock Text="{Binding Title}" HorizontalAlignment="Center" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </TabControl.ItemTemplate>
+                            <TabControl.ContentTemplate>
+                                <DataTemplate>
+                                    <!-- Show the shell's current page, not the navigation item. -->
+                                    <ContentControl Focusable="False"
+                                                    Content="{Binding DataContext.CurrentViewModel, RelativeSource={RelativeSource AncestorType=TabControl}}" />
+                                </DataTemplate>
+                            </TabControl.ContentTemplate>
+                        </TabControl>
+
+                        <materialDesign:Snackbar HorizontalAlignment="Stretch"
+                                                 VerticalAlignment="Bottom"
+                                                 MessageQueue="{materialDesign:MessageQueue}"
+                                                 AutomationProperties.AutomationId="MainSnackbar" />
+                    </Grid>
+                </materialDesign:DialogHost>
+
+                <views:ChatPanelView Grid.Column="1" DataContext="{Binding ChatPanel}" AutomationProperties.AutomationId="ChatPanel" />
             </Grid>
-        </materialDesign:DialogHost>
 
-        <views:ChatPanelView Grid.Column="1" DataContext="{Binding ChatPanel}" AutomationProperties.AutomationId="ChatPanel" />
-    </Grid>
+            <!-- Start screen or environment check: the whole area below the top bar (templates in ViewTemplates.xaml). -->
+            <ContentControl Focusable="False"
+                            Content="{Binding Page}"
+                            Background="{DynamicResource App.Brush.Background}"
+                            Visibility="{Binding Page, Converter={StaticResource PresenceToVisibilityConverter}}" />
+        </Grid>
+    </DockPanel>
 </Window>
