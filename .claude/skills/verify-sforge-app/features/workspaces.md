@@ -6,10 +6,10 @@ grouped 等你 (waiting), 執行中 (running), 閒置 (idle) in that order, each
 left out and rows keep the CLI's order. A row shows the title, the id, a type chip, a "終端機" chip when the
 workspace has a session (every session is terminal-started until the app starts agents), a six-segment phase bar
 spec..pr with "phase · n/6" (a phase outside the six shows its name and no filled segment), the state dot and
-label, and "最後更新 <relative time>" when there is a session, and the inbox badges of the workspace (workspaces.badges):
-"N 待決定", "N 權限確認" (warning red when one is risky), "N 要驗收", "已合併" (green). A workspace whose app
-session failed reads 已停止（錯誤） with a red dot and a red border and sits first in 等你. There are no row buttons
-yet (D and E add them).
+label, "最後更新 <relative time>" when there is a session, the inbox badges of the workspace (workspaces.badges):
+"N 待決定", "N 權限確認" (warning red when one is risky), "N 要驗收", "已合併" (green), and 「開啟」
+(`WorkspaceOpen-<id>`), which shows the workspace detail ([detail.md](detail.md)). A workspace whose app session
+failed reads 已停止（錯誤） with a red dot and a red border and sits first in 等你. E adds 「對話」.
 
 The header shows "工作區" with the count, the lead line, "<relative time>更新" ("正在更新…" while a list runs) and
 「重新整理」. Before the first list the page reads "正在讀取工作區…"; with no workspace it reads "這個 repo 沒有還沒
@@ -24,8 +24,8 @@ is activated, every 60 s, and on 「重新整理」; runs never overlap.
 
 The hub also holds, per listed workspace, its details (`HubState.Details`, a `WorkspaceDetail` by workspace id): the
 whole `sforge req show --json` view and `sforge verify list --json` view (CLI 0.3.0 or later; an older exe gives
-TooOld), the time of the last read and the error of the last read when it failed (the views stay). No screen shows
-them yet; C (inbox) and D (workspace detail) read them. `WorkspaceDetailSource` runs both commands in the
+TooOld), the time of the last read and the error of the last read when it failed (the views stay). The workspace detail
+([detail.md](detail.md)) reads them; the inbox (C) will. `WorkspaceDetailSource` runs both commands in the
 workspace's worktree when the workspace is new or its list row changed; `verify list` only for every list of a
 workspace in phase verify, integrate or pr; both 300 ms after the last `.sforge/req.md` event of a burst, only
 `verify list` after a `.sforge/verify.json` event (which runs no `sforge list`); both on

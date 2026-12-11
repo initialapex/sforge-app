@@ -147,6 +147,7 @@
                                                             <ColumnDefinition Width="250" />
                                                             <ColumnDefinition Width="14" />
                                                             <ColumnDefinition Width="150" />
+                                                            <ColumnDefinition Width="Auto" />
                                                         </Grid.ColumnDefinitions>
 
                                                         <!-- Title, id, type and 終端機 chips. -->
@@ -253,6 +254,14 @@
                                                                        Visibility="{Binding TimeText, Converter={StaticResource PresenceToVisibilityConverter}}"
                                                                        AutomationProperties.AutomationId="{Binding Id, StringFormat='WorkspaceTime-{0}'}" />
                                                         </StackPanel>
+
+                                                        <!-- Shows the workspace's detail page (screen D). -->
+                                                        <Button Grid.Column="5" Style="{StaticResource MaterialDesignOutlinedButton}" Height="32" Padding="12,0"
+                                                                VerticalAlignment="Center" Margin="8,0,0,0"
+                                                                Content="{Binding DataContext.OpenLabel, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                CommandParameter="{Binding}"
+                                                                AutomationProperties.AutomationId="{Binding Id, StringFormat='WorkspaceOpen-{0}'}" />
                                                     </Grid>
                                                 </Border>
                                             </GroupBox>

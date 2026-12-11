@@ -184,6 +184,9 @@ public partial class App : Application
         services.AddSingleton<InboxViewModel>();
         // The workspace list subscribes to the hub once, so it lives as long as the app.
         services.AddSingleton<WorkspacesViewModel>();
+        // The workspace detail (screen D) shows one workspace at a time and subscribes once, like the list.
+        services.AddSingleton<WorkspaceDetailViewModel>();
+        services.AddSingleton<IWorkspaceOpener>(sp => sp.GetRequiredService<WorkspaceDetailViewModel>());
         services.AddTransient<ChatViewModel>();
 
         return builder.Build();

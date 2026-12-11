@@ -21,6 +21,31 @@ public sealed class PresenceToVisibilityConverter : IValueConverter
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
 }
 
+/// <summary>
+/// True (or Visible, for a Visibility target) when the value equals the parameter. Back: true gives the parameter,
+/// false leaves the source alone, so a group of radio buttons selects one enum value.
+/// </summary>
+public sealed class EqualsParameterConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        var match = Equals(value, parameter);
+        return targetType == typeof(Visibility) ? match ? Visibility.Visible : Visibility.Collapsed : match;
+    }
+
+    public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is true ? parameter : Binding.DoNothing;
+}
+
+/// <summary>A zero-based index (ItemsControl.AlternationIndex) as the one-based number people count with.</summary>
+public sealed class OrdinalConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is int index ? index + 1 : 0;
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
 /// <summary>Collapsed when true, Visible when false.</summary>
 public sealed class InverseBooleanToVisibilityConverter : IValueConverter
 {

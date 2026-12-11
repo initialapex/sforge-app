@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Localization;
 using Sforge.App.Services;
@@ -48,6 +49,22 @@ public partial class MainViewModel : ObservableObject
     private NavigationItem? _selectedNavigationItem;
 
     private NavigationItem Inbox => NavigationItems[0];
+
+    /// <summary>A click on a rail item, also the selected one: it shows that item's page again (from the detail page).</summary>
+    [RelayCommand]
+    private void ShowNavigationItem(NavigationItem item)
+    {
+        if (ReferenceEquals(item, SelectedNavigationItem))
+        {
+            // Selecting it again raises no change, so navigate here; it is still the developer's choice of page.
+            _awaitingLanding = false;
+            item.Navigate();
+        }
+        else
+        {
+            SelectedNavigationItem = item;
+        }
+    }
 
     /// <summary>
     /// Called once when a repository is entered: shows the workspace list; the first full read then switches to the

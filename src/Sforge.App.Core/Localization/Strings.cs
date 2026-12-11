@@ -247,6 +247,61 @@ public static class Strings
         ("inbox.card.otherPlaceholder", "寫下你的答案",                "Write your answer"),
         ("inbox.verify.separator", "、",                               ", "),
 
+        ("workspaces.open",      "開啟",                               "Open"),
+
+        // Workspace detail (screen D): header and tabs. Req section names stay English in both languages (APP-14).
+        ("wsDetail.back",        "‹ 工作區",                           "‹ Workspaces"),
+        ("wsDetail.openFolder",  "開啟資料夾",                         "Open folder"),
+        ("wsDetail.openTerminal", "開終端機",                          "Open terminal"),
+        ("wsDetail.tab.summary", "概要",                               "Summary"),
+        ("wsDetail.tab.spec",    "規格",                               "Spec"),
+        ("wsDetail.tab.checks",  "驗收",                               "Checks"),
+        ("wsDetail.badge.open",  "{0} 待決定",                         "{0} open question|{0} open questions"),
+        ("wsDetail.badge.waiting", "{0} 等你檢查",                     "{0} to check|{0} to check"),
+        ("wsDetail.badge.failed", "{0} 未通過",                        "{0} failed|{0} failed"),
+        ("wsDetail.loading",     "正在讀取工作區內容…",                "Reading the workspace…"),
+        ("wsDetail.error",       "無法讀取工作區內容：{0}",            "The workspace could not be read: {0}"),
+        ("wsDetail.gone",        "這個工作區已經結束（不在 sforge list 裡）", "This workspace has ended (sforge list no longer shows it)"),
+
+        // Workspace detail: summary tab
+        ("wsSummary.now",        "現在",                               "Now"),
+        ("wsSummary.now.terminalWaiting", "agent 在終端機等你回覆，請回到終端機", "The agent is waiting for your reply in its terminal. Go back to the terminal."),
+        ("wsSummary.now.open",   "等你決定 {0} 項",                    "{0} question waits for your decision|{0} questions wait for your decision"),
+        ("wsSummary.now.goToSpec", "到規格",                           "Go to Spec"),
+        ("wsSummary.now.manual", "等你手動檢查 {0} 個 case",           "{0} case waits for your check|{0} cases wait for your check"),
+        ("wsSummary.now.startChecks", "開始驗收",                      "Start checking"),
+        ("wsSummary.now.running", "agent 正在工作（終端機）",          "The agent is working (terminal)"),
+        ("wsSummary.now.idle",   "agent 閒置中，沒有等你的事",         "The agent is idle; nothing waits for you"),
+        ("wsSummary.goal",       "目標",                               "Goal"),
+        ("wsSummary.numbers",    "數字",                               "Numbers"),
+        ("wsSummary.progress",   "Progress",                           "Progress"),
+        ("wsSummary.decisions",  "Decisions",                          "Decisions"),
+        ("wsSummary.open",       "待決定",                             "Open questions"),
+        ("wsSummary.passed",     "驗收 case 通過",                     "Cases passed"),
+
+        // Workspace detail: spec tab (read-only in v0.1)
+        ("wsSpec.goal",          "Goal",                               "Goal"),
+        ("wsSpec.open",          "Open",                               "Open"),
+        ("wsSpec.decisions",     "Decisions",                          "Decisions"),
+        ("wsSpec.acceptance",    "Acceptance",                         "Acceptance"),
+        ("wsSpec.recommended",   "建議",                               "Recommended"),
+        ("wsSpec.locked",        "等「{0}」回答後才能決定",            "Waits for \"{0}\" to be answered"),
+        ("wsSpec.why",           "理由",                               "Why"),
+
+        // Workspace detail: checks tab (read-only in v0.1)
+        ("wsChecks.manual",      "手動",                               "Manual"),
+        ("wsChecks.auto",        "自動",                               "Automatic"),
+        ("wsChecks.hint",        "現在是 {0} 階段：自動 case 是最近一次執行的結果，手動 case 到 verify 階段才會請你檢查。", "Phase {0}: automatic cases show their latest run; manual cases are checked in phase verify."),
+        ("wsChecks.given",       "given",                              "given"),
+        ("wsChecks.result.pass", "通過",                               "Passed"),
+        ("wsChecks.result.fail", "未通過",                             "Failed"),
+        ("wsChecks.result.inconclusive", "無法判定",                   "Inconclusive"),
+        ("wsChecks.result.notRun", "還沒執行",                         "Not run"),
+        ("wsChecks.result.later", "驗證階段才檢查",                    "Checked in phase verify"),
+        ("wsChecks.result.waiting", "等你檢查",                        "Waiting for your check"),
+        ("wsChecks.result.old",  "舊結果 · {0}",                       "Old result · {0}"),
+        ("wsChecks.by",          "{0} · {1}",                          "{0} · {1}"),
+
         // Title bar buttons: Windows' own words
         ("titleBar.minimize",    "最小化",                             "Minimize"),
         ("titleBar.maximize",    "最大化",                             "Maximize"),

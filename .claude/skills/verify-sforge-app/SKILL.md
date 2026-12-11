@@ -78,6 +78,7 @@ again; do not drive an instance this run did not start.
 | `NavInbox`, `NavWorkspaces`, `NavChat` | Navigation items; `click` selects the page |
 | `InboxPageTitle`, `WorkspacesPageTitle`, `ChatPageTitle` | Title text of each page (the app lands on Workspaces) |
 | `WorkspacesCount`, `WorkspaceGroup-<key>`, `WorkspaceRow-<id>`, ... | The workspace list: see [features/workspaces.md](features/workspaces.md), which also says how to make a fixture repository |
+| `WorkspaceOpen-<id>`, `DetailTitle`, `DetailTab-<tab>`, ... | The workspace detail: see [features/detail.md](features/detail.md) |
 | `ChatPanel` | The chat panel |
 | `ChatPanelToggle` | Collapses the panel to a thin edge, or expands it |
 | `ChatPanelStatus` | Bridge status: "網頁已連線 · zh-TW · dark · N 個字串" / "Web page connected · en · dark · N strings", N = the number of string entries (see below) |

@@ -191,7 +191,7 @@ public sealed partial class InboxViewModel : ObservableObject
 
     private string? WorkspaceTime(WorkspaceInfo workspace) => workspace.ActivityUpdatedAt is { } updated ? Ago(updated) : null;
 
-    private string Ago(DateTimeOffset at) => RelativeTime.Ago(_localizer, _time, at);
+    private string Ago(DateTimeOffset at) => WorkspacesViewModel.Ago(_localizer, _time, at);
 }
 
 /// <summary>Updates an observable list in place to a new order of the same or new items, so shown items keep their controls.</summary>
