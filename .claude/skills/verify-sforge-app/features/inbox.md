@@ -60,8 +60,9 @@ remote under `.sforge/scratch/` and prints the repo path and each workspace's id
 A (`*-cards`: Open a, b, c with c after b), B (`*-manual`: phase verify, manual case `settings.theme-switch`
 without a result), C (`*-waiting`: state waiting), D (`*-merged`: phase pr, merged into develop on the remote).
 `-Empty` builds one idle workspace. Launch the app with `--repo <repo> --sforge <exe>`; the doctor of the fixture
-has orange items, so enter with `sforge ui click CheckEnter`. Keep `$env:CLAUDE_CODE_SESSION_ID` set to a fixture
-name in a shell that runs `sforge state set`. Delete the fixture folder afterwards.
+has orange items, so enter with `sforge ui click CheckEnter`. In a shell that runs `sforge state set`, first set
+`$env:CLAUDE_CODE_SESSION_ID = 'inbox-fixture-verify'` (the script's own value), so it never writes your session's
+state file. Delete the fixture folder afterwards.
 
 ## Cases
 
@@ -78,7 +79,9 @@ name in a shell that runs `sforge state set`. Delete the fixture folder afterwar
 ### inbox.live  [agent]
 - Preconditions: the default fixture, the app entered.
 - Steps:
-  1. `sforge ui wait NavInboxCount --match "^5$"` -> `NavInbox` selected, its name "收件匣，5 件待處理".
+  1. `sforge ui wait NavInboxCount --match "^5$"` -> the inbox is the page shown (`sforge ui tree` holds
+     `InboxPageTitle` and no other page title: the tree does not tell which rail item is selected), and
+     `NavInbox` is named "收件匣，5 件待處理".
   2. `sforge ui tree --id InboxSection-stops` (and `-decide`, `-verify`, `-close`) -> C's `InboxTerminal-<C>`;
      `InboxDecisionGroup-<A>` with `InboxCard-<A>-a` and `-b`, no `-c`; `InboxVerifyCases-<B>` reads
      settings.theme-switch; `InboxClose-<D>`.
@@ -102,11 +105,12 @@ name in a shell that runs `sforge state set`. Delete the fixture folder afterwar
 - Preconditions: inbox.live's app.
 - Steps:
   1. `InboxCloseButton-<D>`, then `InboxCloseConfirm-<D>` -> within 5 s the item and D's row are gone, D's worktree
-     folder and branch no longer exist, `sforge list` no longer lists D; Snackbar 已收尾 Fixture D.
+     folder and branch no longer exist, `sforge list` no longer lists D; the Snackbar text 已收尾 Fixture D is in
+     `sforge ui tree` for a few seconds.
   2. `sforge state set running` in C -> within 3 s `InboxTerminal-<C>` is gone.
 
 ### inbox.live-landing-empty  [agent]
 - Preconditions: the `-Empty` fixture.
 - Steps:
-  1. Enter -> after the first read (several seconds) `NavWorkspaces` stays selected and there is no
+  1. Enter -> after the first read (several seconds) the workspace list stays shown and there is no
      `NavInboxCount`; `NavInbox` then shows `InboxEmpty`.
