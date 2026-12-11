@@ -255,6 +255,13 @@ public abstract partial class InboxItemViewModel : ObservableObject
     /// <summary>"最後更新 …" or the item's own time; null when there is none.</summary>
     [ObservableProperty]
     private string? _timeText;
+
+    /// <summary>The item's kind line, such as 等你允許 or 執行失敗.</summary>
+    public abstract string Heading { get; }
+
+    /// <summary>What a screen reader reads for the item: its kind line and the workspace.</summary>
+    public string AccessibleName =>
+        string.IsNullOrEmpty(WorkspaceTitle) ? Heading : Heading + " · " + WorkspaceTitle;
 }
 
 /// <summary>
@@ -263,6 +270,9 @@ public abstract partial class InboxItemViewModel : ObservableObject
 /// </summary>
 public sealed partial class PermissionItemViewModel : InboxItemViewModel
 {
+    /// <inheritdoc />
+    public override string Heading => KindText;
+
     private readonly IAgentSessions _sessions;
 
     public PermissionItemViewModel(PermissionItem item, IAgentSessions sessions, Localizer localizer)
@@ -355,6 +365,9 @@ public sealed partial class PermissionItemViewModel : InboxItemViewModel
 /// <summary>An app session that ended on its own: 看記錄 shows its stderr tail under the item, 重新啟動 agent resumes it.</summary>
 public sealed partial class FailedItemViewModel : InboxItemViewModel
 {
+    /// <inheritdoc />
+    public override string Heading => TitleText;
+
     private readonly IAgentSessions _sessions;
     private readonly INotificationService _notifications;
     private readonly Localizer _localizer;
@@ -418,6 +431,9 @@ public sealed partial class FailedItemViewModel : InboxItemViewModel
 /// <summary>A workspace waiting in a terminal session; 開啟工作區資料夾 opens its worktree in File Explorer.</summary>
 public sealed partial class TerminalItemViewModel : InboxItemViewModel
 {
+    /// <inheritdoc />
+    public override string Heading => TitleText;
+
     private readonly IFolderOpener _folders;
     private readonly string _path;
 
@@ -447,6 +463,9 @@ public sealed partial class TerminalItemViewModel : InboxItemViewModel
 /// <summary>The decision cards of one workspace, and the button that copies the picked answers as one message.</summary>
 public sealed partial class DecisionGroupViewModel : InboxItemViewModel
 {
+    /// <inheritdoc />
+    public override string Heading => CountText;
+
     private readonly ForgeHub _hub;
     private readonly IClipboardService _clipboard;
     private readonly INotificationService _notifications;
@@ -697,6 +716,9 @@ public sealed partial class CardOptionViewModel(int index, string text, bool isR
 /// <summary>A workspace with manual cases not passed at HEAD; no button until the detail page's 驗收 tab exists.</summary>
 public sealed class VerifyItemViewModel : InboxItemViewModel
 {
+    /// <inheritdoc />
+    public override string Heading => KindText;
+
     public VerifyItemViewModel(string workspaceId, IReadOnlyList<string> caseIds, Localizer localizer)
     {
         ArgumentNullException.ThrowIfNull(caseIds);
@@ -719,6 +741,9 @@ public sealed class VerifyItemViewModel : InboxItemViewModel
 /// <summary>A merged workspace: 收尾 asks once, then runs <c>sforge close</c>; a failure stays on the item.</summary>
 public sealed partial class CloseItemViewModel : InboxItemViewModel
 {
+    /// <inheritdoc />
+    public override string Heading => TitleText;
+
     private readonly IWorkspaceCloser _closer;
     private readonly INotificationService _notifications;
     private readonly Localizer _localizer;

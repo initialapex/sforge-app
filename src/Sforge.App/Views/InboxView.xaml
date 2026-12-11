@@ -317,6 +317,11 @@
                             </Border>
                         </WrapPanel>
                         <ItemsControl ItemsSource="{Binding Cards}" IsTabStop="False" Focusable="False" Margin="14,0">
+                            <ItemsControl.ItemContainerStyle>
+                                <Style TargetType="ContentPresenter">
+                                    <Setter Property="AutomationProperties.Name" Value="{Binding Question}" />
+                                </Style>
+                            </ItemsControl.ItemContainerStyle>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate DataType="{x:Type vm:DecisionCardViewModel}">
                                     <GroupBox Style="{StaticResource AutomationGroup}" Margin="0,0,0,10"
@@ -338,6 +343,11 @@
                                                            AutomationProperties.AutomationId="{Binding Key, StringFormat='InboxCardQuestion-{0}'}" />
                                                 <WrapPanel Margin="12,8,12,0">
                                                     <ItemsControl ItemsSource="{Binding Options}" IsTabStop="False" Focusable="False">
+                                                        <ItemsControl.ItemContainerStyle>
+                                <Style TargetType="ContentPresenter">
+                                    <Setter Property="AutomationProperties.Name" Value="{Binding Text}" />
+                                </Style>
+                            </ItemsControl.ItemContainerStyle>
                                                         <ItemsControl.ItemsPanel>
                                                             <ItemsPanelTemplate>
                                                                 <WrapPanel />
@@ -481,7 +491,13 @@
                            Text="{Binding EmptyText}" AutomationProperties.AutomationId="InboxEmpty" />
             </Grid>
 
+            <!-- Each list names its items for screen readers; an item would otherwise be read by its type name. -->
             <ItemsControl ItemsSource="{Binding Sections}" IsTabStop="False" Focusable="False">
+                <ItemsControl.ItemContainerStyle>
+                                <Style TargetType="ContentPresenter">
+                                    <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
+                                </Style>
+                            </ItemsControl.ItemContainerStyle>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate DataType="{x:Type vm:InboxSectionViewModel}">
                         <GroupBox Style="{StaticResource AutomationGroup}"
@@ -496,7 +512,13 @@
                                                AutomationProperties.AutomationId="{Binding Key, StringFormat='InboxSectionCount-{0}'}" />
                                 </StackPanel>
                                 <!-- Each item type has its template above. -->
-                                <ItemsControl ItemsSource="{Binding Items}" IsTabStop="False" Focusable="False" />
+                                <ItemsControl ItemsSource="{Binding Items}" IsTabStop="False" Focusable="False">
+                                    <ItemsControl.ItemContainerStyle>
+                                <Style TargetType="ContentPresenter">
+                                    <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+                                </Style>
+                            </ItemsControl.ItemContainerStyle>
+                                </ItemsControl>
                             </StackPanel>
                         </GroupBox>
                     </DataTemplate>
