@@ -250,6 +250,7 @@ public abstract partial class InboxItemViewModel : ObservableObject
     public string? WorkspaceId { get; init; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AccessibleName))]
     private string? _workspaceTitle;
 
     /// <summary>"最後更新 …" or the item's own time; null when there is none.</summary>
@@ -486,8 +487,9 @@ public sealed partial class DecisionGroupViewModel : InboxItemViewModel
     [ObservableProperty]
     private string _phaseText = string.Empty;
 
-    /// <summary>"N 題等你決定".</summary>
+    /// <summary>"N 題等你決定"; it is also the group's heading, so the accessible name follows it.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AccessibleName))]
     private string _countText = string.Empty;
 
     public ObservableCollection<DecisionCardViewModel> Cards { get; } = [];
