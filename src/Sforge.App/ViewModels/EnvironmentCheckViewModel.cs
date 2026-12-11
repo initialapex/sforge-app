@@ -252,7 +252,11 @@ public partial class EnvironmentCheckViewModel(
 
         var text = string.Join(Environment.NewLine, terminalCommands);
         row.TerminalCommands = text;
-        row.CopyCommand = new RelayCommand(() => clipboard.TrySetText(text));
+        row.CopyCommand = new RelayCommand(() =>
+        {
+            var isCopied = clipboard.TrySetText(text);
+            row.CopyMessage = localizer.Get(isCopied ? "check.copied" : "clipboard.failed");
+        });
         row.OpenTerminalCommand = new RelayCommand(() =>
         {
             terminal.Open(terminalCommands, fix.Cwd ?? Folder);
@@ -411,6 +415,8 @@ public partial class CheckRowViewModel : ObservableObject
     public string FixAutomationId => "CheckFix_" + Id;
 
     public string CopyAutomationId => "CheckCopy_" + Id;
+
+    public string CopyMessageAutomationId => "CheckCopyMessage_" + Id;
 
     public string TerminalAutomationId => "CheckTerminal_" + Id;
 

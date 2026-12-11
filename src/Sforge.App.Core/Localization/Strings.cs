@@ -23,6 +23,7 @@ public static class Strings
         ("comments.count",       "{0} 則留言",                         "{0} comment|{0} comments"),
         ("web.bridgeTitle",      "橋接測試",                           "Bridge test"),
         ("web.received",         "收到 {0} 個字串 · {1} · {2}",        "Received {0} string · {1} · {2}|Received {0} strings · {1} · {2}"),
+        ("clipboard.failed",     "沒有複製成功：剪貼簿目前無法使用，請再按一次", "Not copied: the clipboard is not available. Try again."),
 
         // Start screen
         ("start.title",          "開啟一個 repo",                      "Open a repository"),
@@ -109,6 +110,7 @@ public static class Strings
         ("check.waitsFor",       "等「{0}」",                          "Waits for \"{0}\""),
         ("check.shared",         "和「{0}」一起處理",                  "Fixed together with \"{0}\""),
         ("check.copy",           "複製指令",                           "Copy commands"),
+        ("check.copied",         "已複製指令",                         "Commands copied"),
         ("check.openTerminal",   "開終端機執行",                       "Run in a terminal"),
         ("check.inTerminal",     "等你在終端機做完",                   "Waiting for you in the terminal"),
         ("check.output",         "執行結果：",                         "Output:"),

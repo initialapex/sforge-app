@@ -50,23 +50,15 @@ public sealed class ClipboardService : IClipboardService
 {
     public bool TrySetText(string text)
     {
-        // Another program (or a locked session) can hold the clipboard for a moment: try a few times.
-        for (var attempt = 1; ; attempt++)
+        try
         {
-            try
-            {
-                Clipboard.SetDataObject(text, copy: true);
-                return true;
-            }
-            catch (ExternalException) when (attempt < 5)
-            {
-                Thread.Sleep(50);
-            }
-            catch (ExternalException)
-            {
-                // Still held: copying is a convenience and the commands stay selectable on the page, so go on.
-                return true;
-            }
+            // One call: WPF itself retries for about a second while another program holds the clipboard.
+            Clipboard.SetDataObject(text, copy: true);
+            return true;
+        }
+        catch (ExternalException)
+        {
+            return false;
         }
     }
 }

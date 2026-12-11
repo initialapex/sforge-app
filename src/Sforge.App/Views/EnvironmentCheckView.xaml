@@ -124,6 +124,9 @@
                             <TextBox Style="{StaticResource App.CommandBox}" Text="{Binding TerminalCommands, Mode=OneWay}"
                                      AutomationProperties.AutomationId="{Binding CommandsAutomationId}" />
                         </DockPanel>
+                        <TextBlock Style="{StaticResource App.Muted}" FontSize="13" Margin="0,4,0,0" Text="{Binding CopyMessage}"
+                                   Visibility="{Binding CopyMessage, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                   AutomationProperties.AutomationId="{Binding CopyMessageAutomationId}" />
                         <TextBlock FontSize="13" Margin="0,4,0,0" Foreground="{DynamicResource App.Brush.Attention}" Text="{Binding InTerminalText}"
                                    Visibility="{Binding IsWaitingForTerminal, Converter={StaticResource BooleanToVisibilityConverter}}" />
 

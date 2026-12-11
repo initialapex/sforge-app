@@ -535,8 +535,8 @@ public sealed partial class DecisionGroupViewModel : InboxItemViewModel
             text.Append('\n').Append("- ").Append(card.Slug).Append(": ").Append(card.AnswerText);
         }
 
-        _clipboard.TrySetText(text.ToString());
-        _notifications.Show(_localizer.Get("inbox.copied"));
+        var isCopied = _clipboard.TrySetText(text.ToString());
+        _notifications.Show(_localizer.Get(isCopied ? "inbox.copied" : "clipboard.failed"));
     }
 
     private bool CanCopy() => AnsweredCount > 0;
