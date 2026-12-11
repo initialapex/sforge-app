@@ -1,4 +1,9 @@
 using System.Windows;
+using System.Windows.Automation.Peers;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Input;
+using System.Windows.Threading;
 using MaterialDesignThemes.Wpf;
 using Sforge.App.ViewModels;
 using Sforge.App.Views.Chrome;
@@ -34,6 +39,39 @@ public partial class MainWindow : Window
     private void OnMaximizeClick(object sender, RoutedEventArgs e) => TitleBarChrome.ToggleMaximize(this);
 
     private void OnCloseClick(object sender, RoutedEventArgs e) => SystemCommands.CloseWindow(this);
+
+    // Selecting the selected rail item again changes nothing, so its click goes to the shell's command; the preview
+    // event still sees the selection from before the click. Other items select as usual.
+    private void OnRailItemPreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is TabItem { IsSelected: true, DataContext: NavigationItem item } tab
+            && ItemsControl.ItemsControlFromItemContainer(tab)?.DataContext is MainViewModel shell)
+        {
+            shell.ShowNavigationItemCommand.Execute(item);
+        }
+    }
+
+    // A page shown in place of another under the same rail item (the workspace detail under 工作區) leaves UI
+    // Automation with the old page's elements: the selected item's peer keeps its children until they are rebuilt.
+    // Rebuild them once the new page has been laid out.
+    private void OnPageChanged(object? sender, DataTransferEventArgs e) =>
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, ResetRailAutomationChildren);
+
+    private void ResetRailAutomationChildren()
+    {
+        if (UIElementAutomationPeer.CreatePeerForElement(NavigationRail) is not { } rail)
+        {
+            return;
+        }
+
+        foreach (var item in rail.GetChildren()?.OfType<ItemAutomationPeer>() ?? [])
+        {
+            if (ReferenceEquals(item.Item, NavigationRail.SelectedItem))
+            {
+                item.ResetChildrenCache();
+            }
+        }
+    }
 
     // The repository menu opens below its button, like a drop-down.
     private void OnRepoButtonClick(object sender, RoutedEventArgs e)

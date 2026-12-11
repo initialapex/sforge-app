@@ -1,0 +1,123 @@
+# Workspace detail (screen D)
+
+The 開啟 button of a workspace row (`WorkspaceOpen-<id>`) shows that workspace's detail page in the main area; the
+工作區 rail item stays selected. 「‹ 工作區」 (`DetailBack`) goes back to the list, and so does a mouse click on the
+already selected 工作區 rail item. Every opening picks the first tab by phase: spec opens 規格, verify opens 驗收,
+every other phase opens 概要; a hub change keeps the tab the developer chose. Opening asks the hub's details source
+for a fresh read (`IWorkspaceDetailSource.RefreshDetailAsync`); everything on the page comes from the hub: the
+workspace's row of `sforge list` and its details (`sforge req show --json`, `sforge verify list --json`).
+
+Header: the title, the state dot and label (the same as the row in the list), 「開啟資料夾」 (File Explorer on the
+worktree) and 「開終端機」 (Windows Terminal, or PowerShell when wt is missing, in the worktree, no command), the id,
+the branch, a type chip, and the six labelled segments spec..pr (a phase outside the six fills none). Tab badges:
+規格 "N 待決定" (Open entries), 驗收 "N 等你檢查" (manual cases without a result at HEAD, phase verify only) and
+"N 未通過" (cases whose latest result at HEAD is FAIL).
+
+- 概要: the 現在 card shows the first that applies: the list state waiting -> "agent 在終端機等你回覆，請回到終端機"
+  with "最後更新 …", no button; Open entries not locked by `after:` -> "等你決定 N 項" with 「到規格」; phase verify
+  with manual cases without a result at HEAD -> "等你手動檢查 N 個 case" with 「開始驗收」; running -> "agent 正在工作
+  （終端機）"; else "agent 閒置中，沒有等你的事". Then 目標 (Goal), three numbers (Decisions, 待決定, 驗收 case 通過
+  "passed at HEAD / all"; Decisions and 待決定 open 規格, the last opens 驗收), and Progress: the top-level steps, the
+  current step's top-level step expanded; current = the first step marked doing, else the req's next step; ☑ done,
+  — n/a, ☐ todo, ▶ current with the step's note in orange.
+- 規格 (read-only in v0.1, native WPF; F replaces it in v0.2): Goal, Open as read-only decision cards (question,
+  options with the recommended one marked 建議, why; a card whose `after:` names an entry still in Open is locked),
+  Decisions (name, decision, why, by), Acceptance (id, level, given, numbered steps, evidence). Req section names
+  stay English in both languages (APP-14).
+- 驗收 (read-only in v0.1): 手動 above 自動 (auto and agent cases), in req order. Results: 通過 (PASS or PASS+NOTES
+  at HEAD), 未通過 with its note, 無法判定, "舊結果 · <short commit>" for a result of another commit, 還沒執行; a
+  manual case reads 驗證階段才檢查 outside phase verify and 等你檢查 (with its given and steps) in phase verify when it
+  has no result at HEAD. A shown result carries "<by> · <relative time>". Outside phase verify a hint line says
+  manual cases are checked in phase verify.
+
+Page states: "正在讀取工作區內容…" before the first read; "無法讀取工作區內容：<message>" above the last content after
+a failed read; when the workspace leaves the list (close, abandon) "這個工作區已經結束（不在 sforge list 裡）" above
+the last content, the two header buttons disabled, and no error line.
+
+## Entry points
+- `WorkspaceOpen-<id>` on a row of the workspace list.
+
+## AutomationIds
+
+| AutomationId | What it is |
+|---|---|
+| `DetailBack` | 「‹ 工作區」 |
+| `DetailTitle`, `DetailState`, `DetailId`, `DetailBranch`, `DetailType` | Header texts |
+| `DetailOpenFolder`, `DetailOpenTerminal` | The two header buttons |
+| `DetailPhaseBar`, `DetailPhase-<name>` | The bar (Name = phase; control type Custom) and each segment's label |
+| `DetailTab-Summary`, `DetailTab-Spec`, `DetailTab-Checks` | Tab RadioButtons; the selected one: UIA SelectionItemPattern.IsSelected (only the selected tab's content ids are in the tree) |
+| `DetailBadge-Spec`, `DetailBadge-ChecksWaiting`, `DetailBadge-ChecksFailed` | Tab badges (only when shown) |
+| `DetailLoading`, `DetailError`, `DetailGone` | Page state lines |
+| `NowText`, `NowTime`, `NowAction` | The 現在 card |
+| `SummaryGoal`, `Number-<key>`, `NumberValue-<key>` | Goal; the number buttons and values, key `decisions`, `open`, `passed` |
+| `ProgressLine-<id>`, `ProgressMark-<id>`, `ProgressNote-<id>` | A Progress line (Name = step text), its mark and note |
+| `SpecGoal`, `OpenCard-<name>`, `OpenQuestion-<name>`, `OpenOption-<name>-<n>`, `OpenLocked-<name>` | 規格: goal and decision cards (`<n>` from 1) |
+| `Decision-<name>`, `Case-<id>`, `CaseStep-<id>-<n>` | 規格: Decisions and Acceptance |
+| `ChecksManualTitle`, `ChecksAutoTitle`, `ChecksHint` | 驗收 section titles and hint |
+| `Check-<id>`, `CheckResult-<id>`, `CheckBy-<id>`, `CheckNote-<id>`, `CheckEvidence-<id>` | 驗收: a case |
+
+## Fixture repository
+
+Build it as [workspaces.md](workspaces.md) says, with three workspaces S, I, V. `sforge start` leaves Progress empty
+outside a plugin: run `& $cli progress init --plugin <the sforge plugin folder>` inside each workspace. Write the
+Goal, Decisions, Open and Acceptance sections of I's and V's `.sforge/req.md` as test data (the req format of the
+forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doing --note "<reason>"`,
+`phase set implement`, `state set waiting`; inside V: `phase set verify`, and
+`verify record <auto case> PASS --by developer --evidence x` (the manual case stays without a result).
+
+## Cases
+
+### detail.entry / detail.default-tab / detail.header / detail.header-actions / detail.gone / detail.read-states / detail.tab-badges / detail.locale  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (WorkspaceDetailViewModelTests, WorkspaceGoneTests).
+
+### summary.now-card / summary.goal-numbers / summary.progress / spec-tab.content / verify-tab.content  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (SummaryTests, SpecTabTests, VerifyTabTests).
+
+### detail.open  [agent]
+- Preconditions: the fixture; the app launched with `--repo <fixture> --sforge <0.3.0 or later> --locale zh-TW`
+  and a new `--data-dir`; `CheckEnter` clicked; the list shows S, I, V.
+- Steps:
+  1. Click `WorkspaceOpen-<I>` -> `DetailTitle`, `DetailState` 等你, `DetailId`, `DetailBranch`, `DetailType` feat;
+     implement is the current segment; 概要 selected (`SummaryGoal` exists).
+  2. `NowText` is the terminal waiting text with `NowTime`; `NumberValue-decisions/open/passed` and the
+     `ProgressLine-*` marks and note match `sforge req show --json` and `sforge verify list --json` run in I; screenshot.
+  3. Click `Number-open` -> 規格: `SpecGoal`, the `OpenCard-*`, the `Decision-*`, the `Case-*`; screenshot.
+  4. `DetailBack`, open V -> 驗收 selected; the manual `CheckResult-*` 等你檢查 is above the auto one 通過; screenshot.
+  5. `DetailBack`, open S -> 規格 selected.
+- Evidence: tree.txt per step, the JSON of both commands, screenshots.
+
+### detail.live  [agent]
+- Preconditions: the app of detail.open on I's 概要; keep `$env:CLAUDE_CODE_SESSION_ID` set to a fixture name; do not
+  click in the app during steps 1-3.
+- Steps:
+  1. `progress set 2 done`, `progress set 3 doing --note "測試卡住"` inside I -> within 3 s `ProgressMark-3` ▶ with
+     `ProgressNote-3` "測試卡住", `ProgressMark-2` ☑ (`sforge ui wait ... --timeout 3`).
+  2. `state set idle` inside I -> within 3 s `DetailState` 閒置 and `NowText` "等你決定 1 項".
+  3. `abandon <I> --yes --reason verify` in the fixture -> within 3 s `DetailGone` shows, no `DetailError`, and
+     `DetailOpenFolder` / `DetailOpenTerminal` are disabled.
+  4. Click `DetailBack` -> the list has no `WorkspaceRow-<I>`.
+- Evidence: tree.txt and a screenshot per step.
+
+### detail.buttons  [agent]
+- Preconditions: the app of detail.open on V's detail.
+- Steps:
+  1. Click `DetailOpenFolder` -> within 5 s a new Shell window (`(New-Object -ComObject Shell.Application).Windows()`)
+     has V's worktree as its LocationURL; close only that window (its `Quit()`).
+  2. Click `DetailOpenTerminal` -> within 5 s a new WindowsTerminal (or powershell) process whose folder is V's
+     worktree; stop only the processes the click created, by id (compare the process list before and after).
+- Evidence: the before/after lists, screenshots.
+
+## States
+default: header, tabs, content / loading: "正在讀取工作區內容…" / error: the error line above the last content /
+gone: the gone line, buttons disabled / disabled: the two header buttons when gone
+
+## Gotchas
+- `sforge ui click NavWorkspaces` on the selected rail item does not navigate (UIA select, no mouse event); go back
+  with `DetailBack`.
+- A page shown in place of another under the same rail item needs the shell to reset the rail item's automation
+  children (MainWindow does it after each page change); a stale tree there is a regression, not a tool problem.
+- The lists of the page are `VisualItemsControl`s so UIA sees the current elements after each hub change; a plain
+  ItemsControl here loses ids after a refresh.
+- In two first launches the verifier and the implementer saw the tab or page change with no click of theirs and
+  could not reproduce it; a background watcher of the selected tab (`watch-page-log.txt` in the evidence of
+  9faa296) showed every later change matched an action. Note it if it shows again.
