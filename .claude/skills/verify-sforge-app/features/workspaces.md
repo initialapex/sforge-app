@@ -1,12 +1,15 @@
 # Workspace list (screen B) and the state hub
 
 After a repository is entered the app opens on the workspace list (the 工作區 item of the rail; the inbox stays
-first in the rail). The page shows every unfinished workspace of the repository as `sforge list --json` reports it,
+first in the rail, and the first full read switches to it when something waits, see inbox.md). The page shows every unfinished workspace of the repository as `sforge list --json` reports it,
 grouped 等你 (waiting), 執行中 (running), 閒置 (idle) in that order, each group with its count; an empty group is
 left out and rows keep the CLI's order. A row shows the title, the id, a type chip, a "終端機" chip when the
 workspace has a session (every session is terminal-started until the app starts agents), a six-segment phase bar
 spec..pr with "phase · n/6" (a phase outside the six shows its name and no filled segment), the state dot and
-label, and "最後更新 <relative time>" when there is a session. There are no row buttons yet (D and E add them).
+label, and "最後更新 <relative time>" when there is a session, and the inbox badges of the workspace (workspaces.badges):
+"N 待決定", "N 權限確認" (warning red when one is risky), "N 要驗收", "已合併" (green). A workspace whose app
+session failed reads 已停止（錯誤） with a red dot and a red border and sits first in 等你. There are no row buttons
+yet (D and E add them).
 
 The header shows "工作區" with the count, the lead line, "<relative time>更新" ("正在更新…" while a list runs) and
 「重新整理」. Before the first list the page reads "正在讀取工作區…"; with no workspace it reads "這個 repo 沒有還沒
@@ -42,6 +45,7 @@ overlap and queue one more; there is no periodic re-read. A detail leaves with i
 | `WorkspacesLoading`, `WorkspacesEmpty`, `WorkspacesError` | The three page states (only the one shown is in the tree) |
 | `WorkspaceGroup-<key>` | A group, key `waiting`, `running` or `idle`; `WorkspaceGroupTitle-<key>`, `WorkspaceGroupCount-<key>` its label and count |
 | `WorkspaceRow-<id>` | A row, `<id>` the workspace id |
+| `WorkspaceBadge-<decide\|permission\|verify\|merged>-<id>` | An inbox badge of a row (named by its text) |
 | `WorkspaceTitle-<id>`, `WorkspaceId-<id>`, `WorkspaceType-<id>` | Title, id, type chip |
 | `WorkspaceTerminal-<id>` | "終端機" chip (only with a session) |
 | `WorkspacePhase-<id>`, `WorkspacePhaseBar-<id>` | "target · 2/6", and the bar |
@@ -90,6 +94,10 @@ repository has no red item (git-hooks and repo-cli are orange), so the app shows
 ### workspaces.rows / workspaces.page-states / shell.landing / app.workspace-source  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (WorkspacesViewModelTests, MainViewModelTests,
   AppWindowViewModelTests).
+
+### workspaces.badges  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=workspaces.badges"` (WorkspaceBadgesTests, InboxBuilderTests). The
+  live check of the badges is step 3 of inbox.live (inbox.md).
 
 ### workspaces.list  [agent]
 - Preconditions: a fixture repository with workspaces A (untouched) and B (`state set waiting`, `phase set target`
