@@ -1,8 +1,9 @@
 # Shell
 
 The main window (title "<repository> - sforge"; its title bar is in [titlebar.md](titlebar.md)): a navigation rail on the left with Inbox, Workspaces and Chat, the selected page in
-the middle (the workspace list, see workspaces.md; Inbox and Chat show only their title for now), and the chat
-panel on the right. Entering a repository selects Workspaces (shell.landing). The chat panel collapses
+the middle (the workspace list, see workspaces.md; the inbox, see inbox.md; Chat shows only its title for now), and
+the chat panel on the right. Entering a repository selects Workspaces (shell.landing); the first full read switches
+to the inbox when something waits (inbox.landing). The Inbox item shows the inbox count (`NavInboxCount`). The chat panel collapses
 to a thin edge with a toggle button. DialogHost and Snackbar live in the main area only and never cover the chat
 panel (the standard WebView2 control would hide them).
 
@@ -24,7 +25,7 @@ panel (the standard WebView2 control would hide them).
 
 ### shell.landing  [auto]
 - Entering the app selects `NavWorkspaces` and shows the workspace list; the rail order stays Inbox, Workspaces,
-  Chat. Evidence: `dotnet test -c Release --filter "AC=shell.landing"` (MainViewModelTests).
+  Chat. The later switch to the inbox is inbox.landing (inbox.md). Evidence: `dotnet test -c Release --filter "AC=shell.landing"` (MainViewModelTests).
 
 ### shell.chat-panel  [agent]
 - Preconditions: app launched, `ChatPanelStatus` connected.

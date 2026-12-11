@@ -29,6 +29,11 @@ public sealed class ProcessRunner : IProcessRunner
             info.WorkingDirectory = request.WorkingDirectory;
         }
 
+        foreach (var (name, value) in request.Environment ?? new Dictionary<string, string>())
+        {
+            info.Environment[name] = value;
+        }
+
         using var process = new Process { StartInfo = info };
         var stdOut = new StringBuilder();
         var stdErr = new StringBuilder();

@@ -9,16 +9,25 @@ public static class HubReducer
         ArgumentNullException.ThrowIfNull(input);
         return input switch
         {
-            RepositoryOpened opened => OpenRepository(state, opened),
+            RepositoryOpened opened => WithPrune(OpenRepository(state, opened)),
             ListStarted => (state with { Refreshing = true }, []),
-            WorkspacesListed listed => List(state, listed),
+            WorkspacesListed listed => WithPrune(List(state, listed)),
             ListFailed failed => (state with { Refreshing = false, Error = failed.Message }, []),
-            DetailsRead read => SetDetail(state, read.WorkspaceId, before => new WorkspaceDetail(
-                read.WorkspaceId, read.Req ?? before?.Req, read.Verify ?? before?.Verify, read.At, null)),
+            DetailsRead read => WithPrune(SetDetail(state, read.WorkspaceId, before => new WorkspaceDetail(
+                read.WorkspaceId, read.Req ?? before?.Req, read.Verify ?? before?.Verify, read.At, null))),
             DetailsFailed failed => SetDetail(state, failed.WorkspaceId, before => new WorkspaceDetail(
                 failed.WorkspaceId, before?.Req, before?.Verify, failed.At, failed.Message)),
+            PermissionRequested or PermissionResolved or AgentSessionOpened or AgentSessionEnded
+                or DraftAnswerSet or DraftAnswerCleared or MergesChecked or MergeCheckFailed => InboxReducer.Apply(state, input),
             _ => throw new ArgumentException($"The hub does not know the input {input.GetType().Name}.", nameof(input)),
         };
+    }
+
+    // A new list or new details may take drafts and merges with them; their changes follow the list's and details'.
+    private static (HubState, IReadOnlyList<HubChange>) WithPrune((HubState State, IReadOnlyList<HubChange> Changes) applied)
+    {
+        var (state, changes) = InboxReducer.Prune(applied.State);
+        return changes.Count == 0 ? (state, applied.Changes) : (state, [.. applied.Changes, .. changes]);
     }
 
     // Paths on Windows compare without case; the same repository again changes nothing.

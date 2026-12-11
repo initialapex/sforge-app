@@ -129,10 +129,18 @@ public partial class WorkspacesViewModel : ObservableObject
             : state.RefreshedAt is { } at ? _localizer.Format("workspaces.refreshed", Ago(at))
             : string.Empty;
 
+        // The badges and the failed state come from the same rule as the inbox, so the rows and the inbox agree.
+        var counts = InboxBuilder.Build(state).ByWorkspace;
+        bool Failed(WorkspaceInfo w) => counts.GetValueOrDefault(w.Id)?.Failed == true;
+
         Groups.Clear();
         foreach (var (activity, key) in GroupOrder)
         {
-            var rows = state.Workspaces.Where(w => w.Activity == activity).Select(Row).ToArray();
+            // A workspace whose app session failed waits for the developer whatever sforge list says: first in 等你.
+            var workspaces = activity == AgentActivity.Waiting
+                ? state.Workspaces.Where(Failed).Concat(state.Workspaces.Where(w => w.Activity == activity && !Failed(w)))
+                : state.Workspaces.Where(w => w.Activity == activity && !Failed(w));
+            var rows = workspaces.Select(w => Row(w, counts.GetValueOrDefault(w.Id))).ToArray();
             if (rows.Length > 0)
             {
                 Groups.Add(new WorkspaceGroupViewModel(key, _localizer.Get("workspaces.state." + key), rows.Length, rows));
@@ -140,10 +148,11 @@ public partial class WorkspacesViewModel : ObservableObject
         }
     }
 
-    private WorkspaceRowViewModel Row(WorkspaceInfo workspace)
+    private WorkspaceRowViewModel Row(WorkspaceInfo workspace, WorkspaceInboxCounts? counts)
     {
         var at = Array.IndexOf(Phases, workspace.Phase);
-        var key = StateKey(workspace.Activity);
+        var failed = counts?.Failed == true;
+        var key = failed ? "failed" : StateKey(workspace.Activity);
         return new WorkspaceRowViewModel(
             workspace.Id,
             workspace.Title,
@@ -154,7 +163,39 @@ public partial class WorkspacesViewModel : ObservableObject
             Segments(workspace.Phase),
             key,
             _localizer.Get("workspaces.state." + key),
-            workspace.ActivityUpdatedAt is { } updated ? _localizer.Format("workspaces.updated", Ago(updated)) : null);
+            workspace.ActivityUpdatedAt is { } updated ? _localizer.Format("workspaces.updated", Ago(updated)) : null)
+        {
+            Badges = counts is null ? [] : Badges(workspace.Id, counts),
+            IsFailed = failed,
+        };
+    }
+
+    // 待決定, 權限確認 (warning red when one is risky), 要驗收, 已合併, in that order; none for a count of 0.
+    private List<WorkspaceBadgeViewModel> Badges(string id, WorkspaceInboxCounts counts)
+    {
+        var badges = new List<WorkspaceBadgeViewModel>();
+        if (counts.Decisions > 0)
+        {
+            badges.Add(new(id, "decide", _localizer.Format("workspaces.badge.decide", counts.Decisions), BadgeTone.Attention));
+        }
+
+        if (counts.Permissions > 0)
+        {
+            badges.Add(new(id, "permission", _localizer.Format("workspaces.badge.permission", counts.Permissions),
+                counts.AnyRiskyPermission ? BadgeTone.Warning : BadgeTone.Attention));
+        }
+
+        if (counts.ManualCases > 0)
+        {
+            badges.Add(new(id, "verify", _localizer.Format("workspaces.badge.verify", counts.ManualCases), BadgeTone.Attention));
+        }
+
+        if (counts.Merged)
+        {
+            badges.Add(new(id, "merged", _localizer.Get("workspaces.badge.merged"), BadgeTone.Success));
+        }
+
+        return badges;
     }
 
     private string Ago(DateTimeOffset at) => Ago(_localizer, _time, at);
@@ -185,6 +226,26 @@ public sealed record WorkspaceRowViewModel(
     string StateText,
     string? TimeText)
 {
+    /// <summary>The inbox counts of the workspace (待決定, 權限確認, 要驗收, 已合併), in that order; empty when it has none.</summary>
+    public IReadOnlyList<WorkspaceBadgeViewModel> Badges { get; init; } = [];
+
+    /// <summary>True when the workspace's app session ended on its own: state 已停止（錯誤）, red dot and border, first in 等你.</summary>
+    public bool IsFailed { get; init; }
+
     // UI Automation names the list item after it.
     public override string ToString() => Title;
+}
+
+/// <summary>How a badge stands out: attention (the accent), warning red, or success green.</summary>
+public enum BadgeTone
+{
+    Attention,
+    Warning,
+    Success,
+}
+
+/// <summary>One badge of a workspace row; <see cref="Kind"/> is decide, permission, verify, or merged.</summary>
+public sealed record WorkspaceBadgeViewModel(string WorkspaceId, string Kind, string Text, BadgeTone Tone)
+{
+    public string AutomationId => $"WorkspaceBadge-{Kind}-{WorkspaceId}";
 }
