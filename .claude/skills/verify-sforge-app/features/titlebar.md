@@ -24,7 +24,7 @@ bar stays on the screen.
 | `TitleBarAppName` | "sforge" |
 | `TopBarRepoButton` | Repository button; contains `TopBarRepoName` (folder name); tooltip = full path |
 | `RepoMenuHeader` | Menu header (not clickable): 完整路徑 and `TopBarRepoPath`, the full path in mono; a separator below it |
-| `RepoMenuCopyPath` | 複製路徑: clipboard, then the Snackbar text 已複製路徑 |
+| `RepoMenuCopyPath` | 複製路徑: clipboard, then the Snackbar text 已複製路徑 (a refused write: [clipboard.md](clipboard.md)) |
 | `RepoMenuOpenExplorer` | 在檔案總管開啟 |
 | `RepoMenuOpenTerminal` | 在這裡開終端機: Windows Terminal `-d <folder>` with a plain PowerShell (no commands) |
 | `RepoMenuChangeFolder` | 換資料夾…: back to the start screen |

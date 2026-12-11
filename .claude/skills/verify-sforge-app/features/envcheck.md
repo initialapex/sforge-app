@@ -36,6 +36,7 @@ message instead of rows.
 | `CheckDetail_<id>`, `CheckWhy_<id>` | Detail and reason |
 | `CheckFix_<id>` | App-fix button (only on the first row of a shared fix) |
 | `CheckCommands_<id>`, `CheckCopy_<id>`, `CheckTerminal_<id>` | A terminal fix: commands, copy, run in a terminal |
+| `CheckCopyMessage_<id>` | The result of the last copy, under the commands: 已複製指令, or the refused-write text ([clipboard.md](clipboard.md)) |
 | `CheckOutput_<id>` | Output of a fix that did not work |
 | `CheckConfirmText`, `CheckConfirmOk`, `CheckConfirmCancel` | The question before a fix runs |
 | `CheckSummary`, `CheckRecheck`, `CheckEnter` | Footer |
@@ -73,7 +74,8 @@ message instead of rows.
   3. When it ends -> sforge-config "要處理" with `CheckCommands_sforge-config` = `git switch develop` /
      `git merge --no-ff chore/sforge-setup`; git-hooks and repo-cli "正常"; `CheckEnter` enabled; the scratch
      repository has branch chore/sforge-setup.
-  4. Click `CheckCopy_sforge-config` -> the clipboard holds the two commands.
+  4. Click `CheckCopy_sforge-config` -> the clipboard holds the two commands; `CheckCopyMessage_sforge-config` reads
+     已複製指令.
   5. Click `CheckEnter` -> the app; `TopBarEnvironment` "1 項待處理".
 - Evidence: tree.txt per step, screenshots, `git -C <scratch> branch`, the clipboard text.
 

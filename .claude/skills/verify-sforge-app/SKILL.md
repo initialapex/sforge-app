@@ -186,6 +186,8 @@ data folder under `.sforge/scratch/` is ignored by git.
   it touches only the process started from `-Exe`.
 - [scripts/menu-rects.ps1](scripts/menu-rects.ps1) `-ProcessId <pid>`: the UI Automation raw view (physical
   pixels) of an open context menu of that process, for spacing checks (titlebar.md).
+- [scripts/hold-clipboard.ps1](scripts/hold-clipboard.ps1): keeps the clipboard open for some seconds, so a copy in the
+  app is refused (features/clipboard.md).
 - A folder that must not be a git repository (for example for `envcheck.not-a-repo`) has to be outside this
   worktree: a folder under `.sforge/scratch/` is inside the repository and doctor sees it as one.
 
