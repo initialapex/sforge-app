@@ -23,7 +23,9 @@ public partial class AppWindowViewModel(
     Func<CloneViewModel>? createClone = null,
     Func<string, RepoMenuViewModel>? createRepoMenu = null,
     IMergeSource? merges = null,
-    IWorkspaceCloser? closer = null) : ObservableObject
+    IWorkspaceCloser? closer = null,
+    IConversations? conversations = null,
+    ForgeHub? hub = null) : ObservableObject
 {
     /// <summary>"sforge" on the start screen and the check; "&lt;repository&gt; - sforge" in the app.</summary>
     public string WindowTitle => IsShellVisible
@@ -129,6 +131,31 @@ public partial class AppWindowViewModel(
             }
         }
     }
+
+    /// <summary>"還有 N 個 agent 正在工作" while the app asks before it closes (close-while-running); null otherwise.</summary>
+    [ObservableProperty]
+    private string? _closeQuestion;
+
+    public string StopAndCloseText => string.Empty;
+
+    public string CancelCloseText => string.Empty;
+
+    /// <summary>The app may close now: the window closes itself.</summary>
+    public event EventHandler? CloseConfirmed;
+
+    /// <summary>The window is about to close: true lets it, false keeps it open and asks (<see cref="CloseQuestion"/>).</summary>
+    public bool RequestClose() => hub is null ? true : throw new NotImplementedException();
+
+    [RelayCommand]
+    private Task StopAndCloseAsync()
+    {
+        _ = conversations;
+        CloseConfirmed?.Invoke(this, EventArgs.Empty);
+        throw new NotImplementedException();
+    }
+
+    [RelayCommand]
+    private void CancelClose() => throw new NotImplementedException();
 
     [RelayCommand]
     private void ShowEnvironment()

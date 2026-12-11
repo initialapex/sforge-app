@@ -43,6 +43,9 @@ public interface IClaudeSession
     /// <summary>Sends one user message.</summary>
     Task SendAsync(string text, CancellationToken cancellationToken = default);
 
+    /// <summary>Ends the running turn at once and keeps the process (interrupt-works); writes nothing when claude does not run.</summary>
+    Task InterruptAsync(CancellationToken cancellationToken = default);
+
     /// <summary>Closes claude's stdin and, if it has not exited 5 s later, kills its process tree.</summary>
     Task StopAsync();
 }

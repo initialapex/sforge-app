@@ -10,6 +10,12 @@ namespace Sforge.App.Core;
 /// </summary>
 public sealed record AppOptions(string DataRoot, AppLocale? Locale, string? Repo = null, string? Sforge = null)
 {
+    /// <summary>
+    /// Arguments added to every claude session (<c>--claude-args "&lt;arguments&gt;"</c>, split at spaces): the live checks
+    /// keep the developer's Claude settings out with them. Empty in normal use.
+    /// </summary>
+    public IReadOnlyList<string> ClaudeArguments { get; init; } = [];
+
     /// <summary>The WebView2 user data folder.</summary>
     public string WebView2Folder => Path.Combine(DataRoot, "webview2");
 

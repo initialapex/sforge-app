@@ -125,6 +125,8 @@ internal sealed class ClaudeSession(
         }
     }
 
+    public Task InterruptAsync(CancellationToken cancellationToken = default) => throw new NotImplementedException();
+
     public Task StopAsync()
     {
         lock (_gate)

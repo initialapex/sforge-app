@@ -46,7 +46,8 @@ public sealed partial class InboxViewModel : ObservableObject
         INotificationService notifications,
         IFolderOpener folders,
         Localizer localizer,
-        TimeProvider time)
+        TimeProvider time,
+        IChatPanel? chat = null)
     {
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(localizer);
@@ -257,6 +258,10 @@ public abstract partial class InboxItemViewModel : ObservableObject
     [ObservableProperty]
     private string? _timeText;
 
+    /// <summary>The item's workspace name: shows that workspace's conversation in the panel (panel-scope).</summary>
+    [RelayCommand]
+    private void OpenChat() => throw new NotImplementedException();
+
     /// <summary>The item's kind line, such as 等你允許 or 執行失敗.</summary>
     public abstract string Heading { get; }
 
@@ -408,11 +413,9 @@ public sealed partial class FailedItemViewModel : InboxItemViewModel
     /// <summary>The stderr tail the session ended with.</summary>
     public string? LogText { get; }
 
-    [ObservableProperty]
-    private bool _isLogVisible;
-
+    /// <summary>看記錄: the conversation in the panel, at its end (entry-points decision).</summary>
     [RelayCommand]
-    private void ToggleLog() => IsLogVisible = !IsLogVisible;
+    private void ShowLog() => throw new NotImplementedException();
 
     // The item leaves once the hub sees the session running again.
     [RelayCommand]

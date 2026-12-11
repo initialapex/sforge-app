@@ -36,8 +36,11 @@ public sealed record ReviewDraft(IReadOnlyDictionary<string, CardAnswer> Answers
 /// <summary>The broker asked the developer about a tool call of an app session.</summary>
 public sealed record PermissionRequested(PermissionAsked Ask, DateTimeOffset At) : HubInput(At);
 
-/// <summary>A permission request was answered or withdrawn.</summary>
-public sealed record PermissionResolved(string RequestId, DateTimeOffset At) : HubInput(At);
+/// <summary>A permission request was answered, or withdrawn when <see cref="Answer"/> is null.</summary>
+public sealed record PermissionResolved(string RequestId, DateTimeOffset At) : HubInput(At)
+{
+    public PermissionAnswer? Answer { get; init; }
+}
 
 /// <summary>An app session started or was restarted.</summary>
 public sealed record AgentSessionOpened(Guid SessionId, string WorkspaceId, string Name, DateTimeOffset At) : HubInput(At);

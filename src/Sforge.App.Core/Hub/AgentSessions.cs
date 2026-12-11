@@ -22,7 +22,7 @@ public interface IAgentSessions
 /// <see cref="AgentSessionEnded"/>, keeps each session's last total cost for a restart, and feeds the broker's
 /// permission prompts into the hub (<see cref="PermissionRequested"/>, <see cref="PermissionResolved"/>).
 /// </summary>
-public sealed class AgentSessions : IAgentSessions
+public sealed class AgentSessions : IAgentSessions, IConversations
 {
     private readonly ForgeHub _hub;
     private readonly Func<ClaudeSessionSpec, IClaudeSession> _create;
@@ -31,7 +31,8 @@ public sealed class AgentSessions : IAgentSessions
     private readonly ConcurrentDictionary<Guid, Tracked> _sessions = new();
 
     /// <param name="create">Creates a session that is not started yet (<see cref="ClaudeSessionLauncher.Create"/>).</param>
-    public AgentSessions(ForgeHub hub, Func<ClaudeSessionSpec, IClaudeSession> create, IPermissionEvents permissions, TimeProvider time)
+    /// <param name="extraArguments">Added to every session that a conversation starts or resumes (live-claude-args).</param>
+    public AgentSessions(ForgeHub hub, Func<ClaudeSessionSpec, IClaudeSession> create, IPermissionEvents permissions, TimeProvider time, IReadOnlyList<string>? extraArguments = null)
     {
         ArgumentNullException.ThrowIfNull(permissions);
         _hub = hub;
@@ -60,6 +61,14 @@ public sealed class AgentSessions : IAgentSessions
         var resume = ClaudeSessionSpec.ResumeOf(spec.SessionId, spec.Name, spec.WorkingDirectory, spec.SforgeExe, tracked.LastTotalCostUsd, spec.ExtraArguments);
         return LaunchAsync(tracked.WorkspaceId, resume, cancellationToken);
     }
+
+    public void Use(string sforgeExe) => throw new NotImplementedException();
+
+    public Task<bool> SendAsync(string workspaceId, string text, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+
+    public Task StopTurnAsync(string workspaceId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+
+    public Task StopAllTurnsAsync(CancellationToken cancellationToken = default) => throw new NotImplementedException();
 
     public bool AnswerPermission(string requestId, PermissionAnswer answer)
     {

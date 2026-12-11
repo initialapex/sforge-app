@@ -112,7 +112,8 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         IFolderOpener folders,
         ITerminalLauncher terminal,
         Localizer localizer,
-        TimeProvider time)
+        TimeProvider time,
+        IChatPanel? chat = null)
     {
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(localizer);
@@ -300,6 +301,13 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
 
     [RelayCommand]
     private void SelectTab(DetailTab tab) => SelectedTab = tab;
+
+    /// <summary>看對話 on the 現在 card while the agent works or is idle; null on the cards that have their own action.</summary>
+    [ObservableProperty]
+    private string? _nowChatText;
+
+    [RelayCommand]
+    private void ShowNowChat() => throw new NotImplementedException();
 
     /// <summary>The 現在 card's button: opens the card's tab.</summary>
     [RelayCommand]

@@ -151,7 +151,7 @@ public sealed class ForgeHub(SynchronizationContext? context)
         {
             var (state, changes) = HubReducer.Apply(_state, input);
             Volatile.Write(ref _state, state);
-            Changed?.Invoke(this, new HubChangedEventArgs(state, changes));
+            Changed?.Invoke(this, new HubChangedEventArgs(state, changes, input));
         }
     }
 }

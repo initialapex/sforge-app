@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Localization;
+using Sforge.App.Services;
 
 namespace Sforge.App.ViewModels;
 
@@ -39,7 +40,7 @@ public partial class WorkspacesViewModel : ObservableObject
     }
 
     /// <summary>The app's constructor: <paramref name="opener"/> shows a workspace's detail page (screen D).</summary>
-    public WorkspacesViewModel(ForgeHub hub, IWorkspaceSource source, Localizer localizer, TimeProvider time, IWorkspaceOpener? opener)
+    public WorkspacesViewModel(ForgeHub hub, IWorkspaceSource source, Localizer localizer, TimeProvider time, IWorkspaceOpener? opener, IChatPanel? chat = null)
     {
         _opener = opener;
         ArgumentNullException.ThrowIfNull(hub);
@@ -95,6 +96,12 @@ public partial class WorkspacesViewModel : ObservableObject
 
     /// <summary>The 開啟 button of a row (entry-and-back decision).</summary>
     public string OpenLabel { get; }
+
+    /// <summary>The 對話 button of a row (entry-points decision).</summary>
+    public string ChatLabel { get; } = string.Empty;
+
+    [RelayCommand]
+    private void Chat(WorkspaceRowViewModel row) => throw new NotImplementedException();
 
     [RelayCommand]
     private void Open(WorkspaceRowViewModel row) => _opener?.Open(row.Id);
