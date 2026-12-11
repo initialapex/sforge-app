@@ -348,6 +348,20 @@ public class CloneViewModelTests
     }
 
     [Fact]
+    [Trait("AC", "clipboard.clone-failure")]
+    public async Task CopyTest_WhenTheClipboardRefuses_SaysSo()
+    {
+        var clone = Filled();
+        _cloner.Then(CloneFailure.AuthFailed, "git@github.com: Permission denied (publickey).");
+        await clone.CloneCommand.ExecuteAsync(null);
+        _clipboard.Refuses = true;
+
+        clone.CopyTestCommand.Execute(null);
+
+        Assert.Equal("沒有複製成功：剪貼簿目前無法使用，請再按一次", clone.Message);
+    }
+
+    [Fact]
     [Trait("AC", "clone.flow")]
     public async Task LoginFailure_WithAPort_TestsThatPort()
     {

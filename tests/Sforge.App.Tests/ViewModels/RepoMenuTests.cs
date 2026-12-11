@@ -78,6 +78,20 @@ public sealed class RepoMenuTests : IDisposable
         Assert.Equal(["已複製路徑"], _notifications.Shown);
     }
 
+    [Theory]
+    [Trait("AC", "clipboard.repo-menu-failure")]
+    [InlineData(AppLocale.TraditionalChinese, "沒有複製成功：剪貼簿目前無法使用，請再按一次")]
+    [InlineData(AppLocale.English, "Not copied: the clipboard is not available. Try again.")]
+    public void CopyPath_WhenTheClipboardRefuses_SaysOnlyThat(AppLocale locale, string message)
+    {
+        _clipboard.Refuses = true;
+        var menu = new RepoMenuViewModel(Root, _clipboard, _folders, _terminal, _notifications, new Localizer(locale));
+
+        menu.CopyPathCommand.Execute(null);
+
+        Assert.Equal([message], _notifications.Shown);
+    }
+
     [Fact]
     [Trait("AC", "titlebar.repo-menu-commands")]
     public void OpenExplorer_OpensTheFolder()

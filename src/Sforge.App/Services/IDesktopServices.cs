@@ -9,7 +9,8 @@ public interface IFolderPicker
 /// <summary>The Windows clipboard.</summary>
 public interface IClipboardService
 {
-    void SetText(string text);
+    /// <summary>Puts the text on the clipboard; false when Windows refused the write and the clipboard is unchanged.</summary>
+    bool TrySetText(string text);
 }
 
 /// <summary>File Explorer.</summary>

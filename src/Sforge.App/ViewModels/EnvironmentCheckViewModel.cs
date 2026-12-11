@@ -252,7 +252,7 @@ public partial class EnvironmentCheckViewModel(
 
         var text = string.Join(Environment.NewLine, terminalCommands);
         row.TerminalCommands = text;
-        row.CopyCommand = new RelayCommand(() => clipboard.SetText(text));
+        row.CopyCommand = new RelayCommand(() => clipboard.TrySetText(text));
         row.OpenTerminalCommand = new RelayCommand(() =>
         {
             terminal.Open(terminalCommands, fix.Cwd ?? Folder);
@@ -375,6 +375,10 @@ public partial class CheckRowViewModel : ObservableObject
     /// <summary>The commands of a terminal fix, one per line; null for other rows.</summary>
     [ObservableProperty]
     private string? _terminalCommands;
+
+    /// <summary>The result of the last click on the copy button (copied, or refused); null before the first one.</summary>
+    [ObservableProperty]
+    private string? _copyMessage;
 
     /// <summary>What to do by hand when a terminal fix has no commands (for example setting the platform); null otherwise.</summary>
     [ObservableProperty]

@@ -48,7 +48,7 @@ public sealed class NotificationService(SnackbarMessageQueue queue) : INotificat
 /// <summary>The Windows clipboard.</summary>
 public sealed class ClipboardService : IClipboardService
 {
-    public void SetText(string text)
+    public bool TrySetText(string text)
     {
         // Another program (or a locked session) can hold the clipboard for a moment: try a few times.
         for (var attempt = 1; ; attempt++)
@@ -56,7 +56,7 @@ public sealed class ClipboardService : IClipboardService
             try
             {
                 Clipboard.SetDataObject(text, copy: true);
-                return;
+                return true;
             }
             catch (ExternalException) when (attempt < 5)
             {
@@ -65,7 +65,7 @@ public sealed class ClipboardService : IClipboardService
             catch (ExternalException)
             {
                 // Still held: copying is a convenience and the commands stay selectable on the page, so go on.
-                return;
+                return true;
             }
         }
     }

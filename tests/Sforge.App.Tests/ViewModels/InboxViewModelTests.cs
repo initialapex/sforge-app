@@ -468,6 +468,32 @@ public sealed class InboxViewModelTests
             StringComparison.Ordinal);
     }
 
+    [Fact]
+    [Trait("AC", "clipboard.inbox-failure")]
+    public void Copy_WhenTheClipboardRefuses_SaysSo_AndTheAnswersStayForASecondClick()
+    {
+        CardsHub();
+        var page = Create();
+        Card(page, "a").Options[1].IsSelected = true;
+        Card(page, "b").IsOtherSelected = true;
+        Card(page, "b").OtherText = "45 s";
+        _clipboard.Refuses = true;
+
+        Group(page, W4.Id).CopyCommand.Execute(null);
+
+        Assert.Equal(["沒有複製成功：剪貼簿目前無法使用，請再按一次"], _notifications.Shown);
+        Assert.Equal("複製回答（2）", Group(page, W4.Id).CopyLabel);
+        Assert.True(Card(page, "a").Options[1].IsSelected);
+        Assert.Equal("45 s", Card(page, "b").OtherText);
+
+        _clipboard.Refuses = false;
+        Assert.True(Group(page, W4.Id).CopyCommand.CanExecute(null));
+        Group(page, W4.Id).CopyCommand.Execute(null);
+
+        Assert.Equal(Copied, _notifications.Shown[^1]);
+        Assert.EndsWith("\n- a: 驅動程式發出的斷線事件\n- b: 45 s", _clipboard.Text, StringComparison.Ordinal);
+    }
+
     // w5 in verify (m1 no result, m2 PASS at HEAD, auto x no result), w8 in implement with a manual case not ok,
     // w9 in pr with a manual case verified at an older commit.
     private static readonly WorkspaceInfo W8 = Ws("20261211-w8", "implement", AgentActivity.Idle, null);

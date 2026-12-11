@@ -36,7 +36,7 @@ public sealed partial class RepoMenuViewModel(
     [RelayCommand]
     private void CopyPath()
     {
-        clipboard.SetText(Path);
+        clipboard.TrySetText(Path);
         notifications.Show(localizer.Get("repoMenu.copied"));
     }
 

@@ -17,13 +17,13 @@ public class EnvironmentCheckViewModelTests
     private readonly FakeTerminalLauncher _terminal = new();
     private readonly FakeClipboard _clipboard = new();
 
-    private EnvironmentCheckViewModel Create() =>
-        new(Root, _sforge, _commands, _terminal, _clipboard, new Localizer(AppLocale.TraditionalChinese));
+    private EnvironmentCheckViewModel Create(AppLocale locale = AppLocale.TraditionalChinese) =>
+        new(Root, _sforge, _commands, _terminal, _clipboard, new Localizer(locale));
 
-    private async Task<EnvironmentCheckViewModel> Checked(DoctorReport report)
+    private async Task<EnvironmentCheckViewModel> Checked(DoctorReport report, AppLocale locale = AppLocale.TraditionalChinese)
     {
         _sforge.Then(report);
-        var check = Create();
+        var check = Create(locale);
         await check.CheckAsync();
         return check;
     }
@@ -338,6 +338,27 @@ public class EnvironmentCheckViewModelTests
         config.CopyCommand!.Execute(null);
 
         Assert.Equal(["git switch develop", "git merge --no-ff chore/sforge-setup"], _clipboard.Text!.ReplaceLineEndings("\n").Split('\n'));
+    }
+
+    [Theory]
+    [Trait("AC", "clipboard.envcheck-feedback")]
+    [InlineData(AppLocale.TraditionalChinese, "沒有複製成功：剪貼簿目前無法使用，請再按一次", "已複製指令")]
+    [InlineData(AppLocale.English, "Not copied: the clipboard is not available. Try again.", "Commands copied")]
+    public async Task TerminalFix_Copy_SaysItsResultInTheRow(AppLocale locale, string refused, string copied)
+    {
+        var check = await Checked(Doctor.AfterSetup(Root), locale);
+        var config = Row(check, "sforge-config");
+        var rows = check.MachineRows.Concat(check.RepoRows).ToList();
+        Assert.All(rows, r => Assert.Null(r.CopyMessage));
+
+        _clipboard.Refuses = true;
+        config.CopyCommand!.Execute(null);
+        Assert.Equal(refused, config.CopyMessage);
+
+        _clipboard.Refuses = false;
+        config.CopyCommand.Execute(null);
+        Assert.Equal(copied, config.CopyMessage);
+        Assert.All(rows.Where(r => r != config), r => Assert.Null(r.CopyMessage));
     }
 
     [Fact]

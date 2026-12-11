@@ -269,7 +269,7 @@ public partial class CloneViewModel : ObservableObject
     [RelayCommand]
     private void CopyTest()
     {
-        _clipboard.SetText(SshTestCommand);
+        _clipboard.TrySetText(SshTestCommand);
         Message = _localizer.Get("clone.copied");
     }
 
