@@ -52,7 +52,9 @@ public partial class App : Application
         _host.Services.GetRequiredService<ForgeHub>();
         await _host.StartAsync();
 
-        // Permission prompts of the claude sessions this app starts arrive on this pipe (APP-22).
+        // Permission prompts of the claude sessions this app starts arrive on this pipe (APP-22). AgentSessions
+        // subscribes to the broker when it is created: create it first, so every prompt reaches the hub (inbox).
+        _host.Services.GetRequiredService<IAgentSessions>();
         _host.Services.GetRequiredService<PermissionBroker>().Start();
 
         // Apply the Windows theme before the window shows, so it does not flash in the wrong one.
@@ -76,6 +78,7 @@ public partial class App : Application
             // after it runs. Disposing the host disposes the source again, which does nothing.
             _host.Services.GetRequiredService<WorkspaceSource>().Dispose();
             _host.Services.GetRequiredService<WorkspaceDetailSource>().Dispose();
+            _host.Services.GetRequiredService<MergeSource>().Dispose();
 
             // The app owns the claude sessions it started: stop them, then close the permission pipe.
             await _host.Services.GetRequiredService<ClaudeSessionLauncher>().StopAllAsync();
@@ -166,8 +169,19 @@ public partial class App : Application
         services.AddSingleton<MainViewModel>();
         services.AddSingleton<ChatPanelViewModel>();
 
-        // Pages: a new instance each time they are shown.
-        services.AddTransient<InboxViewModel>();
+        // The inbox's services (APP-15, APP-22): the app's agent sessions and their permission prompts, the merge
+        // check of workspaces in phase pr, and sforge close.
+        services.AddSingleton<IAgentSessions>(sp => new AgentSessions(
+            sp.GetRequiredService<ForgeHub>(),
+            sp.GetRequiredService<ClaudeSessionLauncher>().Create,
+            sp.GetRequiredService<PermissionBroker>(),
+            sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<MergeSource>();
+        services.AddSingleton<IMergeSource>(sp => sp.GetRequiredService<MergeSource>());
+        services.AddSingleton<IWorkspaceCloser, WorkspaceCloser>();
+
+        // Pages. The inbox subscribes to the hub once, so it lives as long as the app.
+        services.AddSingleton<InboxViewModel>();
         // The workspace list subscribes to the hub once, so it lives as long as the app.
         services.AddSingleton<WorkspacesViewModel>();
         // The workspace detail (screen D) shows one workspace at a time and subscribes once, like the list.

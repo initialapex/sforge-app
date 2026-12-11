@@ -205,17 +205,29 @@
                                     <!-- Wide enough for "Workspaces" in English. -->
                                     <Setter Property="Width" Value="96" />
                                     <Setter Property="AutomationProperties.AutomationId" Value="{Binding AutomationId}" />
-                                    <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
+                                    <!-- "收件匣，9 件待處理" while the inbox has items (rail-count). -->
+                                    <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
                                     <!-- A click on the selected item shows its page again (from the workspace detail). -->
                                     <EventSetter Event="PreviewMouseLeftButtonDown" Handler="OnRailItemPreviewMouseLeftButtonDown" />
                                 </Style>
                             </TabControl.ItemContainerStyle>
                             <TabControl.ItemTemplate>
                                 <DataTemplate DataType="{x:Type vm:NavigationItem}">
-                                    <StackPanel>
-                                        <materialDesign:PackIcon Kind="{Binding Icon}" Width="24" Height="24" HorizontalAlignment="Center" />
-                                        <TextBlock Text="{Binding Title}" HorizontalAlignment="Center" />
-                                    </StackPanel>
+                                    <Grid>
+                                        <StackPanel>
+                                            <materialDesign:PackIcon Kind="{Binding Icon}" Width="24" Height="24" HorizontalAlignment="Center" />
+                                            <TextBlock Text="{Binding Title}" HorizontalAlignment="Center" />
+                                        </StackPanel>
+                                        <!-- The inbox count at the icon's top right; none at 0 (rail-count). -->
+                                        <Border MinWidth="18" Height="18" CornerRadius="9" Padding="5,0" Margin="0,-4,-10,0"
+                                                HorizontalAlignment="Right" VerticalAlignment="Top"
+                                                Background="{DynamicResource App.Brush.Attention}"
+                                                Visibility="{Binding HasCount, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                            <TextBlock FontSize="11" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                       Foreground="{DynamicResource App.Brush.Surface}" Text="{Binding Count}"
+                                                       AutomationProperties.AutomationId="{Binding AutomationId, StringFormat='{}{0}Count'}" />
+                                        </Border>
+                                    </Grid>
                                 </DataTemplate>
                             </TabControl.ItemTemplate>
                             <TabControl.ContentTemplate>

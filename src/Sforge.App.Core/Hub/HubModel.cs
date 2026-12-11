@@ -50,11 +50,27 @@ public sealed record HubState(
     string? Error)
 {
     private static readonly IReadOnlyDictionary<string, WorkspaceDetail> NoDetails = new Dictionary<string, WorkspaceDetail>(StringComparer.Ordinal);
+    private static readonly IReadOnlyDictionary<string, ReviewDraft> NoDrafts = new Dictionary<string, ReviewDraft>(StringComparer.Ordinal);
 
     public static HubState Empty { get; } = new(null, [], false, false, null, null);
 
     /// <summary>The details of the listed workspaces that have been read, by workspace id.</summary>
     public IReadOnlyDictionary<string, WorkspaceDetail> Details { get; init; } = NoDetails;
+
+    /// <summary>The permission prompts of app sessions that wait for the developer, in arrival order.</summary>
+    public IReadOnlyList<PendingPermission> Permissions { get; init; } = [];
+
+    /// <summary>The agent sessions the app started, in open order.</summary>
+    public IReadOnlyList<AgentSessionInfo> Sessions { get; init; } = [];
+
+    /// <summary>The picked answers of decision cards, by workspace id; a workspace without an answer has no entry.</summary>
+    public IReadOnlyDictionary<string, ReviewDraft> Drafts { get; init; } = NoDrafts;
+
+    /// <summary>The workspaces in phase pr whose branch is merged into the base branch, in list order.</summary>
+    public IReadOnlyList<string> Merged { get; init; } = [];
+
+    /// <summary>The message of the last merge check's failed fetch; null when none failed.</summary>
+    public string? MergeError { get; init; }
 }
 
 /// <summary>What one input changed, for subscribers that animate or update in place.</summary>

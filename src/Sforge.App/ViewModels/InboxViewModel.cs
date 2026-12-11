@@ -1,10 +1,826 @@
+using System.Collections.ObjectModel;
+using System.Text;
+using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Sforge.App.Core.Cli;
+using Sforge.App.Core.Hub;
 using Sforge.App.Core.Localization;
+using Sforge.App.Core.Permissions;
+using Sforge.App.Services;
 
 namespace Sforge.App.ViewModels;
 
-/// <summary>The inbox page (empty in the skeleton).</summary>
-public sealed class InboxViewModel(Localizer localizer) : ObservableObject
+/// <summary>
+/// The inbox (screen C, APP-15): what needs the developer, most urgent first, in the sections agent 停下來了, 要你決定,
+/// 要你驗收 and 可以收尾. Items come from <see cref="InboxBuilder"/> over the hub snapshot; this ViewModel adds texts and
+/// commands. A singleton that subscribes to the hub once, like the workspace list.
+/// </summary>
+/// <remarks>
+/// Every hub change derives the items again, but an item that is still there keeps its ViewModel (by key), and the
+/// sections and their lists are updated in place: an open reason box, a typed answer, or the keyboard focus survive
+/// the next list refresh, and typing an answer (one draft change per key) does not rebuild the page.
+/// </remarks>
+public sealed partial class InboxViewModel : ObservableObject
 {
-    public string Title { get; } = localizer.Get("nav.inbox");
+    private readonly ForgeHub _hub;
+    private readonly IAgentSessions _sessions;
+    private readonly IWorkspaceCloser _closer;
+    private readonly IClipboardService _clipboard;
+    private readonly INotificationService _notifications;
+    private readonly IFolderOpener _folders;
+    private readonly Localizer _localizer;
+    private readonly TimeProvider _time;
+
+    private readonly Dictionary<InboxSectionKey, InboxSectionViewModel> _sections = [];
+    private Dictionary<string, InboxItemViewModel> _items = new(StringComparer.Ordinal);
+
+    // The repository whose first full read has ended; until then the page shows 正在讀取….
+    private string? _readRepository;
+
+    public InboxViewModel(
+        ForgeHub hub,
+        IAgentSessions sessions,
+        IWorkspaceCloser closer,
+        IClipboardService clipboard,
+        INotificationService notifications,
+        IFolderOpener folders,
+        Localizer localizer,
+        TimeProvider time)
+    {
+        ArgumentNullException.ThrowIfNull(hub);
+        ArgumentNullException.ThrowIfNull(localizer);
+        _hub = hub;
+        _sessions = sessions;
+        _closer = closer;
+        _clipboard = clipboard;
+        _notifications = notifications;
+        _folders = folders;
+        _localizer = localizer;
+        _time = time;
+        Title = localizer.Get("nav.inbox");
+        Lead = localizer.Get("inbox.lead");
+        LoadingText = localizer.Get("inbox.loading");
+        EmptyText = localizer.Get("inbox.empty");
+
+        // Relative times are recomputed on every hub change, like the workspace list's.
+        hub.Changed += (_, e) => Build(e.State);
+        Build(hub.State);
+    }
+
+    /// <summary>收件匣.</summary>
+    public string Title { get; }
+
+    /// <summary>要你處理的事，最急的在最上面。處理完就會消失。</summary>
+    public string Lead { get; }
+
+    /// <summary>正在讀取…</summary>
+    public string LoadingText { get; }
+
+    /// <summary>沒有要你處理的事。agent 有需要時會出現在這裡。</summary>
+    public string EmptyText { get; }
+
+    /// <summary>The sections that have items, in the order stops, decide, verify, close.</summary>
+    public ObservableCollection<InboxSectionViewModel> Sections { get; } = [];
+
+    /// <summary>True while the repository is open but the first full read has not ended (no section shows).</summary>
+    [ObservableProperty]
+    private bool _isLoading;
+
+    /// <summary>True when everything is read and nothing waits.</summary>
+    [ObservableProperty]
+    private bool _isEmpty;
+
+    private void Build(HubState state)
+    {
+        var inbox = InboxBuilder.Build(state);
+        if (inbox.IsReady)
+        {
+            _readRepository = state.RepositoryPath;
+        }
+
+        // A workspace that appears later is read on its own: the page keeps showing what it has meanwhile.
+        var read = state.RepositoryPath is not null
+            && string.Equals(_readRepository, state.RepositoryPath, StringComparison.OrdinalIgnoreCase);
+        IsLoading = state.RepositoryPath is not null && !read;
+        if (!read)
+        {
+            _items.Clear();
+            Collections.Sync(Sections, []);
+            IsEmpty = false;
+            return;
+        }
+
+        var workspaces = new Dictionary<string, WorkspaceInfo>(StringComparer.Ordinal);
+        foreach (var workspace in state.Workspaces)
+        {
+            workspaces.TryAdd(workspace.Id, workspace);
+        }
+
+        var next = new Dictionary<string, InboxItemViewModel>(StringComparer.Ordinal);
+        var sections = new List<InboxSectionViewModel>();
+        foreach (var section in inbox.Sections)
+        {
+            if (!_sections.TryGetValue(section.Key, out var page))
+            {
+                var key = section.Key.ToString().ToLowerInvariant();
+                page = new InboxSectionViewModel(key, _localizer.Get("inbox.section." + key));
+                _sections[section.Key] = page;
+            }
+
+            page.Count = section.Count;
+            Collections.Sync(page.Items, [.. section.Items.Select(item => Item(item, state, workspaces, next))]);
+            sections.Add(page);
+        }
+
+        _items = next;
+        Collections.Sync(Sections, sections);
+        IsEmpty = Sections.Count == 0;
+    }
+
+    // The ViewModel of one item: the one already shown under the same key, or a new one; then its live texts.
+    private InboxItemViewModel Item(InboxItem item, HubState state, Dictionary<string, WorkspaceInfo> workspaces, Dictionary<string, InboxItemViewModel> next)
+    {
+        var workspace = item.WorkspaceId is { } id ? workspaces.GetValueOrDefault(id) : null;
+        InboxItemViewModel view;
+        string? time;
+        switch (item)
+        {
+            case PermissionItem permission:
+                view = Reuse(next, "permission:" + permission.Permission.Ask.RequestId, () => new PermissionItemViewModel(permission, _sessions, _localizer));
+                time = Ago(permission.Permission.At);
+                break;
+            case FailedSessionItem failed:
+                // A session that fails again after a restart is a new item (new exit code and log).
+                view = Reuse(next, $"failed:{failed.Session.SessionId}:{failed.Session.At.UtcTicks}", () => new FailedItemViewModel(failed.Session, _sessions, _notifications, _localizer));
+                time = Ago(failed.Session.At);
+                break;
+            case TerminalWaitItem terminal:
+                view = Reuse(next, "terminal:" + terminal.Workspace.Id, () => new TerminalItemViewModel(terminal.Workspace, _folders, _localizer));
+                time = terminal.Workspace.ActivityUpdatedAt is { } updated ? _localizer.Format("workspaces.updated", Ago(updated)) : null;
+                break;
+            case DecisionGroupItem group:
+                var cards = (DecisionGroupViewModel)Reuse(next, "decide:" + group.Workspace.Id, () => new DecisionGroupViewModel(group.Workspace.Id, _hub, _clipboard, _notifications, _localizer, _time));
+                cards.Update(group.Workspace, group.Cards, state.Drafts.GetValueOrDefault(group.Workspace.Id));
+                view = cards;
+                time = null;
+                break;
+            case VerifyItem verify:
+                view = Reuse(next, $"verify:{verify.Workspace.Id}:{string.Join('\n', verify.ManualCaseIds)}", () => new VerifyItemViewModel(verify.Workspace.Id, verify.ManualCaseIds, _localizer));
+                time = WorkspaceTime(verify.Workspace);
+                break;
+            case CloseItem close:
+                view = Reuse(next, $"close:{close.Workspace.Id}:{close.BaseBranch}", () => new CloseItemViewModel(close.Workspace, close.BaseBranch, _closer, _notifications, _localizer));
+                time = WorkspaceTime(close.Workspace);
+                break;
+            default:
+                throw new ArgumentException($"The inbox does not know the item {item.GetType().Name}.", nameof(item));
+        }
+
+        view.WorkspaceTitle = workspace?.Title;
+        view.TimeText = time;
+        return view;
+    }
+
+    private InboxItemViewModel Reuse(Dictionary<string, InboxItemViewModel> next, string key, Func<InboxItemViewModel> create)
+    {
+        var view = _items.GetValueOrDefault(key) ?? create();
+        next[key] = view;
+        return view;
+    }
+
+    private string? WorkspaceTime(WorkspaceInfo workspace) => workspace.ActivityUpdatedAt is { } updated ? Ago(updated) : null;
+
+    private string Ago(DateTimeOffset at) => WorkspacesViewModel.Ago(_localizer, _time, at);
+}
+
+/// <summary>Updates an observable list in place to a new order of the same or new items, so shown items keep their controls.</summary>
+internal static class Collections
+{
+    public static void Sync<T>(ObservableCollection<T> target, IReadOnlyList<T> wanted)
+        where T : class
+    {
+        for (var i = target.Count - 1; i >= 0; i--)
+        {
+            if (!wanted.Contains(target[i]))
+            {
+                target.RemoveAt(i);
+            }
+        }
+
+        for (var i = 0; i < wanted.Count; i++)
+        {
+            if (i < target.Count && ReferenceEquals(target[i], wanted[i]))
+            {
+                continue;
+            }
+
+            var at = target.IndexOf(wanted[i]);
+            if (at >= 0)
+            {
+                target.Move(at, i);
+            }
+            else
+            {
+                target.Insert(i, wanted[i]);
+            }
+        }
+    }
+}
+
+/// <summary>
+/// One section of the inbox: <see cref="Key"/> is stops, decide, verify, or close; <see cref="Count"/> counts each
+/// decision card and every other item once.
+/// </summary>
+public sealed partial class InboxSectionViewModel(string key, string title) : ObservableObject
+{
+    public string Key { get; } = key;
+
+    public string Title { get; } = title;
+
+    [ObservableProperty]
+    private int _count;
+
+    public ObservableCollection<InboxItemViewModel> Items { get; } = [];
+}
+
+/// <summary>An item of the inbox; <see cref="WorkspaceTitle"/> is plain text until the workspace detail page exists.</summary>
+public abstract partial class InboxItemViewModel : ObservableObject
+{
+    public string? WorkspaceId { get; init; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AccessibleName))]
+    private string? _workspaceTitle;
+
+    /// <summary>"最後更新 …" or the item's own time; null when there is none.</summary>
+    [ObservableProperty]
+    private string? _timeText;
+
+    /// <summary>The item's kind line, such as 等你允許 or 執行失敗.</summary>
+    public abstract string Heading { get; }
+
+    /// <summary>What a screen reader reads for the item: its kind line and the workspace.</summary>
+    public string AccessibleName =>
+        string.IsNullOrEmpty(WorkspaceTitle) ? Heading : Heading + " · " + WorkspaceTitle;
+}
+
+/// <summary>
+/// A permission prompt of an app session. Risky: warning style, 仍要允許一次 then 拒絕… with deny the default; Normal:
+/// 拒絕… then 允許一次 with allow the default (the default button is the last one).
+/// </summary>
+public sealed partial class PermissionItemViewModel : InboxItemViewModel
+{
+    /// <inheritdoc />
+    public override string Heading => KindText;
+
+    private readonly IAgentSessions _sessions;
+
+    public PermissionItemViewModel(PermissionItem item, IAgentSessions sessions, Localizer localizer)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        ArgumentNullException.ThrowIfNull(localizer);
+        _sessions = sessions;
+        var ask = item.Permission.Ask;
+        var risky = ask.Risk == PermissionRisk.Risky;
+        WorkspaceId = item.WorkspaceId;
+        RequestId = ask.RequestId;
+        KindText = localizer.Get(risky ? "inbox.permission.risky" : "inbox.permission.normal");
+        IsWarning = risky;
+        ToolText = localizer.Format("inbox.permission.tool", ask.ToolName);
+        CommandText = Command(ask.Input);
+        var reasons = ask.Findings.Select(f => f.Reason).Where(r => !string.IsNullOrWhiteSpace(r)).ToList();
+        var reason = reasons.Count > 0 ? string.Join(" ", reasons) : ask.Note;
+        ReasonText = string.IsNullOrWhiteSpace(reason) ? null : localizer.Format("inbox.permission.reason", reason);
+        AllowLabel = localizer.Get(risky ? "inbox.permission.allowAnyway" : "inbox.permission.allowOnce");
+        DenyLabel = localizer.Get("inbox.permission.deny");
+        IsAllowDefault = !risky;
+        IsDenyDefault = risky;
+        DenyPlaceholder = localizer.Get("inbox.permission.denyPlaceholder");
+        DenyCancelLabel = localizer.Get("inbox.permission.denyCancel");
+        DenyConfirmLabel = localizer.Get("inbox.permission.denyConfirm");
+    }
+
+    public string RequestId { get; }
+
+    /// <summary>"有風險的指令，等你允許" or "等你允許".</summary>
+    public string KindText { get; }
+
+    public bool IsWarning { get; }
+
+    /// <summary>"agent 想執行 Bash：".</summary>
+    public string ToolText { get; }
+
+    /// <summary>The command of a Bash or PowerShell call; otherwise the tool's input.</summary>
+    public string CommandText { get; }
+
+    /// <summary>"sforge guard：&lt;reason&gt;", or null when guard gave none.</summary>
+    public string? ReasonText { get; }
+
+    public string AllowLabel { get; }
+
+    public string DenyLabel { get; }
+
+    public bool IsAllowDefault { get; }
+
+    public bool IsDenyDefault { get; }
+
+    public string DenyPlaceholder { get; }
+
+    public string DenyCancelLabel { get; }
+
+    public string DenyConfirmLabel { get; }
+
+    /// <summary>True while the reason box of 拒絕… is open.</summary>
+    [ObservableProperty]
+    private bool _isDenying;
+
+    [ObservableProperty]
+    private string _denyReason = string.Empty;
+
+    // The item leaves once the hub resolves the request (AnswerPermission resolves it, answered or already gone).
+    [RelayCommand]
+    private void Allow() => _sessions.AnswerPermission(RequestId, PermissionAnswer.AllowOnce);
+
+    [RelayCommand]
+    private void Deny() => IsDenying = true;
+
+    [RelayCommand]
+    private void DenyConfirm()
+    {
+        IsDenying = false;
+        _sessions.AnswerPermission(RequestId, PermissionAnswer.Deny(string.IsNullOrWhiteSpace(DenyReason) ? null : DenyReason.Trim()));
+    }
+
+    [RelayCommand]
+    private void DenyCancel() => IsDenying = false;
+
+    private static string Command(JsonElement input) =>
+        input.ValueKind == JsonValueKind.Object
+        && input.TryGetProperty("command", out var command)
+        && command.ValueKind == JsonValueKind.String
+            ? command.GetString() ?? string.Empty
+            : input.ValueKind == JsonValueKind.Undefined ? string.Empty : input.GetRawText();
+}
+
+/// <summary>An app session that ended on its own: 看記錄 shows its stderr tail under the item, 重新啟動 agent resumes it.</summary>
+public sealed partial class FailedItemViewModel : InboxItemViewModel
+{
+    /// <inheritdoc />
+    public override string Heading => TitleText;
+
+    private readonly IAgentSessions _sessions;
+    private readonly INotificationService _notifications;
+    private readonly Localizer _localizer;
+
+    public FailedItemViewModel(AgentSessionInfo session, IAgentSessions sessions, INotificationService notifications, Localizer localizer)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(localizer);
+        _sessions = sessions;
+        _notifications = notifications;
+        _localizer = localizer;
+        WorkspaceId = session.WorkspaceId;
+        SessionId = session.SessionId;
+        TitleText = localizer.Get("inbox.failed.title");
+        DetailText = localizer.Format("inbox.failed.detail", session.ExitCode ?? 0);
+        LogLabel = localizer.Get("inbox.failed.log");
+        RestartLabel = localizer.Get("inbox.failed.restart");
+        LogText = session.StdErrTail;
+    }
+
+    public Guid SessionId { get; }
+
+    /// <summary>執行失敗.</summary>
+    public string TitleText { get; }
+
+    /// <summary>"agent 的工作階段意外結束（exit code N）。"</summary>
+    public string DetailText { get; }
+
+    public bool IsWarning => true;
+
+    public string LogLabel { get; }
+
+    public string RestartLabel { get; }
+
+    public bool IsRestartDefault => true;
+
+    /// <summary>The stderr tail the session ended with.</summary>
+    public string? LogText { get; }
+
+    [ObservableProperty]
+    private bool _isLogVisible;
+
+    [RelayCommand]
+    private void ToggleLog() => IsLogVisible = !IsLogVisible;
+
+    // The item leaves once the hub sees the session running again.
+    [RelayCommand]
+    private async Task RestartAsync()
+    {
+        try
+        {
+            await _sessions.RestartAsync(SessionId).ConfigureAwait(true);
+        }
+        catch (InvalidOperationException ex)
+        {
+            _notifications.Show(_localizer.Format("inbox.failed.restartError", ex.Message));
+        }
+    }
+}
+
+/// <summary>A workspace waiting in a terminal session; 開啟工作區資料夾 opens its worktree in File Explorer.</summary>
+public sealed partial class TerminalItemViewModel : InboxItemViewModel
+{
+    /// <inheritdoc />
+    public override string Heading => TitleText;
+
+    private readonly IFolderOpener _folders;
+    private readonly string _path;
+
+    public TerminalItemViewModel(WorkspaceInfo workspace, IFolderOpener folders, Localizer localizer)
+    {
+        ArgumentNullException.ThrowIfNull(workspace);
+        ArgumentNullException.ThrowIfNull(localizer);
+        _folders = folders;
+        _path = workspace.Path;
+        WorkspaceId = workspace.Id;
+        TitleText = localizer.Get("inbox.terminal.title");
+        Text = localizer.Get("inbox.terminal.text");
+        OpenFolderLabel = localizer.Get("inbox.terminal.openFolder");
+    }
+
+    /// <summary>agent 在終端機等你.</summary>
+    public string TitleText { get; }
+
+    public string Text { get; }
+
+    public string OpenFolderLabel { get; }
+
+    [RelayCommand]
+    private void OpenFolder() => _folders.Open(_path);
+}
+
+/// <summary>The decision cards of one workspace, and the button that copies the picked answers as one message.</summary>
+public sealed partial class DecisionGroupViewModel : InboxItemViewModel
+{
+    /// <inheritdoc />
+    public override string Heading => CountText;
+
+    private readonly ForgeHub _hub;
+    private readonly IClipboardService _clipboard;
+    private readonly INotificationService _notifications;
+    private readonly Localizer _localizer;
+    private readonly TimeProvider _time;
+
+    public DecisionGroupViewModel(string workspaceId, ForgeHub hub, IClipboardService clipboard, INotificationService notifications, Localizer localizer, TimeProvider time)
+    {
+        _hub = hub;
+        _clipboard = clipboard;
+        _notifications = notifications;
+        _localizer = localizer;
+        _time = time;
+        WorkspaceId = workspaceId;
+    }
+
+    /// <summary>The workspace's phase, shown as a chip.</summary>
+    [ObservableProperty]
+    private string _phaseText = string.Empty;
+
+    /// <summary>"N 題等你決定"; it is also the group's heading, so the accessible name follows it.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AccessibleName))]
+    private string _countText = string.Empty;
+
+    public ObservableCollection<DecisionCardViewModel> Cards { get; } = [];
+
+    /// <summary>The cards with an answer that counts (an option, or 其他 with text).</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(CopyCommand))]
+    private int _answeredCount;
+
+    /// <summary>"複製回答（n）".</summary>
+    [ObservableProperty]
+    private string _copyLabel = string.Empty;
+
+    /// <summary>Takes the workspace's cards and draft from a new snapshot; a card whose entry is unchanged stays.</summary>
+    internal void Update(WorkspaceInfo workspace, IReadOnlyList<OpenView> open, ReviewDraft? draft)
+    {
+        PhaseText = workspace.Phase;
+        CountText = _localizer.Format("inbox.decide.count", open.Count);
+        var cards = open
+            .Select(entry => Cards.FirstOrDefault(c => c.Shows(entry)) ?? new DecisionCardViewModel(workspace.Id, entry, _localizer, SetAnswer))
+            .ToList();
+        Collections.Sync(Cards, cards);
+        foreach (var card in cards)
+        {
+            card.Sync(draft?.Answers.GetValueOrDefault(card.Slug));
+        }
+
+        AnsweredCount = cards.Count(c => c.IsAnswered);
+        CopyLabel = _localizer.Format("inbox.copy", AnsweredCount);
+    }
+
+    // The draft lives in the hub (draft-store): the card reads its answer back from there.
+    private void SetAnswer(string slug, CardAnswer answer) =>
+        _hub.Apply(new DraftAnswerSet(WorkspaceId!, slug, answer, _time.GetUtcNow()));
+
+    // copy-message: the header, then one line per answered card in the group's order; the answers stay picked.
+    [RelayCommand(CanExecute = nameof(CanCopy))]
+    private void Copy()
+    {
+        var text = new StringBuilder(_localizer.Format("inbox.copy.header", WorkspaceId ?? string.Empty));
+        foreach (var card in Cards.Where(c => c.IsAnswered))
+        {
+            text.Append('\n').Append("- ").Append(card.Slug).Append(": ").Append(card.AnswerText);
+        }
+
+        _clipboard.SetText(text.ToString());
+        _notifications.Show(_localizer.Get("inbox.copied"));
+    }
+
+    private bool CanCopy() => AnsweredCount > 0;
+}
+
+/// <summary>One Open entry of a workspace: the question, its options (建議 on the recommended one), 其他, and 理由.</summary>
+public sealed partial class DecisionCardViewModel : ObservableObject
+{
+    private readonly OpenView _entry;
+    private readonly Action<string, CardAnswer> _answer;
+    private readonly string _pickedLabel;
+    private readonly string _waitingText;
+
+    // True while the card shows the hub's draft: those changes are not new picks.
+    private bool _syncing;
+
+    public DecisionCardViewModel(string workspaceId, OpenView entry, Localizer localizer, Action<string, CardAnswer> answer)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentNullException.ThrowIfNull(localizer);
+        _entry = entry;
+        _answer = answer;
+        _pickedLabel = localizer.Get("inbox.card.picked");
+        _waitingText = localizer.Get("inbox.card.waiting");
+        WorkspaceId = workspaceId;
+        Slug = entry.Name;
+        Question = entry.Question ?? string.Empty;
+        var recommend = entry.Recommend?.Trim();
+        var recommendText = localizer.Get("inbox.card.recommend");
+        Options =
+        [
+            .. OptionTexts(entry).Select((text, index) => new CardOptionViewModel(
+                index, text, string.Equals(text, recommend, StringComparison.Ordinal), recommendText,
+                $"InboxCardOption-{workspaceId}-{entry.Name}-{index}", Pick)),
+        ];
+        OtherLabel = localizer.Get("inbox.card.other");
+        OtherPlaceholder = localizer.Get("inbox.card.otherPlaceholder");
+        WhyText = string.IsNullOrWhiteSpace(entry.Why) ? null : localizer.Format("inbox.card.why", entry.Why);
+        _stateText = _waitingText;
+    }
+
+    public string WorkspaceId { get; }
+
+    public string Slug { get; }
+
+    /// <summary>"{workspace id}-{slug}": the suffix of the card's AutomationIds.</summary>
+    public string Key => $"{WorkspaceId}-{Slug}";
+
+    /// <summary>The radio group of the card's options and 其他.</summary>
+    public string GroupName => $"InboxCard|{WorkspaceId}|{Slug}";
+
+    public string Question { get; }
+
+    public IReadOnlyList<CardOptionViewModel> Options { get; }
+
+    /// <summary>其他.</summary>
+    public string OtherLabel { get; }
+
+    public string OtherPlaceholder { get; }
+
+    /// <summary>"理由：…", or null when the entry has no why.</summary>
+    public string? WhyText { get; }
+
+    /// <summary>"已選，待複製" once an answer that counts is picked; null otherwise.</summary>
+    [ObservableProperty]
+    private string? _pickedText;
+
+    /// <summary>The chip on the card: "等你決定", or "已選，待複製".</summary>
+    [ObservableProperty]
+    private string _stateText;
+
+    /// <summary>True when the card has an option, or 其他 with text.</summary>
+    [ObservableProperty]
+    private bool _isAnswered;
+
+    /// <summary>Picking 其他 shows its text box; picking it sets the card's draft answer.</summary>
+    [ObservableProperty]
+    private bool _isOtherSelected;
+
+    [ObservableProperty]
+    private string _otherText = string.Empty;
+
+    /// <summary>The picked option's text, or the 其他 text.</summary>
+    internal string AnswerText => Options.FirstOrDefault(o => o.IsSelected)?.Text ?? OtherText.Trim();
+
+    /// <summary>Whether this card shows the entry as it is now (an edited question or option makes a new card).</summary>
+    internal bool Shows(OpenView entry) =>
+        string.Equals(entry.Name, _entry.Name, StringComparison.Ordinal)
+        && string.Equals(entry.Question, _entry.Question, StringComparison.Ordinal)
+        && string.Equals(entry.Recommend, _entry.Recommend, StringComparison.Ordinal)
+        && string.Equals(entry.Why, _entry.Why, StringComparison.Ordinal)
+        && OptionTexts(entry).SequenceEqual(OptionTexts(_entry), StringComparer.Ordinal);
+
+    /// <summary>Shows the hub's draft answer of this card (null: nothing picked).</summary>
+    internal void Sync(CardAnswer? answer)
+    {
+        _syncing = true;
+        try
+        {
+            foreach (var option in Options)
+            {
+                option.IsSelected = answer?.Option == option.Index;
+            }
+
+            IsOtherSelected = answer is { Option: null };
+            if (answer is { Option: null })
+            {
+                OtherText = answer.Other ?? string.Empty;
+            }
+
+            IsAnswered = answer is not null && (answer.Option is not null || !string.IsNullOrWhiteSpace(answer.Other));
+            PickedText = IsAnswered ? _pickedLabel : null;
+            StateText = PickedText ?? _waitingText;
+        }
+        finally
+        {
+            _syncing = false;
+        }
+    }
+
+    partial void OnIsOtherSelectedChanged(bool value)
+    {
+        if (value && !_syncing)
+        {
+            _answer(Slug, new CardAnswer(null, OtherText));
+        }
+    }
+
+    partial void OnOtherTextChanged(string value)
+    {
+        if (IsOtherSelected && !_syncing)
+        {
+            _answer(Slug, new CardAnswer(null, value));
+        }
+    }
+
+    private void Pick(int index)
+    {
+        if (!_syncing)
+        {
+            _answer(Slug, new CardAnswer(index, null));
+        }
+    }
+
+    // open-card-rule: the options split at "|", in order.
+    private static IEnumerable<string> OptionTexts(OpenView entry) =>
+        entry.Options.SelectMany(o => o.Split('|')).Select(o => o.Trim()).Where(o => o.Length > 0);
+}
+
+/// <summary>One option of a decision card; checking it sets the card's draft answer.</summary>
+public sealed partial class CardOptionViewModel(int index, string text, bool isRecommended, string recommendText, string automationId, Action<int> picked)
+    : ObservableObject
+{
+    public int Index { get; } = index;
+
+    public string Text { get; } = text;
+
+    public bool IsRecommended { get; } = isRecommended;
+
+    /// <summary>建議.</summary>
+    public string RecommendText { get; } = recommendText;
+
+    /// <summary>InboxCardOption-{workspace id}-{slug}-{index}.</summary>
+    public string AutomationId { get; } = automationId;
+
+    [ObservableProperty]
+    private bool _isSelected;
+
+    // A radio button that loses its check is not an answer: only a check picks.
+    partial void OnIsSelectedChanged(bool value)
+    {
+        if (value)
+        {
+            picked(Index);
+        }
+    }
+}
+
+/// <summary>A workspace with manual cases not passed at HEAD; no button until the detail page's 驗收 tab exists.</summary>
+public sealed class VerifyItemViewModel : InboxItemViewModel
+{
+    /// <inheritdoc />
+    public override string Heading => KindText;
+
+    public VerifyItemViewModel(string workspaceId, IReadOnlyList<string> caseIds, Localizer localizer)
+    {
+        ArgumentNullException.ThrowIfNull(caseIds);
+        ArgumentNullException.ThrowIfNull(localizer);
+        WorkspaceId = workspaceId;
+        CaseIds = caseIds;
+        KindText = localizer.Get("inbox.section.verify");
+        Text = localizer.Format("inbox.verify.text", caseIds.Count, string.Join(localizer.Get("inbox.verify.separator"), caseIds));
+    }
+
+    /// <summary>要你驗收.</summary>
+    public string KindText { get; }
+
+    /// <summary>"還有 N 個 case 要你手動檢查：&lt;ids&gt;".</summary>
+    public string Text { get; }
+
+    public IReadOnlyList<string> CaseIds { get; }
+}
+
+/// <summary>A merged workspace: 收尾 asks once, then runs <c>sforge close</c>; a failure stays on the item.</summary>
+public sealed partial class CloseItemViewModel : InboxItemViewModel
+{
+    /// <inheritdoc />
+    public override string Heading => TitleText;
+
+    private readonly IWorkspaceCloser _closer;
+    private readonly INotificationService _notifications;
+    private readonly Localizer _localizer;
+    private readonly string _title;
+
+    public CloseItemViewModel(WorkspaceInfo workspace, string? baseBranch, IWorkspaceCloser closer, INotificationService notifications, Localizer localizer)
+    {
+        ArgumentNullException.ThrowIfNull(workspace);
+        ArgumentNullException.ThrowIfNull(localizer);
+        _closer = closer;
+        _notifications = notifications;
+        _localizer = localizer;
+        _title = workspace.Title;
+        WorkspaceId = workspace.Id;
+        TitleText = localizer.Get("inbox.close.title");
+        MergedText = localizer.Get("workspaces.badge.merged");
+        KindText = localizer.Get("inbox.section.close");
+        Text = localizer.Format("inbox.close.text", string.IsNullOrWhiteSpace(baseBranch) ? localizer.Get("inbox.close.baseUnknown") : baseBranch);
+        CloseLabel = localizer.Get("inbox.close.button");
+        ConfirmText = localizer.Get("inbox.close.confirmText");
+        CancelLabel = localizer.Get("inbox.close.cancel");
+        ConfirmLabel = localizer.Get("inbox.close.confirm");
+    }
+
+    /// <summary>已合併 可以收尾 (the item's name; the page shows it as the 已合併 chip and 可以收尾).</summary>
+    public string TitleText { get; }
+
+    /// <summary>已合併.</summary>
+    public string MergedText { get; }
+
+    /// <summary>可以收尾.</summary>
+    public string KindText { get; }
+
+    /// <summary>"分支已合併進 &lt;base&gt;。收尾會執行 sforge close。"</summary>
+    public string Text { get; }
+
+    public string CloseLabel { get; }
+
+    public string ConfirmText { get; }
+
+    public string CancelLabel { get; }
+
+    public string ConfirmLabel { get; }
+
+    /// <summary>True while the confirmation shows.</summary>
+    [ObservableProperty]
+    private bool _isConfirming;
+
+    /// <summary>"無法收尾：…" after a failed close; null otherwise.</summary>
+    [ObservableProperty]
+    private string? _errorText;
+
+    [RelayCommand]
+    private void Close()
+    {
+        ErrorText = null;
+        IsConfirming = true;
+    }
+
+    [RelayCommand]
+    private void Cancel() => IsConfirming = false;
+
+    // The closer refreshes the list after a close, which takes the item away.
+    [RelayCommand]
+    private async Task ConfirmAsync()
+    {
+        IsConfirming = false;
+        var error = await _closer.CloseAsync(WorkspaceId!).ConfigureAwait(true);
+        if (error is null)
+        {
+            _notifications.Show(_localizer.Format("inbox.close.done", _title));
+        }
+        else
+        {
+            ErrorText = _localizer.Format("inbox.close.error", error);
+        }
+    }
 }
