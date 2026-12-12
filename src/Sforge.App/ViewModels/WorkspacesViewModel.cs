@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Localization;
+using Sforge.App.Services;
 
 namespace Sforge.App.ViewModels;
 
@@ -32,16 +33,21 @@ public partial class WorkspacesViewModel : ObservableObject
     private readonly TimeProvider _time;
 
     private readonly IWorkspaceOpener? _opener;
+    private readonly IChatPanel? _chat;
 
     public WorkspacesViewModel(ForgeHub hub, IWorkspaceSource source, Localizer localizer, TimeProvider time)
         : this(hub, source, localizer, time, null)
     {
     }
 
-    /// <summary>The app's constructor: <paramref name="opener"/> shows a workspace's detail page (screen D).</summary>
-    public WorkspacesViewModel(ForgeHub hub, IWorkspaceSource source, Localizer localizer, TimeProvider time, IWorkspaceOpener? opener)
+    /// <summary>
+    /// The app's constructor: <paramref name="opener"/> shows a workspace's detail page (screen D), <paramref name="chat"/>
+    /// its agent's conversation.
+    /// </summary>
+    public WorkspacesViewModel(ForgeHub hub, IWorkspaceSource source, Localizer localizer, TimeProvider time, IWorkspaceOpener? opener, IChatPanel? chat = null)
     {
         _opener = opener;
+        _chat = chat;
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(localizer);
         _source = source;
@@ -53,9 +59,17 @@ public partial class WorkspacesViewModel : ObservableObject
         LoadingText = localizer.Get("workspaces.loading");
         EmptyText = localizer.Get("workspaces.empty");
         OpenLabel = localizer.Get("workspaces.open");
+        ChatLabel = localizer.Get("workspaces.chat");
 
         // Relative times are recomputed on every hub change, so they are at most one safety refresh (60 s) old.
-        hub.Changed += (_, e) => Build(e.State);
+        // The rows show nothing of a conversation, so its inputs (many a second) do not rebuild them.
+        hub.Changed += (_, e) =>
+        {
+            if (!e.IsConversationOnly)
+            {
+                Build(e.State);
+            }
+        };
         Build(hub.State);
     }
 
@@ -95,6 +109,12 @@ public partial class WorkspacesViewModel : ObservableObject
 
     /// <summary>The 開啟 button of a row (entry-and-back decision).</summary>
     public string OpenLabel { get; }
+
+    /// <summary>The 對話 button of a row (entry-points decision).</summary>
+    public string ChatLabel { get; }
+
+    [RelayCommand]
+    private void Chat(WorkspaceRowViewModel row) => _chat?.Show(row.Id);
 
     [RelayCommand]
     private void Open(WorkspaceRowViewModel row) => _opener?.Open(row.Id);

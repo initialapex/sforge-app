@@ -33,7 +33,7 @@ public sealed record WorkspaceDetail(string WorkspaceId, ReqView? Req, VerifyLis
 
 /// <summary>
 /// The app's shared state (hub-shape decision): one immutable snapshot that every screen reads. It holds the
-/// workspace slice and, per workspace, its details.
+/// workspace slice and, per workspace, its details, plus the app's agent sessions with their conversations.
 /// </summary>
 /// <param name="RepositoryPath">The opened repository, or null before one is opened.</param>
 /// <param name="Workspaces">The workspaces in the order the CLI lists them.</param>
@@ -52,6 +52,8 @@ public sealed record HubState(
     private static readonly IReadOnlyDictionary<string, WorkspaceDetail> NoDetails = new Dictionary<string, WorkspaceDetail>(StringComparer.Ordinal);
     private static readonly IReadOnlyDictionary<string, ReviewDraft> NoDrafts = new Dictionary<string, ReviewDraft>(StringComparer.Ordinal);
 
+    private static readonly IReadOnlyDictionary<Guid, Transcript> NoTranscripts = new Dictionary<Guid, Transcript>();
+
     public static HubState Empty { get; } = new(null, [], false, false, null, null);
 
     /// <summary>The details of the listed workspaces that have been read, by workspace id.</summary>
@@ -62,6 +64,9 @@ public sealed record HubState(
 
     /// <summary>The agent sessions the app started, in open order.</summary>
     public IReadOnlyList<AgentSessionInfo> Sessions { get; init; } = [];
+
+    /// <summary>The conversations of <see cref="Sessions"/>, by session id (transcript-in-hub).</summary>
+    public IReadOnlyDictionary<Guid, Transcript> Transcripts { get; init; } = NoTranscripts;
 
     /// <summary>The picked answers of decision cards, by workspace id; a workspace without an answer has no entry.</summary>
     public IReadOnlyDictionary<string, ReviewDraft> Drafts { get; init; } = NoDrafts;
@@ -105,8 +110,17 @@ public sealed record DetailsRead(string WorkspaceId, ReqView? Req, VerifyList? V
 public sealed record DetailsFailed(string WorkspaceId, string Message, DateTimeOffset At) : HubInput(At);
 
 /// <summary>The new snapshot and what the input changed in it.</summary>
-public sealed class HubChangedEventArgs(HubState state, IReadOnlyList<HubChange> changes) : EventArgs
+public sealed class HubChangedEventArgs(HubState state, IReadOnlyList<HubChange> changes, HubInput? input = null) : EventArgs
 {
+    /// <summary>The input that was applied (the session history and, later, APP-24's recording read it).</summary>
+    public HubInput? Input { get; } = input;
+
+    /// <summary>
+    /// True when the input touched one conversation only. These come many times a second while an agent works, so
+    /// screens that show nothing of a conversation skip them.
+    /// </summary>
+    public bool IsConversationOnly => Input is ChatEventReceived or MessageSent;
+
     public HubState State { get; } = state;
 
     public IReadOnlyList<HubChange> Changes { get; } = changes;

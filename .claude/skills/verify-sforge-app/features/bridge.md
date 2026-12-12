@@ -1,10 +1,11 @@
 # Bridge
 
 The chat panel's web page (`https://sforge-ui.invalid/chat/index.html`, files from `src/Sforge.App.Web`) talks
-to C# only through the WebView2 message channel, JSON `{ "type": ... }`. On load the page sends `ready`; C#
-answers `init` with theme, locale and the whole string table; the page shows a "bridge test" view with what it
-received and answers `init-ack`; C# then shows the connected status. Later `theme` messages switch the page's
-theme. Navigation to any other origin is blocked.
+to C# only through the WebView2 message channel, JSON `{ "type": ... }` (`Sforge.App.Core/Bridge`). On load the page
+sends `ready`; C# answers `init` with theme, locale and the whole string table; the page writes them on its `html`
+element (`lang`, `data-theme`, `data-string-count`) and answers `init-ack`; C# then sends the conversation
+([chat-panel.md](chat-panel.md)). Later `theme` messages switch the page's theme. An unknown or malformed message is
+dropped and logged. Navigation to any other origin is blocked.
 
 ## Entry points
 - App start (the chat panel loads the page).
@@ -12,21 +13,20 @@ theme. Navigation to any other origin is blocked.
 ## Cases
 
 ### bridge.roundtrip  [agent]
-- Preconditions: app launched with `--locale zh-TW`.
+- Preconditions: app launched with `--locale zh-TW` and a DevTools port (see the verify skill, Launch).
 - Steps:
   1. Count the string entries with the command in the verify skill (Drive) -> N.
-  2. Wait for the handshake -> `sforge ui wait ChatPanelStatus --match "網頁已連線"` -> "網頁已連線 · zh-TW ·
-     <light|dark> · N 個字串" (theme as Windows has it).
-  3. Look at the page -> screenshot -> the page shows "橋接測試" and "收到 N 個字串 · zh-TW · <theme>", the same
-     values as the status (C# sets the status only from the page's `init-ack`).
-- Evidence: the output of the count command, `sforge ui read ChatPanelStatus` output, and the screenshot of the window.
+  2. `chat-page.ps1 -Expr "JSON.stringify([document.documentElement.lang, document.documentElement.dataset.theme,
+     document.documentElement.dataset.stringCount])"` -> `zh-TW`, the theme Windows has for apps, and N.
+  3. `sforge ui tree --id ChatPanel` -> no `ChatPanelStatus` (C# hides it only after the page's `init-ack`).
+- Evidence: the output of the count command, the page's values, the tree.
 
 ## States
 default: connected / loading: "正在連線網頁…" until the page answers / error: "網頁無法載入：<reason>" when
 WebView2 is missing or the page fails / empty, disabled: n/a
 
 ## Gotchas
-- The page's text is not in the UI Automation tree (the `ChatWebView` pane shows only "chat"); prove what the
-  page received through `ChatPanelStatus` plus the screenshot.
+- The page's text is not in the UI Automation tree (the `ChatWebView` pane shows only "chat"): read the page through
+  DevTools.
 - The number of strings changes whenever `Strings.cs` changes: never write it into a case; count it from the
   source as the verify skill says, and match the pattern in waits.

@@ -1,8 +1,8 @@
 using System.Collections.ObjectModel;
 using System.Text;
-using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Sforge.App.Core.Bridge;
 using Sforge.App.Core.Cli;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Localization;
@@ -31,6 +31,7 @@ public sealed partial class InboxViewModel : ObservableObject
     private readonly IFolderOpener _folders;
     private readonly Localizer _localizer;
     private readonly TimeProvider _time;
+    private readonly IChatPanel? _chat;
 
     private readonly Dictionary<InboxSectionKey, InboxSectionViewModel> _sections = [];
     private Dictionary<string, InboxItemViewModel> _items = new(StringComparer.Ordinal);
@@ -46,7 +47,8 @@ public sealed partial class InboxViewModel : ObservableObject
         INotificationService notifications,
         IFolderOpener folders,
         Localizer localizer,
-        TimeProvider time)
+        TimeProvider time,
+        IChatPanel? chat = null)
     {
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(localizer);
@@ -58,13 +60,22 @@ public sealed partial class InboxViewModel : ObservableObject
         _folders = folders;
         _localizer = localizer;
         _time = time;
+        _chat = chat;
         Title = localizer.Get("nav.inbox");
         Lead = localizer.Get("inbox.lead");
         LoadingText = localizer.Get("inbox.loading");
         EmptyText = localizer.Get("inbox.empty");
+        OpenChatText = localizer.Get("wsSummary.now.showChat");
 
         // Relative times are recomputed on every hub change, like the workspace list's.
-        hub.Changed += (_, e) => Build(e.State);
+        // No item comes from a conversation's own inputs (many a second while an agent writes).
+        hub.Changed += (_, e) =>
+        {
+            if (!e.IsConversationOnly)
+            {
+                Build(e.State);
+            }
+        };
         Build(hub.State);
     }
 
@@ -79,6 +90,9 @@ public sealed partial class InboxViewModel : ObservableObject
 
     /// <summary>沒有要你處理的事。agent 有需要時會出現在這裡。</summary>
     public string EmptyText { get; }
+
+    /// <summary>看對話: the tooltip of an item's workspace title.</summary>
+    public string OpenChatText { get; }
 
     /// <summary>The sections that have items, in the order stops, decide, verify, close.</summary>
     public ObservableCollection<InboxSectionViewModel> Sections { get; } = [];
@@ -185,6 +199,7 @@ public sealed partial class InboxViewModel : ObservableObject
     private InboxItemViewModel Reuse(Dictionary<string, InboxItemViewModel> next, string key, Func<InboxItemViewModel> create)
     {
         var view = _items.GetValueOrDefault(key) ?? create();
+        view.Chat = _chat;
         next[key] = view;
         return view;
     }
@@ -244,10 +259,13 @@ public sealed partial class InboxSectionViewModel(string key, string title) : Ob
     public ObservableCollection<InboxItemViewModel> Items { get; } = [];
 }
 
-/// <summary>An item of the inbox; <see cref="WorkspaceTitle"/> is plain text until the workspace detail page exists.</summary>
+/// <summary>An item of the inbox; <see cref="WorkspaceTitle"/> is also the button that shows the workspace's conversation.</summary>
 public abstract partial class InboxItemViewModel : ObservableObject
 {
     public string? WorkspaceId { get; init; }
+
+    /// <summary>The panel that shows the conversations; null where there is none.</summary>
+    internal IChatPanel? Chat { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(AccessibleName))]
@@ -256,6 +274,18 @@ public abstract partial class InboxItemViewModel : ObservableObject
     /// <summary>"最後更新 …" or the item's own time; null when there is none.</summary>
     [ObservableProperty]
     private string? _timeText;
+
+    /// <summary>The item's workspace name: shows that workspace's conversation in the panel (panel-scope).</summary>
+    [RelayCommand]
+    private void OpenChat() => ShowChat(ChatFocus.None);
+
+    private protected void ShowChat(ChatFocus focus)
+    {
+        if (WorkspaceId is { } id)
+        {
+            Chat?.Show(id, focus);
+        }
+    }
 
     /// <summary>The item's kind line, such as 等你允許 or 執行失敗.</summary>
     public abstract string Heading { get; }
@@ -282,20 +312,18 @@ public sealed partial class PermissionItemViewModel : InboxItemViewModel
         ArgumentNullException.ThrowIfNull(localizer);
         _sessions = sessions;
         var ask = item.Permission.Ask;
-        var risky = ask.Risk == PermissionRisk.Risky;
+        var card = ConversationText.Permission(ask, localizer);
         WorkspaceId = item.WorkspaceId;
-        RequestId = ask.RequestId;
-        KindText = localizer.Get(risky ? "inbox.permission.risky" : "inbox.permission.normal");
-        IsWarning = risky;
-        ToolText = localizer.Format("inbox.permission.tool", ask.ToolName);
-        CommandText = Command(ask.Input);
-        var reasons = ask.Findings.Select(f => f.Reason).Where(r => !string.IsNullOrWhiteSpace(r)).ToList();
-        var reason = reasons.Count > 0 ? string.Join(" ", reasons) : ask.Note;
-        ReasonText = string.IsNullOrWhiteSpace(reason) ? null : localizer.Format("inbox.permission.reason", reason);
-        AllowLabel = localizer.Get(risky ? "inbox.permission.allowAnyway" : "inbox.permission.allowOnce");
+        RequestId = card.RequestId;
+        KindText = card.KindText;
+        IsWarning = card.IsRisky;
+        ToolText = card.ToolText;
+        CommandText = card.CommandText;
+        ReasonText = card.ReasonText;
+        AllowLabel = card.AllowLabel;
         DenyLabel = localizer.Get("inbox.permission.deny");
-        IsAllowDefault = !risky;
-        IsDenyDefault = risky;
+        IsAllowDefault = !card.IsDenyDefault;
+        IsDenyDefault = card.IsDenyDefault;
         DenyPlaceholder = localizer.Get("inbox.permission.denyPlaceholder");
         DenyCancelLabel = localizer.Get("inbox.permission.denyCancel");
         DenyConfirmLabel = localizer.Get("inbox.permission.denyConfirm");
@@ -354,16 +382,9 @@ public sealed partial class PermissionItemViewModel : InboxItemViewModel
 
     [RelayCommand]
     private void DenyCancel() => IsDenying = false;
-
-    private static string Command(JsonElement input) =>
-        input.ValueKind == JsonValueKind.Object
-        && input.TryGetProperty("command", out var command)
-        && command.ValueKind == JsonValueKind.String
-            ? command.GetString() ?? string.Empty
-            : input.ValueKind == JsonValueKind.Undefined ? string.Empty : input.GetRawText();
 }
 
-/// <summary>An app session that ended on its own: 看記錄 shows its stderr tail under the item, 重新啟動 agent resumes it.</summary>
+/// <summary>An app session that ended on its own: 看記錄 shows its conversation, which ends with its stderr tail; 重新啟動 agent resumes it.</summary>
 public sealed partial class FailedItemViewModel : InboxItemViewModel
 {
     /// <inheritdoc />
@@ -408,11 +429,9 @@ public sealed partial class FailedItemViewModel : InboxItemViewModel
     /// <summary>The stderr tail the session ended with.</summary>
     public string? LogText { get; }
 
-    [ObservableProperty]
-    private bool _isLogVisible;
-
+    /// <summary>看記錄: the conversation in the panel, at its end (entry-points decision).</summary>
     [RelayCommand]
-    private void ToggleLog() => IsLogVisible = !IsLogVisible;
+    private void ShowLog() => ShowChat(ChatFocus.End);
 
     // The item leaves once the hub sees the session running again.
     [RelayCommand]

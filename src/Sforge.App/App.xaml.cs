@@ -57,6 +57,9 @@ public partial class App : Application
         _host.Services.GetRequiredService<IAgentSessions>();
         _host.Services.GetRequiredService<PermissionBroker>().Start();
 
+        // Restores a repository's conversations after its first list, so it must see that list.
+        _host.Services.GetRequiredService<SessionHistory>();
+
         // Apply the Windows theme before the window shows, so it does not flash in the wrong one.
         _host.Services.GetRequiredService<ThemeService>().Start();
 
@@ -70,21 +73,25 @@ public partial class App : Application
         await app.StartAsync();
     }
 
-    protected override async void OnExit(ExitEventArgs e)
+    protected override void OnExit(ExitEventArgs e)
     {
-        if (_host is not null)
+        if (_host is { } host)
         {
-            // Stop the list runs, timers and file watchers before the first await: the app may end before the code
-            // after it runs. Disposing the host disposes the source again, which does nothing.
-            _host.Services.GetRequiredService<WorkspaceSource>().Dispose();
-            _host.Services.GetRequiredService<WorkspaceDetailSource>().Dispose();
-            _host.Services.GetRequiredService<MergeSource>().Dispose();
+            host.Services.GetRequiredService<WorkspaceSource>().Dispose();
+            host.Services.GetRequiredService<WorkspaceDetailSource>().Dispose();
+            host.Services.GetRequiredService<MergeSource>().Dispose();
 
-            // The app owns the claude sessions it started: stop them, then close the permission pipe.
-            await _host.Services.GetRequiredService<ClaudeSessionLauncher>().StopAllAsync();
-            await _host.Services.GetRequiredService<PermissionBroker>().DisposeAsync();
-            await _host.StopAsync();
-            _host.Dispose();
+            // The app owns the claude sessions it started: stop them, close the permission pipe, then finish the
+            // history. The process ends when OnExit returns (an await would return too early), so wait here, longer
+            // than a claude gets to end on its own.
+            Task.Run(async () =>
+            {
+                await host.Services.GetRequiredService<ClaudeSessionLauncher>().StopAllAsync();
+                await host.Services.GetRequiredService<PermissionBroker>().DisposeAsync();
+                await host.Services.GetRequiredService<SessionHistory>().FlushAsync();
+                await host.StopAsync();
+            }).Wait(TimeSpan.FromSeconds(15));
+            host.Dispose();
         }
 
         base.OnExit(e);
@@ -124,6 +131,7 @@ public partial class App : Application
         // The repository button's menu on the title bar: File Explorer, and the main window's Snackbar for
         // "path copied" (MainWindow shows this queue; created with the window, on the UI thread).
         services.AddSingleton<IFolderOpener, FolderOpener>();
+        services.AddSingleton<ILinkOpener, LinkOpener>();
         services.AddSingleton(_ => new SnackbarMessageQueue(TimeSpan.FromSeconds(3)));
         services.AddSingleton<INotificationService, NotificationService>();
         services.AddSingleton<Func<string, RepoMenuViewModel>>(sp => folder =>
@@ -167,15 +175,22 @@ public partial class App : Application
         services.AddSingleton<Func<string, EnvironmentCheckViewModel>>(sp => folder =>
             ActivatorUtilities.CreateInstance<EnvironmentCheckViewModel>(sp, folder));
         services.AddSingleton<MainViewModel>();
+        // The chat panel shows one workspace's conversation; the other screens pick which.
         services.AddSingleton<ChatPanelViewModel>();
+        services.AddSingleton<IChatPanel>(sp => sp.GetRequiredService<ChatPanelViewModel>());
 
         // The inbox's services (APP-15, APP-22): the app's agent sessions and their permission prompts, the merge
         // check of workspaces in phase pr, and sforge close.
-        services.AddSingleton<IAgentSessions>(sp => new AgentSessions(
+        services.AddSingleton(sp => new AgentSessions(
             sp.GetRequiredService<ForgeHub>(),
             sp.GetRequiredService<ClaudeSessionLauncher>().Create,
             sp.GetRequiredService<PermissionBroker>(),
-            sp.GetRequiredService<TimeProvider>()));
+            sp.GetRequiredService<TimeProvider>(),
+            options.ClaudeArguments));
+        services.AddSingleton<IAgentSessions>(sp => sp.GetRequiredService<AgentSessions>());
+        services.AddSingleton<IConversations>(sp => sp.GetRequiredService<AgentSessions>());
+        services.AddSingleton(sp => new SessionHistory(
+            sp.GetRequiredService<ForgeHub>(), options.DataRoot, sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton<MergeSource>();
         services.AddSingleton<IMergeSource>(sp => sp.GetRequiredService<MergeSource>());
         services.AddSingleton<IWorkspaceCloser, WorkspaceCloser>();
@@ -187,7 +202,8 @@ public partial class App : Application
         // The workspace detail (screen D) shows one workspace at a time and subscribes once, like the list.
         services.AddSingleton<WorkspaceDetailViewModel>();
         services.AddSingleton<IWorkspaceOpener>(sp => sp.GetRequiredService<WorkspaceDetailViewModel>());
-        services.AddTransient<ChatViewModel>();
+        // The sessions page subscribes once too.
+        services.AddSingleton<ChatViewModel>();
 
         return builder.Build();
     }

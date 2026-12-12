@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
@@ -15,6 +16,7 @@ public partial class MainWindow : Window
     public MainWindow(SnackbarMessageQueue messages)
     {
         InitializeComponent();
+        DataContextChanged += OnDataContextChanged;
 
         // Short messages from the ViewModels (INotificationService) arrive through this shared queue.
         MainSnackbar.MessageQueue = messages;
@@ -32,6 +34,37 @@ public partial class MainWindow : Window
             }
         };
     }
+
+    /// <summary>Closing asks first while agents work (close-while-running); the ViewModel closes the window afterwards.</summary>
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        base.OnClosing(e);
+        if (DataContext is AppWindowViewModel window && !window.RequestClose())
+        {
+            e.Cancel = true;
+
+            // Closed from the taskbar: the question must be seen.
+            if (WindowState == WindowState.Minimized)
+            {
+                SystemCommands.RestoreWindow(this);
+            }
+        }
+    }
+
+    private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.OldValue is AppWindowViewModel old)
+        {
+            old.CloseConfirmed -= OnCloseConfirmed;
+        }
+
+        if (e.NewValue is AppWindowViewModel window)
+        {
+            window.CloseConfirmed += OnCloseConfirmed;
+        }
+    }
+
+    private void OnCloseConfirmed(object? sender, EventArgs e) => Close();
 
     // Window state is the View's business; the ViewModel only provides the button names.
     private void OnMinimizeClick(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);

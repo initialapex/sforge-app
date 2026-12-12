@@ -49,6 +49,7 @@ the last content, the two header buttons disabled, and no error line.
 | `DetailBadge-Spec`, `DetailBadge-ChecksWaiting`, `DetailBadge-ChecksFailed` | Tab badges (only when shown) |
 | `DetailLoading`, `DetailError`, `DetailGone` | Page state lines |
 | `NowText`, `NowTime`, `NowAction` | The 現在 card |
+| `NowChat` | 看對話: the card has no other button, so it leads to the chat panel |
 | `SummaryGoal`, `Number-<key>`, `NumberValue-<key>` | Goal; the number buttons and values, key `decisions`, `open`, `passed` |
 | `ProgressLine-<id>`, `ProgressMark-<id>`, `ProgressNote-<id>` | A Progress line (Name = step text), its mark and note |
 | `SpecGoal`, `OpenCard-<name>`, `OpenQuestion-<name>`, `OpenOption-<name>-<n>`, `OpenLocked-<name>` | 規格: goal and decision cards (`<n>` from 1) |
@@ -72,6 +73,11 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
 
 ### summary.now-card / summary.goal-numbers / summary.progress / spec-tab.content / verify-tab.content  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (SummaryTests, SpecTabTests, VerifyTabTests).
+
+### now-card.app-session  [auto]
+- With a session the app started: a waiting permission comes before every other rule (agent 等你允許：<tool>, 到對話處理
+  focuses its card in the chat panel); a working one reads agent 正在工作; idle and working cards have 看對話. Evidence:
+  `dotnet test -c Release --filter "AC=now-card.app-session"` (NowCardAppSessionTests).
 
 ### detail.open  [agent]
 - Preconditions: the fixture; the app launched with `--repo <fixture> --sforge <0.3.0 or later> --locale zh-TW`

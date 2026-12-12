@@ -2,6 +2,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Sforge.App.Core.Cli;
+using Sforge.App.Core.Bridge;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Localization;
 using Sforge.App.Core.Setup;
@@ -48,10 +49,13 @@ public enum CaseResult
 public sealed record PhaseStepViewModel(string Name, PhaseSegment Segment);
 
 /// <summary>
-/// The 現在 card: <see cref="NeedsYou"/> draws it orange; <see cref="ActionText"/> and <see cref="ActionTab"/> are
-/// set together when the card has a button.
+/// The 現在 card: <see cref="NeedsYou"/> draws it orange; when the card has a button, <see cref="ActionText"/> is set
+/// together with <see cref="ActionTab"/>, or with <see cref="ActionFocus"/> when it leads to the conversation.
 /// </summary>
-public sealed record NowCardViewModel(string Text, string? TimeText, bool NeedsYou, string? ActionText, DetailTab? ActionTab);
+public sealed record NowCardViewModel(string Text, string? TimeText, bool NeedsYou, string? ActionText, DetailTab? ActionTab)
+{
+    public ChatFocus? ActionFocus { get; init; }
+}
 
 /// <summary>One number of the summary; <see cref="Target"/> is the tab it opens. Key: decisions, open, passed.</summary>
 public sealed record NumberViewModel(string Key, string Value, string Label, DetailTab Target);
@@ -100,6 +104,10 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     private readonly ITerminalLauncher _terminal;
     private readonly Localizer _localizer;
     private readonly TimeProvider _time;
+    private readonly IChatPanel? _chat;
+
+    // What the now card last said about the app's session.
+    private SessionActivity _activity;
 
     // The last list row and details seen for the open workspace: they stay when it leaves the list (workspace-gone).
     private WorkspaceInfo? _workspace;
@@ -112,7 +120,8 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         IFolderOpener folders,
         ITerminalLauncher terminal,
         Localizer localizer,
-        TimeProvider time)
+        TimeProvider time,
+        IChatPanel? chat = null)
     {
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(localizer);
@@ -123,6 +132,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         _terminal = terminal;
         _localizer = localizer;
         _time = time;
+        _chat = chat;
 
         BackText = localizer.Get("wsDetail.back");
         OpenFolderText = localizer.Get("wsDetail.openFolder");
@@ -146,7 +156,14 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         GivenText = localizer.Get("wsChecks.given");
 
         // Every change rebuilds the open workspace, so relative times are at most one safety refresh old.
-        hub.Changed += (_, e) => Build(e.State);
+        // Of a conversation the page shows only whether the agent works: most of its inputs change nothing here.
+        hub.Changed += (_, e) =>
+        {
+            if (!e.IsConversationOnly || ActivityOf(e.State) != _activity)
+            {
+                Build(e.State);
+            }
+        };
     }
 
     public string BackText { get; }
@@ -292,6 +309,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
 
         // The source never throws: a failed read reaches the hub as DetailsFailed and shows as ErrorText.
         _ = _details.RefreshDetailAsync(workspaceId);
+        _chat?.Follow(workspaceId);
         _navigation.NavigateTo<WorkspaceDetailViewModel>();
     }
 
@@ -301,13 +319,32 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     [RelayCommand]
     private void SelectTab(DetailTab tab) => SelectedTab = tab;
 
-    /// <summary>The 現在 card's button: opens the card's tab.</summary>
+    /// <summary>看對話 on the 現在 card while the agent works or is idle; null on the cards that have their own action.</summary>
+    [ObservableProperty]
+    private string? _nowChatText;
+
+    [RelayCommand]
+    private void ShowNowChat() => ShowChat(ChatFocus.None);
+
+    private void ShowChat(ChatFocus focus)
+    {
+        if (WorkspaceId is { } id)
+        {
+            _chat?.Show(id, focus);
+        }
+    }
+
+    /// <summary>The 現在 card's button: opens the card's tab, or the conversation where it needs the developer.</summary>
     [RelayCommand]
     private void RunNowAction()
     {
         if (Now?.ActionTab is { } tab)
         {
             SelectedTab = tab;
+        }
+        else if (Now?.ActionFocus is { } focus)
+        {
+            ShowChat(focus);
         }
     }
 
@@ -346,6 +383,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             _detail = state.Details.GetValueOrDefault(id);
         }
 
+        _activity = ActivityOf(state);
         IsGone = listed is null;
         GoneText = IsGone ? _localizer.Get("wsDetail.gone") : null;
         BuildHeader(_workspace);
@@ -369,7 +407,8 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         ChecksWaitingBadge = waiting > 0 ? _localizer.Format("wsDetail.badge.waiting", waiting) : null;
         ChecksFailedBadge = failed > 0 ? _localizer.Format("wsDetail.badge.failed", failed) : null;
 
-        Now = NowCard(workspace, req, waiting);
+        Now = NowCard(state, workspace, req, waiting);
+        NowChatText = Now.ActionText is null ? _localizer.Get("wsSummary.now.showChat") : null;
         Goal = req.Goal;
         Numbers =
         [
@@ -409,6 +448,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     {
         SpecBadge = ChecksWaitingBadge = ChecksFailedBadge = ChecksHint = null;
         Now = null;
+        NowChatText = null;
         Goal = string.Empty;
         Numbers = [];
         Progress = [];
@@ -419,10 +459,24 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         AutoCases = [];
     }
 
-    // The first rule that applies (now-card decision).
-    private NowCardViewModel NowCard(WorkspaceInfo workspace, ReqView req, int waitingManual)
+    private SessionActivity ActivityOf(HubState state) =>
+        WorkspaceId is { } id ? WorkspaceSessions.ActivityOf(state, id) : SessionActivity.None;
+
+    // The first rule that applies (now-card decision; the app's session: entry-points decision).
+    private NowCardViewModel NowCard(HubState state, WorkspaceInfo workspace, ReqView req, int waitingManual)
     {
-        if (workspace.Activity == AgentActivity.Waiting)
+        var session = WorkspaceSessions.Find(state, workspace.Id);
+        if (session is not null && state.Permissions.FirstOrDefault(p => p.Ask.SessionId == session.SessionId) is { } permission)
+        {
+            return new(_localizer.Format("wsSummary.now.permission", permission.Ask.ToolName), null, true, _localizer.Get("wsSummary.now.goToChat"), null)
+            {
+                ActionFocus = ChatFocus.Permission,
+            };
+        }
+
+        // With a session of the app the list's state is that session's, not a terminal's (as in the inbox).
+        var terminal = session is null or { State: AgentSessionState.Stopped };
+        if (terminal && workspace.Activity == AgentActivity.Waiting)
         {
             var time = workspace.ActivityUpdatedAt is { } at
                 ? _localizer.Format("workspaces.updated", WorkspacesViewModel.Ago(_localizer, _time, at))
@@ -442,9 +496,10 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             return new(_localizer.Format("wsSummary.now.manual", waitingManual), null, true, _localizer.Get("wsSummary.now.startChecks"), DetailTab.Checks);
         }
 
-        return workspace.Activity == AgentActivity.Running
-            ? new(_localizer.Get("wsSummary.now.running"), null, false, null, null)
-            : new(_localizer.Get("wsSummary.now.idle"), null, false, null, null);
+        var text = _activity == SessionActivity.Working ? "wsSummary.now.working"
+            : terminal && workspace.Activity == AgentActivity.Running ? "wsSummary.now.running"
+            : "wsSummary.now.idle";
+        return new(_localizer.Get(text), null, false, null, null);
     }
 
     // An entry is locked while its after: names another entry still in Open.

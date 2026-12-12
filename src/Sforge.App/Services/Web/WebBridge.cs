@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.Web.WebView2.Core;
 using Sforge.App.Core.Bridge;
 
@@ -27,9 +28,12 @@ public sealed class WebBridge : IWebBridge
         }
 
         var message = BridgeSerializer.Parse(e.WebMessageAsJson);
-        if (message is not null)
+        if (message is null)
         {
-            MessageReceived?.Invoke(this, message);
+            Trace.TraceWarning($"A message of the web page was dropped: {e.WebMessageAsJson}");
+            return;
         }
+
+        MessageReceived?.Invoke(this, message);
     }
 }

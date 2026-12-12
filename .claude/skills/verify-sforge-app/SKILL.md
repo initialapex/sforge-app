@@ -48,11 +48,22 @@ A repository whose doctor has orange items (a fresh fixture repository, see feat
 environment check, where `TopBarRepoName` is empty and this wait times out: there, wait for `CheckEnter` instead,
 click it, then wait for the page the case needs.
 
-Ready when the chat page has answered the bridge handshake:
+Ready when the chat page has answered the bridge handshake. The status line shows only while the page loads or
+failed, so it is gone then:
 
 ```powershell
-& $sforge ui wait ChatPanelStatus --match "網頁已連線|Web page connected" --timeout 20
+& $sforge ui tree --id ChatPanel      # ChatPanelToggle and ChatWebView, no ChatPanelStatus
 ```
+
+To read or drive the page itself, launch with a DevTools port of this run (a free one), and ask the page:
+
+```powershell
+$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9333'   # before the launch; remove it after
+$page = '.claude\skills\verify-sforge-app\scripts\chat-page.ps1'
+powershell -NoProfile -File $page -Port 9333 -Expr "document.documentElement.dataset.stringCount"
+```
+
+The page's elements carry `data-id`s; [features/chat-panel.md](features/chat-panel.md) lists them.
 
 Do not pipe the output of `sforge ui launch` into another command (for example `Select-String`), store it in a
 variable, or redirect it: the call can hang. Read its output as it is. The other `sforge ui` commands can be
@@ -81,7 +92,8 @@ again; do not drive an instance this run did not start.
 | `WorkspaceOpen-<id>`, `DetailTitle`, `DetailTab-<tab>`, ... | The workspace detail: see [features/detail.md](features/detail.md) |
 | `ChatPanel` | The chat panel |
 | `ChatPanelToggle` | Collapses the panel to a thin edge, or expands it |
-| `ChatPanelStatus` | Bridge status: "網頁已連線 · zh-TW · dark · N 個字串" / "Web page connected · en · dark · N strings", N = the number of string entries (see below) |
+| `ChatPanelStatus` | Only while the page loads (正在連線網頁…) or failed (網頁無法載入：<reason>) |
+| `ChatPanelState` | Only while the panel is collapsed: the shown agent's state (its Name) |
 | `ChatWebView` | The WebView2 hosting `https://sforge-ui.invalid/chat/index.html` |
 
 ```powershell
@@ -92,10 +104,10 @@ again; do not drive an instance this run did not start.
 & $sforge ui tree --id ChatPanel
 ```
 
-The content of the web page is not readable through UI Automation text; what the page received is proven by
-`ChatPanelStatus`, which C# sets only from the page's `init-ack` message.
+The content of the web page is not readable through UI Automation text: read it with
+[scripts/chat-page.ps1](scripts/chat-page.ps1).
 
-N in the status is the whole string table, so it grows with every new string. Never write it down; take the
+The page's `data-string-count` is the whole string table, so it grows with every new string. Never write it down; take the
 expected N from the source, one entry per line of `Strings.Entries`:
 
 ```powershell
@@ -125,8 +137,8 @@ from the `Start-Process` run above.
 
 ## Live claude (chat back end)
 
-The chat back end (headless claude sessions and permission prompts, APP-22) has no screen yet. Its agent cases
-are driven by live xUnit tests that start a real, logged-in claude, only in the probe repo
+A conversation through the app's own chat panel is driven as [features/chat-panel.md](features/chat-panel.md) says. The
+agent cases of the back end alone (chat-session.live, permission.mcp-mode) are driven by live xUnit tests that start a real, logged-in claude, only in the probe repo
 (`%USERPROFILE%\.sforge\probe\repo`), with `--setting-sources project --strict-mcp-config --model haiku` so the
 developer's own Claude settings, plugins and MCP servers stay out. They are skipped unless `SFORGE_LIVE_CLAUDE=1`,
 and each run costs a few cents.
@@ -162,7 +174,7 @@ under `.sforge/scratch/`):
   instance: `-Action front` (attaches to the foreground thread, then BringWindowToTop and SetForegroundWindow),
   `-Action check` before each shot, or `-Action capture -Out <png>` (PrintWindow of that window only, whatever
   covers it, in physical pixels at any display scaling; it prints the PNG's size, which equals the window's),
-- a value read back another way, for example `sforge ui read ChatPanelStatus` next to the screenshot of the page.
+- a value read back another way, for example the page's DOM next to the screenshot of it.
 
 A final screenshot alone is not proof.
 
@@ -186,6 +198,8 @@ data folder under `.sforge/scratch/` is ignored by git.
   it touches only the process started from `-Exe`.
 - [scripts/menu-rects.ps1](scripts/menu-rects.ps1) `-ProcessId <pid>`: the UI Automation raw view (physical
   pixels) of an open context menu of that process, for spacing checks (titlebar.md).
+- [scripts/chat-page.ps1](scripts/chat-page.ps1) `-Port <DevTools port> -Expr <JavaScript>`: evaluates the expression
+  in the chat page and prints its value.
 - A folder that must not be a git repository (for example for `envcheck.not-a-repo`) has to be outside this
   worktree: a folder under `.sforge/scratch/` is inside the repository and doctor sees it as one.
 

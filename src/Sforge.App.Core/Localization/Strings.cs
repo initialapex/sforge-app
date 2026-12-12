@@ -21,8 +21,6 @@ public static class Strings
         ("chatPanel.connected",  "網頁已連線 · {1} · {2} · {0} 個字串", "Web page connected · {1} · {2} · {0} string|Web page connected · {1} · {2} · {0} strings"),
         ("chatPanel.failed",     "網頁無法載入：{0}",                  "The web page did not load: {0}"),
         ("comments.count",       "{0} 則留言",                         "{0} comment|{0} comments"),
-        ("web.bridgeTitle",      "橋接測試",                           "Bridge test"),
-        ("web.received",         "收到 {0} 個字串 · {1} · {2}",        "Received {0} string · {1} · {2}|Received {0} strings · {1} · {2}"),
 
         // Start screen
         ("start.title",          "開啟一個 repo",                      "Open a repository"),
@@ -248,6 +246,7 @@ public static class Strings
         ("inbox.verify.separator", "、",                               ", "),
 
         ("workspaces.open",      "開啟",                               "Open"),
+        ("workspaces.chat",      "對話",                               "Chat"),
 
         // Workspace detail (screen D): header and tabs. Req section names stay English in both languages (APP-14).
         ("wsDetail.back",        "‹ 工作區",                           "‹ Workspaces"),
@@ -272,6 +271,10 @@ public static class Strings
         ("wsSummary.now.startChecks", "開始驗收",                      "Start checking"),
         ("wsSummary.now.running", "agent 正在工作（終端機）",          "The agent is working (terminal)"),
         ("wsSummary.now.idle",   "agent 閒置中，沒有等你的事",         "The agent is idle; nothing waits for you"),
+        ("wsSummary.now.permission", "agent 等你允許：{0}",                "The agent waits for your permission: {0}"),
+        ("wsSummary.now.goToChat", "到對話處理",                         "Go to the chat"),
+        ("wsSummary.now.working", "agent 正在工作",                     "The agent is working"),
+        ("wsSummary.now.showChat", "看對話",                             "Show the chat"),
         ("wsSummary.goal",       "目標",                               "Goal"),
         ("wsSummary.numbers",    "數字",                               "Numbers"),
         ("wsSummary.progress",   "Progress",                           "Progress"),
@@ -316,6 +319,50 @@ public static class Strings
         ("repoMenu.openExplorer", "在檔案總管開啟",                    "Open in File Explorer"),
         ("repoMenu.openTerminal", "在這裡開終端機",                    "Open terminal here"),
         ("repoMenu.changeFolder", "換資料夾…",                         "Change folder…"),
+
+        // The conversation in the chat panel; the page reads some of these itself (src/Sforge.App.Web/chat).
+        ("chat.none",            "打開一個工作區就會在這裡看到它的 agent 對話", "Open a workspace to see the conversation of its agent here"),
+        ("chat.notStarted",      "lead 還沒啟動。",                    "The lead has not started."),
+        ("chat.gone",            "這個工作區已經結束（不在 sforge list 裡）", "This workspace has ended (it is not in sforge list)"),
+        ("chat.terminalWarning", "終端機裡已有 agent 在這個工作區工作，再啟動一個會兩個同時改檔案。", "An agent in a terminal already works in this workspace. If you start another one, both change the files at the same time."),
+        ("chat.confirm.question", "終端機裡已有 agent 在這個工作區工作，仍要再啟動一個？", "An agent in a terminal already works in this workspace. Start another one?"),
+        ("chat.confirm.yes",     "仍要啟動",                           "Start anyway"),
+        ("chat.confirm.no",      "取消",                               "Cancel"),
+        ("chat.start",           "啟動",                               "Start"),
+        ("chat.send",            "送出",                               "Send"),
+        ("chat.stop",            "停止",                               "Stop"),
+        ("chat.composer.label",  "給 agent 的訊息",                    "Message to the agent"),
+        ("chat.composer.hint",   "Ctrl+Enter 送出 · lead · headless session", "Ctrl+Enter sends · lead · headless session"),
+        ("chat.composer.placeholder", "給 lead 的訊息",                     "Message to the lead"),
+        ("chat.composer.working", "agent 正在工作，訊息會在它這一步做完後送到", "The agent is working; it gets the message after its current step"),
+        ("chat.who",             "agent",                              "agent"),
+        ("chat.role.lead",       "lead",                               "lead"),
+        ("chat.typing",          "agent 正在工作…",                    "The agent is working…"),
+        ("chat.toolOutput",      "輸出",                               "Output"),
+        ("chat.tool.running",    "執行中",                             "Running"),
+        ("chat.tool.done",       "完成",                               "Done"),
+        ("chat.tool.failed",     "失敗",                               "Failed"),
+        ("chat.state.none",      "未啟動",                             "Not started"),
+        ("chat.state.working",   "執行中",                             "Working"),
+        ("chat.state.waiting",   "等你",                               "Waiting for you"),
+        ("chat.state.idle",      "閒置",                               "Idle"),
+        ("chat.state.failed",    "失敗",                               "Failed"),
+        ("chat.turn.end",        "這一輪結束",                         "Turn ended"),
+        ("chat.turn.interrupted", "你停止了這一輪",                     "You stopped this turn"),
+        ("chat.turn.failed",     "這一輪因為錯誤結束。",               "This turn ended with an error."),
+        ("chat.permission.allowed", "你允許了這次執行",                   "You allowed this run"),
+        ("chat.permission.denied", "你拒絕了：{0}",                      "You denied it: {0}"),
+        ("chat.permission.noReason", "（沒寫原因）",                       "(no reason given)"),
+        ("chat.permission.withdrawn", "這個請求已取消",                     "This request was withdrawn"),
+        ("chat.startFailed",     "無法啟動 agent：{0}",                "The agent could not start: {0}"),
+
+        // The sessions page under 對話.
+        ("sessions.empty",       "app 還沒有啟動過 agent。從工作區列的「對話」啟動。", "The app has not started an agent yet. Start one with Chat on a workspace row."),
+
+        // Closing the app while agents work.
+        ("close.question",       "還有 {0} 個 agent 正在工作",         "{0} agent is still working|{0} agents are still working"),
+        ("close.stop",           "停止並關閉",                         "Stop and close"),
+        ("close.cancel",         "取消",                               "Cancel"),
     ];
 
     private static readonly FrozenDictionary<string, (string ZhTw, string En)> ByKey =

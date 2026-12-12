@@ -23,10 +23,28 @@ public sealed class FakeClaudeSession(ClaudeSessionSpec spec) : IClaudeSession
     public Task StartAsync(CancellationToken cancellationToken = default)
     {
         Started = true;
+        return StartError is null ? Task.CompletedTask : Task.FromException(StartError);
+    }
+
+    /// <summary>The messages sent, in order.</summary>
+    public List<string> Sent { get; } = [];
+
+    public int Interrupts { get; private set; }
+
+    /// <summary>When set, <see cref="StartAsync"/> throws it.</summary>
+    public Exception? StartError { get; init; }
+
+    public Task SendAsync(string text, CancellationToken cancellationToken = default)
+    {
+        Sent.Add(text);
         return Task.CompletedTask;
     }
 
-    public Task SendAsync(string text, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public Task InterruptAsync(CancellationToken cancellationToken = default)
+    {
+        Interrupts++;
+        return Task.CompletedTask;
+    }
 
     public Task StopAsync() => Task.CompletedTask;
 
@@ -46,9 +64,12 @@ public sealed class FakeSessionLauncher
 {
     public List<FakeClaudeSession> Created { get; } = [];
 
+    /// <summary>When set, the sessions created from now on fail to start with it.</summary>
+    public Exception? StartError { get; set; }
+
     public IClaudeSession Create(ClaudeSessionSpec spec)
     {
-        var session = new FakeClaudeSession(spec);
+        var session = new FakeClaudeSession(spec) { StartError = StartError };
         Created.Add(session);
         return session;
     }
