@@ -91,11 +91,14 @@ public sealed record EntryMessage(EntryView Entry) : BridgeMessage;
 /// <summary>App to page: scroll to and focus something in the shown conversation.</summary>
 public sealed record FocusMessage(ChatFocus Target) : BridgeMessage;
 
-/// <summary>App to page: what became of a <see cref="SendMessage"/>; the page empties the composer only when it was sent.</summary>
-public sealed record SendResultMessage(bool Sent) : BridgeMessage;
+/// <summary>
+/// App to page: what became of the <see cref="SendMessage"/> of a workspace; the page empties that composer only when
+/// it was sent. Every send gets exactly one answer: this or <see cref="ConfirmStartMessage"/>.
+/// </summary>
+public sealed record SendResultMessage(string WorkspaceId, bool Sent) : BridgeMessage;
 
 /// <summary>App to page: ask once more before starting next to a terminal agent; yes sends the text again, confirmed.</summary>
-public sealed record ConfirmStartMessage(string Question) : BridgeMessage;
+public sealed record ConfirmStartMessage(string WorkspaceId, string Question) : BridgeMessage;
 
 /// <summary>Page to app: the composer's text; it starts the session when there is none.</summary>
 public sealed record SendMessage(string WorkspaceId, string Text, bool Confirmed = false) : BridgeMessage;
