@@ -18,8 +18,8 @@
 /** @typedef {{ type: 'header', header: HeaderView }} HeaderMessage */
 /** @typedef {{ type: 'entry', entry: EntryView }} EntryMessage */
 /** @typedef {{ type: 'focus', target: 'none' | 'permission' | 'end' }} FocusMessage */
-/** @typedef {{ type: 'send-result', sent: boolean }} SendResultMessage */
-/** @typedef {{ type: 'confirm-start', question: string }} ConfirmStartMessage */
+/** @typedef {{ type: 'send-result', workspaceId: string, sent: boolean }} SendResultMessage */
+/** @typedef {{ type: 'confirm-start', workspaceId: string, question: string }} ConfirmStartMessage */
 /** @typedef {ConversationMessage | HeaderMessage | EntryMessage | FocusMessage | SendResultMessage | ConfirmStartMessage} ChatMessage */
 
 /** @typedef {{ type: 'send', workspaceId: string, text: string, confirmed: boolean }} SendMessage */

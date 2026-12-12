@@ -174,10 +174,10 @@ connect(
         focusOn(message.target);
         break;
       case 'send-result':
-        onSendResult(message.sent);
+        onSendResult(message.workspaceId, message.sent);
         break;
       case 'confirm-start':
-        onConfirmStart(message.question);
+        onConfirmStart(message.workspaceId, message.question);
         break;
     }
     followEnd();
