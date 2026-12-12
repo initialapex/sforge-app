@@ -136,26 +136,44 @@ public partial class AppWindowViewModel(
     [ObservableProperty]
     private string? _closeQuestion;
 
-    public string StopAndCloseText => string.Empty;
+    public string StopAndCloseText => localizer.Get("close.stop");
 
-    public string CancelCloseText => string.Empty;
+    public string CancelCloseText => localizer.Get("close.cancel");
+
+    private bool _closeConfirmed;
 
     /// <summary>The app may close now: the window closes itself.</summary>
     public event EventHandler? CloseConfirmed;
 
     /// <summary>The window is about to close: true lets it, false keeps it open and asks (<see cref="CloseQuestion"/>).</summary>
-    public bool RequestClose() => hub is null ? true : throw new NotImplementedException();
-
-    [RelayCommand]
-    private Task StopAndCloseAsync()
+    public bool RequestClose()
     {
-        _ = conversations;
-        CloseConfirmed?.Invoke(this, EventArgs.Empty);
-        throw new NotImplementedException();
+        var atWork = hub is null || _closeConfirmed ? 0 : hub.State.Sessions
+            .Select(s => s.WorkspaceId)
+            .Distinct(StringComparer.Ordinal)
+            .Count(id => WorkspaceSessions.ActivityOf(hub.State, id) is SessionActivity.Working or SessionActivity.Waiting);
+        CloseQuestion = atWork > 0 ? localizer.Format("close.question", atWork) : null;
+        return atWork == 0;
     }
 
     [RelayCommand]
-    private void CancelClose() => throw new NotImplementedException();
+    private async Task StopAndCloseAsync()
+    {
+        if (conversations is not null)
+        {
+            await conversations.StopAllTurnsAsync().ConfigureAwait(true);
+        }
+
+        // 取消 also counts while the turns end.
+        if (CloseQuestion is not null)
+        {
+            _closeConfirmed = true;
+            CloseConfirmed?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    [RelayCommand]
+    private void CancelClose() => CloseQuestion = null;
 
     [RelayCommand]
     private void ShowEnvironment()
@@ -217,6 +235,9 @@ public partial class AppWindowViewModel(
         // sforge close with the same exe in this repository (close-section).
         closer?.Use(check.Folder, check.ExePath ?? string.Empty);
         _ = merges?.OpenAsync(check.Folder);
+
+        // The sessions the chat panel starts have their commands checked (sforge guard) with the same exe.
+        conversations?.Use(check.ExePath ?? string.Empty);
         Page = null;
         if (!_shellStarted)
         {
