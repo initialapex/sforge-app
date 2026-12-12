@@ -381,8 +381,11 @@ public static class WorkspaceSessions
         : state.Transcripts.GetValueOrDefault(session.SessionId)?.TurnRunning == true ? SessionActivity.Working
         : SessionActivity.Idle;
 
-    /// <summary>True when the list says an agent runs or waits in the workspace and it is not the app's (terminal-also-running).</summary>
+    /// <summary>
+    /// True when the list says an agent runs or waits in the workspace and it is not the app's (terminal-also-running).
+    /// A session restored from an earlier run of the app is stopped: the agent at work is a terminal's then too.
+    /// </summary>
     public static bool IsTerminalAgentActive(HubState state, string workspaceId) =>
-        Find(state, workspaceId) is null
+        Find(state, workspaceId) is null or { State: AgentSessionState.Stopped }
         && state.Workspaces.Any(w => string.Equals(w.Id, workspaceId, StringComparison.Ordinal) && w.Activity != AgentActivity.Idle);
 }
