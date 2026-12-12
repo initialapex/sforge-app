@@ -33,7 +33,7 @@ public sealed record WorkspaceDetail(string WorkspaceId, ReqView? Req, VerifyLis
 
 /// <summary>
 /// The app's shared state (hub-shape decision): one immutable snapshot that every screen reads. It holds the
-/// workspace slice and, per workspace, its details.
+/// workspace slice and, per workspace, its details, plus the app's agent sessions with their conversations.
 /// </summary>
 /// <param name="RepositoryPath">The opened repository, or null before one is opened.</param>
 /// <param name="Workspaces">The workspaces in the order the CLI lists them.</param>
@@ -114,6 +114,12 @@ public sealed class HubChangedEventArgs(HubState state, IReadOnlyList<HubChange>
 {
     /// <summary>The input that was applied (the session history and, later, APP-24's recording read it).</summary>
     public HubInput? Input { get; } = input;
+
+    /// <summary>
+    /// True when the input touched one conversation only. These come many times a second while an agent works, so
+    /// screens that show nothing of a conversation skip them.
+    /// </summary>
+    public bool IsConversationOnly => Input is ChatEventReceived or MessageSent;
 
     public HubState State { get; } = state;
 

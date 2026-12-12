@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Text.Json;
 using Sforge.App.Core.Chat;
 using Sforge.App.Core.Permissions;
 
@@ -75,11 +76,263 @@ public static class TranscriptReducer
     /// <summary>The longest output a tool entry keeps, in lines from its end.</summary>
     public const int MaxOutputLines = 200;
 
-    public static (HubState State, IReadOnlyList<HubChange> Changes) Apply(HubState state, HubInput input) =>
-        throw new NotImplementedException();
+    /// <summary>An input of a session the hub does not know changes nothing.</summary>
+    public static (HubState State, IReadOnlyList<HubChange> Changes) Apply(HubState state, HubInput input)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(input);
+        if (input is SessionRestored restored)
+        {
+            return Restore(state, restored);
+        }
+
+        if (SessionOf(state, input) is not { } id)
+        {
+            return (state, []);
+        }
+
+        var before = state.Transcripts.GetValueOrDefault(id) ?? (input is AgentSessionOpened ? Empty(id, input.At) : null);
+        if (before is null)
+        {
+            return (state, []);
+        }
+
+        var edit = new Editor(before);
+        Next(edit, input);
+        return (With(state, edit.Transcript), edit.Changes);
+    }
 
     /// <summary>The one argument a tool's line shows (tool-line), or null when the app knows none for it.</summary>
-    public static string? MainArgument(string toolName, System.Text.Json.JsonElement input) => throw new NotImplementedException();
+    public static string? MainArgument(string toolName, JsonElement input)
+    {
+        var name = toolName switch
+        {
+            "Bash" or "PowerShell" => "command",
+            "Read" or "Write" or "Edit" => "file_path",
+            "Grep" or "Glob" => "pattern",
+            "WebFetch" => "url",
+            "Task" or "Agent" => "description",
+            _ => null,
+        };
+        return name is not null
+            && input.ValueKind == JsonValueKind.Object
+            && input.TryGetProperty(name, out var value)
+            && value.ValueKind == JsonValueKind.String
+                ? value.GetString()
+                : null;
+    }
+
+    private static Transcript Empty(Guid id, DateTimeOffset at) => new(id, [], false, false, null, at);
+
+    private static HubState With(HubState state, Transcript transcript) =>
+        state with { Transcripts = new Dictionary<Guid, Transcript>(state.Transcripts) { [transcript.SessionId] = transcript } };
+
+    private static Guid? SessionOf(HubState state, HubInput input) => input switch
+    {
+        MessageSent sent => sent.SessionId,
+        ChatEventReceived received => received.Event.SessionId,
+        AgentSessionOpened opened => opened.SessionId,
+        AgentSessionEnded ended => ended.SessionId,
+        PermissionRequested requested => requested.Ask.SessionId,
+
+        // It names its request only; the request is still in the snapshot when it is resolved.
+        PermissionResolved resolved => state.Permissions.FirstOrDefault(p => p.Ask.RequestId == resolved.RequestId)?.Ask.SessionId,
+        _ => throw new ArgumentException($"The conversations do not know the input {input.GetType().Name}.", nameof(input)),
+    };
+
+    // No claude runs for a restored session: whatever its last turn left open is over.
+    private static (HubState, IReadOnlyList<HubChange>) Restore(HubState state, SessionRestored restored)
+    {
+        if (state.Sessions.Any(s => s.SessionId == restored.SessionId))
+        {
+            return (state, []);
+        }
+
+        var edit = new Editor(Empty(restored.SessionId, restored.At));
+        foreach (var input in restored.Inputs)
+        {
+            Next(edit, input);
+        }
+
+        edit.Settle(processEnded: true);
+        edit.Transcript = edit.Transcript with { TurnRunning = false };
+        var session = new AgentSessionInfo(
+            restored.SessionId, restored.WorkspaceId, restored.Name, AgentSessionState.Stopped, null, null, restored.At);
+        return (With(state, edit.Transcript) with { Sessions = [.. state.Sessions, session] }, [new AgentSessionChanged(null, session)]);
+    }
+
+    private static void Next(Editor edit, HubInput input)
+    {
+        var at = input.At;
+        switch (input)
+        {
+            case AgentSessionOpened:
+                edit.Settle(processEnded: true);
+                edit.Transcript = edit.Transcript with { TurnRunning = false };
+                break;
+
+            case AgentSessionEnded ended:
+                edit.Settle(processEnded: true);
+                edit.Transcript = edit.Transcript with { TurnRunning = false };
+                if (!ended.Stopped)
+                {
+                    edit.Add(id => new SessionFailedEntry(id, at, ended.ExitCode, ended.StdErrTail));
+                }
+
+                break;
+
+            case MessageSent sent:
+                edit.Add(id => new DeveloperMessage(id, at, sent.Text));
+                edit.Transcript = edit.Transcript with { TurnRunning = true };
+                break;
+
+            case PermissionRequested requested:
+                edit.Add(id => new PermissionEntry(id, at, requested.Ask, PermissionOutcome.Waiting, null));
+                break;
+
+            case PermissionResolved resolved:
+                edit.Update<PermissionEntry>(
+                    p => p.Outcome == PermissionOutcome.Waiting && p.Ask.RequestId == resolved.RequestId,
+                    p => p with
+                    {
+                        Outcome = resolved.Answer is not { } answer ? PermissionOutcome.Withdrawn
+                            : answer.Allow ? PermissionOutcome.Allowed
+                            : PermissionOutcome.Denied,
+                        Reason = resolved.Answer is { Allow: false } denial ? denial.Message : null,
+                    });
+                break;
+
+            case ChatEventReceived { Event: SessionStarted }:
+                // The process runs; claude has not said anything yet.
+                return;
+
+            case ChatEventReceived received:
+                edit.Transcript = edit.Transcript with { HasConversation = true };
+                Next(edit, received.Event, at);
+                break;
+        }
+
+        edit.Transcript = edit.Transcript with { LastActivityAt = at };
+    }
+
+    private static void Next(Editor edit, ChatEvent e, DateTimeOffset at)
+    {
+        switch (e)
+        {
+            case SessionInitialized:
+                edit.Transcript = edit.Transcript with { TurnRunning = true };
+                break;
+
+            case TextDelta delta:
+                if (!edit.Update<AgentMessage>(m => !m.IsComplete, m => m with { Text = m.Text + delta.Text }))
+                {
+                    edit.Add(id => new AgentMessage(id, at, delta.Text, false));
+                }
+
+                break;
+
+            case AssistantText full:
+                if (!edit.Update<AgentMessage>(m => !m.IsComplete, m => m with { Text = full.Text, IsComplete = true }))
+                {
+                    edit.Add(id => new AgentMessage(id, at, full.Text, true));
+                }
+
+                break;
+
+            case ToolCalled called:
+                edit.Add(id => new ToolCallEntry(
+                    id, at, called.ToolUseId, called.ToolName, MainArgument(called.ToolName, called.Input), ToolCallState.Running, null));
+                break;
+
+            case ToolResult result:
+                edit.Update<ToolCallEntry>(
+                    t => t.ToolUseId == result.ToolUseId,
+                    t => t with { State = result.IsError ? ToolCallState.Failed : ToolCallState.Done, Output = LastLines(result.Content) });
+                break;
+
+            case TurnCompleted turn:
+                edit.Settle(processEnded: false);
+                edit.Add(id => new TurnEndEntry(id, at, turn.Interrupted, turn.IsError && !turn.Interrupted ? turn.Result ?? turn.Subtype : null));
+                edit.Transcript = edit.Transcript with { TurnRunning = false, LastTotalCostUsd = turn.TotalCostUsd };
+                break;
+        }
+    }
+
+    private static string LastLines(string text)
+    {
+        var start = text.Length;
+        for (var lines = 0; lines < MaxOutputLines; lines++)
+        {
+            start = start == 0 ? -1 : text.LastIndexOf('\n', start - 1);
+            if (start < 0)
+            {
+                return text;
+            }
+        }
+
+        return text[(start + 1)..];
+    }
+
+    // One input's edit of a transcript, with the change of each entry it touched. Entries are never removed, so an
+    // entry's place gives its id.
+    private sealed class Editor(Transcript transcript)
+    {
+        private readonly List<HubChange> _changes = [];
+
+        public Transcript Transcript { get; set; } = transcript;
+
+        public IReadOnlyList<HubChange> Changes => _changes;
+
+        public void Add(Func<int, TranscriptEntry> create)
+        {
+            var entry = create(Transcript.Entries.Count + 1);
+            Transcript = Transcript with { Entries = Transcript.Entries.Add(entry) };
+            _changes.Add(new TranscriptEntryChanged(Transcript.SessionId, entry, true));
+        }
+
+        /// <summary>Updates the last entry that matches; false when none does.</summary>
+        public bool Update<T>(Func<T, bool> matches, Func<T, T> update)
+            where T : TranscriptEntry
+        {
+            var at = Transcript.Entries.FindLastIndex(e => e is T entry && matches(entry));
+            if (at < 0)
+            {
+                return false;
+            }
+
+            Replace(at, update((T)Transcript.Entries[at]));
+            return true;
+        }
+
+        /// <summary>
+        /// Closes what the turn that just ended left open: its growing text, tool calls whose result never came (an
+        /// interrupt), and, when claude itself is gone, its prompts.
+        /// </summary>
+        public void Settle(bool processEnded)
+        {
+            for (var at = Transcript.Entries.Count - 1; at >= 0 && Transcript.Entries[at] is not (TurnEndEntry or SessionFailedEntry); at--)
+            {
+                switch (Transcript.Entries[at])
+                {
+                    case AgentMessage { IsComplete: false } text:
+                        Replace(at, text with { IsComplete = true });
+                        break;
+                    case ToolCallEntry { State: ToolCallState.Running } tool:
+                        Replace(at, tool with { State = ToolCallState.Failed });
+                        break;
+                    case PermissionEntry { Outcome: PermissionOutcome.Waiting } prompt when processEnded:
+                        Replace(at, prompt with { Outcome = PermissionOutcome.Withdrawn });
+                        break;
+                }
+            }
+        }
+
+        private void Replace(int at, TranscriptEntry entry)
+        {
+            Transcript = Transcript with { Entries = Transcript.Entries.SetItem(at, entry) };
+            _changes.Add(new TranscriptEntryChanged(Transcript.SessionId, entry, false));
+        }
+    }
 }
 
 /// <summary>What a workspace's agent is doing, as the app shows it (session-state decision).</summary>
@@ -105,10 +358,30 @@ public enum SessionActivity
 public static class WorkspaceSessions
 {
     /// <summary>The app's session of the workspace: the one that opened or ended last; null when there is none.</summary>
-    public static AgentSessionInfo? Find(HubState state, string workspaceId) => throw new NotImplementedException();
+    public static AgentSessionInfo? Find(HubState state, string workspaceId)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        AgentSessionInfo? latest = null;
+        foreach (var session in state.Sessions)
+        {
+            if (string.Equals(session.WorkspaceId, workspaceId, StringComparison.Ordinal) && (latest is null || session.At >= latest.At))
+            {
+                latest = session;
+            }
+        }
 
-    public static SessionActivity ActivityOf(HubState state, string workspaceId) => throw new NotImplementedException();
+        return latest;
+    }
+
+    public static SessionActivity ActivityOf(HubState state, string workspaceId) =>
+        Find(state, workspaceId) is not { } session ? SessionActivity.None
+        : session.State == AgentSessionState.Failed ? SessionActivity.Failed
+        : state.Permissions.Any(p => p.Ask.SessionId == session.SessionId) ? SessionActivity.Waiting
+        : state.Transcripts.GetValueOrDefault(session.SessionId)?.TurnRunning == true ? SessionActivity.Working
+        : SessionActivity.Idle;
 
     /// <summary>True when the list says an agent runs or waits in the workspace and it is not the app's (terminal-also-running).</summary>
-    public static bool IsTerminalAgentActive(HubState state, string workspaceId) => throw new NotImplementedException();
+    public static bool IsTerminalAgentActive(HubState state, string workspaceId) =>
+        Find(state, workspaceId) is null
+        && state.Workspaces.Any(w => string.Equals(w.Id, workspaceId, StringComparison.Ordinal) && w.Activity != AgentActivity.Idle);
 }

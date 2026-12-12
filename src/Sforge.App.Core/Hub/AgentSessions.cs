@@ -18,17 +18,24 @@ public interface IAgentSessions
 }
 
 /// <summary>
-/// Owns the app's agent sessions for the hub: applies <see cref="AgentSessionOpened"/> and
-/// <see cref="AgentSessionEnded"/>, keeps each session's last total cost for a restart, and feeds the broker's
-/// permission prompts into the hub (<see cref="PermissionRequested"/>, <see cref="PermissionResolved"/>).
+/// Owns the app's agent sessions for the hub: applies their opening, their events, the sent messages and their end,
+/// and feeds the broker's permission prompts into the hub (<see cref="PermissionRequested"/>,
+/// <see cref="PermissionResolved"/>). What a session can continue with comes back out of its transcript.
 /// </summary>
 public sealed class AgentSessions : IAgentSessions, IConversations
 {
+    private static readonly TimeSpan StopAllLimit = TimeSpan.FromSeconds(5);
+
     private readonly ForgeHub _hub;
     private readonly Func<ClaudeSessionSpec, IClaudeSession> _create;
     private readonly IPermissionEvents _permissions;
     private readonly TimeProvider _time;
-    private readonly ConcurrentDictionary<Guid, Tracked> _sessions = new();
+    private readonly IReadOnlyList<string> _extraArguments;
+    private readonly ConcurrentDictionary<Guid, Started> _sessions = new();
+
+    // One launch or message at a time per workspace, so two quick messages never start two claudes in one worktree.
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> _turns = new(StringComparer.Ordinal);
+    private volatile string _sforgeExe = string.Empty;
 
     /// <param name="create">Creates a session that is not started yet (<see cref="ClaudeSessionLauncher.Create"/>).</param>
     /// <param name="extraArguments">Added to every session that a conversation starts or resumes (live-claude-args).</param>
@@ -39,6 +46,7 @@ public sealed class AgentSessions : IAgentSessions, IConversations
         _create = create;
         _permissions = permissions;
         _time = time;
+        _extraArguments = extraArguments ?? [];
         permissions.PermissionAsked += (_, asked) => _hub.Apply(new PermissionRequested(asked, _time.GetUtcNow()));
         permissions.PermissionWithdrawn += (_, withdrawn) => _hub.Apply(new PermissionResolved(withdrawn.RequestId, _time.GetUtcNow()));
     }
@@ -50,49 +58,169 @@ public sealed class AgentSessions : IAgentSessions, IConversations
         return LaunchAsync(workspaceId, spec, cancellationToken);
     }
 
-    public Task RestartAsync(Guid sessionId, CancellationToken cancellationToken = default)
+    public async Task RestartAsync(Guid sessionId, CancellationToken cancellationToken = default)
     {
-        if (!_sessions.TryGetValue(sessionId, out var tracked))
+        if (!_sessions.TryGetValue(sessionId, out var started))
         {
             throw new InvalidOperationException($"The app did not start the session {sessionId}.");
         }
 
-        var spec = tracked.Spec;
-        var resume = ClaudeSessionSpec.ResumeOf(spec.SessionId, spec.Name, spec.WorkingDirectory, spec.SforgeExe, tracked.LastTotalCostUsd, spec.ExtraArguments);
-        return LaunchAsync(tracked.WorkspaceId, resume, cancellationToken);
+        var turn = TurnOf(started.WorkspaceId);
+        await turn.WaitAsync(cancellationToken).ConfigureAwait(true);
+        try
+        {
+            // A message may have started it again while this waited.
+            if (RunningSession(started.WorkspaceId) is null)
+            {
+                await LaunchAsync(started.WorkspaceId, Continue(started.Spec), cancellationToken).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            turn.Release();
+        }
     }
 
-    public void Use(string sforgeExe) => throw new NotImplementedException();
+    public void Use(string sforgeExe) => _sforgeExe = sforgeExe;
 
-    public Task<bool> SendAsync(string workspaceId, string text, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+    // ConfigureAwait(true): on the hub's thread its snapshot already has what was applied before each await.
+    public async Task<bool> SendAsync(string workspaceId, string text, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return false;
+        }
 
-    public Task StopTurnAsync(string workspaceId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        var turn = TurnOf(workspaceId);
+        try
+        {
+            await turn.WaitAsync(cancellationToken).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
 
-    public Task StopAllTurnsAsync(CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        try
+        {
+            var session = RunningSession(workspaceId);
+            if (session is null)
+            {
+                if (NextSpec(workspaceId) is not { } spec)
+                {
+                    return false;
+                }
+
+                session = await LaunchAsync(workspaceId, spec, cancellationToken).ConfigureAwait(true);
+            }
+
+            await session.SendAsync(text, cancellationToken).ConfigureAwait(true);
+            _hub.Apply(new MessageSent(session.SessionId, text, _time.GetUtcNow()));
+            return true;
+        }
+        catch (Exception)
+        {
+            // A start that failed is on the hub already, and so is the end of a claude that went away meanwhile.
+            return false;
+        }
+        finally
+        {
+            turn.Release();
+        }
+    }
+
+    public Task StopTurnAsync(string workspaceId, CancellationToken cancellationToken = default) =>
+        RunningSession(workspaceId) is { } session && IsTurnRunning(_hub.State, session.SessionId)
+            ? session.InterruptAsync(cancellationToken)
+            : Task.CompletedTask;
+
+    public async Task StopAllTurnsAsync(CancellationToken cancellationToken = default)
+    {
+        var running = _sessions.Values.Where(s => IsTurnRunning(_hub.State, s.Session.SessionId)).Select(s => s.Session).ToList();
+        if (running.Count == 0)
+        {
+            return;
+        }
+
+        var ended = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Check(HubState state)
+        {
+            if (!running.Any(s => IsTurnRunning(state, s.SessionId)))
+            {
+                ended.TrySetResult();
+            }
+        }
+
+        void OnChanged(object? sender, HubChangedEventArgs e) => Check(e.State);
+        _hub.Changed += OnChanged;
+        try
+        {
+            var interrupts = Task.WhenAll(running.Select(s => s.InterruptAsync(cancellationToken)));
+            Check(_hub.State);
+            await Task.WhenAll(interrupts, ended.Task).WaitAsync(StopAllLimit, _time, cancellationToken).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            // A claude that does not answer its interrupt does not hold the app open.
+        }
+        finally
+        {
+            _hub.Changed -= OnChanged;
+        }
+    }
 
     public bool AnswerPermission(string requestId, PermissionAnswer answer)
     {
         var answered = _permissions.Answer(requestId, answer);
 
-        // A refused answer means the request is gone already (answered or withdrawn): the item goes either way.
-        _hub.Apply(new PermissionResolved(requestId, _time.GetUtcNow()));
+        // A refused answer means the request is gone already (answered or withdrawn): the item goes either way, but
+        // the conversation must not say that the developer decided it.
+        _hub.Apply(new PermissionResolved(requestId, _time.GetUtcNow()) { Answer = answered ? answer : null });
         return answered;
     }
 
+    private static bool IsTurnRunning(HubState state, Guid sessionId) =>
+        state.Transcripts.GetValueOrDefault(sessionId)?.TurnRunning == true;
+
+    private SemaphoreSlim TurnOf(string workspaceId) => _turns.GetOrAdd(workspaceId, _ => new SemaphoreSlim(1, 1));
+
+    private IClaudeSession? RunningSession(string workspaceId) =>
+        WorkspaceSessions.Find(_hub.State, workspaceId) is { State: AgentSessionState.Running } session
+            ? _sessions.GetValueOrDefault(session.SessionId)?.Session
+            : null;
+
+    // What the next message of a workspace without a running claude starts; null when the list does not have it.
+    private ClaudeSessionSpec? NextSpec(string workspaceId)
+    {
+        var state = _hub.State;
+        if (state.Workspaces.FirstOrDefault(w => string.Equals(w.Id, workspaceId, StringComparison.Ordinal)) is not { } workspace)
+        {
+            return null;
+        }
+
+        return WorkspaceSessions.Find(state, workspaceId) is { } session
+            ? Continue(ClaudeSessionSpec.New(session.SessionId, session.Name, workspace.Path, _sforgeExe, _extraArguments))
+            : ClaudeSessionSpec.New(Guid.NewGuid(), workspaceId + "-lead", workspace.Path, _sforgeExe, _extraArguments);
+    }
+
+    // retry-without-resume: claude keeps nothing to resume before it has answered once.
+    private ClaudeSessionSpec Continue(ClaudeSessionSpec spec) =>
+        _hub.State.Transcripts.GetValueOrDefault(spec.SessionId) is { HasConversation: true } transcript
+            ? ClaudeSessionSpec.ResumeOf(spec.SessionId, spec.Name, spec.WorkingDirectory, spec.SforgeExe, transcript.LastTotalCostUsd, spec.ExtraArguments)
+            : ClaudeSessionSpec.New(spec.SessionId, spec.Name, spec.WorkingDirectory, spec.SforgeExe, spec.ExtraArguments);
+
     // The hub sees the session open before it starts, so an end that follows at once is never lost; a start that
     // throws ends it as failed with the error as its tail.
-    private async Task LaunchAsync(string workspaceId, ClaudeSessionSpec spec, CancellationToken cancellationToken)
+    private async Task<IClaudeSession> LaunchAsync(string workspaceId, ClaudeSessionSpec spec, CancellationToken cancellationToken)
     {
         var session = _create(spec);
-        var tracked = _sessions.AddOrUpdate(
-            spec.SessionId,
-            _ => new Tracked(workspaceId, spec, spec.LastTotalCostUsd),
-            (_, before) => new Tracked(workspaceId, spec, spec.LastTotalCostUsd ?? before.LastTotalCostUsd));
+        _sessions[spec.SessionId] = new Started(workspaceId, spec, session);
         session.EventReceived += OnEvent;
         _hub.Apply(new AgentSessionOpened(spec.SessionId, workspaceId, spec.Name, _time.GetUtcNow()));
         try
         {
             await session.StartAsync(cancellationToken).ConfigureAwait(false);
+            return session;
         }
         catch (Exception ex)
         {
@@ -103,47 +231,18 @@ public sealed class AgentSessions : IAgentSessions, IConversations
 
         void OnEvent(object? sender, ChatEvent e)
         {
-            switch (e)
+            if (e is SessionEnded ended)
             {
-                case TurnCompleted turn:
-                    tracked.LastTotalCostUsd = turn.TotalCostUsd;
-                    break;
-                case SessionEnded ended:
-                    session.EventReceived -= OnEvent;
-                    _hub.Apply(new AgentSessionEnded(ended.SessionId, ended.Stopped, ended.ExitCode, ended.StdErrTail, _time.GetUtcNow()));
-                    break;
+                session.EventReceived -= OnEvent;
+                _hub.Apply(new AgentSessionEnded(ended.SessionId, ended.Stopped, ended.ExitCode, ended.StdErrTail, _time.GetUtcNow()));
+            }
+            else
+            {
+                _hub.Apply(new ChatEventReceived(e, _time.GetUtcNow()));
             }
         }
     }
 
-    // What a restart needs: the workspace, the spec it started with, and the last total cost claude reported.
-    private sealed class Tracked(string workspaceId, ClaudeSessionSpec spec, decimal? lastTotalCostUsd)
-    {
-        private readonly object _lock = new();
-        private decimal? _lastTotalCostUsd = lastTotalCostUsd;
-
-        public string WorkspaceId { get; } = workspaceId;
-
-        public ClaudeSessionSpec Spec { get; } = spec;
-
-        // Written on the session's reader thread, read by a restart.
-        public decimal? LastTotalCostUsd
-        {
-            get
-            {
-                lock (_lock)
-                {
-                    return _lastTotalCostUsd;
-                }
-            }
-
-            set
-            {
-                lock (_lock)
-                {
-                    _lastTotalCostUsd = value;
-                }
-            }
-        }
-    }
+    // A session as it was last started: its claude, and the spec a restart continues with.
+    private sealed record Started(string WorkspaceId, ClaudeSessionSpec Spec, IClaudeSession Session);
 }

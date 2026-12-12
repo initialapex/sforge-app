@@ -85,9 +85,7 @@ public static class InboxReducer
             PermissionResolved resolved => ResolvePermission(state, resolved),
             AgentSessionOpened opened => SetSession(state, opened.SessionId, _ =>
                 new AgentSessionInfo(opened.SessionId, opened.WorkspaceId, opened.Name, AgentSessionState.Running, null, null, opened.At)),
-            AgentSessionEnded ended => SetSession(state, ended.SessionId, before => before is null ? null
-                : ended.Stopped ? before with { State = AgentSessionState.Stopped, ExitCode = null, StdErrTail = null, At = ended.At }
-                : before with { State = AgentSessionState.Failed, ExitCode = ended.ExitCode, StdErrTail = ended.StdErrTail, At = ended.At }),
+            AgentSessionEnded ended => EndSession(state, ended),
             DraftAnswerSet set => SetAnswer(state, set.WorkspaceId, set.Slug, set.Answer),
             DraftAnswerCleared cleared => SetAnswer(state, cleared.WorkspaceId, cleared.Slug, null),
             MergesChecked checkedMerges => SetMerged(state with { MergeError = null }, checkedMerges.MergedIds),
@@ -163,6 +161,18 @@ public static class InboxReducer
         return pending is null
             ? (state, [])
             : (state with { Permissions = [.. state.Permissions.Where(p => p != pending)] }, [new PermissionRemoved(pending)]);
+    }
+
+    // Its prompts go with it: nobody waits for their answer any more.
+    private static (HubState, IReadOnlyList<HubChange>) EndSession(HubState state, AgentSessionEnded ended)
+    {
+        var (after, changes) = SetSession(state, ended.SessionId, before => before is null ? null
+            : ended.Stopped ? before with { State = AgentSessionState.Stopped, ExitCode = null, StdErrTail = null, At = ended.At }
+            : before with { State = AgentSessionState.Failed, ExitCode = ended.ExitCode, StdErrTail = ended.StdErrTail, At = ended.At });
+        var gone = after.Permissions.Where(p => p.Ask.SessionId == ended.SessionId).ToList();
+        return gone.Count == 0
+            ? (after, changes)
+            : (after with { Permissions = [.. after.Permissions.Where(p => p.Ask.SessionId != ended.SessionId)] }, [.. changes, .. gone.Select(p => new PermissionRemoved(p))]);
     }
 
     // An update that returns null (an ended session the hub never saw open) changes nothing.

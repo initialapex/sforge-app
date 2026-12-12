@@ -17,11 +17,17 @@ public static class HubReducer
                 read.WorkspaceId, read.Req ?? before?.Req, read.Verify ?? before?.Verify, read.At, null))),
             DetailsFailed failed => SetDetail(state, failed.WorkspaceId, before => new WorkspaceDetail(
                 failed.WorkspaceId, before?.Req, before?.Verify, failed.At, failed.Message)),
-            PermissionRequested or PermissionResolved or AgentSessionOpened or AgentSessionEnded
-                or DraftAnswerSet or DraftAnswerCleared or MergesChecked or MergeCheckFailed => InboxReducer.Apply(state, input),
+            PermissionRequested or PermissionResolved or AgentSessionOpened or AgentSessionEnded => ApplyToBoth(state, input),
+            MessageSent or ChatEventReceived or SessionRestored => TranscriptReducer.Apply(state, input),
+            DraftAnswerSet or DraftAnswerCleared or MergesChecked or MergeCheckFailed => InboxReducer.Apply(state, input),
             _ => throw new ArgumentException($"The hub does not know the input {input.GetType().Name}.", nameof(input)),
         };
     }
+
+    // Prompts and the opening and end of a session belong to the inbox and to the conversation. The inbox's changes name
+    // what happened (the prompt, the session), so the conversation's entry is not listed a second time.
+    private static (HubState, IReadOnlyList<HubChange>) ApplyToBoth(HubState state, HubInput input) =>
+        InboxReducer.Apply(TranscriptReducer.Apply(state, input).State, input);
 
     // A new list or new details may take drafts and merges with them; their changes follow the list's and details'.
     private static (HubState, IReadOnlyList<HubChange>) WithPrune((HubState State, IReadOnlyList<HubChange> Changes) applied)
