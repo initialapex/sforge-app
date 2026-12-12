@@ -3,8 +3,8 @@
 What waits for the developer, most urgent first, in four sections; an empty section is left out:
 
 1. **agent 停下來了** (`stops`): permission prompts of app-started agent sessions (risky ones in warning style,
-   deny the default button), app sessions that ended with an error (detail with the exit code, 看記錄 shows the
-   stderr tail, 重新啟動 agent resumes the session), and terminal waits (a workspace in state waiting with no app
+   deny the default button), app sessions that ended with an error (detail with the exit code, 看記錄 opens its
+   conversation at the end, 重新啟動 agent resumes the session), and terminal waits (a workspace in state waiting with no app
    session, no card and no check item: the app cannot answer it, 開啟工作區資料夾).
 2. **要你決定** (`decide`): one group per workspace with the Open questions of `sforge req show`; a card whose
    `after` entry is still open is hidden. Picking an option or 其他 with text keeps a draft in the hub (it survives
@@ -75,6 +75,11 @@ state file. Delete the fixture folder afterwards.
 ### inbox.sections / inbox.permission-card / inbox.failed-card / inbox.terminal-wait / inbox.cards / inbox.card-copy / inbox.verify-item / inbox.close-item / inbox.page-states / inbox.rail-count / inbox.landing  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (InboxBuilderTests, WorkspaceCloserTests,
   InboxViewModelTests, ShellInboxTests).
+
+### inbox.open-conversation  [auto]
+- 看記錄 of a failed session shows its conversation in the chat panel, scrolled to the end; the inbox stays. An item's
+  workspace title (`InboxItemChat-<workspace id>`) shows its conversation too (chat.focus). Evidence:
+  `dotnet test -c Release --filter "AC=inbox.open-conversation"` (InboxOpenConversationTests).
 
 ### inbox.live  [agent]
 - Preconditions: the default fixture, the app entered.
