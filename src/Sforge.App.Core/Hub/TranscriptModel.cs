@@ -310,7 +310,8 @@ public static class TranscriptReducer
         /// </summary>
         public void Settle(bool processEnded)
         {
-            for (var at = Transcript.Entries.Count - 1; at >= 0 && Transcript.Entries[at] is not (TurnEndEntry or SessionFailedEntry); at--)
+            // A turn's end closed what came before it, except a prompt that still waits for an answer.
+            for (var at = Transcript.Entries.Count - 1; at >= 0 && (processEnded || Transcript.Entries[at] is not TurnEndEntry); at--)
             {
                 switch (Transcript.Entries[at])
                 {
