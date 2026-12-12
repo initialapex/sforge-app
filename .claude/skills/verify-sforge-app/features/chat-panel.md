@@ -57,8 +57,11 @@ see [workspaces.md](workspaces.md)) and remove it at the end with `sforge abando
 ```powershell
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9333'
 $claudeArgs = '--setting-sources project --strict-mcp-config --model haiku'
-& $sforge ui launch $exe --args "--data-dir `"$data`" --locale zh-TW --repo `"$env:USERPROFILE\.sforge\probe\repo`" --sforge `"$cli`" --claude-args `"$claudeArgs`"" --timeout 20
+& $sforge ui launch $exe --args "--data-dir `"$data`" --locale zh-TW --repo `"$env:USERPROFILE\.sforge\probe\repo`" --sforge `"$cli`" --claude-args \`"$claudeArgs\`"" --timeout 20
 ```
+
+The quotes around `$claudeArgs` are escaped with a backslash too: Windows PowerShell 5.1 drops plain inner quotes, and
+the app would get the first argument only.
 
 Claude processes of the run: `Get-CimInstance Win32_Process` whose command line holds the session id (the folder name
 under `<data folder>\sessions`).

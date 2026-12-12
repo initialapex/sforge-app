@@ -10,6 +10,7 @@ const box = /** @type {HTMLTextAreaElement} */ (byId('box'));
 const sendButton = byId('send');
 const confirm = byId('confirm');
 const confirmYes = byId('confirm-yes');
+const confirmNo = byId('confirm-no');
 
 /** @type {string | null} */
 let workspaceId = null;
@@ -27,7 +28,7 @@ export function initComposer() {
   box.ariaLabel = t('chat.composer.label');
   setText(byId('hint'), t('chat.composer.hint'));
   setText(confirmYes, t('chat.confirm.yes'));
-  setText(byId('confirm-no'), t('chat.confirm.no'));
+  setText(confirmNo, t('chat.confirm.no'));
 }
 
 /** @param {HeaderView} header */
@@ -132,7 +133,7 @@ export function onConfirmStart(id, question) {
   if (id === workspaceId) {
     setText(byId('question'), question);
     confirm.hidden = false;
-    confirmYes.focus();
+    confirmNo.focus();
   }
 }
 
@@ -166,7 +167,7 @@ confirmYes.addEventListener('click', () => {
   box.focus();
 });
 
-byId('confirm-no').addEventListener('click', cancelConfirm);
+confirmNo.addEventListener('click', cancelConfirm);
 
 confirm.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
