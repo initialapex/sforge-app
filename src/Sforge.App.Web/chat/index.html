@@ -9,14 +9,33 @@
   <script type="module" src="chat.js"></script>
 </head>
 <body>
-  <main id="bridge-test" hidden>
-    <h1 id="title"></h1>
-    <p id="received"></p>
-    <div class="swatches">
-      <span class="need">need</span>
-      <span class="ok">ok</span>
-      <span class="bad">failed</span>
+  <header id="head" class="dhead" hidden>
+    <span id="title" class="title" data-id="chat-title"></span>
+    <span class="sess">
+      <span id="dot" class="sdot" aria-hidden="true"></span>
+      <span id="role" data-id="chat-role"></span>
+      <span id="state" class="state" role="status" data-id="chat-state"></span>
+    </span>
+    <button id="stop" class="iconbtn" type="button" data-id="chat-stop" hidden></button>
+  </header>
+  <div id="stream" class="stream" role="log" aria-relevant="additions" aria-labelledby="title" tabindex="0" data-id="chat-stream">
+    <p id="notice" class="empty" data-id="chat-notice" hidden></p>
+    <div id="typing" class="typing" data-id="chat-typing" hidden></div>
+  </div>
+  <form id="composer" class="composer" hidden>
+    <p id="warning" class="warning" data-id="chat-warning" hidden></p>
+    <div id="confirm" class="ask" role="group" aria-labelledby="question" data-id="chat-confirm" hidden>
+      <span id="question"></span>
+      <div class="a">
+        <button id="confirm-no" class="btn small" type="button" data-id="chat-confirm-no"></button>
+        <button id="confirm-yes" class="btn small pri" type="button" data-id="chat-confirm-yes"></button>
+      </div>
     </div>
-  </main>
+    <textarea id="box" data-id="chat-composer"></textarea>
+    <div class="row">
+      <span id="hint" class="hint"></span>
+      <button id="send" class="btn small pri" type="submit" data-id="chat-send"></button>
+    </div>
+  </form>
 </body>
 </html>
