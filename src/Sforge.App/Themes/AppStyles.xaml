@@ -193,6 +193,32 @@
         </Style.Triggers>
     </Style>
 
+    <!-- The dot of an agent's or a workspace's state; its DataContext has a StateKey. Hollow: not started. -->
+    <Style x:Key="App.StateDot" TargetType="Ellipse">
+        <Setter Property="Width" Value="8" />
+        <Setter Property="Height" Value="8" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Fill" Value="{DynamicResource App.Brush.Line}" />
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding StateKey}" Value="waiting">
+                <Setter Property="Fill" Value="{DynamicResource App.Brush.Attention}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding StateKey}" Value="running">
+                <Setter Property="Fill" Value="{DynamicResource App.Brush.Ink}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding StateKey}" Value="working">
+                <Setter Property="Fill" Value="{DynamicResource App.Brush.Ink}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding StateKey}" Value="failed">
+                <Setter Property="Fill" Value="{DynamicResource App.Brush.Error}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding StateKey}" Value="none">
+                <Setter Property="Fill" Value="Transparent" />
+                <Setter Property="Stroke" Value="{DynamicResource App.Brush.Muted}" />
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
     <!-- A small badge (pill) with muted text. -->
     <Style x:Key="App.Badge" TargetType="Border">
         <Setter Property="CornerRadius" Value="9" />

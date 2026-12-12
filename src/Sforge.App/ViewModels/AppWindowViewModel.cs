@@ -134,7 +134,11 @@ public partial class AppWindowViewModel(
 
     /// <summary>"還有 N 個 agent 正在工作" while the app asks before it closes (close-while-running); null otherwise.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsClosing))]
     private string? _closeQuestion;
+
+    /// <summary>True while the app asks before it closes.</summary>
+    public bool IsClosing => CloseQuestion is not null;
 
     public string StopAndCloseText => localizer.Get("close.stop");
 

@@ -65,6 +65,7 @@ public sealed partial class InboxViewModel : ObservableObject
         Lead = localizer.Get("inbox.lead");
         LoadingText = localizer.Get("inbox.loading");
         EmptyText = localizer.Get("inbox.empty");
+        OpenChatText = localizer.Get("wsSummary.now.showChat");
 
         // Relative times are recomputed on every hub change, like the workspace list's.
         // No item comes from a conversation's own inputs (many a second while an agent writes).
@@ -89,6 +90,9 @@ public sealed partial class InboxViewModel : ObservableObject
 
     /// <summary>沒有要你處理的事。agent 有需要時會出現在這裡。</summary>
     public string EmptyText { get; }
+
+    /// <summary>看對話: the tooltip of an item's workspace title.</summary>
+    public string OpenChatText { get; }
 
     /// <summary>The sections that have items, in the order stops, decide, verify, close.</summary>
     public ObservableCollection<InboxSectionViewModel> Sections { get; } = [];
