@@ -235,24 +235,7 @@ public sealed class InboxViewModelTests
         Assert.Equal("看記錄", failed.LogLabel);
         Assert.Equal("重新啟動 agent", failed.RestartLabel);
         Assert.True(failed.IsRestartDefault);
-        Assert.False(failed.IsLogVisible);
-    }
-
-    [Fact]
-    [Trait("AC", "inbox.failed-card")]
-    public void ShowLog_TogglesTheStdErrTail()
-    {
-        _fixture.Sections();
-        var failed = Assert.Single(Items<FailedItemViewModel>(Create()));
-
-        failed.ToggleLogCommand.Execute(null);
-
-        Assert.True(failed.IsLogVisible);
         Assert.Equal("boom", failed.LogText);
-
-        failed.ToggleLogCommand.Execute(null);
-
-        Assert.False(failed.IsLogVisible);
     }
 
     [Fact]

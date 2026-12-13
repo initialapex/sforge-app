@@ -8,15 +8,16 @@ that tests (`[Trait("AC", ...)]`), req files and PRs use.
 | Shell: navigation and chat panel | [shell.md](shell.md) | shell.navigation, shell.chat-panel |
 | Title bar, window buttons and the repository menu | [titlebar.md](titlebar.md) | titlebar.maximized-inset, titlebar.texts, titlebar.palette, titlebar.window-title, titlebar.repo-menu-commands, titlebar.bar-colors, titlebar.start-layout, titlebar.app-layout, titlebar.hit-areas, titlebar.maximize-restore, titlebar.minimize, titlebar.close, titlebar.repo-menu, titlebar.window-title-app, titlebar.mouse-window, titlebar.snap-layouts, titlebar.look-and-menu |
 | Bridge between C# and the web pages | [bridge.md](bridge.md) | bridge.roundtrip |
+| Chat panel (screen E): a conversation with a workspace's agent | [chat-panel.md](chat-panel.md) | transcript.entries, transcript.tool-line, transcript.state, chat.start, chat.send, chat.stop, chat.permission, chat.focus, chat.messages, chat.history, sessions-page.list, app.close-while-running, chat.live-turn, chat.live-permission, chat.live-stop, chat.live-resume, chat.failed-session, chat.sanitize, chat.live-close |
 | Theme and language | [theme.md](theme.md) | theme.follow-windows, strings.plural, startup.options, startup.bad-option |
 | Start screen: open a folder | [start.md](start.md) | start.recent-list, start.machine-line, start.drop-folder, start.screen, start.drag-drop |
 | Clone from a remote | [clone.md](clone.md) | clone.address-parse, clone.form, clone.progress-parse, clone.failure-kind, clone.run, clone.host-keys, clone.flow, clone.entry, clone.https, clone.cancel, clone.ssh-first-host, clone.ssh-host-changed |
-| Chat session (back end, no screen) | [chat-session.md](chat-session.md) | chat-session.start-args, chat-session.resume-args, chat-session.mcp-config, chat-session.env-host-removed, chat-session.env-outside-claude, chat-session.env-fixed-list, chat-session.send, chat-session.events, chat-session.turn-cost, chat-session.stop, chat-session.live |
+| Chat session (back end) | [chat-session.md](chat-session.md) | chat-session.start-args, chat-session.resume-args, chat-session.mcp-config, chat-session.env-host-removed, chat-session.env-outside-claude, chat-session.env-fixed-list, chat-session.send, chat-session.events, chat-session.turn-cost, chat-session.stop, chat-session.interrupt, chat-session.extra-args, chat-session.live |
 | Permission prompts (back end, no screen) | [permission.md](permission.md) | permission.pipe-current-user, permission.ask-allow, permission.ask-deny, permission.risk, permission.progress, permission.app-unreachable, permission.withdrawn, permission.mcp-mode |
 | Environment check and the top bar | [envcheck.md](envcheck.md) | envcheck.items, envcheck.enter-rule, envcheck.app-fix, envcheck.terminal-fix, envcheck.cli-problem, envcheck.ready-repo, envcheck.fresh-repo, envcheck.not-a-repo, envcheck.cli-too-old, cli.exe-locator, cli.json-client, startup.repo-option |
 | Workspace list (screen B) and the state hub | [workspaces.md](workspaces.md) | hub.snapshot-changes, hub.list-failure, hub.dispatch, cli.list-fields, workspaces.refresh-triggers, workspaces.file-watch, workspaces.rows, workspaces.page-states, shell.landing, app.workspace-source, workspaces.list, workspaces.live-update, cli.req-show, cli.verify-list, hub.details, details.read-triggers, details.concurrency, workspaces.file-watch-verify, workspaces.badges |
-| Workspace detail (screen D) | [detail.md](detail.md) | detail.entry, detail.default-tab, detail.header, detail.header-actions, detail.gone, detail.read-states, detail.tab-badges, summary.now-card, summary.goal-numbers, summary.progress, spec-tab.content, verify-tab.content, detail.locale, detail.open, detail.live, detail.buttons |
-| Inbox (screen C): what waits for the developer | [inbox.md](inbox.md) | inbox.hub-permissions, inbox.hub-sessions, inbox.hub-drafts, inbox.hub-merges, inbox.agent-sessions, inbox.permission-live, inbox.merge-rule, inbox.merge-triggers, inbox.sections, inbox.permission-card, inbox.failed-card, inbox.terminal-wait, inbox.cards, inbox.card-copy, inbox.verify-item, inbox.close-item, inbox.page-states, inbox.rail-count, inbox.landing, inbox.live, inbox.live-answer, inbox.live-close, inbox.live-landing-empty |
+| Workspace detail (screen D) | [detail.md](detail.md) | detail.entry, detail.default-tab, detail.header, detail.header-actions, detail.gone, detail.read-states, detail.tab-badges, summary.now-card, summary.goal-numbers, summary.progress, now-card.app-session, spec-tab.content, verify-tab.content, detail.locale, detail.open, detail.live, detail.buttons |
+| Inbox (screen C): what waits for the developer | [inbox.md](inbox.md) | inbox.hub-permissions, inbox.hub-sessions, inbox.hub-drafts, inbox.hub-merges, inbox.agent-sessions, inbox.permission-live, inbox.merge-rule, inbox.merge-triggers, inbox.sections, inbox.permission-card, inbox.failed-card, inbox.open-conversation, inbox.terminal-wait, inbox.cards, inbox.card-copy, inbox.verify-item, inbox.close-item, inbox.page-states, inbox.rail-count, inbox.landing, inbox.live, inbox.live-answer, inbox.live-close, inbox.live-landing-empty |
 
 ## Common preconditions
 
@@ -27,8 +28,8 @@ that tests (`[Trait("AC", ...)]`), req files and PRs use.
 
 ## Driving conventions
 
-- `sforge ui` with AutomationIds only. Wait for `ChatPanelStatus` to read "connected" before driving anything
-  that needs the web page.
+- `sforge ui` with AutomationIds only. Wait until `ChatPanelStatus` is gone before driving anything that needs
+  the web page, and read the page with `scripts/chat-page.ps1`.
 - One instance per run; close it with `sforge ui close`.
 
 ## Proof rules

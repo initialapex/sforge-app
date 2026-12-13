@@ -56,10 +56,40 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-        <Style x:Key="WorkspaceName" TargetType="TextBlock" BasedOn="{StaticResource App.Muted}">
+        <!-- The workspace of an item: plain text that shows its conversation in the panel. -->
+        <Style x:Key="WorkspaceName" TargetType="Button">
             <Setter Property="FontSize" Value="13" />
             <Setter Property="Margin" Value="8,0,0,0" />
             <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Foreground" Value="{DynamicResource App.Brush.Muted}" />
+            <Setter Property="Content" Value="{Binding WorkspaceTitle}" />
+            <Setter Property="Command" Value="{Binding OpenChatCommand}" />
+            <Setter Property="ToolTip" Value="{Binding DataContext.OpenChatText, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+            <Setter Property="Visibility" Value="{Binding WorkspaceTitle, Converter={StaticResource PresenceToVisibilityConverter}}" />
+            <Setter Property="AutomationProperties.AutomationId" Value="{Binding WorkspaceId, StringFormat='InboxItemChat-{0}'}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="Transparent">
+                            <TextBlock x:Name="Title" TextWrapping="Wrap" Text="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Title" Property="TextDecorations" Value="Underline" />
+                                <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- The same as the title of a decision group. -->
+        <Style x:Key="GroupName" TargetType="Button" BasedOn="{StaticResource WorkspaceName}">
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Margin" Value="0,0,8,0" />
+            <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
         </Style>
         <Style x:Key="Ago" TargetType="TextBlock" BasedOn="{StaticResource App.Muted}">
             <Setter Property="FontSize" Value="12" />
@@ -178,7 +208,7 @@
                                                          Visibility="{Binding IsWarning, Converter={StaticResource BooleanToVisibilityConverter}}" />
                                 <TextBlock Style="{StaticResource Kind}" Text="{Binding KindText}"
                                            AutomationProperties.AutomationId="{Binding RequestId, StringFormat='InboxPermissionKind-{0}'}" />
-                                <TextBlock Style="{StaticResource WorkspaceName}" Text="{Binding WorkspaceTitle}" />
+                                <Button Style="{StaticResource WorkspaceName}" />
                             </WrapPanel>
                         </DockPanel>
                         <StackPanel Margin="14,6,14,0">
@@ -252,19 +282,13 @@
                             <WrapPanel>
                                 <materialDesign:PackIcon Style="{StaticResource WarnIcon}" />
                                 <TextBlock Style="{StaticResource Kind}" Text="{Binding TitleText}" />
-                                <TextBlock Style="{StaticResource WorkspaceName}" Text="{Binding WorkspaceTitle}" />
+                                <Button Style="{StaticResource WorkspaceName}" />
                             </WrapPanel>
                         </DockPanel>
                         <TextBlock Style="{StaticResource Body}" Margin="14,6,14,0" Text="{Binding DetailText}"
                                    AutomationProperties.AutomationId="{Binding SessionId, StringFormat='InboxFailedDetail-{0}'}" />
-                        <!-- 看記錄: the stderr tail the session ended with. -->
-                        <TextBox Style="{StaticResource App.CommandBox}" Margin="14,8,14,0" MaxHeight="240"
-                                 VerticalScrollBarVisibility="Auto" Text="{Binding LogText, Mode=OneWay}"
-                                 Visibility="{Binding IsLogVisible, Converter={StaticResource BooleanToVisibilityConverter}}"
-                                 AutomationProperties.Name="{Binding LogLabel}"
-                                 AutomationProperties.AutomationId="{Binding SessionId, StringFormat='InboxFailedLogText-{0}'}" />
                         <StackPanel Style="{StaticResource Actions}">
-                            <Button Style="{StaticResource Action}" Content="{Binding LogLabel}" Command="{Binding ToggleLogCommand}"
+                            <Button Style="{StaticResource Action}" Content="{Binding LogLabel}" Command="{Binding ShowLogCommand}"
                                     AutomationProperties.AutomationId="{Binding SessionId, StringFormat='InboxFailedLog-{0}'}" />
                             <Button Style="{StaticResource DefaultAction}" Content="{Binding RestartLabel}" Command="{Binding RestartCommand}"
                                     AutomationProperties.AutomationId="{Binding SessionId, StringFormat='InboxFailedRestart-{0}'}" />
@@ -285,7 +309,7 @@
                             <TextBlock Style="{StaticResource Ago}" Text="{Binding TimeText}" />
                             <WrapPanel>
                                 <TextBlock Style="{StaticResource Kind}" Text="{Binding TitleText}" />
-                                <TextBlock Style="{StaticResource WorkspaceName}" Text="{Binding WorkspaceTitle}" />
+                                <Button Style="{StaticResource WorkspaceName}" />
                             </WrapPanel>
                         </DockPanel>
                         <TextBlock Style="{StaticResource Body}" Margin="14,6,14,0" Text="{Binding Text}" />
@@ -307,7 +331,7 @@
                         BorderBrush="{DynamicResource App.Brush.Line}" Background="{DynamicResource App.Brush.Sunken}">
                     <StackPanel>
                         <WrapPanel Margin="14,10,14,10">
-                            <TextBlock FontSize="15" FontWeight="Medium" VerticalAlignment="Center" Margin="0,0,8,0" Text="{Binding WorkspaceTitle}" />
+                            <Button Style="{StaticResource GroupName}" />
                             <Border Style="{StaticResource App.Badge}" Margin="0,0,8,0">
                                 <TextBlock Style="{StaticResource App.Mono}" Text="{Binding PhaseText}" />
                             </Border>
@@ -414,7 +438,7 @@
                             <TextBlock Style="{StaticResource Ago}" Text="{Binding TimeText}" />
                             <WrapPanel>
                                 <TextBlock Style="{StaticResource Kind}" Text="{Binding KindText}" />
-                                <TextBlock Style="{StaticResource WorkspaceName}" Text="{Binding WorkspaceTitle}" />
+                                <Button Style="{StaticResource WorkspaceName}" />
                             </WrapPanel>
                         </DockPanel>
                         <TextBlock Style="{StaticResource Body}" Margin="14,6,14,0" Text="{Binding Text}"
@@ -438,7 +462,7 @@
                                     <TextBlock Text="{Binding MergedText}" />
                                 </Border>
                                 <TextBlock Style="{StaticResource Kind}" Text="{Binding KindText}" />
-                                <TextBlock Style="{StaticResource WorkspaceName}" Text="{Binding WorkspaceTitle}" />
+                                <Button Style="{StaticResource WorkspaceName}" />
                             </WrapPanel>
                         </DockPanel>
                         <TextBlock Style="{StaticResource Body}" Margin="14,6,14,0" Text="{Binding Text}" />

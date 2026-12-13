@@ -31,7 +31,11 @@ public sealed record ToolResult(Guid SessionId, string ToolUseId, string Content
 /// <c>--resume</c>; <paramref name="TurnCostUsd"/> is this turn's part of it, null when the previous total is unknown.
 /// </summary>
 public sealed record TurnCompleted(Guid SessionId, string Subtype, bool IsError, string? Result, decimal TotalCostUsd, decimal? TurnCostUsd)
-    : ChatEvent(SessionId);
+    : ChatEvent(SessionId)
+{
+    /// <summary>True when the turn ended because the app interrupted it (<see cref="IClaudeSession.InterruptAsync"/>).</summary>
+    public bool Interrupted { get; init; }
+}
 
 /// <summary>
 /// The claude process ended: <paramref name="Stopped"/> when the app stopped it, otherwise on its own with

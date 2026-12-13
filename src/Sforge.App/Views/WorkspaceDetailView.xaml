@@ -268,21 +268,7 @@
                     <TextBlock FontSize="21" FontWeight="Medium" TextWrapping="Wrap" VerticalAlignment="Center" Text="{Binding Title}"
                                AutomationProperties.AutomationId="DetailTitle" />
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,4,0">
-                        <Ellipse Width="8" Height="8" Margin="0,0,6,0" VerticalAlignment="Center">
-                            <Ellipse.Style>
-                                <Style TargetType="Ellipse">
-                                    <Setter Property="Fill" Value="{DynamicResource App.Brush.Line}" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding StateKey}" Value="waiting">
-                                            <Setter Property="Fill" Value="{DynamicResource App.Brush.Attention}" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding StateKey}" Value="running">
-                                            <Setter Property="Fill" Value="{DynamicResource App.Brush.Ink}" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Ellipse.Style>
-                        </Ellipse>
+                        <Ellipse Style="{StaticResource App.StateDot}" Margin="0,0,6,0" />
                         <TextBlock FontSize="14" Text="{Binding StateText}" AutomationProperties.AutomationId="DetailState" />
                     </StackPanel>
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
@@ -431,6 +417,10 @@
                                         VerticalAlignment="Center" Content="{Binding Now.ActionText}" Command="{Binding RunNowActionCommand}"
                                         Visibility="{Binding Now.ActionText, Converter={StaticResource PresenceToVisibilityConverter}}"
                                         AutomationProperties.AutomationId="NowAction" />
+                                <Button DockPanel.Dock="Right" Style="{StaticResource MaterialDesignOutlinedButton}" Margin="16,0,0,0"
+                                        VerticalAlignment="Center" Content="{Binding NowChatText}" Command="{Binding ShowNowChatCommand}"
+                                        Visibility="{Binding NowChatText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                        AutomationProperties.AutomationId="NowChat" />
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Text="{Binding NowTitle}" />
                                     <TextBlock Style="{StaticResource Body}" Text="{Binding Now.Text}" AutomationProperties.AutomationId="NowText" />

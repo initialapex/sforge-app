@@ -9,7 +9,8 @@ spec..pr with "phase · n/6" (a phase outside the six shows its name and no fill
 label, "最後更新 <relative time>" when there is a session, the inbox badges of the workspace (workspaces.badges):
 "N 待決定", "N 權限確認" (warning red when one is risky), "N 要驗收", "已合併" (green), and 「開啟」
 (`WorkspaceOpen-<id>`), which shows the workspace detail ([detail.md](detail.md)). A workspace whose app session
-failed reads 已停止（錯誤） with a red dot and a red border and sits first in 等你. E adds 「對話」.
+failed reads 已停止（錯誤） with a red dot and a red border and sits first in 等你. 「對話」 (`WorkspaceChat-<id>`) shows its conversation in the chat panel ([chat-panel.md](chat-panel.md)); the
+page stays. State and chip come from `sforge list`, also while the app's own session works.
 
 The header shows "工作區" with the count, the lead line, "<relative time>更新" ("正在更新…" while a list runs) and
 「重新整理」. Before the first list the page reads "正在讀取工作區…"; with no workspace it reads "這個 repo 沒有還沒

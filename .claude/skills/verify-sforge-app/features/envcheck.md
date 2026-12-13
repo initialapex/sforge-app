@@ -56,7 +56,7 @@ message instead of rows.
   `--data-dir`.
 - Steps:
   1. Launch -> the app directly: `TopBarRepoName` = folder name, `TopBarRepoPath` = full path (click `TopBarRepoButton` to open its menu), `TopBarEnvironment`
-     "環境正常", `Navigation` and `ChatPanelStatus` connected; no `CheckPage`.
+     "環境正常", `Navigation` and `ChatPanel` without `ChatPanelStatus`; no `CheckPage`.
   2. Click `TopBarEnvironment` -> `CheckPage`, every `CheckStatus_<id>` "正常" (9 rows with the gh login),
      `CheckEnter` enabled.
   3. Click `CheckEnter` -> the app again.

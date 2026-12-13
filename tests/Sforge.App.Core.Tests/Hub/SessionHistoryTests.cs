@@ -1,0 +1,244 @@
+using System.Text.Json;
+using Microsoft.Extensions.Time.Testing;
+using Sforge.App.Core.Chat;
+using Sforge.App.Core.Hub;
+using Sforge.App.Core.Permissions;
+using static Sforge.App.Core.Tests.Fakes.InboxFixture;
+
+namespace Sforge.App.Core.Tests.Hub;
+
+/// <summary>Conversations survive an app restart and go with their workspace (history, history-files).</summary>
+public sealed class SessionHistoryTests : IDisposable
+{
+    private readonly string _data = Path.Combine(Path.GetTempPath(), "sforge-app-tests", Guid.NewGuid().ToString("N"));
+    private readonly List<SessionHistory> _open = [];
+
+    public void Dispose()
+    {
+        _open.ForEach(h => h.Dispose());
+        if (Directory.Exists(_data))
+        {
+            Directory.Delete(_data, recursive: true);
+        }
+    }
+
+    private string Folder(Guid id) => Path.Combine(_data, "sessions", id.ToString());
+
+    private string Events(Guid id) => Path.Combine(Folder(id), "events.jsonl");
+
+    private (ForgeHub Hub, SessionHistory History) StartApp()
+    {
+        var hub = new ForgeHub(null);
+        var history = new SessionHistory(hub, _data, new FakeTimeProvider(Now));
+        _open.Add(history);
+        return (hub, history);
+    }
+
+    private static void List(ForgeHub hub, string repository, params string[] workspaces)
+    {
+        hub.Apply(new RepositoryOpened(repository, Now));
+        hub.Apply(new WorkspacesListed([.. workspaces.Select(w => Ws(w))], Now));
+    }
+
+    // A message, text in pieces, a tool call, a denied prompt, and the end of the turn.
+    private static void Talk(ForgeHub hub, Guid id)
+    {
+        using var input = JsonDocument.Parse("""{"command":"git log"}""");
+        hub.Apply(new AgentSessionOpened(id, "a", "a-lead", Now));
+        hub.Apply(new MessageSent(id, "hello", Now));
+        foreach (var e in new ChatEvent[]
+        {
+            new SessionInitialized(id, id.ToString(), "haiku"),
+            new TextDelta(id, "piece-one "),
+            new TextDelta(id, "piece-two"),
+            new AssistantText(id, "The full text."),
+            new ToolCalled(id, "t1", "Bash", input.RootElement.Clone()),
+            new ToolResult(id, "t1", "commit 1", false),
+        })
+        {
+            hub.Apply(new ChatEventReceived(e, Now));
+        }
+
+        hub.Apply(new PermissionRequested(Ask(id, "p1", "git push", PermissionRisk.Risky, new GuardFinding("r", "Pushes.")), Now));
+        hub.Apply(new PermissionResolved("p1", Now) { Answer = PermissionAnswer.Deny("not now") });
+        hub.Apply(new ChatEventReceived(new TurnCompleted(id, "success", false, "ok", 0.75m, 0.75m), Now));
+    }
+
+    // What the panel shows of an entry, without comparing JSON elements by reference.
+    private static List<string> Shown(ForgeHub hub, Guid id) => [.. hub.State.Transcripts[id].Entries.Select(e => e switch
+    {
+        DeveloperMessage m => $"{m.Id} me {m.Text}",
+        AgentMessage m => $"{m.Id} agent {m.Text} {m.IsComplete}",
+        ToolCallEntry t => $"{t.Id} tool {t.Name} {t.Argument} {t.State} {t.Output}",
+        PermissionEntry p => $"{p.Id} permission {p.Ask.ToolName} {p.Ask.Input.GetRawText()} {p.Ask.Risk} {p.Ask.Findings[0].Reason} {p.Outcome} {p.Reason}",
+        TurnEndEntry t => $"{t.Id} end {t.Interrupted} {t.Error} {t.At.ToUnixTimeSeconds()}",
+        _ => e.ToString(),
+    })];
+
+    [Fact]
+    [Trait("AC", "chat.history")]
+    public async Task TheFiles_HoldTheConversation_WithoutTheTextPieces()
+    {
+        var (hub, history) = StartApp();
+        List(hub, Repo, "a");
+
+        Talk(hub, S1);
+        await history.FlushAsync();
+
+        using var record = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(Folder(S1), "session.json")));
+        Assert.Contains("\"a-lead\"", record.RootElement.GetRawText());
+        var events = await File.ReadAllTextAsync(Events(S1));
+        Assert.Contains("The full text.", events);
+        Assert.DoesNotContain("piece-", events);
+        Assert.All(events.Split('\n', StringSplitOptions.RemoveEmptyEntries), line => JsonDocument.Parse(line).Dispose());
+    }
+
+    [Fact]
+    [Trait("AC", "chat.history")]
+    public async Task AfterARestart_TheConversationIsTheSame_AndIdle()
+    {
+        var (before, writing) = StartApp();
+        List(before, Repo, "a");
+        Talk(before, S1);
+        await writing.FlushAsync();
+        writing.Dispose();
+
+        var (hub, history) = StartApp();
+        List(hub, Repo, "a");
+        await history.FlushAsync();
+
+        Assert.Equal(Shown(before, S1), Shown(hub, S1));
+        Assert.Equal(5, Shown(hub, S1).Count);
+        Assert.Equal(SessionActivity.Idle, WorkspaceSessions.ActivityOf(hub.State, "a"));
+        var session = Assert.Single(hub.State.Sessions);
+        Assert.Equal(("a", "a-lead", AgentSessionState.Stopped), (session.WorkspaceId, session.Name, session.State));
+        Assert.Equal(0.75m, hub.State.Transcripts[S1].LastTotalCostUsd);
+        Assert.True(hub.State.Transcripts[S1].HasConversation);
+    }
+
+    [Fact]
+    [Trait("AC", "chat.history")]
+    public async Task RestartInTheMiddleOfATurn_IsIdle_AndItsPromptIsWithdrawn()
+    {
+        var (before, writing) = StartApp();
+        List(before, Repo, "a");
+        before.Apply(new AgentSessionOpened(S1, "a", "a-lead", Now));
+        before.Apply(new MessageSent(S1, "hello", Now));
+        before.Apply(new PermissionRequested(Ask(S1, "p1", "git push", PermissionRisk.Normal), Now));
+        await writing.FlushAsync();
+        writing.Dispose();
+
+        var (hub, history) = StartApp();
+        List(hub, Repo, "a");
+        await history.FlushAsync();
+
+        Assert.Equal(SessionActivity.Idle, WorkspaceSessions.ActivityOf(hub.State, "a"));
+        Assert.Empty(hub.State.Permissions);
+        Assert.Equal(PermissionOutcome.Withdrawn, Assert.IsType<PermissionEntry>(hub.State.Transcripts[S1].Entries[^1]).Outcome);
+    }
+
+    [Fact]
+    [Trait("AC", "chat.history")]
+    public async Task ResumedConversation_IsWrittenAfterTheOldOne()
+    {
+        var (before, writing) = StartApp();
+        List(before, Repo, "a");
+        Talk(before, S1);
+        await writing.FlushAsync();
+        writing.Dispose();
+        var (second, middle) = StartApp();
+        List(second, Repo, "a");
+        await middle.FlushAsync();
+        second.Apply(new AgentSessionOpened(S1, "a", "a-lead", Now.AddHours(1)));
+        second.Apply(new MessageSent(S1, "more", Now.AddHours(1)));
+        await middle.FlushAsync();
+        middle.Dispose();
+
+        var (hub, history) = StartApp();
+        List(hub, Repo, "a");
+        await history.FlushAsync();
+
+        Assert.Equal(["hello", "more"], hub.State.Transcripts[S1].Entries.OfType<DeveloperMessage>().Select(m => m.Text));
+        Assert.Equal(6, hub.State.Transcripts[S1].Entries.Select(e => e.Id).Distinct().Count());
+    }
+
+    [Fact]
+    [Trait("AC", "chat.history")]
+    public async Task CutOffLastLine_LosesOnlyThatLine()
+    {
+        var (before, writing) = StartApp();
+        List(before, Repo, "a");
+        Talk(before, S1);
+        await writing.FlushAsync();
+        writing.Dispose();
+        await File.AppendAllTextAsync(Events(S1), "{\"type\":\"mess");
+
+        var (hub, history) = StartApp();
+        List(hub, Repo, "a");
+        await history.FlushAsync();
+
+        Assert.Equal(Shown(before, S1), Shown(hub, S1));
+    }
+
+    [Fact]
+    [Trait("AC", "chat.history")]
+    public async Task WorkspaceThatLeftTheList_TakesItsFiles_AndAFailedListDoesNot()
+    {
+        var (hub, history) = StartApp();
+        List(hub, Repo, "a", "b");
+        Talk(hub, S1);
+        await history.FlushAsync();
+
+        hub.Apply(new ListFailed("no sforge", Now));
+        await history.FlushAsync();
+        Assert.True(File.Exists(Events(S1)));
+
+        hub.Apply(new WorkspacesListed([Ws("b")], Now));
+        await history.FlushAsync();
+        Assert.False(Directory.Exists(Folder(S1)));
+
+        // A late event of the same session does not bring the folder back.
+        hub.Apply(new MessageSent(S1, "late", Now));
+        await history.FlushAsync();
+        Assert.False(Directory.Exists(Folder(S1)));
+    }
+
+    [Fact]
+    [Trait("AC", "chat.history")]
+    public async Task WorkspaceThatLeftTheListWhileTheAppWasClosed_TakesItsFiles()
+    {
+        var (before, writing) = StartApp();
+        List(before, Repo, "a");
+        Talk(before, S1);
+        await writing.FlushAsync();
+        writing.Dispose();
+
+        var (hub, history) = StartApp();
+        List(hub, Repo, "b");
+        await history.FlushAsync();
+
+        Assert.False(Directory.Exists(Folder(S1)));
+        Assert.Empty(hub.State.Sessions);
+    }
+
+    [Fact]
+    [Trait("AC", "chat.history")]
+    public async Task AnotherRepository_NeitherShowsNorDeletesTheConversation()
+    {
+        var (before, writing) = StartApp();
+        List(before, Repo, "a");
+        Talk(before, S1);
+        await writing.FlushAsync();
+        writing.Dispose();
+
+        var (hub, history) = StartApp();
+        List(hub, @"C:\work\other", "x");
+        await history.FlushAsync();
+        Assert.Empty(hub.State.Sessions);
+        Assert.True(File.Exists(Events(S1)));
+
+        List(hub, Repo, "a");
+        await history.FlushAsync();
+        Assert.Equal(S1, Assert.Single(hub.State.Sessions).SessionId);
+    }
+}

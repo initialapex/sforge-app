@@ -10,6 +10,12 @@ namespace Sforge.App.Core;
 /// </summary>
 public sealed record AppOptions(string DataRoot, AppLocale? Locale, string? Repo = null, string? Sforge = null)
 {
+    /// <summary>
+    /// Arguments added to every claude session (<c>--claude-args "&lt;arguments&gt;"</c>, split at spaces): the live checks
+    /// keep the developer's Claude settings out with them. Empty in normal use.
+    /// </summary>
+    public IReadOnlyList<string> ClaudeArguments { get; init; } = [];
+
     /// <summary>The WebView2 user data folder.</summary>
     public string WebView2Folder => Path.Combine(DataRoot, "webview2");
 
@@ -24,6 +30,7 @@ public sealed record AppOptions(string DataRoot, AppLocale? Locale, string? Repo
         AppLocale? locale = null;
         string? repo = null;
         string? sforge = null;
+        IReadOnlyList<string> claudeArguments = [];
         for (var i = 0; i < args.Count; i++)
         {
             switch (args[i])
@@ -45,16 +52,20 @@ public sealed record AppOptions(string DataRoot, AppLocale? Locale, string? Repo
                 case "--sforge":
                     sforge = Path.GetFullPath(ValueOf(args, ref i));
                     break;
+                case "--claude-args":
+                    // Its value is a list of claude options, so it may start with "--".
+                    claudeArguments = ValueOf(args, ref i, mayStartWithDashes: true).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                    break;
             }
         }
 
-        return new AppOptions(dataRoot, locale, repo, sforge);
+        return new AppOptions(dataRoot, locale, repo, sforge) { ClaudeArguments = claudeArguments };
     }
 
-    private static string ValueOf(IReadOnlyList<string> args, ref int i)
+    private static string ValueOf(IReadOnlyList<string> args, ref int i, bool mayStartWithDashes = false)
     {
         var name = args[i];
-        if (i + 1 >= args.Count || args[i + 1].StartsWith("--", StringComparison.Ordinal))
+        if (i + 1 >= args.Count || (!mayStartWithDashes && args[i + 1].StartsWith("--", StringComparison.Ordinal)))
         {
             throw new ArgumentException($"{name} needs a value.");
         }
