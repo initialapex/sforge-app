@@ -15,12 +15,15 @@ public interface IWorkspaceSource
 
 /// <summary>
 /// Runs <c>sforge list</c> on open, 300 ms after the last file event of a burst, every 60 s, and on request; runs
-/// never overlap, and triggers during a run queue one more run.
+/// never overlap, and triggers during a run queue one more run. While a terminal's agent works or waits it also lists
+/// quietly 10 s after the last run (relist-interval): an interrupt or a kill writes no file. The hub and the details
+/// hear of a quiet run only when it brings something new.
 /// </summary>
 public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
 {
     public static readonly TimeSpan Debounce = TimeSpan.FromMilliseconds(300);
     public static readonly TimeSpan SafetyInterval = TimeSpan.FromSeconds(60);
+    public static readonly TimeSpan ActiveInterval = TimeSpan.FromSeconds(10);
 
     // sforge list takes about 0.3 s; the limit only stops a hung exe.
     private static readonly TimeSpan ListTimeout = TimeSpan.FromSeconds(30);
@@ -31,6 +34,7 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
     private readonly TimeProvider _time;
     private readonly ITimer _debounce;
     private readonly ITimer _safety;
+    private readonly ITimer _active;
     private readonly WorkspaceDetailSource? _details;
     private readonly object _lock = new();
 
@@ -53,6 +57,7 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
         _details = details;
         _debounce = time.CreateTimer(OnTimer, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         _safety = time.CreateTimer(OnTimer, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        _active = time.CreateTimer(OnActiveTimer, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         watcher.Changed += OnFileEvent;
     }
 
@@ -98,6 +103,7 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
         _watcher.Changed -= OnFileEvent;
         _debounce.Dispose();
         _safety.Dispose();
+        _active.Dispose();
         _watcher.Dispose();
         foreach (var waiter in waiting)
         {
@@ -145,11 +151,12 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
             _running = true;
         }
 
-        _ = Task.Run(RunLoopAsync);
+        _ = Task.Run(() => RunLoopAsync(quiet: false));
         return waiter.Task;
     }
 
-    private async Task RunLoopAsync()
+    // A quiet first run completes no trigger: one that came during it gets the run after it.
+    private async Task RunLoopAsync(bool quiet)
     {
         while (true)
         {
@@ -158,19 +165,20 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
             string exePath;
             lock (_lock)
             {
-                if (_disposed || _waiting.Count == 0 || _repository is null)
+                if (_disposed || (!quiet && _waiting.Count == 0) || _repository is null)
                 {
                     _running = false;
                     return;
                 }
 
-                waiters = _waiting;
-                _waiting = [];
+                waiters = quiet ? [] : _waiting;
+                _waiting = quiet ? _waiting : [];
                 repository = _repository;
                 exePath = _exePath;
             }
 
-            await RunOnceAsync(repository, exePath).ConfigureAwait(false);
+            await RunOnceAsync(repository, exePath, quiet).ConfigureAwait(false);
+            quiet = false;
             foreach (var waiter in waiters)
             {
                 waiter.TrySetResult();
@@ -178,9 +186,13 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
         }
     }
 
-    private async Task RunOnceAsync(string repository, string exePath)
+    private async Task RunOnceAsync(string repository, string exePath, bool quiet)
     {
-        _hub.Apply(new ListStarted(_time.GetUtcNow()));
+        if (!quiet)
+        {
+            _hub.Apply(new ListStarted(_time.GetUtcNow()));
+        }
+
         HubInput result;
         IReadOnlyList<string>? paths = null;
         try
@@ -209,8 +221,17 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
             return;
         }
 
+        // A quiet run that failed tries again: the 60 s list reports a failure that lasts.
+        var listed = result as WorkspacesListed;
+        var again = listed is null ? quiet : listed.Workspaces.Any(IsTerminalActive);
+        _active.Change(again ? ActiveInterval : Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        if (quiet && (listed is null || listed.Workspaces.SequenceEqual(_hub.State.Workspaces)))
+        {
+            return;
+        }
+
         _hub.Apply(result);
-        if (result is WorkspacesListed listed)
+        if (listed is not null)
         {
             _details?.Listed(repository, listed.Workspaces);
         }
@@ -229,6 +250,11 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
         }
     }
 
+    // Only a list that names its sessions is worth asking again: without them an interrupt does not show in it.
+    private bool IsTerminalActive(WorkspaceInfo workspace) =>
+        workspace.Sessions is not null
+        && WorkspaceSessions.TerminalAgentOf(_hub.State, workspace) is { Activity: not AgentActivity.Idle };
+
     private bool IsCurrent(string repository)
     {
         lock (_lock)
@@ -238,6 +264,22 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
     }
 
     private void OnTimer(object? state) => _ = Trigger();
+
+    // Dropped while a run is on: the end of that run decides about the next quiet one.
+    private void OnActiveTimer(object? state)
+    {
+        lock (_lock)
+        {
+            if (_disposed || _running)
+            {
+                return;
+            }
+
+            _running = true;
+        }
+
+        _ = Task.Run(() => RunLoopAsync(quiet: true));
+    }
 
     private void OnFileEvent(object? sender, EventArgs e)
     {
