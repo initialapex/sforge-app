@@ -123,7 +123,7 @@ public sealed class RestoredFailureTests : IDisposable
         var spec = Assert.Single(launcher.Created).Spec;
         Assert.True(launcher.Created[0].Started);
         Assert.Equal((S1, "a-lead", Ws("a").Path, SforgeExe), (spec.SessionId, spec.Name, spec.WorkingDirectory, spec.SforgeExe));
-        Assert.Equal((answeredBefore, answeredBefore ? 0.75m : null), (spec.Resume, spec.LastTotalCostUsd));
+        Assert.Equal((answeredBefore, answeredBefore ? 0.75m : 0m), (spec.Resume, spec.LastTotalCostUsd));
         Assert.Empty(Cards(hub));
     }
 
