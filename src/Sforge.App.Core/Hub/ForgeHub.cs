@@ -19,7 +19,7 @@ public static class HubReducer
                 failed.WorkspaceId, before?.Req, before?.Verify, failed.At, failed.Message)),
             PermissionRequested or PermissionResolved or AgentSessionOpened or AgentSessionEnded => ApplyToBoth(state, input),
             MessageSent or ChatEventReceived or SessionRestored => TranscriptReducer.Apply(state, input),
-            DraftAnswerSet or DraftAnswerCleared or MergesChecked or MergeCheckFailed => InboxReducer.Apply(state, input),
+            AgentFailureDismissed or DraftAnswerSet or DraftAnswerCleared or MergesChecked or MergeCheckFailed => InboxReducer.Apply(state, input),
             _ => throw new ArgumentException($"The hub does not know the input {input.GetType().Name}.", nameof(input)),
         };
     }

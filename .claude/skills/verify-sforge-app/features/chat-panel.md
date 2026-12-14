@@ -8,13 +8,15 @@ A workspace that left the list keeps its conversation with a disabled composer u
 
 The first message starts the agent (`/sforge:forge` is filled in); later ones go to its stdin, also while it works,
 and a message after claude ended, or after an app restart, resumes the session with its id. When `sforge list` says
-that a terminal's agent works in the workspace, the composer warns and starting asks once more. 停止 interrupts the
+that a terminal's agent works in the workspace, also beside an idle or failed agent of the app, the composer warns and
+starting asks once more. 停止 interrupts the
 turn; the process stays. A permission prompt is the same card with the same rules as in the inbox ([inbox.md](inbox.md)),
 and an answer in either place settles both. States: 未啟動, 執行中, 等你, 閒置, 失敗.
 
 The hub keeps each conversation as a `Transcript`; `SessionHistory` writes it to
 `<data folder>\sessions\<session id>\` (`session.json`, `events.jsonl`) and restores it after the first successful list
-of the same repository; the files go when the workspace leaves the list. The 對話 page lists the app's sessions, the
+of the same repository; a failed agent comes back as failed, any other one as 閒置; the files go when the workspace
+leaves the list. The 對話 page lists the app's sessions, the
 waiting ones first. Closing the window while agents work asks once.
 
 The page (`src/Sforge.App.Web/chat`) draws what C# sends. Agent text is markdown without raw HTML or images, cleaned by

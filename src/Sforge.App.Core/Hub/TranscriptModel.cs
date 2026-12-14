@@ -64,11 +64,17 @@ public sealed record ChatEventReceived(ChatEvent Event, DateTimeOffset At) : Hub
 /// <summary>The developer's message reached claude.</summary>
 public sealed record MessageSent(Guid SessionId, string Text, DateTimeOffset At) : HubInput(At);
 
-/// <summary>An earlier session of the app, read from its files: it is stopped, with the conversation its inputs make (history).</summary>
+/// <summary>
+/// An earlier session of the app, read from its files, with the conversation its inputs make (history). No claude runs
+/// for it: it is failed when its last claude ended on its own and the developer has not dealt with that, otherwise stopped.
+/// </summary>
 public sealed record SessionRestored(Guid SessionId, string WorkspaceId, string Name, IReadOnlyList<HubInput> Inputs, DateTimeOffset At) : HubInput(At);
 
 /// <summary>One entry of a conversation was added or updated; no other entry changed.</summary>
 public sealed record TranscriptEntryChanged(Guid SessionId, TranscriptEntry Entry, bool Added) : HubChange;
+
+/// <summary>A message or claude started or ended a turn of the session: the state of its workspace changed with it.</summary>
+public sealed record TurnChanged(Guid SessionId, bool Running) : HubChange;
 
 /// <summary>Applies the inputs of a conversation to a snapshot.</summary>
 public static class TranscriptReducer
@@ -99,7 +105,8 @@ public static class TranscriptReducer
 
         var edit = new Editor(before);
         Next(edit, input);
-        return (With(state, edit.Transcript), edit.Changes);
+        var running = edit.Transcript.TurnRunning;
+        return (With(state, edit.Transcript), running == before.TurnRunning ? edit.Changes : [.. edit.Changes, new TurnChanged(id, running)]);
     }
 
     /// <summary>The one argument a tool's line shows (tool-line), or null when the app knows none for it.</summary>
@@ -156,9 +163,25 @@ public static class TranscriptReducer
 
         edit.Settle(processEnded: true);
         edit.Transcript = edit.Transcript with { TurnRunning = false };
-        var session = new AgentSessionInfo(
-            restored.SessionId, restored.WorkspaceId, restored.Name, AgentSessionState.Stopped, null, null, restored.At);
+        var session = RestoredSession(restored);
         return (With(state, edit.Transcript) with { Sessions = [.. state.Sessions, session] }, [new AgentSessionChanged(null, session)]);
+    }
+
+    // failure-from-history: its openings, ends and dismissals again, by the rules they had when they happened.
+    private static AgentSessionInfo RestoredSession(SessionRestored restored)
+    {
+        var state = HubState.Empty with
+        {
+            Sessions = [new(restored.SessionId, restored.WorkspaceId, restored.Name, AgentSessionState.Stopped, null, null, restored.At)],
+        };
+        foreach (var input in restored.Inputs.Where(i => i is AgentSessionOpened or AgentSessionEnded or AgentFailureDismissed))
+        {
+            state = InboxReducer.Apply(state, input).State;
+        }
+
+        // Opened without an end: the app went away first, and its claude with it.
+        var session = state.Sessions[0];
+        return session.State == AgentSessionState.Running ? session with { State = AgentSessionState.Stopped } : session;
     }
 
     private static void Next(Editor edit, HubInput input)
@@ -204,6 +227,10 @@ public static class TranscriptReducer
 
             case ChatEventReceived { Event: SessionStarted }:
                 // The process runs; claude has not said anything yet.
+                return;
+
+            case AgentFailureDismissed:
+                // It is about the session: nothing happened in its conversation, which keeps the failure line.
                 return;
 
             case ChatEventReceived received:
@@ -355,7 +382,7 @@ public enum SessionActivity
     Failed,
 }
 
-/// <summary>Reads the app's sessions out of a snapshot: one rule for the panel, the sessions page and the now card.</summary>
+/// <summary>Reads the app's sessions out of a snapshot: one rule for the panel, the sessions page and <see cref="WorkspaceStatus"/>.</summary>
 public static class WorkspaceSessions
 {
     /// <summary>The app's session of the workspace: the one that opened or ended last; null when there is none.</summary>
@@ -381,11 +408,53 @@ public static class WorkspaceSessions
         : state.Transcripts.GetValueOrDefault(session.SessionId)?.TurnRunning == true ? SessionActivity.Working
         : SessionActivity.Idle;
 
+    /// <summary>When the session's agent was last active.</summary>
+    public static DateTimeOffset LastActivityAt(HubState state, AgentSessionInfo session)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(session);
+        return state.Transcripts.GetValueOrDefault(session.SessionId)?.LastActivityAt ?? session.At;
+    }
+
     /// <summary>
-    /// True when the list says an agent runs or waits in the workspace and it is not the app's (terminal-also-running).
-    /// A session restored from an earlier run of the app is stopped: the agent at work is a terminal's then too.
+    /// What a terminal's agent is doing in the workspace, as far as the list can tell (who-wrote-the-list); idle when
+    /// the list's state is the app's agent's.
+    /// </summary>
+    public static AgentActivity TerminalActivity(HubState state, WorkspaceInfo workspace)
+    {
+        ArgumentNullException.ThrowIfNull(workspace);
+        return IsListOfTerminal(state, workspace) ? workspace.Activity : AgentActivity.Idle;
+    }
+
+    /// <summary>
+    /// True when a second agent may be at work in the workspace beside the app's (terminal-also-running,
+    /// second-agent-warning). For a stopped session any activity of the list counts, also one that
+    /// <see cref="TerminalActivity"/> takes for the app's own: that one only chooses what to show, while here a
+    /// missing warning means two agents in the same files and a needless one costs a click.
     /// </summary>
     public static bool IsTerminalAgentActive(HubState state, string workspaceId) =>
-        Find(state, workspaceId) is null or { State: AgentSessionState.Stopped }
-        && state.Workspaces.Any(w => string.Equals(w.Id, workspaceId, StringComparison.Ordinal) && w.Activity != AgentActivity.Idle);
+        state.Workspaces.FirstOrDefault(w => string.Equals(w.Id, workspaceId, StringComparison.Ordinal)) is { } workspace
+        && (Find(state, workspaceId) is { State: AgentSessionState.Stopped } ? workspace.Activity : TerminalActivity(state, workspace)) != AgentActivity.Idle;
+
+    /// <summary>
+    /// True when a terminal's agent wrote the list's state. The list has one state per workspace, and the sforge hooks
+    /// write it for the app's claude too: one that is not newer than the app's agent is what that left behind (neither
+    /// an interrupt nor the end of claude resets it), and nobody can tell while the app's agent is at work.
+    /// </summary>
+    internal static bool IsListOfTerminal(HubState state, WorkspaceInfo workspace)
+    {
+        if (Find(state, workspace.Id) is not { } session)
+        {
+            return true;
+        }
+
+        if (ActivityOf(state, workspace.Id) is SessionActivity.Working or SessionActivity.Waiting || workspace.ActivityUpdatedAt is not { } updated)
+        {
+            return false;
+        }
+
+        // At the same instant only a stopped session's list is a terminal's: a claude that failed may have written it last.
+        var last = LastActivityAt(state, session);
+        return updated > last || (updated == last && session.State == AgentSessionState.Stopped);
+    }
 }

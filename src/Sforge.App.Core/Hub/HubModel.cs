@@ -116,10 +116,10 @@ public sealed class HubChangedEventArgs(HubState state, IReadOnlyList<HubChange>
     public HubInput? Input { get; } = input;
 
     /// <summary>
-    /// True when the input touched one conversation only. These come many times a second while an agent works, so
-    /// screens that show nothing of a conversation skip them.
+    /// True when the input touched one conversation only, and not whether its agent works. These come many times a
+    /// second while an agent works, so screens that show nothing of a conversation skip them.
     /// </summary>
-    public bool IsConversationOnly => Input is ChatEventReceived or MessageSent;
+    public bool IsConversationOnly => Input is ChatEventReceived or MessageSent && !Changes.Any(c => c is TurnChanged);
 
     public HubState State { get; } = state;
 
