@@ -424,6 +424,9 @@ public sealed partial class FailedItemViewModel : InboxItemViewModel
 
     public string RestartLabel { get; }
 
+    /// <summary>不用處理: the failure is dealt with without running the agent again.</summary>
+    public string DismissLabel => string.Empty;
+
     public bool IsRestartDefault => true;
 
     /// <summary>The stderr tail the session ended with.</summary>
@@ -432,6 +435,9 @@ public sealed partial class FailedItemViewModel : InboxItemViewModel
     /// <summary>看記錄: the conversation in the panel, at its end (entry-points decision).</summary>
     [RelayCommand]
     private void ShowLog() => ShowChat(ChatFocus.End);
+
+    [RelayCommand]
+    private void Dismiss() => throw new NotImplementedException();
 
     // The item leaves once the hub sees the session running again.
     [RelayCommand]

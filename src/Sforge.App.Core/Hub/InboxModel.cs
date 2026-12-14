@@ -48,6 +48,9 @@ public sealed record AgentSessionOpened(Guid SessionId, string WorkspaceId, stri
 /// <summary>An app session ended: <see cref="Stopped"/> when the app stopped it, otherwise on its own.</summary>
 public sealed record AgentSessionEnded(Guid SessionId, bool Stopped, int ExitCode, string? StdErrTail, DateTimeOffset At) : HubInput(At);
 
+/// <summary>The developer does not want to continue a failed session (不用處理): it is stopped from now on, its conversation stays.</summary>
+public sealed record AgentFailureDismissed(Guid SessionId, DateTimeOffset At) : HubInput(At);
+
 /// <summary>The developer picked an answer on a decision card.</summary>
 public sealed record DraftAnswerSet(string WorkspaceId, string Slug, CardAnswer Answer, DateTimeOffset At) : HubInput(At);
 
