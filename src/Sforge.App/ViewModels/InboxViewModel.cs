@@ -166,7 +166,7 @@ public sealed partial class InboxViewModel : ObservableObject
                 break;
             case FailedSessionItem failed:
                 // A session that fails again after a restart is a new item (new exit code and log).
-                view = Reuse(next, $"failed:{failed.Session.SessionId}:{failed.Session.At.UtcTicks}", () => new FailedItemViewModel(failed.Session, _sessions, _notifications, _localizer));
+                view = Reuse(next, $"failed:{failed.Session.SessionId}:{failed.Session.At.UtcTicks}", () => new FailedItemViewModel(failed.Session, _hub, _sessions, _notifications, _localizer, _time));
                 time = Ago(failed.Session.At);
                 break;
             case TerminalWaitItem terminal:
@@ -384,28 +384,36 @@ public sealed partial class PermissionItemViewModel : InboxItemViewModel
     private void DenyCancel() => IsDenying = false;
 }
 
-/// <summary>An app session that ended on its own: 看記錄 shows its conversation, which ends with its stderr tail; 重新啟動 agent resumes it.</summary>
+/// <summary>
+/// An app session that ended on its own: 看記錄 shows its conversation, which ends with its stderr tail; 不用處理 deals
+/// with it without running the agent; 重新啟動 agent resumes it.
+/// </summary>
 public sealed partial class FailedItemViewModel : InboxItemViewModel
 {
     /// <inheritdoc />
     public override string Heading => TitleText;
 
+    private readonly ForgeHub _hub;
     private readonly IAgentSessions _sessions;
     private readonly INotificationService _notifications;
     private readonly Localizer _localizer;
+    private readonly TimeProvider _time;
 
-    public FailedItemViewModel(AgentSessionInfo session, IAgentSessions sessions, INotificationService notifications, Localizer localizer)
+    public FailedItemViewModel(AgentSessionInfo session, ForgeHub hub, IAgentSessions sessions, INotificationService notifications, Localizer localizer, TimeProvider time)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(localizer);
+        _hub = hub;
         _sessions = sessions;
         _notifications = notifications;
         _localizer = localizer;
+        _time = time;
         WorkspaceId = session.WorkspaceId;
         SessionId = session.SessionId;
         TitleText = localizer.Get("inbox.failed.title");
         DetailText = localizer.Format("inbox.failed.detail", session.ExitCode ?? 0);
         LogLabel = localizer.Get("inbox.failed.log");
+        DismissLabel = localizer.Get("inbox.failed.dismiss");
         RestartLabel = localizer.Get("inbox.failed.restart");
         LogText = session.StdErrTail;
     }
@@ -422,10 +430,10 @@ public sealed partial class FailedItemViewModel : InboxItemViewModel
 
     public string LogLabel { get; }
 
-    public string RestartLabel { get; }
+    /// <summary>不用處理.</summary>
+    public string DismissLabel { get; }
 
-    /// <summary>不用處理: the failure is dealt with without running the agent again.</summary>
-    public string DismissLabel => string.Empty;
+    public string RestartLabel { get; }
 
     public bool IsRestartDefault => true;
 
@@ -436,8 +444,9 @@ public sealed partial class FailedItemViewModel : InboxItemViewModel
     [RelayCommand]
     private void ShowLog() => ShowChat(ChatFocus.End);
 
+    /// <summary>不用處理: the item leaves, and the conversation stays (failure-handled decision).</summary>
     [RelayCommand]
-    private void Dismiss() => throw new NotImplementedException();
+    private void Dismiss() => _hub.Apply(new AgentFailureDismissed(SessionId, _time.GetUtcNow()));
 
     // The item leaves once the hub sees the session running again.
     [RelayCommand]

@@ -290,6 +290,8 @@
                         <StackPanel Style="{StaticResource Actions}">
                             <Button Style="{StaticResource Action}" Content="{Binding LogLabel}" Command="{Binding ShowLogCommand}"
                                     AutomationProperties.AutomationId="{Binding SessionId, StringFormat='InboxFailedLog-{0}'}" />
+                            <Button Style="{StaticResource Action}" Content="{Binding DismissLabel}" Command="{Binding DismissCommand}"
+                                    AutomationProperties.AutomationId="{Binding SessionId, StringFormat='InboxFailedDismiss-{0}'}" />
                             <Button Style="{StaticResource DefaultAction}" Content="{Binding RestartLabel}" Command="{Binding RestartCommand}"
                                     AutomationProperties.AutomationId="{Binding SessionId, StringFormat='InboxFailedRestart-{0}'}" />
                         </StackPanel>
