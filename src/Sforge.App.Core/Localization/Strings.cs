@@ -274,6 +274,7 @@ public static class Strings
         ("wsSummary.now.permission", "agent 等你允許：{0}",                "The agent waits for your permission: {0}"),
         ("wsSummary.now.goToChat", "到對話處理",                         "Go to the chat"),
         ("wsSummary.now.working", "agent 正在工作",                     "The agent is working"),
+        ("wsSummary.now.failed", "agent 意外結束了，等你處理",          "The agent ended unexpectedly and waits for you"),
         ("wsSummary.now.showChat", "看對話",                             "Show the chat"),
         ("wsSummary.goal",       "目標",                               "Goal"),
         ("wsSummary.numbers",    "數字",                               "Numbers"),

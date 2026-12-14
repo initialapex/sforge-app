@@ -56,7 +56,7 @@ public sealed partial class ChatViewModel : ObservableObject
         var rows = state.Workspaces
             .Select(w => (Workspace: w, Session: WorkspaceSessions.Find(state, w.Id), Activity: WorkspaceSessions.ActivityOf(state, w.Id)))
             .Where(r => r.Session is not null)
-            .Select(r => (r.Workspace, r.Activity, At: state.Transcripts.GetValueOrDefault(r.Session!.SessionId)?.LastActivityAt ?? r.Session.At))
+            .Select(r => (r.Workspace, r.Activity, At: WorkspaceSessions.LastActivityAt(state, r.Session!)))
             .OrderByDescending(r => r.Activity == SessionActivity.Waiting)
             .ThenByDescending(r => r.At)
             .Select(r => Row(r.Workspace, r.Activity, r.At))

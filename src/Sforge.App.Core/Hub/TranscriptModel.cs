@@ -73,6 +73,9 @@ public sealed record SessionRestored(Guid SessionId, string WorkspaceId, string 
 /// <summary>One entry of a conversation was added or updated; no other entry changed.</summary>
 public sealed record TranscriptEntryChanged(Guid SessionId, TranscriptEntry Entry, bool Added) : HubChange;
 
+/// <summary>A message or claude started or ended a turn of the session: the state of its workspace changed with it.</summary>
+public sealed record TurnChanged(Guid SessionId, bool Running) : HubChange;
+
 /// <summary>Applies the inputs of a conversation to a snapshot.</summary>
 public static class TranscriptReducer
 {
@@ -102,7 +105,8 @@ public static class TranscriptReducer
 
         var edit = new Editor(before);
         Next(edit, input);
-        return (With(state, edit.Transcript), edit.Changes);
+        var running = edit.Transcript.TurnRunning;
+        return (With(state, edit.Transcript), running == before.TurnRunning ? edit.Changes : [.. edit.Changes, new TurnChanged(id, running)]);
     }
 
     /// <summary>The one argument a tool's line shows (tool-line), or null when the app knows none for it.</summary>
@@ -378,7 +382,7 @@ public enum SessionActivity
     Failed,
 }
 
-/// <summary>Reads the app's sessions out of a snapshot: one rule for the panel, the sessions page and the now card.</summary>
+/// <summary>Reads the app's sessions out of a snapshot: one rule for the panel, the sessions page and <see cref="WorkspaceStatus"/>.</summary>
 public static class WorkspaceSessions
 {
     /// <summary>The app's session of the workspace: the one that opened or ended last; null when there is none.</summary>

@@ -16,8 +16,8 @@ public enum PhaseSegment
 }
 
 /// <summary>
-/// The workspace list (screen B, APP-15): the hub's workspaces grouped 等你 / 執行中 / 閒置, with the refresh status
-/// and button in the page header. A singleton that subscribes to the hub once (threading-and-lifetime decision).
+/// The workspace list (screen B, APP-15): the hub's workspaces grouped 等你 / 執行中 / 閒置 by their
+/// <see cref="WorkspaceStatus"/>, with the refresh status and button in the page header. A singleton that subscribes to the hub once (threading-and-lifetime decision).
 /// </summary>
 public partial class WorkspacesViewModel : ObservableObject
 {
@@ -25,8 +25,7 @@ public partial class WorkspacesViewModel : ObservableObject
     internal static readonly string[] Phases =["spec", "target", "implement", "verify", "integrate", "pr"];
 
     /// <summary>The groups in the order the page shows them.</summary>
-    private static readonly (AgentActivity Activity, string Key)[] GroupOrder =
-        [(AgentActivity.Waiting, "waiting"), (AgentActivity.Running, "running"), (AgentActivity.Idle, "idle")];
+    private static readonly string[] GroupOrder = ["waiting", "running", "idle"];
 
     private readonly IWorkspaceSource _source;
     private readonly Localizer _localizer;
@@ -62,7 +61,7 @@ public partial class WorkspacesViewModel : ObservableObject
         ChatLabel = localizer.Get("workspaces.chat");
 
         // Relative times are recomputed on every hub change, so they are at most one safety refresh (60 s) old.
-        // The rows show nothing of a conversation, so its inputs (many a second) do not rebuild them.
+        // Of a conversation the rows show only whether the agent works: its other inputs (many a second) do not rebuild them.
         hub.Changed += (_, e) =>
         {
             if (!e.IsConversationOnly)
@@ -126,8 +125,14 @@ public partial class WorkspacesViewModel : ObservableObject
         return [.. Phases.Select((_, k) => at < 0 || k > at ? PhaseSegment.Todo : k < at ? PhaseSegment.Done : PhaseSegment.Current)];
     }
 
-    /// <summary>The state key of a workspace, the same on every screen: waiting, running, or idle.</summary>
-    internal static string StateKey(AgentActivity activity) => GroupOrder.First(g => g.Activity == activity).Key;
+    /// <summary>The key of a <see cref="WorkspaceStatus"/> in the list and on the detail page: waiting, running, idle, or failed.</summary>
+    internal static string StateKey(SessionActivity activity) => activity switch
+    {
+        SessionActivity.Waiting => "waiting",
+        SessionActivity.Working => "running",
+        SessionActivity.Failed => "failed",
+        _ => "idle",
+    };
 
     /// <summary>剛剛 under a minute, then whole minutes, hours (under a day), and days.</summary>
     internal static string Ago(Localizer localizer, TimeProvider time, DateTimeOffset at)
@@ -149,18 +154,16 @@ public partial class WorkspacesViewModel : ObservableObject
             : state.RefreshedAt is { } at ? _localizer.Format("workspaces.refreshed", Ago(at))
             : string.Empty;
 
-        // The badges and the failed state come from the same rule as the inbox, so the rows and the inbox agree.
+        // The badges come from the same rule as the inbox, so the rows and the inbox agree.
         var counts = InboxBuilder.Build(state).ByWorkspace;
-        bool Failed(WorkspaceInfo w) => counts.GetValueOrDefault(w.Id)?.Failed == true;
+        var all = state.Workspaces.Select(w => Row(w, WorkspaceStatus.Of(state, w), counts.GetValueOrDefault(w.Id))).ToArray();
 
         Groups.Clear();
-        foreach (var (activity, key) in GroupOrder)
+        foreach (var key in GroupOrder)
         {
-            // A workspace whose app session failed waits for the developer whatever sforge list says: first in 等你.
-            var workspaces = activity == AgentActivity.Waiting
-                ? state.Workspaces.Where(Failed).Concat(state.Workspaces.Where(w => w.Activity == activity && !Failed(w)))
-                : state.Workspaces.Where(w => w.Activity == activity && !Failed(w));
-            var rows = workspaces.Select(w => Row(w, counts.GetValueOrDefault(w.Id))).ToArray();
+            // A workspace whose agent failed waits for the developer too: first in 等你.
+            var own = all.Where(r => r.StateKey == key);
+            var rows = key == "waiting" ? [.. all.Where(r => r.IsFailed), .. own] : own.ToArray();
             if (rows.Length > 0)
             {
                 Groups.Add(new WorkspaceGroupViewModel(key, _localizer.Get("workspaces.state." + key), rows.Length, rows));
@@ -168,25 +171,24 @@ public partial class WorkspacesViewModel : ObservableObject
         }
     }
 
-    private WorkspaceRowViewModel Row(WorkspaceInfo workspace, WorkspaceInboxCounts? counts)
+    private WorkspaceRowViewModel Row(WorkspaceInfo workspace, WorkspaceStatus status, WorkspaceInboxCounts? counts)
     {
         var at = Array.IndexOf(Phases, workspace.Phase);
-        var failed = counts?.Failed == true;
-        var key = failed ? "failed" : StateKey(workspace.Activity);
+        var key = StateKey(status.Activity);
         return new WorkspaceRowViewModel(
             workspace.Id,
             workspace.Title,
             workspace.Type,
-            ShowTerminal: workspace.ActivityUpdatedAt is not null,
+            ShowTerminal: status.IsTerminal,
             _localizer.Get("workspaces.terminal"),
             at < 0 ? workspace.Phase : $"{workspace.Phase} · {at + 1}/{Phases.Length}",
             Segments(workspace.Phase),
             key,
             _localizer.Get("workspaces.state." + key),
-            workspace.ActivityUpdatedAt is { } updated ? _localizer.Format("workspaces.updated", Ago(updated)) : null)
+            status.At is { } active ? _localizer.Format("workspaces.updated", Ago(active)) : null)
         {
             Badges = counts is null ? [] : Badges(workspace.Id, counts),
-            IsFailed = failed,
+            IsFailed = status.Activity == SessionActivity.Failed,
         };
     }
 
@@ -231,8 +233,8 @@ public sealed record WorkspaceGroupViewModel(string Key, string Title, int Count
 }
 
 /// <summary>
-/// One row of the list. <see cref="TimeText"/> is "最後更新 …" when the workspace has a session, null otherwise;
-/// <see cref="ShowTerminal"/> marks a workspace whose sessions were started in a terminal.
+/// One row of the list. <see cref="TimeText"/> is "最後更新 …" with the last activity of the agent whose state the row
+/// shows, null when none ever ran; <see cref="ShowTerminal"/> marks a row whose agent is a terminal's.
 /// </summary>
 public sealed record WorkspaceRowViewModel(
     string Id,

@@ -106,9 +106,6 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     private readonly TimeProvider _time;
     private readonly IChatPanel? _chat;
 
-    // What the now card last said about the app's session.
-    private SessionActivity _activity;
-
     // The last list row and details seen for the open workspace: they stay when it leaves the list (workspace-gone).
     private WorkspaceInfo? _workspace;
     private WorkspaceDetail? _detail;
@@ -156,10 +153,10 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         GivenText = localizer.Get("wsChecks.given");
 
         // Every change rebuilds the open workspace, so relative times are at most one safety refresh old.
-        // Of a conversation the page shows only whether the agent works: most of its inputs change nothing here.
+        // Of a conversation the page shows only whether the agent works: its other inputs change nothing here.
         hub.Changed += (_, e) =>
         {
-            if (!e.IsConversationOnly || ActivityOf(e.State) != _activity)
+            if (!e.IsConversationOnly)
             {
                 Build(e.State);
             }
@@ -219,7 +216,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     [ObservableProperty]
     private string _type = string.Empty;
 
-    /// <summary>waiting, running, or idle: the same state as the workspace's row in the list.</summary>
+    /// <summary>waiting, running, idle, or failed: the same state as the workspace's row in the list.</summary>
     [ObservableProperty]
     private string _stateKey = string.Empty;
 
@@ -383,17 +380,17 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             _detail = state.Details.GetValueOrDefault(id);
         }
 
-        _activity = ActivityOf(state);
+        var status = _workspace is null ? null : WorkspaceStatus.Of(state, _workspace);
         IsGone = listed is null;
         GoneText = IsGone ? _localizer.Get("wsDetail.gone") : null;
-        BuildHeader(_workspace);
+        BuildHeader(_workspace, status);
 
         var req = _detail?.Req;
         IsLoading = req is null && _detail?.Error is null && !IsGone;
         // Once the workspace has ended, the gone line says why; a read that failed on its deleted worktree would
         // blame the CLI instead.
         ErrorText = !IsGone && _detail?.Error is { } error ? _localizer.Format("wsDetail.error", error) : null;
-        if (_workspace is not { } workspace || req is null)
+        if (_workspace is not { } workspace || status is null || req is null)
         {
             ClearContent();
             return;
@@ -407,7 +404,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         ChecksWaitingBadge = waiting > 0 ? _localizer.Format("wsDetail.badge.waiting", waiting) : null;
         ChecksFailedBadge = failed > 0 ? _localizer.Format("wsDetail.badge.failed", failed) : null;
 
-        Now = NowCard(state, workspace, req, waiting);
+        Now = NowCard(state, workspace.Id, status, req, waiting);
         NowChatText = Now.ActionText is null ? _localizer.Get("wsSummary.now.showChat") : null;
         Goal = req.Goal;
         Numbers =
@@ -425,9 +422,9 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         ChecksHint = workspace.Phase == VerifyPhase ? null : _localizer.Format("wsChecks.hint", workspace.Phase);
     }
 
-    private void BuildHeader(WorkspaceInfo? workspace)
+    private void BuildHeader(WorkspaceInfo? workspace, WorkspaceStatus? status)
     {
-        if (workspace is null)
+        if (workspace is null || status is null)
         {
             Title = Branch = Type = StateKey = StateText = PhaseText = string.Empty;
             Phases = [];
@@ -437,7 +434,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         Title = workspace.Title;
         Branch = workspace.Branch;
         Type = workspace.Type;
-        StateKey = WorkspacesViewModel.StateKey(workspace.Activity);
+        StateKey = WorkspacesViewModel.StateKey(status.Activity);
         StateText = _localizer.Get("workspaces.state." + StateKey);
         PhaseText = workspace.Phase;
         var segments = WorkspacesViewModel.Segments(workspace.Phase);
@@ -459,13 +456,10 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         AutoCases = [];
     }
 
-    private SessionActivity ActivityOf(HubState state) =>
-        WorkspaceId is { } id ? WorkspaceSessions.ActivityOf(state, id) : SessionActivity.None;
-
-    // The first rule that applies (now-card decision; the app's session: entry-points decision).
-    private NowCardViewModel NowCard(HubState state, WorkspaceInfo workspace, ReqView req, int waitingManual)
+    // The first rule that applies (now-card decision; the app's session: entry-points and now-card-failed decisions).
+    private NowCardViewModel NowCard(HubState state, string workspaceId, WorkspaceStatus status, ReqView req, int waitingManual)
     {
-        var session = WorkspaceSessions.Find(state, workspace.Id);
+        var session = WorkspaceSessions.Find(state, workspaceId);
         if (session is not null && state.Permissions.FirstOrDefault(p => p.Ask.SessionId == session.SessionId) is { } permission)
         {
             return new(_localizer.Format("wsSummary.now.permission", permission.Ask.ToolName), null, true, _localizer.Get("wsSummary.now.goToChat"), null)
@@ -474,13 +468,20 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             };
         }
 
-        // With a session of the app the list's state is that session's, not a terminal's (as in the inbox).
-        var terminal = session is null or { State: AgentSessionState.Stopped };
-        if (terminal && workspace.Activity == AgentActivity.Waiting)
+        var time = status.At is { } at
+            ? _localizer.Format("workspaces.updated", WorkspacesViewModel.Ago(_localizer, _time, at))
+            : null;
+        if (status.Activity == SessionActivity.Failed)
         {
-            var time = workspace.ActivityUpdatedAt is { } at
-                ? _localizer.Format("workspaces.updated", WorkspacesViewModel.Ago(_localizer, _time, at))
-                : null;
+            return new(_localizer.Get("wsSummary.now.failed"), time, true, _localizer.Get("inbox.failed.log"), null)
+            {
+                ActionFocus = ChatFocus.End,
+            };
+        }
+
+        // The app's own wait is the permission prompt above.
+        if (status.Activity == SessionActivity.Waiting)
+        {
             return new(_localizer.Get("wsSummary.now.terminalWaiting"), time, true, null, null);
         }
 
@@ -496,9 +497,9 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             return new(_localizer.Format("wsSummary.now.manual", waitingManual), null, true, _localizer.Get("wsSummary.now.startChecks"), DetailTab.Checks);
         }
 
-        var text = _activity == SessionActivity.Working ? "wsSummary.now.working"
-            : terminal && workspace.Activity == AgentActivity.Running ? "wsSummary.now.running"
-            : "wsSummary.now.idle";
+        var text = status.Activity != SessionActivity.Working ? "wsSummary.now.idle"
+            : status.IsTerminal ? "wsSummary.now.running"
+            : "wsSummary.now.working";
         return new(_localizer.Get(text), null, false, null, null);
     }
 
