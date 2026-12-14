@@ -17,7 +17,8 @@ public enum PhaseSegment
 
 /// <summary>
 /// The workspace list (screen B, APP-15): the hub's workspaces grouped 等你 / 執行中 / 閒置 by their
-/// <see cref="WorkspaceStatus"/>, with the refresh status and button in the page header. A singleton that subscribes to the hub once (threading-and-lifetime decision).
+/// <see cref="WorkspaceStatus"/>, with the refresh status and button in the page header. A singleton that subscribes to
+/// the hub once (threading-and-lifetime decision).
 /// </summary>
 public partial class WorkspacesViewModel : ObservableObject
 {
