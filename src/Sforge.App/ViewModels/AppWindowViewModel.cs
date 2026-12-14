@@ -23,7 +23,9 @@ public partial class AppWindowViewModel(
     Func<CloneViewModel>? createClone = null,
     Func<string, RepoMenuViewModel>? createRepoMenu = null,
     IMergeSource? merges = null,
-    IWorkspaceCloser? closer = null) : ObservableObject
+    IWorkspaceCloser? closer = null,
+    IConversations? conversations = null,
+    ForgeHub? hub = null) : ObservableObject
 {
     /// <summary>"sforge" on the start screen and the check; "&lt;repository&gt; - sforge" in the app.</summary>
     public string WindowTitle => IsShellVisible
@@ -130,6 +132,53 @@ public partial class AppWindowViewModel(
         }
     }
 
+    /// <summary>"還有 N 個 agent 正在工作" while the app asks before it closes (close-while-running); null otherwise.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsClosing))]
+    private string? _closeQuestion;
+
+    /// <summary>True while the app asks before it closes.</summary>
+    public bool IsClosing => CloseQuestion is not null;
+
+    public string StopAndCloseText => localizer.Get("close.stop");
+
+    public string CancelCloseText => localizer.Get("close.cancel");
+
+    private bool _closeConfirmed;
+
+    /// <summary>The app may close now: the window closes itself.</summary>
+    public event EventHandler? CloseConfirmed;
+
+    /// <summary>The window is about to close: true lets it, false keeps it open and asks (<see cref="CloseQuestion"/>).</summary>
+    public bool RequestClose()
+    {
+        var atWork = hub is null || _closeConfirmed ? 0 : hub.State.Sessions
+            .Select(s => s.WorkspaceId)
+            .Distinct(StringComparer.Ordinal)
+            .Count(id => WorkspaceSessions.ActivityOf(hub.State, id) is SessionActivity.Working or SessionActivity.Waiting);
+        CloseQuestion = atWork > 0 ? localizer.Format("close.question", atWork) : null;
+        return atWork == 0;
+    }
+
+    [RelayCommand]
+    private async Task StopAndCloseAsync()
+    {
+        if (conversations is not null)
+        {
+            await conversations.StopAllTurnsAsync().ConfigureAwait(true);
+        }
+
+        // 取消 also counts while the turns end.
+        if (CloseQuestion is not null)
+        {
+            _closeConfirmed = true;
+            CloseConfirmed?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    [RelayCommand]
+    private void CancelClose() => CloseQuestion = null;
+
     [RelayCommand]
     private void ShowEnvironment()
     {
@@ -190,6 +239,9 @@ public partial class AppWindowViewModel(
         // sforge close with the same exe in this repository (close-section).
         closer?.Use(check.Folder, check.ExePath ?? string.Empty);
         _ = merges?.OpenAsync(check.Folder);
+
+        // The sessions the chat panel starts have their commands checked (sforge guard) with the same exe.
+        conversations?.Use(check.ExePath ?? string.Empty);
         Page = null;
         if (!_shellStarted)
         {

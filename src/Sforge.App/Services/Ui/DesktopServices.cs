@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -24,6 +25,30 @@ public sealed class FolderOpener : IFolderOpener
         var start = new ProcessStartInfo("explorer.exe") { UseShellExecute = false };
         start.ArgumentList.Add(folder);
         using var _ = Process.Start(start);
+    }
+}
+
+/// <summary>The default browser, through the shell.</summary>
+public sealed class LinkOpener : ILinkOpener
+{
+    public bool Open(string url)
+    {
+        // The address comes from an agent's text: the shell would also run a file or another program's scheme.
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var address) || (address.Scheme != Uri.UriSchemeHttp && address.Scheme != Uri.UriSchemeHttps))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var _ = Process.Start(new ProcessStartInfo(address.AbsoluteUri) { UseShellExecute = true });
+            return true;
+        }
+        catch (Win32Exception)
+        {
+            // No browser is registered for the address.
+            return false;
+        }
     }
 }
 

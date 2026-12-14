@@ -3,9 +3,10 @@
 What waits for the developer, most urgent first, in four sections; an empty section is left out:
 
 1. **agent 停下來了** (`stops`): permission prompts of app-started agent sessions (risky ones in warning style,
-   deny the default button), app sessions that ended with an error (detail with the exit code, 看記錄 shows the
-   stderr tail, 重新啟動 agent resumes the session), and terminal waits (a workspace in state waiting with no app
-   session, no card and no check item: the app cannot answer it, 開啟工作區資料夾).
+   deny the default button), app sessions that ended with an error (detail with the exit code, 看記錄 opens its
+   conversation at the end, 不用處理 takes the card away and leaves the agent idle, 重新啟動 agent resumes the session;
+   the card survives an app restart and goes when the agent runs again or with 不用處理), and terminal waits (a
+   terminal's agent waits, with no card and no check item: the app cannot answer it, 開啟工作區資料夾).
 2. **要你決定** (`decide`): one group per workspace with the Open questions of `sforge req show`; a card whose
    `after` entry is still open is hidden. Picking an option or 其他 with text keeps a draft in the hub (it survives
    a page change and drops answers whose question left Open); 複製回答（n） puts one message with every answer on the
@@ -43,7 +44,7 @@ minutes while a pr workspace is listed; checks never overlap and queue one more.
 | `InboxPageTitle`, `InboxLead`, `InboxLoading`, `InboxEmpty` | Header and page states |
 | `InboxSection-<key>`, `InboxSectionTitle-<key>`, `InboxSectionCount-<key>` | A section, key `stops`, `decide`, `verify`, `close` |
 | `InboxPermission-<requestId>` and `InboxPermission{Kind,Command,Reason,Allow,Deny,DenyReason,DenyConfirm,DenyCancel}-<requestId>` | A permission prompt and its parts |
-| `InboxFailed-<sessionId>` and `InboxFailed{Detail,Log,LogText,Restart}-<sessionId>` | A failed app session |
+| `InboxFailed-<sessionId>` and `InboxFailed{Detail,Log,Dismiss,Restart}-<sessionId>` | A failed app session |
 | `InboxTerminal-<ws>`, `InboxTerminalOpenFolder-<ws>` | A terminal wait |
 | `InboxDecisionGroup-<ws>`, `InboxDecisionGroupCount-<ws>`, `InboxCopyAnswers-<ws>` | A workspace's decisions and its copy button |
 | `InboxCard-<ws>-<slug>` and `InboxCard{Question,Other,OtherText,Why}-<ws>-<slug>`, `InboxCardOption-<ws>-<slug>-<n>` (n from 0) | A card |
@@ -75,6 +76,15 @@ state file. Delete the fixture folder afterwards.
 ### inbox.sections / inbox.permission-card / inbox.failed-card / inbox.terminal-wait / inbox.cards / inbox.card-copy / inbox.verify-item / inbox.close-item / inbox.page-states / inbox.rail-count / inbox.landing  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (InboxBuilderTests, WorkspaceCloserTests,
   InboxViewModelTests, ShellInboxTests).
+
+### inbox.failure-restored / inbox.failure-dismissed  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (RestoredFailureTests, FailedCardDismissTests). Live:
+  agent-state.live-failure in [workspaces.md](workspaces.md).
+
+### inbox.open-conversation  [auto]
+- 看記錄 of a failed session shows its conversation in the chat panel, scrolled to the end; the inbox stays. An item's
+  workspace title (`InboxItemChat-<workspace id>`) shows its conversation too (chat.focus). Evidence:
+  `dotnet test -c Release --filter "AC=inbox.open-conversation"` (InboxOpenConversationTests).
 
 ### inbox.live  [agent]
 - Preconditions: the default fixture, the app entered.

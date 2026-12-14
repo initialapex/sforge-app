@@ -2,15 +2,17 @@
 
 `Sforge.App.Core.Chat`: the app starts and resumes headless claude sessions (APP-22) and reports what happens in
 them as `ChatEvent` records (`SessionStarted`, `SessionInitialized`, `TextDelta`, `AssistantText`, `ToolCalled`,
-`ToolResult`, `TurnCompleted`, `SessionEnded`), raised as `IClaudeSession.EventReceived`. No screen shows them yet;
-the state hub (APP-17/APP-24) and the chat page will subscribe.
+`ToolResult`, `TurnCompleted`, `SessionEnded`), raised as `IClaudeSession.EventReceived`. `AgentSessions` feeds
+them into the state hub, where the chat panel reads them ([chat-panel.md](chat-panel.md)).
 
 Each session is one `claude -p --input-format stream-json --output-format stream-json --verbose
 --include-partial-messages (--session-id|--resume) <id> --name <workshop id>-<role> --mcp-config
 <data folder>\sessions\<id>\mcp.json --permission-prompt-tool mcp__sforge_app__approve` process in the worktree.
 The MCP config names this exe in `--mcp-permission` mode (see [permission.md](permission.md)). The environment
 loses the variables of a Claude Code host (the sforge-cli `RoleProcessEnvironment` rule). `total_cost_usd` is the
-session's total, also across `--resume`; a turn's cost is the difference. Stop closes stdin and kills the process
+session's total, also across `--resume`; a turn's cost is the difference. `InterruptAsync` ends the running
+turn with a `control_request` (subtype interrupt); the process stays and takes the next message. `--claude-args` adds
+arguments after the standard ones, for checks. Stop closes stdin and kills the process
 tree after 5 s; the app's exit stops every session it started.
 
 ## Entry points
@@ -24,6 +26,9 @@ tree after 5 s; the app's exit stops every session it started.
 
 ### chat-session.env-host-removed, env-outside-claude, env-fixed-list  [auto]
 - The environment rule: `tests/Sforge.App.Core.Tests/Chat/ClaudeProcessEnvironmentTests.cs`.
+
+### chat-session.interrupt, chat-session.extra-args  [auto]
+- `dotnet test -c Release --filter "AC=<case id>"` (ClaudeSessionInterruptTests, AppOptionsClaudeArgsTests).
 
 ### chat-session.live  [agent]
 - Preconditions: a logged-in claude; the probe repo; see "Live claude" in the verify skill.

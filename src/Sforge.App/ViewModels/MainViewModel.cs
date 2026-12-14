@@ -31,7 +31,13 @@ public partial class MainViewModel : ObservableObject
 
         if (hub is not null)
         {
-            hub.Changed += (_, e) => OnHubChanged(e.State);
+            hub.Changed += (_, e) =>
+            {
+                if (!e.IsConversationOnly)
+                {
+                    OnHubChanged(e.State);
+                }
+            };
             OnHubChanged(hub.State);
         }
     }

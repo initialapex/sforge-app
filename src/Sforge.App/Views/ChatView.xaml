@@ -6,9 +6,88 @@
              xmlns:vm="clr-namespace:Sforge.App.ViewModels"
              mc:Ignorable="d"
              d:DataContext="{d:DesignInstance Type=vm:ChatViewModel, IsDesignTimeCreatable=False}">
-    <Grid Margin="24">
-        <TextBlock Style="{StaticResource MaterialDesignHeadline5TextBlock}"
-                   Text="{Binding Title}"
-                   AutomationProperties.AutomationId="ChatPageTitle" />
-    </Grid>
+
+    <UserControl.Resources>
+        <!-- One session: a card that is a button. -->
+        <Style x:Key="SessionRow" TargetType="Button">
+            <Setter Property="Margin" Value="0,0,0,8" />
+            <Setter Property="Padding" Value="14,10" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
+            <Setter Property="Background" Value="{DynamicResource App.Brush.Surface}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Line}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border CornerRadius="10" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"
+                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+                            <ContentPresenter />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource App.Brush.Sunken}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
+
+    <!-- The app's agent sessions of this repository (chat-page); a click shows one in the panel. -->
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Background="{DynamicResource App.Brush.Background}">
+        <StackPanel Margin="24,20,24,40">
+            <TextBlock Style="{StaticResource App.PageTitle}" FontSize="22" Margin="0,0,0,16" Text="{Binding Title}"
+                       AutomationProperties.AutomationId="ChatPageTitle" />
+
+            <Grid Margin="0,8,0,0" Visibility="{Binding IsEmpty, Converter={StaticResource BooleanToVisibilityConverter}}">
+                <Rectangle Stroke="{DynamicResource App.Brush.Line}" StrokeThickness="1" StrokeDashArray="4 3" RadiusX="12" RadiusY="12" />
+                <TextBlock Style="{StaticResource App.Muted}" Margin="28" HorizontalAlignment="Center" TextAlignment="Center"
+                           Text="{Binding EmptyText}" AutomationProperties.AutomationId="SessionsEmpty" />
+            </Grid>
+
+            <ItemsControl ItemsSource="{Binding Rows}" IsTabStop="False">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type vm:SessionRowViewModel}">
+                        <Button Style="{StaticResource SessionRow}"
+                                Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                CommandParameter="{Binding}"
+                                AutomationProperties.AutomationId="{Binding WorkspaceId, StringFormat='SessionRow-{0}'}">
+                            <AutomationProperties.Name>
+                                <MultiBinding StringFormat="{}{0} · {1} · {2} · {3}">
+                                    <Binding Path="Title" />
+                                    <Binding Path="Role" />
+                                    <Binding Path="StateText" />
+                                    <Binding Path="TimeText" />
+                                </MultiBinding>
+                            </AutomationProperties.Name>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="150" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock FontSize="15" FontWeight="Medium" TextTrimming="CharacterEllipsis" Text="{Binding Title}" />
+                                    <TextBlock Style="{StaticResource App.Mono}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Text="{Binding WorkspaceId}" />
+                                </StackPanel>
+                                <Border Grid.Column="1" Style="{StaticResource App.Badge}" Margin="14,0">
+                                    <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Text="{Binding Role}" />
+                                </Border>
+                                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Ellipse Style="{StaticResource App.StateDot}" Margin="0,0,6,0" />
+                                        <TextBlock FontSize="13" Text="{Binding StateText}" />
+                                    </StackPanel>
+                                    <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Margin="0,2,0,0" Text="{Binding TimeText}" />
+                                </StackPanel>
+                            </Grid>
+                        </Button>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </ScrollViewer>
 </UserControl>

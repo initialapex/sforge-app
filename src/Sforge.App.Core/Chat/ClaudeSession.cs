@@ -31,6 +31,9 @@ internal sealed class ClaudeSession(
     private Task? _stop;
     private volatile bool _stopped;
 
+    // Set by an interrupt, taken by the next result: that turn ended because of it, or had already finished.
+    private bool _interrupting;
+
     // The session's total cost before the next result line; null when a resumed session's total is unknown.
     private decimal? _previousTotal = spec.LastTotalCostUsd;
 
@@ -112,6 +115,37 @@ internal sealed class ClaudeSession(
             },
         }.ToJsonString();
 
+        await WriteLineAsync(process, line, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task InterruptAsync(CancellationToken cancellationToken = default)
+    {
+        var process = _process;
+        if (process is null || _stopped || Completion.IsCompleted)
+        {
+            return;
+        }
+
+        var line = new JsonObject
+        {
+            ["type"] = "control_request",
+            ["request_id"] = Guid.NewGuid().ToString(),
+            ["request"] = new JsonObject { ["subtype"] = "interrupt" },
+        }.ToJsonString();
+
+        Volatile.Write(ref _interrupting, true);
+        try
+        {
+            await WriteLineAsync(process, line, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is IOException or ObjectDisposedException)
+        {
+            // claude ended meanwhile: there is no turn left to interrupt.
+        }
+    }
+
+    private async Task WriteLineAsync(IInteractiveProcess process, string line, CancellationToken cancellationToken)
+    {
         await _stdinLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -331,7 +365,13 @@ internal sealed class ClaudeSession(
             _previousTotal = total;
         }
 
-        return new TurnCompleted(spec.SessionId, StringOf(result, "subtype") ?? string.Empty, BoolOf(result, "is_error"), StringOf(result, "result"), total ?? 0m, turn);
+        var subtype = StringOf(result, "subtype") ?? string.Empty;
+        var interrupting = Interlocked.Exchange(ref _interrupting, false);
+        return new TurnCompleted(spec.SessionId, subtype, BoolOf(result, "is_error"), StringOf(result, "result"), total ?? 0m, turn)
+        {
+            // A turn that finished before the interrupt reached claude ended normally.
+            Interrupted = interrupting && subtype == "error_during_execution",
+        };
     }
 
     private static IEnumerable<JsonElement> ContentBlocks(JsonElement line) =>

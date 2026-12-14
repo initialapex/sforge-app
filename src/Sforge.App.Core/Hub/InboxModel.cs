@@ -36,14 +36,20 @@ public sealed record ReviewDraft(IReadOnlyDictionary<string, CardAnswer> Answers
 /// <summary>The broker asked the developer about a tool call of an app session.</summary>
 public sealed record PermissionRequested(PermissionAsked Ask, DateTimeOffset At) : HubInput(At);
 
-/// <summary>A permission request was answered or withdrawn.</summary>
-public sealed record PermissionResolved(string RequestId, DateTimeOffset At) : HubInput(At);
+/// <summary>A permission request was answered, or withdrawn when <see cref="Answer"/> is null.</summary>
+public sealed record PermissionResolved(string RequestId, DateTimeOffset At) : HubInput(At)
+{
+    public PermissionAnswer? Answer { get; init; }
+}
 
 /// <summary>An app session started or was restarted.</summary>
 public sealed record AgentSessionOpened(Guid SessionId, string WorkspaceId, string Name, DateTimeOffset At) : HubInput(At);
 
 /// <summary>An app session ended: <see cref="Stopped"/> when the app stopped it, otherwise on its own.</summary>
 public sealed record AgentSessionEnded(Guid SessionId, bool Stopped, int ExitCode, string? StdErrTail, DateTimeOffset At) : HubInput(At);
+
+/// <summary>The developer does not want to continue a failed session (不用處理): it is stopped from now on, its conversation stays.</summary>
+public sealed record AgentFailureDismissed(Guid SessionId, DateTimeOffset At) : HubInput(At);
 
 /// <summary>The developer picked an answer on a decision card.</summary>
 public sealed record DraftAnswerSet(string WorkspaceId, string Slug, CardAnswer Answer, DateTimeOffset At) : HubInput(At);
@@ -82,9 +88,9 @@ public static class InboxReducer
             PermissionResolved resolved => ResolvePermission(state, resolved),
             AgentSessionOpened opened => SetSession(state, opened.SessionId, _ =>
                 new AgentSessionInfo(opened.SessionId, opened.WorkspaceId, opened.Name, AgentSessionState.Running, null, null, opened.At)),
-            AgentSessionEnded ended => SetSession(state, ended.SessionId, before => before is null ? null
-                : ended.Stopped ? before with { State = AgentSessionState.Stopped, ExitCode = null, StdErrTail = null, At = ended.At }
-                : before with { State = AgentSessionState.Failed, ExitCode = ended.ExitCode, StdErrTail = ended.StdErrTail, At = ended.At }),
+            AgentSessionEnded ended => EndSession(state, ended),
+            AgentFailureDismissed dismissed => SetSession(state, dismissed.SessionId, before =>
+                before is { State: AgentSessionState.Failed } ? before with { State = AgentSessionState.Stopped, ExitCode = null, StdErrTail = null } : before),
             DraftAnswerSet set => SetAnswer(state, set.WorkspaceId, set.Slug, set.Answer),
             DraftAnswerCleared cleared => SetAnswer(state, cleared.WorkspaceId, cleared.Slug, null),
             MergesChecked checkedMerges => SetMerged(state with { MergeError = null }, checkedMerges.MergedIds),
@@ -162,7 +168,19 @@ public static class InboxReducer
             : (state with { Permissions = [.. state.Permissions.Where(p => p != pending)] }, [new PermissionRemoved(pending)]);
     }
 
-    // An update that returns null (an ended session the hub never saw open) changes nothing.
+    // Its prompts go with it: nobody waits for their answer any more.
+    private static (HubState, IReadOnlyList<HubChange>) EndSession(HubState state, AgentSessionEnded ended)
+    {
+        var (after, changes) = SetSession(state, ended.SessionId, before => before is null ? null
+            : ended.Stopped ? before with { State = AgentSessionState.Stopped, ExitCode = null, StdErrTail = null, At = ended.At }
+            : before with { State = AgentSessionState.Failed, ExitCode = ended.ExitCode, StdErrTail = ended.StdErrTail, At = ended.At });
+        var gone = after.Permissions.Where(p => p.Ask.SessionId == ended.SessionId).ToList();
+        return gone.Count == 0
+            ? (after, changes)
+            : (after with { Permissions = [.. after.Permissions.Where(p => p.Ask.SessionId != ended.SessionId)] }, [.. changes, .. gone.Select(p => new PermissionRemoved(p))]);
+    }
+
+    // An update that returns null (an input of a session the hub never saw open) changes nothing.
     private static (HubState, IReadOnlyList<HubChange>) SetSession(HubState state, Guid sessionId, Func<AgentSessionInfo?, AgentSessionInfo?> update)
     {
         var index = state.Sessions.ToList().FindIndex(s => s.SessionId == sessionId);
@@ -328,8 +346,7 @@ public static class InboxBuilder
             }
 
             // terminal-wait-rule: a card or a 要你驗收 item already says what the workspace waits for.
-            var appSession = state.Sessions.Any(s => s.WorkspaceId == workspace.Id && s.State != AgentSessionState.Stopped);
-            if (workspace.Activity == AgentActivity.Waiting && !appSession && cards.Count == 0 && manual.Count == 0)
+            if (WorkspaceSessions.TerminalActivity(state, workspace) == AgentActivity.Waiting && cards.Count == 0 && manual.Count == 0)
             {
                 waits.Add(new TerminalWaitItem(workspace));
             }

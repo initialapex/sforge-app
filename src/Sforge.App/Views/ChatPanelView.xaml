@@ -9,7 +9,7 @@
              mc:Ignorable="d"
              d:DataContext="{d:DesignInstance Type=vm:ChatPanelViewModel, IsDesignTimeCreatable=False}">
 
-    <!-- Open: 400 wide with the web page. Collapsed: a thin edge with only the toggle. -->
+    <!-- Open: 400 wide with the web page. Collapsed: a thin edge with the toggle and the agent's state. -->
     <Border BorderThickness="1,0,0,0"
             BorderBrush="{DynamicResource App.Brush.Line}"
             Background="{DynamicResource App.Brush.Surface}">
@@ -47,14 +47,42 @@
                         </materialDesign:PackIcon.Style>
                     </materialDesign:PackIcon>
                 </Button>
+                <!-- Only while the page loads or when it failed; a connected page draws its own head. -->
                 <TextBlock VerticalAlignment="Center" Margin="4,0,12,0"
                            Text="{Binding Status}"
                            ToolTip="{Binding Status}"
                            TextTrimming="CharacterEllipsis"
                            Foreground="{DynamicResource App.Brush.Muted}"
-                           Visibility="{Binding IsExpanded, Converter={StaticResource BooleanToVisibilityConverter}}"
-                           AutomationProperties.AutomationId="ChatPanelStatus" />
+                           AutomationProperties.AutomationId="ChatPanelStatus">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsExpanded}" Value="False">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsConnected}" Value="True">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
             </DockPanel>
+
+            <!-- A GroupBox, because an Ellipse has no automation peer. -->
+            <GroupBox DockPanel.Dock="Top" Focusable="False" Margin="0,12,0,0"
+                      ToolTip="{Binding StateText}"
+                      Visibility="{Binding IsExpanded, Converter={StaticResource InverseBooleanToVisibilityConverter}}"
+                      AutomationProperties.Name="{Binding StateText}"
+                      AutomationProperties.AutomationId="ChatPanelState">
+                <GroupBox.Template>
+                    <ControlTemplate TargetType="GroupBox">
+                        <Border Background="Transparent" Padding="0,8">
+                            <Ellipse Style="{StaticResource App.StateDot}" Width="10" Height="10" />
+                        </Border>
+                    </ControlTemplate>
+                </GroupBox.Template>
+            </GroupBox>
 
             <web:BridgedWebView Source="{Binding Source}"
                                 Client="{Binding}"

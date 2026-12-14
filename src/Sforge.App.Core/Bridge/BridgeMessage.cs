@@ -12,6 +12,16 @@ namespace Sforge.App.Core.Bridge;
 [JsonDerivedType(typeof(InitMessage), "init")]
 [JsonDerivedType(typeof(InitAckMessage), "init-ack")]
 [JsonDerivedType(typeof(ThemeMessage), "theme")]
+[JsonDerivedType(typeof(ConversationMessage), "conversation")]
+[JsonDerivedType(typeof(HeaderMessage), "header")]
+[JsonDerivedType(typeof(EntryMessage), "entry")]
+[JsonDerivedType(typeof(FocusMessage), "focus")]
+[JsonDerivedType(typeof(SendResultMessage), "send-result")]
+[JsonDerivedType(typeof(ConfirmStartMessage), "confirm-start")]
+[JsonDerivedType(typeof(SendMessage), "send")]
+[JsonDerivedType(typeof(StopTurnMessage), "stop")]
+[JsonDerivedType(typeof(AnswerMessage), "answer")]
+[JsonDerivedType(typeof(OpenLinkMessage), "open-link")]
 public abstract record BridgeMessage;
 
 /// <summary>Page to app: the page is loaded and waits for <see cref="InitMessage"/>.</summary>
