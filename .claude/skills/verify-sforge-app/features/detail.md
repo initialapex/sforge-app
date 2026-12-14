@@ -7,15 +7,16 @@ every other phase opens 概要; a hub change keeps the tab the developer chose. 
 for a fresh read (`IWorkspaceDetailSource.RefreshDetailAsync`); everything on the page comes from the hub: the
 workspace's row of `sforge list` and its details (`sforge req show --json`, `sforge verify list --json`).
 
-Header: the title, the state dot and label (the same as the row in the list), 「開啟資料夾」 (File Explorer on the
+Header: the title, the state dot and label (the same as the row in the list, [workspaces.md](workspaces.md)), 「開啟資料夾」 (File Explorer on the
 worktree) and 「開終端機」 (Windows Terminal, or PowerShell when wt is missing, in the worktree, no command), the id,
 the branch, a type chip, and the six labelled segments spec..pr (a phase outside the six fills none). Tab badges:
 規格 "N 待決定" (Open entries), 驗收 "N 等你檢查" (manual cases without a result at HEAD, phase verify only) and
 "N 未通過" (cases whose latest result at HEAD is FAIL).
 
-- 概要: the 現在 card shows the first that applies: the list state waiting -> "agent 在終端機等你回覆，請回到終端機"
+- 概要: the 現在 card shows the first that applies: a permission prompt of the app's agent; the app's agent failed ->
+  "agent 意外結束了，等你處理" with its time and 「看記錄」 (the conversation at its end); a terminal's agent waits -> "agent 在終端機等你回覆，請回到終端機"
   with "最後更新 …", no button; Open entries not locked by `after:` -> "等你決定 N 項" with 「到規格」; phase verify
-  with manual cases without a result at HEAD -> "等你手動檢查 N 個 case" with 「開始驗收」; running -> "agent 正在工作
+  with manual cases without a result at HEAD -> "等你手動檢查 N 個 case" with 「開始驗收」; the app's agent works -> "agent 正在工作"; a terminal's works -> "agent 正在工作
   （終端機）"; else "agent 閒置中，沒有等你的事". Then 目標 (Goal), three numbers (Decisions, 待決定, 驗收 case 通過
   "passed at HEAD / all"; Decisions and 待決定 open 規格, the last opens 驗收), and Progress: the top-level steps, the
   current step's top-level step expanded; current = the first step marked doing, else the req's next step; ☑ done,
@@ -73,6 +74,10 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
 
 ### summary.now-card / summary.goal-numbers / summary.progress / spec-tab.content / verify-tab.content  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (SummaryTests, SpecTabTests, VerifyTabTests).
+
+### detail.app-agent / now-card.failed  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (AppAgentStateTests). Live: agent-state.live-working and
+  agent-state.live-failure in [workspaces.md](workspaces.md).
 
 ### now-card.app-session  [auto]
 - With a session the app started: a waiting permission comes before every other rule (agent 等你允許：<tool>, 到對話處理
