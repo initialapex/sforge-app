@@ -274,8 +274,8 @@ public sealed record PermissionItem(PendingPermission Permission, string? Worksp
 /// <summary>An app session that ended on its own.</summary>
 public sealed record FailedSessionItem(AgentSessionInfo Session) : InboxItem(Session.WorkspaceId);
 
-/// <summary>A workspace waiting in a terminal session the app cannot answer (terminal-wait-rule).</summary>
-public sealed record TerminalWaitItem(WorkspaceInfo Workspace) : InboxItem(Workspace.Id);
+/// <summary>A workspace waiting in a terminal session the app cannot answer (terminal-wait-rule), since <see cref="At"/>.</summary>
+public sealed record TerminalWaitItem(WorkspaceInfo Workspace, DateTimeOffset? At) : InboxItem(Workspace.Id);
 
 /// <summary>The decision cards of one workspace, in Open order (open-card-rule).</summary>
 public sealed record DecisionGroupItem(WorkspaceInfo Workspace, IReadOnlyList<OpenView> Cards) : InboxItem(Workspace.Id);
@@ -346,9 +346,9 @@ public static class InboxBuilder
             }
 
             // terminal-wait-rule: a card or a 要你驗收 item already says what the workspace waits for.
-            if (WorkspaceSessions.TerminalActivity(state, workspace) == AgentActivity.Waiting && cards.Count == 0 && manual.Count == 0)
+            if (WorkspaceSessions.TerminalAgentOf(state, workspace) is { Activity: AgentActivity.Waiting } wait && cards.Count == 0 && manual.Count == 0)
             {
-                waits.Add(new TerminalWaitItem(workspace));
+                waits.Add(new TerminalWaitItem(workspace, wait.At));
             }
 
             var own = permissions.Where(p => p.WorkspaceId == workspace.Id).ToList();

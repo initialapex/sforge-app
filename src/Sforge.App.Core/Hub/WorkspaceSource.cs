@@ -113,7 +113,12 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
         workshop.Branch ?? string.Empty,
         workshop.Path ?? string.Empty,
         ToActivity(workshop.State),
-        workshop.StateUpdatedAt);
+        workshop.StateUpdatedAt)
+    {
+        Sessions = workshop.Sessions is { } sessions
+            ? new(sessions.Where(s => s is not null).Select(s => new ListedSession(s.Id, ToActivity(s.State), s.UpdatedAt)))
+            : null,
+    };
 
     private static AgentActivity ToActivity(string? state) =>
         string.Equals(state, "running", StringComparison.OrdinalIgnoreCase) ? AgentActivity.Running

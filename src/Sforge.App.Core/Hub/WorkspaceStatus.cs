@@ -7,7 +7,10 @@ namespace Sforge.App.Core.Hub;
 /// </summary>
 public sealed record WorkspaceStatus(SessionActivity Activity, bool IsTerminal, DateTimeOffset? At)
 {
-    /// <summary>The app's agent while it works, waits or has failed; otherwise the terminal's (both-agents decision).</summary>
+    /// <summary>
+    /// The app's agent while it works, waits or has failed, otherwise the terminal's; a terminal's that waits comes before
+    /// the app's that works, because only the waiting one needs the developer (both-active decision).
+    /// </summary>
     public static WorkspaceStatus Of(HubState state, WorkspaceInfo workspace)
     {
         ArgumentNullException.ThrowIfNull(state);
@@ -15,24 +18,28 @@ public sealed record WorkspaceStatus(SessionActivity Activity, bool IsTerminal, 
         var session = WorkspaceSessions.Find(state, workspace.Id);
         DateTimeOffset? last = session is null ? null : WorkspaceSessions.LastActivityAt(state, session);
         var activity = WorkspaceSessions.ActivityOf(state, workspace.Id);
-        if (activity is SessionActivity.Working or SessionActivity.Waiting or SessionActivity.Failed)
+        var terminal = WorkspaceSessions.TerminalAgentOf(state, workspace);
+        if (activity is SessionActivity.Waiting or SessionActivity.Failed
+            || (activity is SessionActivity.Working && terminal?.Activity != AgentActivity.Waiting))
         {
             return new(activity, false, last);
         }
 
-        switch (WorkspaceSessions.TerminalActivity(state, workspace))
+        switch (terminal?.Activity)
         {
             case AgentActivity.Running:
-                return new(SessionActivity.Working, true, workspace.ActivityUpdatedAt);
+                return new(SessionActivity.Working, true, terminal.At);
             case AgentActivity.Waiting:
-                return new(SessionActivity.Waiting, true, workspace.ActivityUpdatedAt);
+                return new(SessionActivity.Waiting, true, terminal.At);
         }
 
-        // Nobody is at work: the state is the last one's. A claude of the app writes idle when it starts, before any
-        // activity the app sees, so while one runs an idle list never is a terminal's.
-        var isTerminal = workspace.ActivityUpdatedAt is not null
-            && session is not { State: AgentSessionState.Running }
-            && WorkspaceSessions.IsListOfTerminal(state, workspace);
-        return new(SessionActivity.Idle, isTerminal, isTerminal ? workspace.ActivityUpdatedAt : last);
+        // Nobody is at work: the state is the last one's (idle-mark). A claude of the app also writes idle when the app
+        // sees no activity of it, as at its start. The sessions show whose idle is the newest; without them an idle list
+        // never is a terminal's while a claude of the app runs.
+        var isTerminal = terminal?.At is { } at
+            && (workspace.Sessions is { } sessions
+                ? (last is null || at > last) && at == sessions.Max(s => s.UpdatedAt)
+                : session is not { State: AgentSessionState.Running });
+        return new(SessionActivity.Idle, isTerminal, isTerminal ? terminal!.At : last);
     }
 }
