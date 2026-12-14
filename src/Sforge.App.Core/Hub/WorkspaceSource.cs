@@ -45,6 +45,9 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
     private bool _running;
     private bool _disposed;
 
+    // True while the last list that succeeded has a terminal's agent at work; used by the run loop only.
+    private bool _relist;
+
     /// <param name="details">The detail source this source hands the exe and every list to; null reads no details.</param>
     public WorkspaceSource(ForgeHub hub, IProcessRunner runner, IRepositoryWatcher watcher, TimeProvider time, WorkspaceDetailSource? details = null)
     {
@@ -221,11 +224,13 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
             return;
         }
 
-        // A quiet run that failed tries again: the 60 s list reports a failure that lasts.
+        // A run that failed says nothing about the agents: what the last list said still holds.
         var listed = result as WorkspacesListed;
-        var again = listed is null ? quiet : listed.Workspaces.Any(IsTerminalActive);
-        _active.Change(again ? ActiveInterval : Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-        if (quiet && (listed is null || listed.Workspaces.SequenceEqual(_hub.State.Workspaces)))
+        _relist = listed?.Workspaces.Any(IsTerminalActive) ?? _relist;
+        _active.Change(_relist ? ActiveInterval : Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+
+        // The 60 s list reports a failure that lasts.
+        if (quiet && (listed is null || (_hub.State.Error is null && listed.Workspaces.SequenceEqual(_hub.State.Workspaces))))
         {
             return;
         }

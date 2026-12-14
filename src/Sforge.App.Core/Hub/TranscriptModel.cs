@@ -433,7 +433,7 @@ public static class WorkspaceSessions
             return IsListOfTerminal(state, workspace) ? new(workspace.Activity, workspace.ActivityUpdatedAt) : null;
         }
 
-        var terminals = sessions.Where(s => IsTerminals(state, s)).ToList();
+        var terminals = sessions.Where(s => IsTerminals(state, workspace.Id, s)).ToList();
         if (terminals.Count == 0)
         {
             return null;
@@ -465,10 +465,11 @@ public static class WorkspaceSessions
         : state.Transcripts.GetValueOrDefault(session.SessionId)?.TurnRunning == true ? SessionActivity.Working
         : SessionActivity.Idle;
 
-    // Not one of the app's own ids, or one of them that a terminal resumed (resumed-in-a-terminal).
-    private static bool IsTerminals(HubState state, ListedSession listed) =>
+    // Not an id of the app's sessions of this workspace, or one of them that a terminal resumed (resumed-in-a-terminal).
+    // An agent of the app that came here from another workspace must not be left out: no state of this one shows it.
+    private static bool IsTerminals(HubState state, string workspaceId, ListedSession listed) =>
         string.IsNullOrEmpty(listed.Id)
-        || state.Sessions.FirstOrDefault(s => IsIdOf(state, s, listed.Id)) is not { } own
+        || state.Sessions.FirstOrDefault(s => string.Equals(s.WorkspaceId, workspaceId, StringComparison.Ordinal) && IsIdOf(state, s, listed.Id)) is not { } own
         || (listed.Activity != AgentActivity.Idle && IsAfter(state, own, listed.UpdatedAt));
 
     private static bool IsIdOf(HubState state, AgentSessionInfo session, string id) =>

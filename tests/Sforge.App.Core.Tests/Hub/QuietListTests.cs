@@ -60,6 +60,32 @@ public sealed class QuietListTests : IDisposable
         Assert.Collection(_inputs, i => Assert.IsType<ListStarted>(i), i => Assert.IsType<WorkspacesListed>(i));
     }
 
+    // A failed list says nothing about the terminal's agent, so the app goes on asking; the first answer clears the error.
+    [Fact]
+    public async Task AFailedRefresh_KeepsTheQuietList_WhichClearsTheError()
+    {
+        await OpenAsync();
+        var answer = _runner.Answer;
+        _runner.Answer = FakeProcessRunner.Exited(1, """{ "exitCode": 1, "message": "boom", "data": null }""");
+        await _source.RefreshAsync();
+        Assert.Equal("boom", _hub.State.Error);
+        _runner.Answer = answer;
+
+        _time.Advance(WorkspaceSource.ActiveInterval);
+        await WaitUntil(() => _runner.Runs == 2 && _hub.State.Error is null);
+    }
+
+    // An agent of the app that went on in another workspace's worktree: no state of that workspace shows it otherwise.
+    [Fact]
+    public async Task AnAppAgentOfAnotherWorkspace_IsShownWhereItWorks()
+    {
+        await OpenAsync();
+        _hub.Apply(new AgentSessionOpened(Guid.Parse("9ea63db2-0000-0000-0000-000000000000"), "b", "b-lead", _time.GetUtcNow()));
+
+        Assert.Equal(SessionActivity.Working, WorkspaceStatus.Of(_hub.State, _hub.State.Workspaces[0]).Activity);
+        Assert.True(WorkspaceSessions.IsTerminalAgentActive(_hub.State, "a"));
+    }
+
     // A terminal's agent works, so the quiet list is armed.
     private async Task OpenAsync()
     {
