@@ -8,8 +8,8 @@ A workspace that left the list keeps its conversation with a disabled composer u
 
 The first message starts the agent (`/sforge:forge` is filled in); later ones go to its stdin, also while it works,
 and a message after claude ended, or after an app restart, resumes the session with its id. When `sforge list` says
-that a terminal's agent works in the workspace, also beside an idle or failed agent of the app, the composer warns and
-starting asks once more. 停止 interrupts the
+that a terminal's agent works or waits in the workspace ([workspaces.md](workspaces.md)), also beside an idle or failed
+agent of the app, the composer warns and starting asks once more; not while the app's agent itself works or waits. 停止 interrupts the
 turn; the process stays. A permission prompt is the same card with the same rules as in the inbox ([inbox.md](inbox.md)),
 and an answer in either place settles both. States: 未啟動, 執行中, 等你, 閒置, 失敗.
 
