@@ -252,7 +252,11 @@ public partial class EnvironmentCheckViewModel(
 
         var text = string.Join(Environment.NewLine, terminalCommands);
         row.TerminalCommands = text;
-        row.CopyCommand = new RelayCommand(() => clipboard.SetText(text));
+        row.CopyCommand = new RelayCommand(() =>
+        {
+            var isCopied = clipboard.TrySetText(text);
+            row.CopyMessage = localizer.Get(isCopied ? "check.copied" : "clipboard.failed");
+        });
         row.OpenTerminalCommand = new RelayCommand(() =>
         {
             terminal.Open(terminalCommands, fix.Cwd ?? Folder);
@@ -376,6 +380,10 @@ public partial class CheckRowViewModel : ObservableObject
     [ObservableProperty]
     private string? _terminalCommands;
 
+    /// <summary>The result of the last click on the copy button (copied, or refused); null before the first one.</summary>
+    [ObservableProperty]
+    private string? _copyMessage;
+
     /// <summary>What to do by hand when a terminal fix has no commands (for example setting the platform); null otherwise.</summary>
     [ObservableProperty]
     private string? _guidance;
@@ -407,6 +415,8 @@ public partial class CheckRowViewModel : ObservableObject
     public string FixAutomationId => "CheckFix_" + Id;
 
     public string CopyAutomationId => "CheckCopy_" + Id;
+
+    public string CopyMessageAutomationId => "CheckCopyMessage_" + Id;
 
     public string TerminalAutomationId => "CheckTerminal_" + Id;
 

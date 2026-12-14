@@ -21,6 +21,7 @@ public static class Strings
         ("chatPanel.connected",  "網頁已連線 · {1} · {2} · {0} 個字串", "Web page connected · {1} · {2} · {0} string|Web page connected · {1} · {2} · {0} strings"),
         ("chatPanel.failed",     "網頁無法載入：{0}",                  "The web page did not load: {0}"),
         ("comments.count",       "{0} 則留言",                         "{0} comment|{0} comments"),
+        ("clipboard.failed",     "沒有複製成功：剪貼簿目前無法使用，請再按一次", "Not copied: the clipboard is not available. Try again."),
 
         // Start screen
         ("start.title",          "開啟一個 repo",                      "Open a repository"),
@@ -107,6 +108,7 @@ public static class Strings
         ("check.waitsFor",       "等「{0}」",                          "Waits for \"{0}\""),
         ("check.shared",         "和「{0}」一起處理",                  "Fixed together with \"{0}\""),
         ("check.copy",           "複製指令",                           "Copy commands"),
+        ("check.copied",         "已複製指令",                         "Commands copied"),
         ("check.openTerminal",   "開終端機執行",                       "Run in a terminal"),
         ("check.inTerminal",     "等你在終端機做完",                   "Waiting for you in the terminal"),
         ("check.output",         "執行結果：",                         "Output:"),

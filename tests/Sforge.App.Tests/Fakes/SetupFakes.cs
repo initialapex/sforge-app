@@ -69,7 +69,19 @@ public sealed class FakeClipboard : IClipboardService
 {
     public string? Text { get; private set; }
 
-    public void SetText(string text) => Text = text;
+    /// <summary>True: Windows refuses the write, as when another program holds the clipboard.</summary>
+    public bool Refuses { get; set; }
+
+    public bool TrySetText(string text)
+    {
+        if (Refuses)
+        {
+            return false;
+        }
+
+        Text = text;
+        return true;
+    }
 }
 
 public sealed class FakeFolderPicker : IFolderPicker
