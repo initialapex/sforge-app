@@ -10,7 +10,10 @@ public interface IAgentSessions
     /// <summary>Creates the session of <paramref name="workspaceId"/>, starts it, and tells the hub it opened.</summary>
     Task StartAsync(string workspaceId, ClaudeSessionSpec spec, CancellationToken cancellationToken = default);
 
-    /// <summary>Resumes an ended session with the same name, folder and exe, and its last known total cost.</summary>
+    /// <summary>
+    /// Resumes an ended session with the same name, folder and exe, and its last known total cost; one of an earlier run
+    /// of the app starts as the next message of its workspace would start it.
+    /// </summary>
     Task RestartAsync(Guid sessionId, CancellationToken cancellationToken = default);
 
     /// <summary>Answers a permission prompt through the broker and resolves it on the hub; false when the broker refused it.</summary>
@@ -60,19 +63,20 @@ public sealed class AgentSessions : IAgentSessions, IConversations
 
     public async Task RestartAsync(Guid sessionId, CancellationToken cancellationToken = default)
     {
-        if (!_sessions.TryGetValue(sessionId, out var started))
-        {
-            throw new InvalidOperationException($"The app did not start the session {sessionId}.");
-        }
-
-        var turn = TurnOf(started.WorkspaceId);
+        var workspaceId = _sessions.GetValueOrDefault(sessionId)?.WorkspaceId
+            ?? _hub.State.Sessions.FirstOrDefault(s => s.SessionId == sessionId)?.WorkspaceId
+            ?? throw new InvalidOperationException($"The app did not start the session {sessionId}.");
+        var turn = TurnOf(workspaceId);
         await turn.WaitAsync(cancellationToken).ConfigureAwait(true);
         try
         {
             // A message may have started it again while this waited.
-            if (RunningSession(started.WorkspaceId) is null)
+            if (RunningSession(workspaceId) is null)
             {
-                await LaunchAsync(started.WorkspaceId, Continue(started.Spec), cancellationToken).ConfigureAwait(false);
+                var spec = _sessions.TryGetValue(sessionId, out var started)
+                    ? Continue(started.Spec)
+                    : NextSpec(workspaceId) ?? throw new InvalidOperationException($"The workspace {workspaceId} is not in the list.");
+                await LaunchAsync(workspaceId, spec, cancellationToken).ConfigureAwait(false);
             }
         }
         finally

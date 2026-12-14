@@ -89,6 +89,8 @@ public static class InboxReducer
             AgentSessionOpened opened => SetSession(state, opened.SessionId, _ =>
                 new AgentSessionInfo(opened.SessionId, opened.WorkspaceId, opened.Name, AgentSessionState.Running, null, null, opened.At)),
             AgentSessionEnded ended => EndSession(state, ended),
+            AgentFailureDismissed dismissed => SetSession(state, dismissed.SessionId, before =>
+                before is { State: AgentSessionState.Failed } ? before with { State = AgentSessionState.Stopped, ExitCode = null, StdErrTail = null } : before),
             DraftAnswerSet set => SetAnswer(state, set.WorkspaceId, set.Slug, set.Answer),
             DraftAnswerCleared cleared => SetAnswer(state, cleared.WorkspaceId, cleared.Slug, null),
             MergesChecked checkedMerges => SetMerged(state with { MergeError = null }, checkedMerges.MergedIds),
@@ -178,7 +180,7 @@ public static class InboxReducer
             : (after with { Permissions = [.. after.Permissions.Where(p => p.Ask.SessionId != ended.SessionId)] }, [.. changes, .. gone.Select(p => new PermissionRemoved(p))]);
     }
 
-    // An update that returns null (an ended session the hub never saw open) changes nothing.
+    // An update that returns null (an input of a session the hub never saw open) changes nothing.
     private static (HubState, IReadOnlyList<HubChange>) SetSession(HubState state, Guid sessionId, Func<AgentSessionInfo?, AgentSessionInfo?> update)
     {
         var index = state.Sessions.ToList().FindIndex(s => s.SessionId == sessionId);

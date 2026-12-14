@@ -64,7 +64,10 @@ public sealed record ChatEventReceived(ChatEvent Event, DateTimeOffset At) : Hub
 /// <summary>The developer's message reached claude.</summary>
 public sealed record MessageSent(Guid SessionId, string Text, DateTimeOffset At) : HubInput(At);
 
-/// <summary>An earlier session of the app, read from its files: it is stopped, with the conversation its inputs make (history).</summary>
+/// <summary>
+/// An earlier session of the app, read from its files, with the conversation its inputs make (history). No claude runs
+/// for it: it is failed when its last claude ended on its own and the developer has not dealt with that, otherwise stopped.
+/// </summary>
 public sealed record SessionRestored(Guid SessionId, string WorkspaceId, string Name, IReadOnlyList<HubInput> Inputs, DateTimeOffset At) : HubInput(At);
 
 /// <summary>One entry of a conversation was added or updated; no other entry changed.</summary>
@@ -156,9 +159,25 @@ public static class TranscriptReducer
 
         edit.Settle(processEnded: true);
         edit.Transcript = edit.Transcript with { TurnRunning = false };
-        var session = new AgentSessionInfo(
-            restored.SessionId, restored.WorkspaceId, restored.Name, AgentSessionState.Stopped, null, null, restored.At);
+        var session = RestoredSession(restored);
         return (With(state, edit.Transcript) with { Sessions = [.. state.Sessions, session] }, [new AgentSessionChanged(null, session)]);
+    }
+
+    // failure-from-history: its openings, ends and dismissals again, by the rules they had when they happened.
+    private static AgentSessionInfo RestoredSession(SessionRestored restored)
+    {
+        var state = HubState.Empty with
+        {
+            Sessions = [new(restored.SessionId, restored.WorkspaceId, restored.Name, AgentSessionState.Stopped, null, null, restored.At)],
+        };
+        foreach (var input in restored.Inputs.Where(i => i is AgentSessionOpened or AgentSessionEnded or AgentFailureDismissed))
+        {
+            state = InboxReducer.Apply(state, input).State;
+        }
+
+        // Opened without an end: the app went away first, and its claude with it.
+        var session = state.Sessions[0];
+        return session.State == AgentSessionState.Running ? session with { State = AgentSessionState.Stopped } : session;
     }
 
     private static void Next(Editor edit, HubInput input)
@@ -204,6 +223,10 @@ public static class TranscriptReducer
 
             case ChatEventReceived { Event: SessionStarted }:
                 // The process runs; claude has not said anything yet.
+                return;
+
+            case AgentFailureDismissed:
+                // It is about the session: nothing happened in its conversation, which keeps the failure line.
                 return;
 
             case ChatEventReceived received:
