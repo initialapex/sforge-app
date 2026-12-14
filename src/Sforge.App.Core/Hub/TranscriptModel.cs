@@ -381,11 +381,53 @@ public static class WorkspaceSessions
         : state.Transcripts.GetValueOrDefault(session.SessionId)?.TurnRunning == true ? SessionActivity.Working
         : SessionActivity.Idle;
 
+    /// <summary>When the session's agent was last active.</summary>
+    public static DateTimeOffset LastActivityAt(HubState state, AgentSessionInfo session)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(session);
+        return state.Transcripts.GetValueOrDefault(session.SessionId)?.LastActivityAt ?? session.At;
+    }
+
     /// <summary>
-    /// True when the list says an agent runs or waits in the workspace and it is not the app's (terminal-also-running).
-    /// A session restored from an earlier run of the app is stopped: the agent at work is a terminal's then too.
+    /// What a terminal's agent is doing in the workspace, as far as the list can tell (who-wrote-the-list); idle when
+    /// the list's state is the app's agent's.
+    /// </summary>
+    public static AgentActivity TerminalActivity(HubState state, WorkspaceInfo workspace)
+    {
+        ArgumentNullException.ThrowIfNull(workspace);
+        return IsListOfTerminal(state, workspace) ? workspace.Activity : AgentActivity.Idle;
+    }
+
+    /// <summary>
+    /// True when a second agent may be at work in the workspace beside the app's (terminal-also-running,
+    /// second-agent-warning). For a stopped session any activity of the list counts, also one that
+    /// <see cref="TerminalActivity"/> takes for the app's own: that one only chooses what to show, while here a
+    /// missing warning means two agents in the same files and a needless one costs a click.
     /// </summary>
     public static bool IsTerminalAgentActive(HubState state, string workspaceId) =>
-        Find(state, workspaceId) is null or { State: AgentSessionState.Stopped }
-        && state.Workspaces.Any(w => string.Equals(w.Id, workspaceId, StringComparison.Ordinal) && w.Activity != AgentActivity.Idle);
+        state.Workspaces.FirstOrDefault(w => string.Equals(w.Id, workspaceId, StringComparison.Ordinal)) is { } workspace
+        && (Find(state, workspaceId) is { State: AgentSessionState.Stopped } ? workspace.Activity : TerminalActivity(state, workspace)) != AgentActivity.Idle;
+
+    /// <summary>
+    /// True when a terminal's agent wrote the list's state. The list has one state per workspace, and the sforge hooks
+    /// write it for the app's claude too: one that is not newer than the app's agent is what that left behind (neither
+    /// an interrupt nor the end of claude resets it), and nobody can tell while the app's agent is at work.
+    /// </summary>
+    internal static bool IsListOfTerminal(HubState state, WorkspaceInfo workspace)
+    {
+        if (Find(state, workspace.Id) is not { } session)
+        {
+            return true;
+        }
+
+        if (ActivityOf(state, workspace.Id) is SessionActivity.Working or SessionActivity.Waiting || workspace.ActivityUpdatedAt is not { } updated)
+        {
+            return false;
+        }
+
+        // At the same instant only a stopped session's list is a terminal's: a claude that failed may have written it last.
+        var last = LastActivityAt(state, session);
+        return updated > last || (updated == last && session.State == AgentSessionState.Stopped);
+    }
 }

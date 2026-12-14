@@ -344,8 +344,7 @@ public static class InboxBuilder
             }
 
             // terminal-wait-rule: a card or a 要你驗收 item already says what the workspace waits for.
-            var appSession = state.Sessions.Any(s => s.WorkspaceId == workspace.Id && s.State != AgentSessionState.Stopped);
-            if (workspace.Activity == AgentActivity.Waiting && !appSession && cards.Count == 0 && manual.Count == 0)
+            if (WorkspaceSessions.TerminalActivity(state, workspace) == AgentActivity.Waiting && cards.Count == 0 && manual.Count == 0)
             {
                 waits.Add(new TerminalWaitItem(workspace));
             }
