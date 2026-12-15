@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Sforge.App.Core.Setup;
 
 namespace Sforge.App.Core.Notes;
@@ -16,13 +17,33 @@ public sealed record QuickNoteSettings(
 /// <summary><c>&lt;DataRoot&gt;\quick-notes.json</c>; a missing or broken file reads as the defaults.</summary>
 public sealed class QuickNoteSettingsFile(string dataRoot, IFileSystem files)
 {
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
+
     public string FilePath => Path.Combine(dataRoot, "quick-notes.json");
 
-    public QuickNoteSettings Load() => throw new NotImplementedException();
+    public QuickNoteSettings Load()
+    {
+        try
+        {
+            var text = files.ReadAllText(FilePath);
+            return text is null ? new QuickNoteSettings() : JsonSerializer.Deserialize<QuickNoteSettings>(text, Json) ?? new QuickNoteSettings();
+        }
+        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
+        {
+            return new QuickNoteSettings();
+        }
+    }
 
     /// <summary>Writes the settings; a failed write is ignored (they are a convenience).</summary>
-    public void Save(QuickNoteSettings settings) => throw new NotImplementedException();
-
-    // Referenced so the analyzers accept the stub's parameters.
-    private object Unused => files;
+    public void Save(QuickNoteSettings settings)
+    {
+        try
+        {
+            files.WriteAllText(FilePath, JsonSerializer.Serialize(settings, Json));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // The defaults come back at the next start; nothing else depends on the file.
+        }
+    }
 }
