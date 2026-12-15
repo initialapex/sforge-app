@@ -11,6 +11,7 @@
         Style="{StaticResource AppWindowStyle}"
         Title="{Binding WindowTitle}"
         Width="1280" Height="800" MinWidth="800" MinHeight="500"
+        Icon="/Assets/sforge.ico"
         WindowStartupLocation="CenterScreen"
         AutomationProperties.AutomationId="MainWindow">
 
@@ -22,17 +23,25 @@
     </WindowChrome.WindowChrome>
 
     <DockPanel x:Name="Root">
-        <!-- Title bar: the app name, the opened repository, the environment button (APP-18), and the window buttons.
-             Dark in both themes. Text is caption (drag, double-click, system menu); only buttons take clicks. -->
+        <!-- Title bar: the sforge mark, the app name, the opened repository, the environment button (APP-18), and the
+             window buttons. Dark in both themes. Text is caption (drag, double-click, system menu); only buttons take clicks. -->
         <Grid x:Name="TitleBar" DockPanel.Dock="Top" Background="{DynamicResource App.Brush.Bar}" Height="46">
             <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
+            <!-- The sforge mark (the mark on dark, the bar is dark in both themes). Caption like the app name: drag,
+                 double-click, system menu. Outside App.TitleBarContent: it keeps full opacity while the window is
+                 inactive, as Windows keeps an app icon in color. Decorative: the app name follows it. -->
+            <Image Grid.Column="0" Margin="16,0,0,0" Height="20" VerticalAlignment="Center"
+                   Source="{StaticResource Brand.Image.MarkOnDark}"
+                   AutomationProperties.AutomationId="TitleBarLogo" />
+
             <!-- The app name (identity), a divider, and the repository button (where you are; its menu holds the path). -->
-            <DockPanel Margin="16,0,12,0" LastChildFill="False" Style="{StaticResource App.TitleBarContent}">
+            <DockPanel Grid.Column="1" Margin="12,0,12,0" LastChildFill="False" Style="{StaticResource App.TitleBarContent}">
                 <TextBlock VerticalAlignment="Center" FontSize="16" FontWeight="Bold"
                            Foreground="{DynamicResource App.Brush.OnBar}" Text="{Binding Shell.Title}"
                            AutomationProperties.AutomationId="TitleBarAppName" />
@@ -94,7 +103,7 @@
                 </Button>
             </DockPanel>
 
-            <Button Grid.Column="1" Margin="0,0,12,0"
+            <Button Grid.Column="2" Margin="0,0,12,0"
                     Command="{Binding ShowEnvironmentCommand}"
                     Visibility="{Binding IsShellVisible, Converter={StaticResource BooleanToVisibilityConverter}}"
                     Height="28" Padding="10,0" FontSize="12"
@@ -154,7 +163,7 @@
             </Button>
 
             <!-- Window buttons, flush with the window's right edge (commands in MainWindow.xaml.cs). -->
-            <StackPanel Grid.Column="2" Orientation="Horizontal">
+            <StackPanel Grid.Column="3" Orientation="Horizontal">
                 <Button Style="{StaticResource App.CaptionButton}" Content="&#xE921;" Click="OnMinimizeClick"
                         AutomationProperties.AutomationId="TitleBarMinimize"
                         AutomationProperties.Name="{Binding MinimizeText}" ToolTip="{Binding MinimizeText}" />
