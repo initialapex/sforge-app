@@ -117,6 +117,10 @@ that folder's `events.jsonl`).
   3. Ask which words it was asked to remember -> mango, not kiwi; the claude process runs with `--resume <the id after
      /clear>`.
 - Evidence: DOM dumps, the process's command line, the init ids of `events.jsonl`.
+- Without a window: `LiveClaudeTests` drives the same through the app's services (hub, `AgentSessions`,
+  `SessionHistory`) with a real claude and a restart from the files, as the verify skill's Live claude section says
+  (`--filter "AC=chat.live-clear-resume|AC=chat.live-clear-twice|AC=chat.live-resume"`); `SFORGE_LIVE_EVIDENCE` gets each
+  run's `specs.txt` and session files. The panel itself needs the window.
 
 ### chat.live-clear-twice  [agent]
 - Steps:
