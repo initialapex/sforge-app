@@ -165,8 +165,8 @@
                         <TextBlock Style="{StaticResource GroupCount}" Text="{Binding Count}"
                                    AutomationProperties.AutomationId="{Binding Key, StringFormat=NoteGroupCount-{0}}" />
                     </StackPanel>
-                    <ItemsControl ItemsSource="{Binding Subgroups}" Focusable="False">
-                        <ItemsControl.ItemTemplate>
+                    <views:VisualItemsControl ItemsSource="{Binding Subgroups}" Focusable="False">
+                        <views:VisualItemsControl.ItemTemplate>
                             <DataTemplate DataType="{x:Type vm:NoteGroupViewModel}">
                                 <StackPanel Margin="2,2,0,0">
                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
@@ -187,12 +187,12 @@
                                             </AutomationProperties.AutomationId>
                                         </TextBlock>
                                     </StackPanel>
-                                    <ItemsControl ItemsSource="{Binding Rows}" Focusable="False" ItemTemplate="{StaticResource NoteRowTemplate}" />
+                                    <views:VisualItemsControl ItemsSource="{Binding Rows}" Focusable="False" ItemTemplate="{StaticResource NoteRowTemplate}" />
                                 </StackPanel>
                             </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                    <ItemsControl ItemsSource="{Binding Rows}" Focusable="False" ItemTemplate="{StaticResource NoteRowTemplate}" />
+                        </views:VisualItemsControl.ItemTemplate>
+                    </views:VisualItemsControl>
+                    <views:VisualItemsControl ItemsSource="{Binding Rows}" Focusable="False" ItemTemplate="{StaticResource NoteRowTemplate}" />
                 </StackPanel>
             </GroupBox>
         </DataTemplate>
@@ -293,7 +293,7 @@
                            Visibility="{Binding IsAllDone, Converter={StaticResource BooleanToVisibilityConverter}}"
                            AutomationProperties.AutomationId="NotesAllDone" />
 
-                <ItemsControl ItemsSource="{Binding Groups}" Focusable="False" ItemTemplate="{StaticResource NoteGroupTemplate}" />
+                <views:VisualItemsControl ItemsSource="{Binding Groups}" Focusable="False" ItemTemplate="{StaticResource NoteGroupTemplate}" />
 
                 <!-- The done notes of 依類別, 依專案 and 依時間, collapsed below the others. -->
                 <GroupBox Style="{StaticResource AutomationGroup}" Margin="0,18,0,0"
@@ -326,7 +326,7 @@
                                            Text="{Binding DoneGroup.Title}" AutomationProperties.AutomationId="NotesDoneCount" />
                             </StackPanel>
                         </ToggleButton>
-                        <ItemsControl ItemsSource="{Binding DoneGroup.Rows}" Focusable="False" ItemTemplate="{StaticResource NoteRowTemplate}"
+                        <views:VisualItemsControl ItemsSource="{Binding DoneGroup.Rows}" Focusable="False" ItemTemplate="{StaticResource NoteRowTemplate}"
                                       Visibility="{Binding IsDoneExpanded, Converter={StaticResource BooleanToVisibilityConverter}}" />
                     </StackPanel>
                 </GroupBox>

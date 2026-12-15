@@ -1,0 +1,40 @@
+<Window x:Class="Sforge.App.Views.QuickNotes.NoteBoxWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
+        xmlns:vm="clr-namespace:Sforge.App.ViewModels"
+        mc:Ignorable="d"
+        d:DataContext="{d:DesignInstance Type=vm:NoteBoxViewModel, IsDesignTimeCreatable=False}"
+        Style="{StaticResource AppWindowStyle}"
+        Title="{Binding Name}"
+        Width="416" SizeToContent="Height"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent" ResizeMode="NoResize"
+        Topmost="True" ShowInTaskbar="False" ShowActivated="True"
+        AutomationProperties.AutomationId="NoteBoxWindow"
+        AutomationProperties.Name="{Binding Name}">
+
+    <!-- The note box (ui-ux v2, decision 4): borderless, 400 wide, one text box of up to 6 lines. The window is 8 px
+         wider on each side than the card, so the card's shadow has room. -->
+    <materialDesign:Card Margin="8" Padding="12,10" UniformCornerRadius="10"
+                         materialDesign:ElevationAssist.Elevation="Dp8"
+                         Background="{DynamicResource App.Brush.Surface}">
+        <StackPanel>
+            <TextBox x:Name="NoteText" FontSize="15" MinLines="1" MaxLines="6"
+                     TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"
+                     Style="{StaticResource MaterialDesignTextBox}"
+                     materialDesign:HintAssist.Hint="{Binding Placeholder}"
+                     materialDesign:TextFieldAssist.DecorationVisibility="Collapsed"
+                     BorderThickness="0"
+                     Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}"
+                     PreviewKeyDown="OnTextPreviewKeyDown"
+                     AutomationProperties.AutomationId="NoteBoxText"
+                     AutomationProperties.Name="{Binding Name}" />
+            <TextBlock Margin="0,6,0,0" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource App.Brush.Error}"
+                       Text="{Binding ErrorText}"
+                       Visibility="{Binding ErrorText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                       AutomationProperties.AutomationId="NoteBoxError" />
+        </StackPanel>
+    </materialDesign:Card>
+</Window>

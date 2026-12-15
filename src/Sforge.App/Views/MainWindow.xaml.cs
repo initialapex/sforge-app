@@ -35,19 +35,30 @@ public partial class MainWindow : Window
         };
     }
 
-    /// <summary>Closing asks first while agents work (close-while-running); the ViewModel closes the window afterwards.</summary>
+    /// <summary>
+    /// Closing only hides the window to the tray (close-question-moves-to-exit); after 結束 it asks first while agents
+    /// work (close-while-running), and the ViewModel ends the app afterwards.
+    /// </summary>
     protected override void OnClosing(CancelEventArgs e)
     {
         base.OnClosing(e);
-        if (DataContext is AppWindowViewModel window && !window.RequestClose())
+        if (DataContext is not AppWindowViewModel window)
+        {
+            return;
+        }
+
+        if (!window.IsExiting)
         {
             e.Cancel = true;
+            Hide();
+            window.OnWindowHidden();
+            return;
+        }
 
-            // Closed from the taskbar: the question must be seen.
-            if (WindowState == WindowState.Minimized)
-            {
-                SystemCommands.RestoreWindow(this);
-            }
+        if (!window.RequestClose())
+        {
+            e.Cancel = true;
+            QuickNotes.QuickNoteWindows.ShowWindow(this);
         }
     }
 
@@ -56,15 +67,21 @@ public partial class MainWindow : Window
         if (e.OldValue is AppWindowViewModel old)
         {
             old.CloseConfirmed -= OnCloseConfirmed;
+            old.ShowRequested -= OnShowRequested;
         }
 
         if (e.NewValue is AppWindowViewModel window)
         {
             window.CloseConfirmed += OnCloseConfirmed;
+            window.ShowRequested += OnShowRequested;
         }
     }
 
-    private void OnCloseConfirmed(object? sender, EventArgs e) => Close();
+    // The app ends here: the hidden main window, the floating icon, and the note box never end it themselves.
+    private void OnCloseConfirmed(object? sender, EventArgs e) => Application.Current.Shutdown();
+
+    // 結束 asks while agents work: the question must be seen, also from the tray.
+    private void OnShowRequested(object? sender, EventArgs e) => QuickNotes.QuickNoteWindows.ShowWindow(this);
 
     // Window state is the View's business; the ViewModel only provides the button names.
     private void OnMinimizeClick(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);

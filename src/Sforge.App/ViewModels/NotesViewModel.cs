@@ -26,7 +26,11 @@ public enum NotesTab
 }
 
 /// <summary>A category in the row's drop-down: the value and its localized name.</summary>
-public sealed record CategoryOption(NoteCategory Value, string Name);
+public sealed record CategoryOption(NoteCategory Value, string Name)
+{
+    // The drop-down's value as UI Automation reads it.
+    public override string ToString() => Name;
+}
 
 /// <summary>
 /// One group of the selected tab. <see cref="Key"/> is the category key (confirm, todo, ...), the project's file name

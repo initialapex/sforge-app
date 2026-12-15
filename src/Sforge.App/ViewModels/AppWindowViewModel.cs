@@ -202,7 +202,7 @@ public partial class AppWindowViewModel(
 
     private bool _closeConfirmed;
 
-    /// <summary>The app may close now: the window closes itself.</summary>
+    /// <summary>The app may end now: the View shuts it down.</summary>
     public event EventHandler? CloseConfirmed;
 
     /// <summary>The window is about to close: true lets it, false keeps it open and asks (<see cref="CloseQuestion"/>).</summary>
