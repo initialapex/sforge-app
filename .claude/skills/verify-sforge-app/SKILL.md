@@ -5,7 +5,7 @@ description: Drive the real sforge-app WPF desktop app (sforge-app.exe) to prove
 
 # Verify sforge-app
 
-sforge-app is a WPF window: a navigation rail (Inbox, Workspaces, Chat), the page of the selected item, and a
+sforge-app is a WPF window: a navigation rail (Inbox, Workspaces, Chat, Notes), the page of the selected item, and a
 collapsible chat panel on the right that hosts a WebView2 page talking to C# through `bridge.js`. Drive it only
 with `sforge ui` and AutomationIds, never with coordinates.
 
