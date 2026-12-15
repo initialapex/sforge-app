@@ -16,17 +16,91 @@ public interface INoteSubmitter
 /// </summary>
 public sealed class QuickNotes(INoteStore store, INoteSorter sorter, Func<IReadOnlyList<string>> recentFolders) : INoteSubmitter
 {
-    public Note Submit(string text) => throw new NotImplementedException();
+    private readonly object _gate = new();
+
+    // The last sort queued; each sort starts after the one before it ended, on the thread pool, and never faults.
+    private Task _tail = Task.CompletedTask;
+
+    public Note Submit(string text)
+    {
+        var note = store.Add(text);
+        Queue(note.Id);
+        return note;
+    }
 
     /// <summary>Queues every pending note of the store (left by an exit or a crash); called once at start.</summary>
-    public void ResumePending() => throw new NotImplementedException();
+    public void ResumePending()
+    {
+        foreach (var note in store.Load().SelectMany(p => p.Notes).Where(n => n.Pending).OrderBy(n => n.Created))
+        {
+            Queue(note.Id);
+        }
+    }
 
     /// <summary>The project names the sorter is offered, each once, Unsorted not among them.</summary>
-    public IReadOnlyList<string> Candidates() => throw new NotImplementedException();
+    public IReadOnlyList<string> Candidates()
+    {
+        var recent = recentFolders().Select(folder => Path.GetFileName(folder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)));
+        var withNotes = store.Load().Select(p => p.Name);
+        return
+        [
+            .. recent.Concat(withNotes)
+                .Where(name => !string.IsNullOrWhiteSpace(name) && !string.Equals(name, NoteProject.UnsortedName, StringComparison.OrdinalIgnoreCase))
+                .Distinct(StringComparer.OrdinalIgnoreCase),
+        ];
+    }
 
     /// <summary>Completes when no note waits or is being sorted.</summary>
-    public Task WhenIdleAsync() => throw new NotImplementedException();
+    public Task WhenIdleAsync()
+    {
+        lock (_gate)
+        {
+            return _tail;
+        }
+    }
 
-    // Referenced so the analyzers accept the stub's parameters.
-    private object Unused => (store, sorter, recentFolders);
+    private void Queue(string id)
+    {
+        lock (_gate)
+        {
+            _tail = _tail.ContinueWith(_ => SortAsync(id), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default).Unwrap();
+        }
+    }
+
+    private async Task SortAsync(string id)
+    {
+        try
+        {
+            // A note deleted or already sorted meanwhile is skipped.
+            var note = store.Load().SelectMany(p => p.Notes).FirstOrDefault(n => n.Id == id);
+            if (note is not { Pending: true })
+            {
+                return;
+            }
+
+            NoteSorting? answer;
+            try
+            {
+                answer = await sorter.SortAsync(note.Original, Candidates()).ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+                answer = null;
+            }
+
+            if (answer is null)
+            {
+                store.Unpend(id);
+            }
+            else
+            {
+                store.Sort(id, answer.Project, answer.Category, answer.Text);
+            }
+        }
+        catch (Exception)
+        {
+            // The files could not be read or written: the note stays as it is (pending ones are sorted again at the
+            // next start), and the queue goes on with the next note.
+        }
+    }
 }
