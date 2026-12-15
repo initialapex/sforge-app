@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/brand/svg/sforge-logo-on-dark.svg">
+  <img alt="sforge" src="assets/brand/svg/sforge-logo-on-light.svg" height="56">
+</picture>
+
 # sforge-app
 
 The Windows desktop app of the [sforge](https://github.com/initialapex/sforge) Claude Code plugin: an inbox
