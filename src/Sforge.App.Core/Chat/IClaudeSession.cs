@@ -15,6 +15,9 @@ public sealed record ClaudeSessionSpec(
     decimal? LastTotalCostUsd,
     IReadOnlyList<string> ExtraArguments)
 {
+    /// <summary>The claude session id that <c>--resume</c> continues (resume-id-shape); target stub.</summary>
+    public string? ResumeId { get; init; }
+
     /// <summary>A new session: nothing spent yet.</summary>
     public static ClaudeSessionSpec New(Guid sessionId, string name, string workingDirectory, string sforgeExe, IReadOnlyList<string>? extraArguments = null) =>
         new(sessionId, name, workingDirectory, sforgeExe, false, 0m, extraArguments ?? []);
