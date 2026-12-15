@@ -78,7 +78,8 @@ redirected to a file.
 It must report the process as running and responding with the main window: "sforge" on the start screen and the
 environment check, "<repository folder name> - sforge" in the app ([features/titlebar.md](features/titlebar.md)). A window
 "sforge-app" is the start-up error dialog: see "Launches that must fail". Anything else: close it and launch
-again; do not drive an instance this run did not start.
+again; do not drive an instance this run did not start. After the main window was hidden to the tray, doctor
+sees only the quick-note windows (`FloatingNoteWindow`): the process still runs.
 
 ## Drive
 
@@ -86,7 +87,8 @@ again; do not drive an instance this run did not start.
 |---|---|
 | `TitleBarAppName`, `TopBarRepoButton`, `TopBarEnvironment`, `TitleBarMinimize`, `TitleBarMaximize`, `TitleBarClose` | The title bar: see [features/titlebar.md](features/titlebar.md) (the repository menu, window state, hit areas) |
 | `Navigation` | The navigation rail (tab control) |
-| `NavInbox`, `NavWorkspaces`, `NavChat` | Navigation items; `click` selects the page |
+| `NavInbox`, `NavWorkspaces`, `NavChat`, `NavNotes` | Navigation items; `click` selects the page |
+| `FloatingNoteButton`, `NoteBoxText`, `Notes...`, `Note...-<id>` | Quick notes: see [features/quick-notes.md](features/quick-notes.md); keys with [scripts/send-keys.ps1](scripts/send-keys.ps1) |
 | `InboxPageTitle`, `WorkspacesPageTitle`, `ChatPageTitle` | Title text of each page (the app lands on Workspaces) |
 | `WorkspacesCount`, `WorkspaceGroup-<key>`, `WorkspaceRow-<id>`, ... | The workspace list: see [features/workspaces.md](features/workspaces.md), which also says how to make a fixture repository |
 | `WorkspaceOpen-<id>`, `DetailTitle`, `DetailTab-<tab>`, ... | The workspace detail: see [features/detail.md](features/detail.md) |
@@ -184,7 +186,8 @@ A final screenshot alone is not proof.
 & $sforge ui close
 ```
 
-Never kill by process name: the developer may run their own sforge-app. Evidence and the data folder stay; the
+The main window only hides when closed, so `sforge ui close` ends the process by force: OnExit does not run, and a
+stale tray icon may stay until the mouse passes over it. Never kill by process name: the developer may run their own sforge-app. Evidence and the data folder stay; the
 data folder under `.sforge/scratch/` is ignored by git.
 
 ## Helpers

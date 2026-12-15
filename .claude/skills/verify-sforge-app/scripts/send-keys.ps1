@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Sends real keyboard input (SendInput) to whatever window has the focus: a chord, and/or text.
 
@@ -130,6 +130,11 @@ function Get-VirtualKey([string]$name) {
 if (-not $Keys -and -not $Text) { throw 'Give -Keys, -Text, or both.' }
 
 Start-Sleep -Milliseconds $DelayMs
+# A locked desktop has the lock screen in front: keys would go to its password box, so never send them.
+$front = Get-Process -Id ([SforgeSendKeys]::ForegroundProcess()) -ErrorAction SilentlyContinue
+if ($front -and $front.ProcessName -in @('LockApp', 'LogonUI')) {
+    throw "The desktop is locked ($($front.ProcessName) is in front); nothing was sent. Ask the developer to unlock it."
+}
 if ($ProcessId -and [SforgeSendKeys]::ForegroundProcess() -ne $ProcessId) {
     throw "The foreground window belongs to process $([SforgeSendKeys]::ForegroundProcess()), not $ProcessId; nothing was sent."
 }
