@@ -51,4 +51,10 @@ public sealed record WorkshopSummary(string Id, string Title, string Type, strin
 
     /// <summary>When a session last wrote its state; null when no session has.</summary>
     public DateTimeOffset? StateUpdatedAt { get; init; }
+
+    /// <summary>Each session of the workshop, newest first; null from a CLI that does not name them.</summary>
+    public IReadOnlyList<WorkshopSession>? Sessions { get; init; }
 }
+
+/// <summary>One session of a workshop: the id claude gave it, and the state it really has.</summary>
+public sealed record WorkshopSession(string? Id, string? State, DateTimeOffset? UpdatedAt);

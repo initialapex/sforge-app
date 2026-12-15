@@ -13,10 +13,15 @@ failed reads 已停止（錯誤） with a red dot and a red border and sits firs
 page stays.
 
 Whose state: `WorkspaceStatus.Of` (Sforge.App.Core/Hub) answers it for the row, the detail page's header and its 現在 card.
-The app's agent while it works, waits for the developer or has failed; when it is idle or not started, the terminal's
-agent as `sforge list` says. The list has one state per workspace and does not say whose: with an app session it counts
-as a terminal's only when it is newer than that session's last activity. The row follows the app's agent at once,
-without a new list.
+The app's agent while it waits for the developer or has failed, then a terminal's agent that waits, then the app's agent
+while it works, then a terminal's that works. When nobody works, the 終端機 chip and the time are of whoever was active
+last. The row follows the app's agent at once, without a new list.
+
+Which agent is a terminal's: the list names each workspace's sessions (`sessions`, CLI after 0.3.0-alpha1). The app leaves
+out its own by claude session id (the id it started, and every id its claude reported: `/clear` gives a new one) and takes
+the most urgent of the rest. Its own id counts as a terminal's only when it is active later than the app's agent was
+(`claude --resume` in a terminal). A list without `sessions` has one state per workspace: with an app session it counts
+as a terminal's only when it is newer than that session's last activity.
 
 The header shows "工作區" with the count, the lead line, "<relative time>更新" ("正在更新…" while a list runs) and
 「重新整理」. Before the first list the page reads "正在讀取工作區…"; with no workspace it reads "這個 repo 沒有還沒
@@ -27,7 +32,9 @@ Behind the page is the state hub (`ForgeHub`, Sforge.App.Core/Hub): one immutabl
 `Changed` event with the list of changes; the page only subscribes. `WorkspaceSource` runs `sforge list` with the
 exe of the environment check when the repository is entered, 300 ms after the last file event of a burst
 (`<repo>/<worktreeRoot>` folders, each workspace's `.sforge/req.md` and `.sforge/sessions/*.json`; events name the workspace and the file), when the window
-is activated, every 60 s, and on 「重新整理」; runs never overlap.
+is activated, every 60 s, and on 「重新整理」; runs never overlap. While the last list names a terminal's agent that works or
+waits it also runs 10 s after the last run ended, because an interrupted turn or a killed claude writes no file. That run
+shows no "正在更新…", and reads no details when nothing changed.
 
 The hub also holds, per listed workspace, its details (`HubState.Details`, a `WorkspaceDetail` by workspace id): the
 whole `sforge req show --json` view and `sforge verify list --json` view (CLI 0.3.0 or later; an older exe gives
@@ -110,6 +117,49 @@ repository has no red item (git-hooks and repo-cli are orange), so the app shows
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (AppAgentStateTests, WorkspaceStatusTests,
   RestoredFailureTests).
 
+### agent-state.terminal-sessions / agent-state.own-ids / agent-state.resumed-in-terminal / agent-state.both-active / cli.list-sessions / workspaces.relist-active / workspaces.quiet-relist  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (TerminalSessionsTests, TerminalSessionsPlacesTests,
+  RelistTests).
+
+### agent-state.live-two-agents  [agent]
+- Preconditions: a workspace A in the probe repository, a CLI whose list has `sessions`, the app launched as for
+  agent-state.live-working, and a real claude in A through `terminal-claude.ps1` (the verify skill's Helpers) with
+  `--setting-sources project --strict-mcp-config --model haiku --permission-mode default --plugin-dir <the sforge plugin folder>`.
+  A headless claude does not do: `claude agents` never lists it as waiting.
+- Steps:
+  1. The terminal's claude is asked for `git commit --allow-empty -m probe` -> `WorkspaceState-<A>` and `DetailState` 等你,
+     `WorkspaceTerminal-<A>` shows, `NowText` agent 在終端機等你回覆，請回到終端機, `InboxTerminal-<A>` in the inbox.
+  2. The app's agent answers a short message -> the same as before it. While it works the row stays 等你 and the composer
+     does not warn; after it the composer warns.
+  3. The terminal's prompt is answered and its turn ends -> 閒置 everywhere and `InboxTerminal-<A>` is gone.
+- Evidence: the readings, `sforge list --json` of the same moment, screenshots.
+
+### agent-state.live-interrupt  [agent]
+- Preconditions: as agent-state.live-two-agents; the app's window in front and not touched (its activation is itself a
+  refresh trigger).
+- Steps:
+  1. The terminal's claude writes a long text (執行中 with `WorkspaceTerminal-<A>`), then Esc -> `WorkspaceState-<A>` and
+     `DetailState` 閒置 within 15 s.
+  2. The same, then stop the process of `pid.txt` by its id -> the same.
+- Evidence: the readings with their times.
+
+### agent-state.live-own-ids  [agent]
+- Preconditions: as agent-state.live-working.
+- Steps:
+  1. A message, `/clear`, another message in the app's conversation -> no `WorkspaceTerminal-<A>`, no `InboxTerminal-<A>`,
+     no warning in the composer, while the list names a session id that is not the folder name under `sessions`.
+  2. Close the app, start it with the same data folder, and send another message -> the same.
+- Evidence: the list, the readings.
+
+### agent-state.live-older-cli  [agent]
+- Preconditions: a CLI with `doctor` whose list has no `sessions` (0.3.0-alpha1). 0.2.0 has no `doctor`, so the app stops at
+  the environment check with it: to try its list, give `--sforge` an adapter exe that runs 0.2.0 for `list` and a newer
+  one for everything else.
+- Steps:
+  1. A terminal's claude works in a workspace without an app session -> 執行中 with `WorkspaceTerminal-<id>`.
+  2. In another one the app's agent works, then 停止 -> 執行中, then 閒置, while the list still says running.
+- Evidence: the readings, `sforge list --json`.
+
 ### agent-state.live-working  [agent]
 - Preconditions: a workspace A in the probe repository, the app launched as [chat-panel.md](chat-panel.md) says with
   `--plugin-dir <the sforge plugin folder>` added to `$claudeArgs`: the hooks then write A's state file, as they do for
@@ -117,7 +167,7 @@ repository has no red item (git-hooks and repo-cli are orange), so the app shows
 - Steps:
   1. `WorkspaceChat-<A>`, ask for the numbers 1 to 1500 -> the page's `chat-state`, `WorkspaceState-<A>` and
      `DetailState` read 執行中 (A is in `WorkspaceGroup-running`), `NowText` agent 正在工作, no `WorkspaceTerminal-<A>`.
-  2. 停止 -> 閒置 in all of them, while `sforge list` in the repository still says running for A.
+  2. 停止 -> 閒置 in all of them (a CLI without `sessions` still lists running for A).
   3. Ask for `git commit --allow-empty -m probe` -> 等你 in all of them, `NowText` agent 等你允許：Bash.
 - Evidence: the readings, `sforge list --json`, screenshots.
 
@@ -181,8 +231,9 @@ default: grouped rows / loading: "正在讀取工作區…" before the first lis
 warning-red line above the kept rows / disabled: n/a
 
 ## Gotchas
-- An interrupted turn and a killed claude leave `running` in the workspace's state file for good (no Stop hook runs), so
-  `sforge list` and the app can differ: the app is right about its own agent.
+- An interrupted turn and a killed claude leave `running` in the session's state file for good (no Stop hook runs). A CLI
+  that lists `sessions` asks claude and says idle. An older one keeps saying running: the app is still right about its own
+  agent, but shows a terminal's leftover as 執行中 until its own agent has a later turn.
 - `sforge ui screenshot` copies the screen: while Windows is locked the file shows the lock screen, although clicks and
   readings work. Look at every screenshot before using it.
 - A workspace with no session yet has `stateUpdatedAt: null`: no 終端機 chip and no time is right, not a bug.

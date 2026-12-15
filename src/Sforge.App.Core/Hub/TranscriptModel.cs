@@ -56,7 +56,11 @@ public sealed record Transcript(
     bool TurnRunning,
     bool HasConversation,
     decimal? LastTotalCostUsd,
-    DateTimeOffset LastActivityAt);
+    DateTimeOffset LastActivityAt)
+{
+    /// <summary>The session ids its claudes reported: <c>/clear</c> goes on under a new one (own-ids decision).</summary>
+    public ImmutableHashSet<string> ReportedIds { get; init; } = ImmutableHashSet.Create<string>(StringComparer.OrdinalIgnoreCase);
+}
 
 /// <summary>An event of an app session's claude (permission prompts and the session's end have their own inputs).</summary>
 public sealed record ChatEventReceived(ChatEvent Event, DateTimeOffset At) : HubInput(At);
@@ -246,8 +250,8 @@ public static class TranscriptReducer
     {
         switch (e)
         {
-            case SessionInitialized:
-                edit.Transcript = edit.Transcript with { TurnRunning = true };
+            case SessionInitialized init:
+                edit.Transcript = edit.Transcript with { TurnRunning = true, ReportedIds = edit.Transcript.ReportedIds.Add(init.ReportedSessionId) };
                 break;
 
             case TextDelta delta:
@@ -382,6 +386,9 @@ public enum SessionActivity
     Failed,
 }
 
+/// <summary>What a terminal's agent does in a workspace; <see cref="At"/> is when it was last active, null when the list does not say.</summary>
+public sealed record TerminalAgent(AgentActivity Activity, DateTimeOffset? At);
+
 /// <summary>Reads the app's sessions out of a snapshot: one rule for the panel, the sessions page and <see cref="WorkspaceStatus"/>.</summary>
 public static class WorkspaceSessions
 {
@@ -402,11 +409,7 @@ public static class WorkspaceSessions
     }
 
     public static SessionActivity ActivityOf(HubState state, string workspaceId) =>
-        Find(state, workspaceId) is not { } session ? SessionActivity.None
-        : session.State == AgentSessionState.Failed ? SessionActivity.Failed
-        : state.Permissions.Any(p => p.Ask.SessionId == session.SessionId) ? SessionActivity.Waiting
-        : state.Transcripts.GetValueOrDefault(session.SessionId)?.TurnRunning == true ? SessionActivity.Working
-        : SessionActivity.Idle;
+        Find(state, workspaceId) is { } session ? ActivityOf(state, session) : SessionActivity.None;
 
     /// <summary>When the session's agent was last active.</summary>
     public static DateTimeOffset LastActivityAt(HubState state, AgentSessionInfo session)
@@ -417,43 +420,79 @@ public static class WorkspaceSessions
     }
 
     /// <summary>
-    /// What a terminal's agent is doing in the workspace, as far as the list can tell (who-wrote-the-list); idle when
-    /// the list's state is the app's agent's.
+    /// What a terminal's agent does in the workspace; null when the list shows none. The sessions that are not the app's
+    /// are the terminal's (by-session), merged as the CLI does it. A CLI that does not name them leaves only the time to
+    /// tell whose the one state is (who-wrote-the-list).
     /// </summary>
-    public static AgentActivity TerminalActivity(HubState state, WorkspaceInfo workspace)
+    public static TerminalAgent? TerminalAgentOf(HubState state, WorkspaceInfo workspace)
     {
+        ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(workspace);
-        return IsListOfTerminal(state, workspace) ? workspace.Activity : AgentActivity.Idle;
+        if (workspace.Sessions is not { } sessions)
+        {
+            return IsListOfTerminal(state, workspace) ? new(workspace.Activity, workspace.ActivityUpdatedAt) : null;
+        }
+
+        var terminals = sessions.Where(s => IsTerminals(state, workspace.Id, s)).ToList();
+        if (terminals.Count == 0)
+        {
+            return null;
+        }
+
+        var activity = terminals.Any(s => s.Activity == AgentActivity.Waiting) ? AgentActivity.Waiting
+            : terminals.Any(s => s.Activity == AgentActivity.Running) ? AgentActivity.Running
+            : AgentActivity.Idle;
+        return new(activity, terminals.Where(s => s.Activity == activity).Max(s => s.UpdatedAt));
     }
 
     /// <summary>
-    /// True when a second agent may be at work in the workspace beside the app's (terminal-also-running,
-    /// second-agent-warning). For a stopped session any activity of the list counts, also one that
-    /// <see cref="TerminalActivity"/> takes for the app's own: that one only chooses what to show, while here a
-    /// missing warning means two agents in the same files and a needless one costs a click.
+    /// True when the next message may start a second agent beside a terminal's (terminal-also-running,
+    /// second-agent-warning); never while the app's agent works or waits (warning-at-work). For a stopped session any
+    /// activity of the list counts, also one that <see cref="TerminalAgentOf"/> takes for the app's own: that one only
+    /// chooses what to show, while here a missing warning means two agents in the same files and a needless one costs a
+    /// click.
     /// </summary>
     public static bool IsTerminalAgentActive(HubState state, string workspaceId) =>
         state.Workspaces.FirstOrDefault(w => string.Equals(w.Id, workspaceId, StringComparison.Ordinal)) is { } workspace
-        && (Find(state, workspaceId) is { State: AgentSessionState.Stopped } ? workspace.Activity : TerminalActivity(state, workspace)) != AgentActivity.Idle;
+        && ActivityOf(state, workspaceId) is not (SessionActivity.Working or SessionActivity.Waiting)
+        && (Find(state, workspaceId) is { State: AgentSessionState.Stopped }
+            ? workspace.Activity
+            : TerminalAgentOf(state, workspace)?.Activity ?? AgentActivity.Idle) != AgentActivity.Idle;
+
+    private static SessionActivity ActivityOf(HubState state, AgentSessionInfo session) =>
+        session.State == AgentSessionState.Failed ? SessionActivity.Failed
+        : state.Permissions.Any(p => p.Ask.SessionId == session.SessionId) ? SessionActivity.Waiting
+        : state.Transcripts.GetValueOrDefault(session.SessionId)?.TurnRunning == true ? SessionActivity.Working
+        : SessionActivity.Idle;
+
+    // Not an id of the app's sessions of this workspace, or one of them that a terminal resumed (resumed-in-a-terminal).
+    // An agent of the app that came here from another workspace must not be left out: no state of this one shows it.
+    private static bool IsTerminals(HubState state, string workspaceId, ListedSession listed) =>
+        string.IsNullOrEmpty(listed.Id)
+        || state.Sessions.FirstOrDefault(s => string.Equals(s.WorkspaceId, workspaceId, StringComparison.Ordinal) && IsIdOf(state, s, listed.Id)) is not { } own
+        || (listed.Activity != AgentActivity.Idle && IsAfter(state, own, listed.UpdatedAt));
+
+    private static bool IsIdOf(HubState state, AgentSessionInfo session, string id) =>
+        string.Equals(session.SessionId.ToString(), id, StringComparison.OrdinalIgnoreCase)
+        || state.Transcripts.GetValueOrDefault(session.SessionId)?.ReportedIds.Contains(id) == true;
+
+    // True when a terminal's agent wrote the one state that the list has per workspace.
+    private static bool IsListOfTerminal(HubState state, WorkspaceInfo workspace) =>
+        Find(state, workspace.Id) is not { } session || IsAfter(state, session, workspace.ActivityUpdatedAt);
 
     /// <summary>
-    /// True when a terminal's agent wrote the list's state. The list has one state per workspace, and the sforge hooks
-    /// write it for the app's claude too: one that is not newer than the app's agent is what that left behind (neither
-    /// an interrupt nor the end of claude resets it), and nobody can tell while the app's agent is at work.
+    /// True when a state written at <paramref name="updatedAt"/> is not the app's agent's. The sforge hooks write it for
+    /// the app's claude too: one that is not newer than the app's agent is what that left behind (neither an interrupt
+    /// nor the end of claude resets it), and nobody can tell while the app's agent is at work.
     /// </summary>
-    internal static bool IsListOfTerminal(HubState state, WorkspaceInfo workspace)
+    private static bool IsAfter(HubState state, AgentSessionInfo session, DateTimeOffset? updatedAt)
     {
-        if (Find(state, workspace.Id) is not { } session)
-        {
-            return true;
-        }
-
-        if (ActivityOf(state, workspace.Id) is SessionActivity.Working or SessionActivity.Waiting || workspace.ActivityUpdatedAt is not { } updated)
+        if (ActivityOf(state, session) is SessionActivity.Working or SessionActivity.Waiting || updatedAt is not { } updated)
         {
             return false;
         }
 
-        // At the same instant only a stopped session's list is a terminal's: a claude that failed may have written it last.
+        // At the same instant only a stopped session's state is a terminal's: a claude that failed may have written it last.
         var last = LastActivityAt(state, session);
         return updated > last || (updated == last && session.State == AgentSessionState.Stopped);
     }

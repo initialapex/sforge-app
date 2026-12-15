@@ -6,7 +6,8 @@ What waits for the developer, most urgent first, in four sections; an empty sect
    deny the default button), app sessions that ended with an error (detail with the exit code, 看記錄 opens its
    conversation at the end, 不用處理 takes the card away and leaves the agent idle, 重新啟動 agent resumes the session;
    the card survives an app restart and goes when the agent runs again or with 不用處理), and terminal waits (a
-   terminal's agent waits, with no card and no check item: the app cannot answer it, 開啟工作區資料夾).
+   terminal's agent waits, also beside a working agent of the app, with no card and no check item: the app cannot answer
+   it, 開啟工作區資料夾).
 2. **要你決定** (`decide`): one group per workspace with the Open questions of `sforge req show`; a card whose
    `after` entry is still open is hidden. Picking an option or 其他 with text keeps a draft in the hub (it survives
    a page change and drops answers whose question left Open); 複製回答（n） puts one message with every answer on the

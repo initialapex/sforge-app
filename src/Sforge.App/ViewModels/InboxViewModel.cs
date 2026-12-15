@@ -171,7 +171,7 @@ public sealed partial class InboxViewModel : ObservableObject
                 break;
             case TerminalWaitItem terminal:
                 view = Reuse(next, "terminal:" + terminal.Workspace.Id, () => new TerminalItemViewModel(terminal.Workspace, _folders, _localizer));
-                time = terminal.Workspace.ActivityUpdatedAt is { } updated ? _localizer.Format("workspaces.updated", Ago(updated)) : null;
+                time = terminal.At is { } updated ? _localizer.Format("workspaces.updated", Ago(updated)) : null;
                 break;
             case DecisionGroupItem group:
                 var cards = (DecisionGroupViewModel)Reuse(next, "decide:" + group.Workspace.Id, () => new DecisionGroupViewModel(group.Workspace.Id, _hub, _clipboard, _notifications, _localizer, _time));

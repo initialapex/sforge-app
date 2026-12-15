@@ -1,3 +1,5 @@
+using System.Collections;
+using System.Collections.Immutable;
 using Sforge.App.Core.Cli;
 
 namespace Sforge.App.Core.Hub;
@@ -22,7 +24,46 @@ public sealed record WorkspaceInfo(
     string Branch,
     string Path,
     AgentActivity Activity,
-    DateTimeOffset? ActivityUpdatedAt);
+    DateTimeOffset? ActivityUpdatedAt)
+{
+    /// <summary>
+    /// The sessions behind <see cref="Activity"/>, which merges them all, the app's own too; null when the CLI does not
+    /// name them, and then nobody knows whose the merged state is.
+    /// </summary>
+    public ListedSessions? Sessions { get; init; }
+}
+
+/// <summary>One claude session of a workspace, as <c>sforge list</c> reports it.</summary>
+public sealed record ListedSession(string? Id, AgentActivity Activity, DateTimeOffset? UpdatedAt);
+
+/// <summary>The sessions of one workspace. Two with the same content are equal, so an unchanged row stays an unchanged row.</summary>
+public sealed class ListedSessions(IEnumerable<ListedSession> sessions) : IReadOnlyList<ListedSession>, IEquatable<ListedSessions>
+{
+    private readonly ImmutableArray<ListedSession> _sessions = [.. sessions];
+
+    public int Count => _sessions.Length;
+
+    public ListedSession this[int index] => _sessions[index];
+
+    public bool Equals(ListedSessions? other) => other is not null && _sessions.SequenceEqual(other._sessions);
+
+    public override bool Equals(object? obj) => Equals(obj as ListedSessions);
+
+    public override int GetHashCode()
+    {
+        var hash = default(HashCode);
+        foreach (var session in _sessions)
+        {
+            hash.Add(session);
+        }
+
+        return hash.ToHashCode();
+    }
+
+    public IEnumerator<ListedSession> GetEnumerator() => ((IEnumerable<ListedSession>)_sessions).GetEnumerator();
+
+    IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+}
 
 /// <summary>
 /// What <c>sforge req show</c> and <c>sforge verify list</c> last said about one workspace. A view is null until its
