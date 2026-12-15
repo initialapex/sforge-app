@@ -4,7 +4,9 @@ using CommunityToolkit.Mvvm.Input;
 using Sforge.App.Core;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Localization;
+using Sforge.App.Core.Notes;
 using Sforge.App.Core.Setup;
+using Sforge.App.Services;
 
 namespace Sforge.App.ViewModels;
 
@@ -25,8 +27,33 @@ public partial class AppWindowViewModel(
     IMergeSource? merges = null,
     IWorkspaceCloser? closer = null,
     IConversations? conversations = null,
-    ForgeHub? hub = null) : ObservableObject
+    ForgeHub? hub = null,
+    NotesViewModel? notes = null,
+    QuickNoteSettingsFile? noteSettings = null,
+    ITrayNotices? trayNotices = null) : ObservableObject
 {
+    /// <summary>True after 結束 (tray menu) until 取消: closing the window then ends the app instead of hiding it.</summary>
+    public bool IsExiting => throw new NotImplementedException();
+
+    /// <summary>The window must show (結束 asks while agents work).</summary>
+    public event EventHandler? ShowRequested;
+
+    /// <summary>
+    /// The window was hidden to the tray by its close button: the first time ever (per data folder) the tray says that
+    /// sforge keeps running.
+    /// </summary>
+    public void OnWindowHidden() => throw new NotImplementedException();
+
+    /// <summary>
+    /// 結束 of the tray menu: with no agent at work the app may end (<see cref="CloseConfirmed"/>); otherwise the window
+    /// shows and asks (<see cref="CloseQuestion"/>).
+    /// </summary>
+    [RelayCommand]
+    private void Exit() => throw new NotImplementedException();
+
+    // Keeps the compiler quiet until the exit is written.
+    private object UnusedQuickNotes => (notes!, noteSettings!, trayNotices!, ShowRequested!);
+
     /// <summary>"sforge" on the start screen and the check; "&lt;repository&gt; - sforge" in the app.</summary>
     public string WindowTitle => IsShellVisible
         ? localizer.Format("titleBar.windowTitle", RepositoryName ?? string.Empty, localizer.Get("app.title"))

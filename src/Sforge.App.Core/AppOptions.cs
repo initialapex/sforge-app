@@ -16,6 +16,11 @@ public sealed record AppOptions(string DataRoot, AppLocale? Locale, string? Repo
     /// </summary>
     public IReadOnlyList<string> ClaudeArguments { get; init; } = [];
 
+    /// <summary>
+    /// The quick notes folder: <c>%USERPROFILE%\.sforge\notes</c>, or <c>&lt;data-dir&gt;\notes</c> when <c>--data-dir</c> is given.
+    /// </summary>
+    public string NotesFolder => throw new NotImplementedException();
+
     /// <summary>The WebView2 user data folder.</summary>
     public string WebView2Folder => Path.Combine(DataRoot, "webview2");
 

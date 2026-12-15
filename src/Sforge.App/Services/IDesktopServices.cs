@@ -24,4 +24,13 @@ public interface IFolderOpener
 public interface INotificationService
 {
     void Show(string message);
+
+    /// <summary>A message with one action button (復原); the action runs on the UI thread when it is pressed.</summary>
+    void Show(string message, string actionText, Action action) => throw new NotImplementedException();
+}
+
+/// <summary>A Windows notice from the tray icon (the main window hidden, the hotkey taken).</summary>
+public interface ITrayNotices
+{
+    void Show(string text);
 }
