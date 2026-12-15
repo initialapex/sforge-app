@@ -16,7 +16,13 @@ public partial class MainViewModel : ObservableObject
     private bool _selectingForLanding;
 
     /// <param name="hub">The hub the rail's inbox count and the landing rule read; null shows no count.</param>
-    public MainViewModel(INavigationService navigation, Localizer localizer, ChatPanelViewModel chatPanel, ForgeHub? hub = null)
+    /// <param name="notes">The Notes page; when given, the rail shows 筆記 after 對話 (notes-from-start).</param>
+    public MainViewModel(
+        INavigationService navigation,
+        Localizer localizer,
+        ChatPanelViewModel chatPanel,
+        ForgeHub? hub = null,
+        NotesViewModel? notes = null)
     {
         ArgumentNullException.ThrowIfNull(localizer);
         _localizer = localizer;
@@ -27,6 +33,9 @@ public partial class MainViewModel : ObservableObject
             new NavigationItem(localizer.Get("nav.inbox"), "Inbox", "NavInbox", () => navigation.NavigateTo<InboxViewModel>()),
             new NavigationItem(localizer.Get("nav.workspaces"), "FolderOutline", "NavWorkspaces", () => navigation.NavigateTo<WorkspacesViewModel>()),
             new NavigationItem(localizer.Get("nav.chat"), "MessageOutline", "NavChat", () => navigation.NavigateTo<ChatViewModel>()),
+            .. notes is null
+                ? Array.Empty<NavigationItem>()
+                : [new NavigationItem(localizer.Get("nav.notes"), "NoteTextOutline", "NavNotes", () => navigation.NavigateTo<NotesViewModel>())],
         ];
 
         if (hub is not null)

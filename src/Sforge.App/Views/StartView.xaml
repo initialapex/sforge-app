@@ -13,7 +13,18 @@
     <!-- Start screen of the confirmed prototype (APP-18): open a folder, drop one, or pick a recent one. -->
     <ScrollViewer VerticalScrollBarVisibility="Auto" Background="{DynamicResource App.Brush.Background}">
         <StackPanel MaxWidth="720" Margin="24,48,24,24">
-            <TextBlock Style="{StaticResource App.PageTitle}" Text="{Binding TitleText}" AutomationProperties.AutomationId="StartTitle" />
+            <!-- 筆記 sits apart from the repository buttons: the notes belong to no repository (notes-from-start). -->
+            <DockPanel>
+                <Button DockPanel.Dock="Right" VerticalAlignment="Top" Style="{StaticResource MaterialDesignOutlinedButton}"
+                        Command="{Binding ShowNotesCommand}" AutomationProperties.AutomationId="StartNotes"
+                        AutomationProperties.Name="{Binding NotesText}">
+                    <StackPanel Orientation="Horizontal">
+                        <materialDesign:PackIcon Kind="NoteTextOutline" Width="18" Height="18" Margin="0,0,8,0" VerticalAlignment="Center" />
+                        <TextBlock VerticalAlignment="Center" Text="{Binding NotesText}" />
+                    </StackPanel>
+                </Button>
+                <TextBlock Style="{StaticResource App.PageTitle}" Text="{Binding TitleText}" AutomationProperties.AutomationId="StartTitle" />
+            </DockPanel>
             <TextBlock Style="{StaticResource App.Muted}" Margin="0,4,0,28" Text="{Binding LeadText}" />
 
             <DockPanel Margin="0,0,0,28">

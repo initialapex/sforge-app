@@ -260,11 +260,6 @@
                             </TabControl.ContentTemplate>
                         </TabControl>
 
-                        <!-- Its MessageQueue is the app's shared queue (set in MainWindow.xaml.cs). -->
-                        <materialDesign:Snackbar x:Name="MainSnackbar"
-                                                 HorizontalAlignment="Stretch"
-                                                 VerticalAlignment="Bottom"
-                                                 AutomationProperties.AutomationId="MainSnackbar" />
                     </Grid>
 
                     <!-- Start screen or environment check: the whole area below the top bar (templates in ViewTemplates.xaml). -->
@@ -272,6 +267,13 @@
                                     Content="{Binding Page}"
                                     Background="{DynamicResource App.Brush.Background}"
                                     Visibility="{Binding Page, Converter={StaticResource PresenceToVisibilityConverter}}" />
+
+                    <!-- Its MessageQueue is the app's shared queue (set in MainWindow.xaml.cs). Above the full-window
+                         page too: the Notes page shown from the start screen offers its undo here. -->
+                    <materialDesign:Snackbar x:Name="MainSnackbar"
+                                             HorizontalAlignment="Stretch"
+                                             VerticalAlignment="Bottom"
+                                             AutomationProperties.AutomationId="MainSnackbar" />
                 </Grid>
             </materialDesign:DialogHost>
 
