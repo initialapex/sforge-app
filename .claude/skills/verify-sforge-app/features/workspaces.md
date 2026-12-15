@@ -165,7 +165,7 @@ repository has no red item (git-hooks and repo-cli are orange), so the app shows
   `--plugin-dir <the sforge plugin folder>` added to `$claudeArgs`: the hooks then write A's state file, as they do for
   a developer who has the plugin.
 - Steps:
-  1. `WorkspaceChat-<A>`, ask for the numbers 1 to 1500 -> the page's `chat-state`, `WorkspaceState-<A>` and
+  1. `WorkspaceChat-<A>`, ask for the numbers 1 to 6000 (haiku finishes 1 to 1500 before the readings) -> the page's `chat-state`, `WorkspaceState-<A>` and
      `DetailState` read 執行中 (A is in `WorkspaceGroup-running`), `NowText` agent 正在工作, no `WorkspaceTerminal-<A>`.
   2. 停止 -> 閒置 in all of them (a CLI without `sessions` still lists running for A).
   3. Ask for `git commit --allow-empty -m probe` -> 等你 in all of them, `NowText` agent 等你允許：Bash.
@@ -232,8 +232,8 @@ warning-red line above the kept rows / disabled: n/a
 
 ## Gotchas
 - An interrupted turn and a killed claude leave `running` in the session's state file for good (no Stop hook runs). A CLI
-  that lists `sessions` asks claude and says idle. An older one keeps saying running: the app is still right about its own
-  agent, but shows a terminal's leftover as 執行中 until its own agent has a later turn.
+  that lists `sessions` asks claude and says idle. An older one keeps saying running (or waiting, when the turn waited for a permission): the app is still right about
+  its own agent, but shows a terminal's leftover as 執行中 (or 等你) until its own agent has a later turn.
 - `sforge ui screenshot` copies the screen: while Windows is locked the file shows the lock screen, although clicks and
   readings work. Look at every screenshot before using it.
 - A workspace with no session yet has `stateUpdatedAt: null`: no 終端機 chip and no time is right, not a bug.
