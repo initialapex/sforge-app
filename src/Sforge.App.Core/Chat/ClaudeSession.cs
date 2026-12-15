@@ -47,7 +47,7 @@ internal sealed class ClaudeSession(
     internal static List<string> Arguments(ClaudeSessionSpec spec, string mcpConfigPath) =>
     [
         "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-        spec.Resume ? "--resume" : "--session-id", spec.SessionId.ToString(),
+        spec.Resume ? "--resume" : "--session-id", (spec.Resume ? spec.ResumeId : null) ?? spec.SessionId.ToString(),
         "--name", spec.Name,
         "--mcp-config", mcpConfigPath,
         "--permission-prompt-tool", ClaudeSessionLauncher.PermissionPromptTool,

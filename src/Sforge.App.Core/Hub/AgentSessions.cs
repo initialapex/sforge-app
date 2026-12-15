@@ -207,10 +207,11 @@ public sealed class AgentSessions : IAgentSessions, IConversations
             : ClaudeSessionSpec.New(Guid.NewGuid(), workspaceId + "-lead", workspace.Path, _sforgeExe, _extraArguments);
     }
 
-    // retry-without-resume: claude keeps nothing to resume before it has answered once.
+    // retry-without-resume: claude keeps nothing to resume before it has answered once. It resumes the id claude
+    // reported last, the conversation after a /clear (current-id decision).
     private ClaudeSessionSpec Continue(ClaudeSessionSpec spec) =>
         _hub.State.Transcripts.GetValueOrDefault(spec.SessionId) is { HasConversation: true } transcript
-            ? ClaudeSessionSpec.ResumeOf(spec.SessionId, spec.Name, spec.WorkingDirectory, spec.SforgeExe, transcript.LastTotalCostUsd, spec.ExtraArguments)
+            ? ClaudeSessionSpec.ResumeOf(spec.SessionId, spec.Name, spec.WorkingDirectory, spec.SforgeExe, transcript.LastTotalCostUsd, spec.ExtraArguments, transcript.CurrentId)
             : ClaudeSessionSpec.New(spec.SessionId, spec.Name, spec.WorkingDirectory, spec.SforgeExe, spec.ExtraArguments);
 
     // The hub sees the session open before it starts, so an end that follows at once is never lost; a start that
