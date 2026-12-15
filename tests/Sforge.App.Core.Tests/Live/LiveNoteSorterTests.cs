@@ -37,6 +37,8 @@ public sealed class LiveNoteSorterTests : IDisposable
             new SystemEnvironmentSource(),
             broker,
             TimeProvider.System);
+        // In the app the store writes the note before it is sorted, so the notes folder exists; here nothing wrote it.
+        var notes = Directory.CreateDirectory(Path.Combine(_root, "notes")).FullName;
         var log = new EventLog<ChatEvent>();
         var sorter = new ClaudeNoteSorter(
             spec =>
@@ -45,7 +47,7 @@ public sealed class LiveNoteSorterTests : IDisposable
                 session.EventReceived += (_, e) => log.Add(e);
                 return session;
             },
-            Path.Combine(_root, "notes"),
+            notes,
             TimeProvider.System,
             ["--strict-mcp-config"]);
 
