@@ -69,11 +69,42 @@ public static class NoteCategories
     ];
 
     /// <summary>The Markdown heading text: To confirm, To do, Idea, Bug, Feature, Other, Unsorted.</summary>
-    public static string Heading(NoteCategory category) => throw new NotImplementedException();
+    public static string Heading(NoteCategory category) => category switch
+    {
+        NoteCategory.ToConfirm => "To confirm",
+        NoteCategory.ToDo => "To do",
+        NoteCategory.Idea => "Idea",
+        NoteCategory.Bug => "Bug",
+        NoteCategory.Feature => "Feature",
+        NoteCategory.Other => "Other",
+        NoteCategory.Unsorted => "Unsorted",
+        _ => throw new ArgumentOutOfRangeException(nameof(category), category, null),
+    };
 
     /// <summary>The category of a heading text, case ignored; null for any other text.</summary>
-    public static NoteCategory? FromHeading(string heading) => throw new NotImplementedException();
+    public static NoteCategory? FromHeading(string heading)
+    {
+        foreach (var category in All)
+        {
+            if (string.Equals(Heading(category), heading?.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                return category;
+            }
+        }
+
+        return null;
+    }
 
     /// <summary>The short key of the UI (strings <c>notes.category.&lt;key&gt;</c>, AutomationIds): confirm, todo, idea, bug, feature, other, unsorted.</summary>
-    public static string Key(NoteCategory category) => throw new NotImplementedException();
+    public static string Key(NoteCategory category) => category switch
+    {
+        NoteCategory.ToConfirm => "confirm",
+        NoteCategory.ToDo => "todo",
+        NoteCategory.Idea => "idea",
+        NoteCategory.Bug => "bug",
+        NoteCategory.Feature => "feature",
+        NoteCategory.Other => "other",
+        NoteCategory.Unsorted => "unsorted",
+        _ => throw new ArgumentOutOfRangeException(nameof(category), category, null),
+    };
 }
