@@ -1,3 +1,4 @@
+using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Sforge.App.Core.Localization;
@@ -17,9 +18,9 @@ public sealed partial class NoteBoxViewModel(INoteSubmitter notes, Localizer loc
     /// <summary>A note was saved (the floating icon flashes its check).</summary>
     public event EventHandler? Saved;
 
-    public string Name => throw new NotImplementedException();
+    public string Name => localizer.Get("noteBox.name");
 
-    public string Placeholder => throw new NotImplementedException();
+    public string Placeholder => localizer.Get("noteBox.placeholder");
 
     [ObservableProperty]
     private string _text = string.Empty;
@@ -30,12 +31,30 @@ public sealed partial class NoteBoxViewModel(INoteSubmitter notes, Localizer loc
 
     /// <summary>Enter: saves the text and closes; only white space closes without a note.</summary>
     [RelayCommand]
-    private void Submit() => throw new NotImplementedException();
+    private void Submit()
+    {
+        if (!string.IsNullOrWhiteSpace(Text))
+        {
+            try
+            {
+                notes.Submit(Text);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // The box stays open with the text, so Enter can try again.
+                ErrorText = localizer.Format("noteBox.saveFailed", e.Message.TrimEnd('.', '。'));
+                return;
+            }
+
+            Saved?.Invoke(this, EventArgs.Empty);
+        }
+
+        Text = string.Empty;
+        ErrorText = null;
+        CloseRequested?.Invoke(this, EventArgs.Empty);
+    }
 
     /// <summary>Esc or a lost focus: closes, the text stays.</summary>
     [RelayCommand]
-    private void Dismiss() => throw new NotImplementedException();
-
-    // Keeps the compiler quiet until the commands are written.
-    private object Unused => (notes, localizer, CloseRequested, Saved);
+    private void Dismiss() => CloseRequested?.Invoke(this, EventArgs.Empty);
 }

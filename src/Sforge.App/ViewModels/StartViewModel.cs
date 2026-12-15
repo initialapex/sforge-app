@@ -55,7 +55,7 @@ public partial class StartViewModel : ObservableObject
     /// <summary>"筆記" was pressed: the window shows the Notes page full-window (notes-from-start).</summary>
     public event EventHandler? NotesRequested;
 
-    public string NotesText => throw new NotImplementedException();
+    public string NotesText => _localizer.Get("start.notes");
 
     public string TitleText { get; }
 
@@ -124,10 +124,7 @@ public partial class StartViewModel : ObservableObject
     private void Clone() => CloneRequested?.Invoke(this, EventArgs.Empty);
 
     [RelayCommand]
-    private void ShowNotes() => throw new NotImplementedException();
-
-    // Keeps the compiler quiet until the command is written.
-    private void OnNotesRequested() => NotesRequested?.Invoke(this, EventArgs.Empty);
+    private void ShowNotes() => NotesRequested?.Invoke(this, EventArgs.Empty);
 
     private void Choose(string folder) => FolderChosen?.Invoke(this, folder);
 
