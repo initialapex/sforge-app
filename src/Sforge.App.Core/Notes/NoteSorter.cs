@@ -66,7 +66,6 @@ public sealed class ClaudeNoteSorter(
         IClaudeSession? session = null;
         try
         {
-            EnsureWorkingFolder();
             session = createSession(ClaudeSessionSpec.New(Guid.NewGuid(), SessionName, workingFolder, string.Empty, [.. SorterArguments, .. extraArguments ?? []]));
             var answer = new TaskCompletionSource<NoteSorting?>(TaskCreationOptions.RunContinuationsAsynchronously);
             session.EventReceived += (_, e) =>
@@ -121,17 +120,6 @@ public sealed class ClaudeNoteSorter(
         }
     }
 
-    private void EnsureWorkingFolder()
-    {
-        try
-        {
-            Directory.CreateDirectory(workingFolder);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            // claude's start reports a folder that cannot be used.
-        }
-    }
 
     /// <summary>The one message of a sort: the job, the candidate projects, and the note.</summary>
     internal static string Message(string note, IReadOnlyList<string> projects)
