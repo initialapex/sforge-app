@@ -107,6 +107,22 @@ public sealed class ClaudeSessionTests : IDisposable
     }
 
     [Fact]
+    [Trait("AC", "chat.resume-after-clear")]
+    public async Task ResumeOfTheIdAfterClear_ResumesThatId_UnderTheAppsOwnSession()
+    {
+        const string afterClear = "0c2f4028-80db-493c-b3dd-51bcbd9b8abf";
+        var starter = new FakeInteractiveProcessStarter();
+        var (session, _) = Create(Launcher(starter), ClaudeSessionSpec.ResumeOf(U, Name, Worktree, Sforge, 0.5m) with { ResumeId = afterClear });
+
+        await session.StartAsync();
+
+        var expected = StandardArguments("--resume", U);
+        expected[Array.IndexOf(expected, U.ToString())] = afterClear;
+        Assert.Equal(expected, Assert.Single(starter.Requests).Arguments);
+        Assert.Equal(U, session.SessionId);
+    }
+
+    [Fact]
     [Trait("AC", "chat-session.mcp-config")]
     public async Task Start_WritesTheMcpConfigOfThePermissionTool()
     {

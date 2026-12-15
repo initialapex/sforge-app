@@ -15,13 +15,22 @@ public sealed record ClaudeSessionSpec(
     decimal? LastTotalCostUsd,
     IReadOnlyList<string> ExtraArguments)
 {
+    /// <summary>
+    /// The claude session id that <c>--resume</c> continues (resume-id-shape decision): after <c>/clear</c> claude goes on
+    /// under a new id, while <see cref="SessionId"/> stays the app's key; null for a new session.
+    /// </summary>
+    public string? ResumeId { get; init; }
+
     /// <summary>A new session: nothing spent yet.</summary>
     public static ClaudeSessionSpec New(Guid sessionId, string name, string workingDirectory, string sforgeExe, IReadOnlyList<string>? extraArguments = null) =>
         new(sessionId, name, workingDirectory, sforgeExe, false, 0m, extraArguments ?? []);
 
-    /// <summary>A session to continue with <c>--resume</c>; <paramref name="lastTotalCostUsd"/> is null when unknown.</summary>
-    public static ClaudeSessionSpec ResumeOf(Guid sessionId, string name, string workingDirectory, string sforgeExe, decimal? lastTotalCostUsd, IReadOnlyList<string>? extraArguments = null) =>
-        new(sessionId, name, workingDirectory, sforgeExe, true, lastTotalCostUsd, extraArguments ?? []);
+    /// <summary>
+    /// A session to continue with <c>--resume</c>; <paramref name="lastTotalCostUsd"/> is null when unknown, and
+    /// <paramref name="resumeId"/> is the claude id to continue, the app's own id when null (current-id decision).
+    /// </summary>
+    public static ClaudeSessionSpec ResumeOf(Guid sessionId, string name, string workingDirectory, string sforgeExe, decimal? lastTotalCostUsd, IReadOnlyList<string>? extraArguments = null, string? resumeId = null) =>
+        new(sessionId, name, workingDirectory, sforgeExe, true, lastTotalCostUsd, extraArguments ?? []) { ResumeId = resumeId ?? sessionId.ToString() };
 }
 
 /// <summary>

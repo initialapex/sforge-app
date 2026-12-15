@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using Sforge.App.Core.Chat;
+using Sforge.App.Core.Hub;
 using Sforge.App.Core.Permissions;
 using Sforge.App.Core.Processes;
 using Sforge.App.Core.Tests.Fakes;
@@ -144,6 +145,156 @@ public sealed class LiveClaudeTests : IDisposable
             File.Delete(target);
             Save(nameof(PermissionPrompts_GoThroughTheAppExe_ToTheBroker), log);
             Save(nameof(PermissionPrompts_GoThroughTheAppExe_ToTheBroker) + "-permissions", asked);
+        }
+    }
+
+    [LiveClaudeFact]
+    [Trait("AC", "chat.live-clear-resume")]
+    public Task AfterClearAndARestart_TheNextMessageContinuesTheConversationAfterClear() =>
+        RememberThenRestartAsync(nameof(AfterClearAndARestart_TheNextMessageContinuesTheConversationAfterClear), "kiwi", "mango");
+
+    [LiveClaudeFact]
+    [Trait("AC", "chat.live-clear-twice")]
+    public Task AfterClearTwiceAndARestart_TheNextMessageContinuesTheLastConversation() =>
+        RememberThenRestartAsync(nameof(AfterClearTwiceAndARestart_TheNextMessageContinuesTheLastConversation), "kiwi", "mango", "plum");
+
+    [LiveClaudeFact]
+    [Trait("AC", "chat.live-resume")]
+    public Task WithoutClear_ARestartResumesTheAppsOwnId() =>
+        RememberThenRestartAsync(nameof(WithoutClear_ARestartResumesTheAppsOwnId), "kiwi");
+
+    // One app run asks the agent to remember each word, with /clear between them, and closes; the next run restores the
+    // session from its files and asks for the words: only the last one may come back, resumed with the last reported id.
+    private async Task RememberThenRestartAsync(string name, params string[] words)
+    {
+        var workspace = new WorkspaceInfo("20261215-live-clear", "Live clear", "fix", "implement", "fix/live-clear", ProbeRepo, AgentActivity.Idle, null);
+        await using var broker = StartBroker();
+        var launcher = Launcher(broker);
+        var specs = new List<ClaudeSessionSpec>();
+        IClaudeSession Create(ClaudeSessionSpec spec)
+        {
+            specs.Add(spec);
+            return launcher.Create(spec);
+        }
+
+        var sent = new List<string>();
+        var turns = 0;
+        async Task SayAsync(ForgeHub hub, AgentSessions conversations, string text)
+        {
+            sent.Add(text);
+            await SendAndWaitAsync(hub, conversations, workspace.Id, text, ++turns);
+        }
+
+        string current;
+        Guid appId;
+        try
+        {
+            // The first run of the app; then it closes.
+            var hub = new ForgeHub(null);
+            using (var history = new SessionHistory(hub, _dataRoot, TimeProvider.System))
+            {
+                var conversations = new AgentSessions(hub, Create, broker, TimeProvider.System, KeepDeveloperSettingsOut);
+                conversations.Use(SforgeExe());
+                hub.Apply(new RepositoryOpened(ProbeRepo, DateTimeOffset.Now));
+                hub.Apply(new WorkspacesListed([workspace], DateTimeOffset.Now));
+                try
+                {
+                    for (var i = 0; i < words.Length; i++)
+                    {
+                        if (i > 0)
+                        {
+                            await SayAsync(hub, conversations, "/clear");
+                        }
+
+                        await SayAsync(hub, conversations, $"Remember the word {words[i]}. Answer only: ok");
+                    }
+
+                    appId = Assert.Single(hub.State.Transcripts).Key;
+                    current = hub.State.Transcripts[appId].CurrentId ?? string.Empty;
+                    Assert.Equal(words.Length, hub.State.Transcripts[appId].ReportedIds.Count);
+                    Assert.Equal(words.Length == 1, string.Equals(appId.ToString(), current, StringComparison.OrdinalIgnoreCase));
+                }
+                finally
+                {
+                    await launcher.StopAllAsync();
+                    await history.FlushAsync();
+                }
+            }
+
+            // The app starts again with the same data folder: the session comes back from its files.
+            var restarted = new ForgeHub(null);
+            using (var history = new SessionHistory(restarted, _dataRoot, TimeProvider.System))
+            {
+                var conversations = new AgentSessions(restarted, Create, broker, TimeProvider.System, KeepDeveloperSettingsOut);
+                conversations.Use(SforgeExe());
+                restarted.Apply(new RepositoryOpened(ProbeRepo, DateTimeOffset.Now));
+                restarted.Apply(new WorkspacesListed([workspace], DateTimeOffset.Now));
+                await history.FlushAsync();
+                Assert.True(restarted.State.Transcripts.ContainsKey(appId), "the session was not restored");
+                try
+                {
+                    var before = restarted.State.Transcripts[appId].Entries.Count;
+                    await SayAsync(restarted, conversations, "Which words did I ask you to remember? Answer in one line.");
+
+                    var transcript = restarted.State.Transcripts[appId];
+                    var answer = string.Concat(transcript.Entries.Skip(before).OfType<AgentMessage>().Select(m => m.Text));
+                    Assert.Contains(words[^1], answer, StringComparison.OrdinalIgnoreCase);
+                    foreach (var forgotten in words[..^1])
+                    {
+                        Assert.DoesNotContain(forgotten, answer, StringComparison.OrdinalIgnoreCase);
+                    }
+
+                    Assert.Equal(current, transcript.CurrentId, StringComparer.OrdinalIgnoreCase);
+                    Assert.True(specs[^1].Resume);
+                    Assert.Equal(current, specs[^1].ResumeId, StringComparer.OrdinalIgnoreCase);
+                    Assert.Equal(appId, specs[^1].SessionId);
+
+                    // panel-after-restart: the conversation is the same as before closing, the messages before /clear included.
+                    Assert.Equal(sent, transcript.Entries.OfType<DeveloperMessage>().Select(m => m.Text));
+                }
+                finally
+                {
+                    await launcher.StopAllAsync();
+                    await history.FlushAsync();
+                }
+            }
+        }
+        finally
+        {
+            SaveFiles(name, specs);
+        }
+    }
+
+    // The session files of the data folder and the launched specs, into SFORGE_LIVE_EVIDENCE when it is set.
+    private void SaveFiles(string name, List<ClaudeSessionSpec> specs)
+    {
+        var folder = Environment.GetEnvironmentVariable("SFORGE_LIVE_EVIDENCE");
+        if (string.IsNullOrEmpty(folder))
+        {
+            return;
+        }
+
+        var target = Path.Combine(folder, name);
+        Directory.CreateDirectory(target);
+        File.WriteAllLines(Path.Combine(target, "specs.txt"), specs.Select(s => $"session {s.SessionId} resume {s.Resume} resumeId {s.ResumeId}"));
+        var sessions = Path.Combine(_dataRoot, "sessions");
+        foreach (var file in Directory.Exists(sessions) ? Directory.GetFiles(sessions, "*", SearchOption.AllDirectories) : [])
+        {
+            var copy = Path.Combine(target, Path.GetRelativePath(sessions, file));
+            Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
+            File.Copy(file, copy, overwrite: true);
+        }
+    }
+
+    // Sends one message and waits until the conversation has its turnEnds-th end of a turn.
+    private static async Task SendAndWaitAsync(ForgeHub hub, AgentSessions conversations, string workspaceId, string text, int turnEnds)
+    {
+        Assert.True(await conversations.SendAsync(workspaceId, text), $"not sent: {text}");
+        var deadline = DateTime.UtcNow + Turn;
+        while (hub.State.Transcripts.Values.SingleOrDefault() is not { TurnRunning: false } t || t.Entries.OfType<TurnEndEntry>().Count() < turnEnds)
+        {
+            Assert.True(DateTime.UtcNow < deadline, $"no end of turn {turnEnds} after: {text}");
+            await Task.Delay(200);
         }
     }
 

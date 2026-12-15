@@ -7,7 +7,9 @@ it and expand it; every other page keeps the last one. Before any it reads 打�
 A workspace that left the list keeps its conversation with a disabled composer until another is picked.
 
 The first message starts the agent (`/sforge:forge` is filled in); later ones go to its stdin, also while it works,
-and a message after claude ended, or after an app restart, resumes the session with its id. When `sforge list` says
+and a message after claude ended, or after an app restart, resumes the conversation that was current: the id of claude's
+last init line, which `/clear` changes (the app's own id stays the session's key and folder name). The panel keeps the
+messages from before `/clear`, also after a restart. When `sforge list` says
 that a terminal's agent works or waits in the workspace ([workspaces.md](workspaces.md)), also beside an idle or failed
 agent of the app, the composer warns and starting asks once more; not while the app's agent itself works or waits. 停止 interrupts the
 turn; the process stays. A permission prompt is the same card with the same rules as in the inbox ([inbox.md](inbox.md)),
@@ -66,13 +68,14 @@ The quotes around `$claudeArgs` are escaped with a backslash too: Windows PowerS
 the app would get the first argument only.
 
 Claude processes of the run: `Get-CimInstance Win32_Process` whose command line holds the session id (the folder name
-under `<data folder>\sessions`).
+under `<data folder>\sessions`; after `/clear` a resumed one holds instead the id of the last `SessionInitialized` line in
+that folder's `events.jsonl`).
 
 ## Cases
 
-### transcript.entries, transcript.tool-line, transcript.state, chat.start, chat.send, chat.stop, chat.permission, chat.focus, chat.messages, chat.history, sessions-page.list, app.close-while-running  [auto]
+### transcript.entries, transcript.tool-line, transcript.state, chat.start, chat.send, chat.stop, chat.permission, chat.focus, chat.messages, chat.history, chat.resume-after-clear, sessions-page.list, app.close-while-running  [auto]
 - `dotnet test -c Release --filter "AC=<case id>"` (TranscriptReducerTests, ToolLineTests, SessionStateTests,
-  ConversationsTests, SessionHistoryTests, ChatPanel*Tests, ChatPageMessagesTests, ChatViewModelTests,
+  ConversationsTests, ClearResumeTests, SessionHistoryTests, ChatPanel*Tests, ChatPageMessagesTests, ChatViewModelTests,
   CloseWhileRunningTests).
 
 ### chat.live-turn  [agent]
@@ -103,6 +106,26 @@ under `<data folder>\sessions`).
 - Steps:
   1. Show A -> the earlier conversation, 閒置.
   2. Ask which word to remember -> kiwi; the process runs with `--resume` and the same id.
+- Evidence: DOM dumps, the process's command line.
+
+### chat.live-clear-resume  [agent]
+- Steps:
+  1. Ask the agent to remember kiwi, send `/clear`, ask it to remember mango -> a new id in the init lines of
+     `events.jsonl` after `/clear`.
+  2. Close the app, start it with the same data folder, show A -> the whole conversation as before closing (kiwi, `/clear`,
+     mango), 閒置.
+  3. Ask which words it was asked to remember -> mango, not kiwi; the claude process runs with `--resume <the id after
+     /clear>`.
+- Evidence: DOM dumps, the process's command line, the init ids of `events.jsonl`.
+- Without a window: `LiveClaudeTests` drives the same through the app's services (hub, `AgentSessions`,
+  `SessionHistory`) with a real claude and a restart from the files, as the verify skill's Live claude section says
+  (`--filter "AC=chat.live-clear-resume|AC=chat.live-clear-twice|AC=chat.live-resume"`); `SFORGE_LIVE_EVIDENCE` gets each
+  run's `specs.txt` and session files. The panel itself needs the window.
+
+### chat.live-clear-twice  [agent]
+- Steps:
+  1. kiwi, `/clear`, mango, `/clear`, plum; close and start the app; ask which words -> plum only; `--resume` with the
+     third id.
 - Evidence: DOM dumps, the process's command line.
 
 ### chat.live-close  [agent]
