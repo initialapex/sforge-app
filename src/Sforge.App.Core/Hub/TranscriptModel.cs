@@ -60,6 +60,9 @@ public sealed record Transcript(
 {
     /// <summary>The session ids its claudes reported: <c>/clear</c> goes on under a new one (own-ids decision).</summary>
     public ImmutableHashSet<string> ReportedIds { get; init; } = ImmutableHashSet.Create<string>(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The id of the last init line, the conversation a resume continues; null before one (current-id decision).</summary>
+    public string? CurrentId { get; init; }
 }
 
 /// <summary>An event of an app session's claude (permission prompts and the session's end have their own inputs).</summary>
@@ -251,7 +254,12 @@ public static class TranscriptReducer
         switch (e)
         {
             case SessionInitialized init:
-                edit.Transcript = edit.Transcript with { TurnRunning = true, ReportedIds = edit.Transcript.ReportedIds.Add(init.ReportedSessionId) };
+                edit.Transcript = edit.Transcript with
+                {
+                    TurnRunning = true,
+                    ReportedIds = edit.Transcript.ReportedIds.Add(init.ReportedSessionId),
+                    CurrentId = string.IsNullOrEmpty(init.ReportedSessionId) ? edit.Transcript.CurrentId : init.ReportedSessionId,
+                };
                 break;
 
             case TextDelta delta:
