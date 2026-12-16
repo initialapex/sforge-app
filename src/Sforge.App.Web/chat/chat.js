@@ -1,19 +1,24 @@
 // @ts-check
-// The agent conversation of a workspace. The app sends what to show; the page keeps only what is expanded, the
-// typed texts, and the scroll position.
+// The agent conversation of a workspace (the chat panel) or of a chat (the 對話 page). The app sends what to show;
+// the page keeps only what is expanded, the typed texts, and the scroll position.
 import { connect, send, t } from '../shared/bridge.js';
-import { focusComposer, initComposer, onConfirmStart, onSendResult, showComposer } from './composer.js';
-import { byId, setText, showText } from './dom.js';
+import { focusComposer, initComposer, keyOfHeader, onConfirmStart, onSendResult, showComposer } from './composer.js';
+import { byId, create, createButton, setText, showText } from './dom.js';
 import { createEntry, keyOf, refreshTimes } from './entries.js';
 import { isWebLink } from './markdown.js';
 
 /** @typedef {import('../shared/bridge.js').HeaderView} HeaderView */
 /** @typedef {import('../shared/bridge.js').EntryView} EntryView */
+/** @typedef {import('../shared/bridge.js').OpenedWorkspaceView} OpenedWorkspaceView */
 
 const stream = byId('stream');
 const notice = byId('notice');
 const typing = byId('typing');
 const stop = byId('stop');
+const form = byId('composer');
+const newChat = byId('new');
+const wsChip = byId('ws-chip');
+const readOnly = byId('readonly');
 
 /** @type {Map<number, ReturnType<typeof createEntry>>} */
 const entries = new Map();
@@ -41,24 +46,104 @@ stream.addEventListener('scroll', readPinned);
 stream.addEventListener('click', readPinned);
 new ResizeObserver(followEnd).observe(stream);
 
+// ---------- the 對話 page's parts ----------
+
+// The green 已開工作區 card of a chat that opened a workspace.
+const wsTitle = create('div');
+const wsDetail = create('div', { class: 'id' });
+const wsCard = create('div', { class: 'ev-ws', dataId: 'chat-workspace-opened' },
+  create('div', { class: 'txt' }, create('div', { class: 'k', text: '' }), wsTitle, wsDetail),
+  createButton('', 'chat-workspace-go', () => openWorkspace(), 'btn small pri'));
+
+// 再試一次 under the last failure card.
+const retry = create('div', { class: 'a' }, createButton('', 'chat-retry', () => {
+  if (header?.conversation) {
+    send({ type: 'retry', conversation: header.conversation });
+  }
+}, 'btn small pri'));
+
+function openWorkspace() {
+  const workspace = header?.page?.workspace;
+  if (workspace) {
+    send({ type: 'open-workspace', workspaceId: workspace.id });
+  }
+}
+
+/** @param {OpenedWorkspaceView | null | undefined} workspace */
+function showWorkspace(workspace) {
+  wsChip.hidden = !workspace;
+  if (!workspace) {
+    wsCard.remove();
+    return;
+  }
+  setText(wsChip, `⧉ ${workspace.id} ›`);
+  wsChip.title = t('chat.workspace.go');
+  wsChip.classList.toggle('new', workspace.isNew);
+  setText(wsTitle, workspace.title);
+  setText(wsDetail, workspace.detail);
+  const anchor = workspace.afterEntry == null ? undefined : entries.get(workspace.afterEntry)?.element;
+  if (anchor) {
+    if (anchor.nextElementSibling !== wsCard) {
+      anchor.after(wsCard);
+    }
+  } else if (!wsCard.isConnected) {
+    typing.before(wsCard);
+  }
+}
+
+// The failure card that 再試一次 belongs to is the last one; the card carries chat-failed while it offers it.
+function placeRetry() {
+  const failures = [...stream.querySelectorAll('[data-kind="failure"]')].map((element) => /** @type {HTMLElement} */ (element));
+  for (const failure of failures) {
+    failure.dataset.id = `entry-${failure.dataset.entry}`;
+  }
+  const last = failures.at(-1);
+  if (header?.page?.canRetry && last) {
+    last.dataset.id = 'chat-failed';
+    if (retry.parentElement !== last) {
+      last.append(retry);
+    }
+  } else {
+    retry.remove();
+  }
+}
+
+// The new-chat prompt takes the place of the conversation, with the composer in it.
+/** @param {boolean} isNew */
+function showNew(isNew) {
+  newChat.hidden = !isNew;
+  stream.hidden = isNew;
+  if (isNew && form.parentElement !== byId('new-slot')) {
+    byId('new-slot').append(form);
+  } else if (!isNew && form.previousElementSibling !== newChat) {
+    newChat.after(form);
+  }
+  document.body.classList.toggle('new', isNew);
+}
+
 // ---------- content ----------
 
 /** @param {HeaderView} next */
 function showHeader(next) {
   header = next;
-  byId('head').hidden = !next.workspaceId;
+  const isNew = next.page?.isNew === true;
+  byId('head').hidden = !keyOfHeader(next) || isNew;
   const title = byId('title');
   setText(title, next.title ?? '');
   title.title = next.title ?? '';
   byId('dot').className = `sdot ${next.stateKey}`;
   byId('state').dataset.state = next.stateKey;
   setText(byId('state'), next.stateText);
-  typing.hidden = next.stateKey !== 'working';
+  byId('role').hidden = next.page?.isChat === true;
+  typing.hidden = next.stateKey !== 'working' || isNew;
+  showNew(isNew);
   showComposer(next);
+  readOnly.hidden = next.page?.isReadOnly !== true;
   if (!next.canStop && document.activeElement === stop) {
     focusComposer();
   }
   stop.hidden = !next.canStop;
+  showWorkspace(next.page?.workspace);
   showNotice();
 }
 
@@ -95,12 +180,12 @@ function showEntry(view) {
 }
 
 /**
- * The same workspace again keeps its open outputs, a typed denial reason, and the scroll position.
+ * The same conversation again keeps its open outputs, a typed denial reason, and the scroll position.
  * @param {HeaderView} nextHeader
  * @param {EntryView[]} views
  */
 function showConversation(nextHeader, views) {
-  const isSame = header?.workspaceId === nextHeader.workspaceId;
+  const isSame = keyOfHeader(header) === keyOfHeader(nextHeader);
   const kept = new Set(isSame ? views.map((view) => view.id) : []);
   for (const [id, { element }] of entries) {
     if (!kept.has(id)) {
@@ -108,14 +193,21 @@ function showConversation(nextHeader, views) {
       entries.delete(id);
     }
   }
+  if (!isSame) {
+    wsCard.remove();
+  }
   isPinned ||= !isSame;
   views.forEach(showEntry);
   showHeader(nextHeader);
 }
 
-/** @param {'none' | 'permission' | 'end'} target */
+/** @param {'none' | 'permission' | 'end' | 'composer'} target */
 function focusOn(target) {
   isPinned ||= target === 'end';
+  if (target === 'composer') {
+    focusComposer();
+    return;
+  }
   const card = target === 'permission' && stream.querySelector('[data-kind="permission"]');
   if (card) {
     card.scrollIntoView({ block: 'center' });
@@ -130,10 +222,14 @@ function focusOn(target) {
 // ---------- events ----------
 
 stop.addEventListener('click', () => {
-  if (header?.workspaceId) {
-    send({ type: 'stop', workspaceId: header.workspaceId });
+  if (keyOfHeader(header)) {
+    send({ type: 'stop', workspaceId: header?.workspaceId ?? null, conversation: header?.conversation ?? null });
   }
 });
+
+wsChip.addEventListener('click', openWorkspace);
+
+byId('readonly-new').addEventListener('click', () => send({ type: 'new-chat' }));
 
 // A link never navigates the page; the app opens it in the browser.
 for (const type of ['click', 'auxclick']) {
@@ -155,6 +251,13 @@ connect(
     setText(byId('role'), t('chat.role.lead'));
     setText(stop, t('chat.stop'));
     setText(typing, t('chat.typing'));
+    setText(byId('new-title'), t('chat.new.title'));
+    setText(byId('new-intro'), t('chat.new.intro'));
+    setText(/** @type {HTMLElement} */ (wsCard.querySelector('.k')), t('chat.workspace.opened'));
+    setText(/** @type {HTMLElement} */ (wsCard.querySelector('button')), t('chat.workspace.go'));
+    setText(/** @type {HTMLElement} */ (retry.querySelector('button')), t('chat.retry'));
+    setText(byId('readonly-text'), t('chat.readOnly.note'));
+    setText(byId('readonly-new'), t('chat.readOnly.new'));
     initComposer();
   },
   (message) => {
@@ -174,12 +277,13 @@ connect(
         focusOn(message.target);
         break;
       case 'send-result':
-        onSendResult(message.workspaceId, message.sent);
+        onSendResult(message.conversation ?? message.workspaceId ?? '', message.sent);
         break;
       case 'confirm-start':
-        onConfirmStart(message.workspaceId, message.question);
+        onConfirmStart(message.conversation ?? message.workspaceId ?? '', message.question);
         break;
     }
+    placeRetry();
     followEnd();
   },
 );

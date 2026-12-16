@@ -11,6 +11,7 @@
 <body>
   <header id="head" class="dhead" hidden>
     <span id="title" class="title" data-id="chat-title"></span>
+    <button id="ws-chip" class="chip" type="button" data-id="chat-workspace" hidden></button>
     <span class="sess">
       <span id="dot" class="sdot" aria-hidden="true"></span>
       <span id="role" data-id="chat-role"></span>
@@ -22,6 +23,14 @@
     <p id="notice" class="empty" data-id="chat-notice" hidden></p>
     <div id="typing" class="typing" data-id="chat-typing" hidden></div>
   </div>
+  <!-- The 對話 page's new chat: the composer moves in here while it shows. -->
+  <main id="new" class="newchat" hidden>
+    <div class="box">
+      <h2 id="new-title" data-id="chat-new-title"></h2>
+      <p id="new-intro" class="lead" data-id="chat-new-intro"></p>
+      <div id="new-slot"></div>
+    </div>
+  </main>
   <form id="composer" class="composer" hidden>
     <p id="warning" class="warning" data-id="chat-warning" hidden></p>
     <div id="confirm" class="ask" role="group" aria-labelledby="question" data-id="chat-confirm" hidden>
@@ -37,5 +46,10 @@
       <button id="send" class="btn small pri" type="submit" data-id="chat-send"></button>
     </div>
   </form>
+  <!-- A chat whose transcript Claude Code removed: read only, in place of the composer. -->
+  <div id="readonly" class="readonly" data-id="chat-readonly" hidden>
+    <span id="readonly-text" class="txt"></span>
+    <button id="readonly-new" class="btn small" type="button" data-id="chat-readonly-new"></button>
+  </div>
 </body>
 </html>

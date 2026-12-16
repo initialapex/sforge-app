@@ -45,6 +45,8 @@ public sealed class ChatPageViewModel : ConversationPageClient
         chats.PropertyChanged += OnChatsChanged;
     }
 
+    public override Uri Source => WebPages.ChatPage;
+
     private ChatRowViewModel? Shown => _chats.Selected is { IsDraft: false } row ? row : null;
 
     protected override Transcript? TranscriptOf(HubState state) =>

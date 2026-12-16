@@ -53,7 +53,8 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
         }
     }
 
-    public Uri Source => WebPages.Chat;
+    /// <summary>The page this client talks to.</summary>
+    public virtual Uri Source => WebPages.Chat;
 
     [ObservableProperty]
     private string _status;

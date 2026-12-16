@@ -26,6 +26,7 @@ button[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
 .sdot.waiting { background: var(--need); }
 .sdot.idle { background: var(--line); }
 .sdot.failed { background: var(--del-ink); }
+.sdot.readonly { border: 1px solid var(--mute); }
 
 @keyframes pulse { 50% { opacity: .3; } }
 .sdot.working, .typing { animation: pulse 1.2s infinite; }
@@ -92,3 +93,25 @@ button[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
 .composer textarea:disabled { opacity: .45; cursor: not-allowed; }
 .composer .row { display: flex; gap: 8px; align-items: center; }
 .hint { flex: 1; font-size: 12px; color: var(--mute); }
+
+/* The 對話 page (chat-page-layout, mockup chat-page-v1): the workspace a chat opened, the new-chat prompt, and the
+   read-only note in place of the composer. */
+.chip { flex: none; max-width: 220px; border: 1px solid var(--line); border-radius: 999px; padding: 0 10px; min-height: 26px; background: var(--surface); font: 12px/24px "Roboto Mono", Consolas, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chip:hover { border-color: var(--ink); }
+.chip.new { background: var(--add); border-color: var(--add-ink); color: var(--add-ink); }
+
+.ev-ws { border: 1px solid var(--add-ink); background: var(--add); border-radius: 10px; padding: 10px 12px; display: flex; gap: 12px; align-items: center; font-size: 14px; }
+.ev-ws .txt { flex: 1; overflow-wrap: anywhere; }
+.ev-ws .k { font-size: 12px; color: var(--add-ink); font-weight: 700; }
+.ev-ws .id { font: 12px/1.5 "Roboto Mono", Consolas, monospace; color: var(--mute); }
+.ev-fail .a { display: flex; justify-content: flex-end; margin-top: 6px; }
+
+.newchat { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 24px; overflow: auto; }
+.newchat .box { width: 100%; max-width: 640px; }
+.newchat h2 { margin: 0 0 4px; font-size: 20px; }
+.newchat .lead { margin: 0 0 12px; color: var(--mute); font-size: 13px; }
+.newchat .composer { border-top: 0; padding: 0; }
+.newchat .composer textarea { min-height: 140px; border: 2px solid var(--ink); border-radius: 10px; padding: 10px 12px; font-size: 15px; line-height: 1.6; }
+
+.readonly { border-top: 1px solid var(--line); background: var(--sunk); padding: 10px 12px; display: flex; gap: 12px; align-items: center; font-size: 13px; color: var(--mute); }
+.readonly .txt { flex: 1; }

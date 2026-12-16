@@ -11,24 +11,34 @@
 /** @typedef {'me' | 'agent' | 'tool' | 'permission' | 'line' | 'failure'} EntryKind */
 /** @typedef {{ requestId: string, kindText: string, toolText: string, commandText: string, reasonText?: string | null, isRisky: boolean, isDenyDefault: boolean, allowLabel: string }} PermissionView */
 /** @typedef {{ id: number, kind: EntryKind, text: string, detail?: string | null, result?: string | null, tone?: 'busy' | 'good' | 'bad' | null, at?: string | null, permission?: PermissionView | null }} EntryView */
-/** @typedef {{ isEnabled: boolean, placeholder: string, buttonText: string, prefill?: string | null, warning?: string | null }} ComposerView */
-/** @typedef {{ workspaceId?: string | null, title?: string | null, stateKey: 'none' | 'working' | 'waiting' | 'idle' | 'failed', stateText: string, canStop: boolean, notice?: string | null, composer?: ComposerView | null }} HeaderView */
+/** @typedef {{ isEnabled: boolean, placeholder: string, buttonText: string, prefill?: string | null, warning?: string | null, hint?: string | null }} ComposerView */
+/** @typedef {{ id: string, title: string, detail: string, isNew: boolean, afterEntry?: number | null }} OpenedWorkspaceView */
+/** @typedef {{ isNew: boolean, isChat: boolean, workspace?: OpenedWorkspaceView | null, canRetry: boolean, isReadOnly: boolean }} ChatPageView What only the 對話 page shows. */
+/**
+ * The head of the shown conversation. `conversation` is the key the page sends back with what it asks of it; without
+ * one (the chat panel) the workspace is the key.
+ * @typedef {{ workspaceId?: string | null, title?: string | null, stateKey: 'none' | 'working' | 'waiting' | 'idle' | 'failed' | 'readonly', stateText: string, canStop: boolean, notice?: string | null, composer?: ComposerView | null, conversation?: string | null, page?: ChatPageView | null }} HeaderView
+ */
 
 /** @typedef {{ type: 'conversation', header: HeaderView, entries: EntryView[] }} ConversationMessage */
 /** @typedef {{ type: 'header', header: HeaderView }} HeaderMessage */
 /** @typedef {{ type: 'entry', entry: EntryView }} EntryMessage */
-/** @typedef {{ type: 'focus', target: 'none' | 'permission' | 'end' }} FocusMessage */
-/** @typedef {{ type: 'send-result', workspaceId: string, sent: boolean }} SendResultMessage */
-/** @typedef {{ type: 'confirm-start', workspaceId: string, question: string }} ConfirmStartMessage */
+/** @typedef {{ type: 'focus', target: 'none' | 'permission' | 'end' | 'composer' }} FocusMessage */
+/** @typedef {{ type: 'send-result', workspaceId?: string | null, sent: boolean, conversation?: string | null }} SendResultMessage */
+/** @typedef {{ type: 'confirm-start', workspaceId?: string | null, question: string, conversation?: string | null }} ConfirmStartMessage */
 /** @typedef {ConversationMessage | HeaderMessage | EntryMessage | FocusMessage | SendResultMessage | ConfirmStartMessage} ChatMessage */
 
-/** @typedef {{ type: 'send', workspaceId: string, text: string, confirmed: boolean }} SendMessage */
-/** @typedef {{ type: 'stop', workspaceId: string }} StopTurnMessage */
+/** @typedef {{ type: 'send', workspaceId: string | null, text: string, confirmed: boolean, conversation: string | null }} SendMessage */
+/** @typedef {{ type: 'stop', workspaceId: string | null, conversation: string | null }} StopTurnMessage */
 /** @typedef {{ type: 'answer', requestId: string, allow: boolean, reason: string | null }} AnswerMessage */
 /** @typedef {{ type: 'open-link', url: string }} OpenLinkMessage */
+/** @typedef {{ type: 'draft', text: string }} DraftMessage */
+/** @typedef {{ type: 'retry', conversation: string }} RetryMessage */
+/** @typedef {{ type: 'new-chat' }} NewChatMessage */
+/** @typedef {{ type: 'open-workspace', workspaceId: string }} OpenWorkspaceMessage */
 
 /** @typedef {InitMessage | ThemeMessage | ChatMessage} AppMessage Sent by the app. */
-/** @typedef {ReadyMessage | InitAckMessage | SendMessage | StopTurnMessage | AnswerMessage | OpenLinkMessage} PageMessage Sent by the page. */
+/** @typedef {ReadyMessage | InitAckMessage | SendMessage | StopTurnMessage | AnswerMessage | OpenLinkMessage | DraftMessage | RetryMessage | NewChatMessage | OpenWorkspaceMessage} PageMessage Sent by the page. */
 
 /**
  * The WebView2 channel; undefined when the page is opened in a normal browser.
