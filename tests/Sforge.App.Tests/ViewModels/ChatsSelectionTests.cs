@@ -145,7 +145,7 @@ public sealed class ChatsSelectionTests : IDisposable
     }
 
     [Fact]
-    public void AnErasedDraft_IsRemoved_WhenAnotherRowIsSelected_AfterThePageWasLeftAndShownAgain()
+    public void AnErasedDraft_IsRemoved_WhenAnotherRowIsSelected_AfterThePageWasLeftAndShownAgain_InTheSameView()
     {
         OpenChat(C1, "Fix login", 30);
         var chats = Create();
@@ -156,9 +156,13 @@ public sealed class ChatsSelectionTests : IDisposable
         _web.Receive(new DraftMessage("half a thought"));
         _web.Receive(new DraftMessage(string.Empty));
 
+        // The window keeps the 對話 page (Chats) and shows another page beside it hidden (OtherPage).
         shell.SelectedNavigationItem = shell.NavigationItems[1];
+        Assert.Equal(nameof(WorkspacesViewModel), shell.OtherPage);
+        Assert.Same(chats, shell.Chats);
         Reply(C1, "done");
         shell.SelectedNavigationItem = shell.NavigationItems[2];
+        Assert.Null(shell.OtherPage);
         Assert.True(chats.Selected?.IsDraft);
         chats.Selected = Row(chats, C1);
 

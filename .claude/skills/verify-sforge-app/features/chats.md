@@ -4,7 +4,9 @@ The 對話 page is where the developer prompts the app's agent without picking a
 (320 px) has every chat of the repository and every workspace conversation the app started, newest activity first; a
 row waiting for a permission keeps its place, gets an orange left line, a bold title and 等你允許. The middle is the
 same chat web page as the panel (`src/Sforge.App.Web/chat`, loaded as `chat/index.html?in=page`) showing the selected
-row; the right-side chat panel is hidden while this page is shown and comes back on the other pages.
+row; the right-side chat panel is hidden while this page is shown and comes back on the other pages. Like the panel,
+the page stays in the window while other pages show (hidden, not in the UI tree): its web page is never reloaded, so the
+selection, a composer's unsent text, opened tool outputs and the draft's prompt are still there on return.
 
 - New chat (`NewChatButton`, or Ctrl+N anywhere in the app): the 對話 page with a selected draft row 新對話 · 尚未送出
   on top and the prompt 要做什麼? in the middle, its box focused. Ctrl+Enter starts a headless claude in the

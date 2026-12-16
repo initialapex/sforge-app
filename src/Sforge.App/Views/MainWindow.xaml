@@ -267,9 +267,15 @@
                             </TabControl.ItemTemplate>
                             <TabControl.ContentTemplate>
                                 <DataTemplate>
-                                    <!-- Show the shell's current page, not the navigation item. -->
-                                    <ContentControl Focusable="False" Binding.TargetUpdated="OnPageChanged"
-                                                    Content="{Binding DataContext.CurrentViewModel, RelativeSource={RelativeSource AncestorType=TabControl}, NotifyOnTargetUpdated=True}" />
+                                    <Grid>
+                                        <!-- Show the shell's current page, not the navigation item. -->
+                                        <ContentControl Focusable="False" Binding.TargetUpdated="OnPageChanged"
+                                                        Content="{Binding DataContext.OtherPage, RelativeSource={RelativeSource AncestorType=TabControl}, NotifyOnTargetUpdated=True}" />
+                                        <!-- The 對話 page stays in the window and is only hidden on other pages, like the chat panel:
+                                             its web page keeps the composer's text, the opened tool outputs and the draft's prompt. -->
+                                        <views:ChatsView DataContext="{Binding DataContext.Chats, RelativeSource={RelativeSource AncestorType=TabControl}}"
+                                                         Visibility="{Binding DataContext.IsChatPanelShown, RelativeSource={RelativeSource AncestorType=TabControl}, Converter={StaticResource InverseBooleanToVisibilityConverter}}" />
+                                    </Grid>
                                 </DataTemplate>
                             </TabControl.ContentTemplate>
                         </TabControl>

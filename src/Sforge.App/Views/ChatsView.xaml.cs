@@ -9,7 +9,8 @@ namespace Sforge.App.Views;
 
 /// <summary>
 /// The 對話 page. View concerns only: the keys of the list (Delete asks, Esc cancels), Ctrl+F, and the focus that
-/// follows them (刪除 of a row's question, the new-chat prompt in the web page).
+/// follows them (刪除 of a row's question, the new-chat prompt in the web page). The main window keeps one instance
+/// and hides it on other pages, so the web page in the middle is never reloaded.
 /// </summary>
 public partial class ChatsView : UserControl
 {
@@ -19,8 +20,13 @@ public partial class ChatsView : UserControl
     {
         InitializeComponent();
         DataContextChanged += OnDataContextChanged;
-        Loaded += (_, _) => FocusPromptOfDraft();
+        Loaded += (_, _) =>
+        {
+            Follow(DataContext as ChatsViewModel);
+            FocusPromptOfDraft();
+        };
         Unloaded += (_, _) => Follow(null);
+        IsVisibleChanged += (_, _) => FocusPromptOfDraft();
     }
 
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e) => Follow(e.NewValue as ChatsViewModel);
@@ -32,6 +38,7 @@ public partial class ChatsView : UserControl
             _chats.PropertyChanged -= OnChatsChanged;
         }
 
+        // DataContextChanged and Loaded may both follow the same page: the old subscription is gone first.
         _chats = chats;
         if (_chats is not null)
         {
@@ -50,7 +57,7 @@ public partial class ChatsView : UserControl
     // The draft's prompt is in the web page: the keyboard goes there (the page focuses its box itself).
     private void FocusPromptOfDraft()
     {
-        if (IsLoaded && _chats?.Selected is { IsDraft: true })
+        if (IsLoaded && IsVisible && _chats?.Selected is { IsDraft: true })
         {
             Dispatcher.BeginInvoke(DispatcherPriority.Input, PageView.FocusPage);
         }

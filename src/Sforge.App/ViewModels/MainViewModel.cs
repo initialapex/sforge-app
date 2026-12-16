@@ -53,10 +53,20 @@ public partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsChatPanelShown))]
+    [NotifyPropertyChangedFor(nameof(OtherPage))]
     private object? _currentViewModel;
 
     /// <summary>False on the 對話 page, whose middle is the same conversation (chat-page-layout).</summary>
     public bool IsChatPanelShown => CurrentViewModel is not ChatsViewModel;
+
+    /// <summary>
+    /// The 對話 page. It stays in the window while other pages show, like the chat panel, so its web page keeps the
+    /// conversation, the composer's unsent text, the opened tool outputs and the draft's prompt.
+    /// </summary>
+    public ChatsViewModel? Chats => _chats;
+
+    /// <summary>The current page when it is not the 對話 page; null on that page, which <see cref="Chats"/> shows.</summary>
+    public object? OtherPage => CurrentViewModel is ChatsViewModel ? null : CurrentViewModel;
 
     // True while the rail follows a page another screen opened: the page is shown already.
     private bool _followingPage;
