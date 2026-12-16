@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using Sforge.App.Core.Chat;
 using Sforge.App.Core.Permissions;
 
@@ -36,7 +37,8 @@ public sealed class AgentSessions : IAgentSessions, IConversations
     private readonly IReadOnlyList<string> _extraArguments;
     private readonly ConcurrentDictionary<Guid, Started> _sessions = new();
 
-    // One launch or message at a time per workspace, so two quick messages never start two claudes in one worktree.
+    // One launch or message at a time per workspace, or per chat without one, so two quick messages never start two
+    // claudes for one conversation; chats without a workspace never wait for each other (parallel-chats).
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _turns = new(StringComparer.Ordinal);
     private volatile string _sforgeExe = string.Empty;
 
@@ -63,15 +65,27 @@ public sealed class AgentSessions : IAgentSessions, IConversations
 
     public async Task RestartAsync(Guid sessionId, CancellationToken cancellationToken = default)
     {
-        var workspaceId = _sessions.GetValueOrDefault(sessionId)?.WorkspaceId
-            ?? _hub.State.Sessions.FirstOrDefault(s => s.SessionId == sessionId)?.WorkspaceId
-            ?? throw new InvalidOperationException($"The app did not start the session {sessionId}.");
-        var turn = TurnOf(workspaceId);
+        var known = SessionOf(sessionId);
+        var workspaceId = _sessions.GetValueOrDefault(sessionId)?.WorkspaceId ?? known?.WorkspaceId;
+        if (workspaceId is null && known is null)
+        {
+            throw new InvalidOperationException($"The app did not start the session {sessionId}.");
+        }
+
+        var turn = TurnOf(workspaceId ?? sessionId.ToString());
         await turn.WaitAsync(cancellationToken).ConfigureAwait(true);
         try
         {
             // A message may have started it again while this waited.
-            if (RunningSession(workspaceId) is null)
+            if (workspaceId is null)
+            {
+                if (RunningSessionOf(sessionId) is null)
+                {
+                    var spec = ContinueSpec(known!) ?? throw new InvalidOperationException($"The chat {sessionId} has no folder.");
+                    await LaunchAsync(null, spec, cancellationToken).ConfigureAwait(false);
+                }
+            }
+            else if (RunningSession(workspaceId) is null)
             {
                 var spec = _sessions.TryGetValue(sessionId, out var started)
                     ? Continue(started.Spec)
@@ -87,15 +101,119 @@ public sealed class AgentSessions : IAgentSessions, IConversations
 
     public void Use(string sforgeExe) => _sforgeExe = sforgeExe;
 
+    public Task<bool> SendAsync(string workspaceId, string text, CancellationToken cancellationToken = default) =>
+        SendAsync(workspaceId, text, () => RunningSession(workspaceId), () => NextSpec(workspaceId), workspaceId, cancellationToken);
+
+    public Task StopTurnAsync(string workspaceId, CancellationToken cancellationToken = default) =>
+        RunningSession(workspaceId) is { } session && IsTurnRunning(_hub.State, session.SessionId)
+            ? session.InterruptAsync(cancellationToken)
+            : Task.CompletedTask;
+
+    public Task StopAllTurnsAsync(CancellationToken cancellationToken = default) =>
+        StopTurnsAsync([.. _sessions.Values.Where(s => IsTurnRunning(_hub.State, s.Session.SessionId)).Select(s => s.Session)], cancellationToken);
+
+    public async Task<Guid?> StartChatAsync(string text, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(text) || _hub.State.RepositoryPath is not { } repository)
+        {
+            return null;
+        }
+
+        var name = "chat-" + _time.GetLocalNow().ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+        var spec = ClaudeSessionSpec.New(Guid.NewGuid(), name, repository, _sforgeExe, _extraArguments);
+        try
+        {
+            var session = await LaunchAsync(null, spec, cancellationToken, chat: true).ConfigureAwait(true);
+            await session.SendAsync(text, cancellationToken).ConfigureAwait(true);
+            _hub.Apply(new MessageSent(spec.SessionId, text, _time.GetUtcNow()));
+            return spec.SessionId;
+        }
+        catch (Exception)
+        {
+            // A start that failed is on the hub already, and so is the end of a claude that went away meanwhile.
+            return null;
+        }
+    }
+
+    public Task<bool> SendToSessionAsync(Guid sessionId, string text, CancellationToken cancellationToken = default)
+    {
+        if (SessionOf(sessionId) is not { } known)
+        {
+            return Task.FromResult(false);
+        }
+
+        // A linked chat goes through its workspace's turn: a message to the workspace resumes the same session.
+        return SendAsync(
+            known.WorkspaceId ?? sessionId.ToString(),
+            text,
+            () => RunningSessionOf(sessionId),
+            () => ContinueSpec(known),
+            known.WorkspaceId,
+            cancellationToken);
+    }
+
+    public Task StopSessionTurnAsync(Guid sessionId, CancellationToken cancellationToken = default) =>
+        RunningSessionOf(sessionId) is { } session && IsTurnRunning(_hub.State, sessionId)
+            ? session.InterruptAsync(cancellationToken)
+            : Task.CompletedTask;
+
+    public async Task DeleteChatAsync(Guid sessionId, CancellationToken cancellationToken = default)
+    {
+        var running = RunningSessionOf(sessionId);
+        if (running is not null && IsTurnRunning(_hub.State, sessionId))
+        {
+            await StopTurnsAsync([running], cancellationToken).ConfigureAwait(true);
+        }
+
+        if (SessionOf(sessionId) is not { IsChat: true } chat)
+        {
+            return;
+        }
+
+        // delete-linked: the workspace keeps the conversation, and its claude.
+        if (chat.WorkspaceId is not null)
+        {
+            _hub.Apply(new ChatHidden(sessionId, _time.GetUtcNow()));
+            return;
+        }
+
+        if (running is not null)
+        {
+            await running.StopAsync().ConfigureAwait(true);
+        }
+
+        _sessions.TryRemove(sessionId, out _);
+        _hub.Apply(new ChatDeleted(sessionId, _time.GetUtcNow()));
+    }
+
+    public bool AnswerPermission(string requestId, PermissionAnswer answer)
+    {
+        var answered = _permissions.Answer(requestId, answer);
+
+        // A refused answer means the request is gone already (answered or withdrawn): the item goes either way, but
+        // the conversation must not say that the developer decided it.
+        _hub.Apply(new PermissionResolved(requestId, _time.GetUtcNow()) { Answer = answered ? answer : null });
+        return answered;
+    }
+
+    private static bool IsTurnRunning(HubState state, Guid sessionId) =>
+        state.Transcripts.GetValueOrDefault(sessionId)?.TurnRunning == true;
+
     // ConfigureAwait(true): on the hub's thread its snapshot already has what was applied before each await.
-    public async Task<bool> SendAsync(string workspaceId, string text, CancellationToken cancellationToken = default)
+    private async Task<bool> SendAsync(
+        string key,
+        string text,
+        Func<IClaudeSession?> running,
+        Func<ClaudeSessionSpec?> next,
+        string? workspaceId,
+        CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(text))
         {
             return false;
         }
 
-        var turn = TurnOf(workspaceId);
+        var turn = TurnOf(key);
         try
         {
             await turn.WaitAsync(cancellationToken).ConfigureAwait(true);
@@ -107,10 +225,10 @@ public sealed class AgentSessions : IAgentSessions, IConversations
 
         try
         {
-            var session = RunningSession(workspaceId);
+            var session = running();
             if (session is null)
             {
-                if (NextSpec(workspaceId) is not { } spec)
+                if (next() is not { } spec)
                 {
                     return false;
                 }
@@ -133,14 +251,9 @@ public sealed class AgentSessions : IAgentSessions, IConversations
         }
     }
 
-    public Task StopTurnAsync(string workspaceId, CancellationToken cancellationToken = default) =>
-        RunningSession(workspaceId) is { } session && IsTurnRunning(_hub.State, session.SessionId)
-            ? session.InterruptAsync(cancellationToken)
-            : Task.CompletedTask;
-
-    public async Task StopAllTurnsAsync(CancellationToken cancellationToken = default)
+    // Interrupts the turns and waits until each has ended, at most 5 s.
+    private async Task StopTurnsAsync(IReadOnlyList<IClaudeSession> running, CancellationToken cancellationToken)
     {
-        var running = _sessions.Values.Where(s => IsTurnRunning(_hub.State, s.Session.SessionId)).Select(s => s.Session).ToList();
         if (running.Count == 0)
         {
             return;
@@ -173,39 +286,20 @@ public sealed class AgentSessions : IAgentSessions, IConversations
         }
     }
 
-    public Task<Guid?> StartChatAsync(string text, CancellationToken cancellationToken = default) =>
-        throw new NotImplementedException();
+    private SemaphoreSlim TurnOf(string key) => _turns.GetOrAdd(key, _ => new SemaphoreSlim(1, 1));
 
-    public Task<bool> SendToSessionAsync(Guid sessionId, string text, CancellationToken cancellationToken = default) =>
-        throw new NotImplementedException();
-
-    public Task StopSessionTurnAsync(Guid sessionId, CancellationToken cancellationToken = default) =>
-        throw new NotImplementedException();
-
-    public Task DeleteChatAsync(Guid sessionId, CancellationToken cancellationToken = default) =>
-        throw new NotImplementedException();
-
-    public bool AnswerPermission(string requestId, PermissionAnswer answer)
-    {
-        var answered = _permissions.Answer(requestId, answer);
-
-        // A refused answer means the request is gone already (answered or withdrawn): the item goes either way, but
-        // the conversation must not say that the developer decided it.
-        _hub.Apply(new PermissionResolved(requestId, _time.GetUtcNow()) { Answer = answered ? answer : null });
-        return answered;
-    }
-
-    private static bool IsTurnRunning(HubState state, Guid sessionId) =>
-        state.Transcripts.GetValueOrDefault(sessionId)?.TurnRunning == true;
-
-    private SemaphoreSlim TurnOf(string workspaceId) => _turns.GetOrAdd(workspaceId, _ => new SemaphoreSlim(1, 1));
+    private AgentSessionInfo? SessionOf(Guid sessionId) => _hub.State.Sessions.FirstOrDefault(s => s.SessionId == sessionId);
 
     private IClaudeSession? RunningSession(string workspaceId) =>
         WorkspaceSessions.Find(_hub.State, workspaceId) is { State: AgentSessionState.Running } session
             ? _sessions.GetValueOrDefault(session.SessionId)?.Session
             : null;
 
-    // What the next message of a workspace without a running claude starts; null when the list does not have it.
+    private IClaudeSession? RunningSessionOf(Guid sessionId) =>
+        SessionOf(sessionId) is { State: AgentSessionState.Running } ? _sessions.GetValueOrDefault(sessionId)?.Session : null;
+
+    // What the next message of a workspace without a running claude starts; null when the list does not have it. A
+    // chat that opened the workspace resumes in its own folder (chat-link).
     private ClaudeSessionSpec? NextSpec(string workspaceId)
     {
         var state = _hub.State;
@@ -215,8 +309,21 @@ public sealed class AgentSessions : IAgentSessions, IConversations
         }
 
         return WorkspaceSessions.Find(state, workspaceId) is { } session
-            ? Continue(ClaudeSessionSpec.New(session.SessionId, session.Name, workspace.Path, _sforgeExe, _extraArguments))
+            ? Continue(ClaudeSessionSpec.New(session.SessionId, session.Name, session.WorkingDirectory ?? workspace.Path, _sforgeExe, _extraArguments))
             : ClaudeSessionSpec.New(Guid.NewGuid(), workspaceId + "-lead", workspace.Path, _sforgeExe, _extraArguments);
+    }
+
+    // What continues an ended session: the same session in its own folder, else its workspace's; null when neither is known.
+    private ClaudeSessionSpec? ContinueSpec(AgentSessionInfo session)
+    {
+        if (_sessions.TryGetValue(session.SessionId, out var started))
+        {
+            return Continue(started.Spec);
+        }
+
+        var folder = session.WorkingDirectory
+            ?? _hub.State.Workspaces.FirstOrDefault(w => string.Equals(w.Id, session.WorkspaceId, StringComparison.Ordinal))?.Path;
+        return folder is null ? null : Continue(ClaudeSessionSpec.New(session.SessionId, session.Name, folder, _sforgeExe, _extraArguments));
     }
 
     // retry-without-resume: claude keeps nothing to resume before it has answered once. It resumes the id claude
@@ -227,13 +334,18 @@ public sealed class AgentSessions : IAgentSessions, IConversations
             : ClaudeSessionSpec.New(spec.SessionId, spec.Name, spec.WorkingDirectory, spec.SforgeExe, spec.ExtraArguments);
 
     // The hub sees the session open before it starts, so an end that follows at once is never lost; a start that
-    // throws ends it as failed with the error as its tail.
-    private async Task<IClaudeSession> LaunchAsync(string workspaceId, ClaudeSessionSpec spec, CancellationToken cancellationToken)
+    // throws ends it as failed with the error as its tail. A chat keeps its folder (chat-design); a resumed one is
+    // still a chat, and still linked, from what the hub knows of it.
+    private async Task<IClaudeSession> LaunchAsync(string? workspaceId, ClaudeSessionSpec spec, CancellationToken cancellationToken, bool chat = false)
     {
         var session = _create(spec);
         _sessions[spec.SessionId] = new Started(workspaceId, spec, session);
         session.EventReceived += OnEvent;
-        _hub.Apply(new AgentSessionOpened(spec.SessionId, workspaceId, spec.Name, _time.GetUtcNow()));
+        _hub.Apply(new AgentSessionOpened(spec.SessionId, workspaceId, spec.Name, _time.GetUtcNow())
+        {
+            IsChat = chat,
+            WorkingDirectory = chat ? spec.WorkingDirectory : null,
+        });
         try
         {
             await session.StartAsync(cancellationToken).ConfigureAwait(false);
@@ -260,6 +372,7 @@ public sealed class AgentSessions : IAgentSessions, IConversations
         }
     }
 
-    // A session as it was last started: its claude, and the spec a restart continues with.
-    private sealed record Started(string WorkspaceId, ClaudeSessionSpec Spec, IClaudeSession Session);
+    // A session as it was last started: its workspace (null for a chat started without one), its claude, and the
+    // spec a restart continues with.
+    private sealed record Started(string? WorkspaceId, ClaudeSessionSpec Spec, IClaudeSession Session);
 }
