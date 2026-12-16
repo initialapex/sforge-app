@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Time.Testing;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Processes;
 using Sforge.App.Core.Tests.Fakes;
@@ -8,7 +7,7 @@ namespace Sforge.App.Core.Tests.Hub;
 /// <summary>The quiet list beside the other triggers, and when it fails (relist-interval).</summary>
 public sealed class QuietListTests : IDisposable
 {
-    private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 15, 12, 0, 0, TimeSpan.FromHours(8)));
+    private readonly ArmingTimeProvider _time = new(new DateTimeOffset(2026, 12, 15, 12, 0, 0, TimeSpan.FromHours(8)));
     private readonly ForgeHub _hub = new(null);
     private readonly GatedRunner _runner = new();
     private readonly WorkspaceSource _source;
@@ -27,16 +26,14 @@ public sealed class QuietListTests : IDisposable
     {
         await OpenAsync();
         _runner.Answer = FakeProcessRunner.Exited(1, """{ "exitCode": 1, "message": "boom", "data": null }""");
+        var rearmed = _time.NextArmed(WorkspaceSource.ActiveInterval);
 
         _time.Advance(WorkspaceSource.ActiveInterval);
         await WaitUntil(() => _runner.Runs == 1);
 
-        // The wait starts when the failed run has ended, which nothing shows: let the time go on, short of the 60 s list.
-        for (var i = 0; i < 45 && _runner.Runs < 2; i++)
-        {
-            await Task.Delay(20);
-            _time.Advance(TimeSpan.FromSeconds(1));
-        }
+        // The wait starts when the failed run has ended.
+        await rearmed;
+        _time.Advance(WorkspaceSource.ActiveInterval);
 
         await WaitUntil(() => _runner.Runs == 2);
         Assert.Empty(_inputs);

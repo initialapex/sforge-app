@@ -39,10 +39,11 @@ public sealed class RelistTests : IDisposable
     private static object Session(string? id, string state, int minute = 0) =>
         new { id, role = "lead", state, updatedAt = Start.AddMinutes(minute).ToString("o") };
 
+    // The open's list has started a detail read of "a"; one more read queues behind it, so both have ended here.
     private async Task OpenAsync()
     {
         await _source.OpenAsync(Repo, @"C:\t\sforge.exe");
-        await Settle();
+        await _details.RefreshDetailAsync("a");
         _runner.Clear();
     }
 
@@ -100,19 +101,26 @@ public sealed class RelistTests : IDisposable
     {
         _runner.List("spec", "idle", Session(Terminal, "idle"), Session(Own.ToString(), "idle"));
         await OpenAsync();
-        var changes = new List<HubChange>();
-        _hub.Changed += (_, e) => changes.AddRange(e.Changes);
+        // The hub has no context: the detail read that a changed row starts raises Changed on its own thread.
+        var changes = new EventLog<HubChange>();
+        _hub.Changed += (_, e) =>
+        {
+            foreach (var change in e.Changes)
+            {
+                changes.Add(change);
+            }
+        };
 
         await _source.RefreshAsync();
         await Settle();
 
         Assert.Equal(2, Listed.Sessions!.Count);
-        Assert.Empty(changes);
+        Assert.Empty(changes.Events);
         Assert.Equal(0, _runner.Details);
 
         _runner.List("spec", "idle", Session(Terminal, "idle", 1), Session(Own.ToString(), "idle"));
         await _source.RefreshAsync();
-        Assert.Single(changes.OfType<WorkspaceChanged>());
+        Assert.Single(changes.Events.OfType<WorkspaceChanged>());
     }
 
     [Theory]
