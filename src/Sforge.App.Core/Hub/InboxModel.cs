@@ -113,8 +113,15 @@ public static class InboxReducer
         {
             PermissionRequested requested => RequestPermission(state, requested),
             PermissionResolved resolved => ResolvePermission(state, resolved),
-            AgentSessionOpened opened => SetSession(state, opened.SessionId, _ =>
-                new AgentSessionInfo(opened.SessionId, opened.WorkspaceId, opened.Name, AgentSessionState.Running, null, null, opened.At)),
+            AgentSessionOpened opened => SetSession(state, opened.SessionId, before =>
+                new AgentSessionInfo(opened.SessionId, opened.WorkspaceId ?? before?.WorkspaceId, opened.Name, AgentSessionState.Running, null, null, opened.At)
+                {
+                    // A resumed chat stays what it was: a chat in its own folder, linked once linked, hidden once deleted.
+                    IsChat = opened.IsChat || before?.IsChat == true,
+                    WorkingDirectory = opened.WorkingDirectory ?? before?.WorkingDirectory,
+                    HiddenFromChats = before?.HiddenFromChats == true,
+                }),
+            ChatHidden hidden => SetSession(state, hidden.SessionId, before => before is null ? null : before with { HiddenFromChats = true }),
             AgentSessionEnded ended => EndSession(state, ended),
             AgentFailureDismissed dismissed => SetSession(state, dismissed.SessionId, before =>
                 before is { State: AgentSessionState.Failed } ? before with { State = AgentSessionState.Stopped, ExitCode = null, StdErrTail = null } : before),

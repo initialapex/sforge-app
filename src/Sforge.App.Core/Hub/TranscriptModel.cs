@@ -181,14 +181,22 @@ public static class TranscriptReducer
         return (With(state, edit.Transcript) with { Sessions = [.. state.Sessions, session] }, [new AgentSessionChanged(null, session)]);
     }
 
-    // failure-from-history: its openings, ends and dismissals again, by the rules they had when they happened.
+    // failure-from-history: its openings, ends, dismissals and a chat's deletion again, by the rules they had when they
+    // happened.
     private static AgentSessionInfo RestoredSession(SessionRestored restored)
     {
         var state = HubState.Empty with
         {
-            Sessions = [new(restored.SessionId, restored.WorkspaceId, restored.Name, AgentSessionState.Stopped, null, null, restored.At)],
+            Sessions =
+            [
+                new(restored.SessionId, restored.WorkspaceId, restored.Name, AgentSessionState.Stopped, null, null, restored.At)
+                {
+                    IsChat = restored.IsChat,
+                    WorkingDirectory = restored.WorkingDirectory,
+                },
+            ],
         };
-        foreach (var input in restored.Inputs.Where(i => i is AgentSessionOpened or AgentSessionEnded or AgentFailureDismissed))
+        foreach (var input in restored.Inputs.Where(i => i is AgentSessionOpened or AgentSessionEnded or AgentFailureDismissed or ChatHidden))
         {
             state = InboxReducer.Apply(state, input).State;
         }
@@ -243,7 +251,7 @@ public static class TranscriptReducer
                 // The process runs; claude has not said anything yet.
                 return;
 
-            case AgentFailureDismissed:
+            case AgentFailureDismissed or ChatHidden:
                 // It is about the session: nothing happened in its conversation, which keeps the failure line.
                 return;
 
@@ -474,11 +482,16 @@ public static class WorkspaceSessions
             ? workspace.Activity
             : TerminalAgentOf(state, workspace)?.Activity ?? AgentActivity.Idle) != AgentActivity.Idle;
 
-    private static SessionActivity ActivityOf(HubState state, AgentSessionInfo session) =>
-        session.State == AgentSessionState.Failed ? SessionActivity.Failed
+    /// <summary>What the session's agent is doing; a chat without a workspace has no other state (chat-page-layout).</summary>
+    public static SessionActivity ActivityOf(HubState state, AgentSessionInfo session)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(session);
+        return session.State == AgentSessionState.Failed ? SessionActivity.Failed
         : state.Permissions.Any(p => p.Ask.SessionId == session.SessionId) ? SessionActivity.Waiting
         : state.Transcripts.GetValueOrDefault(session.SessionId)?.TurnRunning == true ? SessionActivity.Working
         : SessionActivity.Idle;
+    }
 
     // Not an id of the app's sessions of this workspace, or one of them that a terminal resumed (resumed-in-a-terminal).
     // An agent of the app that came here from another workspace must not be left out: no state of this one shows it.
@@ -487,7 +500,8 @@ public static class WorkspaceSessions
         || state.Sessions.FirstOrDefault(s => string.Equals(s.WorkspaceId, workspaceId, StringComparison.Ordinal) && IsIdOf(state, s, listed.Id)) is not { } own
         || (listed.Activity != AgentActivity.Idle && IsAfter(state, own, listed.UpdatedAt));
 
-    private static bool IsIdOf(HubState state, AgentSessionInfo session, string id) =>
+    /// <summary>True when <paramref name="id"/> is the session's own id or one its claudes reported.</summary>
+    internal static bool IsIdOf(HubState state, AgentSessionInfo session, string id) =>
         string.Equals(session.SessionId.ToString(), id, StringComparison.OrdinalIgnoreCase)
         || state.Transcripts.GetValueOrDefault(session.SessionId)?.ReportedIds.Contains(id) == true;
 

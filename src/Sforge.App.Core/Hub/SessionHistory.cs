@@ -11,7 +11,7 @@ namespace Sforge.App.Core.Hub;
 /// Keeps the app's conversations on disk (history-files decision): <c>&lt;data folder&gt;\sessions\&lt;id&gt;\session.json</c> and
 /// <c>events.jsonl</c>, one line per conversation input, without the text pieces. After the first successful list of a
 /// repository it restores that repository's sessions into the hub; a session whose workspace a successful list of its
-/// repository no longer has loses its folder.
+/// repository no longer has loses its folder. A chat keeps its folder until the developer deletes it (keep-chats).
 /// </summary>
 /// <remarks>
 /// The hub's thread only queues the inputs. Every file access, and every restore into the hub, runs on one ordered
@@ -68,8 +68,14 @@ public sealed class SessionHistory : IDisposable
         var state = e.State;
         Action? work = e.Input switch
         {
-            WorkspacesListed when state.RepositoryPath is { } repository => () => Follow(Normalize(repository), state),
+            WorkspacesListed when state.RepositoryPath is { } repository => () =>
+            {
+                Link([.. e.Changes.OfType<ChatLinked>()]);
+                Follow(Normalize(repository), state);
+            },
             AgentSessionOpened opened => () => Open(opened, state),
+            ChatHidden hidden => () => Append(hidden.SessionId, hidden),
+            ChatDeleted deleted => () => Forget(deleted.SessionId),
             AgentSessionEnded ended => () => Append(ended.SessionId, ended),
             AgentFailureDismissed dismissed => () => Append(dismissed.SessionId, dismissed),
             MessageSent sent => () => Append(sent.SessionId, sent),
@@ -131,8 +137,8 @@ public sealed class SessionHistory : IDisposable
                 return;
             }
 
-            var path = state.Workspaces.FirstOrDefault(w => w.Id == opened.WorkspaceId)?.Path ?? string.Empty;
-            Save(opened.SessionId, new Record(Normalize(repository), opened.WorkspaceId ?? string.Empty, "lead", opened.Name, path, null));
+            var path = opened.WorkingDirectory ?? state.Workspaces.FirstOrDefault(w => w.Id == opened.WorkspaceId)?.Path ?? string.Empty;
+            Save(opened.SessionId, new Record(Normalize(repository), opened.WorkspaceId ?? string.Empty, "lead", opened.Name, path, null) { IsChat = opened.IsChat });
         }
 
         Append(opened.SessionId, opened);
@@ -145,6 +151,25 @@ public sealed class SessionHistory : IDisposable
         File.WriteAllText(Path.Combine(FolderOf(id), RecordFile), JsonSerializer.Serialize(record, Json));
     }
 
+    // A linked chat restores as its workspace's conversation.
+    private void Link(IReadOnlyList<ChatLinked> links)
+    {
+        foreach (var link in links)
+        {
+            if (_records.TryGetValue(link.SessionId, out var record))
+            {
+                Save(link.SessionId, record with { WorkspaceId = link.WorkspaceId });
+            }
+        }
+    }
+
+    // A deleted chat: its late events find no record, so they do not bring the folder back.
+    private void Forget(Guid id)
+    {
+        _records.Remove(id);
+        Delete(id);
+    }
+
     // A session whose folder was deleted has no record any more, so its late events do not bring the folder back.
     private void Append(Guid id, HubInput input)
     {
@@ -154,7 +179,8 @@ public sealed class SessionHistory : IDisposable
         }
     }
 
-    // A successful list of the repository: its earlier sessions come back once, and those of ended workspaces go.
+    // A successful list of the repository: its earlier sessions come back once, and those of ended workspaces go; a chat
+    // stays, also one whose workspace ended (keep-chats).
     private void Follow(string repository, HubState state)
     {
         var restore = new List<Guid>();
@@ -170,7 +196,7 @@ public sealed class SessionHistory : IDisposable
         }
 
         var listed = state.Workspaces.Select(w => w.Id).ToHashSet(StringComparer.Ordinal);
-        foreach (var (id, record) in _records.Where(r => SameRepository(r.Value, repository) && !listed.Contains(r.Value.WorkspaceId)).ToList())
+        foreach (var (id, record) in _records.Where(r => SameRepository(r.Value, repository) && !r.Value.IsChat && !listed.Contains(r.Value.WorkspaceId)).ToList())
         {
             _records.Remove(id);
             restore.Remove(id);
@@ -235,7 +261,12 @@ public sealed class SessionHistory : IDisposable
             }
         }
 
-        _hub.Apply(new SessionRestored(id, record.WorkspaceId, record.Name, inputs, inputs.Count > 0 ? inputs[^1].At : _time.GetUtcNow()));
+        var workspaceId = record.WorkspaceId.Length > 0 ? record.WorkspaceId : null;
+        _hub.Apply(new SessionRestored(id, workspaceId, record.Name, inputs, inputs.Count > 0 ? inputs[^1].At : _time.GetUtcNow())
+        {
+            IsChat = record.IsChat,
+            WorkingDirectory = record.IsChat ? record.WorkingDirectory : null,
+        });
     }
 
     // The record goes first: whatever else cannot be deleted (mcp.json while claude still runs) is never restored.
@@ -276,6 +307,7 @@ public sealed class SessionHistory : IDisposable
                     new JsonDerivedType(typeof(ChatEventReceived), "chat"),
                     new JsonDerivedType(typeof(PermissionRequested), "permission"),
                     new JsonDerivedType(typeof(PermissionResolved), "answer"),
+                    new JsonDerivedType(typeof(ChatHidden), "hidden"),
                 },
             };
         }
@@ -296,6 +328,12 @@ public sealed class SessionHistory : IDisposable
         }
     }
 
-    /// <summary>What <c>session.json</c> holds; the session's id is its folder's name.</summary>
-    private sealed record Record(string Repository, string WorkspaceId, string Role, string Name, string WorkingDirectory, decimal? LastTotalCostUsd);
+    /// <summary>
+    /// What <c>session.json</c> holds; the session's id is its folder's name. <see cref="WorkspaceId"/> is empty for a chat
+    /// without a workspace; a chat's <see cref="WorkingDirectory"/> is its own folder, the repository's root.
+    /// </summary>
+    private sealed record Record(string Repository, string WorkspaceId, string Role, string Name, string WorkingDirectory, decimal? LastTotalCostUsd)
+    {
+        public bool IsChat { get; init; }
+    }
 }
