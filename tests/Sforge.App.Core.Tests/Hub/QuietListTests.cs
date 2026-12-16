@@ -42,6 +42,27 @@ public sealed class QuietListTests : IDisposable
         Assert.Empty(_inputs);
     }
 
+    // Time that passes while a run is still going does not count: the wait starts when the run has ended.
+    [Fact]
+    [Trait("AC", "workspaces.quiet-after-run")]
+    public async Task TheQuietList_Waits10sFromTheEndOfTheLastRun()
+    {
+        await OpenAsync();
+        _hub.Changed += (_, e) =>
+        {
+            if (e.Input is WorkspacesListed)
+            {
+                _time.Advance(WorkspaceSource.ActiveInterval);
+            }
+        };
+        await _source.RefreshAsync();
+        _runner.Runs = 0;
+
+        _time.Advance(WorkspaceSource.ActiveInterval);
+
+        await WaitUntil(() => _runner.Runs == 1);
+    }
+
     [Fact]
     public async Task ARefreshDuringAQuietRun_GetsItsOwnRunAfterIt()
     {
