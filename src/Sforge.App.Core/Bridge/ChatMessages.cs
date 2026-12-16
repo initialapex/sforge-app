@@ -57,15 +57,39 @@ public sealed record EntryView(
 
 /// <summary>
 /// The message box. <see cref="Prefill"/> is the text it starts with (start-message); <see cref="Warning"/> shows
-/// above it (terminal-also-running).
+/// above it (terminal-also-running); <see cref="Hint"/> replaces the page's own hint under it.
 /// </summary>
-public sealed record ComposerView(bool IsEnabled, string Placeholder, string ButtonText, string? Prefill = null, string? Warning = null);
+public sealed record ComposerView(bool IsEnabled, string Placeholder, string ButtonText, string? Prefill = null, string? Warning = null, string? Hint = null);
 
 /// <summary>
 /// The head of the panel: the workspace, its state (none, working, waiting, idle, failed), whether 停止 shows, a
 /// notice in place of or under the conversation, and the composer (null before any workspace is picked).
+/// <see cref="Conversation"/> is the key the page sends back with what it asks of the shown conversation; null means
+/// <see cref="WorkspaceId"/> is the key (the chat panel). <see cref="Page"/> is what only the 對話 page shows.
 /// </summary>
-public sealed record HeaderView(string? WorkspaceId, string? Title, string StateKey, string StateText, bool CanStop, string? Notice, ComposerView? Composer);
+public sealed record HeaderView(
+    string? WorkspaceId,
+    string? Title,
+    string StateKey,
+    string StateText,
+    bool CanStop,
+    string? Notice,
+    ComposerView? Composer,
+    string? Conversation = null,
+    ChatPageView? Page = null);
+
+/// <summary>
+/// What the 對話 page shows besides the conversation (chat-page-layout): the new-chat prompt (要做什麼？), whether the
+/// conversation is a chat (no lead role), the workspace a chat opened, 再試一次 on its failure card, and the read-only
+/// note with 開新對話 in place of the composer.
+/// </summary>
+public sealed record ChatPageView(bool IsNew = false, bool IsChat = false, OpenedWorkspaceView? Workspace = null, bool CanRetry = false, bool IsReadOnly = false);
+
+/// <summary>
+/// The workspace a chat opened: its header chip and the green 已開工作區 card, which follows entry
+/// <see cref="AfterEntry"/> (at the end when null). <see cref="IsNew"/> is green until the conversation is opened.
+/// </summary>
+public sealed record OpenedWorkspaceView(string Id, string Title, string Detail, bool IsNew, int? AfterEntry);
 
 /// <summary>Where the page scrolls to and what it focuses.</summary>
 public enum ChatFocus
@@ -77,6 +101,9 @@ public enum ChatFocus
 
     /// <summary>The end of the conversation.</summary>
     End,
+
+    /// <summary>The message box.</summary>
+    Composer,
 }
 
 /// <summary>App to page: everything of the shown workspace; it replaces what the page shows.</summary>
@@ -92,22 +119,38 @@ public sealed record EntryMessage(EntryView Entry) : BridgeMessage;
 public sealed record FocusMessage(ChatFocus Target) : BridgeMessage;
 
 /// <summary>
-/// App to page: what became of the <see cref="SendMessage"/> of a workspace; the page empties that composer only when
-/// it was sent. Every send gets exactly one answer: this or <see cref="ConfirmStartMessage"/>.
+/// App to page: what became of the <see cref="SendMessage"/> of a conversation; the page empties that composer only
+/// when it was sent. Every send gets exactly one answer: this or <see cref="ConfirmStartMessage"/>. It names the
+/// conversation as the send did.
 /// </summary>
-public sealed record SendResultMessage(string WorkspaceId, bool Sent) : BridgeMessage;
+public sealed record SendResultMessage(string? WorkspaceId, bool Sent, string? Conversation = null) : BridgeMessage;
 
 /// <summary>App to page: ask once more before starting next to a terminal agent; yes sends the text again, confirmed.</summary>
-public sealed record ConfirmStartMessage(string WorkspaceId, string Question) : BridgeMessage;
+public sealed record ConfirmStartMessage(string? WorkspaceId, string Question, string? Conversation = null) : BridgeMessage;
 
-/// <summary>Page to app: the composer's text; it starts the session when there is none.</summary>
-public sealed record SendMessage(string WorkspaceId, string Text, bool Confirmed = false) : BridgeMessage;
+/// <summary>
+/// Page to app: the composer's text; it starts the session when there is none. It names the conversation by the
+/// header's <see cref="HeaderView.WorkspaceId"/> and <see cref="HeaderView.Conversation"/>.
+/// </summary>
+public sealed record SendMessage(string? WorkspaceId, string Text, bool Confirmed = false, string? Conversation = null) : BridgeMessage;
 
 /// <summary>Page to app: 停止.</summary>
-public sealed record StopTurnMessage(string WorkspaceId) : BridgeMessage;
+public sealed record StopTurnMessage(string? WorkspaceId, string? Conversation = null) : BridgeMessage;
 
 /// <summary>Page to app: the answer to a permission card; <see cref="Reason"/> goes with a denial.</summary>
 public sealed record AnswerMessage(string RequestId, bool Allow, string? Reason = null) : BridgeMessage;
 
 /// <summary>Page to app: a link in agent text was clicked (markdown-links).</summary>
 public sealed record OpenLinkMessage(string Url) : BridgeMessage;
+
+/// <summary>Page to app: what the new-chat prompt holds now, so leaving it empty removes the draft (chat-page-layout).</summary>
+public sealed record DraftMessage(string Text) : BridgeMessage;
+
+/// <summary>Page to app: 再試一次 on the failure card of the conversation.</summary>
+public sealed record RetryMessage(string Conversation) : BridgeMessage;
+
+/// <summary>Page to app: 開新對話 under a read-only chat.</summary>
+public sealed record NewChatMessage : BridgeMessage;
+
+/// <summary>Page to app: 到工作區 or the header chip: the workspace's detail page.</summary>
+public sealed record OpenWorkspaceMessage(string WorkspaceId) : BridgeMessage;
