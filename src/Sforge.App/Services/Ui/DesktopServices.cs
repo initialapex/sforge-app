@@ -76,22 +76,52 @@ public sealed class NotificationService(SnackbarMessageQueue queue) : INotificat
     }
 }
 
-/// <summary>Starts this exe again with the given arguments, then shuts the app down.</summary>
-public sealed class AppRelauncher : IAppRelauncher
+/// <summary>
+/// Shuts the app down and keeps the new run's start for App.OnExit, which calls <see cref="StartPending"/> after it has
+/// stopped the claude sessions and flushed the history: the new run reads the same data folder.
+/// </summary>
+public sealed class AppRelauncher(Action shutdown, Func<ProcessStartInfo, IDisposable?> start) : IAppRelauncher
 {
+    private ProcessStartInfo? _pending;
+
+    public AppRelauncher()
+        : this(() => Application.Current.Shutdown(), Process.Start)
+    {
+    }
+
     public void Relaunch(IReadOnlyList<string> arguments)
     {
         ArgumentNullException.ThrowIfNull(arguments);
-        var start = new ProcessStartInfo(Environment.ProcessPath ?? "sforge-app.exe") { UseShellExecute = false };
+        var next = new ProcessStartInfo(Environment.ProcessPath ?? "sforge-app.exe") { UseShellExecute = false };
         foreach (var argument in arguments)
         {
-            start.ArgumentList.Add(argument);
+            next.ArgumentList.Add(argument);
         }
 
-        using var _ = Process.Start(start);
+        _pending = next;
+        shutdown();
+    }
 
-        // OnExit stops the claude sessions this app started, as a close does.
-        Application.Current.Shutdown();
+    /// <summary>Starts the run that <see cref="Relaunch"/> recorded, once; a start that fails is dropped (the app is exiting).</summary>
+    public void StartPending()
+    {
+        if (Interlocked.Exchange(ref _pending, null) is not { } next)
+        {
+            return;
+        }
+
+        try
+        {
+            using var _ = start(next);
+        }
+        catch (Win32Exception)
+        {
+            // The exe is gone or cannot be started.
+        }
+        catch (InvalidOperationException)
+        {
+            // The start info names no program.
+        }
     }
 }
 

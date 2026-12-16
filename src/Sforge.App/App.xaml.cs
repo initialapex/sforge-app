@@ -75,8 +75,10 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        AppRelauncher? relauncher = null;
         if (_host is { } host)
         {
+            relauncher = host.Services.GetRequiredService<AppRelauncher>();
             host.Services.GetRequiredService<WorkspaceSource>().Dispose();
             host.Services.GetRequiredService<WorkspaceDetailSource>().Dispose();
             host.Services.GetRequiredService<MergeSource>().Dispose();
@@ -95,6 +97,10 @@ public partial class App : Application
         }
 
         base.OnExit(e);
+
+        // "Restart now": the new run starts only now, after the sessions, the pipe and the history above are done
+        // (or their wait timed out), because it reads the same data folder.
+        relauncher?.StartPending();
     }
 
     private static IHost BuildHost(AppOptions options)
@@ -118,7 +124,8 @@ public partial class App : Application
         services.AddSingleton(language);
         services.AddSingleton(new Localizer(language.Run));
         services.AddSingleton<LanguageMenuViewModel>();
-        services.AddSingleton<IAppRelauncher, AppRelauncher>();
+        services.AddSingleton(_ => new AppRelauncher());
+        services.AddSingleton<IAppRelauncher>(sp => sp.GetRequiredService<AppRelauncher>());
         services.AddSingleton<IWindowsThemeSource, WindowsThemeSource>();
         services.AddSingleton<IThemeApplier, MaterialThemeApplier>();
         services.AddSingleton<ThemeService>();
