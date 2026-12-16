@@ -280,11 +280,28 @@
                             </TabControl.ContentTemplate>
                         </TabControl>
 
-                        <!-- Its MessageQueue is the app's shared queue (set in MainWindow.xaml.cs). -->
+                        <!-- Its MessageQueue is the app's shared queue (set in MainWindow.xaml.cs). On the 對話 page the
+                             conversation is a WebView2 that would cover it, so there it keeps to the native chat list pane
+                             (snackbar-on-chats): as wide as the pane (ChatsView's first column), its action below the text. -->
                         <materialDesign:Snackbar x:Name="MainSnackbar"
-                                                 HorizontalAlignment="Stretch"
                                                  VerticalAlignment="Bottom"
-                                                 AutomationProperties.AutomationId="MainSnackbar" />
+                                                 AutomationProperties.AutomationId="MainSnackbar">
+                            <materialDesign:Snackbar.Style>
+                                <Style TargetType="materialDesign:Snackbar" BasedOn="{StaticResource {x:Type materialDesign:Snackbar}}">
+                                    <Setter Property="HorizontalAlignment" Value="Stretch" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsChatPanelShown}" Value="False">
+                                            <Setter Property="HorizontalAlignment" Value="Left" />
+                                            <!-- Past the navigation rail (its items are 96 wide), over the list pane. -->
+                                            <Setter Property="Margin" Value="96,0,0,0" />
+                                            <Setter Property="MinWidth" Value="0" />
+                                            <Setter Property="Width" Value="320" />
+                                            <Setter Property="ActionButtonPlacement" Value="Separate" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </materialDesign:Snackbar.Style>
+                        </materialDesign:Snackbar>
                     </Grid>
 
                     <!-- Start screen or environment check: the whole area below the top bar (templates in ViewTemplates.xaml). -->
