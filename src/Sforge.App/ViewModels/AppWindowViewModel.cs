@@ -152,13 +152,21 @@ public partial class AppWindowViewModel(
     /// <summary>The window is about to close: true lets it, false keeps it open and asks (<see cref="CloseQuestion"/>).</summary>
     public bool RequestClose()
     {
-        var atWork = hub is null || _closeConfirmed ? 0 : hub.State.Sessions
+        var atWork = hub is null || _closeConfirmed ? 0 : AgentsAtWork(hub.State);
+        CloseQuestion = atWork > 0 ? localizer.Format("close.question", atWork) : null;
+        return atWork == 0;
+    }
+
+    // One per workspace whose agent works or waits, and one per such chat that has not opened a workspace.
+    private static int AgentsAtWork(HubState state)
+    {
+        static bool IsAtWork(SessionActivity activity) => activity is SessionActivity.Working or SessionActivity.Waiting;
+        var workspaces = state.Sessions
             .Select(s => s.WorkspaceId)
             .OfType<string>()
             .Distinct(StringComparer.Ordinal)
-            .Count(id => WorkspaceSessions.ActivityOf(hub.State, id) is SessionActivity.Working or SessionActivity.Waiting);
-        CloseQuestion = atWork > 0 ? localizer.Format("close.question", atWork) : null;
-        return atWork == 0;
+            .Count(id => IsAtWork(WorkspaceSessions.ActivityOf(state, id)));
+        return workspaces + state.Sessions.Count(s => s.WorkspaceId is null && IsAtWork(WorkspaceSessions.ActivityOf(state, s)));
     }
 
     [RelayCommand]
