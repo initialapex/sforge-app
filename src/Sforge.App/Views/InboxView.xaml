@@ -396,6 +396,11 @@
                                                 <!-- Read-only: the options as plain items, the recommended one in bold with 建議. -->
                                                 <ItemsControl ItemsSource="{Binding Options}" IsTabStop="False" Focusable="False" Margin="12,8,12,0"
                                                               Visibility="{Binding IsReadOnly, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                                    <ItemsControl.ItemContainerStyle>
+                                                        <Style TargetType="ContentPresenter">
+                                                            <Setter Property="AutomationProperties.Name" Value="{Binding Text}" />
+                                                        </Style>
+                                                    </ItemsControl.ItemContainerStyle>
                                                     <ItemsControl.ItemTemplate>
                                                         <DataTemplate DataType="{x:Type vm:CardOptionViewModel}">
                                                             <StackPanel Orientation="Horizontal" Margin="0,2">
