@@ -11,7 +11,8 @@ public sealed class QuietListTests : IDisposable
     private readonly ForgeHub _hub = new(null);
     private readonly GatedRunner _runner = new();
     private readonly WorkspaceSource _source;
-    private readonly List<HubInput?> _inputs = [];
+    // The hub has no context: a run raises Changed on its own thread, so a quiet run may add while a test reads.
+    private EventLog<HubInput?> _inputs = new();
 
     public QuietListTests()
     {
@@ -36,7 +37,7 @@ public sealed class QuietListTests : IDisposable
         _time.Advance(WorkspaceSource.ActiveInterval);
 
         await WaitUntil(() => _runner.Runs == 2);
-        Assert.Empty(_inputs);
+        Assert.Empty(_inputs.Events);
     }
 
     // Time that passes while a run is still going does not count: the wait starts when the run has ended.
@@ -69,13 +70,13 @@ public sealed class QuietListTests : IDisposable
         await WaitUntil(() => _runner.Runs == 1);
 
         var refresh = _source.RefreshAsync();
-        Assert.Empty(_inputs);
+        Assert.Empty(_inputs.Events);
         _runner.Release();
         await refresh;
 
         Assert.Equal(2, _runner.Runs);
         Assert.Equal(1, _runner.MaxRunning);
-        Assert.Collection(_inputs, i => Assert.IsType<ListStarted>(i), i => Assert.IsType<WorkspacesListed>(i));
+        Assert.Collection(_inputs.Events, i => Assert.IsType<ListStarted>(i), i => Assert.IsType<WorkspacesListed>(i));
     }
 
     // A failed list says nothing about the terminal's agent, so the app goes on asking; the first answer clears the error.
@@ -109,7 +110,9 @@ public sealed class QuietListTests : IDisposable
     {
         await _source.OpenAsync(@"C:\work\repo", @"C:\t\sforge.exe");
         _runner.Runs = 0;
-        _inputs.Clear();
+
+        // A new log, not a cleared one: the open's run has ended, and the handler adds to whichever log the field holds.
+        _inputs = new();
     }
 
     private static async Task WaitUntil(Func<bool> condition)
