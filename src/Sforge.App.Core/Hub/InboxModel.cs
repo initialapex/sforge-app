@@ -42,7 +42,14 @@ public sealed record AgentSessionInfo(
 public sealed record CardAnswer(int? Option, string? Other);
 
 /// <summary>The picked answers of one workspace's decision cards, by Open entry slug (draft-store decision).</summary>
-public sealed record ReviewDraft(IReadOnlyDictionary<string, CardAnswer> Answers);
+public sealed record ReviewDraft(IReadOnlyDictionary<string, CardAnswer> Answers)
+{
+    /// <summary>The answers last sent to the workspace's app agent and when (sent-state-lifetime); null when none was sent.</summary>
+    public SentAnswers? Sent { get; init; }
+}
+
+/// <summary>The answers of one send to the app's agent, by Open entry slug, and when they were sent.</summary>
+public sealed record SentAnswers(IReadOnlyDictionary<string, CardAnswer> Answers, DateTimeOffset At);
 
 /// <summary>The broker asked the developer about a tool call of an app session.</summary>
 public sealed record PermissionRequested(PermissionAsked Ask, DateTimeOffset At) : HubInput(At);
@@ -83,6 +90,9 @@ public sealed record DraftAnswerSet(string WorkspaceId, string Slug, CardAnswer 
 
 /// <summary>The developer took back the answer of a decision card.</summary>
 public sealed record DraftAnswerCleared(string WorkspaceId, string Slug, DateTimeOffset At) : HubInput(At);
+
+/// <summary>The developer's answers of a workspace reached its app agent (send-to-app-agent).</summary>
+public sealed record DraftSent(string WorkspaceId, IReadOnlyDictionary<string, CardAnswer> Answers, DateTimeOffset At) : HubInput(At);
 
 /// <summary>A merge check ended: the workspaces in phase pr whose branch has no commit outside the base branch.</summary>
 public sealed record MergesChecked(IReadOnlyList<string> MergedIds, DateTimeOffset At) : HubInput(At);
@@ -127,6 +137,7 @@ public static class InboxReducer
                 before is { State: AgentSessionState.Failed } ? before with { State = AgentSessionState.Stopped, ExitCode = null, StdErrTail = null } : before),
             DraftAnswerSet set => SetAnswer(state, set.WorkspaceId, set.Slug, set.Answer),
             DraftAnswerCleared cleared => SetAnswer(state, cleared.WorkspaceId, cleared.Slug, null),
+            DraftSent sent => SetSent(state, sent),
             MergesChecked checkedMerges => SetMerged(state with { MergeError = null }, checkedMerges.MergedIds),
             MergeCheckFailed failed => (state with { MergeError = failed.Message }, []),
             _ => throw new ArgumentException($"The inbox does not know the input {input?.GetType().Name}.", nameof(input)),
@@ -148,13 +159,18 @@ public static class InboxReducer
             IReadOnlyDictionary<string, CardAnswer> kept = open is null
                 ? draft.Answers
                 : draft.Answers.Where(a => open.Contains(a.Key)).ToDictionary(StringComparer.Ordinal);
-            if (kept.Count == draft.Answers.Count)
+
+            // The sent answers drop entries that left Open like the picks do (sent-state-lifetime).
+            IReadOnlyDictionary<string, CardAnswer>? sentKept = open is null || draft.Sent is null
+                ? draft.Sent?.Answers
+                : draft.Sent.Answers.Where(a => open.Contains(a.Key)).ToDictionary(StringComparer.Ordinal);
+            if (kept.Count == draft.Answers.Count && sentKept?.Count == draft.Sent?.Answers.Count)
             {
                 continue;
             }
 
             drafts ??= new Dictionary<string, ReviewDraft>(state.Drafts, StringComparer.Ordinal);
-            var after = kept.Count == 0 ? null : new ReviewDraft(kept);
+            var after = kept.Count == 0 ? null : new ReviewDraft(kept) { Sent = draft.Sent is null ? null : draft.Sent with { Answers = sentKept! } };
             if (after is null)
             {
                 drafts.Remove(id);
@@ -258,7 +274,27 @@ public static class InboxReducer
             answers[slug] = answer;
         }
 
-        var after = answers.Count == 0 ? null : new ReviewDraft(answers);
+        // A changed pick keeps what was sent: the card shows it differs (after-send).
+        var after = answers.Count == 0 ? null : new ReviewDraft(answers) { Sent = before?.Sent };
+        return SetDraft(state, workspaceId, before, after);
+    }
+
+    // after-send: the picks stay and the draft records what was sent and when; a workspace that is not listed changes nothing.
+    private static (HubState, IReadOnlyList<HubChange>) SetSent(HubState state, DraftSent sent)
+    {
+        if (!state.Workspaces.Any(w => string.Equals(w.Id, sent.WorkspaceId, StringComparison.Ordinal)))
+        {
+            return (state, []);
+        }
+
+        var before = state.Drafts.GetValueOrDefault(sent.WorkspaceId);
+        var answers = new Dictionary<string, CardAnswer>(sent.Answers, StringComparer.Ordinal);
+        var after = (before ?? new ReviewDraft(answers)) with { Sent = new SentAnswers(answers, sent.At) };
+        return SetDraft(state, sent.WorkspaceId, before, after);
+    }
+
+    private static (HubState, IReadOnlyList<HubChange>) SetDraft(HubState state, string workspaceId, ReviewDraft? before, ReviewDraft? after)
+    {
         var drafts = new Dictionary<string, ReviewDraft>(state.Drafts, StringComparer.Ordinal);
         if (after is null)
         {

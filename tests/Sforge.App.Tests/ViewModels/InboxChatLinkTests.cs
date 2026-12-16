@@ -22,7 +22,7 @@ public sealed class InboxChatLinkTests
 
     private InboxViewModel Create() => new(
         _hub.Hub, new FakeAgentSessions(), new FakeWorkspaceCloser(), new FakeClipboard(), new FakeNotifications(), new FakeFolderOpener(),
-        new Localizer(AppLocale.TraditionalChinese), TimeProvider.System, _panel, _chats);
+        new Localizer(AppLocale.TraditionalChinese), TimeProvider.System, _panel, chats: _chats);
 
     private void OpenChat(string? workspaceId = null)
     {

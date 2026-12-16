@@ -25,12 +25,15 @@ public sealed class FakeConversations : IConversations
     /// <summary>When set, <see cref="StopAllTurnsAsync"/> ends only after it completes.</summary>
     public TaskCompletionSource? StopAllGate { get; set; }
 
+    /// <summary>When set, each send answers only when it completes (with its value), so a test sees a send in flight.</summary>
+    public TaskCompletionSource<bool>? SendGate { get; set; }
+
     public void Use(string sforgeExe) => Used.Add(sforgeExe);
 
     public Task<bool> SendAsync(string workspaceId, string text, CancellationToken cancellationToken = default)
     {
         Sent.Add((workspaceId, text));
-        return Task.FromResult(Result);
+        return SendGate?.Task ?? Task.FromResult(Result);
     }
 
     public Task StopTurnAsync(string workspaceId, CancellationToken cancellationToken = default)
