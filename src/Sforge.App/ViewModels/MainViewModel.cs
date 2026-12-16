@@ -16,7 +16,8 @@ public partial class MainViewModel : ObservableObject
     private bool _selectingForLanding;
 
     /// <param name="hub">The hub the rail's inbox count and the landing rule read; null shows no count.</param>
-    public MainViewModel(INavigationService navigation, Localizer localizer, ChatPanelViewModel chatPanel, ForgeHub? hub = null)
+    /// <param name="chats">The 對話 page that <see cref="NewChatCommand"/> (Ctrl+N) opens with a new draft.</param>
+    public MainViewModel(INavigationService navigation, Localizer localizer, ChatPanelViewModel chatPanel, ForgeHub? hub = null, ChatsViewModel? chats = null)
     {
         ArgumentNullException.ThrowIfNull(localizer);
         _localizer = localizer;
@@ -71,6 +72,10 @@ public partial class MainViewModel : ObservableObject
             SelectedNavigationItem = item;
         }
     }
+
+    /// <summary>Ctrl+N on any page: shows the 對話 page with a selected new-chat draft and its prompt focused.</summary>
+    [RelayCommand]
+    private void NewChat() => throw new NotImplementedException();
 
     /// <summary>
     /// Called once when a repository is entered: shows the workspace list; the first full read then switches to the

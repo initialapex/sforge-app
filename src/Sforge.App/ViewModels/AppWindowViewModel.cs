@@ -154,6 +154,7 @@ public partial class AppWindowViewModel(
     {
         var atWork = hub is null || _closeConfirmed ? 0 : hub.State.Sessions
             .Select(s => s.WorkspaceId)
+            .OfType<string>()
             .Distinct(StringComparer.Ordinal)
             .Count(id => WorkspaceSessions.ActivityOf(hub.State, id) is SessionActivity.Working or SessionActivity.Waiting);
         CloseQuestion = atWork > 0 ? localizer.Format("close.question", atWork) : null;

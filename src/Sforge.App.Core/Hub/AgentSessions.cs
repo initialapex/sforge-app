@@ -173,6 +173,18 @@ public sealed class AgentSessions : IAgentSessions, IConversations
         }
     }
 
+    public Task<Guid?> StartChatAsync(string text, CancellationToken cancellationToken = default) =>
+        throw new NotImplementedException();
+
+    public Task<bool> SendToSessionAsync(Guid sessionId, string text, CancellationToken cancellationToken = default) =>
+        throw new NotImplementedException();
+
+    public Task StopSessionTurnAsync(Guid sessionId, CancellationToken cancellationToken = default) =>
+        throw new NotImplementedException();
+
+    public Task DeleteChatAsync(Guid sessionId, CancellationToken cancellationToken = default) =>
+        throw new NotImplementedException();
+
     public bool AnswerPermission(string requestId, PermissionAnswer answer)
     {
         var answered = _permissions.Answer(requestId, answer);

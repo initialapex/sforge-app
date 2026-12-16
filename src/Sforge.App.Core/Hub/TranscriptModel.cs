@@ -75,7 +75,14 @@ public sealed record MessageSent(Guid SessionId, string Text, DateTimeOffset At)
 /// An earlier session of the app, read from its files, with the conversation its inputs make (history). No claude runs
 /// for it: it is failed when its last claude ended on its own and the developer has not dealt with that, otherwise stopped.
 /// </summary>
-public sealed record SessionRestored(Guid SessionId, string WorkspaceId, string Name, IReadOnlyList<HubInput> Inputs, DateTimeOffset At) : HubInput(At);
+public sealed record SessionRestored(Guid SessionId, string? WorkspaceId, string Name, IReadOnlyList<HubInput> Inputs, DateTimeOffset At) : HubInput(At)
+{
+    /// <summary>True when the session is a chat (chat-design).</summary>
+    public bool IsChat { get; init; }
+
+    /// <summary>The folder claude runs in; null for the workspace's path.</summary>
+    public string? WorkingDirectory { get; init; }
+}
 
 /// <summary>One entry of a conversation was added or updated; no other entry changed.</summary>
 public sealed record TranscriptEntryChanged(Guid SessionId, TranscriptEntry Entry, bool Added) : HubChange;

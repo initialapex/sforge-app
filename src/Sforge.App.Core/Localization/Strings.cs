@@ -363,6 +363,31 @@ public static class Strings
         // The sessions page under 對話.
         ("sessions.empty",       "app 還沒有啟動過 agent。從工作區列的「對話」啟動。", "The app has not started an agent yet. Start one with Chat on a workspace row."),
 
+        // The chat list of the 對話 page (chat-page-layout).
+        ("chats.new",            "新對話",                             "New chat"),
+        ("chats.search",         "搜尋對話（Ctrl+F）",                 "Search chats (Ctrl+F)"),
+        ("chats.empty",          "還沒有對話。在右邊寫下要做的事，按 Ctrl+Enter 開始。", "No chats yet. Write what to do on the right and press Ctrl+Enter to start."),
+        ("chats.noMatch",        "沒有符合「{0}」的對話。",            "No chat matches \"{0}\"."),
+        ("chats.clearSearch",    "清除搜尋",                           "Clear search"),
+        ("chats.draft",          "尚未送出",                           "Not sent yet"),
+        ("chats.waiting",        "等你允許",                           "Waiting for your permission"),
+        ("chats.readOnly",       "只能閱讀",                           "Read only"),
+        ("chats.delete",         "刪除",                               "Delete"),
+        ("chats.delete.cancel",  "取消",                               "Cancel"),
+        ("chats.delete.question", "刪除「{0}」？",                     "Delete \"{0}\"?"),
+        ("chats.delete.note",    "對話內容會從 app 移除，不能復原。",  "The conversation is removed from the app. This cannot be undone."),
+        ("chats.delete.running", "這段對話還在執行，刪除會先停止它。", "This chat is still running; deleting it stops it first."),
+
+        // The conversation of the 對話 page; the page reads these itself (src/Sforge.App.Web/chat).
+        ("chat.new.title",       "要做什麼？",                         "What should be done?"),
+        ("chat.new.intro",       "寫下要做的事或想問的問題。要改程式時，agent 會自己開一個工作區；問題、分析、review 就留在這段對話。", "Write what to do or what to ask. When the code must change, the agent opens a workspace itself; questions, analyses and reviews stay in this chat."),
+        ("chat.new.hint",        "Ctrl+Enter 送出 · 在 {0} 的主目錄執行", "Ctrl+Enter sends · runs in the main folder of {0}"),
+        ("chat.workspace.opened", "已開工作區",                        "Workspace opened"),
+        ("chat.workspace.go",    "到工作區",                           "Go to workspace"),
+        ("chat.retry",           "再試一次",                           "Try again"),
+        ("chat.readOnly.note",   "Claude Code 已清掉這段對話的記錄（超過保留天數），只能閱讀，不能接續。", "Claude Code has removed the record of this chat (older than its retention period). It can be read but not continued."),
+        ("chat.readOnly.new",    "開新對話",                           "Start a new chat"),
+
         // Closing the app while agents work.
         ("close.question",       "還有 {0} 個 agent 正在工作",         "{0} agent is still working|{0} agents are still working"),
         ("close.stop",           "停止並關閉",                         "Stop and close"),

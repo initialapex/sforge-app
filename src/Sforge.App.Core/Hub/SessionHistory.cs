@@ -132,7 +132,7 @@ public sealed class SessionHistory : IDisposable
             }
 
             var path = state.Workspaces.FirstOrDefault(w => w.Id == opened.WorkspaceId)?.Path ?? string.Empty;
-            Save(opened.SessionId, new Record(Normalize(repository), opened.WorkspaceId, "lead", opened.Name, path, null));
+            Save(opened.SessionId, new Record(Normalize(repository), opened.WorkspaceId ?? string.Empty, "lead", opened.Name, path, null));
         }
 
         Append(opened.SessionId, opened);
