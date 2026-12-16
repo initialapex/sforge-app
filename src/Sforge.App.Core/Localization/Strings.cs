@@ -404,6 +404,29 @@ public static class Strings
         ("close.question",       "還有 {0} 個 agent 正在工作",         "{0} agent is still working|{0} agents are still working"),
         ("close.stop",           "停止並關閉",                         "Stop and close"),
         ("close.cancel",         "取消",                               "Cancel"),
+
+        // The language button on the title bar and its menu; each language is named in itself (language-names).
+        ("language.name.zhTW",   "繁體中文",                           "繁體中文"),
+        ("language.name.en",     "English",                            "English"),
+        ("language.short.zhTW",  "中文",                               "中文"),
+        ("language.short.en",    "EN",                                 "EN"),
+        ("language.button",      "介面語言：{0}",                      "UI language: {0}"),
+        ("language.header",      "介面語言",                           "UI language"),
+        ("language.system",      "跟隨 Windows",                       "Follow Windows"),
+        ("language.systemNow",   "目前是 {0}",                         "Currently {0}"),
+        ("language.notePending", "已儲存，下次啟動時套用。",           "Saved. It applies at the next launch."),
+        ("language.noteOption",  "這次啟動用 --locale {0} 固定語言，這裡的選擇從下次啟動開始。", "This run is fixed to {0} by --locale; the choice here applies from the next launch."),
+        ("language.savedRestart", "介面語言改成 {0}，下次啟動時套用。", "UI language set to {0}. It applies at the next launch."),
+        ("language.saved",       "已儲存介面語言設定。",               "UI language setting saved."),
+        ("language.restartNow",  "立即重新啟動",                       "Restart now"),
+        ("language.saveFailed",  "沒有儲存介面語言：{0}",              "The UI language was not saved: {0}"),
+
+        // Restart now while claude sessions the app started are running.
+        ("restart.title",        "重新啟動 app？",                     "Restart the app?"),
+        ("restart.question",     "app 啟動的 {0} 個 claude session 會停止，正在產生的回覆會中斷。", "The {0} claude session the app started will stop; a reply in progress is cut off.|The {0} claude sessions the app started will stop; a reply in progress is cut off."),
+        ("restart.terminal",     "在終端機啟動的 session 不受影響。",  "Sessions started in a terminal are not affected."),
+        ("restart.confirm",      "停止並重新啟動",                     "Stop and restart"),
+        ("restart.cancel",       "取消",                               "Cancel"),
     ];
 
     private static readonly FrozenDictionary<string, (string ZhTw, string En)> ByKey =

@@ -37,7 +37,8 @@ public partial class MainWindow : Window
         };
     }
 
-    // A message's action button (看對話 after answers were sent) carries an AutomationId. The toolkit's style comes
+    // A message's action button (看對話 after answers were sent, 立即重新啟動 after a language change) carries an
+    // AutomationId. The toolkit's style comes
     // from the Snackbar's theme style, whose resources are not reachable by key, so it is extended once it is applied.
     private void OnSnackbarLoaded(object sender, RoutedEventArgs e)
     {
@@ -126,5 +127,31 @@ public partial class MainWindow : Window
         menu.PlacementTarget = RepoButton;
         menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
         menu.IsOpen = true;
+    }
+
+    // The language menu opens below its button with the right edges aligned: the button sits near the window's right
+    // edge. IsOpen is bound to the ViewModel, so it is set without replacing the binding.
+    private void OnLanguageButtonClick(object sender, RoutedEventArgs e)
+    {
+        var menu = LanguageButton.ContextMenu;
+        menu.PlacementTarget = LanguageButton;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Custom;
+        menu.CustomPopupPlacementCallback = (popup, target, _) =>
+            [new(new Point(target.Width - popup.Width, target.Height), System.Windows.Controls.Primitives.PopupPrimaryAxis.Horizontal)];
+        menu.SetCurrentValue(ContextMenu.IsOpenProperty, true);
+    }
+
+    // Focus starts on the checked choice, so Enter keeps it and the arrows move from it.
+    private void OnLanguageMenuOpened(object sender, RoutedEventArgs e) =>
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+            ((ContextMenu)sender).Items.OfType<MenuItem>().FirstOrDefault(item => item.IsChecked)?.Focus());
+
+    // Esc or a pick: focus goes back to the button, unless the developer has moved it elsewhere.
+    private void OnLanguageMenuClosed(object sender, RoutedEventArgs e)
+    {
+        if (Keyboard.FocusedElement is null or MenuItem or System.Windows.Controls.ContextMenu)
+        {
+            LanguageButton.Focus();
+        }
     }
 }

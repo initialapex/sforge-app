@@ -36,7 +36,8 @@ detail: what waits for the developer, its goal, numbers and progress, and its sp
 `doctor` (0.3.0 or later).
 
 Start-up options: `--data-dir <folder>` moves every file the app writes (default `%USERPROFILE%\.sforge\app`);
-`--locale zh-TW|en` fixes the UI language (default: the Windows display language); `--repo <folder>` opens that
+`--locale zh-TW|en` fixes the UI language for that run (default: the choice saved with the title bar's language
+button, else the Windows display language); `--repo <folder>` opens that
 folder instead of the start screen; `--sforge <exe>` picks the sforge CLI (default: the repository's
 `git config sforge.exe`, then the CLI inside the enabled sforge plugin).
 

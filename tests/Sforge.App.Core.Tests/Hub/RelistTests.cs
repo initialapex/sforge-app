@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Microsoft.Extensions.Time.Testing;
 using Sforge.App.Core.Chat;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Processes;
@@ -15,7 +14,11 @@ public sealed class RelistTests : IDisposable
     private static readonly Guid Own = Guid.Parse("11111111-1111-1111-1111-111111111111");
     private static readonly DateTimeOffset Start = new(2026, 12, 15, 12, 0, 0, TimeSpan.FromHours(8));
 
-    private readonly FakeTimeProvider _time = new(Start);
+    // The end of every run arms the quiet timer again: for 10 s while a terminal's agent is active, else never.
+    private static readonly TimeSpan Relist = WorkspaceSource.ActiveInterval;
+    private static readonly TimeSpan NoRelist = Timeout.InfiniteTimeSpan;
+
+    private readonly ArmingTimeProvider _time = new(Start);
     private readonly ForgeHub _hub = new(null);
     private readonly QuietWatcher _watcher = new();
     private readonly ListRunner _runner = new();
@@ -39,21 +42,33 @@ public sealed class RelistTests : IDisposable
     private static object Session(string? id, string state, int minute = 0) =>
         new { id, role = "lead", state, updatedAt = Start.AddMinutes(minute).ToString("o") };
 
+    // The open's list has started a detail read of "a"; one more read queues behind it, so both have ended here.
     private async Task OpenAsync()
     {
         await _source.OpenAsync(Repo, @"C:\t\sforge.exe");
-        await Settle();
+        await _details.RefreshDetailAsync("a");
         _runner.Clear();
     }
 
-    private async Task AdvanceAsync(int seconds)
+    // Advances the clock to a list that a timer starts and returns when its run has ended: the run's end arms the quiet
+    // timer with next, after the run has told the hub and the details what it found.
+    private async Task AdvanceToListAsync(int seconds, TimeSpan next)
     {
+        var ended = _time.NextArmed(next);
         _time.Advance(TimeSpan.FromSeconds(seconds));
-        await Settle();
+        await ended;
     }
 
-    // Lets what a timer or a trigger started reach its end.
-    private static Task Settle() => Task.Delay(150);
+    // Advances the clock to a time when no list is due.
+    private async Task AdvanceWithoutListAsync(int seconds)
+    {
+        _time.Advance(TimeSpan.FromSeconds(seconds));
+        await NothingStarted();
+    }
+
+    // Only before a check that nothing happened: a wrongly started list or detail read runs on a pool thread, and nothing
+    // can be awaited for it. The wait can only let such a run pass unseen, never fail a right one.
+    private static Task NothingStarted() => Task.Delay(150);
 
     [Fact]
     [Trait("AC", "cli.list-sessions")]
@@ -100,19 +115,26 @@ public sealed class RelistTests : IDisposable
     {
         _runner.List("spec", "idle", Session(Terminal, "idle"), Session(Own.ToString(), "idle"));
         await OpenAsync();
-        var changes = new List<HubChange>();
-        _hub.Changed += (_, e) => changes.AddRange(e.Changes);
+        // The hub has no context: the detail read that a changed row starts raises Changed on its own thread.
+        var changes = new EventLog<HubChange>();
+        _hub.Changed += (_, e) =>
+        {
+            foreach (var change in e.Changes)
+            {
+                changes.Add(change);
+            }
+        };
 
         await _source.RefreshAsync();
-        await Settle();
+        await NothingStarted();
 
         Assert.Equal(2, Listed.Sessions!.Count);
-        Assert.Empty(changes);
+        Assert.Empty(changes.Events);
         Assert.Equal(0, _runner.Details);
 
         _runner.List("spec", "idle", Session(Terminal, "idle", 1), Session(Own.ToString(), "idle"));
         await _source.RefreshAsync();
-        Assert.Single(changes.OfType<WorkspaceChanged>());
+        Assert.Single(changes.Events.OfType<WorkspaceChanged>());
     }
 
     [Theory]
@@ -124,20 +146,20 @@ public sealed class RelistTests : IDisposable
         _runner.List("spec", state, Session(Terminal, state));
         await OpenAsync();
 
-        await AdvanceAsync(9);
+        await AdvanceWithoutListAsync(9);
         Assert.Equal(0, _runner.Lists);
-        await AdvanceAsync(1);
+        await AdvanceToListAsync(1, Relist);
         Assert.Equal(1, _runner.Lists);
 
         _runner.List("spec", "idle", Session(Terminal, "idle"));
-        await AdvanceAsync(10);
+        await AdvanceToListAsync(10, NoRelist);
         Assert.Equal(2, _runner.Lists);
         Assert.Equal(AgentActivity.Idle, Listed.Activity);
 
         // 20 s after the repository was opened; the next one is the 60 s list.
-        await AdvanceAsync(39);
+        await AdvanceWithoutListAsync(39);
         Assert.Equal(2, _runner.Lists);
-        await AdvanceAsync(1);
+        await AdvanceToListAsync(1, NoRelist);
         Assert.Equal(3, _runner.Lists);
     }
 
@@ -149,25 +171,24 @@ public sealed class RelistTests : IDisposable
         await OpenAsync();
         _hub.Apply(new AgentSessionOpened(Own, "a", "a-lead", Start));
         _hub.Apply(new MessageSent(Own, "go", Start));
+
+        // A refresh that completed has armed the quiet timer by its list.
         await _source.RefreshAsync();
-        await Settle();
         _runner.Clear();
-        await AdvanceAsync(15);
+        await AdvanceWithoutListAsync(15);
         Assert.Equal(0, _runner.Lists);
 
         _runner.ListWithoutSessions("spec", "running");
         await _source.RefreshAsync();
-        await Settle();
         _runner.Clear();
-        await AdvanceAsync(15);
+        await AdvanceWithoutListAsync(15);
         Assert.Equal(0, _runner.Lists);
 
         // A terminal's agent beside the app's working one counts.
         _runner.List("spec", "running", Session(Terminal, "running"), Session(Own.ToString(), "running"));
         await _source.RefreshAsync();
-        await Settle();
         _runner.Clear();
-        await AdvanceAsync(10);
+        await AdvanceToListAsync(10, Relist);
         Assert.Equal(1, _runner.Lists);
     }
 
@@ -180,7 +201,8 @@ public sealed class RelistTests : IDisposable
         var refreshing = 0;
         _hub.Changed += (_, e) => refreshing += e.State.Refreshing ? 1 : 0;
 
-        await AdvanceAsync(10);
+        await AdvanceToListAsync(10, Relist);
+        await NothingStarted();
 
         Assert.Equal(1, _runner.Lists);
         Assert.Equal(0, refreshing);
@@ -198,7 +220,7 @@ public sealed class RelistTests : IDisposable
         _hub.Changed += (_, e) => refreshing += e.State.Refreshing ? 1 : 0;
         _runner.List("spec", "idle", Session(Terminal, "idle"));
 
-        await AdvanceAsync(10);
+        await AdvanceToListAsync(10, NoRelist);
 
         Assert.Equal(new WorkspaceStatus(SessionActivity.Idle, true, Start), WorkspaceStatus.Of(_hub.State, Listed));
         Assert.Equal(0, refreshing);

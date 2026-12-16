@@ -81,20 +81,43 @@ public sealed class FakeFolderOpener : IFolderOpener
     public void Open(string folder) => Opened.Add(folder);
 }
 
-/// <summary>Records the Snackbar messages; one with an action lands in <see cref="Shown"/> and <see cref="WithAction"/>.</summary>
+/// <summary>
+/// Records the Snackbar messages: a plain one in <see cref="Shown"/>, one with an action in <see cref="WithAction"/>
+/// (with the default 8 s when no duration is given).
+/// </summary>
 public sealed class FakeNotifications : INotificationService
 {
     public List<string> Shown { get; } = [];
 
-    public List<(string Message, string ActionLabel, Action Action)> WithAction { get; } = [];
+    public List<ShownAction> WithAction { get; } = [];
 
     public void Show(string message) => Shown.Add(message);
 
-    public void Show(string message, string actionLabel, Action action)
+    public void Show(string message, string actionLabel, Action action) =>
+        Show(message, actionLabel, action, TimeSpan.FromSeconds(8));
+
+    public void Show(string message, string actionLabel, Action action, TimeSpan duration) =>
+        WithAction.Add(new ShownAction(message, actionLabel, action, duration));
+}
+
+/// <summary>A Snackbar message with an action, as <see cref="FakeNotifications"/> recorded it.</summary>
+public sealed record ShownAction(string Message, string ActionLabel, Action Action, TimeSpan Duration)
+{
+    public string ActionText => ActionLabel;
+
+    public void Deconstruct(out string message, out string actionLabel, out Action action)
     {
-        Shown.Add(message);
-        WithAction.Add((message, actionLabel, action));
+        message = Message;
+        actionLabel = ActionLabel;
+        action = Action;
     }
+}
+
+public sealed class FakeRelauncher : IAppRelauncher
+{
+    public List<IReadOnlyList<string>> Launches { get; } = [];
+
+    public void Relaunch(IReadOnlyList<string> arguments) => Launches.Add(arguments);
 }
 
 /// <summary>
