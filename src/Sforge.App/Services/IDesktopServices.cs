@@ -24,4 +24,16 @@ public interface IFolderOpener
 public interface INotificationService
 {
     void Show(string message);
+
+    /// <summary>
+    /// A message with an action button, shown for <paramref name="duration"/>. The default shows the message alone,
+    /// for notification fakes that predate actions.
+    /// </summary>
+    void Show(string message, string actionText, Action action, TimeSpan duration) => Show(message);
+}
+
+/// <summary>Starts the app again with other start-up arguments and ends this one.</summary>
+public interface IAppRelauncher
+{
+    void Relaunch(IReadOnlyList<string> arguments);
 }

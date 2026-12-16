@@ -5,6 +5,7 @@ using Sforge.App.Core;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Localization;
 using Sforge.App.Core.Setup;
+using Sforge.App.Services;
 
 namespace Sforge.App.ViewModels;
 
@@ -25,8 +26,40 @@ public partial class AppWindowViewModel(
     IMergeSource? merges = null,
     IWorkspaceCloser? closer = null,
     IConversations? conversations = null,
-    ForgeHub? hub = null) : ObservableObject
+    ForgeHub? hub = null,
+    LanguageMenuViewModel? languageMenu = null,
+    IAppRelauncher? relauncher = null) : ObservableObject
 {
+    /// <summary>The language button's menu on the title bar (every screen); null when not given.</summary>
+    public LanguageMenuViewModel? LanguageMenu { get; } = languageMenu;
+
+    private readonly IAppRelauncher? _relauncher = relauncher;
+
+    /// <summary>"app 啟動的 N 個 claude session 會停止…" while restart now asks; null otherwise.</summary>
+    public string? RestartQuestion => throw new NotImplementedException();
+
+    /// <summary>True while the restart dialog is open.</summary>
+    public bool IsRestartConfirming => throw new NotImplementedException();
+
+    public string RestartTitleText => throw new NotImplementedException();
+
+    public string RestartTerminalText => throw new NotImplementedException();
+
+    public string RestartConfirmText => throw new NotImplementedException();
+
+    public string RestartCancelText => throw new NotImplementedException();
+
+    /// <summary>
+    /// Restart now: at once when no app-started agent works or waits, otherwise asks first (<see cref="RestartQuestion"/>).
+    /// </summary>
+    public Task RequestRestartAsync() => throw new NotImplementedException();
+
+    [RelayCommand]
+    private Task ConfirmRestartAsync() => throw new NotImplementedException();
+
+    [RelayCommand]
+    private void CancelRestart() => throw new NotImplementedException();
+
     /// <summary>"sforge" on the start screen and the check; "&lt;repository&gt; - sforge" in the app.</summary>
     public string WindowTitle => IsShellVisible
         ? localizer.Format("titleBar.windowTitle", RepositoryName ?? string.Empty, localizer.Get("app.title"))

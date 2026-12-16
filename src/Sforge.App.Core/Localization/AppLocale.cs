@@ -28,6 +28,12 @@ public static class AppLocales
         return AppLocale.English;
     }
 
+    /// <summary>
+    /// The language of this run: <c>--locale</c> when given, else the saved choice, else the Windows display language.
+    /// </summary>
+    public static AppLocale Resolve(AppLocale? option, LocaleChoice saved, AppLocale windows) =>
+        throw new NotImplementedException();
+
     /// <summary>The language tag sent to the web pages: <c>zh-TW</c> or <c>en</c>.</summary>
     public static string ToTag(this AppLocale locale) => locale == AppLocale.TraditionalChinese ? "zh-TW" : "en";
 

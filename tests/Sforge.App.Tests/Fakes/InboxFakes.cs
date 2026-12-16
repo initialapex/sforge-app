@@ -87,6 +87,18 @@ public sealed class FakeNotifications : INotificationService
     public List<string> Shown { get; } = [];
 
     public void Show(string message) => Shown.Add(message);
+
+    public List<(string Message, string ActionText, Action Action, TimeSpan Duration)> WithAction { get; } = [];
+
+    public void Show(string message, string actionText, Action action, TimeSpan duration) =>
+        WithAction.Add((message, actionText, action, duration));
+}
+
+public sealed class FakeRelauncher : IAppRelauncher
+{
+    public List<IReadOnlyList<string>> Launches { get; } = [];
+
+    public void Relaunch(IReadOnlyList<string> arguments) => Launches.Add(arguments);
 }
 
 /// <summary>

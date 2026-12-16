@@ -68,6 +68,15 @@ public sealed class NotificationService(SnackbarMessageQueue queue) : INotificat
             dispatcher.BeginInvoke(() => queue.Enqueue(message));
         }
     }
+
+    public void Show(string message, string actionText, Action action, TimeSpan duration) =>
+        throw new NotImplementedException();
+}
+
+/// <summary>Starts this exe again with the given arguments, then shuts the app down.</summary>
+public sealed class AppRelauncher : IAppRelauncher
+{
+    public void Relaunch(IReadOnlyList<string> arguments) => throw new NotImplementedException();
 }
 
 /// <summary>The Windows clipboard.</summary>
