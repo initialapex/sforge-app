@@ -18,22 +18,22 @@ and an answer in either place settles both. States: 未啟動, 執行中, 等你
 The hub keeps each conversation as a `Transcript`; `SessionHistory` writes it to
 `<data folder>\sessions\<session id>\` (`session.json`, `events.jsonl`) and restores it after the first successful list
 of the same repository; a failed agent comes back as failed, any other one as 閒置; the files go when the workspace
-leaves the list. The 對話 page lists the app's sessions, the
-waiting ones first. Closing the window while agents work asks once.
+leaves the list. The 對話 page lists the chats and the app's workspace conversations
+([chats.md](chats.md)); the panel is hidden there. Closing the window while agents work asks once.
 
 The page (`src/Sforge.App.Web/chat`) draws what C# sends. Agent text is markdown without raw HTML or images, cleaned by
 DOMPurify; a link opens in the browser.
 
 ## Entry points
 - `WorkspaceChat-<id>` (list row), `NowChat` and `NowAction` (detail), `InboxItemChat-<workspace id>` and 看記錄 (inbox),
-  `SessionRow-<workspace id>` (對話 page).
+  `ChatRow-ws-<workspace id>` (對話 page, [chats.md](chats.md)).
 
 ## Native AutomationIds
 
 | AutomationId | What it is |
 |---|---|
 | `ChatPanelToggle`, `ChatPanelState`, `ChatPanelStatus`, `ChatWebView` | The panel: see the verify skill |
-| `SessionRow-<workspace id>`, `SessionsEmpty` | The 對話 page |
+| `ChatRow-ws-<workspace id>` | The workspace's row on the 對話 page ([chats.md](chats.md)) |
 | `CloseQuestion`, `CloseStopAndClose`, `CloseCancel` | The question at closing, in the main area only |
 
 ## The page's `data-id`s
@@ -77,13 +77,15 @@ that folder's `events.jsonl`).
 - `dotnet test -c Release --filter "AC=<case id>"` (TranscriptReducerTests, ToolLineTests, SessionStateTests,
   ConversationsTests, ClearResumeTests, SessionHistoryTests, ChatPanel*Tests, ChatPageMessagesTests, ChatViewModelTests,
   CloseWhileRunningTests).
+- sessions-page.list tests `ChatViewModel`, the earlier 對話 page; the page is now [chats.md](chats.md) and no screen
+  shows `ChatViewModel` any more. It stays until its test is retired.
 
 ### chat.live-turn  [agent]
 - Steps:
   1. `WorkspaceChat-<A>` -> the page shows A's title, lead 還沒啟動。 and the composer with `/sforge:forge`; the list stays.
   2. Ask it to remember the word kiwi and to answer with a markdown list and a code block; Ctrl+Enter -> 執行中, then
      閒置; the conversation has the message, `ul` and `pre code` elements, and 這一輪結束.
-  3. `WorkspaceOpen-<A>`, and the 對話 page -> the now card and the session row agree with the chip.
+  3. `WorkspaceOpen-<A>`, and the 對話 page -> the now card and the row `ChatRow-ws-<A>` agree with the chip.
 - Evidence: DOM dumps, screenshots.
 
 ### chat.live-permission  [agent]
