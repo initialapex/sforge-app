@@ -7,7 +7,6 @@ after about 1.1 s, in which the window does not respond: WPF retries for that lo
 
 | Button | Where the text shows | After a copy |
 |---|---|---|
-| `InboxCopyAnswers-<ws>` ([inbox.md](inbox.md)) | Snackbar; the picked answers stay | 已複製，貼到這個工作區的終端機 |
 | `RepoMenuCopyPath` ([titlebar.md](titlebar.md)) | Snackbar | 已複製路徑 |
 | `CloneCopyTest` ([clone.md](clone.md)) | `CloneMessage` | 已複製指令 |
 | `CheckCopy_<id>` ([envcheck.md](envcheck.md)) | `CheckCopyMessage_<id>` under the commands (the Snackbar is hidden on that page) | 已複製指令 |
@@ -24,17 +23,15 @@ Before a step that copies, save the developer's clipboard in every format it hol
 
 ## Cases
 
-### clipboard.write-refused / clipboard.inbox-failure / clipboard.repo-menu-failure / clipboard.clone-failure / clipboard.envcheck-feedback  [auto]
+### clipboard.write-refused / clipboard.repo-menu-failure / clipboard.clone-failure / clipboard.envcheck-feedback  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (ClipboardServiceTests with the real clipboard held by
-  another thread, InboxViewModelTests, RepoMenuTests, CloneViewModelTests, EnvironmentCheckViewModelTests).
+  another thread, RepoMenuTests, CloneViewModelTests, EnvironmentCheckViewModelTests).
 
 ### clipboard.live  [agent]
-- Preconditions: an unlocked screen; the default fixture of inbox.md, entered, one picked answer
-  (`InboxCardOption-<A>-a-0`). For step 4 the repository of envcheck.fresh-repo after its step 3.
+- Preconditions: an unlocked screen; the default fixture of inbox.md, entered. For step 2 the repository of
+  envcheck.fresh-repo after its step 3. (The inbox's answers are sent to the app's agent now, not copied.)
 - Steps:
-  1. Hold the clipboard, click `InboxCopyAnswers-<A>` -> the failure text in the tree, never 已複製; the sequence
-     number is unchanged; the answer is still picked.
-  2. After `RELEASED` click again -> 已複製，貼到這個工作區的終端機; `Get-Clipboard` gives the copy message.
-  3. The same two clicks on `RepoMenuCopyPath` -> the failure text, then 已複製路徑 and the path on the clipboard.
-  4. The same two clicks on `CheckCopy_sforge-config` -> `CheckCopyMessage_sforge-config` reads the failure text,
+  1. Hold the clipboard, click `RepoMenuCopyPath` -> the failure text in the tree, never 已複製; the sequence number
+     is unchanged. After `RELEASED` click again -> 已複製路徑 and the path on the clipboard.
+  2. The same two clicks on `CheckCopy_sforge-config` -> `CheckCopyMessage_sforge-config` reads the failure text,
      then 已複製指令 and the two commands on the clipboard.
