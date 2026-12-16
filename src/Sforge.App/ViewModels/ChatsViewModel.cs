@@ -63,6 +63,13 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
         _transcripts = transcripts;
         _localizer = localizer;
         _time = time;
+        NewChatText = localizer.Get("chats.new");
+        SearchHint = localizer.Get("chats.search");
+        EmptyText = localizer.Get("chats.empty");
+        ClearSearchText = localizer.Get("chats.clearSearch");
+        DeleteText = localizer.Get("chats.delete");
+        CancelText = localizer.Get("chats.delete.cancel");
+        DeleteTip = localizer.Get("chats.delete.tip");
         hub.Changed += (_, e) =>
         {
             foreach (var linked in e.Changes.OfType<ChatLinked>().Where(l => Selected?.SessionId != l.SessionId))
@@ -105,6 +112,27 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
 
     /// <summary>The conversation of the selected row, drawn by the chat web page; null where there is no page.</summary>
     public ChatPageViewModel? Page { get; }
+
+    /// <summary>新對話.</summary>
+    public string NewChatText { get; }
+
+    /// <summary>搜尋對話（Ctrl+F）.</summary>
+    public string SearchHint { get; }
+
+    /// <summary>還沒有對話。…</summary>
+    public string EmptyText { get; }
+
+    /// <summary>清除搜尋.</summary>
+    public string ClearSearchText { get; }
+
+    /// <summary>刪除, in a row's question.</summary>
+    public string DeleteText { get; }
+
+    /// <summary>取消, in a row's question.</summary>
+    public string CancelText { get; }
+
+    /// <summary>刪除對話（Delete）: the tooltip and name of a row's delete button.</summary>
+    public string DeleteTip { get; }
 
     /// <summary>The rows the search lets through; the draft row first when there is one.</summary>
     public ObservableCollection<ChatRowViewModel> Rows { get; } = [];
@@ -520,6 +548,9 @@ public sealed partial class ChatRowViewModel : ObservableObject
     public required string Key { get; init; }
 
     public required string AutomationId { get; init; }
+
+    /// <summary>The key without <c>ChatRow-</c>: the suffix of the row's chip, delete and question AutomationIds.</summary>
+    public string Id => Key["ChatRow-".Length..];
 
     /// <summary>The chat's or workspace conversation's session; null for the draft.</summary>
     public Guid? SessionId { get; init; }

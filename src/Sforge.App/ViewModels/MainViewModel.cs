@@ -52,7 +52,14 @@ public partial class MainViewModel : ObservableObject
     public ChatPanelViewModel ChatPanel { get; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsChatPanelShown))]
     private object? _currentViewModel;
+
+    /// <summary>False on the 對話 page, whose middle is the same conversation (chat-page-layout).</summary>
+    public bool IsChatPanelShown => CurrentViewModel is not ChatsViewModel;
+
+    // True while the rail follows a page another screen opened: the page is shown already.
+    private bool _followingPage;
 
     [ObservableProperty]
     private NavigationItem? _selectedNavigationItem;
@@ -101,7 +108,28 @@ public partial class MainViewModel : ObservableObject
             _awaitingLanding = false;
         }
 
-        value?.Navigate();
+        if (!_followingPage)
+        {
+            value?.Navigate();
+        }
+    }
+
+    // The 對話 page opened from another screen (the inbox's link of a chat) selects its rail item.
+    partial void OnCurrentViewModelChanged(object? value)
+    {
+        var chat = NavigationItems[2];
+        if (value is ChatsViewModel && !ReferenceEquals(SelectedNavigationItem, chat))
+        {
+            _followingPage = true;
+            try
+            {
+                SelectedNavigationItem = chat;
+            }
+            finally
+            {
+                _followingPage = false;
+            }
+        }
     }
 
     private void OnHubChanged(HubState state)
