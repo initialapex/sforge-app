@@ -73,12 +73,11 @@ that folder's `events.jsonl`).
 
 ## Cases
 
-### transcript.entries, transcript.tool-line, transcript.state, chat.start, chat.send, chat.stop, chat.permission, chat.focus, chat.messages, chat.history, chat.resume-after-clear, sessions-page.list, app.close-while-running  [auto]
+### transcript.entries, transcript.tool-line, transcript.state, chat.start, chat.send, chat.stop, chat.permission, chat.focus, chat.messages, chat.history, chat.resume-after-clear, app.close-while-running  [auto]
 - `dotnet test -c Release --filter "AC=<case id>"` (TranscriptReducerTests, ToolLineTests, SessionStateTests,
-  ConversationsTests, ClearResumeTests, SessionHistoryTests, ChatPanel*Tests, ChatPageMessagesTests, ChatViewModelTests,
+  ConversationsTests, ClearResumeTests, SessionHistoryTests, ChatPanel*Tests, ChatPageMessagesTests,
   CloseWhileRunningTests).
-- sessions-page.list tests `ChatViewModel`, the earlier 對話 page; the page is now [chats.md](chats.md) and no screen
-  shows `ChatViewModel` any more. It stays until its test is retired.
+- The 對話 page that listed the app's sessions (sessions-page.list) was replaced by [chats.md](chats.md) (chats.list).
 
 ### chat.live-turn  [agent]
 - Steps:
