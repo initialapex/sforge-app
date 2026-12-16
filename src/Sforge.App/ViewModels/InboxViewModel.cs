@@ -1,5 +1,5 @@
 using System.Collections.ObjectModel;
-using System.Text;
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Sforge.App.Core.Bridge;
@@ -26,7 +26,6 @@ public sealed partial class InboxViewModel : ObservableObject
     private readonly ForgeHub _hub;
     private readonly IAgentSessions _sessions;
     private readonly IWorkspaceCloser _closer;
-    private readonly IClipboardService _clipboard;
     private readonly INotificationService _notifications;
     private readonly IFolderOpener _folders;
     private readonly Localizer _localizer;
@@ -57,7 +56,6 @@ public sealed partial class InboxViewModel : ObservableObject
         _hub = hub;
         _sessions = sessions;
         _closer = closer;
-        _clipboard = clipboard;
         _notifications = notifications;
         _folders = folders;
         _localizer = localizer;
@@ -178,7 +176,7 @@ public sealed partial class InboxViewModel : ObservableObject
                 break;
             case DecisionGroupItem group:
                 var cards = (DecisionGroupViewModel)Reuse(next, "decide:" + group.Workspace.Id, () => new DecisionGroupViewModel(group.Workspace.Id, _hub, _conversations, _folders, _notifications, _localizer, _time));
-                cards.Update(group.Workspace, group.Cards, state.Drafts.GetValueOrDefault(group.Workspace.Id));
+                cards.Update(state, group.Workspace, group.Cards);
                 view = cards;
                 time = null;
                 break;
@@ -514,8 +512,13 @@ public sealed partial class DecisionGroupViewModel : InboxItemViewModel
     private readonly Localizer _localizer;
     private readonly TimeProvider _time;
 
+    private string? _path;
+    private SentAnswers? _sent;
+    private bool _isSending;
+
     public DecisionGroupViewModel(string workspaceId, ForgeHub hub, IConversations? conversations, IFolderOpener folders, INotificationService notifications, Localizer localizer, TimeProvider time)
     {
+        ArgumentNullException.ThrowIfNull(localizer);
         _hub = hub;
         _conversations = conversations;
         _folders = folders;
@@ -523,6 +526,10 @@ public sealed partial class DecisionGroupViewModel : InboxItemViewModel
         _localizer = localizer;
         _time = time;
         WorkspaceId = workspaceId;
+        ConfirmText = localizer.Get("chat.confirm.question");
+        ConfirmSendLabel = localizer.Get("inbox.confirm.send");
+        ConfirmCancelLabel = localizer.Get("chat.confirm.no");
+        OpenFolderLabel = localizer.Get("inbox.terminal.openFolder");
     }
 
     /// <summary>The workspace's phase, shown as a chip.</summary>
@@ -538,50 +545,55 @@ public sealed partial class DecisionGroupViewModel : InboxItemViewModel
 
     /// <summary>The cards with an answer that counts (an option, or 其他 with text).</summary>
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SendCommand))]
     private int _answeredCount;
 
     /// <summary>True when the app has a session of its own in the workspace (answerable-rule).</summary>
-    public bool IsAnswerable => throw new NotImplementedException();
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SendCommand))]
+    private bool _isAnswerable;
 
     /// <summary>"送出回答（n）", or "送出中…" while a send runs.</summary>
-    public string SendLabel => throw new NotImplementedException();
-
-    /// <summary>Sends the answered cards to the app's agent; asks first beside a terminal's agent (send-beside-terminal).</summary>
-    public IAsyncRelayCommand SendCommand => throw new NotImplementedException();
+    [ObservableProperty]
+    private string _sendLabel = string.Empty;
 
     /// <summary>"已送出 HH:mm" (or "已送出 M/d HH:mm" on another day) after a send; null before one.</summary>
-    public string? SentText => throw new NotImplementedException();
+    [ObservableProperty]
+    private string? _sentText;
 
     /// <summary>"無法送出：…" after a failed send, until the next send; null otherwise.</summary>
-    public string? SendErrorText => throw new NotImplementedException();
+    [ObservableProperty]
+    private string? _sendErrorText;
 
     /// <summary>True while the confirmation beside a terminal's agent is shown in place of the send button.</summary>
-    public bool IsConfirming => throw new NotImplementedException();
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SendCommand))]
+    private bool _isConfirming;
 
     /// <summary>The composer's warning (chat.confirm.question).</summary>
-    public string ConfirmText => throw new NotImplementedException();
+    public string ConfirmText { get; }
 
     /// <summary>仍要送出.</summary>
-    public string ConfirmSendLabel => throw new NotImplementedException();
+    public string ConfirmSendLabel { get; }
 
     /// <summary>取消.</summary>
-    public string ConfirmCancelLabel => throw new NotImplementedException();
-
-    public IAsyncRelayCommand ConfirmSendCommand => throw new NotImplementedException();
-
-    public IRelayCommand CancelConfirmCommand => throw new NotImplementedException();
+    public string ConfirmCancelLabel { get; }
 
     /// <summary>The read-only hint (answer in the terminal); null when the cards can be answered.</summary>
-    public string? ReadOnlyText => throw new NotImplementedException();
+    [ObservableProperty]
+    private string? _readOnlyText;
 
     /// <summary>開啟工作區資料夾.</summary>
-    public string OpenFolderLabel => throw new NotImplementedException();
+    public string OpenFolderLabel { get; }
 
-    public IRelayCommand OpenFolderCommand => throw new NotImplementedException();
-
-    /// <summary>Takes the workspace's cards and draft from a new snapshot; a card whose entry is unchanged stays.</summary>
-    internal void Update(WorkspaceInfo workspace, IReadOnlyList<OpenView> open, ReviewDraft? draft)
+    /// <summary>Takes the workspace's cards, draft and app session from a new snapshot; a card whose entry is unchanged stays.</summary>
+    internal void Update(HubState state, WorkspaceInfo workspace, IReadOnlyList<OpenView> open)
     {
+        _path = workspace.Path;
+        var draft = state.Drafts.GetValueOrDefault(workspace.Id);
+        _sent = draft?.Sent;
+        IsAnswerable = WorkspaceSessions.Find(state, workspace.Id) is not null;
+        ReadOnlyText = IsAnswerable ? null : _localizer.Get("inbox.readOnly.text");
         PhaseText = workspace.Phase;
         CountText = _localizer.Format("inbox.decide.count", open.Count);
         var cards = open
@@ -590,15 +602,124 @@ public sealed partial class DecisionGroupViewModel : InboxItemViewModel
         Collections.Sync(Cards, cards);
         foreach (var card in cards)
         {
-            card.Sync(draft?.Answers.GetValueOrDefault(card.Slug));
+            card.IsReadOnly = !IsAnswerable;
+            card.Sync(draft?.Answers.GetValueOrDefault(card.Slug), _sent?.Answers.GetValueOrDefault(card.Slug));
         }
 
         AnsweredCount = cards.Count(c => c.IsAnswered);
+        SentText = _sent is null ? null : _localizer.Format("inbox.sent", SentTime(_sent.At));
+        Refresh();
     }
 
     // The draft lives in the hub (draft-store): the card reads its answer back from there.
     private void SetAnswer(string slug, CardAnswer answer) =>
         _hub.Apply(new DraftAnswerSet(WorkspaceId!, slug, answer, _time.GetUtcNow()));
+
+    // after-send: the button waits for a changed pick once the answers are sent.
+    private bool CanSend() =>
+        IsAnswerable && !_isSending && !IsConfirming && AnsweredCount > 0 && !IsSent(Answered());
+
+    // send-beside-terminal: beside a terminal's agent the developer confirms first, as in the chat composer.
+    [RelayCommand(CanExecute = nameof(CanSend))]
+    private async Task SendAsync()
+    {
+        if (WorkspaceSessions.IsTerminalAgentActive(_hub.State, WorkspaceId!))
+        {
+            IsConfirming = true;
+            return;
+        }
+
+        await DeliverAsync().ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task ConfirmSendAsync()
+    {
+        IsConfirming = false;
+        await DeliverAsync().ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private void CancelConfirm() => IsConfirming = false;
+
+    [RelayCommand]
+    private void OpenFolder()
+    {
+        if (_path is not null)
+        {
+            _folders.Open(_path);
+        }
+    }
+
+    // message-text, resend-scope: the header, then one line per answered card in card order; the picks stay.
+    private async Task DeliverAsync()
+    {
+        var answered = Cards.Where(c => c.IsAnswered).ToList();
+        var answers = Answered();
+        var text = string.Join(
+            "\n",
+            [
+                _localizer.Format("inbox.copy.header", WorkspaceId!),
+                .. answered.Select(c => _localizer.Format("inbox.send.line", c.Slug, c.Question, c.AnswerText)),
+            ]);
+
+        SendErrorText = null;
+        _isSending = true;
+        Refresh();
+        bool isSent;
+        try
+        {
+            isSent = _conversations is not null && await _conversations.SendAsync(WorkspaceId!, text).ConfigureAwait(true);
+        }
+        finally
+        {
+            _isSending = false;
+            Refresh();
+        }
+
+        // send-feedback: the page stays; 看對話 is one click away.
+        if (isSent)
+        {
+            _hub.Apply(new DraftSent(WorkspaceId!, answers, _time.GetUtcNow()));
+            _notifications.Show(_localizer.Get("inbox.sent.toast"), _localizer.Get("inbox.sent.openChat"), () => ShowChat(ChatFocus.End));
+            return;
+        }
+
+        // send-error-place: the line stays in the group until the next send; the Snackbar says it too.
+        SendErrorText = _localizer.Format("inbox.send.error", FailureReason());
+        _notifications.Show(SendErrorText);
+    }
+
+    // The last line of the stderr tail of an app session the send left failed; otherwise the agent just did not get it.
+    private string FailureReason() =>
+        WorkspaceSessions.Find(_hub.State, WorkspaceId!) is { State: AgentSessionState.Failed, StdErrTail: { } tail }
+        && tail.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.Length > 0) is { } line
+            ? line
+            : _localizer.Get("inbox.send.noAnswer");
+
+    // The answers that count, by slug: what a send sends.
+    private Dictionary<string, CardAnswer> Answered() =>
+        Cards.Where(c => c.IsAnswered && c.Answer is not null).ToDictionary(c => c.Slug, c => c.Answer!, StringComparer.Ordinal);
+
+    private bool IsSent(Dictionary<string, CardAnswer> answers) =>
+        _sent is { } sent
+        && sent.Answers.Count == answers.Count
+        && answers.All(a => sent.Answers.TryGetValue(a.Key, out var was) && was == a.Value);
+
+    private void Refresh()
+    {
+        SendLabel = _isSending ? _localizer.Get("inbox.sending") : _localizer.Format("inbox.send", AnsweredCount);
+        SendCommand.NotifyCanExecuteChanged();
+    }
+
+    // HH:mm on the developer's today, M/d HH:mm on another day.
+    private string SentTime(DateTimeOffset at)
+    {
+        var zone = _time.LocalTimeZone;
+        var local = TimeZoneInfo.ConvertTime(at, zone);
+        var today = TimeZoneInfo.ConvertTime(_time.GetUtcNow(), zone).Date;
+        return local.ToString(local.Date == today ? "HH:mm" : "M/d HH:mm", CultureInfo.InvariantCulture);
+    }
 }
 
 /// <summary>One Open entry of a workspace: the question, its options (建議 on the recommended one), 其他, and 理由.</summary>
@@ -608,6 +729,7 @@ public sealed partial class DecisionCardViewModel : ObservableObject
     private readonly Action<string, CardAnswer> _answer;
     private readonly string _pickedLabel;
     private readonly string _waitingText;
+    private readonly string _sentLabel;
 
     // True while the card shows the hub's draft: those changes are not new picks.
     private bool _syncing;
@@ -620,6 +742,7 @@ public sealed partial class DecisionCardViewModel : ObservableObject
         _answer = answer;
         _pickedLabel = localizer.Get("inbox.card.picked");
         _waitingText = localizer.Get("inbox.card.waiting");
+        _sentLabel = localizer.Get("inbox.card.sent");
         WorkspaceId = workspaceId;
         Slug = entry.Name;
         Question = entry.Question ?? string.Empty;
@@ -660,7 +783,8 @@ public sealed partial class DecisionCardViewModel : ObservableObject
     public string? WhyText { get; }
 
     /// <summary>True when the card only shows the entry: no pick, no 其他 (read-only-card).</summary>
-    public bool IsReadOnly => throw new NotImplementedException();
+    [ObservableProperty]
+    private bool _isReadOnly;
 
     /// <summary>"已選，待送出" once an answer that counts is picked; null otherwise.</summary>
     [ObservableProperty]
@@ -674,12 +798,19 @@ public sealed partial class DecisionCardViewModel : ObservableObject
     [ObservableProperty]
     private bool _isAnswered;
 
+    /// <summary>True while the card's answer is the one last sent (the chip reads 已送出).</summary>
+    [ObservableProperty]
+    private bool _isSent;
+
     /// <summary>Picking 其他 shows its text box; picking it sets the card's draft answer.</summary>
     [ObservableProperty]
     private bool _isOtherSelected;
 
     [ObservableProperty]
     private string _otherText = string.Empty;
+
+    /// <summary>The hub's draft answer of this card; null when nothing is picked.</summary>
+    internal CardAnswer? Answer { get; private set; }
 
     /// <summary>The picked option's text, or the 其他 text.</summary>
     internal string AnswerText => Options.FirstOrDefault(o => o.IsSelected)?.Text ?? OtherText.Trim();
@@ -692,12 +823,13 @@ public sealed partial class DecisionCardViewModel : ObservableObject
         && string.Equals(entry.Why, _entry.Why, StringComparison.Ordinal)
         && OptionTexts(entry).SequenceEqual(OptionTexts(_entry), StringComparer.Ordinal);
 
-    /// <summary>Shows the hub's draft answer of this card (null: nothing picked).</summary>
-    internal void Sync(CardAnswer? answer)
+    /// <summary>Shows the hub's draft answer of this card (null: nothing picked) and whether it is the one last sent.</summary>
+    internal void Sync(CardAnswer? answer, CardAnswer? sent)
     {
         _syncing = true;
         try
         {
+            Answer = answer;
             foreach (var option in Options)
             {
                 option.IsSelected = answer?.Option == option.Index;
@@ -711,7 +843,8 @@ public sealed partial class DecisionCardViewModel : ObservableObject
 
             IsAnswered = answer is not null && (answer.Option is not null || !string.IsNullOrWhiteSpace(answer.Other));
             PickedText = IsAnswered ? _pickedLabel : null;
-            StateText = PickedText ?? _waitingText;
+            IsSent = IsAnswered && answer == sent;
+            StateText = IsSent ? _sentLabel : PickedText ?? _waitingText;
         }
         finally
         {
@@ -721,7 +854,7 @@ public sealed partial class DecisionCardViewModel : ObservableObject
 
     partial void OnIsOtherSelectedChanged(bool value)
     {
-        if (value && !_syncing)
+        if (value && !_syncing && !IsReadOnly)
         {
             _answer(Slug, new CardAnswer(null, OtherText));
         }
@@ -729,7 +862,7 @@ public sealed partial class DecisionCardViewModel : ObservableObject
 
     partial void OnOtherTextChanged(string value)
     {
-        if (IsOtherSelected && !_syncing)
+        if (IsOtherSelected && !_syncing && !IsReadOnly)
         {
             _answer(Slug, new CardAnswer(null, value));
         }
@@ -737,7 +870,7 @@ public sealed partial class DecisionCardViewModel : ObservableObject
 
     private void Pick(int index)
     {
-        if (!_syncing)
+        if (!_syncing && !IsReadOnly)
         {
             _answer(Slug, new CardAnswer(index, null));
         }
