@@ -20,6 +20,7 @@ that tests (`[Trait("AC", ...)]`), req files and PRs use.
 | Workspace detail (screen D) | [detail.md](detail.md) | detail.entry, detail.default-tab, detail.header, detail.app-agent, detail.header-actions, detail.gone, detail.read-states, detail.tab-badges, summary.now-card, summary.goal-numbers, summary.progress, now-card.app-session, now-card.failed, spec-tab.content, verify-tab.content, detail.locale, detail.open, detail.live, detail.buttons |
 | Inbox (screen C): what waits for the developer | [inbox.md](inbox.md) | inbox.hub-permissions, inbox.hub-sessions, inbox.hub-drafts, inbox.hub-merges, inbox.agent-sessions, inbox.permission-live, inbox.merge-rule, inbox.merge-triggers, inbox.sections, inbox.permission-card, inbox.failed-card, inbox.failure-restored, inbox.failure-dismissed, inbox.open-conversation, inbox.terminal-wait, inbox.cards, inbox.card-copy, inbox.verify-item, inbox.close-item, inbox.page-states, inbox.rail-count, inbox.landing, inbox.live, inbox.live-answer, inbox.live-close, inbox.live-landing-empty |
 | Copying to the clipboard, and a refused write | [clipboard.md](clipboard.md) | clipboard.write-refused, clipboard.inbox-failure, clipboard.repo-menu-failure, clipboard.clone-failure, clipboard.envcheck-feedback, clipboard.live |
+| Release: version from git tags and the release zip | [release.md](release.md) | build.tests-pass, version.from-tag, package.zip, package.runs |
 
 ## Common preconditions
 
