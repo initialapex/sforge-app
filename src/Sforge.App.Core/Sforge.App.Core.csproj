@@ -12,4 +12,7 @@
     <PackageReference Include="Microsoft.Extensions.Hosting" />
   </ItemGroup>
 
+  <!-- The version comes from the git tags (tools/Update-GitVersion.ps1). -->
+  <Import Project="..\..\tools\GitVersion.targets" />
+
 </Project>

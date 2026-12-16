@@ -9,5 +9,6 @@
     "csharp"
   ],
   "versionFiles": [],
-  "changelog": "CHANGELOG.md"
+  "changelog": "CHANGELOG.md",
+  "packageCommand": "powershell -NoProfile -ExecutionPolicy Bypass -File tools\\Build-ReleasePackage.ps1"
 }

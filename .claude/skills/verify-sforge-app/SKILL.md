@@ -87,7 +87,7 @@ again; do not drive an instance this run did not start.
 | `TitleBarAppName`, `TopBarRepoButton`, `TopBarEnvironment`, `TitleBarMinimize`, `TitleBarMaximize`, `TitleBarClose` | The title bar: see [features/titlebar.md](features/titlebar.md) (the repository menu, window state, hit areas) |
 | `Navigation` | The navigation rail (tab control) |
 | `NavInbox`, `NavWorkspaces`, `NavChat` | Navigation items; `click` selects the page |
-| `InboxPageTitle`, `WorkspacesPageTitle`, `ChatPageTitle` | Title text of each page (the app lands on Workspaces) |
+| `InboxPageTitle`, `WorkspacesPageTitle`, `ChatPageTitle` | Title text of each page (the app lands on Workspaces, or on the Inbox when it has items: [features/inbox.md](features/inbox.md)) |
 | `WorkspacesCount`, `WorkspaceGroup-<key>`, `WorkspaceRow-<id>`, ... | The workspace list: see [features/workspaces.md](features/workspaces.md), which also says how to make a fixture repository |
 | `WorkspaceOpen-<id>`, `DetailTitle`, `DetailTab-<tab>`, ... | The workspace detail: see [features/detail.md](features/detail.md) |
 | `ChatPanel` | The chat panel |
