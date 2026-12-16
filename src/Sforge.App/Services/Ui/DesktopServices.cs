@@ -55,6 +55,8 @@ public sealed class LinkOpener : ILinkOpener
 /// <summary>The main window's Snackbar: its message queue is shared with MainWindow, which binds it.</summary>
 public sealed class NotificationService(SnackbarMessageQueue queue) : INotificationService
 {
+    public void Show(string message, string actionLabel, Action action) => throw new NotImplementedException();
+
     public void Show(string message)
     {
         // The queue is shown by the Snackbar on the UI thread; enqueue there.

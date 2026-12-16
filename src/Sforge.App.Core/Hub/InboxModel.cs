@@ -31,7 +31,14 @@ public sealed record AgentSessionInfo(
 public sealed record CardAnswer(int? Option, string? Other);
 
 /// <summary>The picked answers of one workspace's decision cards, by Open entry slug (draft-store decision).</summary>
-public sealed record ReviewDraft(IReadOnlyDictionary<string, CardAnswer> Answers);
+public sealed record ReviewDraft(IReadOnlyDictionary<string, CardAnswer> Answers)
+{
+    /// <summary>The answers last sent to the workspace's app agent and when (sent-state-lifetime); null when none was sent.</summary>
+    public SentAnswers? Sent { get; init; }
+}
+
+/// <summary>The answers of one send to the app's agent, by Open entry slug, and when they were sent.</summary>
+public sealed record SentAnswers(IReadOnlyDictionary<string, CardAnswer> Answers, DateTimeOffset At);
 
 /// <summary>The broker asked the developer about a tool call of an app session.</summary>
 public sealed record PermissionRequested(PermissionAsked Ask, DateTimeOffset At) : HubInput(At);
@@ -56,6 +63,9 @@ public sealed record DraftAnswerSet(string WorkspaceId, string Slug, CardAnswer 
 
 /// <summary>The developer took back the answer of a decision card.</summary>
 public sealed record DraftAnswerCleared(string WorkspaceId, string Slug, DateTimeOffset At) : HubInput(At);
+
+/// <summary>The developer's answers of a workspace reached its app agent (send-to-app-agent).</summary>
+public sealed record DraftSent(string WorkspaceId, IReadOnlyDictionary<string, CardAnswer> Answers, DateTimeOffset At) : HubInput(At);
 
 /// <summary>A merge check ended: the workspaces in phase pr whose branch has no commit outside the base branch.</summary>
 public sealed record MergesChecked(IReadOnlyList<string> MergedIds, DateTimeOffset At) : HubInput(At);
@@ -93,6 +103,7 @@ public static class InboxReducer
                 before is { State: AgentSessionState.Failed } ? before with { State = AgentSessionState.Stopped, ExitCode = null, StdErrTail = null } : before),
             DraftAnswerSet set => SetAnswer(state, set.WorkspaceId, set.Slug, set.Answer),
             DraftAnswerCleared cleared => SetAnswer(state, cleared.WorkspaceId, cleared.Slug, null),
+            DraftSent => throw new NotImplementedException(),
             MergesChecked checkedMerges => SetMerged(state with { MergeError = null }, checkedMerges.MergedIds),
             MergeCheckFailed failed => (state with { MergeError = failed.Message }, []),
             _ => throw new ArgumentException($"The inbox does not know the input {input?.GetType().Name}.", nameof(input)),

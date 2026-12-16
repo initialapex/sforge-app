@@ -81,12 +81,20 @@ public sealed class FakeFolderOpener : IFolderOpener
     public void Open(string folder) => Opened.Add(folder);
 }
 
-/// <summary>Records the Snackbar messages.</summary>
+/// <summary>Records the Snackbar messages; one with an action lands in <see cref="Shown"/> and <see cref="WithAction"/>.</summary>
 public sealed class FakeNotifications : INotificationService
 {
     public List<string> Shown { get; } = [];
 
+    public List<(string Message, string ActionLabel, Action Action)> WithAction { get; } = [];
+
     public void Show(string message) => Shown.Add(message);
+
+    public void Show(string message, string actionLabel, Action action)
+    {
+        Shown.Add(message);
+        WithAction.Add((message, actionLabel, action));
+    }
 }
 
 /// <summary>

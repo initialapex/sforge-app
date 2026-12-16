@@ -32,6 +32,7 @@ public sealed partial class InboxViewModel : ObservableObject
     private readonly Localizer _localizer;
     private readonly TimeProvider _time;
     private readonly IChatPanel? _chat;
+    private readonly IConversations? _conversations;
 
     private readonly Dictionary<InboxSectionKey, InboxSectionViewModel> _sections = [];
     private Dictionary<string, InboxItemViewModel> _items = new(StringComparer.Ordinal);
@@ -48,7 +49,8 @@ public sealed partial class InboxViewModel : ObservableObject
         IFolderOpener folders,
         Localizer localizer,
         TimeProvider time,
-        IChatPanel? chat = null)
+        IChatPanel? chat = null,
+        IConversations? conversations = null)
     {
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(localizer);
@@ -61,6 +63,7 @@ public sealed partial class InboxViewModel : ObservableObject
         _localizer = localizer;
         _time = time;
         _chat = chat;
+        _conversations = conversations;
         Title = localizer.Get("nav.inbox");
         Lead = localizer.Get("inbox.lead");
         LoadingText = localizer.Get("inbox.loading");
@@ -174,7 +177,7 @@ public sealed partial class InboxViewModel : ObservableObject
                 time = terminal.At is { } updated ? _localizer.Format("workspaces.updated", Ago(updated)) : null;
                 break;
             case DecisionGroupItem group:
-                var cards = (DecisionGroupViewModel)Reuse(next, "decide:" + group.Workspace.Id, () => new DecisionGroupViewModel(group.Workspace.Id, _hub, _clipboard, _notifications, _localizer, _time));
+                var cards = (DecisionGroupViewModel)Reuse(next, "decide:" + group.Workspace.Id, () => new DecisionGroupViewModel(group.Workspace.Id, _hub, _conversations, _folders, _notifications, _localizer, _time));
                 cards.Update(group.Workspace, group.Cards, state.Drafts.GetValueOrDefault(group.Workspace.Id));
                 view = cards;
                 time = null;
@@ -495,22 +498,27 @@ public sealed partial class TerminalItemViewModel : InboxItemViewModel
     private void OpenFolder() => _folders.Open(_path);
 }
 
-/// <summary>The decision cards of one workspace, and the button that copies the picked answers as one message.</summary>
+/// <summary>
+/// The decision cards of one workspace: with an app session they are answered and sent to the app's agent as one
+/// message (send-to-app-agent); without one they are read-only (answerable-rule, read-only-card).
+/// </summary>
 public sealed partial class DecisionGroupViewModel : InboxItemViewModel
 {
     /// <inheritdoc />
     public override string Heading => CountText;
 
     private readonly ForgeHub _hub;
-    private readonly IClipboardService _clipboard;
+    private readonly IConversations? _conversations;
+    private readonly IFolderOpener _folders;
     private readonly INotificationService _notifications;
     private readonly Localizer _localizer;
     private readonly TimeProvider _time;
 
-    public DecisionGroupViewModel(string workspaceId, ForgeHub hub, IClipboardService clipboard, INotificationService notifications, Localizer localizer, TimeProvider time)
+    public DecisionGroupViewModel(string workspaceId, ForgeHub hub, IConversations? conversations, IFolderOpener folders, INotificationService notifications, Localizer localizer, TimeProvider time)
     {
         _hub = hub;
-        _clipboard = clipboard;
+        _conversations = conversations;
+        _folders = folders;
         _notifications = notifications;
         _localizer = localizer;
         _time = time;
@@ -530,12 +538,46 @@ public sealed partial class DecisionGroupViewModel : InboxItemViewModel
 
     /// <summary>The cards with an answer that counts (an option, or 其他 with text).</summary>
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(CopyCommand))]
     private int _answeredCount;
 
-    /// <summary>"複製回答（n）".</summary>
-    [ObservableProperty]
-    private string _copyLabel = string.Empty;
+    /// <summary>True when the app has a session of its own in the workspace (answerable-rule).</summary>
+    public bool IsAnswerable => throw new NotImplementedException();
+
+    /// <summary>"送出回答（n）", or "送出中…" while a send runs.</summary>
+    public string SendLabel => throw new NotImplementedException();
+
+    /// <summary>Sends the answered cards to the app's agent; asks first beside a terminal's agent (send-beside-terminal).</summary>
+    public IAsyncRelayCommand SendCommand => throw new NotImplementedException();
+
+    /// <summary>"已送出 HH:mm" (or "已送出 M/d HH:mm" on another day) after a send; null before one.</summary>
+    public string? SentText => throw new NotImplementedException();
+
+    /// <summary>"無法送出：…" after a failed send, until the next send; null otherwise.</summary>
+    public string? SendErrorText => throw new NotImplementedException();
+
+    /// <summary>True while the confirmation beside a terminal's agent is shown in place of the send button.</summary>
+    public bool IsConfirming => throw new NotImplementedException();
+
+    /// <summary>The composer's warning (chat.confirm.question).</summary>
+    public string ConfirmText => throw new NotImplementedException();
+
+    /// <summary>仍要送出.</summary>
+    public string ConfirmSendLabel => throw new NotImplementedException();
+
+    /// <summary>取消.</summary>
+    public string ConfirmCancelLabel => throw new NotImplementedException();
+
+    public IAsyncRelayCommand ConfirmSendCommand => throw new NotImplementedException();
+
+    public IRelayCommand CancelConfirmCommand => throw new NotImplementedException();
+
+    /// <summary>The read-only hint (answer in the terminal); null when the cards can be answered.</summary>
+    public string? ReadOnlyText => throw new NotImplementedException();
+
+    /// <summary>開啟工作區資料夾.</summary>
+    public string OpenFolderLabel => throw new NotImplementedException();
+
+    public IRelayCommand OpenFolderCommand => throw new NotImplementedException();
 
     /// <summary>Takes the workspace's cards and draft from a new snapshot; a card whose entry is unchanged stays.</summary>
     internal void Update(WorkspaceInfo workspace, IReadOnlyList<OpenView> open, ReviewDraft? draft)
@@ -552,28 +594,11 @@ public sealed partial class DecisionGroupViewModel : InboxItemViewModel
         }
 
         AnsweredCount = cards.Count(c => c.IsAnswered);
-        CopyLabel = _localizer.Format("inbox.copy", AnsweredCount);
     }
 
     // The draft lives in the hub (draft-store): the card reads its answer back from there.
     private void SetAnswer(string slug, CardAnswer answer) =>
         _hub.Apply(new DraftAnswerSet(WorkspaceId!, slug, answer, _time.GetUtcNow()));
-
-    // copy-message: the header, then one line per answered card in the group's order; the answers stay picked.
-    [RelayCommand(CanExecute = nameof(CanCopy))]
-    private void Copy()
-    {
-        var text = new StringBuilder(_localizer.Format("inbox.copy.header", WorkspaceId ?? string.Empty));
-        foreach (var card in Cards.Where(c => c.IsAnswered))
-        {
-            text.Append('\n').Append("- ").Append(card.Slug).Append(": ").Append(card.AnswerText);
-        }
-
-        var isCopied = _clipboard.TrySetText(text.ToString());
-        _notifications.Show(_localizer.Get(isCopied ? "inbox.copied" : "clipboard.failed"));
-    }
-
-    private bool CanCopy() => AnsweredCount > 0;
 }
 
 /// <summary>One Open entry of a workspace: the question, its options (建議 on the recommended one), 其他, and 理由.</summary>
@@ -634,11 +659,14 @@ public sealed partial class DecisionCardViewModel : ObservableObject
     /// <summary>"理由：…", or null when the entry has no why.</summary>
     public string? WhyText { get; }
 
-    /// <summary>"已選，待複製" once an answer that counts is picked; null otherwise.</summary>
+    /// <summary>True when the card only shows the entry: no pick, no 其他 (read-only-card).</summary>
+    public bool IsReadOnly => throw new NotImplementedException();
+
+    /// <summary>"已選，待送出" once an answer that counts is picked; null otherwise.</summary>
     [ObservableProperty]
     private string? _pickedText;
 
-    /// <summary>The chip on the card: "等你決定", or "已選，待複製".</summary>
+    /// <summary>The chip on the card: "等你決定", "已選，待送出", or "已送出" while its answer is the one last sent.</summary>
     [ObservableProperty]
     private string _stateText;
 

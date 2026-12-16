@@ -24,4 +24,7 @@ public interface IFolderOpener
 public interface INotificationService
 {
     void Show(string message);
+
+    /// <summary>A message with one action button (<paramref name="actionLabel"/>) that runs <paramref name="action"/>.</summary>
+    void Show(string message, string actionLabel, Action action);
 }
