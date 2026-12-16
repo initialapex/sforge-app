@@ -117,9 +117,9 @@ repository has no red item (git-hooks and repo-cli are orange), so the app shows
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (AppAgentStateTests, WorkspaceStatusTests,
   RestoredFailureTests).
 
-### agent-state.terminal-sessions / agent-state.own-ids / agent-state.resumed-in-terminal / agent-state.both-active / cli.list-sessions / workspaces.relist-active / workspaces.quiet-relist  [auto]
+### agent-state.terminal-sessions / agent-state.own-ids / agent-state.resumed-in-terminal / agent-state.both-active / cli.list-sessions / workspaces.relist-active / workspaces.quiet-relist / workspaces.quiet-after-run  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (TerminalSessionsTests, TerminalSessionsPlacesTests,
-  RelistTests).
+  RelistTests, QuietListTests).
 
 ### agent-state.live-two-agents  [agent]
 - Preconditions: a workspace A in the probe repository, a CLI whose list has `sessions`, the app launched as for
