@@ -13,10 +13,31 @@ public interface IClaudeTranscripts
 /// </summary>
 public sealed class ClaudeTranscripts : IClaudeTranscripts
 {
+    private readonly IEnvironmentSource _environment;
+
     public ClaudeTranscripts(IEnvironmentSource environment)
     {
         ArgumentNullException.ThrowIfNull(environment);
+        _environment = environment;
     }
 
-    public bool Exists(string id) => throw new NotImplementedException();
+    public bool Exists(string id)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(id);
+        var projects = ConfigDir() is { } config ? Path.Combine(config, "projects") : null;
+        return projects is not null
+            && Directory.Exists(projects)
+            && Directory.EnumerateDirectories(projects).Any(project => File.Exists(Path.Combine(project, id + ".jsonl")));
+    }
+
+    private string? ConfigDir()
+    {
+        var variables = _environment.GetCurrent();
+        if (variables.GetValueOrDefault("CLAUDE_CONFIG_DIR") is { Length: > 0 } config)
+        {
+            return config;
+        }
+
+        return variables.GetValueOrDefault("USERPROFILE") is { Length: > 0 } home ? Path.Combine(home, ".claude") : null;
+    }
 }
