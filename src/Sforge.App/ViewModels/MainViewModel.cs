@@ -10,6 +10,7 @@ namespace Sforge.App.ViewModels;
 public partial class MainViewModel : ObservableObject
 {
     private readonly Localizer _localizer;
+    private readonly ChatsViewModel? _chats;
 
     // Landing decision: after Start, the first full read picks the page unless the developer already chose one.
     private bool _awaitingLanding;
@@ -21,13 +22,14 @@ public partial class MainViewModel : ObservableObject
     {
         ArgumentNullException.ThrowIfNull(localizer);
         _localizer = localizer;
+        _chats = chats;
         Title = localizer.Get("app.title");
         ChatPanel = chatPanel;
         NavigationItems =
         [
             new NavigationItem(localizer.Get("nav.inbox"), "Inbox", "NavInbox", () => navigation.NavigateTo<InboxViewModel>()),
             new NavigationItem(localizer.Get("nav.workspaces"), "FolderOutline", "NavWorkspaces", () => navigation.NavigateTo<WorkspacesViewModel>()),
-            new NavigationItem(localizer.Get("nav.chat"), "MessageOutline", "NavChat", () => navigation.NavigateTo<ChatViewModel>()),
+            new NavigationItem(localizer.Get("nav.chat"), "MessageOutline", "NavChat", () => navigation.NavigateTo<ChatsViewModel>()),
         ];
 
         if (hub is not null)
@@ -75,7 +77,11 @@ public partial class MainViewModel : ObservableObject
 
     /// <summary>Ctrl+N on any page: shows the 對話 page with a selected new-chat draft and its prompt focused.</summary>
     [RelayCommand]
-    private void NewChat() => throw new NotImplementedException();
+    private void NewChat()
+    {
+        ShowNavigationItem(NavigationItems[2]);
+        _chats?.NewChatCommand.Execute(null);
+    }
 
     /// <summary>
     /// Called once when a repository is entered: shows the workspace list; the first full read then switches to the

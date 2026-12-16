@@ -202,8 +202,9 @@ public partial class App : Application
         // The workspace detail (screen D) shows one workspace at a time and subscribes once, like the list.
         services.AddSingleton<WorkspaceDetailViewModel>();
         services.AddSingleton<IWorkspaceOpener>(sp => sp.GetRequiredService<WorkspaceDetailViewModel>());
-        // The sessions page subscribes once too.
-        services.AddSingleton<ChatViewModel>();
+        // The 對話 page subscribes once too; Claude Code's transcripts tell which chats can only be read.
+        services.AddSingleton<IClaudeTranscripts>(_ => new ClaudeTranscripts(new SystemEnvironmentSource()));
+        services.AddSingleton<ChatsViewModel>();
 
         return builder.Build();
     }

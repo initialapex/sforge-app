@@ -10,10 +10,34 @@ namespace Sforge.App.ViewModels;
 /// <summary>
 /// The 對話 page (chat-page-layout): one list of the repository's chats and workspace conversations, newest activity
 /// first, with the new-chat draft, search, in-row delete, retry, and read-only chats; the conversation of the selected
-/// row is drawn by the chat web page. Replaces <see cref="ChatViewModel"/>.
+/// row is drawn by the chat web page. A singleton that subscribes to the hub once.
 /// </summary>
 public sealed partial class ChatsViewModel : ObservableObject
 {
+    private const string DraftKey = "ChatRow-draft";
+
+    private readonly ForgeHub _hub;
+    private readonly IConversations _conversations;
+    private readonly IAgentSessions _sessions;
+    private readonly IClaudeTranscripts _transcripts;
+    private readonly Localizer _localizer;
+    private readonly TimeProvider _time;
+
+    // The rows as last built, by key: a rebuild keeps a row that shows the same, so the list keeps its focus.
+    private readonly Dictionary<string, (RowLook Look, ChatRowViewModel Row)> _built = new(StringComparer.Ordinal);
+
+    // Chats linked while the app runs whose conversation has not been opened since (the green chip).
+    private readonly HashSet<Guid> _newLinks = [];
+
+    // Whether Claude Code still has a transcript, by the id a resume would continue; a file search per row and event
+    // is too slow for a list that keeps every chat.
+    private readonly Dictionary<string, bool> _transcriptKnown = new(StringComparer.OrdinalIgnoreCase);
+
+    private bool _hasDraft;
+    private string? _confirmingKey;
+    private Guid? _selectWhenListed;
+    private bool _building;
+
     public ChatsViewModel(
         ForgeHub hub,
         IConversations conversations,
@@ -28,7 +52,26 @@ public sealed partial class ChatsViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(transcripts);
         ArgumentNullException.ThrowIfNull(localizer);
         ArgumentNullException.ThrowIfNull(time);
-        throw new NotImplementedException();
+        _hub = hub;
+        _conversations = conversations;
+        _sessions = sessions;
+        _transcripts = transcripts;
+        _localizer = localizer;
+        _time = time;
+        hub.Changed += (_, e) =>
+        {
+            foreach (var linked in e.Changes.OfType<ChatLinked>().Where(l => Selected?.SessionId != l.SessionId))
+            {
+                _newLinks.Add(linked.SessionId);
+            }
+
+            // A piece of text changes no row but its time, which the next event brings.
+            if (e.Input is not ChatEventReceived { Event: TextDelta })
+            {
+                Build(e.State);
+            }
+        };
+        Build(hub.State);
     }
 
     /// <summary>The rows the search lets through; the draft row first when there is one.</summary>
@@ -62,30 +105,346 @@ public sealed partial class ChatsViewModel : ObservableObject
     /// Sends the prompt of the selected row: a draft starts a new chat in the repository's root, a chat gets the text as
     /// its next message. False when nothing was sent.
     /// </summary>
-    public Task<bool> SendAsync(string text) => throw new NotImplementedException();
+    public async Task<bool> SendAsync(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text) || Selected is not { IsReadOnly: false } row)
+        {
+            return false;
+        }
+
+        if (row.IsDraft)
+        {
+            if (await _conversations.StartChatAsync(text).ConfigureAwait(true) is not { } id)
+            {
+                return false;
+            }
+
+            // The new chat's row takes the draft's place as soon as the hub has it.
+            _hasDraft = false;
+            DraftText = string.Empty;
+            _selectWhenListed = id;
+            Build(_hub.State);
+            return true;
+        }
+
+        return row.SessionId is { } session && row.CanDelete
+            ? await _conversations.SendToSessionAsync(session, text).ConfigureAwait(true)
+            : row.WorkspaceId is { } workspace && await _conversations.SendAsync(workspace, text).ConfigureAwait(true);
+    }
 
     /// <summary>新對話: a selected draft row on top and the new-chat prompt (Ctrl+N goes through the shell).</summary>
     [RelayCommand]
-    private void NewChat() => throw new NotImplementedException();
+    private void NewChat()
+    {
+        _hasDraft = true;
+        Build(_hub.State);
+        Selected = Rows.First(r => r.IsDraft);
+    }
 
     [RelayCommand]
-    private void ClearSearch() => throw new NotImplementedException();
+    private void ClearSearch() => SearchText = string.Empty;
 
     /// <summary>The row turns into its delete question, focus on 刪除.</summary>
     [RelayCommand]
-    private void Delete(ChatRowViewModel row) => throw new NotImplementedException();
+    private void Delete(ChatRowViewModel row)
+    {
+        if (!row.CanDelete)
+        {
+            return;
+        }
+
+        foreach (var other in Rows.Where(r => r != row))
+        {
+            other.IsConfirmingDelete = false;
+        }
+
+        _confirmingKey = row.Key;
+        row.IsConfirmingDelete = true;
+    }
 
     /// <summary>刪除 in the row's question: deletes the chat (a running one is stopped first).</summary>
     [RelayCommand]
-    private Task ConfirmDeleteAsync(ChatRowViewModel row) => throw new NotImplementedException();
+    private async Task ConfirmDeleteAsync(ChatRowViewModel row)
+    {
+        CancelDelete(row);
+        if (row.CanDelete && row.SessionId is { } id)
+        {
+            await _conversations.DeleteChatAsync(id).ConfigureAwait(true);
+        }
+    }
 
     /// <summary>取消 or Esc in the row's question: the row comes back.</summary>
     [RelayCommand]
-    private void CancelDelete(ChatRowViewModel row) => throw new NotImplementedException();
+    private void CancelDelete(ChatRowViewModel row)
+    {
+        row.IsConfirmingDelete = false;
+        if (_confirmingKey == row.Key)
+        {
+            _confirmingKey = null;
+        }
+    }
 
     /// <summary>再試一次 on a failed chat: resumes the same session.</summary>
     [RelayCommand]
-    private Task RetryAsync() => throw new NotImplementedException();
+    private async Task RetryAsync()
+    {
+        if (Selected is not { IsFailed: true, SessionId: { } id })
+        {
+            return;
+        }
+
+        try
+        {
+            await _sessions.RestartAsync(id).ConfigureAwait(true);
+        }
+        catch (InvalidOperationException)
+        {
+            // Nothing is left to resume: the row and the conversation still say that it failed.
+        }
+    }
+
+    partial void OnSearchTextChanged(string value) => Build(_hub.State);
+
+    // Opening a conversation shows its chip as seen; leaving an empty draft removes it.
+    partial void OnSelectedChanged(ChatRowViewModel? oldValue, ChatRowViewModel? newValue)
+    {
+        if (_building)
+        {
+            return;
+        }
+
+        if (newValue is { SessionId: { } id } && _newLinks.Remove(id))
+        {
+            newValue.IsChipNew = false;
+        }
+
+        if (oldValue is { IsDraft: true } && newValue is not { IsDraft: true } && string.IsNullOrWhiteSpace(DraftText))
+        {
+            _hasDraft = false;
+            Build(_hub.State);
+        }
+    }
+
+    private void Build(HubState state)
+    {
+        var looks = Looks(state).OrderByDescending(l => l.At).Select(l => l.Look).ToList();
+        IsEmpty = looks.Count == 0;
+        if (_hasDraft)
+        {
+            looks.Insert(0, Draft());
+        }
+
+        var rows = looks.Select(RowOf).ToList();
+        foreach (var gone in _built.Keys.Except(rows.Select(r => r.Key), StringComparer.Ordinal).ToList())
+        {
+            _built.Remove(gone);
+        }
+
+        var search = SearchText.Trim();
+        var shown = rows.Where(r => r.IsDraft || search.Length == 0 || Matches(r.Title, search) || Matches(r.LastReply, search)).ToList();
+        IsNoMatch = search.Length > 0 && !shown.Any(r => !r.IsDraft);
+        NoMatchText = IsNoMatch ? _localizer.Format("chats.noMatch", search) : string.Empty;
+
+        _building = true;
+        try
+        {
+            Collections.Sync(Rows, shown);
+
+            // The selection follows its row to the rebuilt one; a new chat is selected once the hub lists it.
+            var selectedKey = _selectWhenListed is { } pending && rows.Any(r => r.SessionId == pending && r.CanDelete)
+                ? ChatKey(pending)
+                : Selected?.Key;
+            if (selectedKey == ChatKey(_selectWhenListed))
+            {
+                _selectWhenListed = null;
+            }
+
+            Selected = rows.FirstOrDefault(r => r.Key == selectedKey);
+        }
+        finally
+        {
+            _building = false;
+        }
+    }
+
+    // A row that shows the same stays the same object; its delete question and chip survive a rebuild.
+    private ChatRowViewModel RowOf(RowLook look)
+    {
+        if (_built.TryGetValue(look.Key, out var built) && built.Look == look)
+        {
+            built.Row.IsChipNew = look.SessionId is { } kept && _newLinks.Contains(kept) && look.CanDelete;
+            return built.Row;
+        }
+
+        var row = new ChatRowViewModel
+        {
+            Key = look.Key,
+            AutomationId = look.Key,
+            SessionId = look.SessionId,
+            WorkspaceId = look.WorkspaceId,
+            Title = look.Title,
+            LastReply = look.LastReply,
+            StateKey = look.StateKey,
+            StateText = look.StateText,
+            TimeText = look.TimeText,
+            WorkspaceChip = look.WorkspaceChip,
+            CanDelete = look.CanDelete,
+            DeleteQuestion = look.DeleteQuestion,
+            DeleteNote = look.DeleteNote,
+            IsWaiting = look.IsWaiting,
+            IsDraft = look.IsDraft,
+            IsReadOnly = look.IsReadOnly,
+            IsFailed = look.IsFailed,
+            IsChipNew = look.SessionId is { } id && _newLinks.Contains(id) && look.CanDelete,
+            IsConfirmingDelete = look.Key == _confirmingKey,
+        };
+        _built[look.Key] = (look, row);
+        return row;
+    }
+
+    // The chats not deleted, and every listed workspace whose conversation is not one of them (chat-page-layout).
+    private IEnumerable<(RowLook Look, DateTimeOffset At)> Looks(HubState state)
+    {
+        var chats = state.Sessions.Where(s => s is { IsChat: true, HiddenFromChats: false }).ToList();
+        foreach (var chat in chats)
+        {
+            yield return (ChatLook(state, chat), ActivityAt(state, chat));
+        }
+
+        foreach (var workspace in state.Workspaces)
+        {
+            if (WorkspaceSessions.Find(state, workspace.Id) is { } session && !chats.Contains(session))
+            {
+                yield return (WorkspaceLook(state, workspace, session), ActivityAt(state, session));
+            }
+        }
+    }
+
+    private RowLook ChatLook(HubState state, AgentSessionInfo chat)
+    {
+        var transcript = state.Transcripts.GetValueOrDefault(chat.SessionId);
+        var activity = WorkspaceSessions.ActivityOf(state, chat);
+        var running = activity is SessionActivity.Working or SessionActivity.Waiting;
+        var readOnly = !running && transcript is { HasConversation: true } && !HasTranscript(transcript.CurrentId ?? chat.SessionId.ToString());
+        var (stateKey, stateText) = readOnly ? ("readonly", _localizer.Get("chats.readOnly")) : StateOf(activity);
+        var title = FirstLine(transcript?.Entries.OfType<DeveloperMessage>().FirstOrDefault()?.Text) ?? chat.Name;
+        string[] note = running ? [_localizer.Get("chats.delete.running"), _localizer.Get("chats.delete.note")] : [_localizer.Get("chats.delete.note")];
+        return new RowLook(
+            ChatKey(chat.SessionId)!,
+            chat.SessionId,
+            chat.WorkspaceId,
+            title,
+            LastReply(transcript),
+            stateKey,
+            stateText,
+            WorkspacesViewModel.Ago(_localizer, _time, ActivityAt(state, chat)),
+            chat.WorkspaceId is { } workspace ? Chip(workspace) : null,
+            CanDelete: true,
+            _localizer.Format("chats.delete.question", title),
+            string.Join("\n", note),
+            activity == SessionActivity.Waiting,
+            IsDraft: false,
+            readOnly,
+            !readOnly && activity == SessionActivity.Failed);
+    }
+
+    private RowLook WorkspaceLook(HubState state, WorkspaceInfo workspace, AgentSessionInfo session)
+    {
+        var activity = WorkspaceSessions.ActivityOf(state, session);
+        var (stateKey, stateText) = StateOf(activity);
+        return new RowLook(
+            "ChatRow-ws-" + workspace.Id,
+            session.SessionId,
+            workspace.Id,
+            workspace.Title,
+            LastReply(state.Transcripts.GetValueOrDefault(session.SessionId)),
+            stateKey,
+            stateText,
+            WorkspacesViewModel.Ago(_localizer, _time, ActivityAt(state, session)),
+            Chip(workspace.Id),
+            CanDelete: false,
+            string.Empty,
+            string.Empty,
+            activity == SessionActivity.Waiting,
+            IsDraft: false,
+            IsReadOnly: false,
+            activity == SessionActivity.Failed);
+    }
+
+    private RowLook Draft() => new(
+        DraftKey,
+        null,
+        null,
+        _localizer.Get("chats.new"),
+        null,
+        "draft",
+        _localizer.Get("chats.draft"),
+        string.Empty,
+        null,
+        CanDelete: false,
+        string.Empty,
+        string.Empty,
+        IsWaiting: false,
+        IsDraft: true,
+        IsReadOnly: false,
+        IsFailed: false);
+
+    // A waiting chat says what it waits for: 等你允許.
+    private (string Key, string Text) StateOf(SessionActivity activity) =>
+        activity == SessionActivity.Waiting
+            ? ("waiting", _localizer.Get("chats.waiting"))
+            : ChatPanelViewModel.StateOf(activity, _localizer);
+
+    private bool HasTranscript(string id)
+    {
+        if (!_transcriptKnown.TryGetValue(id, out var exists))
+        {
+            exists = _transcripts.Exists(id);
+            _transcriptKnown[id] = exists;
+        }
+
+        return exists;
+    }
+
+    private static string? ChatKey(Guid? sessionId) => sessionId is { } id ? "ChatRow-" + id.ToString("D") : null;
+
+    // A prompt waiting for an answer does not move its row (chat-page-layout): only the conversation's own lines do.
+    private static DateTimeOffset ActivityAt(HubState state, AgentSessionInfo session) =>
+        state.Transcripts.GetValueOrDefault(session.SessionId)?.Entries.LastOrDefault(e => e is not PermissionEntry)?.At ?? session.At;
+
+    private static string? LastReply(Transcript? transcript) =>
+        FirstLine(transcript?.Entries.OfType<AgentMessage>().LastOrDefault()?.Text);
+
+    private static string? FirstLine(string? text)
+    {
+        var line = text?.Split('\n', 2)[0].TrimEnd('\r').Trim();
+        return string.IsNullOrEmpty(line) ? null : line;
+    }
+
+    // The workspace id without its date: 20261216-type-filter shows as type-filter.
+    private static string Chip(string workspaceId) =>
+        workspaceId.Length > 9 && workspaceId[8] == '-' && workspaceId[..8].All(char.IsAsciiDigit) ? workspaceId[9..] : workspaceId;
+
+    private static bool Matches(string? text, string search) => text?.Contains(search, StringComparison.OrdinalIgnoreCase) == true;
+
+    // What one row shows; two equal looks are the same row.
+    private sealed record RowLook(
+        string Key,
+        Guid? SessionId,
+        string? WorkspaceId,
+        string Title,
+        string? LastReply,
+        string StateKey,
+        string StateText,
+        string TimeText,
+        string? WorkspaceChip,
+        bool CanDelete,
+        string DeleteQuestion,
+        string DeleteNote,
+        bool IsWaiting,
+        bool IsDraft,
+        bool IsReadOnly,
+        bool IsFailed);
 }
 
 /// <summary>
