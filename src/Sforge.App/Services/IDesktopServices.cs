@@ -25,11 +25,14 @@ public interface INotificationService
 {
     void Show(string message);
 
+    /// <summary>A message with one action button (<paramref name="actionLabel"/>) that runs <paramref name="action"/>.</summary>
+    void Show(string message, string actionLabel, Action action);
+
     /// <summary>
-    /// A message with an action button, shown for <paramref name="duration"/>. The default shows the message alone,
-    /// for notification fakes that predate actions.
+    /// The same, shown for <paramref name="duration"/> instead of the default. The default implementation ignores the
+    /// duration, for notification fakes that only know the shorter form.
     /// </summary>
-    void Show(string message, string actionText, Action action, TimeSpan duration) => Show(message);
+    void Show(string message, string actionLabel, Action action, TimeSpan duration) => Show(message, actionLabel, action);
 }
 
 /// <summary>Starts the app again with other start-up arguments and ends this one.</summary>

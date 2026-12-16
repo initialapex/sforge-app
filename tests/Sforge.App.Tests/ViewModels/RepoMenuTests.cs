@@ -163,5 +163,7 @@ public sealed class RepoMenuTests : IDisposable
         public List<string> Shown { get; } = [];
 
         public void Show(string message) => Shown.Add(message);
+
+        public void Show(string message, string actionLabel, Action action) => Shown.Add(message);
     }
 }

@@ -81,17 +81,36 @@ public sealed class FakeFolderOpener : IFolderOpener
     public void Open(string folder) => Opened.Add(folder);
 }
 
-/// <summary>Records the Snackbar messages.</summary>
+/// <summary>
+/// Records the Snackbar messages: a plain one in <see cref="Shown"/>, one with an action in <see cref="WithAction"/>
+/// (with the default 8 s when no duration is given).
+/// </summary>
 public sealed class FakeNotifications : INotificationService
 {
     public List<string> Shown { get; } = [];
 
+    public List<ShownAction> WithAction { get; } = [];
+
     public void Show(string message) => Shown.Add(message);
 
-    public List<(string Message, string ActionText, Action Action, TimeSpan Duration)> WithAction { get; } = [];
+    public void Show(string message, string actionLabel, Action action) =>
+        Show(message, actionLabel, action, TimeSpan.FromSeconds(8));
 
-    public void Show(string message, string actionText, Action action, TimeSpan duration) =>
-        WithAction.Add((message, actionText, action, duration));
+    public void Show(string message, string actionLabel, Action action, TimeSpan duration) =>
+        WithAction.Add(new ShownAction(message, actionLabel, action, duration));
+}
+
+/// <summary>A Snackbar message with an action, as <see cref="FakeNotifications"/> recorded it.</summary>
+public sealed record ShownAction(string Message, string ActionLabel, Action Action, TimeSpan Duration)
+{
+    public string ActionText => ActionLabel;
+
+    public void Deconstruct(out string message, out string actionLabel, out Action action)
+    {
+        message = Message;
+        actionLabel = ActionLabel;
+        action = Action;
+    }
 }
 
 public sealed class FakeRelauncher : IAppRelauncher

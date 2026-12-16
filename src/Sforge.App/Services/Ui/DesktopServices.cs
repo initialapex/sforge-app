@@ -55,11 +55,16 @@ public sealed class LinkOpener : ILinkOpener
 /// <summary>The main window's Snackbar: its message queue is shared with MainWindow, which binds it.</summary>
 public sealed class NotificationService(SnackbarMessageQueue queue) : INotificationService
 {
+    // Long enough to reach the action button after reading the message.
+    private static readonly TimeSpan ActionDuration = TimeSpan.FromSeconds(8);
+
     public void Show(string message) => OnUiThread(() => queue.Enqueue(message));
 
-    public void Show(string message, string actionText, Action action, TimeSpan duration) =>
+    public void Show(string message, string actionLabel, Action action) => Show(message, actionLabel, action, ActionDuration);
+
+    public void Show(string message, string actionLabel, Action action, TimeSpan duration) =>
         OnUiThread(() => queue.Enqueue(
-            message, actionText, _ => action(), null, promote: false, neverConsiderToBeDuplicate: false, durationOverride: duration));
+            message, actionLabel, _ => action(), null, promote: false, neverConsiderToBeDuplicate: false, durationOverride: duration));
 
     // The queue is shown by the Snackbar on the UI thread; enqueue there.
     private static void OnUiThread(Action enqueue)

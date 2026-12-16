@@ -65,7 +65,7 @@ at the next launch; the Snackbar offers "restart now". All texts come from
 - Preconditions: new `--data-dir`, no `--locale`.
 - Steps:
   1. Pick the language that the Windows display language does not give -> Snackbar Text "介面語言改成 …，下次啟動時套用。"
-     / "UI language set to …. It applies at the next launch." and `LanguageRestartButton`; settings.json holds it;
+     / "UI language set to …. It applies at the next launch." and `MainSnackbarAction`; settings.json holds it;
      the reopened menu shows it checked and the note 已儲存，下次啟動時套用。 / Saved. It applies at the next launch.
   2. Close and launch again with the same `--data-dir` -> `TitleBarClose` and `TopBarLanguage` in that language.
   3. Pick follow Windows, relaunch -> the Windows display language again.
@@ -75,7 +75,7 @@ at the next launch; the Snackbar offers "restart now". All texts come from
 - Preconditions: `--repo` this worktree, `--sforge` 0.3.0 or later, new `--data-dir`, `--locale zh-TW`, no chat
   started.
 - Steps:
-  1. Pick English, click `LanguageRestartButton` -> no dialog; the old process exits (code 0); a new process (its
+  1. Pick English, click `MainSnackbarAction` -> no dialog; the old process exits (code 0); a new process (its
      parent is the old PID) runs with `--data-dir --sforge --repo` and no `--locale`, and shows the same repository
      (`TopBarRepoName`) in English.
 - Evidence: PIDs and command lines before and after, tree of the new window. Point `sforge ui` at the new PID with
@@ -88,8 +88,8 @@ without "restart now", restart dialog (`RestartDialog`, `RestartDialogText`, `Re
 loading, empty, disabled: n/a
 
 ## Gotchas
-- The Snackbar message has no AutomationId (MaterialDesign builds it): find it by its text. `LanguageRestartButton`
-  is set on every Snackbar action button; the language restart is today's only action.
+- The Snackbar message has no AutomationId (MaterialDesign builds it): find it by its text. `MainSnackbarAction`
+  is the AutomationId of every Snackbar action button (看對話 in the inbox, 立即重新啟動 here).
 - The menu items show their check visually only; they expose no TogglePattern.
 - `sforge ui` sends no keys: the menu's keyboard (opens on the checked item, arrows, Esc back to the button) was
   checked with SendKeys after making sure the foreground window was the instance under test.

@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -20,13 +21,7 @@ public partial class MainWindow : Window
 
         // Short messages from the ViewModels (INotificationService) arrive through this shared queue.
         MainSnackbar.MessageQueue = messages;
-
-        // The only Snackbar action is the language change's "restart now": its button gets that AutomationId. Built
-        // on the toolkit's own action button style, which is a theme style and has no resource key to reach from XAML.
-        MainSnackbar.ActionButtonStyle = new Style(typeof(Button), MainSnackbar.ActionButtonStyle)
-        {
-            Setters = { new Setter(System.Windows.Automation.AutomationProperties.AutomationIdProperty, "LanguageRestartButton") },
-        };
+        MainSnackbar.Loaded += OnSnackbarLoaded;
 
         // The title bar: Snap Layouts on the maximize button and the maximized inset (after InitializeComponent,
         // so its hook answers WM_NCHITTEST before WindowChrome's).
@@ -39,6 +34,18 @@ public partial class MainWindow : Window
             {
                 await window.OnActivatedAsync();
             }
+        };
+    }
+
+    // A message's action button (看對話 after answers were sent, 立即重新啟動 after a language change) carries an
+    // AutomationId. The toolkit's style comes
+    // from the Snackbar's theme style, whose resources are not reachable by key, so it is extended once it is applied.
+    private void OnSnackbarLoaded(object sender, RoutedEventArgs e)
+    {
+        MainSnackbar.Loaded -= OnSnackbarLoaded;
+        MainSnackbar.ActionButtonStyle = new Style(typeof(Button), MainSnackbar.ActionButtonStyle)
+        {
+            Setters = { new Setter(AutomationProperties.AutomationIdProperty, "MainSnackbarAction") },
         };
     }
 

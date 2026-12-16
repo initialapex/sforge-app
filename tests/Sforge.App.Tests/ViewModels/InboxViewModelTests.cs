@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Time.Testing;
+using Sforge.App.Core.Bridge;
 using Sforge.App.Core.Cli;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Localization;
@@ -12,7 +13,10 @@ namespace Sforge.App.Tests.ViewModels;
 /// <summary>The inbox page (screen C): sections, items, and what their buttons do.</summary>
 public sealed class InboxViewModelTests
 {
-    private const string Copied = "已複製，貼到這個工作區的終端機";
+    // inbox.card-*: the app's session in w4.
+    private static readonly Guid S4 = Guid.Parse("44444444-4444-4444-4444-444444444444");
+
+    private const string Header = "我對 20261209-device-refresh 的 Open 問題的回答（請寫進 Decisions，by: developer）：";
 
     private readonly FakeTimeProvider _time = new(Now);
     private readonly InboxHub _fixture = new();
@@ -21,11 +25,13 @@ public sealed class InboxViewModelTests
     private readonly FakeClipboard _clipboard = new();
     private readonly FakeNotifications _notifications = new();
     private readonly FakeFolderOpener _folders = new();
+    private readonly FakeConversations _conversations = new();
+    private readonly FakeChatPanel _chat = new();
 
     private ForgeHub Hub => _fixture.Hub;
 
     private InboxViewModel Create(AppLocale locale = AppLocale.TraditionalChinese) =>
-        new(Hub, _sessions, _closer, _clipboard, _notifications, _folders, new Localizer(locale), _time);
+        new(Hub, _sessions, _closer, _clipboard, _notifications, _folders, new Localizer(locale), _time, _chat, _conversations);
 
     private static InboxSectionViewModel Section(InboxViewModel page, string key) => Assert.Single(page.Sections, s => s.Key == key);
 
@@ -41,12 +47,37 @@ public sealed class InboxViewModelTests
     private static DecisionCardViewModel Card(InboxViewModel page, string slug) =>
         Assert.Single(Group(page, W4.Id).Cards, c => c.Slug == slug);
 
-    // The page of inbox.cards: w4 alone, with Open a, b, and c after b.
+    // The page of inbox.cards: w4 alone, with Open a, b, and c after b, and the app's session S4 running there
+    // (answerable-rule: without it the cards are read-only).
     private void CardsHub()
     {
         _fixture.OpenRepository();
         _fixture.List(W4);
         _fixture.Read(W4, Req(CardA, CardB, CardC));
+        Hub.Apply(new AgentSessionOpened(S4, W4.Id, W4.Id + "-lead", Now));
+    }
+
+    // w4 as in CardsHub but without an app session: a terminal's or Claude Code Desktop's agent works there.
+    private void ReadOnlyHub()
+    {
+        _fixture.OpenRepository();
+        _fixture.List(W4);
+        _fixture.Read(W4, Req(CardA, CardB, CardC));
+    }
+
+    // a: the second option; b: 其他 "45 s".
+    private static void AnswerAB(InboxViewModel page)
+    {
+        Card(page, "a").Options[1].IsSelected = true;
+        Card(page, "b").IsOtherSelected = true;
+        Card(page, "b").OtherText = "45 s";
+    }
+
+    // The developer's clock reads UTC+8, like Now.
+    private void TaipeiClock(DateTimeOffset at)
+    {
+        _time.SetLocalTimeZone(TimeZoneInfo.CreateCustomTimeZone("UTC+8", TimeSpan.FromHours(8), "UTC+8", "UTC+8"));
+        _time.SetUtcNow(at);
     }
 
     [Fact]
@@ -336,7 +367,7 @@ public sealed class InboxViewModelTests
         Card(page, "a").Options[1].IsSelected = true;
 
         Assert.Equal(new CardAnswer(1, null), Hub.State.Drafts[W4.Id].Answers["a"]);
-        Assert.Equal("已選，待複製", Card(page, "a").PickedText);
+        Assert.Equal("已選，待送出", Card(page, "a").PickedText);
         Assert.True(Card(page, "a").Options[1].IsSelected);
     }
 
@@ -375,106 +406,360 @@ public sealed class InboxViewModelTests
     }
 
     [Fact]
-    [Trait("AC", "inbox.card-copy")]
-    public void NothingPicked_CopyReadsZero_AndIsDisabled()
+    [Trait("AC", "inbox.card-answerable")]
+    public void WithAnAppSession_TheCardsCanBeAnswered_AndSent()
     {
         CardsHub();
 
         var group = Group(Create(), W4.Id);
 
-        Assert.Equal("複製回答（0）", group.CopyLabel);
-        Assert.False(group.CopyCommand.CanExecute(null));
+        Assert.True(group.IsAnswerable);
+        Assert.Null(group.ReadOnlyText);
+        Assert.Equal("送出回答（0）", group.SendLabel);
+        Assert.All(group.Cards, c => Assert.False(c.IsReadOnly));
+        Assert.Equal("其他", group.Cards[0].OtherLabel);
+    }
+
+    [Theory]
+    [Trait("AC", "inbox.card-answerable")]
+    [InlineData(true, 0)]
+    [InlineData(false, 1)]
+    public void AStoppedOrFailedAppSession_StillAnswers(bool stopped, int exitCode)
+    {
+        CardsHub();
+        Hub.Apply(new AgentSessionEnded(S4, stopped, exitCode, stopped ? null : "boom", Now));
+
+        Assert.True(Group(Create(), W4.Id).IsAnswerable);
     }
 
     [Fact]
-    [Trait("AC", "inbox.card-copy")]
-    public void TwoAnswers_CopyReadsTwo()
+    [Trait("AC", "inbox.card-answerable")]
+    public void WithoutAnAppSession_TheCardsAreReadOnly()
+    {
+        ReadOnlyHub();
+
+        var group = Group(Create(), W4.Id);
+        var a = Assert.Single(group.Cards, c => c.Slug == "a");
+
+        Assert.False(group.IsAnswerable);
+        Assert.Equal("這個工作區的 agent 在終端機或 Claude Code Desktop 執行，請到那裡回答。", group.ReadOnlyText);
+        Assert.Equal("開啟工作區資料夾", group.OpenFolderLabel);
+        Assert.False(group.SendCommand.CanExecute(null));
+        Assert.All(group.Cards, c => Assert.True(c.IsReadOnly));
+        Assert.Equal("裝置離線要怎麼判斷？", a.Question);
+        Assert.Equal(["一段時間沒收到心跳", "驅動程式發出的斷線事件"], a.Options.Select(o => o.Text));
+        Assert.Equal([true, false], a.Options.Select(o => o.IsRecommended));
+        Assert.Equal("理由：只有 USB 裝置會觸發驅動的斷線事件。", a.WhyText);
+    }
+
+    [Fact]
+    [Trait("AC", "inbox.card-answerable")]
+    public void ReadOnly_OpenFolder_OpensTheWorktreeInExplorer()
+    {
+        ReadOnlyHub();
+
+        Group(Create(), W4.Id).OpenFolderCommand.Execute(null);
+
+        Assert.Equal([W4.Path], _folders.Opened);
+    }
+
+    [Fact]
+    [Trait("AC", "inbox.card-answerable")]
+    public void AnAppSessionStarting_MakesTheCardsAnswerable_WithoutAPageChange()
+    {
+        ReadOnlyHub();
+        var page = Create();
+        Assert.False(Group(page, W4.Id).IsAnswerable);
+
+        Hub.Apply(new AgentSessionOpened(S4, W4.Id, W4.Id + "-lead", Now));
+
+        Assert.True(Group(page, W4.Id).IsAnswerable);
+        Assert.Null(Group(page, W4.Id).ReadOnlyText);
+        Assert.All(Group(page, W4.Id).Cards, c => Assert.False(c.IsReadOnly));
+    }
+
+    [Fact]
+    [Trait("AC", "inbox.card-send")]
+    public void NothingPicked_SendReadsZero_AndIsDisabled_TwoPicked_ReadsTwo()
     {
         CardsHub();
         var page = Create();
 
-        Card(page, "a").Options[1].IsSelected = true;
-        Card(page, "b").IsOtherSelected = true;
-        Card(page, "b").OtherText = "45 s";
+        Assert.Equal("送出回答（0）", Group(page, W4.Id).SendLabel);
+        Assert.False(Group(page, W4.Id).SendCommand.CanExecute(null));
 
-        Assert.Equal("複製回答（2）", Group(page, W4.Id).CopyLabel);
-        Assert.True(Group(page, W4.Id).CopyCommand.CanExecute(null));
+        AnswerAB(page);
+
+        Assert.Equal("送出回答（2）", Group(page, W4.Id).SendLabel);
+        Assert.True(Group(page, W4.Id).SendCommand.CanExecute(null));
     }
 
     [Fact]
-    [Trait("AC", "inbox.card-copy")]
-    public void OtherWithoutText_DoesNotCount()
+    [Trait("AC", "inbox.card-send")]
+    public async Task Send_GivesTheAppAgentOneMessage_WithEachQuestionAndAnswer()
     {
         CardsHub();
         var page = Create();
+        AnswerAB(page);
 
-        Card(page, "a").Options[1].IsSelected = true;
-        Card(page, "b").IsOtherSelected = true;
+        await Group(page, W4.Id).SendCommand.ExecuteAsync(null);
 
-        Assert.Equal("複製回答（1）", Group(page, W4.Id).CopyLabel);
-    }
-
-    [Fact]
-    [Trait("AC", "inbox.card-copy")]
-    public void Copy_PutsTheMessageOnTheClipboard_AndTheAnswersStay()
-    {
-        CardsHub();
-        var page = Create();
-        Card(page, "a").Options[1].IsSelected = true;
-        Card(page, "b").IsOtherSelected = true;
-        Card(page, "b").OtherText = "45 s";
-
-        Group(page, W4.Id).CopyCommand.Execute(null);
-
+        var (workspace, text) = Assert.Single(_conversations.Sent);
+        Assert.Equal(W4.Id, workspace);
         Assert.Equal(
-            "我對 20261209-device-refresh 的 Open 問題的回答（請寫進 Decisions，by: developer）：\n- a: 驅動程式發出的斷線事件\n- b: 45 s",
-            _clipboard.Text);
-        Assert.Equal([Copied], _notifications.Shown);
-        Assert.True(Card(page, "a").Options[1].IsSelected);
-        Assert.Equal("45 s", Card(page, "b").OtherText);
-        Assert.Equal(2, Hub.State.Drafts[W4.Id].Answers.Count);
+            Header + "\n- a（裝置離線要怎麼判斷？）：驅動程式發出的斷線事件\n- b（多久沒有心跳算離線？）：45 s",
+            text);
     }
 
     [Fact]
-    [Trait("AC", "inbox.card-copy")]
-    public void English_FirstLineOfTheMessage()
+    [Trait("AC", "inbox.card-send")]
+    public async Task WhileTheSendRuns_TheButtonReadsSending_AndIsDisabled()
+    {
+        CardsHub();
+        var page = Create();
+        AnswerAB(page);
+        _conversations.SendGate = new TaskCompletionSource<bool>();
+
+        var sending = Group(page, W4.Id).SendCommand.ExecuteAsync(null);
+
+        Assert.Equal("送出中…", Group(page, W4.Id).SendLabel);
+        Assert.False(Group(page, W4.Id).SendCommand.CanExecute(null));
+        _conversations.SendGate.SetResult(true);
+        await sending;
+        Assert.Equal("送出回答（2）", Group(page, W4.Id).SendLabel);
+    }
+
+    [Fact]
+    [Trait("AC", "inbox.card-send")]
+    public async Task ASentAnswer_SaysSoWithShowConversation_AndThePageStays()
+    {
+        CardsHub();
+        var page = Create();
+        AnswerAB(page);
+
+        await Group(page, W4.Id).SendCommand.ExecuteAsync(null);
+
+        var (message, label, action) = Assert.Single(_notifications.WithAction);
+        Assert.Equal("已送出給 agent", message);
+        Assert.Equal("看對話", label);
+        Assert.Empty(_chat.Shown);
+        action();
+        Assert.Equal([(W4.Id, ChatFocus.End)], _chat.Shown);
+    }
+
+    [Fact]
+    [Trait("AC", "inbox.card-send")]
+    public async Task English_TheHeaderAndALine()
     {
         CardsHub();
         var page = Create(AppLocale.English);
         Card(page, "a").Options[1].IsSelected = true;
 
-        Group(page, W4.Id).CopyCommand.Execute(null);
+        await Group(page, W4.Id).SendCommand.ExecuteAsync(null);
 
-        Assert.StartsWith(
-            "My answers to the Open questions of 20261209-device-refresh (write them in Decisions, by: developer):\n",
-            _clipboard.Text,
-            StringComparison.Ordinal);
+        Assert.Equal(
+            "My answers to the Open questions of 20261209-device-refresh (write them in Decisions, by: developer):\n- a (裝置離線要怎麼判斷？): 驅動程式發出的斷線事件",
+            Assert.Single(_conversations.Sent).Text);
     }
 
     [Fact]
-    [Trait("AC", "clipboard.inbox-failure")]
-    public void Copy_WhenTheClipboardRefuses_SaysSo_AndTheAnswersStayForASecondClick()
+    [Trait("AC", "inbox.card-sent")]
+    public async Task AfterTheSend_SentAtTheTime_ThePicksStay_AndTheButtonWaitsForAChange()
+    {
+        CardsHub();
+        TaipeiClock(new DateTimeOffset(2026, 12, 11, 14, 32, 0, TimeSpan.FromHours(8)));
+        var page = Create();
+        AnswerAB(page);
+
+        await Group(page, W4.Id).SendCommand.ExecuteAsync(null);
+
+        var group = Group(page, W4.Id);
+        Assert.Equal("已送出 14:32", group.SentText);
+        Assert.Equal(["已送出", "已送出"], group.Cards.Select(c => c.StateText));
+        Assert.True(Card(page, "a").Options[1].IsSelected);
+        Assert.Equal("45 s", Card(page, "b").OtherText);
+        Assert.Equal("送出回答（2）", group.SendLabel);
+        Assert.False(group.SendCommand.CanExecute(null));
+    }
+
+    [Fact]
+    [Trait("AC", "inbox.card-sent")]
+    public async Task AChangedPick_ReadsPickedAgain_AndTheNextSendSendsEveryAnswer()
+    {
+        CardsHub();
+        TaipeiClock(new DateTimeOffset(2026, 12, 11, 14, 32, 0, TimeSpan.FromHours(8)));
+        var page = Create();
+        AnswerAB(page);
+        await Group(page, W4.Id).SendCommand.ExecuteAsync(null);
+
+        Card(page, "b").OtherText = "60 s";
+
+        Assert.Equal("已送出", Card(page, "a").StateText);
+        Assert.Equal("已選，待送出", Card(page, "b").StateText);
+        Assert.True(Group(page, W4.Id).SendCommand.CanExecute(null));
+
+        await Group(page, W4.Id).SendCommand.ExecuteAsync(null);
+
+        Assert.Equal(2, _conversations.Sent.Count);
+        Assert.Equal(
+            Header + "\n- a（裝置離線要怎麼判斷？）：驅動程式發出的斷線事件\n- b（多久沒有心跳算離線？）：60 s",
+            _conversations.Sent[^1].Text);
+    }
+
+    [Fact]
+    [Trait("AC", "inbox.card-sent")]
+    public async Task ThePageAgain_StillReadsSent()
+    {
+        CardsHub();
+        TaipeiClock(new DateTimeOffset(2026, 12, 11, 14, 32, 0, TimeSpan.FromHours(8)));
+        var first = Create();
+        AnswerAB(first);
+        await Group(first, W4.Id).SendCommand.ExecuteAsync(null);
+
+        var again = Create();
+
+        Assert.Equal("已送出 14:32", Group(again, W4.Id).SentText);
+        Assert.True(Card(again, "a").Options[1].IsSelected);
+        Assert.False(Group(again, W4.Id).SendCommand.CanExecute(null));
+    }
+
+    [Fact]
+    [Trait("AC", "inbox.card-sent")]
+    public async Task OnAnotherDay_TheSentTimeHasItsDate()
+    {
+        CardsHub();
+        TaipeiClock(new DateTimeOffset(2026, 12, 11, 14, 32, 0, TimeSpan.FromHours(8)));
+        var page = Create();
+        AnswerAB(page);
+        await Group(page, W4.Id).SendCommand.ExecuteAsync(null);
+
+        _time.Advance(TimeSpan.FromDays(1));
+        _fixture.List(W4);
+
+        Assert.Equal("已送出 12/11 14:32", Group(page, W4.Id).SentText);
+    }
+
+    [Fact]
+    [Trait("AC", "inbox.card-send-failed")]
+    public async Task AFailedSend_SaysWhyInTheGroupAndTheSnackbar_AndThePicksStay()
+    {
+        CardsHub();
+        Hub.Apply(new AgentSessionEnded(S4, false, 1, "starting claude\nboom", Now));
+        var page = Create();
+        AnswerAB(page);
+        _conversations.Result = false;
+
+        await Group(page, W4.Id).SendCommand.ExecuteAsync(null);
+
+        var group = Group(page, W4.Id);
+        Assert.Equal("無法送出：boom", group.SendErrorText);
+        Assert.Equal(["無法送出：boom"], _notifications.Shown);
+        Assert.Empty(_notifications.WithAction);
+        Assert.Null(group.SentText);
+        Assert.True(Card(page, "a").Options[1].IsSelected);
+        Assert.Equal("45 s", Card(page, "b").OtherText);
+        Assert.True(group.SendCommand.CanExecute(null));
+    }
+
+    [Fact]
+    [Trait("AC", "inbox.card-send-failed")]
+    public async Task AFailedSendWithoutAFailedSession_SaysTheAgentDidNotGetIt()
+    {
+        CardsHub();
+        var page = Create();
+        AnswerAB(page);
+        _conversations.Result = false;
+
+        await Group(page, W4.Id).SendCommand.ExecuteAsync(null);
+
+        Assert.Equal("無法送出：agent 沒有收到訊息", Group(page, W4.Id).SendErrorText);
+    }
+
+    [Fact]
+    [Trait("AC", "inbox.card-send-failed")]
+    public async Task TheNextSendThatWorks_ClearsTheError()
+    {
+        CardsHub();
+        var page = Create();
+        AnswerAB(page);
+        _conversations.Result = false;
+        await Group(page, W4.Id).SendCommand.ExecuteAsync(null);
+
+        _conversations.Result = true;
+        await Group(page, W4.Id).SendCommand.ExecuteAsync(null);
+
+        Assert.Null(Group(page, W4.Id).SendErrorText);
+        Assert.NotNull(Group(page, W4.Id).SentText);
+    }
+
+    // send-beside-terminal: the app's session stopped and the list says w4 runs, so a terminal's agent is at work.
+    private void BesideATerminalHub()
+    {
+        CardsHub();
+        Hub.Apply(new AgentSessionEnded(S4, true, 0, null, Now));
+        _fixture.List(W4 with { Activity = AgentActivity.Running, ActivityUpdatedAt = Now.AddMinutes(1) });
+    }
+
+    [Fact]
+    [Trait("AC", "inbox.card-send-confirm")]
+    public async Task BesideATerminalsAgent_SendAsksFirst()
+    {
+        BesideATerminalHub();
+        var page = Create();
+        Card(page, "a").Options[1].IsSelected = true;
+
+        await Group(page, W4.Id).SendCommand.ExecuteAsync(null);
+
+        var group = Group(page, W4.Id);
+        Assert.Empty(_conversations.Sent);
+        Assert.True(group.IsConfirming);
+        Assert.Equal("終端機裡已有 agent 在這個工作區工作，仍要再啟動一個？", group.ConfirmText);
+        Assert.Equal("仍要送出", group.ConfirmSendLabel);
+        Assert.Equal("取消", group.ConfirmCancelLabel);
+    }
+
+    [Fact]
+    [Trait("AC", "inbox.card-send-confirm")]
+    public async Task Cancel_SendsNothing()
+    {
+        BesideATerminalHub();
+        var page = Create();
+        Card(page, "a").Options[1].IsSelected = true;
+        await Group(page, W4.Id).SendCommand.ExecuteAsync(null);
+
+        Group(page, W4.Id).CancelConfirmCommand.Execute(null);
+
+        Assert.False(Group(page, W4.Id).IsConfirming);
+        Assert.Empty(_conversations.Sent);
+    }
+
+    [Fact]
+    [Trait("AC", "inbox.card-send-confirm")]
+    public async Task SendAnyway_SendsOnce()
+    {
+        BesideATerminalHub();
+        var page = Create();
+        Card(page, "a").Options[1].IsSelected = true;
+        await Group(page, W4.Id).SendCommand.ExecuteAsync(null);
+
+        await Group(page, W4.Id).ConfirmSendCommand.ExecuteAsync(null);
+
+        Assert.False(Group(page, W4.Id).IsConfirming);
+        Assert.Single(_conversations.Sent);
+    }
+
+    [Fact]
+    [Trait("AC", "inbox.card-send-confirm")]
+    public async Task NoTerminalAgent_SendsAtOnce()
     {
         CardsHub();
         var page = Create();
         Card(page, "a").Options[1].IsSelected = true;
-        Card(page, "b").IsOtherSelected = true;
-        Card(page, "b").OtherText = "45 s";
-        _clipboard.Refuses = true;
 
-        Group(page, W4.Id).CopyCommand.Execute(null);
+        await Group(page, W4.Id).SendCommand.ExecuteAsync(null);
 
-        Assert.Equal(["沒有複製成功：剪貼簿目前無法使用，請再按一次"], _notifications.Shown);
-        Assert.Equal("複製回答（2）", Group(page, W4.Id).CopyLabel);
-        Assert.True(Card(page, "a").Options[1].IsSelected);
-        Assert.Equal("45 s", Card(page, "b").OtherText);
-
-        _clipboard.Refuses = false;
-        Assert.True(Group(page, W4.Id).CopyCommand.CanExecute(null));
-        Group(page, W4.Id).CopyCommand.Execute(null);
-
-        Assert.Equal(Copied, _notifications.Shown[^1]);
-        Assert.EndsWith("\n- a: 驅動程式發出的斷線事件\n- b: 45 s", _clipboard.Text, StringComparison.Ordinal);
+        Assert.False(Group(page, W4.Id).IsConfirming);
+        Assert.Single(_conversations.Sent);
     }
 
     // w5 in verify (m1 no result, m2 PASS at HEAD, auto x no result), w8 in implement with a manual case not ok,
