@@ -1,6 +1,8 @@
 # Start screen
 
-Without `--repo` the app opens on the start screen ("開啟一個 repo"): "開啟資料夾…" opens the Windows folder dialog,
+Without `--repo` the app opens on the start screen. Its top is one card (Surface, 1 DIP line, corner 10, 32 DIP
+below the bar) holding the sforge logo (`StartLogo`, 192 x 43.25 DIP, the light or dark version of the app theme),
+24 DIP below it the title ("開啟一個 repo"), the lead text and the actions: "開啟資料夾…" opens the Windows folder dialog,
 "從 remote clone…" (`StartClone`) opens the clone page ([clone.md](clone.md)), a
 folder (or a file, whose folder counts) can be dropped anywhere on the page, and "最近開過的" lists up to 10 folders
 opened before (newest first, from `<data-dir>\recent.json`; folders that no longer exist are left out). Each recent
@@ -40,6 +42,17 @@ red "這台電腦有 N 項要處理，開啟資料夾後會列出來。" (or the
   2. Click `StartOpenFolder` -> a Windows folder dialog opens; close it -> still `StartPage`.
   3. Click `StartRecent0` -> the app for that folder (`TopBarRepoName`).
 - Evidence: tree.txt, screenshots.
+
+### start.logo-card  [agent]
+- Preconditions: 10 recent folders in the data folder, window 1280 x 800.
+- Steps:
+  1. `StartLogo` (Name "sforge") is 192 x 43.25 DIP at the top of the card that holds `StartTitle`, the lead text,
+     `StartOpenFolder`, `StartClone` and `StartDropZone`; `StartTitle` is 24 DIP below the logo; the card starts
+     32 DIP below the bar.
+  2. The logo is the version of the Windows theme (`AppsUseLightTheme` 1: ink S on the white card; 0: paper S on
+     #171717); a zoomed crop shows no seam or fringe.
+  3. `StartOpenFolder`, `StartClone`, `StartDropZone` and `StartRecent0` are on screen without scrolling.
+- Evidence: tree.txt with rectangles, screenshot, crop.
 
 ### start.drag-drop  [manual]
 - Steps: the developer drags a repository folder from File Explorer onto the page -> its check runs, then the app
