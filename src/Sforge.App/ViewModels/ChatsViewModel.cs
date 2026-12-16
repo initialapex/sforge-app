@@ -25,8 +25,9 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
     private readonly Localizer _localizer;
     private readonly TimeProvider _time;
 
-    // The rows as last built, by key: a rebuild keeps a row that shows the same, so the list keeps its focus.
-    private readonly Dictionary<string, (RowLook Look, ChatRowViewModel Row)> _built = new(StringComparer.Ordinal);
+    // The rows as last built, by key: a rebuild updates the row of the same key in place, so the list keeps its
+    // selection and focus while the conversation's state changes.
+    private readonly Dictionary<string, ChatRowViewModel> _built = new(StringComparer.Ordinal);
 
     // Chats linked while the app runs whose conversation has not been opened since (the green chip).
     private readonly HashSet<Guid> _newLinks = [];
@@ -332,20 +333,20 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
         IsNoMatch = search.Length > 0 && !shown.Any(r => !r.IsDraft);
         NoMatchText = IsNoMatch ? _localizer.Format("chats.noMatch", search) : string.Empty;
 
+        // The selection stays on its key; a new chat is selected once the hub lists it. Read before the list changes:
+        // a list box clears its selection when the selected row leaves it.
+        var selectedKey = _selectWhenListed is { } pending && rows.Any(r => r.SessionId == pending && r.CanDelete)
+            ? ChatKey(pending)
+            : Selected?.Key;
+        if (selectedKey == ChatKey(_selectWhenListed))
+        {
+            _selectWhenListed = null;
+        }
+
         _building = true;
         try
         {
             Collections.Sync(Rows, shown);
-
-            // The selection follows its row to the rebuilt one; a new chat is selected once the hub lists it.
-            var selectedKey = _selectWhenListed is { } pending && rows.Any(r => r.SessionId == pending && r.CanDelete)
-                ? ChatKey(pending)
-                : Selected?.Key;
-            if (selectedKey == ChatKey(_selectWhenListed))
-            {
-                _selectWhenListed = null;
-            }
-
             Selected = rows.FirstOrDefault(r => r.Key == selectedKey);
         }
         finally
@@ -354,43 +355,25 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
         }
     }
 
-    // A row that shows the same stays the same object; its delete question and chip survive a rebuild.
-    private ChatRowViewModel RowOf(RowLook look)
+    // A key is one row object for as long as it is listed; its delete question and chip survive a rebuild.
+    private ChatRowViewModel RowOf(ChatRowLook look)
     {
-        if (_built.TryGetValue(look.Key, out var built) && built.Look == look)
+        if (_built.TryGetValue(look.Key, out var row))
         {
-            built.Row.IsChipNew = look.SessionId is { } kept && _newLinks.Contains(kept) && look.CanDelete;
-            return built.Row;
+            row.Show(look);
+        }
+        else
+        {
+            row = new ChatRowViewModel(look) { IsConfirmingDelete = look.Key == _confirmingKey };
+            _built[look.Key] = row;
         }
 
-        var row = new ChatRowViewModel
-        {
-            Key = look.Key,
-            AutomationId = look.Key,
-            SessionId = look.SessionId,
-            WorkspaceId = look.WorkspaceId,
-            Title = look.Title,
-            LastReply = look.LastReply,
-            StateKey = look.StateKey,
-            StateText = look.StateText,
-            TimeText = look.TimeText,
-            WorkspaceChip = look.WorkspaceChip,
-            CanDelete = look.CanDelete,
-            DeleteQuestion = look.DeleteQuestion,
-            DeleteNote = look.DeleteNote,
-            IsWaiting = look.IsWaiting,
-            IsDraft = look.IsDraft,
-            IsReadOnly = look.IsReadOnly,
-            IsFailed = look.IsFailed,
-            IsChipNew = look.SessionId is { } id && _newLinks.Contains(id) && look.CanDelete,
-            IsConfirmingDelete = look.Key == _confirmingKey,
-        };
-        _built[look.Key] = (look, row);
+        row.IsChipNew = look.SessionId is { } id && _newLinks.Contains(id) && look.CanDelete;
         return row;
     }
 
     // The chats not deleted, and every listed workspace whose conversation is not one of them (chat-page-layout).
-    private IEnumerable<(RowLook Look, DateTimeOffset At)> Looks(HubState state)
+    private IEnumerable<(ChatRowLook Look, DateTimeOffset At)> Looks(HubState state)
     {
         var chats = state.Sessions.Where(s => s is { IsChat: true, HiddenFromChats: false }).ToList();
         foreach (var chat in chats)
@@ -407,7 +390,7 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
         }
     }
 
-    private RowLook ChatLook(HubState state, AgentSessionInfo chat)
+    private ChatRowLook ChatLook(HubState state, AgentSessionInfo chat)
     {
         var transcript = state.Transcripts.GetValueOrDefault(chat.SessionId);
         var activity = WorkspaceSessions.ActivityOf(state, chat);
@@ -416,7 +399,7 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
         var (stateKey, stateText) = readOnly ? ("readonly", _localizer.Get("chats.readOnly")) : StateOf(activity);
         var title = TitleOf(state, chat);
         string[] note = running ? [_localizer.Get("chats.delete.running"), _localizer.Get("chats.delete.note")] : [_localizer.Get("chats.delete.note")];
-        return new RowLook(
+        return new ChatRowLook(
             ChatKey(chat.SessionId)!,
             chat.SessionId,
             chat.WorkspaceId,
@@ -435,11 +418,11 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
             !readOnly && activity == SessionActivity.Failed);
     }
 
-    private RowLook WorkspaceLook(HubState state, WorkspaceInfo workspace, AgentSessionInfo session)
+    private ChatRowLook WorkspaceLook(HubState state, WorkspaceInfo workspace, AgentSessionInfo session)
     {
         var activity = WorkspaceSessions.ActivityOf(state, session);
         var (stateKey, stateText) = StateOf(activity);
-        return new RowLook(
+        return new ChatRowLook(
             "ChatRow-ws-" + workspace.Id,
             session.SessionId,
             workspace.Id,
@@ -458,7 +441,7 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
             activity == SessionActivity.Failed);
     }
 
-    private RowLook Draft() => new(
+    private ChatRowLook Draft() => new(
         DraftKey,
         null,
         null,
@@ -517,89 +500,106 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
         workspaceId.Length > 9 && workspaceId[8] == '-' && workspaceId[..8].All(char.IsAsciiDigit) ? workspaceId[9..] : workspaceId;
 
     private static bool Matches(string? text, string search) => text?.Contains(search, StringComparison.OrdinalIgnoreCase) == true;
-
-    // What one row shows; two equal looks are the same row.
-    private sealed record RowLook(
-        string Key,
-        Guid? SessionId,
-        string? WorkspaceId,
-        string Title,
-        string? LastReply,
-        string StateKey,
-        string StateText,
-        string TimeText,
-        string? WorkspaceChip,
-        bool CanDelete,
-        string DeleteQuestion,
-        string DeleteNote,
-        bool IsWaiting,
-        bool IsDraft,
-        bool IsReadOnly,
-        bool IsFailed);
 }
 
 /// <summary>
 /// One row of the 對話 page: a chat (<c>ChatRow-{sessionId}</c>), a workspace conversation (<c>ChatRow-ws-{workspaceId}</c>)
 /// or the new-chat draft (<c>ChatRow-draft</c>). <see cref="StateKey"/> is working, waiting, idle, failed, readonly or draft.
+/// One object per key: a rebuild changes what it shows (<see cref="Show"/>), never which object it is.
 /// </summary>
 public sealed partial class ChatRowViewModel : ObservableObject
 {
-    /// <summary>What identifies the row across rebuilds: the same as <see cref="AutomationId"/>.</summary>
-    public required string Key { get; init; }
+    private ChatRowLook _look;
 
-    public required string AutomationId { get; init; }
+    internal ChatRowViewModel(ChatRowLook look) => _look = look;
+
+    /// <summary>What identifies the row across rebuilds: the same as <see cref="AutomationId"/>.</summary>
+    public string Key => _look.Key;
+
+    public string AutomationId => _look.Key;
 
     /// <summary>The key without <c>ChatRow-</c>: the suffix of the row's chip, delete and question AutomationIds.</summary>
     public string Id => Key["ChatRow-".Length..];
 
     /// <summary>The chat's or workspace conversation's session; null for the draft.</summary>
-    public Guid? SessionId { get; init; }
+    public Guid? SessionId => _look.SessionId;
 
     /// <summary>The workspace the row's session belongs to (its chip and the 已開工作區 card); null when none.</summary>
-    public string? WorkspaceId { get; init; }
+    public string? WorkspaceId => _look.WorkspaceId;
 
     /// <summary>The first line of the first sent message; the workspace's title for a workspace conversation.</summary>
-    public required string Title { get; init; }
+    public string Title => _look.Title;
 
     /// <summary>The first line of the last assistant text; null before one.</summary>
-    public string? LastReply { get; init; }
+    public string? LastReply => _look.LastReply;
 
-    public required string StateKey { get; init; }
+    public string StateKey => _look.StateKey;
 
-    public required string StateText { get; init; }
+    public string StateText => _look.StateText;
 
-    public string TimeText { get; init; } = string.Empty;
+    public string TimeText => _look.TimeText;
 
     /// <summary>The chip naming the workspace a chat opened, or of a workspace conversation; null when none.</summary>
-    public string? WorkspaceChip { get; init; }
+    public string? WorkspaceChip => _look.WorkspaceChip;
 
     /// <summary>True (green) until the conversation of a newly linked chat is opened.</summary>
     [ObservableProperty]
     private bool _isChipNew;
 
     /// <summary>False for a workspace conversation and the draft.</summary>
-    public bool CanDelete { get; init; }
+    public bool CanDelete => _look.CanDelete;
 
     /// <summary>True while the row shows its delete question.</summary>
     [ObservableProperty]
     private bool _isConfirmingDelete;
 
     /// <summary>刪除「title」？</summary>
-    public string DeleteQuestion { get; init; } = string.Empty;
+    public string DeleteQuestion => _look.DeleteQuestion;
 
     /// <summary>The lines under the question: it cannot be undone, and for a running chat that it is stopped first.</summary>
-    public string DeleteNote { get; init; } = string.Empty;
+    public string DeleteNote => _look.DeleteNote;
 
     /// <summary>A permission waits: orange left line, bold title, 等你允許.</summary>
-    public bool IsWaiting { get; init; }
+    public bool IsWaiting => _look.IsWaiting;
 
-    public bool IsDraft { get; init; }
+    public bool IsDraft => _look.IsDraft;
 
     /// <summary>Claude Code removed the transcript: the conversation can be read, not continued.</summary>
-    public bool IsReadOnly { get; init; }
+    public bool IsReadOnly => _look.IsReadOnly;
 
-    public bool IsFailed { get; init; }
+    public bool IsFailed => _look.IsFailed;
+
+    /// <summary>Shows the row's new look; every binding to the row reads it again.</summary>
+    internal void Show(ChatRowLook look)
+    {
+        if (look == _look)
+        {
+            return;
+        }
+
+        _look = look;
+        OnPropertyChanged(string.Empty);
+    }
 
     // UI Automation names the list item after it.
     public override string ToString() => Title;
 }
+
+/// <summary>What one row of the 對話 page shows; a rebuild that brings an equal look changes nothing.</summary>
+internal sealed record ChatRowLook(
+    string Key,
+    Guid? SessionId,
+    string? WorkspaceId,
+    string Title,
+    string? LastReply,
+    string StateKey,
+    string StateText,
+    string TimeText,
+    string? WorkspaceChip,
+    bool CanDelete,
+    string DeleteQuestion,
+    string DeleteNote,
+    bool IsWaiting,
+    bool IsDraft,
+    bool IsReadOnly,
+    bool IsFailed);
