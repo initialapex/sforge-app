@@ -24,6 +24,11 @@ selection, a composer's unsent text, opened tool outputs and the draft's prompt 
   read-only: the composer is replaced by a note and 開新對話.
 - The inbox's permission or failure of a chat without a workspace carries the chat's title; that title opens the chat
   here (`InboxItemChat-<session id>`). Chats are kept across restarts (`<data folder>\sessions\<session id>\`).
+- While this page shows, an inbox link to a workspace's conversation (the 已送出給 agent Snackbar's 看對話 included)
+  selects that workspace's row here instead of opening the hidden panel.
+- The shell's Snackbar (`MainSnackbar`) keeps to the bottom of the list pane on this page, as wide as the pane, its
+  action on its own line below the text: the middle is a WebView2, which covers native overlays. Elsewhere it spans
+  the main area. Closing or restarting the app counts a working chat as an agent at work.
 
 ## Entry points
 - `NavChat` (rail), Ctrl+N anywhere, `InboxItemChat-<session id>` (inbox item of a chat without a workspace).
