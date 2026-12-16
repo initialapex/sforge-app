@@ -84,7 +84,7 @@ again; do not drive an instance this run did not start.
 
 | AutomationId | What it is |
 |---|---|
-| `TitleBarAppName`, `TopBarRepoButton`, `TopBarEnvironment`, `TitleBarMinimize`, `TitleBarMaximize`, `TitleBarClose` | The title bar: see [features/titlebar.md](features/titlebar.md) (the repository menu, window state, hit areas) |
+| `TitleBarAppName`, `TopBarRepoButton`, `TopBarLanguage`, `TopBarEnvironment`, `TitleBarMinimize`, `TitleBarMaximize`, `TitleBarClose` | The title bar: see [features/titlebar.md](features/titlebar.md) (the repository menu, window state, hit areas) |
 | `Navigation` | The navigation rail (tab control) |
 | `NavInbox`, `NavWorkspaces`, `NavChat` | Navigation items; `click` selects the page |
 | `InboxPageTitle`, `WorkspacesPageTitle`, `ChatPageTitle` | Title text of each page (the app lands on Workspaces, or on the Inbox when it has items: [features/inbox.md](features/inbox.md)) |

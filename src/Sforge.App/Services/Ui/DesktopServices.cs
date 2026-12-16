@@ -60,8 +60,11 @@ public sealed class NotificationService(SnackbarMessageQueue queue) : INotificat
 
     public void Show(string message) => OnUiThread(() => queue.Enqueue(message));
 
-    public void Show(string message, string actionLabel, Action action) =>
-        OnUiThread(() => queue.Enqueue(message, actionLabel, _ => action(), null, false, false, ActionDuration));
+    public void Show(string message, string actionLabel, Action action) => Show(message, actionLabel, action, ActionDuration);
+
+    public void Show(string message, string actionLabel, Action action, TimeSpan duration) =>
+        OnUiThread(() => queue.Enqueue(
+            message, actionLabel, _ => action(), null, promote: false, neverConsiderToBeDuplicate: false, durationOverride: duration));
 
     // The queue is shown by the Snackbar on the UI thread; enqueue there.
     private static void OnUiThread(Action enqueue)
@@ -74,6 +77,55 @@ public sealed class NotificationService(SnackbarMessageQueue queue) : INotificat
         else
         {
             dispatcher.BeginInvoke(enqueue);
+        }
+    }
+}
+
+/// <summary>
+/// Shuts the app down and keeps the new run's start for App.OnExit, which calls <see cref="StartPending"/> after it has
+/// stopped the claude sessions and flushed the history: the new run reads the same data folder.
+/// </summary>
+public sealed class AppRelauncher(Action shutdown, Func<ProcessStartInfo, IDisposable?> start) : IAppRelauncher
+{
+    private ProcessStartInfo? _pending;
+
+    public AppRelauncher()
+        : this(() => Application.Current.Shutdown(), Process.Start)
+    {
+    }
+
+    public void Relaunch(IReadOnlyList<string> arguments)
+    {
+        ArgumentNullException.ThrowIfNull(arguments);
+        var next = new ProcessStartInfo(Environment.ProcessPath ?? "sforge-app.exe") { UseShellExecute = false };
+        foreach (var argument in arguments)
+        {
+            next.ArgumentList.Add(argument);
+        }
+
+        _pending = next;
+        shutdown();
+    }
+
+    /// <summary>Starts the run that <see cref="Relaunch"/> recorded, once; a start that fails is dropped (the app is exiting).</summary>
+    public void StartPending()
+    {
+        if (Interlocked.Exchange(ref _pending, null) is not { } next)
+        {
+            return;
+        }
+
+        try
+        {
+            using var _ = start(next);
+        }
+        catch (Win32Exception)
+        {
+            // The exe is gone or cannot be started.
+        }
+        catch (InvalidOperationException)
+        {
+            // The start info names no program.
         }
     }
 }
