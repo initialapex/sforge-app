@@ -1,4 +1,5 @@
 using System.IO;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
@@ -24,11 +25,20 @@ public sealed class BridgedWebView : ContentControl
         DependencyProperty.Register(nameof(Client), typeof(IWebPageClient), typeof(BridgedWebView));
 
     private bool _started;
+    private bool _focusWhenReady;
+
+    // The bridge each client was attached to last: a page that leaves the window detaches its client only when a newer
+    // page (the same page shown again) has not attached it meanwhile.
+    private static readonly ConditionalWeakTable<IWebPageClient, IWebBridge> Attached = [];
+
+    // The client this page attached to, and its bridge: the binding of Client is gone by the time the page leaves.
+    private (IWebPageClient Client, IWebBridge Bridge)? _attached;
 
     public BridgedWebView()
     {
         Focusable = false;
         Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
     }
 
     public Uri? Source
@@ -41,6 +51,41 @@ public sealed class BridgedWebView : ContentControl
     {
         get => (IWebPageClient?)GetValue(ClientProperty);
         set => SetValue(ClientProperty, value);
+    }
+
+    /// <summary>Gives the page the keyboard focus, once the web view is there.</summary>
+    public void FocusPage()
+    {
+        if (Content is IWebView2 { CoreWebView2: not null } && Content is UIElement view)
+        {
+            view.Focus();
+        }
+        else
+        {
+            _focusWhenReady = true;
+        }
+    }
+
+    // A page that leaves the window (another page of the rail) gives its browser back; the client hears nothing until
+    // the next load attaches it again.
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        if (!_started)
+        {
+            return;
+        }
+
+        _started = false;
+        if (_attached is var (client, bridge) && Attached.TryGetValue(client, out var latest) && ReferenceEquals(latest, bridge))
+        {
+            client.Attach(DetachedBridge.Instance);
+            Attached.Remove(client);
+        }
+
+        _attached = null;
+        var view = Content as IDisposable;
+        Content = null;
+        view?.Dispose();
     }
 
     // The one place that picks the WebView2 control: the standard HWND control. WPF cannot draw over it, so in-tree
@@ -66,6 +111,12 @@ public sealed class BridgedWebView : ContentControl
             var view = (IWebView2)element;
             await view.EnsureCoreWebView2Async(await WebViewEnvironment.GetAsync());
 
+            // Left the window while the browser started: OnUnloaded has disposed it.
+            if (!ReferenceEquals(Content, element))
+            {
+                return;
+            }
+
             var core = view.CoreWebView2;
             core.Settings.AreHostObjectsAllowed = false;
             core.Settings.IsStatusBarEnabled = false;
@@ -82,12 +133,36 @@ public sealed class BridgedWebView : ContentControl
                 }
             };
 
-            client.Attach(new WebBridge(core));
+            var bridge = new WebBridge(core);
+            _attached = (client, bridge);
+            Attached.AddOrUpdate(client, bridge);
+            client.Attach(bridge);
             core.Navigate(source.AbsoluteUri);
+            if (_focusWhenReady)
+            {
+                _focusWhenReady = false;
+                element.Focus();
+            }
         }
         catch (Exception ex) when (ex is WebView2RuntimeNotFoundException or COMException or IOException or UnauthorizedAccessException or ArgumentException)
         {
             client.OnLoadFailed(ex.Message);
         }
+    }
+}
+
+/// <summary>The bridge of a page that is gone: it posts nowhere and never receives.</summary>
+internal sealed class DetachedBridge : IWebBridge
+{
+    public static readonly DetachedBridge Instance = new();
+
+    public event EventHandler<BridgeMessage>? MessageReceived
+    {
+        add { }
+        remove { }
+    }
+
+    public void Post(BridgeMessage message)
+    {
     }
 }

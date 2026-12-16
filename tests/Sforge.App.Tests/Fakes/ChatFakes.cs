@@ -47,6 +47,42 @@ public sealed class FakeConversations : IConversations
         StopAlls++;
         return StopAllGate?.Task ?? Task.CompletedTask;
     }
+
+    /// <summary>The texts new chats were started with, in order.</summary>
+    public List<string> StartedChats { get; } = [];
+
+    /// <summary>The ids the next new chats get, in order; a new id when empty.</summary>
+    public Queue<Guid> NextChatIds { get; } = new();
+
+    public List<(Guid SessionId, string Text)> SentToSessions { get; } = [];
+
+    public List<Guid> StoppedSessions { get; } = [];
+
+    public List<Guid> DeletedChats { get; } = [];
+
+    public Task<Guid?> StartChatAsync(string text, CancellationToken cancellationToken = default)
+    {
+        StartedChats.Add(text);
+        return Task.FromResult<Guid?>(Result ? (NextChatIds.Count > 0 ? NextChatIds.Dequeue() : Guid.NewGuid()) : null);
+    }
+
+    public Task<bool> SendToSessionAsync(Guid sessionId, string text, CancellationToken cancellationToken = default)
+    {
+        SentToSessions.Add((sessionId, text));
+        return Task.FromResult(Result);
+    }
+
+    public Task StopSessionTurnAsync(Guid sessionId, CancellationToken cancellationToken = default)
+    {
+        StoppedSessions.Add(sessionId);
+        return Task.CompletedTask;
+    }
+
+    public Task DeleteChatAsync(Guid sessionId, CancellationToken cancellationToken = default)
+    {
+        DeletedChats.Add(sessionId);
+        return Task.CompletedTask;
+    }
 }
 
 /// <summary>Records which conversations other screens asked the panel to show.</summary>

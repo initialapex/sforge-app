@@ -45,6 +45,6 @@ public sealed class MainViewModelTests : IDisposable
         _viewModel.SelectedNavigationItem = _viewModel.NavigationItems[1];
         _viewModel.SelectedNavigationItem = _viewModel.NavigationItems[2];
 
-        Assert.Equal([typeof(WorkspacesViewModel), typeof(ChatViewModel)], _navigation.Requested);
+        Assert.Equal([typeof(WorkspacesViewModel), typeof(ChatsViewModel)], _navigation.Requested);
     }
 }

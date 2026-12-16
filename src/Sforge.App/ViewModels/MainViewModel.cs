@@ -10,23 +10,26 @@ namespace Sforge.App.ViewModels;
 public partial class MainViewModel : ObservableObject
 {
     private readonly Localizer _localizer;
+    private readonly ChatsViewModel? _chats;
 
     // Landing decision: after Start, the first full read picks the page unless the developer already chose one.
     private bool _awaitingLanding;
     private bool _selectingForLanding;
 
     /// <param name="hub">The hub the rail's inbox count and the landing rule read; null shows no count.</param>
-    public MainViewModel(INavigationService navigation, Localizer localizer, ChatPanelViewModel chatPanel, ForgeHub? hub = null)
+    /// <param name="chats">The 對話 page that <see cref="NewChatCommand"/> (Ctrl+N) opens with a new draft.</param>
+    public MainViewModel(INavigationService navigation, Localizer localizer, ChatPanelViewModel chatPanel, ForgeHub? hub = null, ChatsViewModel? chats = null)
     {
         ArgumentNullException.ThrowIfNull(localizer);
         _localizer = localizer;
+        _chats = chats;
         Title = localizer.Get("app.title");
         ChatPanel = chatPanel;
         NavigationItems =
         [
             new NavigationItem(localizer.Get("nav.inbox"), "Inbox", "NavInbox", () => navigation.NavigateTo<InboxViewModel>()),
             new NavigationItem(localizer.Get("nav.workspaces"), "FolderOutline", "NavWorkspaces", () => navigation.NavigateTo<WorkspacesViewModel>()),
-            new NavigationItem(localizer.Get("nav.chat"), "MessageOutline", "NavChat", () => navigation.NavigateTo<ChatViewModel>()),
+            new NavigationItem(localizer.Get("nav.chat"), "MessageOutline", "NavChat", () => navigation.NavigateTo<ChatsViewModel>()),
         ];
 
         if (hub is not null)
@@ -49,7 +52,24 @@ public partial class MainViewModel : ObservableObject
     public ChatPanelViewModel ChatPanel { get; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsChatPanelShown))]
+    [NotifyPropertyChangedFor(nameof(OtherPage))]
     private object? _currentViewModel;
+
+    /// <summary>False on the 對話 page, whose middle is the same conversation (chat-page-layout).</summary>
+    public bool IsChatPanelShown => CurrentViewModel is not ChatsViewModel;
+
+    /// <summary>
+    /// The 對話 page. It stays in the window while other pages show, like the chat panel, so its web page keeps the
+    /// conversation, the composer's unsent text, the opened tool outputs and the draft's prompt.
+    /// </summary>
+    public ChatsViewModel? Chats => _chats;
+
+    /// <summary>The current page when it is not the 對話 page; null on that page, which <see cref="Chats"/> shows.</summary>
+    public object? OtherPage => CurrentViewModel is ChatsViewModel ? null : CurrentViewModel;
+
+    // True while the rail follows a page another screen opened: the page is shown already.
+    private bool _followingPage;
 
     [ObservableProperty]
     private NavigationItem? _selectedNavigationItem;
@@ -72,6 +92,14 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
+    /// <summary>Ctrl+N on any page: shows the 對話 page with a selected new-chat draft and its prompt focused.</summary>
+    [RelayCommand]
+    private void NewChat()
+    {
+        ShowNavigationItem(NavigationItems[2]);
+        _chats?.NewChatCommand.Execute(null);
+    }
+
     /// <summary>
     /// Called once when a repository is entered: shows the workspace list; the first full read then switches to the
     /// inbox when something waits, unless the developer chose a page before it (landing decision).
@@ -90,7 +118,33 @@ public partial class MainViewModel : ObservableObject
             _awaitingLanding = false;
         }
 
-        value?.Navigate();
+        if (!_followingPage)
+        {
+            value?.Navigate();
+        }
+    }
+
+    // The 對話 page opened from another screen (the inbox's link of a chat) selects its rail item.
+    partial void OnCurrentViewModelChanged(object? value)
+    {
+        if (_chats is not null)
+        {
+            _chats.IsShown = value is ChatsViewModel;
+        }
+
+        var chat = NavigationItems[2];
+        if (value is ChatsViewModel && !ReferenceEquals(SelectedNavigationItem, chat))
+        {
+            _followingPage = true;
+            try
+            {
+                SelectedNavigationItem = chat;
+            }
+            finally
+            {
+                _followingPage = false;
+            }
+        }
     }
 
     private void OnHubChanged(HubState state)

@@ -11,7 +11,7 @@ public static class HubReducer
         {
             RepositoryOpened opened => WithPrune(OpenRepository(state, opened)),
             ListStarted => (state with { Refreshing = true }, []),
-            WorkspacesListed listed => WithPrune(List(state, listed)),
+            WorkspacesListed listed => WithPrune(LinkChats(List(state, listed))),
             ListFailed failed => (state with { Refreshing = false, Error = failed.Message }, []),
             DetailsRead read => WithPrune(SetDetail(state, read.WorkspaceId, before => new WorkspaceDetail(
                 read.WorkspaceId, read.Req ?? before?.Req, read.Verify ?? before?.Verify, read.At, null))),
@@ -19,7 +19,8 @@ public static class HubReducer
                 failed.WorkspaceId, before?.Req, before?.Verify, failed.At, failed.Message)),
             PermissionRequested or PermissionResolved or AgentSessionOpened or AgentSessionEnded => ApplyToBoth(state, input),
             MessageSent or ChatEventReceived or SessionRestored => TranscriptReducer.Apply(state, input),
-            AgentFailureDismissed or DraftAnswerSet or DraftAnswerCleared or DraftSent or MergesChecked or MergeCheckFailed => InboxReducer.Apply(state, input),
+            AgentFailureDismissed or ChatHidden or DraftAnswerSet or DraftAnswerCleared or DraftSent or MergesChecked or MergeCheckFailed => InboxReducer.Apply(state, input),
+            ChatDeleted deleted => DeleteChat(state, deleted.SessionId),
             _ => throw new ArgumentException($"The hub does not know the input {input.GetType().Name}.", nameof(input)),
         };
     }
@@ -76,6 +77,49 @@ public static class HubReducer
         return (
             state with { Workspaces = listed.Workspaces, Loaded = true, Refreshing = false, RefreshedAt = listed.At, Error = null, Details = details },
             changes);
+    }
+
+    // chat-link: a chat without a workspace that the list names under a workspace, by its own id or one its claude
+    // reported, is that workspace's conversation from now on.
+    private static (HubState, IReadOnlyList<HubChange>) LinkChats((HubState State, IReadOnlyList<HubChange> Changes) listed)
+    {
+        var state = listed.State;
+        var sessions = state.Sessions.ToList();
+        var changes = new List<HubChange>();
+        for (var i = 0; i < sessions.Count; i++)
+        {
+            var chat = sessions[i];
+            if (chat is not { IsChat: true, WorkspaceId: null }
+                || state.Workspaces.FirstOrDefault(w => w.Sessions?.Any(s => s.Id is { } id && WorkspaceSessions.IsIdOf(state, chat, id)) == true) is not { } workspace)
+            {
+                continue;
+            }
+
+            sessions[i] = chat with { WorkspaceId = workspace.Id };
+            changes.Add(new AgentSessionChanged(chat, sessions[i]));
+            changes.Add(new ChatLinked(chat.SessionId, workspace.Id));
+        }
+
+        return changes.Count == 0 ? listed : (state with { Sessions = sessions }, [.. listed.Changes, .. changes]);
+    }
+
+    // A deleted chat leaves with its conversation and its prompts, which nobody answers any more.
+    private static (HubState, IReadOnlyList<HubChange>) DeleteChat(HubState state, Guid sessionId)
+    {
+        if (!state.Sessions.Any(s => s.SessionId == sessionId))
+        {
+            return (state, []);
+        }
+
+        var gone = state.Permissions.Where(p => p.Ask.SessionId == sessionId).ToList();
+        return (
+            state with
+            {
+                Sessions = [.. state.Sessions.Where(s => s.SessionId != sessionId)],
+                Transcripts = state.Transcripts.Where(p => p.Key != sessionId).ToDictionary(),
+                Permissions = [.. state.Permissions.Where(p => p.Ask.SessionId != sessionId)],
+            },
+            [.. gone.Select(p => new PermissionRemoved(p))]);
     }
 
     // A detail input for a workspace that is not listed (gone, or of another repository) changes nothing.

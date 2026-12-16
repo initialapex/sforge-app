@@ -29,6 +29,9 @@ public static class WebPages
 
     public static readonly Uri Chat = new(Origin, "chat/index.html");
 
+    /// <summary>The same chat page in the middle of the 對話 page; the query tells the two apart for UI tools.</summary>
+    public static readonly Uri ChatPage = new(Origin, "chat/index.html?in=page");
+
     /// <summary>True only for an address on the app's own origin; everything else is blocked.</summary>
     public static bool IsAppOrigin(string address) =>
         Uri.TryCreate(address, UriKind.Absolute, out var uri)

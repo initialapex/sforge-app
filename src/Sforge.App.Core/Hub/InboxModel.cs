@@ -16,16 +16,27 @@ public enum AgentSessionState
 
 /// <summary>
 /// One agent session the app started. <see cref="ExitCode"/> and <see cref="StdErrTail"/> are set when it ended on its
-/// own; <see cref="At"/> is when it last opened or ended.
+/// own; <see cref="At"/> is when it last opened or ended. <see cref="WorkspaceId"/> is null for a chat that has not
+/// opened a workspace yet (chat-design).
 /// </summary>
 public sealed record AgentSessionInfo(
     Guid SessionId,
-    string WorkspaceId,
+    string? WorkspaceId,
     string Name,
     AgentSessionState State,
     int? ExitCode,
     string? StdErrTail,
-    DateTimeOffset At);
+    DateTimeOffset At)
+{
+    /// <summary>True when the session was started as a chat from the 對話 page, not from a workspace.</summary>
+    public bool IsChat { get; init; }
+
+    /// <summary>The folder claude runs in; null for the workspace's path (the sessions started from a workspace).</summary>
+    public string? WorkingDirectory { get; init; }
+
+    /// <summary>A linked chat the developer deleted: it left the chat list, its workspace keeps the conversation.</summary>
+    public bool HiddenFromChats { get; init; }
+}
 
 /// <summary>The developer's pick on one decision card: <see cref="Option"/> set picks that option, null picks 其他 with <see cref="Other"/>.</summary>
 public sealed record CardAnswer(int? Option, string? Other);
@@ -49,8 +60,24 @@ public sealed record PermissionResolved(string RequestId, DateTimeOffset At) : H
     public PermissionAnswer? Answer { get; init; }
 }
 
-/// <summary>An app session started or was restarted.</summary>
-public sealed record AgentSessionOpened(Guid SessionId, string WorkspaceId, string Name, DateTimeOffset At) : HubInput(At);
+/// <summary>An app session started or was restarted; <see cref="WorkspaceId"/> is null for a chat without a workspace.</summary>
+public sealed record AgentSessionOpened(Guid SessionId, string? WorkspaceId, string Name, DateTimeOffset At) : HubInput(At)
+{
+    /// <summary>True when the session is a chat (chat-design).</summary>
+    public bool IsChat { get; init; }
+
+    /// <summary>The folder claude runs in; null for the workspace's path.</summary>
+    public string? WorkingDirectory { get; init; }
+}
+
+/// <summary>The developer deleted a chat that has no workspace: it leaves the hub, and its history with it.</summary>
+public sealed record ChatDeleted(Guid SessionId, DateTimeOffset At) : HubInput(At);
+
+/// <summary>The developer deleted a linked chat: it leaves the chat list only, its workspace keeps the conversation.</summary>
+public sealed record ChatHidden(Guid SessionId, DateTimeOffset At) : HubInput(At);
+
+/// <summary>A chat was found in the list under a workspace and is that workspace's conversation from now on.</summary>
+public sealed record ChatLinked(Guid SessionId, string WorkspaceId) : HubChange;
 
 /// <summary>An app session ended: <see cref="Stopped"/> when the app stopped it, otherwise on its own.</summary>
 public sealed record AgentSessionEnded(Guid SessionId, bool Stopped, int ExitCode, string? StdErrTail, DateTimeOffset At) : HubInput(At);
@@ -96,8 +123,15 @@ public static class InboxReducer
         {
             PermissionRequested requested => RequestPermission(state, requested),
             PermissionResolved resolved => ResolvePermission(state, resolved),
-            AgentSessionOpened opened => SetSession(state, opened.SessionId, _ =>
-                new AgentSessionInfo(opened.SessionId, opened.WorkspaceId, opened.Name, AgentSessionState.Running, null, null, opened.At)),
+            AgentSessionOpened opened => SetSession(state, opened.SessionId, before =>
+                new AgentSessionInfo(opened.SessionId, opened.WorkspaceId ?? before?.WorkspaceId, opened.Name, AgentSessionState.Running, null, null, opened.At)
+                {
+                    // A resumed chat stays what it was: a chat in its own folder, linked once linked, hidden once deleted.
+                    IsChat = opened.IsChat || before?.IsChat == true,
+                    WorkingDirectory = opened.WorkingDirectory ?? before?.WorkingDirectory,
+                    HiddenFromChats = before?.HiddenFromChats == true,
+                }),
+            ChatHidden hidden => SetSession(state, hidden.SessionId, before => before is null ? null : before with { HiddenFromChats = true }),
             AgentSessionEnded ended => EndSession(state, ended),
             AgentFailureDismissed dismissed => SetSession(state, dismissed.SessionId, before =>
                 before is { State: AgentSessionState.Failed } ? before with { State = AgentSessionState.Stopped, ExitCode = null, StdErrTail = null } : before),

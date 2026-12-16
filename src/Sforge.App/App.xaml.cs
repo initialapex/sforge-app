@@ -193,6 +193,7 @@ public partial class App : Application
         // The chat panel shows one workspace's conversation; the other screens pick which.
         services.AddSingleton<ChatPanelViewModel>();
         services.AddSingleton<IChatPanel>(sp => sp.GetRequiredService<ChatPanelViewModel>());
+        services.AddSingleton<IChatsPage>(sp => sp.GetRequiredService<ChatsViewModel>());
 
         // The inbox's services (APP-15, APP-22): the app's agent sessions and their permission prompts, the merge
         // check of workspaces in phase pr, and sforge close.
@@ -217,8 +218,9 @@ public partial class App : Application
         // The workspace detail (screen D) shows one workspace at a time and subscribes once, like the list.
         services.AddSingleton<WorkspaceDetailViewModel>();
         services.AddSingleton<IWorkspaceOpener>(sp => sp.GetRequiredService<WorkspaceDetailViewModel>());
-        // The sessions page subscribes once too.
-        services.AddSingleton<ChatViewModel>();
+        // The 對話 page subscribes once too; Claude Code's transcripts tell which chats can only be read.
+        services.AddSingleton<IClaudeTranscripts>(_ => new ClaudeTranscripts(new SystemEnvironmentSource()));
+        services.AddSingleton<ChatsViewModel>();
 
         return builder.Build();
     }

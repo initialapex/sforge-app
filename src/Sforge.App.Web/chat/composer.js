@@ -12,16 +12,28 @@ const confirm = byId('confirm');
 const confirmYes = byId('confirm-yes');
 const confirmNo = byId('confirm-no');
 
+/**
+ * The key of the shown conversation: the header's conversation, else its workspace (the chat panel).
+ * @param {HeaderView | null} header
+ * @returns {string | null}
+ */
+export function keyOfHeader(header) {
+  return header?.conversation ?? header?.workspaceId ?? null;
+}
+
 /** @type {string | null} */
-let workspaceId = null;
+let key = null;
+
+/** @type {HeaderView | null} The head whose conversation the box writes to. */
+let shown = null;
 
 // False while the box holds only what the app put there (the prefill, or nothing).
 let isEdited = false;
 
-/** @type {Map<string, string>} Unsent texts of the workspaces that are not shown. */
+/** @type {Map<string, string>} Unsent texts of the conversations that are not shown. */
 const drafts = new Map();
 
-/** @type {Map<string, string>} The text of each workspace whose send the app has not answered yet. */
+/** @type {Map<string, string>} The text of each conversation whose send the app has not answered yet. */
 const pending = new Map();
 
 export function initComposer() {
@@ -33,8 +45,9 @@ export function initComposer() {
 
 /** @param {HeaderView} header */
 export function showComposer(header) {
-  const next = header.workspaceId ?? null;
-  if (next !== workspaceId) {
+  const next = keyOfHeader(header);
+  shown = header;
+  if (next !== key) {
     switchTo(next);
   }
 
@@ -51,16 +64,17 @@ export function showComposer(header) {
   box.disabled = !composer.isEnabled;
   confirm.hidden ||= box.disabled;
   setText(sendButton, composer.buttonText);
+  setText(byId('hint'), composer.hint ?? t('chat.composer.hint'));
   showText(byId('warning'), composer.warning);
   showSending();
 }
 
 /** @param {string | null} next */
 function switchTo(next) {
-  if (workspaceId && isEdited && box.value) {
-    drafts.set(workspaceId, box.value);
+  if (key && isEdited && box.value) {
+    drafts.set(key, box.value);
   }
-  workspaceId = next;
+  key = next;
   const draft = drafts.get(next ?? '');
   drafts.delete(next ?? '');
   isEdited = draft !== undefined;
@@ -74,12 +88,12 @@ export function focusComposer() {
 
 // aria-disabled instead of disabled: the button keeps the focus while a send is under way.
 function showSending() {
-  sendButton.ariaDisabled = String(box.disabled || pending.has(workspaceId ?? ''));
+  sendButton.ariaDisabled = String(box.disabled || pending.has(key ?? ''));
 }
 
 /** @param {boolean} isConfirmed */
 function sendText(isConfirmed) {
-  if (!workspaceId || box.disabled || pending.has(workspaceId)) {
+  if (!key || box.disabled || pending.has(key)) {
     return;
   }
   confirm.hidden = true;
@@ -90,13 +104,19 @@ function sendText(isConfirmed) {
   }
   // From here the text is the developer's: a new prefill must not replace it when the send fails.
   isEdited = true;
-  pending.set(workspaceId, text);
+  pending.set(key, text);
   showSending();
-  send({ type: 'send', workspaceId, text, confirmed: isConfirmed });
+  send({
+    type: 'send',
+    workspaceId: shown?.workspaceId ?? null,
+    text,
+    confirmed: isConfirmed,
+    conversation: shown?.conversation ?? null,
+  });
 }
 
 /**
- * @param {string} id
+ * @param {string} id The key the send named.
  * @param {boolean} isSent
  */
 export function onSendResult(id, isSent) {
@@ -106,7 +126,7 @@ export function onSendResult(id, isSent) {
   if (!isSent || sent === undefined) {
     return;
   }
-  if (id !== workspaceId) {
+  if (id !== key) {
     if (drafts.get(id)?.trim() === sent) {
       drafts.delete(id);
     }
@@ -124,13 +144,13 @@ export function onSendResult(id, isSent) {
 }
 
 /**
- * @param {string} id
+ * @param {string} id The key the send named.
  * @param {string} question
  */
 export function onConfirmStart(id, question) {
   pending.delete(id);
   showSending();
-  if (id === workspaceId) {
+  if (id === key) {
     setText(byId('question'), question);
     confirm.hidden = false;
     confirmNo.focus();
@@ -156,10 +176,14 @@ box.addEventListener('keydown', (event) => {
   }
 });
 
-// The question was about the text as it was; a changed text is asked about again.
+// The question was about the text as it was; a changed text is asked about again. The new-chat prompt tells the app
+// what it holds, so leaving it empty removes the draft.
 box.addEventListener('input', () => {
   isEdited = true;
   confirm.hidden = true;
+  if (shown?.page?.isNew) {
+    send({ type: 'draft', text: box.value });
+  }
 });
 
 confirmYes.addEventListener('click', () => {

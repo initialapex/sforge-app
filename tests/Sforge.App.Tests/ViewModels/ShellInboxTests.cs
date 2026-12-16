@@ -118,7 +118,7 @@ public sealed class ShellInboxTests : IDisposable
 
         ReadWithItems();
 
-        Assert.Equal([typeof(WorkspacesViewModel), typeof(ChatViewModel)], _navigation.Requested);
+        Assert.Equal([typeof(WorkspacesViewModel), typeof(ChatsViewModel)], _navigation.Requested);
         Assert.Same(_shell.NavigationItems[2], _shell.SelectedNavigationItem);
     }
 

@@ -12,9 +12,6 @@
     <DataTemplate DataType="{x:Type vm:WorkspaceDetailViewModel}">
         <views:WorkspaceDetailView />
     </DataTemplate>
-    <DataTemplate DataType="{x:Type vm:ChatViewModel}">
-        <views:ChatView />
-    </DataTemplate>
     <DataTemplate DataType="{x:Type vm:StartViewModel}">
         <views:StartView />
     </DataTemplate>
