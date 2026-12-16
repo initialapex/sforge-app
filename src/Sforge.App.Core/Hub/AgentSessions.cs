@@ -123,7 +123,7 @@ public sealed class AgentSessions : IAgentSessions, IConversations
         var spec = ClaudeSessionSpec.New(Guid.NewGuid(), name, repository, _sforgeExe, _extraArguments);
         try
         {
-            var session = await LaunchAsync(null, spec, cancellationToken, chat: true).ConfigureAwait(true);
+            var session = await LaunchAsync(null, spec, cancellationToken, chat: true, firstMessage: text).ConfigureAwait(true);
             await session.SendAsync(text, cancellationToken).ConfigureAwait(true);
             _hub.Apply(new MessageSent(spec.SessionId, text, _time.GetUtcNow()));
             return spec.SessionId;
@@ -335,8 +335,10 @@ public sealed class AgentSessions : IAgentSessions, IConversations
 
     // The hub sees the session open before it starts, so an end that follows at once is never lost; a start that
     // throws ends it as failed with the error as its tail. A chat keeps its folder (chat-design); a resumed one is
-    // still a chat, and still linked, from what the hub knows of it.
-    private async Task<IClaudeSession> LaunchAsync(string? workspaceId, ClaudeSessionSpec spec, CancellationToken cancellationToken, bool chat = false)
+    // still a chat, and still linked, from what the hub knows of it. A new chat whose claude does not start still gets
+    // its first message before the failure, so its row is titled with the prompt instead of the session's name.
+    private async Task<IClaudeSession> LaunchAsync(
+        string? workspaceId, ClaudeSessionSpec spec, CancellationToken cancellationToken, bool chat = false, string? firstMessage = null)
     {
         var session = _create(spec);
         _sessions[spec.SessionId] = new Started(workspaceId, spec, session);
@@ -354,6 +356,11 @@ public sealed class AgentSessions : IAgentSessions, IConversations
         catch (Exception ex)
         {
             session.EventReceived -= OnEvent;
+            if (firstMessage is not null)
+            {
+                _hub.Apply(new MessageSent(spec.SessionId, firstMessage, _time.GetUtcNow()));
+            }
+
             _hub.Apply(new AgentSessionEnded(spec.SessionId, false, -1, ex.Message, _time.GetUtcNow()));
             throw;
         }
