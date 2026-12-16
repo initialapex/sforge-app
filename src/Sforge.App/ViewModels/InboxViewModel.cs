@@ -32,6 +32,7 @@ public sealed partial class InboxViewModel : ObservableObject
     private readonly Localizer _localizer;
     private readonly TimeProvider _time;
     private readonly IChatPanel? _chat;
+    private readonly IChatsPage? _chats;
 
     private readonly Dictionary<InboxSectionKey, InboxSectionViewModel> _sections = [];
     private Dictionary<string, InboxItemViewModel> _items = new(StringComparer.Ordinal);
@@ -48,7 +49,8 @@ public sealed partial class InboxViewModel : ObservableObject
         IFolderOpener folders,
         Localizer localizer,
         TimeProvider time,
-        IChatPanel? chat = null)
+        IChatPanel? chat = null,
+        IChatsPage? chats = null)
     {
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(localizer);
@@ -61,6 +63,7 @@ public sealed partial class InboxViewModel : ObservableObject
         _localizer = localizer;
         _time = time;
         _chat = chat;
+        _chats = chats;
         Title = localizer.Get("nav.inbox");
         Lead = localizer.Get("inbox.lead");
         LoadingText = localizer.Get("inbox.loading");
@@ -191,7 +194,10 @@ public sealed partial class InboxViewModel : ObservableObject
                 throw new ArgumentException($"The inbox does not know the item {item.GetType().Name}.", nameof(item));
         }
 
-        view.WorkspaceTitle = workspace?.Title;
+        // A chat without a workspace links to its conversation on the 對話 page, under the chat's title.
+        var chat = workspace is null ? ChatOf(item, state) : null;
+        view.ChatSessionId = chat?.SessionId;
+        view.WorkspaceTitle = chat is not null ? ChatsViewModel.TitleOf(state, chat) : workspace?.Title;
         view.TimeText = time;
         return view;
     }
@@ -200,8 +206,20 @@ public sealed partial class InboxViewModel : ObservableObject
     {
         var view = _items.GetValueOrDefault(key) ?? create();
         view.Chat = _chat;
+        view.Chats = _chats;
         next[key] = view;
         return view;
+    }
+
+    private static AgentSessionInfo? ChatOf(InboxItem item, HubState state)
+    {
+        var session = item switch
+        {
+            PermissionItem permission => state.Sessions.FirstOrDefault(s => s.SessionId == permission.Permission.Ask.SessionId),
+            FailedSessionItem failed => failed.Session,
+            _ => null,
+        };
+        return session is { IsChat: true, WorkspaceId: null } ? session : null;
     }
 
     private string? WorkspaceTime(WorkspaceInfo workspace) => workspace.ActivityUpdatedAt is { } updated ? Ago(updated) : null;
@@ -267,6 +285,17 @@ public abstract partial class InboxItemViewModel : ObservableObject
     /// <summary>The panel that shows the conversations; null where there is none.</summary>
     internal IChatPanel? Chat { get; set; }
 
+    /// <summary>The 對話 page, which shows a chat that has no workspace; null where there is none.</summary>
+    internal IChatsPage? Chats { get; set; }
+
+    /// <summary>The chat of an item that has no workspace: its title links to the chat on the 對話 page.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ChatLinkId))]
+    private Guid? _chatSessionId;
+
+    /// <summary>The id part of the link's AutomationId: the workspace id, or the chat's session id.</summary>
+    public string? ChatLinkId => WorkspaceId ?? ChatSessionId?.ToString("D");
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(AccessibleName))]
     private string? _workspaceTitle;
@@ -284,6 +313,10 @@ public abstract partial class InboxItemViewModel : ObservableObject
         if (WorkspaceId is { } id)
         {
             Chat?.Show(id, focus);
+        }
+        else if (ChatSessionId is { } session)
+        {
+            Chats?.Show(session);
         }
     }
 

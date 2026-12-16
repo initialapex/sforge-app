@@ -178,6 +178,7 @@ public partial class App : Application
         // The chat panel shows one workspace's conversation; the other screens pick which.
         services.AddSingleton<ChatPanelViewModel>();
         services.AddSingleton<IChatPanel>(sp => sp.GetRequiredService<ChatPanelViewModel>());
+        services.AddSingleton<IChatsPage>(sp => sp.GetRequiredService<ChatsViewModel>());
 
         // The inbox's services (APP-15, APP-22): the app's agent sessions and their permission prompts, the merge
         // check of workspaces in phase pr, and sforge close.
