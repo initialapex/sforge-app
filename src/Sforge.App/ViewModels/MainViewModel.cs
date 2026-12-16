@@ -127,6 +127,11 @@ public partial class MainViewModel : ObservableObject
     // The 對話 page opened from another screen (the inbox's link of a chat) selects its rail item.
     partial void OnCurrentViewModelChanged(object? value)
     {
+        if (_chats is not null)
+        {
+            _chats.IsShown = value is ChatsViewModel;
+        }
+
         var chat = NavigationItems[2];
         if (value is ChatsViewModel && !ReferenceEquals(SelectedNavigationItem, chat))
         {

@@ -313,6 +313,12 @@ public abstract partial class InboxItemViewModel : ObservableObject
     {
         if (WorkspaceId is { } id)
         {
+            // open-chat-on-chats: the side panel is hidden on the 對話 page, so the page selects the row there.
+            if (Chats is { IsShown: true } page && page.ShowWorkspace(id))
+            {
+                return;
+            }
+
             Chat?.Show(id, focus);
         }
         else if (ChatSessionId is { } session)

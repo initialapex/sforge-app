@@ -88,10 +88,50 @@ public sealed class InboxChatLinkTests
         Assert.Empty(_chats.Shown);
     }
 
+    [Fact]
+    public void OnTheChatsPage_AWorkspaceLink_SelectsItsRowThere_NotTheHiddenPanel()
+    {
+        _hub.OpenRepository();
+        _hub.List(InboxHub.W1);
+        _hub.Read(InboxHub.W1);
+        OpenChat(InboxHub.W1.Id);
+        _hub.Hub.Apply(new PermissionRequested(InboxHub.Ask(Chat, "c1", "git status", PermissionRisk.Normal), InboxHub.Now.AddMinutes(-1)));
+        var page = Create();
+        var item = Assert.Single(page.Sections.SelectMany(s => s.Items).OfType<PermissionItemViewModel>());
+
+        _chats.IsShown = true;
+        item.OpenChatCommand.Execute(null);
+
+        Assert.Equal([InboxHub.W1.Id], _chats.ShownWorkspaces);
+        Assert.Empty(_panel.Shown);
+
+        // A workspace the page has no row for falls back to the panel.
+        _chats.HasRows = false;
+        item.OpenChatCommand.Execute(null);
+
+        Assert.Equal([(InboxHub.W1.Id, ChatFocus.None)], _panel.Shown);
+    }
+
     private sealed class FakeChatsPage : IChatsPage
     {
         public List<Guid> Shown { get; } = [];
 
+        public List<string> ShownWorkspaces { get; } = [];
+
+        public bool IsShown { get; set; }
+
+        public bool HasRows { get; set; } = true;
+
         public void Show(Guid sessionId) => Shown.Add(sessionId);
+
+        public bool ShowWorkspace(string workspaceId)
+        {
+            if (HasRows)
+            {
+                ShownWorkspaces.Add(workspaceId);
+            }
+
+            return HasRows;
+        }
     }
 }

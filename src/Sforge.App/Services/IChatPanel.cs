@@ -24,4 +24,10 @@ public interface IChatsPage
 {
     /// <summary>Shows the 對話 page with the session's conversation selected.</summary>
     void Show(Guid sessionId);
+
+    /// <summary>True while the 對話 page is the shown page, where the side panel is hidden.</summary>
+    bool IsShown { get; }
+
+    /// <summary>Selects the workspace's row on the 對話 page (open-chat-on-chats); false when no row has it.</summary>
+    bool ShowWorkspace(string workspaceId);
 }
