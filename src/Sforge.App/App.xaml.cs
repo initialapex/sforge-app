@@ -109,8 +109,16 @@ public partial class App : Application
         services.AddSingleton(options);
         WebViewEnvironment.Configure(options.WebView2Folder);
 
-        // The UI language follows the Windows display language unless --locale fixes it.
-        services.AddSingleton(new Localizer(options.Locale ?? AppLocales.FromCulture(CultureInfo.CurrentUICulture)));
+        // The UI language of this run, once (live-strings): --locale, else the language saved in settings.json, else
+        // the Windows display language. The language button's menu changes the saved one for the next launch.
+        var settings = new AppSettings(options.DataRoot, new FileSystem());
+        var windows = AppLocales.FromCulture(CultureInfo.CurrentUICulture);
+        var language = new LanguageState(AppLocales.Resolve(options.Locale, settings.LoadLocale(), windows), windows, options.Locale);
+        services.AddSingleton(settings);
+        services.AddSingleton(language);
+        services.AddSingleton(new Localizer(language.Run));
+        services.AddSingleton<LanguageMenuViewModel>();
+        services.AddSingleton<IAppRelauncher, AppRelauncher>();
         services.AddSingleton<IWindowsThemeSource, WindowsThemeSource>();
         services.AddSingleton<IThemeApplier, MaterialThemeApplier>();
         services.AddSingleton<ThemeService>();
