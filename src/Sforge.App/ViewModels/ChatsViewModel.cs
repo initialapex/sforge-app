@@ -4,6 +4,8 @@ using CommunityToolkit.Mvvm.Input;
 using Sforge.App.Core.Chat;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Localization;
+using Sforge.App.Core.Theming;
+using Sforge.App.Services;
 
 namespace Sforge.App.ViewModels;
 
@@ -12,7 +14,7 @@ namespace Sforge.App.ViewModels;
 /// first, with the new-chat draft, search, in-row delete, retry, and read-only chats; the conversation of the selected
 /// row is drawn by the chat web page. A singleton that subscribes to the hub once.
 /// </summary>
-public sealed partial class ChatsViewModel : ObservableObject
+public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
 {
     private const string DraftKey = "ChatRow-draft";
 
@@ -32,6 +34,9 @@ public sealed partial class ChatsViewModel : ObservableObject
     // Whether Claude Code still has a transcript, by the id a resume would continue; a file search per row and event
     // is too slow for a list that keeps every chat.
     private readonly Dictionary<string, bool> _transcriptKnown = new(StringComparer.OrdinalIgnoreCase);
+
+    private readonly IWorkspaceOpener? _workspaces;
+    private readonly INavigationService? _navigation;
 
     private bool _hasDraft;
     private string? _confirmingKey;
@@ -73,6 +78,33 @@ public sealed partial class ChatsViewModel : ObservableObject
         };
         Build(hub.State);
     }
+
+    /// <summary>
+    /// The app's constructor: also the conversation in the middle (<see cref="Page"/>), the workspace chip and
+    /// 到工作區 (<paramref name="workspaces"/>), and the page opened from other screens (<paramref name="navigation"/>).
+    /// </summary>
+    public ChatsViewModel(
+        ForgeHub hub,
+        IConversations conversations,
+        IAgentSessions sessions,
+        IClaudeTranscripts transcripts,
+        Localizer localizer,
+        TimeProvider time,
+        ThemeService theme,
+        ILinkOpener links,
+        IWorkspaceOpener workspaces,
+        INavigationService navigation)
+        : this(hub, conversations, sessions, transcripts, localizer, time)
+    {
+        _workspaces = workspaces;
+        _navigation = navigation;
+
+        // After the list subscribed to the hub: the page reads the rows the list has just rebuilt.
+        Page = new ChatPageViewModel(this, theme, localizer, hub, conversations, sessions, links, time, workspaces);
+    }
+
+    /// <summary>The conversation of the selected row, drawn by the chat web page; null where there is no page.</summary>
+    public ChatPageViewModel? Page { get; }
 
     /// <summary>The rows the search lets through; the draft row first when there is one.</summary>
     public ObservableCollection<ChatRowViewModel> Rows { get; } = [];
@@ -143,6 +175,33 @@ public sealed partial class ChatsViewModel : ObservableObject
 
     [RelayCommand]
     private void ClearSearch() => SearchText = string.Empty;
+
+    /// <summary>
+    /// Shows the 對話 page on the session's conversation (the inbox's link of a chat without a workspace); the search
+    /// is cleared so the row is in the list.
+    /// </summary>
+    public void Show(Guid sessionId)
+    {
+        SearchText = string.Empty;
+        var key = ChatKey(sessionId);
+        var row = Rows.FirstOrDefault(r => r.Key == key) ?? Rows.FirstOrDefault(r => r.SessionId == sessionId);
+        if (row is not null)
+        {
+            Selected = row;
+        }
+
+        _navigation?.NavigateTo<ChatsViewModel>();
+    }
+
+    /// <summary>A row's workspace chip: the workspace's detail page.</summary>
+    [RelayCommand]
+    private void OpenWorkspace(ChatRowViewModel row)
+    {
+        if (row.WorkspaceId is { } id)
+        {
+            _workspaces?.Open(id);
+        }
+    }
 
     /// <summary>The row turns into its delete question, focus on 刪除.</summary>
     [RelayCommand]
@@ -327,7 +386,7 @@ public sealed partial class ChatsViewModel : ObservableObject
         var running = activity is SessionActivity.Working or SessionActivity.Waiting;
         var readOnly = !running && transcript is { HasConversation: true } && !HasTranscript(transcript.CurrentId ?? chat.SessionId.ToString());
         var (stateKey, stateText) = readOnly ? ("readonly", _localizer.Get("chats.readOnly")) : StateOf(activity);
-        var title = FirstLine(transcript?.Entries.OfType<DeveloperMessage>().FirstOrDefault()?.Text) ?? chat.Name;
+        var title = TitleOf(state, chat);
         string[] note = running ? [_localizer.Get("chats.delete.running"), _localizer.Get("chats.delete.note")] : [_localizer.Get("chats.delete.note")];
         return new RowLook(
             ChatKey(chat.SessionId)!,
@@ -405,6 +464,10 @@ public sealed partial class ChatsViewModel : ObservableObject
 
         return exists;
     }
+
+    /// <summary>A chat's title: the first line of its first sent message, else its session's name.</summary>
+    internal static string TitleOf(HubState state, AgentSessionInfo chat) =>
+        FirstLine(state.Transcripts.GetValueOrDefault(chat.SessionId)?.Entries.OfType<DeveloperMessage>().FirstOrDefault()?.Text) ?? chat.Name;
 
     private static string? ChatKey(Guid? sessionId) => sessionId is { } id ? "ChatRow-" + id.ToString("D") : null;
 

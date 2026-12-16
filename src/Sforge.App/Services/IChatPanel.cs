@@ -18,3 +18,10 @@ public interface ILinkOpener
     /// <summary>Opens an http or https address; any other is refused and false.</summary>
     bool Open(string url);
 }
+
+/// <summary>The 對話 page as other screens use it (the inbox's link of a chat without a workspace).</summary>
+public interface IChatsPage
+{
+    /// <summary>Shows the 對話 page with the session's conversation selected.</summary>
+    void Show(Guid sessionId);
+}

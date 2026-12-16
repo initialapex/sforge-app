@@ -387,6 +387,9 @@ public static class Strings
         ("chat.retry",           "再試一次",                           "Try again"),
         ("chat.readOnly.note",   "Claude Code 已清掉這段對話的記錄（超過保留天數），只能閱讀，不能接續。", "Claude Code has removed the record of this chat (older than its retention period). It can be read but not continued."),
         ("chat.readOnly.new",    "開新對話",                           "Start a new chat"),
+        ("chat.new.placeholder", "例如：工作區清單加上依類型篩選",     "For example: filter the workspace list by type"),
+        ("chat.page.hint",       "Ctrl+Enter 送出",                    "Ctrl+Enter sends"),
+        ("chats.delete.tip",     "刪除對話（Delete）",                 "Delete the chat (Delete)"),
 
         // Closing the app while agents work.
         ("close.question",       "還有 {0} 個 agent 正在工作",         "{0} agent is still working|{0} agents are still working"),
