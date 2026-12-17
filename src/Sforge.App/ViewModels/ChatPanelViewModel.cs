@@ -39,7 +39,7 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
         IAgentSessions sessions,
         ILinkOpener links,
         TimeProvider time)
-        : base(theme, localizer, hub ?? throw new ArgumentNullException(nameof(hub)), sessions, links, time ?? throw new ArgumentNullException(nameof(time)))
+        : base(theme, localizer, hub ?? throw new ArgumentNullException(nameof(hub)), sessions, links, time ?? throw new ArgumentNullException(nameof(time)), conversations)
     {
         ToggleText = localizer.Get("chatPanel.toggle");
         _stateText = localizer.Get("chat.state.none");
@@ -102,10 +102,24 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
     }
 
     // mode-switch: the pick becomes the default; a running claude of the shown workspace switches to it.
-    private void PickPermissionMode(PermissionModeMessage pick) => throw new NotImplementedException();
+    private void PickPermissionMode(PermissionModeMessage pick)
+    {
+        if (Hub is not null && pick.WorkspaceId is { } id && id == WorkspaceId)
+        {
+            PickMode(ShownSessionId(Hub.State), pick.Mode);
+        }
+    }
 
     // 再試一次: the switch that failed is sent again.
-    private void RetryPermissionMode(PermissionModeRetryMessage retry) => throw new NotImplementedException();
+    private void RetryPermissionMode(PermissionModeRetryMessage retry)
+    {
+        if (Hub is not null && retry.WorkspaceId is { } id && id == WorkspaceId)
+        {
+            RetryMode(ShownSessionId(Hub.State));
+        }
+    }
+
+    private Guid? ShownSessionId(HubState state) => WorkspaceId is { } id ? WorkspaceSessions.Find(state, id)?.SessionId : null;
 
     // Every send gets exactly one answer, with the workspace it named: the page waits for it.
     private async Task SendAsync(SendMessage message)
@@ -178,7 +192,8 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
             Localizer.Get(atWork ? "chat.composer.working" : "chat.composer.placeholder"),
             Localizer.Get(started ? "chat.send" : "chat.start"),
             started ? null : StartText,
-            !gone && WorkspaceSessions.IsTerminalAgentActive(state, id) ? Localizer.Get("chat.terminalWarning") : null);
+            !gone && WorkspaceSessions.IsTerminalAgentActive(state, id) ? Localizer.Get("chat.terminalWarning") : null,
+            Mode: ModeView(ShownSessionId(state)));
         return new HeaderView(id, _title, StateKey, StateText, CanStop: atWork, notice is null ? null : Localizer.Get(notice), composer);
     }
 }

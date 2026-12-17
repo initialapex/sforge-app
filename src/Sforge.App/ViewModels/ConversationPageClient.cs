@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using Sforge.App.Core.Bridge;
+using Sforge.App.Core.Chat;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Localization;
 using Sforge.App.Core.Permissions;
@@ -21,6 +22,7 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
 
     private readonly ThemeService _theme;
     private readonly IAgentSessions? _sessions;
+    private readonly IConversations? _conversations;
     private readonly ILinkOpener? _links;
     private readonly SynchronizationContext? _context = SynchronizationContext.Current;
     private readonly ITimer? _textTimer;
@@ -37,13 +39,21 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
     private AgentMessage? _heldText;
     private bool _textJustSent;
 
-    protected ConversationPageClient(ThemeService theme, Localizer localizer, ForgeHub? hub, IAgentSessions? sessions, ILinkOpener? links, TimeProvider? time)
+    // The mode switches of running claudes that are not settled: in flight (Error null) or failed with claude's reason;
+    // a switch that succeeded leaves. The menu's entries are one list, so an unchanged head stays equal.
+    private readonly Dictionary<Guid, (PermissionMode Target, string? Error)> _modeSwitches = [];
+    private readonly IReadOnlyList<PermissionModeChoice> _modeChoices;
+
+    protected ConversationPageClient(
+        ThemeService theme, Localizer localizer, ForgeHub? hub, IAgentSessions? sessions, ILinkOpener? links, TimeProvider? time, IConversations? conversations = null)
     {
         ArgumentNullException.ThrowIfNull(localizer);
         _theme = theme;
         Localizer = localizer;
         Hub = hub;
         _sessions = sessions;
+        _conversations = conversations;
+        _modeChoices = [.. Enum.GetValues<PermissionMode>().Select(m => new PermissionModeChoice(m, ConversationText.ModeName(m, localizer), ConversationText.ModeDetail(m, localizer)))];
         _links = links;
         _status = localizer.Get("chatPanel.connecting");
         if (hub is not null && time is not null)
@@ -174,10 +184,7 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
                 SendFocus();
                 break;
             case AnswerMessage answer:
-                _sessions?.AnswerPermission(
-                    answer.RequestId,
-                    answer.Allow ? PermissionAnswer.AllowOnce
-                        : PermissionAnswer.Deny(string.IsNullOrWhiteSpace(answer.Reason) ? null : answer.Reason.Trim()));
+                _sessions?.AnswerPermission(answer.RequestId, AnswerOf(answer));
                 break;
             case OpenLinkMessage link:
                 _links?.Open(link.Url);
@@ -186,6 +193,148 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
                 Receive(message);
                 break;
         }
+    }
+
+    /// <summary>
+    /// The permission mode button of the conversation of <paramref name="sessionId"/> (null: no session yet): the mode its
+    /// claude runs in, or the default when none runs, with a switch in flight or the one that failed (gui-design).
+    /// </summary>
+    protected PermissionModeView? ModeView(Guid? sessionId)
+    {
+        if (_conversations is null)
+        {
+            return null;
+        }
+
+        var running = sessionId is { } id ? _conversations.PermissionModeOf(id) : null;
+        var mode = running ?? _conversations.DefaultPermissionMode;
+        var name = ConversationText.ModeName(mode, Localizer);
+        var label = Localizer.Get("chat.mode.label");
+        var title = Localizer.Get("chat.mode.menuTitle");
+
+        // A switch is about a running claude only: once it ended, the button shows the default again.
+        if (running is null || !_modeSwitches.TryGetValue(sessionId!.Value, out var pending))
+        {
+            return new PermissionModeView(mode, label, name, false, title, _modeChoices);
+        }
+
+        var target = ConversationText.ModeName(pending.Target, Localizer);
+        return pending.Error is not { } error
+            ? new PermissionModeView(mode, label, Localizer.Format("chat.mode.switching", target), true, title, _modeChoices)
+            : new PermissionModeView(mode, label, name, false, title, _modeChoices, Localizer.Format("chat.mode.failed", target, error, name), Localizer.Get("chat.retry"));
+    }
+
+    /// <summary>
+    /// A mode picked in the menu (mode-switch, default-source): it becomes the default, and a running claude of
+    /// <paramref name="sessionId"/> switches to it. Picking the mode it runs in sends nothing.
+    /// </summary>
+    protected void PickMode(Guid? sessionId, PermissionMode mode)
+    {
+        if (_conversations is null)
+        {
+            return;
+        }
+
+        var running = sessionId is { } id ? _conversations.PermissionModeOf(id) : null;
+        if (running is not null && _modeSwitches.TryGetValue(sessionId!.Value, out var pending) && pending.Error is null)
+        {
+            // The button is disabled while a switch is in flight.
+            return;
+        }
+
+        if (mode != _conversations.DefaultPermissionMode)
+        {
+            _conversations.SaveDefaultPermissionMode(mode);
+        }
+
+        if (running is null)
+        {
+            RefreshHeader();
+        }
+        else if (mode != running)
+        {
+            SwitchMode(sessionId!.Value, mode);
+        }
+        else if (_modeSwitches.Remove(sessionId!.Value))
+        {
+            // Back to the mode it runs in: the failed switch is moot.
+            RefreshHeader();
+        }
+    }
+
+    /// <summary>再試一次: the switch of <paramref name="sessionId"/> that failed is sent again.</summary>
+    protected void RetryMode(Guid? sessionId)
+    {
+        if (sessionId is { } id
+            && _conversations?.PermissionModeOf(id) is not null
+            && _modeSwitches.TryGetValue(id, out var failed)
+            && failed.Error is not null)
+        {
+            SwitchMode(id, failed.Target);
+        }
+    }
+
+    // claude's answer is shown in the context the pick came in (the page's thread), or at once without one.
+    private void SwitchMode(Guid sessionId, PermissionMode mode)
+    {
+        _modeSwitches[sessionId] = (mode, null);
+        RefreshHeader();
+        var context = SynchronizationContext.Current;
+        _ = _conversations!.SetPermissionModeAsync(sessionId, mode).ContinueWith(
+            set => InContext(context, () => SwitchEnded(sessionId, mode, set)),
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
+    }
+
+    private void SwitchEnded(Guid sessionId, PermissionMode mode, Task set)
+    {
+        if (set.IsCompletedSuccessfully)
+        {
+            _modeSwitches.Remove(sessionId);
+        }
+        else
+        {
+            // No token is passed, so a set that did not succeed failed.
+            var failure = set.Exception?.InnerException;
+            _modeSwitches[sessionId] = (mode, failure is PermissionModeException refused ? refused.Reason : failure?.Message ?? set.Status.ToString());
+        }
+
+        RefreshHeader();
+    }
+
+    private static void InContext(SynchronizationContext? context, Action action)
+    {
+        if (context is null || SynchronizationContext.Current == context)
+        {
+            action();
+        }
+        else
+        {
+            context.Post(_ => action(), null);
+        }
+    }
+
+    private void RefreshHeader()
+    {
+        if (Hub is not null)
+        {
+            SendHeader(Hub.State);
+        }
+    }
+
+    // 這段 session 都允許 allows with the rule the request offered; a request without one (or gone) is allowed once.
+    private PermissionAnswer AnswerOf(AnswerMessage answer)
+    {
+        if (!answer.Allow)
+        {
+            return PermissionAnswer.Deny(string.IsNullOrWhiteSpace(answer.Reason) ? null : answer.Reason.Trim());
+        }
+
+        return answer.ForSession
+            && Hub?.State.Permissions.FirstOrDefault(p => p.Ask.RequestId == answer.RequestId)?.Ask is { Risk: PermissionRisk.Normal, SessionRule: { } rule }
+                ? PermissionAnswer.AllowForSession(rule)
+                : PermissionAnswer.AllowOnce;
     }
 
     private void SendFocus()
