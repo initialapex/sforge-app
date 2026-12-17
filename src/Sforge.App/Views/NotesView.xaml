@@ -1,0 +1,336 @@
+<UserControl x:Class="Sforge.App.Views.NotesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
+             xmlns:vm="clr-namespace:Sforge.App.ViewModels"
+             xmlns:views="clr-namespace:Sforge.App.Views"
+             mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance Type=vm:NotesViewModel, IsDesignTimeCreatable=False}"
+             PreviewKeyDown="OnPreviewKeyDown"
+             AutomationProperties.AutomationId="NotesPage">
+
+    <UserControl.Resources>
+        <views:EnumIndexConverter x:Key="EnumIndex" />
+
+        <!-- A container UI Automation can see (a Grid or StackPanel has no automation peer), drawing only its content. -->
+        <Style x:Key="AutomationGroup" TargetType="GroupBox">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="GroupBox">
+                        <ContentPresenter />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- One note: a card with the checkbox, the texts, and the time and controls on the right. -->
+        <Style x:Key="NoteCard" TargetType="GroupBox">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Margin" Value="0,0,0,8" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="GroupBox">
+                        <Border Background="{DynamicResource App.Brush.Surface}" BorderBrush="{DynamicResource App.Brush.Line}"
+                                BorderThickness="1" CornerRadius="10" Padding="6,8,12,8">
+                            <ContentPresenter />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- The row's drop-downs: small outlined pills. -->
+        <Style x:Key="NoteComboBox" TargetType="ComboBox" BasedOn="{StaticResource MaterialDesignOutlinedComboBox}">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Padding" Value="10,4,6,4" />
+            <Setter Property="MinWidth" Value="104" />
+            <Setter Property="MaxWidth" Value="168" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="materialDesign:HintAssist.IsFloating" Value="False" />
+            <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
+        </Style>
+
+        <Style x:Key="GroupTitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="FontWeight" Value="Bold" />
+        </Style>
+        <Style x:Key="GroupCount" TargetType="TextBlock" BasedOn="{StaticResource App.Muted}">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Margin" Value="8,0,0,0" />
+            <Setter Property="VerticalAlignment" Value="Bottom" />
+        </Style>
+
+        <DataTemplate x:Key="NoteRowTemplate" DataType="{x:Type vm:NoteRowViewModel}">
+            <GroupBox Style="{StaticResource NoteCard}"
+                      AutomationProperties.AutomationId="{Binding Id, StringFormat=NoteRow-{0}}"
+                      AutomationProperties.Name="{Binding Text}">
+                <DockPanel>
+                    <CheckBox DockPanel.Dock="Left" VerticalAlignment="Top" Margin="2,0,6,0"
+                              IsChecked="{Binding IsDone, Mode=TwoWay}" IsEnabled="{Binding CanEdit}"
+                              ToolTip="{Binding LockedText}" ToolTipService.ShowOnDisabled="True"
+                              AutomationProperties.AutomationId="{Binding Id, StringFormat=NoteDone-{0}}"
+                              AutomationProperties.Name="{Binding DoneLabel}" />
+
+                    <!-- The time and the controls on the right. -->
+                    <StackPanel DockPanel.Dock="Right" Margin="12,0,0,0">
+                        <TextBlock HorizontalAlignment="Right" Style="{StaticResource App.Muted}" FontSize="12"
+                                   Text="{Binding TimeText}" ToolTip="{Binding TimeToolTip}"
+                                   AutomationProperties.AutomationId="{Binding Id, StringFormat=NoteTime-{0}}" />
+                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0" HorizontalAlignment="Right">
+                            <ComboBox Style="{StaticResource NoteComboBox}"
+                                      ItemsSource="{Binding Categories}" DisplayMemberPath="Name" SelectedValuePath="Value"
+                                      SelectedValue="{Binding Category, Mode=TwoWay}"
+                                      IsEnabled="{Binding CanEdit}" ToolTip="{Binding LockedText}"
+                                      AutomationProperties.AutomationId="{Binding Id, StringFormat=NoteCategory-{0}}"
+                                      AutomationProperties.Name="{Binding CategoryLabel}" />
+                            <!-- Pick a project or type a new one: a pick commits when the list closes, typing on Enter
+                                 (NotesView.xaml.cs). -->
+                            <ComboBox Style="{StaticResource NoteComboBox}" IsEditable="True" IsTextSearchEnabled="False"
+                                      ItemsSource="{Binding ProjectNames}" Text="{Binding ProjectName, Mode=OneWay}"
+                                      materialDesign:HintAssist.Hint="{Binding ProjectHint}"
+                                      IsEnabled="{Binding CanEdit}" ToolTip="{Binding LockedText}"
+                                      DropDownClosed="OnProjectDropDownClosed" PreviewKeyDown="OnProjectKeyDown"
+                                      AutomationProperties.AutomationId="{Binding Id, StringFormat=NoteProject-{0}}"
+                                      AutomationProperties.Name="{Binding ProjectLabel}" />
+                            <Button Width="32" Height="32" Padding="0"
+                                    Foreground="{DynamicResource App.Brush.Muted}"
+                                    Command="{Binding DeleteCommand}" IsEnabled="{Binding CanEdit}"
+                                    ToolTipService.ShowOnDisabled="True"
+                                    AutomationProperties.AutomationId="{Binding Id, StringFormat=NoteDelete-{0}}"
+                                    AutomationProperties.Name="{Binding DeleteText}">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource MaterialDesignIconButton}">
+                                        <Setter Property="ToolTip" Value="{Binding DeleteText}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsPending}" Value="True">
+                                                <Setter Property="ToolTip" Value="{Binding LockedText}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                                <materialDesign:PackIcon Kind="DeleteOutline" Width="18" Height="18" />
+                            </Button>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <StackPanel VerticalAlignment="Top">
+                        <WrapPanel>
+                            <TextBlock FontSize="14" TextWrapping="Wrap" Text="{Binding Text}"
+                                       AutomationProperties.AutomationId="{Binding Id, StringFormat=NoteText-{0}}">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsDone}" Value="True">
+                                                <Setter Property="Foreground" Value="{DynamicResource App.Brush.Muted}" />
+                                                <Setter Property="TextDecorations" Value="Strikethrough" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <Border Style="{StaticResource App.Badge}" CornerRadius="4" Padding="6,0" Margin="8,0,0,0"
+                                    Visibility="{Binding IsPending, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                <TextBlock FontSize="12" FontWeight="Medium" Foreground="{DynamicResource App.Brush.Muted}"
+                                           Text="{Binding PendingText}"
+                                           AutomationProperties.AutomationId="{Binding Id, StringFormat=NotePending-{0}}" />
+                            </Border>
+                        </WrapPanel>
+                        <TextBlock Style="{StaticResource App.Muted}" FontSize="13" Margin="0,2,0,0" Text="{Binding OriginalText}"
+                                   Visibility="{Binding OriginalText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                   AutomationProperties.AutomationId="{Binding Id, StringFormat=NoteOriginal-{0}}" />
+                        <TextBlock FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap" Foreground="{DynamicResource App.Brush.Error}"
+                                   Text="{Binding ProjectError}"
+                                   Visibility="{Binding ProjectError, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                   AutomationProperties.AutomationId="{Binding Id, StringFormat=NoteProjectError-{0}}" />
+                    </StackPanel>
+                </DockPanel>
+            </GroupBox>
+        </DataTemplate>
+
+        <!-- A group: its title and count, then its subgroups (依專案) or its rows. -->
+        <DataTemplate x:Key="NoteGroupTemplate" DataType="{x:Type vm:NoteGroupViewModel}">
+            <GroupBox Style="{StaticResource AutomationGroup}" Margin="0,14,0,0"
+                      AutomationProperties.AutomationId="{Binding Key, StringFormat=NoteGroup-{0}}"
+                      AutomationProperties.Name="{Binding Title}">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                        <TextBlock Style="{StaticResource GroupTitle}" Text="{Binding Title}"
+                                   AutomationProperties.AutomationId="{Binding Key, StringFormat=NoteGroupTitle-{0}}" />
+                        <TextBlock Style="{StaticResource GroupCount}" Text="{Binding Count}"
+                                   AutomationProperties.AutomationId="{Binding Key, StringFormat=NoteGroupCount-{0}}" />
+                    </StackPanel>
+                    <views:VisualItemsControl ItemsSource="{Binding Subgroups}" Focusable="False">
+                        <views:VisualItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:NoteGroupViewModel}">
+                                <StackPanel Margin="2,2,0,0">
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                        <TextBlock Style="{StaticResource App.Muted}" FontSize="13" FontWeight="Medium" Text="{Binding Title}">
+                                            <AutomationProperties.AutomationId>
+                                                <MultiBinding StringFormat="NoteSubgroupTitle-{0}-{1}">
+                                                    <Binding Path="ParentKey" />
+                                                    <Binding Path="Key" />
+                                                </MultiBinding>
+                                            </AutomationProperties.AutomationId>
+                                        </TextBlock>
+                                        <TextBlock Style="{StaticResource GroupCount}" Text="{Binding Count}">
+                                            <AutomationProperties.AutomationId>
+                                                <MultiBinding StringFormat="NoteSubgroupCount-{0}-{1}">
+                                                    <Binding Path="ParentKey" />
+                                                    <Binding Path="Key" />
+                                                </MultiBinding>
+                                            </AutomationProperties.AutomationId>
+                                        </TextBlock>
+                                    </StackPanel>
+                                    <views:VisualItemsControl ItemsSource="{Binding Rows}" Focusable="False" ItemTemplate="{StaticResource NoteRowTemplate}" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </views:VisualItemsControl.ItemTemplate>
+                    </views:VisualItemsControl>
+                    <views:VisualItemsControl ItemsSource="{Binding Rows}" Focusable="False" ItemTemplate="{StaticResource NoteRowTemplate}" />
+                </StackPanel>
+            </GroupBox>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Background="{DynamicResource App.Brush.Background}">
+        <StackPanel MaxWidth="960" Margin="24,20,24,40">
+            <!-- Only when shown full-window from the start screen. -->
+            <Button HorizontalAlignment="Left" Margin="-8,0,0,8" Padding="8,0" Height="28"
+                    Style="{StaticResource MaterialDesignFlatButton}" Foreground="{DynamicResource App.Brush.Muted}"
+                    Content="{Binding BackText}" Command="{Binding BackCommand}"
+                    Visibility="{Binding CanGoBack, Converter={StaticResource BooleanToVisibilityConverter}}"
+                    AutomationProperties.AutomationId="NotesBack" />
+
+            <!-- Header: title with the open count, the lead, and the folder button. -->
+            <DockPanel>
+                <Button DockPanel.Dock="Right" VerticalAlignment="Top" Style="{StaticResource MaterialDesignOutlinedButton}"
+                        Content="{Binding OpenFolderText}" Command="{Binding OpenFolderCommand}"
+                        AutomationProperties.AutomationId="NotesOpenFolder" />
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource App.PageTitle}" Text="{Binding Title}"
+                                   AutomationProperties.AutomationId="NotesPageTitle" />
+                        <Border Style="{StaticResource App.Badge}" Margin="10,4,0,0"
+                                Visibility="{Binding IsEmpty, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
+                            <TextBlock FontSize="12" FontWeight="Medium" Foreground="{DynamicResource App.Brush.Muted}"
+                                       Text="{Binding CountText}" AutomationProperties.AutomationId="NotesCount" />
+                        </Border>
+                    </StackPanel>
+                    <TextBlock Style="{StaticResource App.Muted}" Margin="0,4,12,0" Text="{Binding LeadText}"
+                               AutomationProperties.AutomationId="NotesLead" />
+                </StackPanel>
+            </DockPanel>
+
+            <TextBlock Margin="0,16,0,0" TextWrapping="Wrap" Foreground="{DynamicResource App.Brush.Error}"
+                       Text="{Binding ErrorText}"
+                       Visibility="{Binding ErrorText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                       AutomationProperties.AutomationId="NotesError" />
+
+            <!-- No notes at all: only this, no search box and no tabs. -->
+            <Grid Margin="0,24,0,0" MinHeight="64"
+                  Visibility="{Binding IsEmpty, Converter={StaticResource BooleanToVisibilityConverter}}">
+                <Rectangle Stroke="{DynamicResource App.Brush.Line}" StrokeThickness="1" StrokeDashArray="4 3" RadiusX="10" RadiusY="10" />
+                <TextBlock Style="{StaticResource App.Muted}" Margin="16" HorizontalAlignment="Center" VerticalAlignment="Center"
+                           TextAlignment="Center" Text="{Binding EmptyText}" AutomationProperties.AutomationId="NotesEmpty" />
+            </Grid>
+
+            <StackPanel Visibility="{Binding IsEmpty, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
+                <!-- Search over every tab: Ctrl+F comes here, Esc clears it. -->
+                <Grid Margin="0,16,0,0">
+                    <TextBox x:Name="SearchBox" Style="{StaticResource MaterialDesignOutlinedTextBox}"
+                             Padding="40,9,40,9" FontSize="14"
+                             materialDesign:HintAssist.Hint="{Binding SearchPlaceholder}"
+                             materialDesign:HintAssist.IsFloating="False"
+                             Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                             AutomationProperties.AutomationId="NotesSearch"
+                             AutomationProperties.Name="{Binding SearchPlaceholder}">
+                        <TextBox.InputBindings>
+                            <KeyBinding Key="Escape" Command="{Binding ClearSearchCommand}" />
+                        </TextBox.InputBindings>
+                    </TextBox>
+                    <materialDesign:PackIcon Kind="Magnify" Width="18" Height="18" Margin="13,0,0,0" IsHitTestVisible="False"
+                                             HorizontalAlignment="Left" VerticalAlignment="Center"
+                                             Foreground="{DynamicResource App.Brush.Muted}" />
+                    <Button HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,6,0" Width="28" Height="28" Padding="0"
+                            Style="{StaticResource MaterialDesignIconButton}" Foreground="{DynamicResource App.Brush.Muted}"
+                            Command="{Binding ClearSearchCommand}" ToolTip="{Binding ClearSearchText}"
+                            Visibility="{Binding IsSearching, Converter={StaticResource BooleanToVisibilityConverter}}"
+                            AutomationProperties.AutomationId="NotesSearchClear"
+                            AutomationProperties.Name="{Binding ClearSearchText}">
+                        <materialDesign:PackIcon Kind="Close" Width="16" Height="16" />
+                    </Button>
+                </Grid>
+
+                <!-- The tabs pick the grouping; the groups below belong to the selected one. -->
+                <TabControl Margin="0,8,0,0" Style="{StaticResource MaterialDesignTabControl}"
+                            HorizontalContentAlignment="Left"
+                            materialDesign:ColorZoneAssist.Mode="Standard"
+                            SelectedIndex="{Binding SelectedTab, Converter={StaticResource EnumIndex}, Mode=TwoWay}"
+                            AutomationProperties.AutomationId="NotesTabs">
+                    <TabItem Header="{Binding CategoryTabText}" AutomationProperties.AutomationId="NotesTab-category" />
+                    <TabItem Header="{Binding ProjectTabText}" AutomationProperties.AutomationId="NotesTab-project" />
+                    <TabItem Header="{Binding TimeTabText}" AutomationProperties.AutomationId="NotesTab-time" />
+                    <TabItem Header="{Binding StatusTabText}" AutomationProperties.AutomationId="NotesTab-status" />
+                </TabControl>
+
+                <!-- The search matches nothing. -->
+                <StackPanel Margin="0,24,0,0" HorizontalAlignment="Center"
+                            Visibility="{Binding HasNoResults, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <TextBlock Style="{StaticResource App.Muted}" TextAlignment="Center" Text="{Binding NoResultsText}"
+                               AutomationProperties.AutomationId="NotesNoResults" />
+                    <Button HorizontalAlignment="Center" Margin="0,8,0,0" Style="{StaticResource MaterialDesignFlatButton}"
+                            Content="{Binding ClearSearchText}" Command="{Binding ClearSearchCommand}"
+                            AutomationProperties.AutomationId="NotesNoResultsClear" />
+                </StackPanel>
+
+                <TextBlock Margin="0,14,0,0" Style="{StaticResource App.Muted}" Text="{Binding AllDoneText}"
+                           Visibility="{Binding IsAllDone, Converter={StaticResource BooleanToVisibilityConverter}}"
+                           AutomationProperties.AutomationId="NotesAllDone" />
+
+                <views:VisualItemsControl ItemsSource="{Binding Groups}" Focusable="False" ItemTemplate="{StaticResource NoteGroupTemplate}" />
+
+                <!-- The done notes of 依類別, 依專案 and 依時間, collapsed below the others. -->
+                <GroupBox Style="{StaticResource AutomationGroup}" Margin="0,18,0,0"
+                          Visibility="{Binding DoneGroup, Converter={StaticResource PresenceToVisibilityConverter}}"
+                          AutomationProperties.AutomationId="NotesDoneGroup"
+                          AutomationProperties.Name="{Binding DoneGroup.Title}">
+                    <StackPanel>
+                        <Border BorderBrush="{DynamicResource App.Brush.Line}" BorderThickness="0,1,0,0" />
+                        <ToggleButton HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,4,0,6" Padding="0,6"
+                                      Style="{StaticResource MaterialDesignFlatToggleButton}" Width="Auto" Height="Auto"
+                                      materialDesign:ButtonAssist.CornerRadius="4"
+                                      Foreground="{DynamicResource App.Brush.Ink}"
+                                      IsChecked="{Binding IsDoneExpanded, Mode=TwoWay}"
+                                      AutomationProperties.AutomationId="NotesDoneToggle"
+                                      AutomationProperties.Name="{Binding DoneGroup.Title}">
+                            <StackPanel Orientation="Horizontal">
+                                <materialDesign:PackIcon Width="18" Height="18" VerticalAlignment="Center" Foreground="{DynamicResource App.Brush.Muted}">
+                                    <materialDesign:PackIcon.Style>
+                                        <Style TargetType="materialDesign:PackIcon">
+                                            <Setter Property="Kind" Value="ChevronRight" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsDoneExpanded}" Value="True">
+                                                    <Setter Property="Kind" Value="ChevronDown" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </materialDesign:PackIcon.Style>
+                                </materialDesign:PackIcon>
+                                <TextBlock Margin="6,0,0,0" FontSize="14" FontWeight="Bold" VerticalAlignment="Center"
+                                           Text="{Binding DoneGroup.Title}" AutomationProperties.AutomationId="NotesDoneCount" />
+                            </StackPanel>
+                        </ToggleButton>
+                        <views:VisualItemsControl ItemsSource="{Binding DoneGroup.Rows}" Focusable="False" ItemTemplate="{StaticResource NoteRowTemplate}"
+                                      Visibility="{Binding IsDoneExpanded, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                    </StackPanel>
+                </GroupBox>
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

@@ -69,7 +69,7 @@ public sealed class CloseWhileRunningTests : IDisposable
         Assert.False(window.RequestClose());
 
         Assert.Equal("還有 2 個 agent 正在工作", window.CloseQuestion);
-        Assert.Equal("停止並關閉", window.StopAndCloseText);
+        Assert.Equal("停止並結束", window.StopAndCloseText);
         Assert.Equal("取消", window.CancelCloseText);
         Assert.Equal(0, _conversations.StopAlls);
     }

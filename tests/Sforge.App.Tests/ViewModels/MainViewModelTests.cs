@@ -21,10 +21,10 @@ public sealed class MainViewModelTests : IDisposable
 
     [Fact]
     [Trait("AC", "shell.navigation")]
-    public void NavigationItems_AreInboxWorkspacesChat()
+    public void NavigationItems_AreInboxWorkspacesChatNotes()
     {
-        Assert.Equal(["Inbox", "Workspaces", "Chat"], _viewModel.NavigationItems.Select(i => i.Title));
-        Assert.Equal(["NavInbox", "NavWorkspaces", "NavChat"], _viewModel.NavigationItems.Select(i => i.AutomationId));
+        Assert.Equal(["Inbox", "Workspaces", "Chat", "Notes"], _viewModel.NavigationItems.Select(i => i.Title));
+        Assert.Equal(["NavInbox", "NavWorkspaces", "NavChat", "NavNotes"], _viewModel.NavigationItems.Select(i => i.AutomationId));
     }
 
     [Fact]
@@ -35,7 +35,7 @@ public sealed class MainViewModelTests : IDisposable
 
         Assert.Equal([typeof(WorkspacesViewModel)], _navigation.Requested);
         Assert.Same(_viewModel.NavigationItems[1], _viewModel.SelectedNavigationItem);
-        Assert.Equal(["Inbox", "Workspaces", "Chat"], _viewModel.NavigationItems.Select(i => i.Title));
+        Assert.Equal(["Inbox", "Workspaces", "Chat", "Notes"], _viewModel.NavigationItems.Select(i => i.Title));
     }
 
     [Fact]

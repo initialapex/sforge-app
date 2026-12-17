@@ -1,6 +1,6 @@
 # Shell
 
-The main window (title "<repository> - sforge"; its title bar is in [titlebar.md](titlebar.md)): a navigation rail on the left with Inbox, Workspaces and Chat, the selected page in
+The main window (title "<repository> - sforge"; its title bar is in [titlebar.md](titlebar.md)): a navigation rail on the left with Inbox, Workspaces, Chat and Notes (quick-notes.md), the selected page in
 the middle (the workspace list, see workspaces.md; the inbox, see inbox.md; Chat, the chats and the app's workspace conversations,
 see chats.md), and the chat panel on the right, hidden on the Chat page. Ctrl+N anywhere opens a new chat on the Chat page. Entering a repository selects Workspaces (shell.landing); the first full read switches
 to the inbox when something waits (inbox.landing). The Inbox item shows the inbox count (`NavInboxCount`). The chat panel collapses
@@ -8,7 +8,7 @@ to a thin edge with a toggle button and the shown agent's state dot. DialogHost 
 panel (the standard WebView2 control would hide them).
 
 ## Entry points
-- Navigation rail items `NavInbox`, `NavWorkspaces`, `NavChat` (mouse click).
+- Navigation rail items `NavInbox`, `NavWorkspaces`, `NavChat`, `NavNotes` (mouse click).
 - Chat panel toggle `ChatPanelToggle`.
 
 ## Cases
@@ -16,8 +16,8 @@ panel (the standard WebView2 control would hide them).
 ### shell.navigation  [agent]
 - Preconditions: app launched.
 - Steps:
-  1. Look at the rail -> `sforge ui tree --id Navigation` -> TabItems `NavInbox`, `NavWorkspaces`, `NavChat`
-     ("收件匣", "工作區", "對話" with `--locale zh-TW`).
+  1. Look at the rail -> `sforge ui tree --id Navigation` -> TabItems `NavInbox`, `NavWorkspaces`, `NavChat`, `NavNotes`
+     ("收件匣", "工作區", "對話", "筆記" with `--locale zh-TW`).
   2. Select Workspaces -> `sforge ui click NavWorkspaces`, `sforge ui read WorkspacesPageTitle` -> "工作區".
   3. Select Chat -> `sforge ui click NavChat` -> `ChatListPane` and `ChatPageWebView`, no `ChatPanel` (chats.md).
   4. Select Inbox -> `sforge ui click NavInbox`, `sforge ui read InboxPageTitle` -> "收件匣".
@@ -25,7 +25,7 @@ panel (the standard WebView2 control would hide them).
 
 ### shell.landing  [auto]
 - Entering the app selects `NavWorkspaces` and shows the workspace list; the rail order stays Inbox, Workspaces,
-  Chat. The later switch to the inbox is inbox.landing (inbox.md). Evidence: `dotnet test -c Release --filter "AC=shell.landing"` (MainViewModelTests).
+  Chat, Notes. The later switch to the inbox is inbox.landing (inbox.md). Evidence: `dotnet test -c Release --filter "AC=shell.landing"` (MainViewModelTests).
 
 ### shell.chat-panel  [agent]
 - Preconditions: app launched; a workspace with an idle app session is shown in the panel (chat-panel.md).

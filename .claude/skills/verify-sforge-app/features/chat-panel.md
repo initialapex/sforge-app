@@ -131,9 +131,10 @@ that folder's `events.jsonl`).
 
 ### chat.live-close  [agent]
 - Steps:
-  1. Close the window during a long answer -> the question shows in the main area and leaves the web area free; 取消 ->
+  1. 結束 from the tray menu during a long answer -> the question shows in the main area and leaves the web area free; 取消 ->
      the text goes on.
-  2. Close again, 停止並關閉 -> the app ends, and so does its claude process.
+  2. 結束 from the tray menu, 停止並結束 -> the app ends, and so does its claude process (closing the window only
+     hides it, quick-notes.md).
   3. Start the app with the same data folder -> the conversation is there and the next message is answered.
 - Evidence: UI tree, process ids, DOM dump.
 

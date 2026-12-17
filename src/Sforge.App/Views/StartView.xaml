@@ -18,8 +18,19 @@
                     Margin="0,0,0,28" Background="{DynamicResource App.Brush.Surface}">
                 <StackPanel>
                     <!-- The palette's logo: DynamicResource, so a theme switch swaps it. 192 wide, the height follows. -->
-                    <Image Width="192" HorizontalAlignment="Left" Margin="0,0,0,24" Source="{DynamicResource Brand.Image.Logo}"
-                           AutomationProperties.AutomationId="StartLogo" AutomationProperties.Name="sforge" />
+                    <!-- 筆記 sits apart from the repository buttons: the notes belong to no repository (notes-from-start). -->
+                    <DockPanel Margin="0,0,0,24">
+                        <Button DockPanel.Dock="Right" VerticalAlignment="Top" Style="{StaticResource MaterialDesignOutlinedButton}"
+                                Command="{Binding ShowNotesCommand}" AutomationProperties.AutomationId="StartNotes"
+                                AutomationProperties.Name="{Binding NotesText}">
+                            <StackPanel Orientation="Horizontal">
+                                <materialDesign:PackIcon Kind="NoteTextOutline" Width="18" Height="18" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                <TextBlock VerticalAlignment="Center" Text="{Binding NotesText}" />
+                            </StackPanel>
+                        </Button>
+                        <Image Width="192" HorizontalAlignment="Left" Source="{DynamicResource Brand.Image.Logo}"
+                               AutomationProperties.AutomationId="StartLogo" AutomationProperties.Name="sforge" />
+                    </DockPanel>
                     <TextBlock Style="{StaticResource App.PageTitle}" Text="{Binding TitleText}" AutomationProperties.AutomationId="StartTitle" />
                     <TextBlock Style="{StaticResource App.Muted}" Margin="0,4,0,28" Text="{Binding LeadText}" />
 
