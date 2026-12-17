@@ -42,11 +42,13 @@ public sealed class ClaudeSessionTests : IDisposable
         return (session, log);
     }
 
-    private string[] StandardArguments(string sessionOption, Guid id) =>
+    // The agreed list (chat-session.start-args): the permission mode follows the permission prompt tool; a spec that
+    // names no mode starts in auto (default-mode).
+    private string[] StandardArguments(string sessionOption, Guid id, string mode = "auto") =>
     [
         "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
         sessionOption, id.ToString(), "--name", Name, "--mcp-config", McpConfigPath(id),
-        "--permission-prompt-tool", "mcp__sforge_app__approve",
+        "--permission-prompt-tool", "mcp__sforge_app__approve", "--permission-mode", mode,
     ];
 
     private static string Result(decimal total, string text = "done") =>
@@ -66,43 +68,62 @@ public sealed class ClaudeSessionTests : IDisposable
     {
         var starter = new FakeInteractiveProcessStarter();
         var launcher = Launcher(starter);
-        var (session, _) = Create(launcher, ClaudeSessionSpec.New(U, Name, Worktree, Sforge));
+        var (session, _) = Create(launcher, ClaudeSessionSpec.New(U, Name, Worktree, Sforge) with { PermissionMode = PermissionMode.AcceptEdits });
 
         await session.StartAsync();
 
         var request = Assert.Single(starter.Requests);
         Assert.Equal(Claude, request.FileName);
         Assert.Equal(Worktree, request.WorkingDirectory);
-        Assert.Equal(StandardArguments("--session-id", U), request.Arguments);
-        Assert.DoesNotContain("--permission-mode", request.Arguments);
+        Assert.Equal(
+            [
+                "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+                "--session-id", U.ToString(), "--name", "20261210-demo-lead", "--mcp-config", McpConfigPath(U),
+                "--permission-prompt-tool", "mcp__sforge_app__approve", "--permission-mode", "acceptEdits",
+            ],
+            request.Arguments);
         Assert.DoesNotContain("--setting-sources", request.Arguments);
         Assert.DoesNotContain("--strict-mcp-config", request.Arguments);
     }
 
     [Fact]
     [Trait("AC", "chat-session.start-args")]
-    public async Task ExtraArguments_FollowTheStandardOnes()
+    public async Task ExtraArguments_FollowThePermissionMode()
     {
         var starter = new FakeInteractiveProcessStarter();
         var other = Guid.Parse("11111111-2222-3333-4444-555555555555");
-        var (session, _) = Create(Launcher(starter), ClaudeSessionSpec.New(other, Name, Worktree, Sforge, ["--model", "haiku"]));
+        var spec = ClaudeSessionSpec.New(other, Name, Worktree, Sforge, ["--model", "haiku"]) with { PermissionMode = PermissionMode.Auto };
+        var (session, _) = Create(Launcher(starter), spec);
 
         await session.StartAsync();
 
-        Assert.Equal([.. StandardArguments("--session-id", other), "--model", "haiku"], starter.Requests.Single().Arguments);
+        Assert.Equal([.. StandardArguments("--session-id", other, "auto"), "--model", "haiku"], starter.Requests.Single().Arguments);
+    }
+
+    [Fact]
+    [Trait("AC", "chat-session.start-args")]
+    public async Task ManualMode_IsPassedAsManual()
+    {
+        var starter = new FakeInteractiveProcessStarter();
+        var (session, _) = Create(Launcher(starter), ClaudeSessionSpec.New(U, Name, Worktree, Sforge) with { PermissionMode = PermissionMode.Manual });
+
+        await session.StartAsync();
+
+        Assert.Equal(StandardArguments("--session-id", U, "manual"), starter.Requests.Single().Arguments);
     }
 
     [Fact]
     [Trait("AC", "chat-session.resume-args")]
-    public async Task Resume_UsesResumeInPlaceOfSessionId()
+    public async Task Resume_UsesResumeInPlaceOfSessionId_AndPassesTheMode()
     {
         var starter = new FakeInteractiveProcessStarter();
-        var (session, _) = Create(Launcher(starter), ClaudeSessionSpec.ResumeOf(U, Name, Worktree, Sforge, 0.5m));
+        var spec = ClaudeSessionSpec.ResumeOf(U, Name, Worktree, Sforge, 0.5m) with { PermissionMode = PermissionMode.Auto };
+        var (session, _) = Create(Launcher(starter), spec);
 
         await session.StartAsync();
 
         var request = Assert.Single(starter.Requests);
-        Assert.Equal(StandardArguments("--resume", U), request.Arguments);
+        Assert.Equal(StandardArguments("--resume", U, "auto"), request.Arguments);
         Assert.Equal(Worktree, request.WorkingDirectory);
     }
 

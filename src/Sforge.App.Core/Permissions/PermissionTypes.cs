@@ -25,17 +25,53 @@ public sealed record PermissionAsked(
     JsonElement Input,
     PermissionRisk Risk,
     IReadOnlyList<GuardFinding> Findings,
-    string? Note) : ChatEvent(SessionId);
+    string? Note) : ChatEvent(SessionId)
+{
+    /// <summary>
+    /// The rule "allow for this session" would add (session-rule-scope), as the broker derived it with
+    /// <see cref="SessionRules.For"/>; null when the prompt offers allow once only.
+    /// </summary>
+    public SessionRule? SessionRule { get; init; }
+}
 
 /// <summary>A waiting permission request went away without an answer (claude cancelled the call or ended).</summary>
 public sealed record PermissionWithdrawn(Guid SessionId, string RequestId) : ChatEvent(SessionId);
 
-/// <summary>The developer's answer: allow once, or deny with the reason the agent reads.</summary>
+/// <summary>
+/// The developer's answer: allow once, allow and add <see cref="Rule"/> for the rest of the session
+/// (allow-for-session), or deny with the reason the agent reads.
+/// </summary>
 public sealed record PermissionAnswer(bool Allow, string? Message)
 {
     public static PermissionAnswer AllowOnce { get; } = new(true, null);
 
+    /// <summary>The rule claude keeps for the session with this allow; null for allow once and deny.</summary>
+    public SessionRule? Rule { get; init; }
+
     public static PermissionAnswer Deny(string? reason) => new(false, reason);
+
+    /// <summary>Allows the call and adds <paramref name="rule"/> for the rest of the session.</summary>
+    public static PermissionAnswer AllowForSession(SessionRule rule) => new(true, null) { Rule = rule };
+}
+
+/// <summary>
+/// A rule claude keeps for the session (session-rule-wire): the tool and, for Bash, a prefix rule such as
+/// <c>git commit *</c>; no <see cref="RuleContent"/> means the whole tool.
+/// </summary>
+public sealed record SessionRule(string ToolName, string? RuleContent)
+{
+    /// <summary>What the button and the conversation show: the rule content, or the tool's name for a whole tool.</summary>
+    public string Text => RuleContent ?? ToolName;
+}
+
+/// <summary>The rule "allow for this session" offers for a request (session-rule-derive).</summary>
+public static class SessionRules
+{
+    /// <summary>
+    /// Bash: <c>&lt;first word&gt; *</c>, or <c>&lt;first two words&gt; *</c> for a tool with subcommands; none for a
+    /// chained, substituted or assigning command. Other tools: the whole tool. PowerShell and Risky prompts: none (null).
+    /// </summary>
+    public static SessionRule? For(string toolName, JsonElement input, PermissionRisk risk) => throw new NotImplementedException();
 }
 
 /// <summary>The permission prompts of the app's sessions as they arrive and go, and the way to answer them.</summary>

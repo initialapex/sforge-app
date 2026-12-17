@@ -1,10 +1,14 @@
 using System.Text.Json;
+using Sforge.App.Core.Chat;
 using Sforge.App.Core.Setup;
 
 namespace Sforge.App.Core.Localization;
 
-/// <summary>The app's own settings, kept in <c>&lt;data-dir&gt;\settings.json</c>: today only the UI language.</summary>
-public sealed class AppSettings(string dataRoot, IFileSystem files)
+/// <summary>
+/// The app's own settings, kept in <c>&lt;data-dir&gt;\settings.json</c>: the UI language (<c>locale</c>) and the
+/// permission mode of new sessions (<c>permissionMode</c>, settings-file). Saving one key keeps the other.
+/// </summary>
+public sealed class AppSettings(string dataRoot, IFileSystem files) : IPermissionModeStore
 {
     private const string LocaleKey = "locale";
     private const string SystemValue = "system";
@@ -68,4 +72,10 @@ public sealed class AppSettings(string dataRoot, IFileSystem files)
         };
         _files.WriteAllText(FilePath, JsonSerializer.Serialize(new Dictionary<string, string> { [LocaleKey] = value }));
     }
+
+    /// <inheritdoc />
+    public PermissionMode LoadPermissionMode() => throw new NotImplementedException();
+
+    /// <inheritdoc />
+    public void SavePermissionMode(PermissionMode mode) => throw new NotImplementedException();
 }

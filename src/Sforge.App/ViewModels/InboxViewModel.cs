@@ -387,6 +387,15 @@ public sealed partial class PermissionItemViewModel : InboxItemViewModel
 
     public string AllowLabel { get; }
 
+    /// <summary>
+    /// "這段 session 都允許 &lt;rule&gt;" (allow-for-session): the full text for the tooltip and the accessible name; null
+    /// when the prompt offers allow once only (Risky, PowerShell, or no rule).
+    /// </summary>
+    public string? AllowSessionLabel => throw new NotImplementedException();
+
+    /// <summary>The rule alone, as the button shows it in monospace; null with <see cref="AllowSessionLabel"/>.</summary>
+    public string? SessionRuleText => throw new NotImplementedException();
+
     public string DenyLabel { get; }
 
     public bool IsAllowDefault { get; }
@@ -409,6 +418,10 @@ public sealed partial class PermissionItemViewModel : InboxItemViewModel
     // The item leaves once the hub resolves the request (AnswerPermission resolves it, answered or already gone).
     [RelayCommand]
     private void Allow() => _sessions.AnswerPermission(RequestId, PermissionAnswer.AllowOnce);
+
+    // allow-for-session: allows and adds the prompt's rule for the rest of the session.
+    [RelayCommand]
+    private void AllowForSession() => throw new NotImplementedException();
 
     [RelayCommand]
     private void Deny() => IsDenying = true;

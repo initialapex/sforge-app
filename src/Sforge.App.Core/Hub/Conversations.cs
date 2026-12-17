@@ -1,3 +1,5 @@
+using Sforge.App.Core.Chat;
+
 namespace Sforge.App.Core.Hub;
 
 /// <summary>
@@ -39,4 +41,22 @@ public interface IConversations
     /// (<see cref="ChatDeleted"/>), a linked one only leaves the chat list (<see cref="ChatHidden"/>).
     /// </summary>
     Task DeleteChatAsync(Guid sessionId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The mode new sessions start in, and resumed ones too (default-source, resume-mode): the one last picked in a
+    /// chat, auto before any pick.
+    /// </summary>
+    PermissionMode DefaultPermissionMode { get; }
+
+    /// <summary>Makes <paramref name="mode"/> the default for the sessions started from now on and saves it in the app's settings.</summary>
+    void SaveDefaultPermissionMode(PermissionMode mode);
+
+    /// <summary>The mode the session's claude runs in now; null when no claude of the app runs for it.</summary>
+    PermissionMode? PermissionModeOf(Guid sessionId);
+
+    /// <summary>
+    /// Switches the running claude of the session to <paramref name="mode"/> without a restart (live-switch); throws
+    /// <see cref="PermissionModeException"/> when claude refuses, does not answer within 10 s, or does not run.
+    /// </summary>
+    Task SetPermissionModeAsync(Guid sessionId, PermissionMode mode, CancellationToken cancellationToken = default);
 }

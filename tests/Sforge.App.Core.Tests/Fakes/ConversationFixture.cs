@@ -9,12 +9,12 @@ public sealed class ConversationFixture
 {
     public const string SforgeExe = @"C:\tools\sforge.exe";
 
-    public ConversationFixture(IReadOnlyList<string>? extraArguments = null, AgentActivity activity = AgentActivity.Idle)
+    public ConversationFixture(IReadOnlyList<string>? extraArguments = null, AgentActivity activity = AgentActivity.Idle, IPermissionModeStore? modes = null)
     {
         W = InboxFixture.Ws("20261212-demo", "implement", activity, activity == AgentActivity.Idle ? null : InboxFixture.Now);
         Hub.Apply(new RepositoryOpened(InboxFixture.Repo, InboxFixture.Now));
         Hub.Apply(new WorkspacesListed([W], InboxFixture.Now));
-        var sessions = new AgentSessions(Hub, Launcher.Create, Permissions, Time, extraArguments);
+        var sessions = new AgentSessions(Hub, Launcher.Create, Permissions, Time, extraArguments, modes);
         Sessions = sessions;
         Conversations = sessions;
         Conversations.Use(SforgeExe);
@@ -51,5 +51,22 @@ public sealed class ConversationFixture
         Answer(totalCost);
         Claude.Raise(new SessionEnded(Claude.SessionId, false, 1, "boom"));
         return Claude.Completion;
+    }
+}
+
+/// <summary>The app's settings as far as the default permission mode goes: <see cref="Mode"/> is what is saved.</summary>
+public sealed class FakePermissionModeStore(PermissionMode mode = PermissionMode.Auto) : IPermissionModeStore
+{
+    public PermissionMode Mode { get; set; } = mode;
+
+    /// <summary>The modes saved, in order.</summary>
+    public List<PermissionMode> Saved { get; } = [];
+
+    public PermissionMode LoadPermissionMode() => Mode;
+
+    public void SavePermissionMode(PermissionMode mode)
+    {
+        Saved.Add(mode);
+        Mode = mode;
     }
 }

@@ -35,6 +35,7 @@ public sealed class AgentSessions : IAgentSessions, IConversations
     private readonly IPermissionEvents _permissions;
     private readonly TimeProvider _time;
     private readonly IReadOnlyList<string> _extraArguments;
+    private readonly IPermissionModeStore? _modes;
     private readonly ConcurrentDictionary<Guid, Started> _sessions = new();
 
     // One launch or message at a time per workspace, or per chat without one, so two quick messages never start two
@@ -44,7 +45,14 @@ public sealed class AgentSessions : IAgentSessions, IConversations
 
     /// <param name="create">Creates a session that is not started yet (<see cref="ClaudeSessionLauncher.Create"/>).</param>
     /// <param name="extraArguments">Added to every session that a conversation starts or resumes (live-claude-args).</param>
-    public AgentSessions(ForgeHub hub, Func<ClaudeSessionSpec, IClaudeSession> create, IPermissionEvents permissions, TimeProvider time, IReadOnlyList<string>? extraArguments = null)
+    /// <param name="modes">Where the default permission mode of new sessions is kept; null: always auto, nothing saved.</param>
+    public AgentSessions(
+        ForgeHub hub,
+        Func<ClaudeSessionSpec, IClaudeSession> create,
+        IPermissionEvents permissions,
+        TimeProvider time,
+        IReadOnlyList<string>? extraArguments = null,
+        IPermissionModeStore? modes = null)
     {
         ArgumentNullException.ThrowIfNull(permissions);
         _hub = hub;
@@ -52,6 +60,7 @@ public sealed class AgentSessions : IAgentSessions, IConversations
         _permissions = permissions;
         _time = time;
         _extraArguments = extraArguments ?? [];
+        _modes = modes;
         permissions.PermissionAsked += (_, asked) => _hub.Apply(new PermissionRequested(asked, _time.GetUtcNow()));
         permissions.PermissionWithdrawn += (_, withdrawn) => _hub.Apply(new PermissionResolved(withdrawn.RequestId, _time.GetUtcNow()));
     }
@@ -185,6 +194,15 @@ public sealed class AgentSessions : IAgentSessions, IConversations
         _sessions.TryRemove(sessionId, out _);
         _hub.Apply(new ChatDeleted(sessionId, _time.GetUtcNow()));
     }
+
+    public PermissionMode DefaultPermissionMode => throw new NotImplementedException();
+
+    public void SaveDefaultPermissionMode(PermissionMode mode) => throw new NotImplementedException();
+
+    public PermissionMode? PermissionModeOf(Guid sessionId) => throw new NotImplementedException();
+
+    public Task SetPermissionModeAsync(Guid sessionId, PermissionMode mode, CancellationToken cancellationToken = default) =>
+        throw new NotImplementedException();
 
     public bool AnswerPermission(string requestId, PermissionAnswer answer)
     {

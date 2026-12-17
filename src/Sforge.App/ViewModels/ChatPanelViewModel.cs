@@ -92,8 +92,20 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
             case StopTurnMessage { WorkspaceId: { } stopped } when stopped == WorkspaceId:
                 _ = _conversations?.StopTurnAsync(stopped);
                 break;
+            case PermissionModeMessage pick:
+                PickPermissionMode(pick);
+                break;
+            case PermissionModeRetryMessage retry:
+                RetryPermissionMode(retry);
+                break;
         }
     }
+
+    // mode-switch: the pick becomes the default; a running claude of the shown workspace switches to it.
+    private void PickPermissionMode(PermissionModeMessage pick) => throw new NotImplementedException();
+
+    // 再試一次: the switch that failed is sent again.
+    private void RetryPermissionMode(PermissionModeRetryMessage retry) => throw new NotImplementedException();
 
     // Every send gets exactly one answer, with the workspace it named: the page waits for it.
     private async Task SendAsync(SendMessage message)

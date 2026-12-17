@@ -202,7 +202,8 @@ public partial class App : Application
             sp.GetRequiredService<ClaudeSessionLauncher>().Create,
             sp.GetRequiredService<PermissionBroker>(),
             sp.GetRequiredService<TimeProvider>(),
-            options.ClaudeArguments));
+            options.ClaudeArguments,
+            settings));
         services.AddSingleton<IAgentSessions>(sp => sp.GetRequiredService<AgentSessions>());
         services.AddSingleton<IConversations>(sp => sp.GetRequiredService<AgentSessions>());
         services.AddSingleton(sp => new SessionHistory(
