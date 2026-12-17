@@ -185,6 +185,65 @@
             </Style.Triggers>
         </Style>
 
+        <!-- The banner's "另有 N 項待決定 ›" chip: a small orange pill that opens 規格. -->
+        <Style x:Key="BannerChip" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource App.Brush.AttentionSmallText}" />
+            <Setter Property="Background" Value="{DynamicResource App.Brush.AttentionBackground}" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
+                                CornerRadius="9" Padding="8,1">
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Attention}" />
+                </Trigger>
+                <Trigger Property="IsKeyboardFocused" Value="True">
+                    <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Ink}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- 前面 N 步已完成 / 後面還有 N 步 of Progress: a full-width muted line, ink on hover. -->
+        <Style x:Key="ProgressFold" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource App.Brush.Muted}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" Padding="18,5,14,5">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Width="14" Text="›" />
+                                <ContentPresenter VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
+                    <Setter Property="Background" Value="{DynamicResource App.Brush.Sunken}" />
+                </Trigger>
+                <Trigger Property="IsKeyboardFocused" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
+                    <Setter Property="Background" Value="{DynamicResource App.Brush.Sunken}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
         <!-- Loading text: muted, in a dashed box (as on the workspace list). -->
         <Style x:Key="DashedBox" TargetType="Rectangle">
             <Setter Property="Stroke" Value="{DynamicResource App.Brush.Line}" />
@@ -411,15 +470,10 @@
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <TextBlock FontSize="21" FontWeight="Medium" TextWrapping="Wrap" VerticalAlignment="Center" Text="{Binding Title}"
                                AutomationProperties.AutomationId="DetailTitle" />
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,4,0">
-                        <Ellipse Style="{StaticResource App.StateDot}" Margin="0,0,6,0" />
-                        <TextBlock FontSize="14" Text="{Binding StateText}" AutomationProperties.AutomationId="DetailState" />
-                    </StackPanel>
-                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
                         <Button Style="{StaticResource SmallOutlined}" Content="{Binding OpenFolderText}" Command="{Binding OpenFolderCommand}"
                                 AutomationProperties.AutomationId="DetailOpenFolder" />
                         <Button Style="{StaticResource SmallOutlined}" Content="{Binding OpenTerminalText}" Command="{Binding OpenTerminalCommand}"
@@ -440,7 +494,157 @@
                     </Border>
                 </WrapPanel>
 
-                <!-- Six labelled segments spec..pr: done muted, current ink with a bold label, todo line. -->
+                <!-- The status banner (workshop-banner-v1), on every tab: a 5 px bar, a tint and a glyph in the state's color;
+                     line 1 the state word and the message, line 2 phase · step · time; one button. The whole banner runs
+                     the button's action with the mouse; the keyboard uses the button. BannerBox and BannerStateWord hold the
+                     state's colors for the phase bar and the current Progress row. -->
+                <GroupBox Style="{StaticResource AutomationGroup}" Margin="0,12,0,0"
+                          Visibility="{Binding Banner, Converter={StaticResource PresenceToVisibilityConverter}}"
+                          AutomationProperties.AutomationId="DetailBanner">
+                    <AutomationProperties.Name>
+                        <MultiBinding StringFormat="{}{0}：{1}">
+                            <Binding Path="Banner.StateText" />
+                            <Binding Path="Banner.Text" />
+                        </MultiBinding>
+                    </AutomationProperties.Name>
+                    <Border x:Name="BannerBox" CornerRadius="10" BorderThickness="5,0,0,0" Padding="14,10,12,10">
+                        <Border.InputBindings>
+                            <MouseBinding MouseAction="LeftClick" Command="{Binding RunBannerActionCommand}" />
+                        </Border.InputBindings>
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Ink}" />
+                                <Setter Property="Background" Value="{DynamicResource App.Brush.Sunken}" />
+                                <Setter Property="Cursor" Value="Hand" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Banner.State}" Value="{x:Static vm:BannerState.Running}">
+                                        <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Running}" />
+                                        <Setter Property="Background" Value="{DynamicResource App.Brush.RunningBackground}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Banner.State}" Value="{x:Static vm:BannerState.Waiting}">
+                                        <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Attention}" />
+                                        <Setter Property="Background" Value="{DynamicResource App.Brush.AttentionBackground}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Banner.State}" Value="{x:Static vm:BannerState.Idle}">
+                                        <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Muted}" />
+                                        <Setter Property="Background" Value="{DynamicResource App.Brush.Sunken}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Banner.State}" Value="{x:Static vm:BannerState.Finished}">
+                                        <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Ok}" />
+                                        <Setter Property="Background" Value="{DynamicResource App.Brush.OkBackground}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Banner.State}" Value="{x:Static vm:BannerState.Failed}">
+                                        <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Failed}" />
+                                        <Setter Property="Background" Value="{DynamicResource App.Brush.FailedBackground}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Banner.ActionText}" Value="{x:Null}">
+                                        <Setter Property="Cursor" Value="Arrow" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <DockPanel>
+                            <Border DockPanel.Dock="Left" Width="28" Height="28" CornerRadius="14" Margin="0,0,14,0" VerticalAlignment="Center"
+                                    Background="{DynamicResource App.Brush.Surface}">
+                                <TextBlock FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                           Foreground="{Binding Foreground, ElementName=BannerStateWord}">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Text" Value="▶" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Banner.State}" Value="{x:Static vm:BannerState.Waiting}">
+                                                    <Setter Property="Text" Value="!" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Banner.State}" Value="{x:Static vm:BannerState.Idle}">
+                                                    <Setter Property="Text" Value="‖" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Banner.State}" Value="{x:Static vm:BannerState.Finished}">
+                                                    <Setter Property="Text" Value="✓" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Banner.State}" Value="{x:Static vm:BannerState.Failed}">
+                                                    <Setter Property="Text" Value="✕" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Border>
+                            <Button DockPanel.Dock="Right" Margin="14,0,0,0" Height="36" Padding="16,0" VerticalAlignment="Center"
+                                    Content="{Binding Banner.ActionText}" Command="{Binding RunBannerActionCommand}"
+                                    Visibility="{Binding Banner.ActionText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                    AutomationProperties.AutomationId="DetailBannerAction">
+                                <Button.Style>
+                                    <!-- Raised for what needs the developer; outlined for 看對話 (workshop-banner-v1). -->
+                                    <Style TargetType="Button" BasedOn="{StaticResource MaterialDesignRaisedButton}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Banner.ActionFocus}" Value="None">
+                                                <Setter Property="Background" Value="Transparent" />
+                                                <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
+                                                <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Muted}" />
+                                                <Setter Property="materialDesign:ElevationAssist.Elevation" Value="Dp0" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                            <StackPanel VerticalAlignment="Center">
+                                <WrapPanel>
+                                    <TextBlock x:Name="BannerStateWord" FontSize="13" FontWeight="Bold" Margin="0,0,10,0" VerticalAlignment="Center"
+                                               Text="{Binding Banner.StateText}" AutomationProperties.AutomationId="DetailState">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Banner.State}" Value="{x:Static vm:BannerState.Running}">
+                                                        <Setter Property="Foreground" Value="{DynamicResource App.Brush.Running}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Banner.State}" Value="{x:Static vm:BannerState.Waiting}">
+                                                        <Setter Property="Foreground" Value="{DynamicResource App.Brush.AttentionSmallText}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Banner.State}" Value="{x:Static vm:BannerState.Idle}">
+                                                        <Setter Property="Foreground" Value="{DynamicResource App.Brush.Muted}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Banner.State}" Value="{x:Static vm:BannerState.Finished}">
+                                                        <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ok}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Banner.State}" Value="{x:Static vm:BannerState.Failed}">
+                                                        <Setter Property="Foreground" Value="{DynamicResource App.Brush.Failed}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <TextBlock FontSize="16" FontWeight="Medium" Margin="0,0,10,0" TextWrapping="Wrap" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource App.Brush.Ink}" Text="{Binding Banner.Text}"
+                                               AutomationProperties.AutomationId="NowText" />
+                                    <Button Style="{StaticResource BannerChip}" VerticalAlignment="Center"
+                                            Command="{Binding ShowOpenCommand}"
+                                            Content="{Binding Banner.OpenCountText}" ContentStringFormat="{}{0} ›"
+                                            Visibility="{Binding Banner.OpenCountText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                            AutomationProperties.Name="{Binding Banner.OpenCountText}"
+                                            AutomationProperties.AutomationId="DetailBannerOpenCount" />
+                                </WrapPanel>
+                                <!-- Line 2 stays one line: a long step text is trimmed, the time keeps its place on the right. -->
+                                <DockPanel Margin="0,2,0,0" TextElement.FontSize="13" TextElement.Foreground="{DynamicResource App.Brush.Muted}">
+                                    <TextBlock DockPanel.Dock="Left" FontFamily="{StaticResource App.Font.Mono}" FontSize="12" VerticalAlignment="Center"
+                                               Text="{Binding Banner.Phase}" AutomationProperties.AutomationId="DetailBannerPhase" />
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"
+                                                Visibility="{Binding Banner.TimeText, Converter={StaticResource PresenceToVisibilityConverter}}">
+                                        <TextBlock Margin="6,0" Text="·" />
+                                        <TextBlock Text="{Binding Banner.TimeText}" AutomationProperties.AutomationId="NowTime" />
+                                    </StackPanel>
+                                    <DockPanel Visibility="{Binding Banner.StepText, Converter={StaticResource PresenceToVisibilityConverter}}">
+                                        <TextBlock DockPanel.Dock="Left" Margin="6,0" Text="·" />
+                                        <TextBlock TextTrimming="CharacterEllipsis" Text="{Binding Banner.StepText}" ToolTip="{Binding Banner.StepText}"
+                                                   AutomationProperties.AutomationId="DetailBannerStep" />
+                                    </DockPanel>
+                                </DockPanel>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                </GroupBox>
+
+                <!-- Six labelled segments spec..pr: done muted, current in the banner's state color with a bold label, todo line. -->
                 <views:VisualItemsControl ItemsSource="{Binding Phases}" IsTabStop="False" Margin="0,12,-4,4"
                               AutomationProperties.AutomationId="DetailPhaseBar"
                               AutomationProperties.Name="{Binding PhaseText}">
@@ -461,7 +665,7 @@
                                                     <Setter Property="Background" Value="{DynamicResource App.Brush.Muted}" />
                                                 </DataTrigger>
                                                 <DataTrigger Binding="{Binding Segment}" Value="{x:Static vm:PhaseSegment.Current}">
-                                                    <Setter Property="Background" Value="{DynamicResource App.Brush.Ink}" />
+                                                    <Setter Property="Background" Value="{Binding BorderBrush, ElementName=BannerBox}" />
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
@@ -546,43 +750,12 @@
                                Text="{Binding LoadingText}" AutomationProperties.AutomationId="DetailLoading" />
                 </Grid>
 
-                <!-- 概要: the 現在 card, the goal, the numbers, Progress. Nothing before the details are read. -->
+                <!-- 概要: the goal, the numbers, Progress. Nothing before the details are read. -->
                 <StackPanel Visibility="{Binding SelectedTab, Converter={StaticResource EqualsParameter}, ConverterParameter={x:Static vm:DetailTab.Summary}}">
-                    <StackPanel Visibility="{Binding Now, Converter={StaticResource PresenceToVisibilityConverter}}">
-                        <Border CornerRadius="12" BorderThickness="1" Padding="16,14">
-                            <Border.Style>
-                                <Style TargetType="Border">
-                                    <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Line}" />
-                                    <Setter Property="Background" Value="{DynamicResource App.Brush.Surface}" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding Now.NeedsYou}" Value="True">
-                                            <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Attention}" />
-                                            <Setter Property="Background" Value="{DynamicResource App.Brush.AttentionBackground}" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Border.Style>
-                            <DockPanel>
-                                <Button DockPanel.Dock="Right" Style="{StaticResource MaterialDesignRaisedButton}" Margin="16,0,0,0"
-                                        VerticalAlignment="Center" Content="{Binding Now.ActionText}" Command="{Binding RunNowActionCommand}"
-                                        Visibility="{Binding Now.ActionText, Converter={StaticResource PresenceToVisibilityConverter}}"
-                                        AutomationProperties.AutomationId="NowAction" />
-                                <Button DockPanel.Dock="Right" Style="{StaticResource MaterialDesignOutlinedButton}" Margin="16,0,0,0"
-                                        VerticalAlignment="Center" Content="{Binding NowChatText}" Command="{Binding ShowNowChatCommand}"
-                                        Visibility="{Binding NowChatText, Converter={StaticResource PresenceToVisibilityConverter}}"
-                                        AutomationProperties.AutomationId="NowChat" />
-                                <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Text="{Binding NowTitle}" />
-                                    <TextBlock Style="{StaticResource Body}" Text="{Binding Now.Text}" AutomationProperties.AutomationId="NowText" />
-                                    <TextBlock Style="{StaticResource App.Muted}" FontSize="13" Text="{Binding Now.TimeText}"
-                                               Visibility="{Binding Now.TimeText, Converter={StaticResource PresenceToVisibilityConverter}}"
-                                               AutomationProperties.AutomationId="NowTime" />
-                                </StackPanel>
-                            </DockPanel>
-                        </Border>
-
-                        <TextBlock Style="{StaticResource H2}" Text="{Binding GoalTitle}" />
-                        <TextBlock Style="{StaticResource Body}" Text="{Binding Goal}" AutomationProperties.AutomationId="SummaryGoal" />
+                    <StackPanel Visibility="{Binding Banner, Converter={StaticResource PresenceToVisibilityConverter}}">
+                        <TextBlock Style="{StaticResource H2}" Margin="0,0,0,8" Text="{Binding GoalTitle}" />
+                        <TextBlock Style="{StaticResource Body}" FontSize="16" MaxWidth="820" HorizontalAlignment="Left" Text="{Binding Goal}"
+                                   AutomationProperties.AutomationId="SummaryGoal" />
 
                         <TextBlock Style="{StaticResource H2}" Text="{Binding NumbersTitle}" />
                         <views:VisualItemsControl ItemsSource="{Binding Numbers}" IsTabStop="False" Margin="0,0,-10,-10">
@@ -593,11 +766,27 @@
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate DataType="{x:Type vm:NumberViewModel}">
-                                    <Button Style="{StaticResource StatTile}"
-                                            Command="{Binding DataContext.SelectTabCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                    <Button Command="{Binding DataContext.SelectTabCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                             CommandParameter="{Binding Target}"
                                             AutomationProperties.AutomationId="{Binding Key, StringFormat='Number-{0}'}"
                                             AutomationProperties.Name="{Binding Label}">
+                                        <!-- 待決定 is orange while questions wait (workshop-banner-v1). -->
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource StatTile}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Key}" Value="open">
+                                                        <Setter Property="Background" Value="{DynamicResource App.Brush.AttentionBackground}" />
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Attention}" />
+                                                        <Setter Property="Foreground" Value="{DynamicResource App.Brush.AttentionSmallText}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Value}" Value="0">
+                                                        <Setter Property="Background" Value="{DynamicResource App.Brush.Sunken}" />
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Line}" />
+                                                        <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
                                         <StackPanel>
                                             <TextBlock FontSize="22" FontWeight="Medium" Text="{Binding Value}"
                                                        AutomationProperties.AutomationId="{Binding Key, StringFormat='NumberValue-{0}'}" />
@@ -609,86 +798,165 @@
                         </views:VisualItemsControl>
 
                         <TextBlock Style="{StaticResource H2}" Text="{Binding ProgressTitle}" />
-                        <Border BorderBrush="{DynamicResource App.Brush.Line}" BorderThickness="1" CornerRadius="10" ClipToBounds="True">
-                            <views:VisualItemsControl ItemsSource="{Binding Progress}" IsTabStop="False">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate DataType="{x:Type vm:ProgressLineViewModel}">
-                                        <GroupBox Style="{StaticResource AutomationGroup}"
-                                                  AutomationProperties.AutomationId="{Binding Id, StringFormat='ProgressLine-{0}'}"
-                                                  AutomationProperties.Name="{Binding Text}">
-                                            <Border BorderBrush="{DynamicResource App.Brush.Line}" BorderThickness="0,0,0,1">
-                                                <Border.Style>
-                                                    <Style TargetType="Border">
-                                                        <Setter Property="Background" Value="Transparent" />
-                                                        <Setter Property="Padding" Value="12,6" />
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding Mark}" Value="{x:Static vm:StepMark.Current}">
-                                                                <Setter Property="Background" Value="{DynamicResource App.Brush.Sunken}" />
-                                                            </DataTrigger>
-                                                            <DataTrigger Binding="{Binding Depth}" Value="1">
-                                                                <Setter Property="Padding" Value="34,6,12,6" />
-                                                            </DataTrigger>
-                                                            <DataTrigger Binding="{Binding Depth}" Value="2">
-                                                                <Setter Property="Padding" Value="56,6,12,6" />
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </Border.Style>
-                                                <DockPanel>
-                                                    <DockPanel.Style>
-                                                        <Style TargetType="DockPanel">
-                                                            <Setter Property="TextElement.Foreground" Value="{DynamicResource App.Brush.Ink}" />
-                                                            <Setter Property="TextElement.FontSize" Value="14" />
-                                                            <Style.Triggers>
-                                                                <DataTrigger Binding="{Binding Mark}" Value="{x:Static vm:StepMark.Done}">
-                                                                    <Setter Property="TextElement.Foreground" Value="{DynamicResource App.Brush.Muted}" />
-                                                                </DataTrigger>
-                                                                <DataTrigger Binding="{Binding Mark}" Value="{x:Static vm:StepMark.NotApplicable}">
-                                                                    <Setter Property="TextElement.Foreground" Value="{DynamicResource App.Brush.Muted}" />
-                                                                </DataTrigger>
-                                                                <DataTrigger Binding="{Binding Mark}" Value="{x:Static vm:StepMark.Current}">
-                                                                    <Setter Property="TextElement.FontWeight" Value="Bold" />
-                                                                </DataTrigger>
-                                                            </Style.Triggers>
-                                                        </Style>
-                                                    </DockPanel.Style>
-                                                    <TextBlock DockPanel.Dock="Left" Width="22" FontFamily="{StaticResource App.Font.Mono}"
-                                                               AutomationProperties.AutomationId="{Binding Id, StringFormat='ProgressMark-{0}'}">
-                                                        <TextBlock.Style>
-                                                            <Style TargetType="TextBlock">
-                                                                <Setter Property="Text" Value="☐" />
-                                                                <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding Mark}" Value="{x:Static vm:StepMark.Done}">
-                                                                        <Setter Property="Text" Value="☑" />
-                                                                    </DataTrigger>
-                                                                    <DataTrigger Binding="{Binding Mark}" Value="{x:Static vm:StepMark.NotApplicable}">
-                                                                        <Setter Property="Text" Value="—" />
-                                                                    </DataTrigger>
-                                                                    <DataTrigger Binding="{Binding Mark}" Value="{x:Static vm:StepMark.Current}">
-                                                                        <Setter Property="Text" Value="▶" />
-                                                                    </DataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </TextBlock.Style>
-                                                    </TextBlock>
-                                                    <!-- The step number: the CLI's step text does not carry it. -->
-                                                    <TextBlock DockPanel.Dock="Left" Margin="0,0,8,0" FontFamily="{StaticResource App.Font.Mono}"
-                                                               FontSize="13" VerticalAlignment="Top" Padding="0,1,0,0" Text="{Binding Id}" />
-                                                    <StackPanel>
-                                                        <TextBlock TextWrapping="Wrap" Text="{Binding Text}" />
-                                                        <TextBlock FontSize="13" FontWeight="Normal" TextWrapping="Wrap"
-                                                                   Foreground="{DynamicResource App.Brush.Attention}"
-                                                                   Text="{Binding Note, StringFormat='— {0}'}"
-                                                                   Visibility="{Binding Note, Converter={StaticResource PresenceToVisibilityConverter}}"
-                                                                   AutomationProperties.AutomationId="{Binding Id, StringFormat='ProgressNote-{0}'}" />
-                                                    </StackPanel>
-                                                </DockPanel>
-                                            </Border>
-                                        </GroupBox>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </views:VisualItemsControl>
-                        </Border>
+                        <!-- Short Progress (progress-entry): the earlier and the later lines fold behind the two toggles. The current
+                             line has the banner's state color as a 4 px bar and a tint, and pulses while IsPulseEnabled. -->
+                        <GroupBox Style="{StaticResource AutomationGroup}" MaxWidth="820" HorizontalAlignment="Stretch"
+                                  AutomationProperties.AutomationId="ProgressList" AutomationProperties.Name="{Binding ProgressTitle}">
+                            <Border BorderBrush="{DynamicResource App.Brush.Line}" BorderThickness="1" CornerRadius="10" Padding="0,6" ClipToBounds="True">
+                                <StackPanel>
+                                    <Button Style="{StaticResource ProgressFold}" Content="{Binding ProgressFoldText}" Command="{Binding ToggleProgressFoldCommand}"
+                                            Visibility="{Binding ProgressFoldText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                            AutomationProperties.Name="{Binding ProgressFoldText}"
+                                            AutomationProperties.AutomationId="ProgressFoldToggle" />
+                                    <views:VisualItemsControl ItemsSource="{Binding Progress}" IsTabStop="False">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate DataType="{x:Type vm:ProgressLineViewModel}">
+                                                <GroupBox Style="{StaticResource AutomationGroup}"
+                                                          AutomationProperties.AutomationId="{Binding Id, StringFormat='ProgressLine-{0}'}"
+                                                          AutomationProperties.Name="{Binding Text}">
+                                                    <Grid>
+                                                        <Border BorderThickness="4,0,0,0">
+                                                            <Border.Style>
+                                                                <Style TargetType="Border">
+                                                                    <Setter Property="Background" Value="Transparent" />
+                                                                    <Setter Property="BorderBrush" Value="Transparent" />
+                                                                    <Setter Property="Padding" Value="14,4" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding Depth}" Value="1">
+                                                                            <Setter Property="Padding" Value="36,4,14,4" />
+                                                                        </DataTrigger>
+                                                                        <DataTrigger Binding="{Binding Depth}" Value="2">
+                                                                            <Setter Property="Padding" Value="58,4,14,4" />
+                                                                        </DataTrigger>
+                                                                        <MultiDataTrigger>
+                                                                            <MultiDataTrigger.Conditions>
+                                                                                <Condition Binding="{Binding IsCurrent}" Value="True" />
+                                                                                <Condition Binding="{Binding Depth}" Value="0" />
+                                                                            </MultiDataTrigger.Conditions>
+                                                                            <Setter Property="Padding" Value="14,7" />
+                                                                        </MultiDataTrigger>
+                                                                        <MultiDataTrigger>
+                                                                            <MultiDataTrigger.Conditions>
+                                                                                <Condition Binding="{Binding IsCurrent}" Value="True" />
+                                                                                <Condition Binding="{Binding Depth}" Value="1" />
+                                                                            </MultiDataTrigger.Conditions>
+                                                                            <Setter Property="Padding" Value="36,7,14,7" />
+                                                                        </MultiDataTrigger>
+                                                                        <MultiDataTrigger>
+                                                                            <MultiDataTrigger.Conditions>
+                                                                                <Condition Binding="{Binding IsCurrent}" Value="True" />
+                                                                                <Condition Binding="{Binding Depth}" Value="2" />
+                                                                            </MultiDataTrigger.Conditions>
+                                                                            <Setter Property="Padding" Value="58,7,14,7" />
+                                                                        </MultiDataTrigger>
+                                                                        <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                                                                            <Setter Property="BorderBrush" Value="{Binding BorderBrush, ElementName=BannerBox}" />
+                                                                            <Setter Property="Background" Value="{Binding Background, ElementName=BannerBox}" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Border.Style>
+                                                            <DockPanel>
+                                                                <DockPanel.Style>
+                                                                    <Style TargetType="DockPanel">
+                                                                        <Setter Property="TextElement.Foreground" Value="{DynamicResource App.Brush.Ink}" />
+                                                                        <Setter Property="TextElement.FontSize" Value="14" />
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding Mark}" Value="{x:Static vm:StepMark.Done}">
+                                                                                <Setter Property="TextElement.Foreground" Value="{DynamicResource App.Brush.Muted}" />
+                                                                            </DataTrigger>
+                                                                            <DataTrigger Binding="{Binding Mark}" Value="{x:Static vm:StepMark.NotApplicable}">
+                                                                                <Setter Property="TextElement.Foreground" Value="{DynamicResource App.Brush.Muted}" />
+                                                                            </DataTrigger>
+                                                                            <DataTrigger Binding="{Binding Mark}" Value="{x:Static vm:StepMark.Current}">
+                                                                                <Setter Property="TextElement.FontWeight" Value="SemiBold" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </DockPanel.Style>
+                                                                <TextBlock DockPanel.Dock="Left" Width="22" FontFamily="{StaticResource App.Font.Mono}"
+                                                                           AutomationProperties.AutomationId="{Binding Id, StringFormat='ProgressMark-{0}'}">
+                                                                    <TextBlock.Style>
+                                                                        <Style TargetType="TextBlock">
+                                                                            <Setter Property="Text" Value="☐" />
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding Mark}" Value="{x:Static vm:StepMark.Done}">
+                                                                                    <Setter Property="Text" Value="☑" />
+                                                                                </DataTrigger>
+                                                                                <DataTrigger Binding="{Binding Mark}" Value="{x:Static vm:StepMark.NotApplicable}">
+                                                                                    <Setter Property="Text" Value="—" />
+                                                                                </DataTrigger>
+                                                                                <DataTrigger Binding="{Binding Mark}" Value="{x:Static vm:StepMark.Current}">
+                                                                                    <Setter Property="Text" Value="▶" />
+                                                                                    <Setter Property="Foreground" Value="{Binding Foreground, ElementName=BannerStateWord}" />
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </TextBlock.Style>
+                                                                </TextBlock>
+                                                                <!-- The state word of the current line: 進行中, 等你, 暫停, 失敗. -->
+                                                                <TextBlock DockPanel.Dock="Right" Margin="12,1,0,0" FontSize="12" FontWeight="Normal" VerticalAlignment="Top"
+                                                                           Foreground="{Binding Foreground, ElementName=BannerStateWord}" Text="{Binding StateText}"
+                                                                           Visibility="{Binding StateText, Converter={StaticResource PresenceToVisibilityConverter}}" />
+                                                                <!-- The step number: the CLI's step text does not carry it. -->
+                                                                <TextBlock DockPanel.Dock="Left" Margin="0,0,8,0" FontFamily="{StaticResource App.Font.Mono}" FontWeight="Normal"
+                                                                           FontSize="13" VerticalAlignment="Top" Padding="0,1,0,0" Foreground="{DynamicResource App.Brush.Muted}"
+                                                                           Text="{Binding Id}" />
+                                                                <StackPanel>
+                                                                    <TextBlock TextWrapping="Wrap" Text="{Binding Text}" />
+                                                                    <TextBlock FontSize="13" FontWeight="Normal" TextWrapping="Wrap"
+                                                                               Foreground="{DynamicResource App.Brush.AttentionSmallText}"
+                                                                               Text="{Binding Note, StringFormat='— {0}'}"
+                                                                               Visibility="{Binding Note, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                                                               AutomationProperties.AutomationId="{Binding Id, StringFormat='ProgressNote-{0}'}" />
+                                                                </StackPanel>
+                                                            </DockPanel>
+                                                        </Border>
+                                                        <!-- The pulse: the state color over the row, background opacity 0 -> 12 % -> 0 every 2.4 s. -->
+                                                        <Rectangle x:Name="Pulse" IsHitTestVisible="False" Opacity="0"
+                                                                   Fill="{Binding BorderBrush, ElementName=BannerBox}" />
+                                                    </Grid>
+                                                </GroupBox>
+                                                <DataTemplate.Triggers>
+                                                    <MultiDataTrigger>
+                                                        <MultiDataTrigger.Conditions>
+                                                            <Condition Binding="{Binding IsCurrent}" Value="True" />
+                                                            <Condition Binding="{Binding DataContext.IsPulseEnabled, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True" />
+                                                        </MultiDataTrigger.Conditions>
+                                                        <MultiDataTrigger.EnterActions>
+                                                            <BeginStoryboard x:Name="PulseStoryboard">
+                                                                <Storyboard RepeatBehavior="Forever">
+                                                                    <DoubleAnimationUsingKeyFrames Storyboard.TargetName="Pulse" Storyboard.TargetProperty="Opacity">
+                                                                        <EasingDoubleKeyFrame KeyTime="0:0:0" Value="0" />
+                                                                        <EasingDoubleKeyFrame KeyTime="0:0:1.2" Value="0.12">
+                                                                            <EasingDoubleKeyFrame.EasingFunction>
+                                                                                <SineEase EasingMode="EaseInOut" />
+                                                                            </EasingDoubleKeyFrame.EasingFunction>
+                                                                        </EasingDoubleKeyFrame>
+                                                                        <EasingDoubleKeyFrame KeyTime="0:0:2.4" Value="0">
+                                                                            <EasingDoubleKeyFrame.EasingFunction>
+                                                                                <SineEase EasingMode="EaseInOut" />
+                                                                            </EasingDoubleKeyFrame.EasingFunction>
+                                                                        </EasingDoubleKeyFrame>
+                                                                    </DoubleAnimationUsingKeyFrames>
+                                                                </Storyboard>
+                                                            </BeginStoryboard>
+                                                        </MultiDataTrigger.EnterActions>
+                                                        <MultiDataTrigger.ExitActions>
+                                                            <StopStoryboard BeginStoryboardName="PulseStoryboard" />
+                                                        </MultiDataTrigger.ExitActions>
+                                                    </MultiDataTrigger>
+                                                </DataTemplate.Triggers>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </views:VisualItemsControl>
+                                    <Button Style="{StaticResource ProgressFold}" Content="{Binding ProgressTodoText}" Command="{Binding ToggleProgressTodoCommand}"
+                                            Visibility="{Binding ProgressTodoText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                            AutomationProperties.Name="{Binding ProgressTodoText}"
+                                            AutomationProperties.AutomationId="ProgressTodoToggle" />
+                                </StackPanel>
+                            </Border>
+                        </GroupBox>
                     </StackPanel>
                 </StackPanel>
 

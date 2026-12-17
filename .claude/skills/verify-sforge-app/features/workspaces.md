@@ -5,8 +5,8 @@ first in the rail, and the first full read switches to it when something waits, 
 grouped 等你 (waiting), 執行中 (running), 閒置 (idle) in that order, each group with its count; an empty group is
 left out and rows keep the CLI's order. A row shows the title, the id, a type chip, a "終端機" chip when a
 terminal's agent was the last one at work (not for the app's own), a six-segment phase bar
-spec..pr with "phase · n/6" (a phase outside the six shows its name and no filled segment), the state dot and
-label, "最後更新 <relative time>" when an agent ever ran there, the inbox badges of the workspace (workspaces.badges):
+spec..pr with "phase · n/6" (a phase outside the six shows its name and no filled segment), the state dot (orange
+waiting, blue `App.Brush.Running` running, gray idle) and label, "最後更新 <relative time>" when an agent ever ran there, the inbox badges of the workspace (workspaces.badges):
 "N 待決定", "N 權限確認" (warning red when one is risky), "N 要驗收", "已合併" (green), and 「開啟」
 (`WorkspaceOpen-<id>`), which shows the workspace detail ([detail.md](detail.md)). A workspace whose app session
 failed reads 已停止（錯誤） with a red dot and a red border and sits first in 等你. 「對話」 (`WorkspaceChat-<id>`) shows its conversation in the chat panel ([chat-panel.md](chat-panel.md)); the

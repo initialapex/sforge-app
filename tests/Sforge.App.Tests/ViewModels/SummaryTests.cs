@@ -6,7 +6,7 @@ using static Sforge.App.Tests.Fakes.DetailHarness;
 
 namespace Sforge.App.Tests.ViewModels;
 
-/// <summary>The 概要 tab of the workspace detail: the 現在 card, the goal, the numbers, and Progress.</summary>
+/// <summary>The 概要 tab of the workspace detail and its status banner: the banner's rules, the goal, the numbers, and Progress.</summary>
 public sealed class SummaryTests
 {
     private readonly DetailHarness _h = new();
@@ -30,10 +30,10 @@ public sealed class SummaryTests
     {
         var page = OpenW1("implement", AgentActivity.Waiting, Now.AddMinutes(-5), Req(open: [Open("a")]), Verify());
 
-        var now = Assert.IsType<NowCardViewModel>(page.Now);
+        var now = Assert.IsType<BannerViewModel>(page.Banner);
         Assert.Equal("agent 在終端機等你回覆，請回到終端機", now.Text);
         Assert.Equal("最後更新 5 分鐘前", now.TimeText);
-        Assert.True(now.NeedsYou);
+        Assert.Equal(BannerState.Waiting, now.State);
         Assert.Null(now.ActionText);
         Assert.Null(now.ActionTab);
     }
@@ -44,13 +44,13 @@ public sealed class SummaryTests
     {
         var page = OpenW1("implement", AgentActivity.Idle, null, Req(open: [Open("a"), Open("b", after: "a")]), Verify());
 
-        var now = Assert.IsType<NowCardViewModel>(page.Now);
+        var now = Assert.IsType<BannerViewModel>(page.Banner);
         Assert.Equal("等你決定 1 項", now.Text);
-        Assert.True(now.NeedsYou);
+        Assert.Equal(BannerState.Waiting, now.State);
         Assert.Equal("到規格", now.ActionText);
         Assert.Equal(DetailTab.Spec, now.ActionTab);
 
-        page.RunNowActionCommand.Execute(null);
+        page.RunBannerActionCommand.Execute(null);
         Assert.Equal(DetailTab.Spec, page.SelectedTab);
     }
 
@@ -66,13 +66,13 @@ public sealed class SummaryTests
             Verify(NoResult("m1", "manual"), Result("m2", "FAIL", "manual", "developer"), Result("m3", "PASS", "manual", "developer", commit: Other)));
         page.SelectTabCommand.Execute(DetailTab.Summary);
 
-        var now = Assert.IsType<NowCardViewModel>(page.Now);
+        var now = Assert.IsType<BannerViewModel>(page.Banner);
         Assert.Equal("等你手動檢查 2 個 case", now.Text);
-        Assert.True(now.NeedsYou);
+        Assert.Equal(BannerState.Waiting, now.State);
         Assert.Equal("開始驗收", now.ActionText);
         Assert.Equal(DetailTab.Checks, now.ActionTab);
 
-        page.RunNowActionCommand.Execute(null);
+        page.RunBannerActionCommand.Execute(null);
         Assert.Equal(DetailTab.Checks, page.SelectedTab);
     }
 
@@ -87,9 +87,9 @@ public sealed class SummaryTests
             Req(cases: [Case("m1", "manual"), Case("m2", "manual"), Case("m3", "manual")]),
             Verify(NoResult("m1", "manual"), Result("m2", "FAIL", "manual", "developer"), Result("m3", "PASS", "manual", "developer", commit: Other)));
 
-        var now = Assert.IsType<NowCardViewModel>(page.Now);
+        var now = Assert.IsType<BannerViewModel>(page.Banner);
         Assert.Equal("agent 正在工作（終端機）", now.Text);
-        Assert.False(now.NeedsYou);
+        Assert.Equal(BannerState.Running, now.State);
         Assert.Null(now.ActionText);
     }
 
@@ -99,9 +99,9 @@ public sealed class SummaryTests
     {
         var page = OpenW1("implement", AgentActivity.Idle, null, Req(), Verify());
 
-        var now = Assert.IsType<NowCardViewModel>(page.Now);
+        var now = Assert.IsType<BannerViewModel>(page.Banner);
         Assert.Equal("agent 閒置中，沒有等你的事", now.Text);
-        Assert.False(now.NeedsYou);
+        Assert.Equal(BannerState.Idle, now.State);
         Assert.Null(now.ActionText);
         Assert.Null(now.TimeText);
     }
