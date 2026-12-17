@@ -530,6 +530,7 @@ public static class Strings
         ("chats.delete.cancel",  "取消",                               "Cancel"),
         ("chats.delete.question", "刪除「{0}」？",                     "Delete \"{0}\"?"),
         ("chats.delete.note",    "對話內容會從 app 移除，不能復原。",  "The conversation is removed from the app. This cannot be undone."),
+        ("chats.delete.draftNote", "未送出的文字會被丟掉，不能復原。", "The unsent text is discarded. This cannot be undone."),
         ("chats.delete.running", "這段對話還在執行，刪除會先停止它。", "This chat is still running; deleting it stops it first."),
 
         // The conversation of the 對話 page; the page reads these itself (src/Sforge.App.Web/chat).
