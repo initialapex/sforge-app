@@ -24,7 +24,10 @@ chat panel); the app's agent failed -> 失敗 "agent 意外結束了，等你處
 terminal's agent waits -> 等你 "agent 在終端機等你回覆，請回到終端機", no button; Open entries not locked by `after:`
 -> 等你 "等你決定 N 項" 「到規格」, even while an agent works; phase verify with manual cases without a result at HEAD
 -> 等你 "等你手動檢查 N 個 case" 「開始驗收」; the app's agent works -> 執行中 "agent 正在工作" 「看對話」 (outlined); a
-terminal's works -> 執行中 "agent 正在工作（終端機）", no button; the workspace is in the inbox's merged list ->
+terminal's works -> 執行中 "agent 正在工作（終端機）", no button; neither agent runs a turn but a background subagent of
+the app's session, else of a terminal's session, still runs -> 執行中 "subagent 正在工作" (the app's: 「看對話」; a
+terminal's: no button, timed) and line 2 reads phase · "subagent: <name after the last ':'> - <the Agent call's
+description>", plus " (另 N 個)" when more run, the oldest named; the workspace is in the inbox's merged list ->
 已完成 "PR 已合併", no button; else 閒置 "agent 閒置中，沒有等你的事" with 「看對話」 only when the app has a session
 of the workspace. When a rule before the Open rule wins while Open entries wait, the chip "另有 N 項待決定 ›"
 (`DetailBannerOpenCount`) opens 規格.
@@ -205,6 +208,35 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
      `DetailOpenFolder` / `DetailOpenTerminal` are disabled.
   4. Click `DetailBack` -> the list has no `WorkspaceRow-<I>`.
 - Evidence: tree.txt and a screenshot per step.
+
+### subagent.stream-events / subagent.transcript / subagent.app-banner / subagent.several / subagent.terminal-banner / subagent.other-screens  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (ClaudeSessionSubagentTests, ClaudeSubagentsTests,
+  SubagentBannerTests, SubagentScreensTests).
+- Where the subagents come from: an app session's stream-json `system/background_tasks_changed` (the whole list;
+  `task_started` / `task_notification` keep it; task_type local_agent only, owned_by_subagent ignored); a session the
+  app did not start: its transcript under `<claude config dir>\projects\*\<id>.jsonl`, an async_launched Agent result
+  until a task-notification with its tool-use id, read every 5 s and after each list (TerminalSubagentSource); one
+  whose `<id>\subagents\agent-<agentId>.jsonl` has not changed for 15 minutes no longer counts. Every screen counts
+  them as 執行中 (list row, chat header, the close-app count); the chat composer stays as when idle (no stop button).
+
+### subagent.live-app  [agent]
+- Preconditions: a fixture workshop in the probe repository, the app on it with haiku claude-args.
+- Steps:
+  1. In its chat ask for one background Agent (description "Wait a minute") that waits about 75 s, and to end the turn
+     -> after the turn ends: `DetailState` 執行中, `NowText` "subagent 正在工作", `DetailBannerStep` "subagent:
+     general-purpose - Wait a minute"; the list row in `WorkspaceGroup-running`; the chat header 執行中 with the
+     composer enabled and no stop button.
+  2. Wait for the subagent and claude's follow-up turn -> 閒置 everywhere.
+- Evidence: tree dumps and window captures at both moments.
+
+### subagent.live-terminal  [agent]
+- Preconditions: the app of subagent.live-app; `scripts/terminal-claude.ps1` (haiku) in the workshop's worktree.
+- Steps:
+  1. Ask the terminal claude for one background Agent that waits about 80 s, ending its turn -> while `sforge list`
+     says idle, within ~5 s `DetailState` 執行中, `NowText` "subagent 正在工作", `DetailBannerStep` "subagent:
+     general-purpose - <description>"; the list row has the 終端機 chip.
+  2. After it ends -> no longer 執行中 for it within ~10 s.
+- Evidence: tree dumps, window captures, `sforge list --json` while running.
 
 ### detail.buttons  [agent]
 - Preconditions: the app of detail.open on V's detail.
