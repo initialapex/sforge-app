@@ -153,6 +153,7 @@ public partial class App : Application
         services.AddSingleton<IThemeApplier, MaterialThemeApplier>();
         services.AddSingleton<ThemeService>();
         services.AddSingleton<INavigationService, NavigationService>();
+        services.AddSingleton<IMotionPreference, MotionPreference>();
 
         // The sforge CLI and the folder services of the start screen and the environment check (APP-18).
         services.AddSingleton<IProcessRunner, ProcessRunner>();

@@ -7,21 +7,39 @@ every other phase opens 概要; a hub change keeps the tab the developer chose. 
 for a fresh read (`IWorkspaceDetailSource.RefreshDetailAsync`); everything on the page comes from the hub: the
 workspace's row of `sforge list` and its details (`sforge req show --json`, `sforge verify list --json`).
 
-Header: the title, the state dot and label (the same as the row in the list, [workspaces.md](workspaces.md)), 「開啟資料夾」 (File Explorer on the
+Header (fixed, above every tab): the title, 「開啟資料夾」 (File Explorer on the
 worktree), 「開終端機」 (Windows Terminal, or PowerShell when wt is missing, in the worktree, no command) and the red-outlined
-「放棄」 (below), the id,
-the branch, a type chip, and the six labelled segments spec..pr (a phase outside the six fills none). Tab badges:
+「放棄」 (below), the id, the branch, a type chip, the status banner (below), and the six labelled segments spec..pr
+(a phase outside the six fills none; the current one in the banner's state color). Tab badges:
 規格 "N 待決定" (Open entries), 驗收 "N 等你檢查" (manual cases without a result at HEAD, phase verify only) and
 "N 未通過" (cases whose latest result at HEAD is FAIL).
 
-- 概要: the 現在 card shows the first that applies: a permission prompt of the app's agent; the app's agent failed ->
-  "agent 意外結束了，等你處理" with its time and 「看記錄」 (the conversation at its end); a terminal's agent waits -> "agent 在終端機等你回覆，請回到終端機"
-  with "最後更新 …", no button; Open entries not locked by `after:` -> "等你決定 N 項" with 「到規格」; phase verify
-  with manual cases without a result at HEAD -> "等你手動檢查 N 個 case" with 「開始驗收」; the app's agent works -> "agent 正在工作"; a terminal's works -> "agent 正在工作
-  （終端機）"; else "agent 閒置中，沒有等你的事". Then 目標 (Goal), three numbers (Decisions, 待決定, 驗收 case 通過
-  "passed at HEAD / all"; Decisions and 待決定 open 規格, the last opens 驗收), and Progress: the top-level steps, the
-  current step's top-level step expanded; current = the first step marked doing, else the req's next step; ☑ done,
-  — n/a, ☐ todo, ▶ current with the step's note in orange.
+Status banner (`DetailBanner`, once the details are read; replaces the old state dot and 現在 card): a 5 px bar, a
+tint and a glyph in the state's color: 執行中 blue ▶, 等你 orange !, 閒置 gray ‖, 已完成 green ✓, 失敗 red ✕. Line 1:
+the state word and the message; line 2: phase · "<id> <text>" of the current step (trimmed, absent when every step is
+done) · the update time (failed, terminal waiting or working, finished, idle). At most one button on the right
+(`DetailBannerAction`); a mouse click anywhere on the banner runs it, the keyboard uses the button. The first rule
+that applies: a permission prompt of the app's agent -> 等你 "agent 等你允許：<tool>" 「到對話處理」 (its card in the
+chat panel); the app's agent failed -> 失敗 "agent 意外結束了，等你處理" 「看記錄」 (the conversation at its end); a
+terminal's agent waits -> 等你 "agent 在終端機等你回覆，請回到終端機", no button; Open entries not locked by `after:`
+-> 等你 "等你決定 N 項" 「到規格」, even while an agent works; phase verify with manual cases without a result at HEAD
+-> 等你 "等你手動檢查 N 個 case" 「開始驗收」; the app's agent works -> 執行中 "agent 正在工作" 「看對話」 (outlined); a
+terminal's works -> 執行中 "agent 正在工作（終端機）", no button; the workspace is in the inbox's merged list ->
+已完成 "PR 已合併", no button; else 閒置 "agent 閒置中，沒有等你的事" with 「看對話」 only when the app has a session
+of the workspace. When a rule before the Open rule wins while Open entries wait, the chip "另有 N 項待決定 ›"
+(`DetailBannerOpenCount`) opens 規格.
+
+- 概要: 目標 (Goal, 16 px), three numbers (Decisions, 待決定 — orange while > 0 —, 驗收 case 通過
+  "passed at HEAD / all"; Decisions and 待決定 open 規格, the last opens 驗收), and Progress in a bordered list
+  (`ProgressList`): the top-level steps, the current step's top-level step expanded; current = the first step marked
+  doing, else the req's next step; ☑ done, — n/a, ☐ todo, ▶ current with the step's note in orange. Short Progress:
+  with a current step, its top-level step (heading) always shows, the 3 lines before the current one, the current
+  one and the next 2; earlier lines fold behind "› 前面 N 步已完成" (`ProgressFoldToggle`, expanded: 收起較早的步驟),
+  later ones behind "› 後面還有 N 步" (`ProgressTodoToggle`, expanded: 收起後面的步驟). Without a current step the
+  last 3 lines show and only the fold toggle exists. The folds reset when another workspace opens and stay across
+  refreshes. The current line has a 4 px bar and a tint in the banner's state color and a small state word on the
+  right (進行中, 等你, 暫停, 失敗); while the banner is 執行中 and Windows animation effects are on
+  (`SystemParameters.ClientAreaAnimation`), its background pulses (2.4 s, opacity 0 -> 12 % -> 0).
 - 規格 (native WPF; F replaces it in v0.2): Goal, Open as the inbox's decision group (the shared card of
   `Views/DecisionCards.xaml`, the same `DecisionGroupViewModel`, hub draft and send message as the inbox,
   [inbox.md](inbox.md)): answerable with an app session in the workspace, read-only with the hint otherwise; a pick on
@@ -71,7 +89,7 @@ folder the CLI refuses abandon, which shows as a read failure.
 | AutomationId | What it is |
 |---|---|
 | `DetailBack` | 「‹ 工作區」 |
-| `DetailTitle`, `DetailState`, `DetailId`, `DetailBranch`, `DetailType` | Header texts |
+| `DetailTitle`, `DetailId`, `DetailBranch`, `DetailType` | Header texts |
 | `DetailOpenFolder`, `DetailOpenTerminal`, `DetailAbandon` | The header buttons |
 | `DetailAbandonDialog`, `DetailAbandonTitle` | The abandon dialog (Name = its title) and its title |
 | `DetailAbandonReading`, `DetailAbandonNoCommits`, `DetailAbandonCommitCount`, `DetailAbandonCommits`, `DetailAbandonCommit-<n>` | What would be lost (`<n>` from 1, Name = sha + subject) |
@@ -82,9 +100,12 @@ folder the CLI refuses abandon, which shows as a read failure.
 | `DetailTab-Summary`, `DetailTab-Spec`, `DetailTab-Checks` | Tab RadioButtons; the selected one: UIA SelectionItemPattern.IsSelected (only the selected tab's content ids are in the tree) |
 | `DetailBadge-Spec`, `DetailBadge-ChecksWaiting`, `DetailBadge-ChecksFailed` | Tab badges (only when shown) |
 | `DetailLoading`, `DetailError`, `DetailGone` | Page state lines |
-| `NowText`, `NowTime`, `NowAction` | The 現在 card |
-| `NowChat` | 看對話: the card has no other button, so it leads to the chat panel |
+| `DetailBanner` | The status banner (Name = "<state>：<message>") |
+| `DetailState`, `NowText`, `NowTime` | The banner's state word, message and update time |
+| `DetailBannerPhase`, `DetailBannerStep` | Line 2: the phase and the current step |
+| `DetailBannerAction`, `DetailBannerOpenCount` | The banner's one button; the "另有 N 項待決定" chip |
 | `SummaryGoal`, `Number-<key>`, `NumberValue-<key>` | Goal; the number buttons and values, key `decisions`, `open`, `passed` |
+| `ProgressList`, `ProgressFoldToggle`, `ProgressTodoToggle` | The Progress list and its two fold buttons (only when something folds) |
 | `ProgressLine-<id>`, `ProgressMark-<id>`, `ProgressNote-<id>` | A Progress line (Name = step text), its mark and note |
 | `SpecGoal`, `SpecOpenGroup` | 規格: goal, and the Open group; its cards carry the inbox ids (`InboxCard-<ws>-<slug>`, `InboxCardQuestion-…`, `InboxCardOption-…-<n>` from 0, `InboxCardHint-…`, `InboxCardLocked-…`, `InboxSendAnswers-<ws>`, …: [inbox.md](inbox.md)) |
 | `Decision-<name>`, `Case-<id>`, `CaseStep-<id>-<n>` | 規格: Decisions and Acceptance |
@@ -107,6 +128,10 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
 
 ### summary.now-card / summary.goal-numbers / summary.progress / spec-tab.content / verify-tab.content  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (SummaryTests, SpecTabTests, VerifyTabTests).
+  summary.now-card now tests the banner's rules (the 現在 card was replaced).
+
+### banner.states / banner.content / progress.short / progress.pulse / theme.running-color  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (BannerTests, SummaryTests, RunningColorTests).
 
 ### verify-tab.passed-note-muted / spec-tab.open-answerable / spec-tab.open-read-only / spec-tab.open-locked / spec-tab.open-unformatted / markdown.subset / markdown.link-opens  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (VerifyTabViewTests, SpecTabOpenTests, MarkdownTests).
@@ -127,7 +152,8 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
 
 ### now-card.app-session  [auto]
 - With a session the app started: a waiting permission comes before every other rule (agent 等你允許：<tool>, 到對話處理
-  focuses its card in the chat panel); a working one reads agent 正在工作; idle and working cards have 看對話. Evidence:
+  focuses its card in the chat panel); a working one reads agent 正在工作 with 看對話; idle has 看對話 only with an app
+  session, a terminal's working agent has no button. Evidence:
   `dotnet test -c Release --filter "AC=now-card.app-session"` (NowCardAppSessionTests).
 
 ### detail.open  [agent]
@@ -136,12 +162,37 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
 - Steps:
   1. Click `WorkspaceOpen-<I>` -> `DetailTitle`, `DetailState` 等你, `DetailId`, `DetailBranch`, `DetailType` feat;
      implement is the current segment; 概要 selected (`SummaryGoal` exists).
-  2. `NowText` is the terminal waiting text with `NowTime`; `NumberValue-decisions/open/passed` and the
+  2. `DetailBanner` is above `DetailPhaseBar`; `NowText` is the terminal waiting text with `NowTime`; `NumberValue-decisions/open/passed` and the
      `ProgressLine-*` marks and note match `sforge req show --json` and `sforge verify list --json` run in I; screenshot.
   3. Click `Number-open` -> 規格: `SpecGoal`, the `InboxCard-<I>-*` in `SpecOpenGroup`, the `Decision-*`, the `Case-*`; screenshot.
   4. `DetailBack`, open V -> 驗收 selected; the manual `CheckResult-*` 等你檢查 is above the auto one 通過; screenshot.
   5. `DetailBack`, open S -> 規格 selected.
 - Evidence: tree.txt per step, the JSON of both commands, screenshots.
+
+### detail.banner-ui  [agent]
+- Preconditions: a fixture workshop with 2 Open entries (phase implement, a doing step); the app launched as in
+  detail.open. The app follows the Windows theme: capture the theme Windows has; the light colors are covered by
+  theme.running-color.
+- Steps:
+  1. Open the workshop -> `DetailBanner` above `DetailPhaseBar`, Name "等你：等你決定 2 項"; `DetailState` 等你,
+     `DetailBannerAction` 到規格; no `NowAction`/`NowChat`, no state dot next to the title.
+  2. Select 規格, then 驗收 -> `DetailBanner` stays.
+  3. 概要, click `DetailBannerAction` -> 規格 is selected (`SpecGoal`).
+  4. Delete the Open entries from the req -> within 3 s `DetailState` 閒置; line 2 still shows phase and step.
+  5. Screenshot waiting and idle; bar, tint and the current phase segment match workshop-banner-v1.
+- Evidence: tree.txt per step, screenshots.
+
+### detail.running-row  [agent]
+- Preconditions: a fixture workshop with a doing step and a terminal agent at work (`$env:CLAUDE_CODE_SESSION_ID`
+  set to a fixture name, `state set running` inside it); Windows animation effects on.
+- Steps:
+  1. Open it -> `DetailState` 執行中, the banner and the current phase segment blue (App.Brush.Running).
+  2. 概要: the current `ProgressLine-<id>` has a 4 px blue bar, a tint and 進行中; two screenshots 1.2 s apart differ
+     in that row's background (the pulse).
+  3. `ProgressFoldToggle` and `ProgressTodoToggle` show and hide the folded lines, their text switching to
+     收起較早的步驟 / 收起後面的步驟.
+  4. The workspace list shows the workshop's state dot blue.
+- Evidence: tree.txt, the screenshots, the sampled pixel series.
 
 ### detail.live  [agent]
 - Preconditions: the app of detail.open on I's 概要; keep `$env:CLAUDE_CODE_SESSION_ID` set to a fixture name; do not
@@ -149,7 +200,7 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
 - Steps:
   1. `progress set 2 done`, `progress set 3 doing --note "測試卡住"` inside I -> within 3 s `ProgressMark-3` ▶ with
      `ProgressNote-3` "測試卡住", `ProgressMark-2` ☑ (`sforge ui wait ... --timeout 3`).
-  2. `state set idle` inside I -> within 3 s `DetailState` 閒置 and `NowText` "等你決定 1 項".
+  2. `state set idle` inside I -> within 3 s `DetailState` 等你 and `NowText` "等你決定 1 項" (open questions win over the agent state).
   3. `abandon <I> --yes --reason verify` in the fixture -> within 3 s `DetailGone` shows, no `DetailError`, and
      `DetailOpenFolder` / `DetailOpenTerminal` are disabled.
   4. Click `DetailBack` -> the list has no `WorkspaceRow-<I>`.

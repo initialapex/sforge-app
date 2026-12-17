@@ -46,3 +46,9 @@ public interface IAppRelauncher
 {
     void Relaunch(IReadOnlyList<string> arguments);
 }
+
+/// <summary>Whether Windows plays client-area animations (Settings > Accessibility > Animation effects).</summary>
+public interface IMotionPreference
+{
+    bool AnimationsEnabled { get; }
+}

@@ -27,6 +27,12 @@ public sealed class RecordingFolderOpener : IFolderOpener
     public void Open(string folder) => Opened.Add(folder);
 }
 
+/// <summary>Windows' animation effects setting, as a test sets it.</summary>
+public sealed class FakeMotionPreference : IMotionPreference
+{
+    public bool AnimationsEnabled { get; set; } = true;
+}
+
 /// <summary>Records the workspaces a list row asked to open.</summary>
 public sealed class FakeWorkspaceOpener : IWorkspaceOpener
 {
@@ -102,8 +108,10 @@ public sealed class DetailHarness
 
     public FakeNotifications Notifications { get; } = new();
 
-    public WorkspaceDetailViewModel Create(AppLocale locale = AppLocale.TraditionalChinese) =>
-        new(Hub, Details, Navigation, Folders, Terminal, new Localizer(locale), Time, null, id => Dialog(id, locale));
+    public FakeMotionPreference Motion { get; } = new();
+
+    public WorkspaceDetailViewModel Create(AppLocale locale = AppLocale.TraditionalChinese, IChatPanel? chat = null) =>
+        new(Hub, Details, Navigation, Folders, Terminal, new Localizer(locale), Time, chat, id => Dialog(id, locale), Motion);
 
     /// <summary>The 放棄 confirmation of <paramref name="workspaceId"/> over this harness's hub and fakes.</summary>
     public WorkspaceAbandonDialogViewModel Dialog(string workspaceId, AppLocale locale = AppLocale.TraditionalChinese) =>
