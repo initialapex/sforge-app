@@ -410,7 +410,7 @@
                                             <!-- The 對話 page stays in the window and is only hidden on other pages, like the chat panel:
                                                  its web page keeps the composer's text, the opened tool outputs and the draft's prompt. -->
                                             <views:ChatsView DataContext="{Binding DataContext.Chats, RelativeSource={RelativeSource AncestorType=TabControl}}"
-                                                             Visibility="{Binding DataContext.IsChatPanelShown, RelativeSource={RelativeSource AncestorType=TabControl}, Converter={StaticResource InverseBooleanToVisibilityConverter}}" />
+                                                             Visibility="{Binding DataContext.IsChatsPageShown, RelativeSource={RelativeSource AncestorType=TabControl}, Converter={StaticResource BooleanToVisibilityConverter}}" />
                                         </Grid>
                                     </DataTemplate>
                                 </TabControl.ContentTemplate>
@@ -437,7 +437,7 @@
                                         <MultiDataTrigger>
                                             <MultiDataTrigger.Conditions>
                                                 <Condition Binding="{Binding IsShellVisible}" Value="True" />
-                                                <Condition Binding="{Binding Shell.IsChatPanelShown}" Value="False" />
+                                                <Condition Binding="{Binding Shell.IsChatsPageShown}" Value="True" />
                                             </MultiDataTrigger.Conditions>
                                             <Setter Property="HorizontalAlignment" Value="Left" />
                                             <!-- Past the navigation rail (its items are 96 wide), over the list pane. -->
@@ -454,7 +454,7 @@
                 </materialDesign:DialogHost>
             </materialDesign:DialogHost>
 
-            <!-- Hidden on the 對話 page, whose middle is the same conversation. -->
+            <!-- Hidden on the 對話 page, whose middle is the same conversation, and on a finished workshop (no chat). -->
             <views:ChatPanelView Grid.Column="1" DataContext="{Binding Shell.ChatPanel}"
                                  AutomationProperties.AutomationId="ChatPanel">
                 <views:ChatPanelView.Style>
