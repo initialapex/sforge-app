@@ -171,6 +171,7 @@ public partial class App : Application
         // "path copied" (MainWindow shows this queue; created with the window, on the UI thread).
         services.AddSingleton<IFolderOpener, FolderOpener>();
         services.AddSingleton<ILinkOpener, LinkOpener>();
+        services.AddSingleton<IFileOpener, FileOpener>();
         services.AddSingleton(_ => new SnackbarMessageQueue(TimeSpan.FromSeconds(3)));
         services.AddSingleton<INotificationService, NotificationService>();
         services.AddSingleton<Func<string, RepoMenuViewModel>>(sp => folder =>
@@ -255,6 +256,8 @@ public partial class App : Application
         services.AddSingleton<IWorkspaceAbandoner, WorkspaceAbandoner>();
         services.AddSingleton<Func<string, WorkspaceAbandonDialogViewModel>>(sp => workspaceId =>
             ActivatorUtilities.CreateInstance<WorkspaceAbandonDialogViewModel>(sp, workspaceId));
+        // 已結束 of the workspace list and its read-only detail read the archive with sforge archive (archive-reads).
+        services.AddSingleton<IArchiveReader, ArchiveReader>();
 
         // Pages. The inbox subscribes to the hub once, so it lives as long as the app.
         services.AddSingleton<InboxViewModel>();

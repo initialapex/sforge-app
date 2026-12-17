@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Sforge.App.Core.Cli;
@@ -161,6 +162,9 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     private readonly IConversations? _conversations;
     private readonly INotificationService? _notifications;
     private readonly IMotionPreference? _motion;
+    private readonly IArchiveReader? _archive;
+    private readonly IFileOpener? _files;
+    private readonly ILinkOpener? _links;
 
     // The last list row and details seen for the open workspace: they stay when it leaves the list (workspace-gone).
     private WorkspaceInfo? _workspace;
@@ -242,6 +246,9 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         _conversations = conversations;
         _notifications = notifications;
         _motion = motion;
+        _archive = archive;
+        _files = files;
+        _links = links;
 
         BackText = localizer.Get("wsDetail.back");
         OpenFolderText = localizer.Get("wsDetail.openFolder");
@@ -263,6 +270,9 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         ManualTitle = localizer.Get("wsChecks.manual");
         AutoTitle = localizer.Get("wsChecks.auto");
         GivenText = localizer.Get("wsChecks.given");
+        ReadOnlyText = localizer.Get("finished.readOnly");
+        OpenEvidenceText = localizer.Get("finished.openEvidence");
+        SourceText = localizer.Get("finished.source");
 
         // Every change rebuilds the open workspace, so relative times are at most one safety refresh old.
         // Of a conversation the page shows only whether the agent works: its other inputs change nothing here.
@@ -315,6 +325,15 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     public string AutoTitle { get; }
 
     public string GivenText { get; }
+
+    /// <summary>已結束，唯讀: the end of the result banner's second line.</summary>
+    public string ReadOnlyText { get; }
+
+    /// <summary>開啟證據 (CheckEvidenceOpen-&lt;case&gt;).</summary>
+    public string OpenEvidenceText { get; }
+
+    /// <summary>The text of a decision's source link (DecisionSource-&lt;name&gt;).</summary>
+    public string SourceText { get; }
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(OpenFolderCommand), nameof(OpenTerminalCommand), nameof(AbandonCommand))]
@@ -453,7 +472,12 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
 
     /// <summary>True while a finished workshop of the archive is shown: read-only, no chat, no workspace actions.</summary>
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(OpenFolderCommand), nameof(OpenTerminalCommand), nameof(AbandonCommand))]
     private bool _isFinished;
+
+    /// <summary>"開啟 PR #n ↗" (DetailOpenPr); null without a PR.</summary>
+    [ObservableProperty]
+    private string? _openPrText;
 
     /// <summary>The result banner of the finished workshop; null for a live one.</summary>
     [ObservableProperty]
@@ -463,27 +487,222 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     [ObservableProperty]
     private string? _archiveNoteText;
 
-    /// <summary>Shows a finished workshop: runs <c>archive show</c>, builds the read-only page, and navigates here.</summary>
-    public Task OpenFinishedAsync(string taskId) => throw new NotImplementedException();
+    /// <summary>
+    /// Shows a finished workshop: navigates here, runs <c>archive show</c>, and builds the read-only page. Never throws:
+    /// a failed read shows as <see cref="ErrorText"/>. The await stays on the UI thread.
+    /// </summary>
+    public async Task OpenFinishedAsync(string taskId)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(taskId);
+        _workspace = null;
+        _detail = null;
+        _showEarlier = _showLater = false;
+        if (AbandonDialog is { IsBusy: false })
+        {
+            AbandonDialog = null;
+        }
+
+        // The chat panel does not follow: the session of a finished workshop is gone.
+        IsFinished = true;
+        Result = null;
+        ArchiveNoteText = OpenPrText = null;
+        WorkspaceId = taskId;
+        IsGone = false;
+        GoneText = ErrorText = null;
+        BuildHeader(null, null);
+        ClearContent();
+        IsLoading = true;
+        SelectedTab = DetailTab.Summary;
+        _navigation.NavigateTo<WorkspaceDetailViewModel>();
+
+        if (_archive is null)
+        {
+            IsLoading = false;
+            return;
+        }
+
+        var shown = await _archive.ShowAsync(taskId);
+        if (!IsFinished || !string.Equals(WorkspaceId, taskId, StringComparison.Ordinal))
+        {
+            // Another page opened while the archive was read.
+            return;
+        }
+
+        IsLoading = false;
+        if (shown.Status != CliStatus.Ok)
+        {
+            ErrorText = shown.Status == CliStatus.TooOld
+                ? _localizer.Get("finished.tooOld")
+                : _localizer.Format("wsDetail.error", shown.Message);
+            return;
+        }
+
+        BuildFinished(shown.Value!, _archive.FolderOf(taskId));
+    }
 
     public void OpenFinished(string taskId) => _ = OpenFinishedAsync(taskId);
 
     /// <summary>DetailOpenPr: the finished workshop's PR in the browser.</summary>
     [RelayCommand]
-    private void OpenPr() => throw new NotImplementedException();
+    private void OpenPr()
+    {
+        if (Result?.PrUrl is { } url)
+        {
+            _links?.Open(url);
+        }
+    }
 
     /// <summary>CheckEvidenceOpen-&lt;case&gt;: the archived evidence in its default program.</summary>
     [RelayCommand]
-    private void OpenEvidence(CheckCaseViewModel item) => throw new NotImplementedException();
+    private void OpenEvidence(CheckCaseViewModel item)
+    {
+        if (item?.EvidencePath is { } path)
+        {
+            _files?.Open(path);
+        }
+    }
 
     /// <summary>DecisionSource-&lt;name&gt;: the archived meeting record in its default program.</summary>
     [RelayCommand]
-    private void OpenSource(DecisionItemViewModel item) => throw new NotImplementedException();
+    private void OpenSource(DecisionItemViewModel item)
+    {
+        if (item?.SourcePath is { } path)
+        {
+            _files?.Open(path);
+        }
+    }
+
+    // The read-only page of a finished workshop from its archive: the live page's sections with the archived req and
+    // results, the result banner instead of the status banner, and no Open group to answer (finished-design).
+    private void BuildFinished(ArchivedTaskDetail archived, string? folder)
+    {
+        var task = archived.Workspace;
+        var req = archived.Req;
+        var abandoned = WorkspacesViewModel.IsAbandoned(task.Status);
+        var phase = req.Frontmatter.GetValueOrDefault("phase") ?? string.Empty;
+
+        Title = task.Title;
+        Branch = task.Branch ?? string.Empty;
+        Type = task.Type;
+        PhaseText = phase;
+
+        // Merged or released: every phase done; abandoned: the bar stops at the req's phase (abandoned-stop-point).
+        var segments = abandoned ? WorkspacesViewModel.Segments(phase) : [.. WorkspacesViewModel.Phases.Select(_ => PhaseSegment.Done)];
+        Phases = [.. WorkspacesViewModel.Phases.Select((name, k) => new PhaseStepViewModel(name, segments[k]))];
+
+        var closed = task.Closed ?? task.Started;
+        var span = WorkspacesViewModel.Span(_localizer, task.Started, task.Closed);
+        Result = new FinishedResultViewModel(
+            task.Status,
+            WorkspacesViewModel.ResultText(_localizer, task.Status),
+            !abandoned,
+            closed is { } at ? WorkspacesViewModel.ClosedDay(_localizer, _time, at) : string.Empty,
+            task.Started is { } started && span is not null
+                ? _localizer.Format("finished.started", WorkspacesViewModel.Local(_time, started).ToString("MM/dd HH:mm", CultureInfo.InvariantCulture), span)
+                : null,
+            abandoned && !string.IsNullOrWhiteSpace(task.Reason) ? _localizer.Format("finished.reason", task.Reason) : null,
+            abandoned && phase.Length > 0 ? _localizer.Format("finished.stopped", phase) : null,
+            string.IsNullOrWhiteSpace(task.Pr) ? null : task.Pr);
+        OpenPrText = Result.PrUrl is null ? null : _localizer.Format("finished.openPrButton", WorkspacesViewModel.PrNumber(Result.PrUrl)!);
+
+        var checks = ArchivedChecks(req, archived.Verify, folder);
+        var open = req.Open.Count;
+        SpecBadge = open > 0 ? _localizer.Format("wsDetail.badge.open", open) : null;
+        ChecksWaitingBadge = null;
+        var failed = checks.Count(c => c.Result == CaseResult.Fail);
+        ChecksFailedBadge = failed > 0 ? _localizer.Format("wsDetail.badge.failed", failed) : null;
+        ChecksHint = null;
+        ArchiveNoteText = archived.Verify is null ? _localizer.Get("finished.archiveNote") : null;
+
+        Banner = null;
+        Goal = req.Goal;
+        Numbers =
+        [
+            new("decisions", req.Decisions.Count.ToString(CultureInfo.InvariantCulture), _localizer.Get("wsSummary.decisions"), DetailTab.Spec),
+            new("open", open.ToString(CultureInfo.InvariantCulture), _localizer.Get("wsSummary.open"), DetailTab.Spec),
+            new("passed", $"{checks.Count(c => c.Result == CaseResult.Pass)}/{checks.Count}", _localizer.Get("wsSummary.passed"), DetailTab.Checks),
+        ];
+        _allProgress = ProgressLines(req.Progress, abandoned ? _localizer.Get("finished.progress.stopped") : null);
+        FoldProgress();
+
+        // Open entries left at abandon: read-only cards, nothing to submit.
+        OpenCards = [.. req.Open.Select(o => OpenCard(o, req.Open) with { IsLocked = true, LockedText = _localizer.Get("finished.locked") })];
+        OpenGroup = null;
+        Decisions = [.. req.Decisions.Select(d => new DecisionItemViewModel(d.Name, d.Decision ?? string.Empty, d.Why, d.By)
+        {
+            SourcePath = d.Source?.Thread is { Length: > 0 } thread && folder is not null ? Path.Combine(folder, "meetings", thread + ".md") : null,
+        })];
+        Cases = [.. req.Acceptance.Select(c => new CaseItemViewModel(c.Id, c.Level, c.Given, Numbered(c.Steps), c.Evidence))];
+        ManualCases = [.. checks.Where(c => IsManual(c.Level))];
+        AutoCases = [.. checks.Where(c => !IsManual(c.Level))];
+    }
+
+    // Each case with its result as the archive recorded it: no HEAD to compare with, so a PASS is 通過 (archived-evidence).
+    private List<CheckCaseViewModel> ArchivedChecks(ReqView req, VerifyList? verify, string? folder)
+    {
+        var results = new Dictionary<string, CaseVerification>(StringComparer.Ordinal);
+        foreach (var verification in verify?.Cases ?? [])
+        {
+            results.TryAdd(verification.Id, verification);
+        }
+
+        return [.. req.Acceptance.Select(item =>
+        {
+            var verification = results.GetValueOrDefault(item.Id);
+            var latest = verification?.Latest;
+            var result = latest?.Result switch
+            {
+                null => CaseResult.NotRun,
+                "PASS" or "PASS+NOTES" => CaseResult.Pass,
+                "FAIL" => CaseResult.Fail,
+                _ => CaseResult.Inconclusive,
+            };
+            var text = result switch
+            {
+                CaseResult.Pass => _localizer.Get("wsChecks.result.pass"),
+                CaseResult.Fail => _localizer.Get("wsChecks.result.fail"),
+                CaseResult.Inconclusive => _localizer.Get("wsChecks.result.inconclusive"),
+                _ => _localizer.Get("finished.noResult"),
+            };
+            return new CheckCaseViewModel(
+                item.Id,
+                item.Level ?? verification?.Level,
+                result,
+                text,
+                latest is null ? null : _localizer.Format(
+                    "finished.by",
+                    latest.By,
+                    latest.Commit[..Math.Min(7, latest.Commit.Length)],
+                    WorkspacesViewModel.Local(_time, latest.RecordedAt).ToString("MM/dd HH:mm", CultureInfo.InvariantCulture)),
+                latest?.Note,
+                null,
+                [],
+                item.Evidence)
+            {
+                EvidencePath = InArchive(folder, latest?.Evidence),
+            };
+        })];
+    }
+
+    // An archived path resolves against the task's archive folder; an absolute path stays as it is (archive-seams).
+    private static string? InArchive(string? folder, string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return null;
+        }
+
+        var native = path.Replace('/', Path.DirectorySeparatorChar);
+        return Path.IsPathRooted(native) ? native : folder is null ? null : Path.Combine(folder, native);
+    }
 
     /// <summary>Shows the workspace: picks the first tab by phase, asks for fresh details, and navigates here.</summary>
     public void Open(string workspaceId)
     {
         ArgumentNullException.ThrowIfNull(workspaceId);
+        IsFinished = false;
+        Result = null;
+        ArchiveNoteText = OpenPrText = null;
         _workspace = null;
         _detail = null;
         _showEarlier = _showLater = false;
@@ -557,12 +776,13 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         _ = dialog.ReadAsync();
     }
 
-    private bool CanUseWorktree() => WorkspaceId is not null && !IsGone;
+    private bool CanUseWorktree() => WorkspaceId is not null && !IsGone && !IsFinished;
 
     // Rebuilds the page from the snapshot; the selected tab stays (page-lifetime decision).
     private void Build(HubState state)
     {
-        if (WorkspaceId is not { } id)
+        // A finished workshop is built once from its archive; the live state does not touch it.
+        if (IsFinished || WorkspaceId is not { } id)
         {
             return;
         }
