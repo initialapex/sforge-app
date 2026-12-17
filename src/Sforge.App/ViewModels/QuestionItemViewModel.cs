@@ -1,6 +1,8 @@
-using System.Windows.Input;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Localization;
+using Sforge.App.Core.Permissions;
 
 namespace Sforge.App.ViewModels;
 
@@ -8,59 +10,197 @@ namespace Sforge.App.ViewModels;
 /// An AskUserQuestion prompt of an app session in the inbox (ask-where, ask-mockup): agent 問你 N 個問題, one card per
 /// question with option tiles and 其他, and 送出回答, which is enabled once every question has an answer.
 /// </summary>
-public sealed class QuestionItemViewModel : InboxItemViewModel
+public sealed partial class QuestionItemViewModel : InboxItemViewModel
 {
-    public QuestionItemViewModel(PermissionItem item, IAgentSessions sessions, Localizer localizer) => throw new NotImplementedException();
+    private readonly IAgentSessions _sessions;
+    private readonly Localizer _localizer;
+
+    public QuestionItemViewModel(PermissionItem item, IAgentSessions sessions, Localizer localizer)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        ArgumentNullException.ThrowIfNull(localizer);
+        _sessions = sessions;
+        _localizer = localizer;
+        var ask = item.Permission.Ask;
+        var questions = ask.Questions ?? throw new ArgumentException("The prompt has no questions.", nameof(item));
+        WorkspaceId = item.WorkspaceId;
+        RequestId = ask.RequestId;
+        KindText = localizer.Format("ask.title", questions.Count);
+        SendLabel = localizer.Get("ask.send");
+        Cards = [.. questions.Select((q, index) => new QuestionCardViewModel(q, $"{RequestId}-{index}", localizer, Changed))];
+        Changed();
+    }
 
     /// <inheritdoc />
     public override string Heading => KindText;
 
-    public string RequestId => throw new NotImplementedException();
+    public string RequestId { get; }
 
     /// <summary>agent 問你 N 個問題.</summary>
-    public string KindText => throw new NotImplementedException();
+    public string KindText { get; }
 
-    public IReadOnlyList<QuestionCardViewModel> Cards => throw new NotImplementedException();
+    /// <summary>送出回答.</summary>
+    public string SendLabel { get; }
+
+    public IReadOnlyList<QuestionCardViewModel> Cards { get; }
 
     /// <summary>還有 N 題沒回答, or null when every question has an answer.</summary>
-    public string? MissingText => throw new NotImplementedException();
+    [ObservableProperty]
+    private string? _missingText;
 
     /// <summary>無法送出：{0} after a send that did not reach the agent; null otherwise.</summary>
-    public string? SendErrorText => throw new NotImplementedException();
+    [ObservableProperty]
+    private string? _sendErrorText;
 
-    /// <summary>送出回答: answers the prompt with every card's answer; it cannot run while a question has none.</summary>
-    public ICommand SendCommand => throw new NotImplementedException();
+    private bool CanSend() => Cards.All(c => c.IsAnswered);
+
+    // The item leaves once the hub resolves the request; a request that is already gone cannot be answered.
+    [RelayCommand(CanExecute = nameof(CanSend))]
+    private void Send()
+    {
+        var answers = Cards.ToDictionary(c => c.Question, c => c.Answer!, StringComparer.Ordinal);
+        SendErrorText = _sessions.AnswerPermission(RequestId, PermissionAnswer.Answered(answers))
+            ? null
+            : _localizer.Format("ask.sendError", _localizer.Get("chat.ask.withdrawn"));
+    }
+
+    private void Changed()
+    {
+        var missing = Cards.Count(c => !c.IsAnswered);
+        MissingText = missing > 0 ? _localizer.Format("ask.missing", missing) : null;
+        SendCommand.NotifyCanExecuteChanged();
+    }
 }
 
-/// <summary>One question of a <see cref="QuestionItemViewModel"/>.</summary>
-public sealed class QuestionCardViewModel
+/// <summary>
+/// One question of a <see cref="QuestionItemViewModel"/>. A single-select question keeps one pick (an option or 其他);
+/// a multiSelect one toggles each option and 其他.
+/// </summary>
+public sealed partial class QuestionCardViewModel : ObservableObject
 {
-    public string Header => throw new NotImplementedException();
+    private readonly Action _changed;
+    private readonly string _waitingText;
+    private readonly string _pickedText;
 
-    public string Question => throw new NotImplementedException();
+    internal QuestionCardViewModel(AskQuestion question, string key, Localizer localizer, Action changed)
+    {
+        _changed = changed;
+        _waitingText = localizer.Get("inbox.card.waiting");
+        _pickedText = localizer.Get("inbox.card.picked");
+        Key = key;
+        Header = question.Header;
+        Question = question.Question;
+        MultiSelect = question.MultiSelect;
+        MultiText = question.MultiSelect ? localizer.Get("ask.multi") : null;
+        OtherLabel = localizer.Get("inbox.card.other");
+        OtherPlaceholder = localizer.Get("inbox.card.otherPlaceholder");
+        Options = [.. question.Options.Select((o, index) => new QuestionOptionViewModel(o.Label, o.Description, $"InboxQuestionOption-{key}-{index}", Picked))];
+        _stateText = _waitingText;
+    }
 
-    public bool MultiSelect => throw new NotImplementedException();
+    /// <summary>"{request}-{question index}": the suffix of the card's AutomationIds.</summary>
+    public string Key { get; }
 
-    public IReadOnlyList<QuestionOptionViewModel> Options => throw new NotImplementedException();
+    /// <summary>The radio group of a single-select card's options and 其他.</summary>
+    public string GroupName => "InboxQuestion|" + Key;
+
+    public string Header { get; }
+
+    public string Question { get; }
+
+    public bool MultiSelect { get; }
+
+    /// <summary>可複選 for a multiSelect question; null otherwise.</summary>
+    public string? MultiText { get; }
+
+    /// <summary>其他.</summary>
+    public string OtherLabel { get; }
+
+    public string OtherPlaceholder { get; }
+
+    public IReadOnlyList<QuestionOptionViewModel> Options { get; }
 
     /// <summary>其他 is picked; its text is <see cref="OtherText"/>.</summary>
-    public bool IsOtherSelected { get => throw new NotImplementedException(); set => throw new NotImplementedException(); }
+    [ObservableProperty]
+    private bool _isOtherSelected;
 
-    public string OtherText { get => throw new NotImplementedException(); set => throw new NotImplementedException(); }
+    [ObservableProperty]
+    private string _otherText = string.Empty;
 
     /// <summary>The question has an answer: an option, or 其他 with text.</summary>
-    public bool IsAnswered => throw new NotImplementedException();
+    [ObservableProperty]
+    private bool _isAnswered;
+
+    /// <summary>The chip on the card: 等你決定, or 已選，待送出 once it has an answer.</summary>
+    [ObservableProperty]
+    private string _stateText;
+
+    /// <summary>The answer text claude gets (ask-multi-wire); null while the question has none.</summary>
+    internal string? Answer =>
+        AskUserQuestion.AnswerText([.. Options.Where(o => o.IsSelected).Select(o => o.Label)], IsOtherSelected ? OtherText : null);
+
+    partial void OnIsOtherSelectedChanged(bool value)
+    {
+        if (value && !MultiSelect)
+        {
+            Clear(null);
+        }
+
+        Update();
+    }
+
+    partial void OnOtherTextChanged(string value) => Update();
+
+    private void Picked(QuestionOptionViewModel option, bool selected)
+    {
+        if (selected && !MultiSelect)
+        {
+            Clear(option);
+            IsOtherSelected = false;
+        }
+
+        Update();
+    }
+
+    // Unselects every option but keep.
+    private void Clear(QuestionOptionViewModel? keep)
+    {
+        foreach (var other in Options.Where(o => o != keep))
+        {
+            other.IsSelected = false;
+        }
+    }
+
+    private void Update()
+    {
+        IsAnswered = Answer is not null;
+        StateText = IsAnswered ? _pickedText : _waitingText;
+        _changed();
+    }
 }
 
 /// <summary>One option tile: label, description, and whether it is picked.</summary>
-public sealed class QuestionOptionViewModel
+public sealed partial class QuestionOptionViewModel : ObservableObject
 {
-    public string Label => throw new NotImplementedException();
+    private readonly Action<QuestionOptionViewModel, bool> _picked;
 
-    public string? Description => throw new NotImplementedException();
+    internal QuestionOptionViewModel(string label, string? description, string automationId, Action<QuestionOptionViewModel, bool> picked)
+    {
+        Label = label;
+        Description = description;
+        AutomationId = automationId;
+        _picked = picked;
+    }
 
-    public bool IsSelected { get => throw new NotImplementedException(); set => throw new NotImplementedException(); }
+    public string Label { get; }
+
+    public string? Description { get; }
 
     /// <summary>InboxQuestionOption-{request}-{question}-{option}.</summary>
-    public string AutomationId => throw new NotImplementedException();
+    public string AutomationId { get; }
+
+    [ObservableProperty]
+    private bool _isSelected;
+
+    partial void OnIsSelectedChanged(bool value) => _picked(this, value);
 }

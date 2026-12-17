@@ -164,6 +164,11 @@ public sealed partial class InboxViewModel : ObservableObject
         string? time;
         switch (item)
         {
+            case PermissionItem { Permission.Ask.Questions: not null } question:
+                // ask-no-permission: an AskUserQuestion prompt is a question item, never a permission item.
+                view = Reuse(next, "question:" + question.Permission.Ask.RequestId, () => new QuestionItemViewModel(question, _sessions, _localizer));
+                time = Ago(question.Permission.At);
+                break;
             case PermissionItem permission:
                 view = Reuse(next, "permission:" + permission.Permission.Ask.RequestId, () => new PermissionItemViewModel(permission, _sessions, _localizer));
                 time = Ago(permission.Permission.At);
