@@ -23,6 +23,11 @@ What waits for the developer, most urgent first, in four sections; an empty sect
    answer). The Snackbar says 已送出給 agent with 看對話 (`MainSnackbarAction`, about 8 s), which shows the
    conversation at its end; the page stays. A failed send shows 無法送出：<the last stderr line of the failed app
    session, or agent 沒有收到訊息> in the group until the next send and in a Snackbar; the picks stay.
+   The card is shared with the 規格 tab ([detail.md](detail.md)). An option's text wraps and shows in full (a long
+   answerable pill grows to several lines within the card). An entry that `sforge req show --json` returns without
+   question and options (not written as `- question:` / `- options:` lines) shows its slug and the hint
+   這題沒有照 req 格式寫…; with an app session 其他 answers it and the message line reads `- <slug>：<answer>`.
+   Question, options and why render markdown (detail.md).
 3. **要你驗收** (`verify`): a workspace in phase verify, integrate or pr with manual cases that `sforge verify list`
    reports not ok; it lists their ids. No button.
 4. **可以收尾** (`close`): a workspace in phase pr whose branch has no commit outside the base branch, locally or on
@@ -60,7 +65,7 @@ minutes while a pr workspace is listed; checks never overlap and queue one more.
 | `InboxTerminal-<ws>`, `InboxTerminalOpenFolder-<ws>` | A terminal wait |
 | `InboxDecisionGroup-<ws>`, `InboxDecisionGroupCount-<ws>`, `InboxSendAnswers-<ws>` | A workspace's decisions and its send button |
 | `InboxDecision{Sent,SendError,Confirm,ConfirmSend,ConfirmCancel,ReadOnlyHint,OpenFolder}-<ws>` | 已送出, the send error, the confirmation beside a terminal's agent, the read-only hint and its folder button |
-| `InboxCard-<ws>-<slug>` and `InboxCard{Question,Other,OtherText,Why,State}-<ws>-<slug>`, `InboxCardOption-<ws>-<slug>-<n>` (n from 0; a text on a read-only card) | A card; State is its chip |
+| `InboxCard-<ws>-<slug>` and `InboxCard{Question,Other,OtherText,Why,State,Hint,Locked}-<ws>-<slug>`, `InboxCardOption-<ws>-<slug>-<n>` (n from 0; a text on a read-only card) | A card; State is its chip |
 | `MainSnackbarAction` | The action button of a Snackbar message (看對話) |
 | `InboxVerify-<ws>`, `InboxVerifyCases-<ws>` | A check item |
 | `InboxClose-<ws>` and `InboxClose{Button,Confirm,Cancel,Error}-<ws>` | A close item |
@@ -93,6 +98,13 @@ state file. Delete the fixture folder afterwards.
 
 ### inbox.hub-sent / inbox.card-answerable / inbox.card-send / inbox.card-sent / inbox.card-send-failed / inbox.card-send-confirm  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (HubInboxTests, InboxViewModelTests).
+
+### decision-card.long-option-wraps  [agent]
+- Preconditions: inbox.live-send's app, with A's Open entry holding an option of about 200 characters and a short one.
+- Steps:
+  1. Inbox, answerable card (after one message from the chat panel) and read-only card (before), and the 規格 tab ->
+     the long option's UIA rectangle lies inside its card's and is taller than the short one's (several lines).
+- Evidence: trees with rectangles, screenshots.
 
 ### inbox.failure-restored / inbox.failure-dismissed  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (RestoredFailureTests, FailedCardDismissTests). Live:

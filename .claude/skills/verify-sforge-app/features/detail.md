@@ -22,15 +22,23 @@ the branch, a type chip, and the six labelled segments spec..pr (a phase outside
   "passed at HEAD / all"; Decisions and 待決定 open 規格, the last opens 驗收), and Progress: the top-level steps, the
   current step's top-level step expanded; current = the first step marked doing, else the req's next step; ☑ done,
   — n/a, ☐ todo, ▶ current with the step's note in orange.
-- 規格 (read-only in v0.1, native WPF; F replaces it in v0.2): Goal, Open as read-only decision cards (question,
-  options with the recommended one marked 建議, why; a card whose `after:` names an entry still in Open is locked),
-  Decisions (name, decision, why, by), Acceptance (id, level, given, numbered steps, evidence). Req section names
-  stay English in both languages (APP-14).
+- 規格 (native WPF; F replaces it in v0.2): Goal, Open as the inbox's decision group (the shared card of
+  `Views/DecisionCards.xaml`, the same `DecisionGroupViewModel`, hub draft and send message as the inbox,
+  [inbox.md](inbox.md)): answerable with an app session in the workspace, read-only with the hint otherwise; a pick on
+  either page shows on the other. Unlike the inbox it also shows an entry whose `after:` names an entry still in Open,
+  locked (muted, 等「<after>」回答後才能決定, options as text, no answer). Then Decisions (name, decision, why, by),
+  Acceptance (id, level, given, numbered steps, evidence). Req section names stay English in both languages (APP-14).
 - 驗收 (read-only in v0.1): 手動 above 自動 (auto and agent cases), in req order. Results: 通過 (PASS or PASS+NOTES
   at HEAD), 未通過 with its note, 無法判定, "舊結果 · <short commit>" for a result of another commit, 還沒執行; a
   manual case reads 驗證階段才檢查 outside phase verify and 等你檢查 (with its given and steps) in phase verify when it
   has no result at HEAD. A shown result carries "<by> · <relative time>". Outside phase verify a hint line says
-  manual cases are checked in phase verify.
+  manual cases are checked in phase verify. A
+  case's note is muted, red only when the result is 未通過.
+
+Markdown (bold, italic, inline code, lists, http/https links that open in the browser; other links, tables, code
+blocks and headings as plain text) renders in Goal, Progress step text and note, Decisions (decision, why), the
+decision cards (question, options, why) and Acceptance (given, steps), through `md:MarkdownText.Text` on a TextBlock
+(`Views/Markdown`, Markdig); UI Automation reads the words without the markdown symbols.
 
 Page states: "正在讀取工作區內容…" before the first read; "無法讀取工作區內容：<message>" above the last content after
 a failed read; when the workspace leaves the list (close, abandon) "這個工作區已經結束（不在 sforge list 裡）" above
@@ -78,7 +86,7 @@ folder the CLI refuses abandon, which shows as a read failure.
 | `NowChat` | 看對話: the card has no other button, so it leads to the chat panel |
 | `SummaryGoal`, `Number-<key>`, `NumberValue-<key>` | Goal; the number buttons and values, key `decisions`, `open`, `passed` |
 | `ProgressLine-<id>`, `ProgressMark-<id>`, `ProgressNote-<id>` | A Progress line (Name = step text), its mark and note |
-| `SpecGoal`, `OpenCard-<name>`, `OpenQuestion-<name>`, `OpenOption-<name>-<n>`, `OpenLocked-<name>` | 規格: goal and decision cards (`<n>` from 1) |
+| `SpecGoal`, `SpecOpenGroup` | 規格: goal, and the Open group; its cards carry the inbox ids (`InboxCard-<ws>-<slug>`, `InboxCardQuestion-…`, `InboxCardOption-…-<n>` from 0, `InboxCardHint-…`, `InboxCardLocked-…`, `InboxSendAnswers-<ws>`, …: [inbox.md](inbox.md)) |
 | `Decision-<name>`, `Case-<id>`, `CaseStep-<id>-<n>` | 規格: Decisions and Acceptance |
 | `ChecksManualTitle`, `ChecksAutoTitle`, `ChecksHint` | 驗收 section titles and hint |
 | `Check-<id>`, `CheckResult-<id>`, `CheckBy-<id>`, `CheckNote-<id>`, `CheckEvidence-<id>` | 驗收: a case |
@@ -100,6 +108,19 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
 ### summary.now-card / summary.goal-numbers / summary.progress / spec-tab.content / verify-tab.content  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (SummaryTests, SpecTabTests, VerifyTabTests).
 
+### verify-tab.passed-note-muted / spec-tab.open-answerable / spec-tab.open-read-only / spec-tab.open-locked / spec-tab.open-unformatted / markdown.subset / markdown.link-opens  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (VerifyTabViewTests, SpecTabOpenTests, MarkdownTests).
+
+### markdown.sections  [agent]
+- Preconditions: a fixture workspace whose req Goal, Decisions, Open (question, option, why), Acceptance (given,
+  steps), a Progress note (`progress set <id> doing --note`) and a step text hold **bold**, `code`, a list and a link;
+  the app entered.
+- Steps:
+  1. 概要 and 規格 -> each text renders bold, code, list and link; `sforge ui tree` of `SpecGoal`, an
+     `InboxCardQuestion-*`, `ProgressNote-<id>` and `ProgressLine-*` holds the words without ** or backticks.
+  2. The inbox card of the same entry renders the same.
+- Evidence: screenshots and trees per step.
+
 ### detail.app-agent / now-card.failed  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (AppAgentStateTests). Live: agent-state.live-working and
   agent-state.live-failure in [workspaces.md](workspaces.md).
@@ -117,7 +138,7 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
      implement is the current segment; 概要 selected (`SummaryGoal` exists).
   2. `NowText` is the terminal waiting text with `NowTime`; `NumberValue-decisions/open/passed` and the
      `ProgressLine-*` marks and note match `sforge req show --json` and `sforge verify list --json` run in I; screenshot.
-  3. Click `Number-open` -> 規格: `SpecGoal`, the `OpenCard-*`, the `Decision-*`, the `Case-*`; screenshot.
+  3. Click `Number-open` -> 規格: `SpecGoal`, the `InboxCard-<I>-*` in `SpecOpenGroup`, the `Decision-*`, the `Case-*`; screenshot.
   4. `DetailBack`, open V -> 驗收 selected; the manual `CheckResult-*` 等你檢查 is above the auto one 通過; screenshot.
   5. `DetailBack`, open S -> 規格 selected.
 - Evidence: tree.txt per step, the JSON of both commands, screenshots.
