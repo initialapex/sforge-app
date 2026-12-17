@@ -26,6 +26,10 @@ running, so the developer cannot be asked."
 - Through the real MCP protocol (the SDK's client on in-memory streams) and a real named pipe:
   `dotnet test -c Release --filter "AC=<case id>"` (`tests/Sforge.App.Core.Tests/Permissions/PermissionTests.cs`).
 
+### permission.session-rule, allow-session  [auto]
+- `dotnet test -c Release --filter "AC=<case id>"` (`SessionRuleTests`: the rule of each request; `PermissionSessionRuleTests`:
+  the tool's `updatedPermissions` through the real MCP protocol and pipe).
+
 ### permission.mcp-mode  [agent]
 - Preconditions: a logged-in claude; the probe repo; the Release build; see "Live claude" in the verify skill.
 - Steps:

@@ -31,7 +31,7 @@ tree after 5 s; the app's exit stops every session it started.
 ### chat-session.env-host-removed, env-outside-claude, env-fixed-list  [auto]
 - The environment rule: `tests/Sforge.App.Core.Tests/Chat/ClaudeProcessEnvironmentTests.cs`.
 
-### chat-session.interrupt, chat-session.extra-args  [auto]
+### chat-session.interrupt, chat-session.extra-args, chat-session.set-mode  [auto]
 - `dotnet test -c Release --filter "AC=<case id>"` (ClaudeSessionInterruptTests, AppOptionsClaudeArgsTests).
 
 ### chat-session.live  [agent]
