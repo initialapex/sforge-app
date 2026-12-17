@@ -190,7 +190,15 @@ public partial class WorkspacesViewModel : ObservableObject
 
     /// <summary>True while 已結束 is selected; false (進行中) at the start (finished-design).</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowActive))]
     private bool _showFinished;
+
+    /// <summary>True while 進行中 is selected: the other radio button of the filter.</summary>
+    public bool ShowActive
+    {
+        get => !ShowFinished;
+        set => ShowFinished = !value;
+    }
 
     /// <summary>The finished workshops by closing day: today, yesterday, week, then yyyy-MM, newest first (finished-design).</summary>
     public ObservableCollection<FinishedGroupViewModel> FinishedGroups { get; } = [];

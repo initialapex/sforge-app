@@ -322,6 +322,13 @@
                             <TextBlock Style="{StaticResource App.Muted}" FontSize="12" VerticalAlignment="Center" Text="{Binding ByText}"
                                        Visibility="{Binding ByText, Converter={StaticResource PresenceToVisibilityConverter}}"
                                        AutomationProperties.AutomationId="{Binding Id, StringFormat='CheckBy-{0}'}" />
+                            <!-- A finished workshop's archived evidence, in its default program (open-archived-files). -->
+                            <Button Style="{StaticResource SmallOutlined}" Margin="12,0,0,0" VerticalAlignment="Center"
+                                    Content="{Binding DataContext.OpenEvidenceText, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                    Command="{Binding DataContext.OpenEvidenceCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                    CommandParameter="{Binding}" ToolTip="{Binding EvidencePath}"
+                                    Visibility="{Binding EvidencePath, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                    AutomationProperties.AutomationId="{Binding Id, StringFormat='CheckEvidenceOpen-{0}'}" />
                         </WrapPanel>
                         <!-- The note: muted, red only on a failed case (passed-note-color). -->
                         <TextBlock FontSize="13" TextWrapping="Wrap" Margin="0,6,0,0"
@@ -492,7 +499,9 @@
                     </Grid.ColumnDefinitions>
                     <TextBlock FontSize="21" FontWeight="Medium" TextWrapping="Wrap" VerticalAlignment="Center" Text="{Binding Title}"
                                AutomationProperties.AutomationId="DetailTitle" />
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                    <!-- A finished workshop has no worktree or branch left: no folder, terminal or 放棄 (finished-design). -->
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0"
+                                Visibility="{Binding IsFinished, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
                         <Button Style="{StaticResource SmallOutlined}" Content="{Binding OpenFolderText}" Command="{Binding OpenFolderCommand}"
                                 AutomationProperties.AutomationId="DetailOpenFolder" />
                         <Button Style="{StaticResource SmallOutlined}" Content="{Binding OpenTerminalText}" Command="{Binding OpenTerminalCommand}"
@@ -658,6 +667,78 @@
                                                    AutomationProperties.AutomationId="DetailBannerStep" />
                                     </DockPanel>
                                 </DockPanel>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                </GroupBox>
+
+                <!-- The result banner of a finished workshop, in place of the status banner: ok green for merged and
+                     released, muted gray for abandoned; line 1 the result and closing time (and the reason), line 2 where
+                     it stopped, start and duration; the one button opens the PR. -->
+                <GroupBox Style="{StaticResource AutomationGroup}" Margin="0,12,0,0"
+                          Visibility="{Binding Result, Converter={StaticResource PresenceToVisibilityConverter}}"
+                          AutomationProperties.AutomationId="DetailResultBanner"
+                          AutomationProperties.Name="{Binding Result.ResultText}">
+                    <Border CornerRadius="10" BorderThickness="5,0,0,0" Padding="14,10,12,10">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Muted}" />
+                                <Setter Property="Background" Value="{DynamicResource App.Brush.Sunken}" />
+                                <Setter Property="TextElement.Foreground" Value="{DynamicResource App.Brush.Muted}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Result.IsSuccess}" Value="True">
+                                        <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Ok}" />
+                                        <Setter Property="Background" Value="{DynamicResource App.Brush.OkBackground}" />
+                                        <Setter Property="TextElement.Foreground" Value="{DynamicResource App.Brush.Ok}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <DockPanel>
+                            <Border DockPanel.Dock="Left" Width="28" Height="28" CornerRadius="14" Margin="0,0,14,0" VerticalAlignment="Center"
+                                    Background="{DynamicResource App.Brush.Surface}">
+                                <TextBlock FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Text" Value="✕" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Result.IsSuccess}" Value="True">
+                                                    <Setter Property="Text" Value="✓" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Border>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource SmallOutlined}" Margin="14,0,0,0" VerticalAlignment="Center"
+                                    Content="{Binding OpenPrText}" Command="{Binding OpenPrCommand}"
+                                    Visibility="{Binding OpenPrText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                    AutomationProperties.AutomationId="DetailOpenPr" />
+                            <StackPanel VerticalAlignment="Center">
+                                <WrapPanel>
+                                    <TextBlock FontSize="13" FontWeight="Bold" Margin="0,0,10,0" VerticalAlignment="Center"
+                                               Text="{Binding Result.ResultText}" AutomationProperties.AutomationId="DetailResult" />
+                                    <TextBlock FontSize="16" FontWeight="Medium" Margin="0,0,10,0" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource App.Brush.Ink}" Text="{Binding Result.ClosedText}"
+                                               AutomationProperties.AutomationId="DetailClosed" />
+                                    <TextBlock FontSize="14" TextWrapping="Wrap" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource App.Brush.Ink}" Text="{Binding Result.ReasonText}"
+                                               Visibility="{Binding Result.ReasonText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                               AutomationProperties.AutomationId="DetailReason" />
+                                </WrapPanel>
+                                <WrapPanel Margin="0,2,0,0" TextElement.FontSize="13" TextElement.Foreground="{DynamicResource App.Brush.Muted}">
+                                    <StackPanel Orientation="Horizontal"
+                                                Visibility="{Binding Result.StoppedText, Converter={StaticResource PresenceToVisibilityConverter}}">
+                                        <TextBlock Text="{Binding Result.StoppedText}" AutomationProperties.AutomationId="DetailStopped" />
+                                        <TextBlock Margin="6,0" Text="·" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal"
+                                                Visibility="{Binding Result.DurationText, Converter={StaticResource PresenceToVisibilityConverter}}">
+                                        <TextBlock Text="{Binding Result.DurationText}" AutomationProperties.AutomationId="DetailDuration" />
+                                        <TextBlock Margin="6,0" Text="·" />
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding ReadOnlyText}" />
+                                </WrapPanel>
                             </StackPanel>
                         </DockPanel>
                     </Border>
@@ -994,6 +1075,45 @@
                             </GroupBox>
                         </StackPanel>
 
+                        <!-- Open entries left when a workshop was abandoned: read-only cards, nothing to answer. -->
+                        <StackPanel Visibility="{Binding IsFinished, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <StackPanel Visibility="{Binding OpenCards.Count, Converter={StaticResource PresenceToVisibilityConverter}}">
+                                <TextBlock Style="{StaticResource H2}" Text="{Binding SpecOpenTitle}" />
+                                <GroupBox Style="{StaticResource AutomationGroup}" AutomationProperties.AutomationId="SpecOpenGroup"
+                                          AutomationProperties.Name="{Binding SpecOpenTitle}">
+                                    <views:VisualItemsControl ItemsSource="{Binding OpenCards}" IsTabStop="False">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate DataType="{x:Type vm:OpenCardViewModel}">
+                                                <GroupBox Style="{StaticResource AutomationGroup}"
+                                                          AutomationProperties.AutomationId="{Binding Name, StringFormat='OpenCard-{0}'}"
+                                                          AutomationProperties.Name="{Binding Question}">
+                                                    <Border Style="{StaticResource Card}">
+                                                        <StackPanel>
+                                                            <WrapPanel>
+                                                                <TextBlock FontSize="14" FontWeight="Medium" TextWrapping="Wrap" Margin="0,0,10,0"
+                                                                           md:MarkdownText.Text="{Binding Question}" />
+                                                                <TextBlock Style="{StaticResource App.Muted}" FontSize="12" VerticalAlignment="Center"
+                                                                           Text="{Binding LockedText}"
+                                                                           AutomationProperties.AutomationId="{Binding Name, StringFormat='OpenCardLocked-{0}'}" />
+                                                            </WrapPanel>
+                                                            <views:VisualItemsControl ItemsSource="{Binding Options}" IsTabStop="False" Margin="0,4,0,0">
+                                                                <ItemsControl.ItemTemplate>
+                                                                    <DataTemplate DataType="{x:Type vm:OptionViewModel}">
+                                                                        <TextBlock Style="{StaticResource App.Muted}" FontSize="13" TextWrapping="Wrap"
+                                                                                   Text="{Binding Text, StringFormat='• {0}'}" />
+                                                                    </DataTemplate>
+                                                                </ItemsControl.ItemTemplate>
+                                                            </views:VisualItemsControl>
+                                                        </StackPanel>
+                                                    </Border>
+                                                </GroupBox>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </views:VisualItemsControl>
+                                </GroupBox>
+                            </StackPanel>
+                        </StackPanel>
+
                         <TextBlock Style="{StaticResource H2}" Text="{Binding SpecDecisionsTitle}" />
                         <views:VisualItemsControl ItemsSource="{Binding Decisions}" IsTabStop="False">
                             <ItemsControl.ItemTemplate>
@@ -1019,6 +1139,13 @@
                                                         </MultiBinding>
                                                     </md:MarkdownText.Text>
                                                 </TextBlock>
+                                                <!-- A finished workshop's archived meeting record, in its default program (open-archived-files). -->
+                                                <Button Style="{StaticResource SmallOutlined}" HorizontalAlignment="Left" Margin="0,6,0,0"
+                                                        Content="{Binding DataContext.SourceText, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                        Command="{Binding DataContext.OpenSourceCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                        CommandParameter="{Binding}" ToolTip="{Binding SourcePath}"
+                                                        Visibility="{Binding SourcePath, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                                        AutomationProperties.AutomationId="{Binding Name, StringFormat='DecisionSource-{0}'}" />
                                             </StackPanel>
                                         </Border>
                                     </GroupBox>
@@ -1080,6 +1207,11 @@
                         <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Margin="0,0,0,10" Text="{Binding ChecksHint}"
                                    Visibility="{Binding ChecksHint, Converter={StaticResource PresenceToVisibilityConverter}}"
                                    AutomationProperties.AutomationId="ChecksHint" />
+                        <Border CornerRadius="8" Padding="12,8" Margin="0,0,0,12" Background="{DynamicResource App.Brush.Sunken}"
+                                Visibility="{Binding ArchiveNoteText, Converter={StaticResource PresenceToVisibilityConverter}}">
+                            <TextBlock Style="{StaticResource App.Muted}" FontSize="13" TextWrapping="Wrap" Text="{Binding ArchiveNoteText}"
+                                       AutomationProperties.AutomationId="ChecksArchiveNote" />
+                        </Border>
 
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                             <TextBlock FontSize="15" FontWeight="Bold" Text="{Binding ManualTitle}" AutomationProperties.AutomationId="ChecksManualTitle" />
