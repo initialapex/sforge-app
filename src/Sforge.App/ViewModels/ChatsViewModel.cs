@@ -154,7 +154,7 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
     [ObservableProperty]
     private bool _isEmpty;
 
-    /// <summary>True when the search lets no row through.</summary>
+    /// <summary>True when at least one conversation exists and the search lets none of them through.</summary>
     [ObservableProperty]
     private bool _isNoMatch;
 
@@ -350,7 +350,8 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
 
         var search = SearchText.Trim();
         var shown = rows.Where(r => r.IsDraft || search.Length == 0 || Matches(r.Title, search) || Matches(r.LastReply, search)).ToList();
-        IsNoMatch = search.Length > 0 && !shown.Any(r => !r.IsDraft);
+        // With no conversation at all the empty text says it; "no match" would mislead (no-chats-wins).
+        IsNoMatch = !IsEmpty && search.Length > 0 && !shown.Any(r => !r.IsDraft);
         NoMatchText = IsNoMatch ? _localizer.Format("chats.noMatch", search) : string.Empty;
 
         // The selection stays on its key; a new chat is selected once the hub lists it. Read before the list changes:
