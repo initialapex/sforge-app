@@ -219,7 +219,8 @@
             </Style.Triggers>
         </Style>
 
-        <!-- 前面 N 步已完成 / 後面還有 N 步 of Progress: a full-width muted line, ink on hover. -->
+        <!-- 前面 N 步已完成 / 後面還有 N 步 of Progress: a full-width muted line, ink on hover. Tag is True while the
+             folded steps are shown: the chevron turns down. -->
         <Style x:Key="ProgressFold" TargetType="Button">
             <Setter Property="Foreground" Value="{DynamicResource App.Brush.Muted}" />
             <Setter Property="Background" Value="Transparent" />
@@ -231,10 +232,23 @@
                     <ControlTemplate TargetType="Button">
                         <Border Background="{TemplateBinding Background}" Padding="18,5,14,5">
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Width="14" Text="›" />
+                                <TextBlock x:Name="Chevron" Width="14" Text="›" TextAlignment="Center" RenderTransformOrigin="0.5,0.5">
+                                    <TextBlock.RenderTransform>
+                                        <RotateTransform Angle="0" />
+                                    </TextBlock.RenderTransform>
+                                </TextBlock>
                                 <ContentPresenter VerticalAlignment="Center" />
                             </StackPanel>
                         </Border>
+                        <ControlTemplate.Triggers>
+                            <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Value="True">
+                                <Setter TargetName="Chevron" Property="RenderTransform">
+                                    <Setter.Value>
+                                        <RotateTransform Angle="90" />
+                                    </Setter.Value>
+                                </Setter>
+                            </DataTrigger>
+                        </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
@@ -900,11 +914,12 @@
                         <TextBlock Style="{StaticResource H2}" Text="{Binding ProgressTitle}" />
                         <!-- Short Progress (progress-entry): the earlier and the later lines fold behind the two toggles. The current
                              line has the banner's state color as a 4 px bar and a tint, and pulses while IsPulseEnabled. -->
-                        <GroupBox Style="{StaticResource AutomationGroup}" MaxWidth="820" HorizontalAlignment="Stretch"
+                        <GroupBox Style="{StaticResource AutomationGroup}" MaxWidth="820" HorizontalAlignment="Left"
                                   AutomationProperties.AutomationId="ProgressList" AutomationProperties.Name="{Binding ProgressTitle}">
                             <Border BorderBrush="{DynamicResource App.Brush.Line}" BorderThickness="1" CornerRadius="10" Padding="0,6" ClipToBounds="True">
                                 <StackPanel>
                                     <Button Style="{StaticResource ProgressFold}" Content="{Binding ProgressFoldText}" Command="{Binding ToggleProgressFoldCommand}"
+                                            Tag="{Binding IsProgressEarlierShown}"
                                             Visibility="{Binding ProgressFoldText, Converter={StaticResource PresenceToVisibilityConverter}}"
                                             AutomationProperties.Name="{Binding ProgressFoldText}"
                                             AutomationProperties.AutomationId="ProgressFoldToggle" />
@@ -1051,6 +1066,7 @@
                                         </ItemsControl.ItemTemplate>
                                     </views:VisualItemsControl>
                                     <Button Style="{StaticResource ProgressFold}" Content="{Binding ProgressTodoText}" Command="{Binding ToggleProgressTodoCommand}"
+                                            Tag="{Binding IsProgressLaterShown}"
                                             Visibility="{Binding ProgressTodoText, Converter={StaticResource PresenceToVisibilityConverter}}"
                                             AutomationProperties.Name="{Binding ProgressTodoText}"
                                             AutomationProperties.AutomationId="ProgressTodoToggle" />
@@ -1213,14 +1229,37 @@
                                        AutomationProperties.AutomationId="ChecksArchiveNote" />
                         </Border>
 
+                        <!-- A group without cases hides its heading (no 「手動 0」). -->
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding ManualCases.Count}" Value="0">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
                             <TextBlock FontSize="15" FontWeight="Bold" Text="{Binding ManualTitle}" AutomationProperties.AutomationId="ChecksManualTitle" />
                             <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center"
                                        Text="{Binding ManualCases.Count}" />
                         </StackPanel>
                         <views:VisualItemsControl ItemsSource="{Binding ManualCases}" IsTabStop="False" ItemTemplate="{StaticResource CheckCaseTemplate}" />
 
-                        <StackPanel Orientation="Horizontal" Margin="0,22,0,8">
+                        <StackPanel Orientation="Horizontal">
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Setter Property="Margin" Value="0,22,0,8" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding ManualCases.Count}" Value="0">
+                                            <Setter Property="Margin" Value="0,0,0,8" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding AutoCases.Count}" Value="0">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
                             <TextBlock FontSize="15" FontWeight="Bold" Text="{Binding AutoTitle}" AutomationProperties.AutomationId="ChecksAutoTitle" />
                             <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center"
                                        Text="{Binding AutoCases.Count}" />

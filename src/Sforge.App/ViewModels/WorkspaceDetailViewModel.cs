@@ -447,6 +447,12 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     [ObservableProperty]
     private string? _progressTodoText;
 
+    /// <summary>True while the earlier steps are expanded: ProgressFoldToggle's chevron points down.</summary>
+    public bool IsProgressEarlierShown => _showEarlier;
+
+    /// <summary>True while the later steps are expanded: ProgressTodoToggle's chevron points down.</summary>
+    public bool IsProgressLaterShown => _showLater;
+
     /// <summary>The banner's button: opens its tab, or the conversation where it needs the developer.</summary>
     [RelayCommand]
     private void RunBannerAction()
@@ -1079,12 +1085,13 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         return lines;
     }
 
-    // A merged or released workshop: its top-level steps, none current. Archives keep the steps left after the PR
-    // (17 close, sometimes 15 or 16 too) as todo or doing; they show as plain todo lines.
+    // A merged or released workshop: its top-level steps and the sub-steps not done, none current. Archives keep the
+    // steps left after the PR (17 close, 16.7 review comments, sometimes 15 or 16 too) as todo or doing; they show as
+    // plain todo lines.
     private static IReadOnlyList<ProgressLineViewModel> FinishedLines(ProgressView progress) =>
     [
         .. progress.Steps
-            .Where(s => s.Depth == 0)
+            .Where(s => s.Depth == 0 || s.Status is not ("done" or "na"))
             .Select(s => new ProgressLineViewModel(
                 s.Id,
                 s.Depth,
@@ -1117,14 +1124,23 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     private void FoldProgress()
     {
         const int Before = 3, After = 2;
+        OnPropertyChanged(nameof(IsProgressEarlierShown));
+        OnPropertyChanged(nameof(IsProgressLaterShown));
         var lines = _allProgress;
         if (_foldAll)
         {
             // The done and n/a steps fold into one line behind the same toggle as the earlier steps; the steps not
-            // done stay listed below it. "N 步都已完成" when nothing is left, else "N 步已完成".
-            var finished = lines.Count(l => l.Mark is StepMark.Done or StepMark.NotApplicable);
-            Progress = _showEarlier || finished == 0 ? lines
-                : [.. lines.Where(l => l.Mark is not (StepMark.Done or StepMark.NotApplicable))];
+            // done stay listed below it, a done step too when a sub-step under it is listed (its heading).
+            // "N 步都已完成" when nothing is left, else "N 步已完成".
+            var listed = new bool[lines.Count];
+            for (var k = 0; k < lines.Count; k++)
+            {
+                var isHeading = lines[k].Depth == 0 && k + 1 < lines.Count && lines[k + 1].Depth > 0;
+                listed[k] = isHeading || lines[k].Mark is not (StepMark.Done or StepMark.NotApplicable);
+            }
+
+            var finished = listed.Count(l => !l);
+            Progress = _showEarlier || finished == 0 ? lines : [.. lines.Where((_, k) => listed[k])];
             ProgressFoldText = finished == 0 ? null
                 : _showEarlier ? _localizer.Get("wsSummary.progress.hideEarlier")
                 : _localizer.Format(finished == lines.Count ? "finished.progress.allDone" : "finished.progress.done", finished);

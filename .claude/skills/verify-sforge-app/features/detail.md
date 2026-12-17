@@ -90,10 +90,11 @@ same page read-only: no 開啟資料夾 / 開終端機 / 放棄 (the worktree an
 (`DetailClosed`) and, when abandoned, "原因：…" (`DetailReason`); line 2 "停在 <phase>" when abandoned
 (`DetailStopped`), "開始 MM/dd HH:mm · 歷時 …" (`DetailDuration`) and "已結束，唯讀"; 「開啟 PR #n ↗」
 (`DetailOpenPr`) only with a PR. The phase bar is all done when merged or released and stops at the archived req's
-phase when abandoned. Progress of a merged or released one folds its done and n/a top-level steps into one line
+phase when abandoned. Progress of a merged or released one folds its done and n/a steps into one line
 "N 步已完成" (`ProgressFoldToggle`; "N 步都已完成" when every step is done) with the steps not done (a real archive
-always keeps at least 17 close) listed below it as plain todo lines, no step current (no ▶, no running look); the
-line shows every top-level step on click; of an abandoned one it marks the step it stopped at ("停在這裡") with
+always keeps at least 17 close, and 16.7 under 16) listed below it as plain todo lines, a sub-step under its step as
+heading, no step current (no ▶, no running look); the line shows every top-level step and the sub-steps left on
+click; of an abandoned one it marks the step it stopped at ("停在這裡") with
 the usual folds before and after it. 規格: Open entries left at abandon are read-only
 cards (`OpenCard-<name>`, `OpenCardLocked-<name>` "已結束，不能再回答", no options to pick, no submit); a decision with a
 source has 「會議紀錄」 (`DecisionSource-<name>`), which opens `<repo>\.sforge\archive\<id>\meetings\<thread>.md` in
@@ -133,7 +134,7 @@ abandoned one with results shows `ChecksArchiveNote` "放棄前最後一次驗�
 | `ProgressLine-<id>`, `ProgressMark-<id>`, `ProgressNote-<id>` | A Progress line (Name = step text), its mark and note |
 | `SpecGoal`, `SpecOpenGroup` | 規格: goal, and the Open group; its cards carry the inbox ids (`InboxCard-<ws>-<slug>`, `InboxCardQuestion-…`, `InboxCardOption-…-<n>` from 0, `InboxCardHint-…`, `InboxCardLocked-…`, `InboxSendAnswers-<ws>`, …: [inbox.md](inbox.md)) |
 | `Decision-<name>`, `Case-<id>`, `CaseStep-<id>-<n>` | 規格: Decisions and Acceptance |
-| `ChecksManualTitle`, `ChecksAutoTitle`, `ChecksHint` | 驗收 section titles and hint |
+| `ChecksManualTitle`, `ChecksAutoTitle`, `ChecksHint` | 驗收 section titles (hidden when the group has no case) and hint |
 | `Check-<id>`, `CheckResult-<id>`, `CheckBy-<id>`, `CheckNote-<id>`, `CheckEvidence-<id>` | 驗收: a case |
 | `DetailResultBanner`, `DetailResult`, `DetailClosed`, `DetailReason`, `DetailStopped`, `DetailDuration`, `DetailOpenPr` | Finished only: the result banner and its parts |
 | `OpenCard-<name>`, `OpenCardLocked-<name>` | Finished only: a read-only Open card in `SpecOpenGroup` and its "已結束，不能再回答" |
@@ -217,7 +218,7 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
   2. 概要: the current `ProgressLine-<id>` has a 4 px blue bar, a tint and 進行中; two screenshots 1.2 s apart differ
      in that row's background (the pulse).
   3. `ProgressFoldToggle` and `ProgressTodoToggle` show and hide the folded lines, their text switching to
-     收起較早的步驟 / 收起後面的步驟.
+     收起較早的步驟 / 收起後面的步驟 and their chevron from › to pointing down.
   4. The workspace list shows the workshop's state dot blue.
 - Evidence: tree.txt, the screenshots, the sampled pixel series.
 

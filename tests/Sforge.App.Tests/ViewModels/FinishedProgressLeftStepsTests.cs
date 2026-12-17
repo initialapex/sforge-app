@@ -8,7 +8,7 @@ namespace Sforge.App.Tests.ViewModels;
 /// <summary>
 /// Progress of a merged or released workshop whose archive keeps the steps left after the PR, as every real archive
 /// does (17 close is never checked): the done steps fold into one line that counts them, the steps left stay listed
-/// as plain todo lines, and no step is marked current.
+/// as plain todo lines (a sub-step left under its step, which stays as its heading), and no step is marked current.
 /// </summary>
 public sealed class FinishedProgressLeftStepsTests
 {
@@ -68,35 +68,60 @@ public sealed class FinishedProgressLeftStepsTests
     [InlineData("merged")]
     [InlineData("released")]
     [Trait("AC", "finished.detail")]
-    public async Task MergedWithTheCloseStepLeft_FoldsTheDoneSteps_AndListsTheStepLeftAsTodo(string status)
+    public async Task MergedWithTheCloseStepLeft_FoldsTheDoneSteps_AndListsTheStepsLeftAsTodo(string status)
     {
         var page = await OpenAsync(Task("20261217-done", status), Req(RealArchiveSteps()));
 
-        Assert.Equal("16 步已完成", page.ProgressFoldText);
-        var left = Assert.Single(page.Progress);
-        Assert.Equal("17", left.Id);
-        Assert.Equal(StepMark.Todo, left.Mark);
-        Assert.False(left.IsCurrent);
-        Assert.Null(left.StateText);
+        Assert.Equal("15 步已完成", page.ProgressFoldText);
+        Assert.Equal(["16", "16.7", "17"], page.Progress.Select(p => p.Id));
+        Assert.Equal([StepMark.Done, StepMark.Todo, StepMark.Todo], page.Progress.Select(p => p.Mark));
+        Assert.Equal([0, 1, 0], page.Progress.Select(p => p.Depth));
+        Assert.All(page.Progress, p =>
+        {
+            Assert.False(p.IsCurrent);
+            Assert.Null(p.StateText);
+        });
         Assert.Null(page.ProgressTodoText);
+        Assert.False(page.IsProgressEarlierShown);
     }
 
     [Fact]
     [Trait("AC", "finished.detail")]
-    public async Task Expanded_ShowsEveryTopLevelStep_WithNoneCurrent()
+    public async Task Expanded_ShowsEveryTopLevelStepAndTheSubStepsLeft_WithNoneCurrent()
     {
         var page = await OpenAsync(Task("20261217-done", "merged"), Req(RealArchiveSteps()));
 
         page.ToggleProgressFoldCommand.Execute(null);
-        Assert.Equal(17, page.Progress.Count);
+        Assert.Equal(18, page.Progress.Count);
         Assert.Equal("收起較早的步驟", page.ProgressFoldText);
+        Assert.True(page.IsProgressEarlierShown);
         Assert.DoesNotContain(page.Progress, p => p.IsCurrent || p.Mark == StepMark.Current || p.StateText is not null);
         Assert.All(page.Progress.Take(16), p => Assert.Equal(StepMark.Done, p.Mark));
-        Assert.Equal(StepMark.Todo, page.Progress[16].Mark);
+        Assert.Equal(["16.7", "17"], page.Progress.Skip(16).Select(p => p.Id));
 
         page.ToggleProgressFoldCommand.Execute(null);
-        Assert.Equal("16 步已完成", page.ProgressFoldText);
-        Assert.Equal(["17"], page.Progress.Select(p => p.Id));
+        Assert.Equal("15 步已完成", page.ProgressFoldText);
+        Assert.False(page.IsProgressEarlierShown);
+        Assert.Equal(["16", "16.7", "17"], page.Progress.Select(p => p.Id));
+    }
+
+    [Fact]
+    [Trait("AC", "finished.detail")]
+    public async Task ADoneSubStep_FoldsWithTheDoneSteps_AndATodoParentIsListedOnce()
+    {
+        IReadOnlyList<StepView> steps =
+        [
+            DetailHarness.Step("1", "done"),
+            DetailHarness.Step("1.1", "done"),
+            DetailHarness.Step("2", "todo"),
+            DetailHarness.Step("2.1", "done"),
+            DetailHarness.Step("2.2", "todo"),
+        ];
+
+        var page = await OpenAsync(Task("20261217-done", "merged"), Req(steps));
+
+        Assert.Equal("1 步已完成", page.ProgressFoldText);
+        Assert.Equal(["2", "2.2"], page.Progress.Select(p => p.Id));
     }
 
     [Fact]
@@ -129,6 +154,6 @@ public sealed class FinishedProgressLeftStepsTests
     {
         var page = await OpenAsync(Task("20261217-done", "merged"), Req(RealArchiveSteps()), AppLocale.English);
 
-        Assert.Equal("16 steps done", page.ProgressFoldText);
+        Assert.Equal("15 steps done", page.ProgressFoldText);
     }
 }
