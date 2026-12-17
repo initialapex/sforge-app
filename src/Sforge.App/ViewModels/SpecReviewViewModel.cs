@@ -112,7 +112,11 @@ public sealed partial class SpecReviewViewModel : ObservableObject
 
     /// <summary>Lines added, changed or removed since the last submit.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasChanges))]
     private int _changeCount;
+
+    /// <summary>True once something changed since the last submit: 只看變更 can be turned on.</summary>
+    public bool HasChanges => ChangeCount > 0;
 
     /// <summary>Lines 只看變更 hides now; 0 when it is off.</summary>
     [ObservableProperty]
@@ -343,6 +347,9 @@ public sealed partial class SpecReviewViewModel : ObservableObject
         {
             _review = updated;
             OverallComment = string.Empty;
+
+            // The marks of this round are cleared, so there is nothing left for 只看變更 to show.
+            ChangesOnly = false;
             Rebuild();
         }
 
@@ -773,6 +780,8 @@ public sealed class SpecReviewTexts(Localizer localizer)
     public string Acceptance { get; } = localizer.Get("wsSpec.acceptance");
 
     public string Given { get; } = localizer.Get("wsChecks.given");
+
+    public string Why { get; } = localizer.Get("wsSpec.why");
 }
 
 /// <summary>A chip of the review bar (SectionNav-{Key}): the section, its comments and changes, or the picked answers.</summary>
@@ -841,6 +850,8 @@ public sealed partial class SpecLineViewModel : ObservableObject
     }
 
     public string Anchor { get; }
+
+    public SpecReviewTexts Texts => _owner.Texts;
 
     /// <summary>The case of a CaseGiven or CaseStep line; null otherwise.</summary>
     public string? CaseId { get; }
@@ -989,6 +1000,8 @@ public sealed partial class CommentThreadViewModel : ObservableObject
 
     public string RootId { get; }
 
+    public SpecReviewTexts Texts => _owner.Texts;
+
     public ObservableCollection<CommentViewModel> Comments { get; } = [];
 
     [ObservableProperty]
@@ -1120,6 +1133,8 @@ public sealed partial class CommentViewModel : ObservableObject
     }
 
     public string Id { get; }
+
+    public SpecReviewTexts Texts => _owner.Texts;
 
     [ObservableProperty]
     private string _text = string.Empty;
