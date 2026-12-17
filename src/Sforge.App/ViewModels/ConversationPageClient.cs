@@ -186,6 +186,12 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
             case AnswerMessage answer:
                 _sessions?.AnswerPermission(answer.RequestId, AnswerOf(answer));
                 break;
+            case AskAnswerMessage ask when AnswersOf(ask) is { } answers:
+                _sessions?.AnswerPermission(ask.RequestId, PermissionAnswer.Answered(answers));
+                break;
+            case AskAnswerMessage:
+                // A question without an answer, or a prompt that is gone: nothing reaches the agent.
+                break;
             case OpenLinkMessage link:
                 _links?.Open(link.Url);
                 break;
@@ -328,6 +334,29 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
         {
             SendHeader(Hub.State);
         }
+    }
+
+    // The answers of a question card by question text (ask-answer-wire); null when the prompt is gone or any question has none.
+    private Dictionary<string, string>? AnswersOf(AskAnswerMessage ask)
+    {
+        var questions = Hub?.State.Permissions.FirstOrDefault(p => p.Ask.RequestId == ask.RequestId)?.Ask.Questions;
+        if (questions is null || ask.Answers.Count != questions.Count)
+        {
+            return null;
+        }
+
+        var answers = new Dictionary<string, string>(StringComparer.Ordinal);
+        for (var i = 0; i < questions.Count; i++)
+        {
+            if (AskUserQuestion.AnswerText(ask.Answers[i].Picked, ask.Answers[i].Other) is not { } text)
+            {
+                return null;
+            }
+
+            answers[questions[i].Question] = text;
+        }
+
+        return answers;
     }
 
     // 這段 session 都允許 allows with the rule the request offered; a request without one (or gone) is allowed once.

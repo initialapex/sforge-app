@@ -81,6 +81,10 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
         return (key, localizer.Get("chat.state." + key));
     }
 
+    /// <summary>The session's waiting prompt is an AskUserQuestion card, so it waits for answers, not a permission (ask-mockup).</summary>
+    internal static bool AsksQuestions(HubState state, Guid sessionId) =>
+        state.Permissions.FirstOrDefault(p => p.Ask.SessionId == sessionId)?.Ask.Questions is not null;
+
     protected override void Receive(BridgeMessage message)
     {
         switch (message)
@@ -176,7 +180,10 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
     protected override HeaderView Header(HubState state)
     {
         var activity = WorkspaceId is { } shown ? WorkspaceSessions.ActivityOf(state, shown) : SessionActivity.None;
-        (StateKey, StateText) = StateOf(activity, Localizer);
+        (StateKey, StateText) = activity == SessionActivity.Waiting
+            && WorkspaceId is { } asking && WorkspaceSessions.Find(state, asking) is { } session && AsksQuestions(state, session.SessionId)
+                ? ("waiting", Localizer.Get("chat.state.waitingAnswer"))
+                : StateOf(activity, Localizer);
         if (WorkspaceId is not { } id)
         {
             return new HeaderView(null, null, StateKey, StateText, false, Localizer.Get("chat.none"), null);

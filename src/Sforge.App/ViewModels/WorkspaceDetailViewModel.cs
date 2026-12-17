@@ -5,6 +5,7 @@ using Sforge.App.Core.Cli;
 using Sforge.App.Core.Bridge;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Localization;
+using Sforge.App.Core.Permissions;
 using Sforge.App.Core.Setup;
 using Sforge.App.Services;
 
@@ -490,13 +491,24 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         AutoCases = [];
     }
 
+    // The questions' headers joined with 、, at most three, then 等 (ask-mockup).
+    private string Headers(IReadOnlyList<AskQuestion> questions)
+    {
+        const int Shown = 3;
+        var headers = string.Join(_localizer.Get("ask.headerSep"), questions.Take(Shown).Select(q => q.Header));
+        return questions.Count > Shown ? _localizer.Format("ask.headersMore", headers) : headers;
+    }
+
     // The first rule that applies (now-card decision; the app's session: entry-points and now-card-failed decisions).
     private NowCardViewModel NowCard(HubState state, string workspaceId, WorkspaceStatus status, ReqView req, int waitingManual)
     {
         var session = WorkspaceSessions.Find(state, workspaceId);
         if (session is not null && state.Permissions.FirstOrDefault(p => p.Ask.SessionId == session.SessionId) is { } permission)
         {
-            return new(_localizer.Format("wsSummary.now.permission", permission.Ask.ToolName), null, true, _localizer.Get("wsSummary.now.goToChat"), null)
+            var waits = permission.Ask.Questions is { } questions
+                ? _localizer.Format("wsSummary.now.question", questions.Count, Headers(questions))
+                : _localizer.Format("wsSummary.now.permission", permission.Ask.ToolName);
+            return new(waits, null, true, _localizer.Get("wsSummary.now.goToChat"), null)
             {
                 ActionFocus = ChatFocus.Permission,
             };
