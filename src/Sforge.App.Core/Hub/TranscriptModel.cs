@@ -41,6 +41,9 @@ public sealed record PermissionEntry(int Id, DateTimeOffset At, PermissionAsked 
 {
     /// <summary>The rule the developer allowed for the rest of the session with this answer (allow-for-session); null otherwise.</summary>
     public SessionRule? AllowedRule { get; init; }
+
+    /// <summary>The developer's answers to an AskUserQuestion prompt, question text to answer text; null otherwise.</summary>
+    public IReadOnlyDictionary<string, string>? Answers { get; init; }
 }
 
 /// <summary>claude switched the session to another permission mode (live-switch): 權限模式改為「X」.</summary>
