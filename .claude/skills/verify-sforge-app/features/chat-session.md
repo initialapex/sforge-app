@@ -7,7 +7,11 @@ them into the state hub, where the chat panel reads them ([chat-panel.md](chat-p
 
 Each session is one `claude -p --input-format stream-json --output-format stream-json --verbose
 --include-partial-messages (--session-id|--resume) <id> --name <workshop id>-<role> --mcp-config
-<data folder>\sessions\<id>\mcp.json --permission-prompt-tool mcp__sforge_app__approve` process in the worktree.
+<data folder>\sessions\<id>\mcp.json --permission-prompt-tool mcp__sforge_app__approve --permission-mode <mode>` process
+in the worktree. Every new, resumed and restarted session starts in the default mode: `permissionMode` (`manual`,
+`acceptEdits`, `auto`) in `<data folder>\settings.json`, auto before any pick. `SetPermissionModeAsync` switches a
+running claude with a `control_request` (subtype set_permission_mode), waits 10 s for the `control_response` of its
+`request_id`, and raises `PermissionModeChanged` on success.
 The MCP config names this exe in `--mcp-permission` mode (see [permission.md](permission.md)). The environment
 loses the variables of a Claude Code host (the sforge-cli `RoleProcessEnvironment` rule). `total_cost_usd` is the
 session's total, also across `--resume`; a turn's cost is the difference. `InterruptAsync` ends the running
@@ -16,7 +20,7 @@ arguments after the standard ones, for checks. Stop closes stdin and kills the p
 tree after 5 s; the app's exit stops every session it started.
 
 ## Entry points
-- `ClaudeSessionLauncher.Create(ClaudeSessionSpec)` then `StartAsync`, `SendAsync`, `StopAsync` (registered in DI).
+- `ClaudeSessionLauncher.Create(ClaudeSessionSpec)` then `StartAsync`, `SendAsync`, `StopAsync`, `SetPermissionModeAsync` (registered in DI).
 
 ## Cases
 
@@ -27,7 +31,7 @@ tree after 5 s; the app's exit stops every session it started.
 ### chat-session.env-host-removed, env-outside-claude, env-fixed-list  [auto]
 - The environment rule: `tests/Sforge.App.Core.Tests/Chat/ClaudeProcessEnvironmentTests.cs`.
 
-### chat-session.interrupt, chat-session.extra-args  [auto]
+### chat-session.interrupt, chat-session.extra-args, chat-session.set-mode  [auto]
 - `dotnet test -c Release --filter "AC=<case id>"` (ClaudeSessionInterruptTests, AppOptionsClaudeArgsTests).
 
 ### chat-session.live  [agent]

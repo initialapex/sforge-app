@@ -41,7 +41,12 @@ public sealed class AgentSessions : IAgentSessions, IConversations
     private readonly IPermissionEvents _permissions;
     private readonly TimeProvider _time;
     private readonly IReadOnlyList<string> _extraArguments;
+    private readonly IPermissionModeStore? _modes;
     private readonly ConcurrentDictionary<Guid, Started> _sessions = new();
+
+    // The mode each started claude runs in: its spec's, then the last one it switched to (PermissionModeChanged).
+    private readonly ConcurrentDictionary<Guid, PermissionMode> _runningModes = new();
+    private volatile PermissionMode _defaultMode;
 
     // One launch or message at a time per workspace, or per chat without one, so two quick messages never start two
     // claudes for one conversation; chats without a workspace never wait for each other (parallel-chats).
@@ -50,7 +55,14 @@ public sealed class AgentSessions : IAgentSessions, IConversations
 
     /// <param name="create">Creates a session that is not started yet (<see cref="ClaudeSessionLauncher.Create"/>).</param>
     /// <param name="extraArguments">Added to every session that a conversation starts or resumes (live-claude-args).</param>
-    public AgentSessions(ForgeHub hub, Func<ClaudeSessionSpec, IClaudeSession> create, IPermissionEvents permissions, TimeProvider time, IReadOnlyList<string>? extraArguments = null)
+    /// <param name="modes">Where the default permission mode of new sessions is kept; null: always auto, nothing saved.</param>
+    public AgentSessions(
+        ForgeHub hub,
+        Func<ClaudeSessionSpec, IClaudeSession> create,
+        IPermissionEvents permissions,
+        TimeProvider time,
+        IReadOnlyList<string>? extraArguments = null,
+        IPermissionModeStore? modes = null)
     {
         ArgumentNullException.ThrowIfNull(permissions);
         _hub = hub;
@@ -58,6 +70,8 @@ public sealed class AgentSessions : IAgentSessions, IConversations
         _permissions = permissions;
         _time = time;
         _extraArguments = extraArguments ?? [];
+        _modes = modes;
+        _defaultMode = modes?.LoadPermissionMode() ?? PermissionMode.Auto;
         permissions.PermissionAsked += (_, asked) => _hub.Apply(new PermissionRequested(asked, _time.GetUtcNow()));
         permissions.PermissionWithdrawn += (_, withdrawn) => _hub.Apply(new PermissionResolved(withdrawn.RequestId, _time.GetUtcNow()));
     }
@@ -126,7 +140,7 @@ public sealed class AgentSessions : IAgentSessions, IConversations
         }
 
         var name = "chat-" + _time.GetLocalNow().ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
-        var spec = ClaudeSessionSpec.New(Guid.NewGuid(), name, repository, _sforgeExe, _extraArguments);
+        var spec = ClaudeSessionSpec.New(Guid.NewGuid(), name, repository, _sforgeExe, _extraArguments) with { PermissionMode = _defaultMode };
         try
         {
             var session = await LaunchAsync(null, spec, cancellationToken, chat: true, firstMessage: text).ConfigureAwait(true);
@@ -191,6 +205,29 @@ public sealed class AgentSessions : IAgentSessions, IConversations
         _sessions.TryRemove(sessionId, out _);
         _hub.Apply(new ChatDeleted(sessionId, _time.GetUtcNow()));
     }
+
+    public PermissionMode DefaultPermissionMode => _defaultMode;
+
+    public void SaveDefaultPermissionMode(PermissionMode mode)
+    {
+        _defaultMode = mode;
+        try
+        {
+            _modes?.SavePermissionMode(mode);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // The pick still holds for the sessions this run starts; only the next run of the app falls back.
+        }
+    }
+
+    public PermissionMode? PermissionModeOf(Guid sessionId) =>
+        RunningSessionOf(sessionId) is not null && _runningModes.TryGetValue(sessionId, out var mode) ? mode : null;
+
+    public Task SetPermissionModeAsync(Guid sessionId, PermissionMode mode, CancellationToken cancellationToken = default) =>
+        RunningSessionOf(sessionId) is { } session
+            ? session.SetPermissionModeAsync(mode, cancellationToken)
+            : Task.FromException(new PermissionModeException(PermissionModeFailure.NotRunning, "claude is not running"));
 
     public bool AnswerPermission(string requestId, PermissionAnswer answer)
     {
@@ -336,7 +373,7 @@ public sealed class AgentSessions : IAgentSessions, IConversations
 
         return WorkspaceSessions.Find(state, workspaceId) is { } session
             ? Continue(ClaudeSessionSpec.New(session.SessionId, session.Name, session.WorkingDirectory ?? workspace.Path, _sforgeExe, _extraArguments))
-            : ClaudeSessionSpec.New(Guid.NewGuid(), workspaceId + "-lead", workspace.Path, _sforgeExe, _extraArguments);
+            : ClaudeSessionSpec.New(Guid.NewGuid(), workspaceId + "-lead", workspace.Path, _sforgeExe, _extraArguments) with { PermissionMode = _defaultMode };
     }
 
     // What continues an ended session: the same session in its own folder, else its workspace's; null when neither is known.
@@ -353,11 +390,12 @@ public sealed class AgentSessions : IAgentSessions, IConversations
     }
 
     // retry-without-resume: claude keeps nothing to resume before it has answered once. It resumes the id claude
-    // reported last, the conversation after a /clear (current-id decision).
+    // reported last, the conversation after a /clear (current-id decision). It starts in the current default mode,
+    // as a new session does (resume-mode).
     private ClaudeSessionSpec Continue(ClaudeSessionSpec spec) =>
-        _hub.State.Transcripts.GetValueOrDefault(spec.SessionId) is { HasConversation: true } transcript
+        (_hub.State.Transcripts.GetValueOrDefault(spec.SessionId) is { HasConversation: true } transcript
             ? ClaudeSessionSpec.ResumeOf(spec.SessionId, spec.Name, spec.WorkingDirectory, spec.SforgeExe, transcript.LastTotalCostUsd, spec.ExtraArguments, transcript.CurrentId)
-            : ClaudeSessionSpec.New(spec.SessionId, spec.Name, spec.WorkingDirectory, spec.SforgeExe, spec.ExtraArguments);
+            : ClaudeSessionSpec.New(spec.SessionId, spec.Name, spec.WorkingDirectory, spec.SforgeExe, spec.ExtraArguments)) with { PermissionMode = _defaultMode };
 
     // The hub sees the session open before it starts, so an end that follows at once is never lost; a start that
     // throws ends it as failed with the error as its tail. A chat keeps its folder (chat-design); a resumed one is
@@ -368,6 +406,7 @@ public sealed class AgentSessions : IAgentSessions, IConversations
     {
         var session = _create(spec);
         _sessions[spec.SessionId] = new Started(workspaceId, spec, session);
+        _runningModes[spec.SessionId] = spec.PermissionMode;
         session.EventReceived += OnEvent;
         _hub.Apply(new AgentSessionOpened(spec.SessionId, workspaceId, spec.Name, _time.GetUtcNow())
         {
@@ -400,6 +439,11 @@ public sealed class AgentSessions : IAgentSessions, IConversations
             }
             else
             {
+                if (e is PermissionModeChanged changed)
+                {
+                    _runningModes[changed.SessionId] = changed.Mode;
+                }
+
                 _hub.Apply(new ChatEventReceived(e, _time.GetUtcNow()));
             }
         }

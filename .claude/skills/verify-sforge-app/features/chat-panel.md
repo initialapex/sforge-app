@@ -41,8 +41,11 @@ DOMPurify; a link opens in the browser.
 `chat-title`, `chat-role`, `chat-state`, `chat-stop`; `chat-notice`, `chat-stream`, `chat-typing`; `entry-<n>` with
 `data-kind` (me, agent, tool, permission, line, failure), `tool-toggle-<n>`, `tool-output-<n>`; `perm-<request>`,
 `perm-allow-<request>`, `perm-deny-<request>`, `perm-reason-<request>`, `perm-deny-confirm-<request>`,
-`perm-deny-cancel-<request>`; `chat-composer` (the text box), `chat-send`, `chat-warning`, `chat-confirm`,
-`chat-confirm-yes`, `chat-confirm-no`.
+`perm-deny-cancel-<request>`, `perm-allow-session-<request>` (這段 session 都允許 <rule>), `perm-answer-<request>`
+(the line after the answer); `chat-composer` (the text box), `chat-send`, `chat-warning`, `chat-confirm`,
+`chat-confirm-yes`, `chat-confirm-no`; `chat-mode` (the permission mode button, aria-disabled while it switches),
+`chat-mode-menu`, `chat-mode-manual`, `chat-mode-acceptEdits`, `chat-mode-auto` (menuitemradio, aria-checked on the
+current mode), `chat-mode-error` (role=alert) with `chat-mode-retry`, `chat-mode-line` (權限模式改為「X」 in the stream).
 
 Set the box and send from a check:
 

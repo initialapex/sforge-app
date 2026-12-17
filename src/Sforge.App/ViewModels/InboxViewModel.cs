@@ -337,7 +337,8 @@ public abstract partial class InboxItemViewModel : ObservableObject
 
 /// <summary>
 /// A permission prompt of an app session. Risky: warning style, 仍要允許一次 then 拒絕… with deny the default; Normal:
-/// 拒絕… then 允許一次 with allow the default (the default button is the last one).
+/// 拒絕… then (這段 session 都允許 &lt;rule&gt; when the prompt offers a rule) 允許一次, with allow once the default (the
+/// default button is the last one).
 /// </summary>
 public sealed partial class PermissionItemViewModel : InboxItemViewModel
 {
@@ -345,6 +346,9 @@ public sealed partial class PermissionItemViewModel : InboxItemViewModel
     public override string Heading => KindText;
 
     private readonly IAgentSessions _sessions;
+
+    // The rule 這段 session 都允許 adds; null when the prompt offers allow once only.
+    private readonly SessionRule? _sessionRule;
 
     public PermissionItemViewModel(PermissionItem item, IAgentSessions sessions, Localizer localizer)
     {
@@ -361,6 +365,12 @@ public sealed partial class PermissionItemViewModel : InboxItemViewModel
         CommandText = card.CommandText;
         ReasonText = card.ReasonText;
         AllowLabel = card.AllowLabel;
+        AllowSessionLabel = card.AllowSessionLabel;
+        SessionRuleText = card.SessionRuleText;
+        AllowSessionPrefix = AllowSessionLabel is { } label && SessionRuleText is { } rule && label.EndsWith(rule, StringComparison.Ordinal)
+            ? label[..^rule.Length].TrimEnd()
+            : AllowSessionLabel;
+        _sessionRule = card.SessionRuleText is null ? null : ask.SessionRule;
         DenyLabel = localizer.Get("inbox.permission.deny");
         IsAllowDefault = !card.IsDenyDefault;
         IsDenyDefault = card.IsDenyDefault;
@@ -387,6 +397,18 @@ public sealed partial class PermissionItemViewModel : InboxItemViewModel
 
     public string AllowLabel { get; }
 
+    /// <summary>
+    /// "這段 session 都允許 &lt;rule&gt;" (allow-for-session): the full text for the tooltip and the accessible name; null
+    /// when the prompt offers allow once only (Risky, PowerShell, or no rule).
+    /// </summary>
+    public string? AllowSessionLabel { get; }
+
+    /// <summary>The rule alone, as the button shows it in monospace; null with <see cref="AllowSessionLabel"/>.</summary>
+    public string? SessionRuleText { get; }
+
+    /// <summary>The button's text before the rule (這段 session 都允許); null with <see cref="AllowSessionLabel"/>.</summary>
+    public string? AllowSessionPrefix { get; }
+
     public string DenyLabel { get; }
 
     public bool IsAllowDefault { get; }
@@ -409,6 +431,16 @@ public sealed partial class PermissionItemViewModel : InboxItemViewModel
     // The item leaves once the hub resolves the request (AnswerPermission resolves it, answered or already gone).
     [RelayCommand]
     private void Allow() => _sessions.AnswerPermission(RequestId, PermissionAnswer.AllowOnce);
+
+    // allow-for-session: allows and adds the prompt's rule for the rest of the session.
+    [RelayCommand]
+    private void AllowForSession()
+    {
+        if (_sessionRule is { } rule)
+        {
+            _sessions.AnswerPermission(RequestId, PermissionAnswer.AllowForSession(rule));
+        }
+    }
 
     [RelayCommand]
     private void Deny() => IsDenying = true;

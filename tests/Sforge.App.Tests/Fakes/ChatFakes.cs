@@ -83,6 +83,54 @@ public sealed class FakeConversations : IConversations
         DeletedChats.Add(sessionId);
         return Task.CompletedTask;
     }
+
+    // The set that waits for claude's answer: CompleteModeSet or FailModeSet gives it. Continuations run on the
+    // thread that answers, so a test sees their effect at once.
+    private (Guid SessionId, PermissionMode Mode, TaskCompletionSource Answer)? _modeSet;
+
+    public PermissionMode DefaultPermissionMode { get; set; } = PermissionMode.Auto;
+
+    /// <summary>The defaults saved, in order.</summary>
+    public List<PermissionMode> SavedDefaults { get; } = [];
+
+    /// <summary>The mode each running claude runs in; a session without an entry has no running claude.</summary>
+    public Dictionary<Guid, PermissionMode> Modes { get; } = [];
+
+    /// <summary>The mode switches asked of running claudes, in order.</summary>
+    public List<(Guid SessionId, PermissionMode Mode)> ModeSets { get; } = [];
+
+    public void SaveDefaultPermissionMode(PermissionMode mode)
+    {
+        SavedDefaults.Add(mode);
+        DefaultPermissionMode = mode;
+    }
+
+    public PermissionMode? PermissionModeOf(Guid sessionId) => Modes.TryGetValue(sessionId, out var mode) ? mode : null;
+
+    public Task SetPermissionModeAsync(Guid sessionId, PermissionMode mode, CancellationToken cancellationToken = default)
+    {
+        ModeSets.Add((sessionId, mode));
+        var answer = new TaskCompletionSource();
+        _modeSet = (sessionId, mode, answer);
+        return answer.Task;
+    }
+
+    /// <summary>claude answers the last switch with success: the session runs in that mode from now on.</summary>
+    public void CompleteModeSet()
+    {
+        var (sessionId, mode, answer) = _modeSet ?? throw new InvalidOperationException("No mode switch waits.");
+        _modeSet = null;
+        Modes[sessionId] = mode;
+        answer.SetResult();
+    }
+
+    /// <summary>claude refuses the last switch with <paramref name="reason"/>: the session keeps its mode.</summary>
+    public void FailModeSet(string reason)
+    {
+        var (_, _, answer) = _modeSet ?? throw new InvalidOperationException("No mode switch waits.");
+        _modeSet = null;
+        answer.SetException(new PermissionModeException(reason));
+    }
 }
 
 /// <summary>Records which conversations other screens asked the panel to show.</summary>

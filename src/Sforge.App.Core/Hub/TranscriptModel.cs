@@ -37,7 +37,14 @@ public sealed record ToolCallEntry(int Id, DateTimeOffset At, string ToolUseId, 
 
 /// <summary>A permission prompt and, once it is over, its outcome; <see cref="Reason"/> is the developer's reason of a denial.</summary>
 public sealed record PermissionEntry(int Id, DateTimeOffset At, PermissionAsked Ask, PermissionOutcome Outcome, string? Reason)
-    : TranscriptEntry(Id, At);
+    : TranscriptEntry(Id, At)
+{
+    /// <summary>The rule the developer allowed for the rest of the session with this answer (allow-for-session); null otherwise.</summary>
+    public SessionRule? AllowedRule { get; init; }
+}
+
+/// <summary>claude switched the session to another permission mode (live-switch): 權限模式改為「X」.</summary>
+public sealed record PermissionModeEntry(int Id, DateTimeOffset At, PermissionMode Mode) : TranscriptEntry(Id, At);
 
 /// <summary>A turn ended; <see cref="Error"/> is claude's message when it ended with an error that is not an interrupt.</summary>
 public sealed record TurnEndEntry(int Id, DateTimeOffset At, bool Interrupted, string? Error) : TranscriptEntry(Id, At);
@@ -244,6 +251,7 @@ public static class TranscriptReducer
                             : answer.Allow ? PermissionOutcome.Allowed
                             : PermissionOutcome.Denied,
                         Reason = resolved.Answer is { Allow: false } denial ? denial.Message : null,
+                        AllowedRule = resolved.Answer is { Allow: true } allow ? allow.Rule : null,
                     });
                 break;
 
@@ -254,6 +262,11 @@ public static class TranscriptReducer
             case AgentFailureDismissed or ChatHidden:
                 // It is about the session: nothing happened in its conversation, which keeps the failure line.
                 return;
+
+            case ChatEventReceived { Event: PermissionModeChanged changed }:
+                // The app switched the mode: claude has not answered anything, so there is still nothing to resume.
+                edit.Add(id => new PermissionModeEntry(id, at, changed.Mode));
+                break;
 
             case ChatEventReceived received:
                 edit.Transcript = edit.Transcript with { HasConversation = true };

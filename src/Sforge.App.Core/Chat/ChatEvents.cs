@@ -38,6 +38,11 @@ public sealed record TurnCompleted(Guid SessionId, string Subtype, bool IsError,
 }
 
 /// <summary>
+/// claude switched the session to <paramref name="Mode"/> (live-switch): the conversation shows "權限模式改為「X」".
+/// </summary>
+public sealed record PermissionModeChanged(Guid SessionId, PermissionMode Mode) : ChatEvent(SessionId);
+
+/// <summary>
 /// The claude process ended: <paramref name="Stopped"/> when the app stopped it, otherwise on its own with
 /// <paramref name="ExitCode"/> and the last lines of its stderr.
 /// </summary>

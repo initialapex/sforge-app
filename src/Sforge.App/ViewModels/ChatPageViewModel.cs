@@ -36,7 +36,7 @@ public sealed class ChatPageViewModel : ConversationPageClient
         ILinkOpener links,
         TimeProvider time,
         IWorkspaceOpener? workspaces)
-        : base(theme, localizer, hub, sessions, links, time)
+        : base(theme, localizer, hub, sessions, links, time, conversations)
     {
         _chats = chats;
         _conversations = conversations;
@@ -57,7 +57,7 @@ public sealed class ChatPageViewModel : ConversationPageClient
         if (Shown is not { } row)
         {
             var repository = state.RepositoryPath is { } path ? Path.GetFileName(Path.TrimEndingDirectorySeparator(path)) : string.Empty;
-            var prompt = new ComposerView(true, Localizer.Get("chat.new.placeholder"), Localizer.Get("chat.send"), Hint: Localizer.Format("chat.new.hint", repository));
+            var prompt = new ComposerView(true, Localizer.Get("chat.new.placeholder"), Localizer.Get("chat.send"), Hint: Localizer.Format("chat.new.hint", repository), Mode: ModeView(null));
             return new HeaderView(null, null, "none", Localizer.Get("chat.state.none"), false, null, prompt, DraftKey, new ChatPageView(IsNew: true, IsChat: true));
         }
 
@@ -69,7 +69,8 @@ public sealed class ChatPageViewModel : ConversationPageClient
                 Localizer.Get(atWork ? "chat.composer.working" : "chat.composer.label"),
                 Localizer.Get("chat.send"),
                 Warning: !row.CanDelete && row.WorkspaceId is { } id && WorkspaceSessions.IsTerminalAgentActive(state, id) ? Localizer.Get("chat.terminalWarning") : null,
-                Hint: Localizer.Get("chat.page.hint"));
+                Hint: Localizer.Get("chat.page.hint"),
+                Mode: ModeView(row.SessionId));
         var page = new ChatPageView(IsChat: row.CanDelete, Workspace: Opened(state, row), CanRetry: row.IsFailed, IsReadOnly: row.IsReadOnly);
         return new HeaderView(row.WorkspaceId, row.Title, row.StateKey, row.StateText, atWork, null, composer, row.Key, page);
     }
@@ -108,6 +109,30 @@ public sealed class ChatPageViewModel : ConversationPageClient
             case OpenWorkspaceMessage open:
                 _workspaces?.Open(open.WorkspaceId);
                 break;
+            case PermissionModeMessage pick:
+                PickPermissionMode(pick);
+                break;
+            case PermissionModeRetryMessage retry:
+                RetryPermissionMode(retry);
+                break;
+        }
+    }
+
+    // mode-switch: the pick becomes the default; a running claude of the shown chat switches to it.
+    private void PickPermissionMode(PermissionModeMessage pick)
+    {
+        if (pick.Conversation == _shownKey)
+        {
+            PickMode(Shown?.SessionId, pick.Mode);
+        }
+    }
+
+    // 再試一次: the switch that failed is sent again.
+    private void RetryPermissionMode(PermissionModeRetryMessage retry)
+    {
+        if (retry.Conversation == _shownKey)
+        {
+            RetryMode(Shown?.SessionId);
         }
     }
 

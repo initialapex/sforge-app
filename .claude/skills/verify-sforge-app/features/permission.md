@@ -6,11 +6,15 @@ with no window (`Program.Main`). It hands the request over the named pipe `sforg
 DACL allows only the current user, to the running app's `PermissionBroker`. For Bash and PowerShell commands the
 broker runs `sforge guard --command <command> --cwd <worktree> --json`: "ask" is Risky with guard's findings,
 "allow" is Normal, a guard that cannot run is Risky with the note "sforge guard could not check: <why>"; other
-tools are Normal without guard. The broker raises `PermissionAsked`; `Answer` returns
-`{"behavior":"allow","updatedInput":...}` or `{"behavior":"deny","message":...}` to claude. While it waits the
-tool sends an MCP progress notification every 60 s (claude gives up after 30 minutes of silence). A cancelled call
-raises `PermissionWithdrawn`. Without a running app the tool denies at once: "sforge-app is not running, so the
-developer cannot be asked."
+tools are Normal without guard. The broker raises `PermissionAsked` with the rule "allow for this session" would add
+(`SessionRules.For`: Bash `<first word> *`, or the first two words for git, dotnet, npm and other subcommand tools;
+none for a chained, substituted or assigning command, PowerShell, or a Risky prompt; other tools the whole tool).
+`Answer` returns `{"behavior":"allow","updatedInput":...}`, with `"updatedPermissions":[{"type":"addRules",
+"behavior":"allow","destination":"session","rules":[{"toolName":...,"ruleContent":...}]}]` for an allow for the
+session, or `{"behavior":"deny","message":...}` to claude. claude keeps such a rule until its process ends. While
+it waits the tool sends an MCP progress notification every 60 s (claude gives up after 30 minutes of silence). A
+cancelled call raises `PermissionWithdrawn`. Without a running app the tool denies at once: "sforge-app is not
+running, so the developer cannot be asked."
 
 ## Entry points
 - `PermissionBroker` (DI singleton, started in `App.OnStartup`): `PermissionAsked`, `PermissionWithdrawn`, `Answer`.
@@ -21,6 +25,10 @@ developer cannot be asked."
 ### permission.pipe-current-user, ask-allow, ask-deny, risk, progress, app-unreachable, withdrawn  [auto]
 - Through the real MCP protocol (the SDK's client on in-memory streams) and a real named pipe:
   `dotnet test -c Release --filter "AC=<case id>"` (`tests/Sforge.App.Core.Tests/Permissions/PermissionTests.cs`).
+
+### permission.session-rule, allow-session  [auto]
+- `dotnet test -c Release --filter "AC=<case id>"` (`SessionRuleTests`: the rule of each request; `PermissionSessionRuleTests`:
+  the tool's `updatedPermissions` through the real MCP protocol and pipe).
 
 ### permission.mcp-mode  [agent]
 - Preconditions: a logged-in claude; the probe repo; the Release build; see "Live claude" in the verify skill.

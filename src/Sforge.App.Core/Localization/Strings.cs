@@ -212,6 +212,7 @@ public static class Strings
         ("inbox.permission.reason", "sforge guard：{0}",               "sforge guard: {0}"),
         ("inbox.permission.allowOnce", "允許一次",                     "Allow once"),
         ("inbox.permission.allowAnyway", "仍要允許一次",               "Allow once anyway"),
+        ("inbox.permission.allowSession", "這段 session 都允許 {0}",   "Allow for this session: {0}"),
         ("inbox.permission.deny", "拒絕…",                             "Deny…"),
         ("inbox.permission.denyPlaceholder", "拒絕原因（選填，會告訴 agent）", "Reason (optional, the agent reads it)"),
         ("inbox.permission.denyCancel", "取消",                        "Cancel"),
@@ -389,6 +390,22 @@ public static class Strings
         ("chat.permission.denied", "你拒絕了：{0}",                      "You denied it: {0}"),
         ("chat.permission.noReason", "（沒寫原因）",                       "(no reason given)"),
         ("chat.permission.withdrawn", "這個請求已取消",                     "This request was withdrawn"),
+        ("chat.permission.allowedSession", "你允許了這段 session 的 {0}",  "You allowed for this session: {0}"),
+
+        // The permission mode button at the composer's bottom left and its menu (gui-design).
+        ("chat.mode.label",      "權限",                               "Permissions"),
+        ("chat.mode.menuTitle",  "權限模式 · 也是新 session 的預設",   "Permission mode · also the default for new sessions"),
+        ("chat.mode.manual",     "手動確認",                           "Manual"),
+        ("chat.mode.manual.detail", "每個指令和檔案修改都先問你",      "Asks you before every command and file change"),
+        ("chat.mode.acceptEdits", "自動接受修改",                      "Accept edits"),
+        ("chat.mode.acceptEdits.detail", "直接修改檔案，執行指令前問你", "Edits files on its own, asks before commands"),
+        ("chat.mode.auto",       "自動",                               "Auto"),
+        ("chat.mode.auto.detail", "安全的動作直接做，有風險的才問你；sforge guard 的 class A 指令一律問你", "Does safe actions on its own and asks for risky ones; sforge guard still asks for every class A command"),
+        ("chat.mode.switching",  "切換到{0}…",                         "Switching to {0}…"),
+        ("chat.mode.failed",     "無法切換到「{0}」：{1}。目前仍是「{2}」。", "Could not switch to \"{0}\": {1}. It is still \"{2}\"."),
+        ("chat.mode.notRunning", "agent 沒有在執行",                   "the agent is not running"),
+        ("chat.mode.noAnswer",   "claude 10 秒內沒有回應",             "claude did not answer within 10 s"),
+        ("chat.mode.changed",   "權限模式改為「{0}」",                "Permission mode set to \"{0}\""),
         ("chat.startFailed",     "無法啟動 agent：{0}",                "The agent could not start: {0}"),
 
         // The sessions page under 對話.

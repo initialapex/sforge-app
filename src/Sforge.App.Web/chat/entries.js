@@ -18,7 +18,7 @@ const KINDS = { me, agent, tool, permission, line, failure };
  */
 export function createEntry(view) {
   const shown = KINDS[view.kind](view);
-  shown.element.dataset.id = `entry-${view.id}`;
+  shown.element.dataset.id = view.dataId ?? `entry-${view.id}`;
   shown.element.dataset.entry = String(view.id);
   shown.element.dataset.kind = view.kind;
   shown.update(view);
@@ -99,20 +99,25 @@ function tool(first) {
 }
 
 /**
- * The inbox's permission card. Risky: allow, then 拒絕… as the default; normal: 拒絕…, then allow as the default.
+ * The inbox's permission card. Risky: allow, then 拒絕… as the default; normal: 拒絕…, 這段 session 都允許 <rule> when
+ * the prompt offers a rule, then allow once as the default.
  * @param {EntryView} first
  * @returns {Shown}
  */
 function permission(first) {
-  const { requestId, isDenyDefault, isRisky } = /** @type {PermissionView} */ (first.permission);
+  const { requestId, isDenyDefault, isRisky, allowSessionLabel, sessionRuleText } = /** @type {PermissionView} */ (first.permission);
   const plain = 'btn small';
   const primary = 'btn small pri';
   let isAnswered = false;
 
   const allowButton = createButton('', `perm-allow-${requestId}`, () => answer(true, null), isDenyDefault ? plain : primary);
+  const sessionButton = allowSessionLabel && sessionRuleText && !isRisky
+    ? createSessionButton(requestId, allowSessionLabel, sessionRuleText, () => answer(true, null, true))
+    : null;
   const denyButton = createButton(t('inbox.permission.deny'), `perm-deny-${requestId}`, () => showDenial(true), isDenyDefault ? primary : plain);
   (isDenyDefault ? denyButton : allowButton).dataset.default = '';
-  const choice = create('div', { class: 'a' }, ...(isDenyDefault ? [allowButton, denyButton] : [denyButton, allowButton]));
+  const buttons = isDenyDefault ? [allowButton, denyButton] : [denyButton, ...(sessionButton ? [sessionButton] : []), allowButton];
+  const choice = create('div', { class: 'a' }, ...buttons);
 
   const reason = create('input', { dataId: `perm-reason-${requestId}` });
   reason.type = 'text';
@@ -160,14 +165,15 @@ function permission(first) {
    * The app replaces the card by the answer's line.
    * @param {boolean} allow
    * @param {string | null} text
+   * @param {boolean} [forSession] 這段 session 都允許: allow and add the card's rule for the session.
    */
-  function answer(allow, text) {
+  function answer(allow, text, forSession = false) {
     if (!isAnswered) {
       isAnswered = true;
       for (const control of card.querySelectorAll('button')) {
         control.ariaDisabled = 'true';
       }
-      send({ type: 'answer', requestId, allow, reason: text });
+      send({ type: 'answer', requestId, allow, reason: text, forSession });
     }
   }
 
@@ -183,6 +189,22 @@ function permission(first) {
       setText(allowButton, prompt.allowLabel);
     },
   };
+}
+
+/**
+ * 這段 session 都允許 with the rule in monospace; a long rule is cut with …, the full text is the tooltip and the name.
+ * @param {string} requestId
+ * @param {string} label The whole text, ending with the rule.
+ * @param {string} rule
+ * @param {() => void} onClick
+ */
+function createSessionButton(requestId, label, rule, onClick) {
+  const prefix = label.endsWith(rule) ? label.slice(0, label.length - rule.length).trimEnd() : label;
+  const button = createButton(prefix, `perm-allow-session-${requestId}`, onClick, 'btn small session');
+  button.append(' ', create('code', { class: 'rule', text: rule }));
+  button.title = label;
+  button.ariaLabel = label;
+  return button;
 }
 
 /** @returns {Shown} */

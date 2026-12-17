@@ -156,6 +156,9 @@ public sealed class FakeSorterSession(ClaudeSessionSpec spec) : IClaudeSession
 
     public Task InterruptAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
 
+    // A sort never switches its permission mode.
+    public Task SetPermissionModeAsync(PermissionMode mode, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
     public Task StopAsync()
     {
         Interlocked.Increment(ref _stops);

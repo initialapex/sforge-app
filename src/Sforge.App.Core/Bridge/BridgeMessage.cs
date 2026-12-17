@@ -26,6 +26,8 @@ namespace Sforge.App.Core.Bridge;
 [JsonDerivedType(typeof(RetryMessage), "retry")]
 [JsonDerivedType(typeof(NewChatMessage), "new-chat")]
 [JsonDerivedType(typeof(OpenWorkspaceMessage), "open-workspace")]
+[JsonDerivedType(typeof(PermissionModeMessage), "permission-mode")]
+[JsonDerivedType(typeof(PermissionModeRetryMessage), "permission-mode-retry")]
 public abstract record BridgeMessage;
 
 /// <summary>Page to app: the page is loaded and waits for <see cref="InitMessage"/>.</summary>

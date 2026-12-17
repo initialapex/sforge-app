@@ -257,7 +257,9 @@
                             </StackPanel>
                         </StackPanel>
 
-                        <!-- Risky: 仍要允許一次, then 拒絕… (the default); normal: 拒絕…, then 允許一次 (the default). -->
+                        <!-- Risky: 仍要允許一次, then 拒絕… (the default); normal: 拒絕…, 這段 session 都允許 <rule> when the prompt
+                             offers a rule, then 允許一次 (the default). The rule is monospace, cut with … when long; the tooltip and
+                             the accessible name are the whole text (gui-design). -->
                         <StackPanel Visibility="{Binding IsDenying, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
                             <StackPanel Style="{StaticResource Actions}"
                                         Visibility="{Binding IsDenyDefault, Converter={StaticResource BooleanToVisibilityConverter}}">
@@ -270,6 +272,17 @@
                                         Visibility="{Binding IsAllowDefault, Converter={StaticResource BooleanToVisibilityConverter}}">
                                 <Button Style="{StaticResource Action}" Content="{Binding DenyLabel}" Command="{Binding DenyCommand}"
                                         AutomationProperties.AutomationId="{Binding RequestId, StringFormat='InboxPermissionDeny-{0}'}" />
+                                <Button Style="{StaticResource Action}" Command="{Binding AllowForSessionCommand}"
+                                        Visibility="{Binding AllowSessionLabel, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                        ToolTip="{Binding AllowSessionLabel}"
+                                        AutomationProperties.Name="{Binding AllowSessionLabel}"
+                                        AutomationProperties.AutomationId="{Binding RequestId, StringFormat='InboxPermissionAllowSession-{0}'}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock VerticalAlignment="Center" Text="{Binding AllowSessionPrefix}" />
+                                        <TextBlock FontFamily="{StaticResource App.Font.Mono}" FontSize="12" MaxWidth="220" Margin="6,0,0,0"
+                                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding SessionRuleText}" />
+                                    </StackPanel>
+                                </Button>
                                 <Button Style="{StaticResource DefaultAction}" Content="{Binding AllowLabel}" Command="{Binding AllowCommand}"
                                         AutomationProperties.AutomationId="{Binding RequestId, StringFormat='InboxPermissionAllow-{0}'}" />
                             </StackPanel>

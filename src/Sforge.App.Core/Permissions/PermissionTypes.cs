@@ -25,17 +25,107 @@ public sealed record PermissionAsked(
     JsonElement Input,
     PermissionRisk Risk,
     IReadOnlyList<GuardFinding> Findings,
-    string? Note) : ChatEvent(SessionId);
+    string? Note) : ChatEvent(SessionId)
+{
+    /// <summary>
+    /// The rule "allow for this session" would add (session-rule-scope), as the broker derived it with
+    /// <see cref="SessionRules.For"/>; null when the prompt offers allow once only.
+    /// </summary>
+    public SessionRule? SessionRule { get; init; }
+}
 
 /// <summary>A waiting permission request went away without an answer (claude cancelled the call or ended).</summary>
 public sealed record PermissionWithdrawn(Guid SessionId, string RequestId) : ChatEvent(SessionId);
 
-/// <summary>The developer's answer: allow once, or deny with the reason the agent reads.</summary>
+/// <summary>
+/// The developer's answer: allow once, allow and add <see cref="Rule"/> for the rest of the session
+/// (allow-for-session), or deny with the reason the agent reads.
+/// </summary>
 public sealed record PermissionAnswer(bool Allow, string? Message)
 {
     public static PermissionAnswer AllowOnce { get; } = new(true, null);
 
+    /// <summary>The rule claude keeps for the session with this allow; null for allow once and deny.</summary>
+    public SessionRule? Rule { get; init; }
+
     public static PermissionAnswer Deny(string? reason) => new(false, reason);
+
+    /// <summary>Allows the call and adds <paramref name="rule"/> for the rest of the session.</summary>
+    public static PermissionAnswer AllowForSession(SessionRule rule) => new(true, null) { Rule = rule };
+}
+
+/// <summary>
+/// A rule claude keeps for the session (session-rule-wire): the tool and, for Bash, a prefix rule such as
+/// <c>git commit *</c>; no <see cref="RuleContent"/> means the whole tool.
+/// </summary>
+public sealed record SessionRule(string ToolName, string? RuleContent)
+{
+    /// <summary>What the button and the conversation show: the rule content, or the tool's name for a whole tool.</summary>
+    public string Text => RuleContent ?? ToolName;
+}
+
+/// <summary>The rule "allow for this session" offers for a request (session-rule-derive).</summary>
+public static class SessionRules
+{
+    /// <summary>
+    /// Bash: <c>&lt;first word&gt; *</c>, or <c>&lt;first two words&gt; *</c> for a tool with subcommands; none for a
+    /// chained, substituted or assigning command. Other tools: the whole tool. PowerShell and Risky prompts: none (null).
+    /// </summary>
+    public static SessionRule? For(string toolName, JsonElement input, PermissionRisk risk)
+    {
+        if (risk == PermissionRisk.Risky || toolName == "PowerShell")
+        {
+            return null;
+        }
+
+        if (toolName != "Bash")
+        {
+            return new SessionRule(toolName, null);
+        }
+
+        return input.ValueKind == JsonValueKind.Object
+            && input.TryGetProperty("command", out var command)
+            && command.ValueKind == JsonValueKind.String
+            && BashPrefix(command.GetString()!) is { } prefix
+                ? new SessionRule(toolName, prefix + " *")
+                : null;
+    }
+
+    // Tools whose first word alone is as wide as the tool: their rule takes the subcommand too.
+    private static readonly HashSet<string> SubcommandTools = new(StringComparer.Ordinal)
+    {
+        "git", "dotnet", "npm", "pnpm", "yarn", "gh", "glab", "docker", "cargo", "go", "pip", "conda", "winget", "kubectl", "sforge",
+    };
+
+    // claude checks each part of a chained command on its own, so a rule from the first part would not stop the next ask.
+    private static readonly string[] ChainMarks = ["&&", "||", ";", "|", "\n", "\r", "`", "$("];
+
+    // The words a prefix rule of the command starts with; null when no rule fits it.
+    private static string? BashPrefix(string command)
+    {
+        var trimmed = command.Trim();
+        if (trimmed.Length == 0 || ChainMarks.Any(m => trimmed.Contains(m, StringComparison.Ordinal)))
+        {
+            return null;
+        }
+
+        var words = trimmed.Split([' ', '\t'], 3, StringSplitOptions.RemoveEmptyEntries);
+        var first = words[0];
+
+        // A variable assignment (NAME=...) changes what the command runs.
+        var equals = first.IndexOf('=', StringComparison.Ordinal);
+        if (equals > 0 && first[..equals].All(c => char.IsAsciiLetterOrDigit(c) || c == '_'))
+        {
+            return null;
+        }
+
+        if (!SubcommandTools.Contains(first))
+        {
+            return first;
+        }
+
+        return words.Length >= 2 && !words[1].StartsWith('-') ? first + " " + words[1] : null;
+    }
 }
 
 /// <summary>The permission prompts of the app's sessions as they arrive and go, and the way to answer them.</summary>

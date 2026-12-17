@@ -1,5 +1,6 @@
 using System.IO.Pipes;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -54,6 +55,7 @@ public sealed class PermissionTool(string pipeName, Guid sessionId, TimeProvider
             return reply switch
             {
                 null => Deny(UnreachableMessage),
+                { Allow: true, Rule: { } rule } => AllowForSession(input, rule),
                 { Allow: true } => JsonSerializer.Serialize(new { behavior = "allow", updatedInput = input }),
                 _ => Deny(string.IsNullOrWhiteSpace(reply.Message) ? DeniedWithoutReason : reply.Message),
             };
@@ -66,6 +68,29 @@ public sealed class PermissionTool(string pipeName, Guid sessionId, TimeProvider
     }
 
     private static string Deny(string message) => JsonSerializer.Serialize(new { behavior = "deny", message });
+
+    // session-rule-wire: claude keeps the rule for the session; a rule without content is the whole tool.
+    private static string AllowForSession(JsonElement input, SessionRule rule)
+    {
+        var ruleJson = new JsonObject { ["toolName"] = rule.ToolName };
+        if (rule.RuleContent is { } content)
+        {
+            ruleJson["ruleContent"] = content;
+        }
+
+        return new JsonObject
+        {
+            ["behavior"] = "allow",
+            ["updatedInput"] = JsonSerializer.SerializeToNode(input),
+            ["updatedPermissions"] = new JsonArray(new JsonObject
+            {
+                ["type"] = "addRules",
+                ["behavior"] = "allow",
+                ["destination"] = "session",
+                ["rules"] = new JsonArray(ruleJson),
+            }),
+        }.ToJsonString();
+    }
 
     // The app's reply, or null when the app cannot be reached or hung up without one.
     private async Task<PermissionWire.Reply?> AskAppAsync(string toolName, JsonElement input, string? toolUseId, CancellationToken cancellationToken)

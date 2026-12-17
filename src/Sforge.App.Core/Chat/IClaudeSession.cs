@@ -21,6 +21,12 @@ public sealed record ClaudeSessionSpec(
     /// </summary>
     public string? ResumeId { get; init; }
 
+    /// <summary>
+    /// The mode claude starts in (<c>--permission-mode</c>, auto-mode-headless); a new and a resumed session both take the
+    /// current default (resume-mode).
+    /// </summary>
+    public PermissionMode PermissionMode { get; init; } = PermissionMode.Auto;
+
     /// <summary>A new session: nothing spent yet.</summary>
     public static ClaudeSessionSpec New(Guid sessionId, string name, string workingDirectory, string sforgeExe, IReadOnlyList<string>? extraArguments = null) =>
         new(sessionId, name, workingDirectory, sforgeExe, false, 0m, extraArguments ?? []);
@@ -54,6 +60,14 @@ public interface IClaudeSession
 
     /// <summary>Ends the running turn at once and keeps the process (interrupt-works); writes nothing when claude does not run.</summary>
     Task InterruptAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Switches the running claude to <paramref name="mode"/> without a restart (live-switch): one
+    /// <c>set_permission_mode</c> control request. Completes when claude answers success, and raises
+    /// <see cref="PermissionModeChanged"/>; throws <see cref="PermissionModeException"/> when claude answers with an
+    /// error, does not answer within 10 s, or does not run (then nothing is written).
+    /// </summary>
+    Task SetPermissionModeAsync(PermissionMode mode, CancellationToken cancellationToken = default);
 
     /// <summary>Closes claude's stdin and, if it has not exited 5 s later, kills its process tree.</summary>
     Task StopAsync();

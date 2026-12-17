@@ -55,7 +55,7 @@ minutes while a pr workspace is listed; checks never overlap and queue one more.
 |---|---|
 | `InboxPageTitle`, `InboxLead`, `InboxLoading`, `InboxEmpty` | Header and page states |
 | `InboxSection-<key>`, `InboxSectionTitle-<key>`, `InboxSectionCount-<key>` | A section, key `stops`, `decide`, `verify`, `close` |
-| `InboxPermission-<requestId>` and `InboxPermission{Kind,Command,Reason,Allow,Deny,DenyReason,DenyConfirm,DenyCancel}-<requestId>` | A permission prompt and its parts |
+| `InboxPermission-<requestId>` and `InboxPermission{Kind,Command,Reason,Allow,AllowSession,Deny,DenyReason,DenyConfirm,DenyCancel}-<requestId>` | A permission prompt and its parts |
 | `InboxFailed-<sessionId>` and `InboxFailed{Detail,Log,Dismiss,Restart}-<sessionId>` | A failed app session |
 | `InboxTerminal-<ws>`, `InboxTerminalOpenFolder-<ws>` | A terminal wait |
 | `InboxDecisionGroup-<ws>`, `InboxDecisionGroupCount-<ws>`, `InboxSendAnswers-<ws>` | A workspace's decisions and its send button |

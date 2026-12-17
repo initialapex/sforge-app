@@ -55,6 +55,24 @@ public sealed class FakeClaudeSession(ClaudeSessionSpec spec) : IClaudeSession
         return Task.CompletedTask;
     }
 
+    /// <summary>The permission modes set on this session, in order.</summary>
+    public List<PermissionMode> ModeSets { get; } = [];
+
+    /// <summary>When set, each mode set fails with this reason; otherwise it succeeds and raises <see cref="PermissionModeChanged"/>.</summary>
+    public string? ModeSetError { get; set; }
+
+    public Task SetPermissionModeAsync(PermissionMode mode, CancellationToken cancellationToken = default)
+    {
+        ModeSets.Add(mode);
+        if (ModeSetError is { } reason)
+        {
+            return Task.FromException(new PermissionModeException(reason));
+        }
+
+        Raise(new PermissionModeChanged(SessionId, mode));
+        return Task.CompletedTask;
+    }
+
     /// <summary>Raises an event as claude's reader would; a <see cref="SessionEnded"/> also completes the session.</summary>
     public void Raise(ChatEvent e)
     {

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Sforge.App.Core.Bridge;
+using Sforge.App.Core.Chat;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Localization;
 using Sforge.App.Core.Permissions;
@@ -17,7 +18,9 @@ internal static class ConversationText
         AgentMessage message => new(entry.Id, EntryKind.Agent, message.Text),
         ToolCallEntry tool => Tool(tool, localizer),
         PermissionEntry { Outcome: PermissionOutcome.Waiting } prompt => Prompt(prompt, localizer),
-        PermissionEntry prompt => new(entry.Id, EntryKind.Line, Answer(prompt, localizer)),
+        PermissionEntry prompt => new(entry.Id, EntryKind.Line, Answer(prompt, localizer), DataId: "perm-answer-" + prompt.Ask.RequestId),
+        PermissionModeEntry changed =>
+            new(entry.Id, EntryKind.Line, localizer.Format("chat.mode.changed", ModeName(changed.Mode, localizer)), DataId: "chat-mode-line"),
         TurnEndEntry { Error: { } error } => new(entry.Id, EntryKind.Failure, localizer.Get("chat.turn.failed"), error),
         TurnEndEntry { Interrupted: true } => new(entry.Id, EntryKind.Line, localizer.Get("chat.turn.interrupted")),
         TurnEndEntry => new(entry.Id, EntryKind.Line, localizer.Get("chat.turn.end"), At: entry.At),
@@ -33,6 +36,7 @@ internal static class ConversationText
         var risky = ask.Risk == PermissionRisk.Risky;
         var reasons = ask.Findings.Select(f => f.Reason).Where(r => !string.IsNullOrWhiteSpace(r)).ToList();
         var reason = reasons.Count > 0 ? string.Join(" ", reasons) : ask.Note;
+        var rule = risky ? null : ask.SessionRule?.Text;
         return new PermissionView(
             ask.RequestId,
             localizer.Get(risky ? "inbox.permission.risky" : "inbox.permission.normal"),
@@ -41,8 +45,16 @@ internal static class ConversationText
             string.IsNullOrWhiteSpace(reason) ? null : localizer.Format("inbox.permission.reason", reason),
             IsRisky: risky,
             IsDenyDefault: risky,
-            localizer.Get(risky ? "inbox.permission.allowAnyway" : "inbox.permission.allowOnce"));
+            localizer.Get(risky ? "inbox.permission.allowAnyway" : "inbox.permission.allowOnce"),
+            rule is null ? null : localizer.Format("inbox.permission.allowSession", rule),
+            rule);
     }
+
+    /// <summary>The name of a permission mode as the mode button and its menu show it.</summary>
+    public static string ModeName(PermissionMode mode, Localizer localizer) => localizer.Get("chat.mode." + mode.ToCliValue());
+
+    /// <summary>The one-line detail of a permission mode in its menu.</summary>
+    public static string ModeDetail(PermissionMode mode, Localizer localizer) => localizer.Get("chat.mode." + mode.ToCliValue() + ".detail");
 
     private static EntryView Tool(ToolCallEntry tool, Localizer localizer)
     {
@@ -64,6 +76,7 @@ internal static class ConversationText
 
     private static string Answer(PermissionEntry prompt, Localizer localizer) => prompt.Outcome switch
     {
+        PermissionOutcome.Allowed when prompt.AllowedRule is { } rule => localizer.Format("chat.permission.allowedSession", rule.Text),
         PermissionOutcome.Allowed => localizer.Get("chat.permission.allowed"),
         PermissionOutcome.Denied => localizer.Format(
             "chat.permission.denied", string.IsNullOrWhiteSpace(prompt.Reason) ? localizer.Get("chat.permission.noReason") : prompt.Reason),
