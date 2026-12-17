@@ -13,7 +13,10 @@ messages from before `/clear`, also after a restart. When `sforge list` says
 that a terminal's agent works or waits in the workspace ([workspaces.md](workspaces.md)), also beside an idle or failed
 agent of the app, the composer warns and starting asks once more; not while the app's agent itself works or waits. 停止 interrupts the
 turn; the process stays. A permission prompt is the same card with the same rules as in the inbox ([inbox.md](inbox.md)),
-and an answer in either place settles both. States: 未啟動, 執行中, 等你, 閒置, 失敗.
+and an answer in either place settles both; an AskUserQuestion call is a question card instead ([ask.md](ask.md)). A
+message of the developer longer than 6 displayed lines or 400 characters shows collapsed: at most 6 lines and its first
+400 characters ending with …, the last line fading, the character count and 顯示全部 (`me-toggle-<n>`, aria-expanded);
+expanded it reads 收合. A width change measures again; an expanded one stays expanded. States: 未啟動, 執行中, 等你, 閒置, 失敗.
 
 The hub keeps each conversation as a `Transcript`; `SessionHistory` writes it to
 `<data folder>\sessions\<session id>\` (`session.json`, `events.jsonl`) and restores it after the first successful list
@@ -39,7 +42,8 @@ DOMPurify; a link opens in the browser.
 ## The page's `data-id`s
 
 `chat-title`, `chat-role`, `chat-state`, `chat-stop`; `chat-notice`, `chat-stream`, `chat-typing`; `entry-<n>` with
-`data-kind` (me, agent, tool, permission, line, failure), `tool-toggle-<n>`, `tool-output-<n>`; `perm-<request>`,
+`data-kind` (me, agent, tool, permission, ask, answered, line, failure), `me-toggle-<n>` (顯示全部 / 收合 of a long own
+message; in the DOM but hidden on a short one), the question card's ids ([ask.md](ask.md)), `tool-toggle-<n>`, `tool-output-<n>`; `perm-<request>`,
 `perm-allow-<request>`, `perm-deny-<request>`, `perm-reason-<request>`, `perm-deny-confirm-<request>`,
 `perm-deny-cancel-<request>`, `perm-allow-session-<request>` (這段 session 都允許 <rule>), `perm-answer-<request>`
 (the line after the answer); `chat-composer` (the text box), `chat-send`, `chat-warning`, `chat-confirm`,
@@ -81,6 +85,15 @@ that folder's `events.jsonl`).
   ConversationsTests, ClearResumeTests, SessionHistoryTests, ChatPanel*Tests, ChatPageMessagesTests,
   CloseWhileRunningTests).
 - The 對話 page that listed the app's sessions (sessions-page.list) was replaced by [chats.md](chats.md) (chats.list).
+
+### chat.collapse-own  [agent]
+- Steps:
+  1. Send a 3-line message, a 20-line one and a 612-character single line -> the panel shows the short one whole with no
+     visible toggle; the others show 6 lines, the count and 顯示全部.
+  2. 顯示全部 -> the whole text, 收合 with aria-expanded true; 收合 -> 6 lines again.
+  3. 對話 page -> the 612-character line shows its first 400 characters ending with … and 顯示全部.
+  4. Restart with the same data folder -> the restored long messages are collapsed.
+- Evidence: DOM dumps (shown text length, aria-expanded), screenshots.
 
 ### chat.live-turn  [agent]
 - Steps:

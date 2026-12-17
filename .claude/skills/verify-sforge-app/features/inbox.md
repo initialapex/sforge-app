@@ -3,7 +3,7 @@
 What waits for the developer, most urgent first, in four sections; an empty section is left out:
 
 1. **agent 停下來了** (`stops`): permission prompts of app-started agent sessions (risky ones in warning style,
-   deny the default button), app sessions that ended with an error (detail with the exit code, 看記錄 opens its
+   deny the default button; an AskUserQuestion call is a question item instead, [ask.md](ask.md)), app sessions that ended with an error (detail with the exit code, 看記錄 opens its
    conversation at the end, 不用處理 takes the card away and leaves the agent idle, 重新啟動 agent resumes the session;
    the card survives an app restart and goes when the agent runs again or with 不用處理), and terminal waits (a
    terminal's agent waits, also beside a working agent of the app, with no card and no check item: the app cannot answer
@@ -56,6 +56,7 @@ minutes while a pr workspace is listed; checks never overlap and queue one more.
 | `InboxPageTitle`, `InboxLead`, `InboxLoading`, `InboxEmpty` | Header and page states |
 | `InboxSection-<key>`, `InboxSectionTitle-<key>`, `InboxSectionCount-<key>` | A section, key `stops`, `decide`, `verify`, `close` |
 | `InboxPermission-<requestId>` and `InboxPermission{Kind,Command,Reason,Allow,AllowSession,Deny,DenyReason,DenyConfirm,DenyCancel}-<requestId>` | A permission prompt and its parts |
+| `InboxQuestion-<requestId>` and the other `InboxQuestion*` ids of [ask.md](ask.md) | An AskUserQuestion prompt |
 | `InboxFailed-<sessionId>` and `InboxFailed{Detail,Log,Dismiss,Restart}-<sessionId>` | A failed app session |
 | `InboxTerminal-<ws>`, `InboxTerminalOpenFolder-<ws>` | A terminal wait |
 | `InboxDecisionGroup-<ws>`, `InboxDecisionGroupCount-<ws>`, `InboxSendAnswers-<ws>` | A workspace's decisions and its send button |
