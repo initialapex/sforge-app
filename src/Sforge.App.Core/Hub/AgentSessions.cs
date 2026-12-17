@@ -19,6 +19,12 @@ public interface IAgentSessions
 
     /// <summary>Answers a permission prompt through the broker and resolves it on the hub; false when the broker refused it.</summary>
     bool AnswerPermission(string requestId, PermissionAnswer answer);
+
+    /// <summary>
+    /// Stops the running claude of <paramref name="workspaceId"/>, so its process no longer holds the worktree
+    /// (abandon-running-agent); nothing when the workspace has no running session.
+    /// </summary>
+    Task EndWorkspaceSessionAsync(string workspaceId, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -231,6 +237,26 @@ public sealed class AgentSessions : IAgentSessions, IConversations
         // the conversation must not say that the developer decided it.
         _hub.Apply(new PermissionResolved(requestId, _time.GetUtcNow()) { Answer = answered ? answer : null });
         return answered;
+    }
+
+    // Inside the workspace's turn, so the stop never meets a launch or a message half done and finds the claude that
+    // holds the folder.
+    public async Task EndWorkspaceSessionAsync(string workspaceId, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(workspaceId);
+        var turn = TurnOf(workspaceId);
+        await turn.WaitAsync(cancellationToken).ConfigureAwait(true);
+        try
+        {
+            if (RunningSession(workspaceId) is { } session)
+            {
+                await session.StopAsync().ConfigureAwait(true);
+            }
+        }
+        finally
+        {
+            turn.Release();
+        }
     }
 
     private static bool IsTurnRunning(HubState state, Guid sessionId) =>

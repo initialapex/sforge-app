@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
              xmlns:vm="clr-namespace:Sforge.App.ViewModels"
              xmlns:views="clr-namespace:Sforge.App.Views"
              mc:Ignorable="d"
@@ -51,6 +52,32 @@
             <Setter Property="Height" Value="32" />
             <Setter Property="Padding" Value="10,0" />
             <Setter Property="Margin" Value="8,0,0,0" />
+        </Style>
+
+        <!-- 放棄 of the header: a red outline, set apart from the buttons that only open something (abandon-mockup). -->
+        <Style x:Key="AbandonButton" TargetType="Button" BasedOn="{StaticResource SmallOutlined}">
+            <Setter Property="Margin" Value="20,0,0,0" />
+            <Setter Property="Foreground" Value="{DynamicResource App.Brush.Error}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Error}" />
+        </Style>
+
+        <!-- 放棄工作區: the saturated red of a real deletion, white text in both themes (as ChatsView's DangerButton). -->
+        <Style x:Key="AbandonConfirmButton" TargetType="Button" BasedOn="{StaticResource MaterialDesignRaisedButton}">
+            <Setter Property="Margin" Value="8,0,0,0" />
+            <Setter Property="Background" Value="{DynamicResource App.Brush.Error}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Error}" />
+            <Setter Property="Foreground" Value="{DynamicResource App.Brush.OnCaptionClose}" />
+        </Style>
+
+        <!-- A note of the abandon dialog: a tinted box with 13 px text; the brushes say info, warning or error. -->
+        <Style x:Key="AbandonNote" TargetType="Border">
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="12,8" />
+            <Setter Property="Margin" Value="0,0,0,10" />
+        </Style>
+        <Style x:Key="AbandonNoteText" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
 
         <!-- 「‹ 工作區」: muted text, ink on hover. -->
@@ -252,6 +279,127 @@
         </DataTemplate>
     </UserControl.Resources>
 
+    <!-- The 放棄 confirmation (abandon-mockup) covers the page, not the chat panel, like RestartDialog. -->
+    <materialDesign:DialogHost DialogTheme="Inherit"
+                               IsOpen="{Binding AbandonDialog.IsOpen, Mode=OneWay, FallbackValue=False}"
+                               DialogContent="{Binding AbandonDialog}">
+        <materialDesign:DialogHost.DialogContentTemplate>
+            <DataTemplate DataType="{x:Type vm:WorkspaceAbandonDialogViewModel}">
+                <!-- A UserControl, so the dialog has its own element (DetailAbandonDialog) in the UIA tree. -->
+                <UserControl AutomationProperties.AutomationId="DetailAbandonDialog"
+                             AutomationProperties.Name="{Binding TitleText}">
+                    <DockPanel Width="520" MaxHeight="640">
+                        <!-- 取消 is first in tab order, so the dialog focuses it; Esc presses it while it is enabled (not
+                             while abandoning). No default button: Enter in the reason box submits nothing. -->
+                        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="24,16,24,20"
+                                    KeyboardNavigation.TabIndex="0">
+                            <Button Style="{StaticResource MaterialDesignRaisedButton}" IsCancel="True"
+                                    Content="{Binding CancelText}" Command="{Binding CancelCommand}"
+                                    AutomationProperties.AutomationId="DetailAbandonCancel" />
+                            <Button Style="{StaticResource MaterialDesignOutlinedButton}" Margin="8,0,0,0"
+                                    Visibility="{Binding CanRetry, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                    Content="{Binding RetryText}" Command="{Binding RetryCommand}"
+                                    AutomationProperties.AutomationId="DetailAbandonRetry" />
+                            <Button Style="{StaticResource AbandonConfirmButton}"
+                                    Content="{Binding ConfirmText}" Command="{Binding ConfirmCommand}"
+                                    AutomationProperties.AutomationId="DetailAbandonConfirm" />
+                        </StackPanel>
+
+                        <StackPanel DockPanel.Dock="Bottom" Margin="24,10,24,0"
+                                    Visibility="{Binding IsBusy, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <ProgressBar Height="4" IsIndeterminate="{Binding IsBusy}" />
+                            <TextBlock Style="{StaticResource App.Muted}" FontSize="13" Margin="0,6,0,0" TextWrapping="Wrap" Text="{Binding BusyText}"
+                                       AutomationProperties.AutomationId="DetailAbandonBusy" />
+                        </StackPanel>
+
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" KeyboardNavigation.TabIndex="1">
+                            <StackPanel Margin="24,24,24,0">
+                                <TextBlock FontSize="18" FontWeight="Medium" Margin="0,0,0,10" TextWrapping="Wrap" Text="{Binding TitleText}"
+                                           AutomationProperties.AutomationId="DetailAbandonTitle" />
+                                <TextBlock FontSize="14" Margin="0,0,0,12" TextWrapping="Wrap" Text="{Binding Text}" />
+
+                                <!-- What would be lost: the reading line, then none or the count with its lines. -->
+                                <Border BorderBrush="{DynamicResource App.Brush.Line}" BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="0,0,0,14"
+                                        Visibility="{Binding ReadingText, Converter={StaticResource PresenceToVisibilityConverter}}">
+                                    <TextBlock Style="{StaticResource App.Muted}" FontSize="13" TextWrapping="Wrap" Text="{Binding ReadingText}"
+                                               AutomationProperties.AutomationId="DetailAbandonReading" />
+                                </Border>
+                                <Border Background="{DynamicResource App.Brush.Sunken}" BorderBrush="{DynamicResource App.Brush.Line}" BorderThickness="1"
+                                        CornerRadius="6" Padding="12,8" Margin="0,0,0,14"
+                                        Visibility="{Binding NoCommitsText, Converter={StaticResource PresenceToVisibilityConverter}}">
+                                    <TextBlock FontSize="13" TextWrapping="Wrap" Text="{Binding NoCommitsText}"
+                                               AutomationProperties.AutomationId="DetailAbandonNoCommits" />
+                                </Border>
+                                <StackPanel Visibility="{Binding CommitCountText, Converter={StaticResource PresenceToVisibilityConverter}}">
+                                    <TextBlock FontSize="13" FontWeight="Bold" Margin="0,4,0,6" Text="{Binding CommitCountText}"
+                                               AutomationProperties.AutomationId="DetailAbandonCommitCount" />
+                                    <!-- Six lines show; more scroll. -->
+                                    <Border Background="{DynamicResource App.Brush.Sunken}" BorderBrush="{DynamicResource App.Brush.Line}" BorderThickness="1"
+                                            CornerRadius="6" Padding="0,6" Margin="0,0,0,14">
+                                        <ScrollViewer MaxHeight="132" VerticalScrollBarVisibility="Auto" Focusable="False">
+                                            <views:VisualItemsControl ItemsSource="{Binding CommitLines}" IsTabStop="False"
+                                                                      AutomationProperties.AutomationId="DetailAbandonCommits">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate DataType="{x:Type vm:AbandonCommitLine}">
+                                                        <TextBlock FontSize="13" Height="22" Padding="12,2" TextTrimming="CharacterEllipsis"
+                                                                   ToolTip="{Binding Text}"
+                                                                   AutomationProperties.Name="{Binding Text}"
+                                                                   AutomationProperties.AutomationId="{Binding Number, StringFormat='DetailAbandonCommit-{0}'}">
+                                                            <Run FontFamily="{StaticResource App.Font.Mono}" FontSize="12" Foreground="{DynamicResource App.Brush.Muted}"
+                                                                 Text="{Binding Sha, Mode=OneWay}" />
+                                                            <Run Text="{Binding Subject, Mode=OneWay}" />
+                                                        </TextBlock>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </views:VisualItemsControl>
+                                        </ScrollViewer>
+                                    </Border>
+                                </StackPanel>
+                                <TextBlock FontSize="13" Margin="0,0,0,10" TextWrapping="Wrap" Foreground="{DynamicResource App.Brush.Error}"
+                                           Text="{Binding UncommittedText}"
+                                           Visibility="{Binding UncommittedText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                           AutomationProperties.AutomationId="DetailAbandonUncommitted" />
+                                <Border Style="{StaticResource AbandonNote}" Background="{DynamicResource App.Brush.ErrorBackground}"
+                                        Visibility="{Binding ReadErrorText, Converter={StaticResource PresenceToVisibilityConverter}}">
+                                    <TextBlock Style="{StaticResource AbandonNoteText}" Foreground="{DynamicResource App.Brush.Error}" Text="{Binding ReadErrorText}"
+                                               AutomationProperties.AutomationId="DetailAbandonReadError" />
+                                </Border>
+
+                                <!-- The agents of this workspace: the app's is stopped first; a terminal's is only warned about. -->
+                                <Border Style="{StaticResource AbandonNote}" Background="{DynamicResource App.Brush.Sunken}"
+                                        Visibility="{Binding AgentNoteText, Converter={StaticResource PresenceToVisibilityConverter}}">
+                                    <TextBlock Style="{StaticResource AbandonNoteText}" Text="{Binding AgentNoteText}"
+                                               AutomationProperties.AutomationId="DetailAbandonAgentNote" />
+                                </Border>
+                                <Border Style="{StaticResource AbandonNote}" Background="{DynamicResource App.Brush.AttentionBackground}"
+                                        Visibility="{Binding TerminalWarningText, Converter={StaticResource PresenceToVisibilityConverter}}">
+                                    <TextBlock Style="{StaticResource AbandonNoteText}" Foreground="{DynamicResource App.Brush.AttentionSmallText}"
+                                               Text="{Binding TerminalWarningText}"
+                                               AutomationProperties.AutomationId="DetailAbandonTerminalWarning" />
+                                </Border>
+
+                                <!-- The optional reason: a reason archives the task first (abandon-reason). -->
+                                <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Margin="0,4,0,2" Text="{Binding ReasonLabel}" />
+                                <TextBox Style="{StaticResource MaterialDesignOutlinedTextBox}" FontSize="14" Padding="10,7"
+                                         materialDesign:HintAssist.IsFloating="False"
+                                         Text="{Binding Reason, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding IsIdle}"
+                                         AutomationProperties.Name="{Binding ReasonLabel}"
+                                         AutomationProperties.AutomationId="DetailAbandonReason" />
+                                <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap" Text="{Binding ReasonHelpText}"
+                                           AutomationProperties.AutomationId="DetailAbandonReasonHelp" />
+
+                                <Border Style="{StaticResource AbandonNote}" Margin="0,12,0,0" Background="{DynamicResource App.Brush.ErrorBackground}"
+                                        Visibility="{Binding ErrorText, Converter={StaticResource PresenceToVisibilityConverter}}">
+                                    <TextBlock Style="{StaticResource AbandonNoteText}" Foreground="{DynamicResource App.Brush.Error}" Text="{Binding ErrorText}"
+                                               AutomationProperties.AutomationId="DetailAbandonError" />
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </DockPanel>
+                </UserControl>
+            </DataTemplate>
+        </materialDesign:DialogHost.DialogContentTemplate>
+
     <!-- Screen D of the confirmed prototype (APP-16): header, tabs 概要 | 規格 | 驗收, and the tab's content. -->
     <DockPanel Background="{DynamicResource App.Brush.Surface}">
         <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource App.Brush.Line}" BorderThickness="0,0,0,1" Padding="24,14,24,0">
@@ -276,6 +424,8 @@
                                 AutomationProperties.AutomationId="DetailOpenFolder" />
                         <Button Style="{StaticResource SmallOutlined}" Content="{Binding OpenTerminalText}" Command="{Binding OpenTerminalCommand}"
                                 AutomationProperties.AutomationId="DetailOpenTerminal" />
+                        <Button Style="{StaticResource AbandonButton}" Content="{Binding AbandonText}" Command="{Binding AbandonCommand}"
+                                AutomationProperties.AutomationId="DetailAbandon" />
                     </StackPanel>
                 </Grid>
 
@@ -711,4 +861,5 @@
             </StackPanel>
         </ScrollViewer>
     </DockPanel>
+    </materialDesign:DialogHost>
 </UserControl>

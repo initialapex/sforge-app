@@ -35,6 +35,12 @@ public interface INotificationService
     void Show(string message, string actionLabel, Action action, TimeSpan duration) => Show(message, actionLabel, action);
 }
 
+/// <summary>A Windows notice from the tray icon (the main window hidden, the hotkey taken).</summary>
+public interface ITrayNotices
+{
+    void Show(string text);
+}
+
 /// <summary>Starts the app again with other start-up arguments and ends this one.</summary>
 public interface IAppRelauncher
 {

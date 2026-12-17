@@ -87,10 +87,10 @@ button, 10 left, 12 top, 17 bottom-right.
 - Evidence: helper output, screenshot after restore.
 
 ### titlebar.close  [agent]
-- Steps: click `TitleBarClose` -> the process exits within 10 s with code 0.
-- Evidence: the exit code. `sforge ui` cannot report it: start the app with `Start-Process -PassThru` (read
-  `$p.Handle` at once), invoke the Button `TitleBarClose` of that process's main window through UI Automation,
-  then `$p.WaitForExit(10000)` and `$p.ExitCode`.
+- Steps: click `TitleBarClose` -> the main window hides to the tray and the process keeps running (tray.close-hides,
+  quick-notes.md); the first time, a tray notice says so. The app ends only from the tray menu's 結束.
+- Evidence: `sforge ui doctor` (only the quick-note windows left), `Get-Process -Id <pid>`, `<data-dir>\quick-notes.json`
+  with `stillRunningShown: true`.
 
 ### titlebar.logo  [agent]
 - Preconditions: the start screen, then the app of titlebar.app-layout.

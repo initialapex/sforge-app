@@ -52,6 +52,11 @@ public partial class StartViewModel : ObservableObject
 
     public string CloneText => _localizer.Get("start.clone");
 
+    /// <summary>"筆記" was pressed: the window shows the Notes page full-window (notes-from-start).</summary>
+    public event EventHandler? NotesRequested;
+
+    public string NotesText => _localizer.Get("start.notes");
+
     public string TitleText { get; }
 
     public string LeadText { get; }
@@ -117,6 +122,9 @@ public partial class StartViewModel : ObservableObject
 
     [RelayCommand]
     private void Clone() => CloneRequested?.Invoke(this, EventArgs.Empty);
+
+    [RelayCommand]
+    private void ShowNotes() => NotesRequested?.Invoke(this, EventArgs.Empty);
 
     private void Choose(string folder) => FolderChosen?.Invoke(this, folder);
 

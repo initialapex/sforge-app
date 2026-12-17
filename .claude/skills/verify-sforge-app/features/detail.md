@@ -8,7 +8,8 @@ for a fresh read (`IWorkspaceDetailSource.RefreshDetailAsync`); everything on th
 workspace's row of `sforge list` and its details (`sforge req show --json`, `sforge verify list --json`).
 
 Header: the title, the state dot and label (the same as the row in the list, [workspaces.md](workspaces.md)), 「開啟資料夾」 (File Explorer on the
-worktree) and 「開終端機」 (Windows Terminal, or PowerShell when wt is missing, in the worktree, no command), the id,
+worktree), 「開終端機」 (Windows Terminal, or PowerShell when wt is missing, in the worktree, no command) and the red-outlined
+「放棄」 (below), the id,
 the branch, a type chip, and the six labelled segments spec..pr (a phase outside the six fills none). Tab badges:
 規格 "N 待決定" (Open entries), 驗收 "N 等你檢查" (manual cases without a result at HEAD, phase verify only) and
 "N 未通過" (cases whose latest result at HEAD is FAIL).
@@ -35,6 +36,25 @@ Page states: "正在讀取工作區內容…" before the first read; "無法讀�
 a failed read; when the workspace leaves the list (close, abandon) "這個工作區已經結束（不在 sforge list 裡）" above
 the last content, the two header buttons disabled, and no error line.
 
+## 放棄 (abandon)
+
+「放棄」 (`DetailAbandon`) opens a dialog over the main area (a DialogHost, not over the chat panel) and reads what
+would be lost: `sforge abandon <id> --json` without --yes in the main checkout (exit 3 with `lostCommits`) and
+`git status --porcelain` in the worktree, both through `WorkspaceAbandoner` (Sforge.App.Core/Hub). The dialog shows
+放棄「<title>」？, what is deleted, 正在檢查會遺失哪些 commit… while reading, then "會遺失 N 個 commit" with one line
+per commit (short sha + subject; scrolls after 6) or "沒有會遺失的 commit：分支上的 commit 都已經在 <base> 裡。",
+"另有 N 個檔案的修改還沒 commit，也會遺失。" when git status lists files (the CLI removes the worktree with --force), a
+note when the app has a running agent session there (stopped before the delete), an amber warning when a terminal's
+agent works or waits there (abandon stays allowed), and 原因（選填）. A failed read shows the message with 重試 and keeps
+放棄工作區 disabled. Focus starts on 取消; Esc cancels; there is no default button.
+
+放棄工作區 ends the app's claude of the workspace (`IAgentSessions.EndWorkspaceSessionAsync`: Windows refuses to delete
+a folder a process runs in), then runs `sforge abandon <id> --yes [--reason <trimmed>] --json` in the main checkout;
+a reason makes the CLI archive the task first, an empty one keeps nothing. Meanwhile everything is disabled and Esc
+does nothing. A failure keeps the dialog and the reason and shows 無法放棄：<message>。…; success refreshes the list,
+shows the workspace list and the Snackbar 已放棄 <title>. The app must be on the main checkout: from inside a workshop
+folder the CLI refuses abandon, which shows as a read failure.
+
 ## Entry points
 - `WorkspaceOpen-<id>` on a row of the workspace list.
 
@@ -44,7 +64,12 @@ the last content, the two header buttons disabled, and no error line.
 |---|---|
 | `DetailBack` | 「‹ 工作區」 |
 | `DetailTitle`, `DetailState`, `DetailId`, `DetailBranch`, `DetailType` | Header texts |
-| `DetailOpenFolder`, `DetailOpenTerminal` | The two header buttons |
+| `DetailOpenFolder`, `DetailOpenTerminal`, `DetailAbandon` | The header buttons |
+| `DetailAbandonDialog`, `DetailAbandonTitle` | The abandon dialog (Name = its title) and its title |
+| `DetailAbandonReading`, `DetailAbandonNoCommits`, `DetailAbandonCommitCount`, `DetailAbandonCommits`, `DetailAbandonCommit-<n>` | What would be lost (`<n>` from 1, Name = sha + subject) |
+| `DetailAbandonUncommitted`, `DetailAbandonAgentNote`, `DetailAbandonTerminalWarning` | The uncommitted line, the app-agent note, the terminal-agent warning |
+| `DetailAbandonReason`, `DetailAbandonReasonHelp`, `DetailAbandonReadError`, `DetailAbandonError`, `DetailAbandonBusy` | Reason box and help, read failure, abandon failure, progress line |
+| `DetailAbandonCancel`, `DetailAbandonRetry`, `DetailAbandonConfirm` | 取消, 重試 (after a failed read only), 放棄工作區 |
 | `DetailPhaseBar`, `DetailPhase-<name>` | The bar (Name = phase; control type Custom) and each segment's label |
 | `DetailTab-Summary`, `DetailTab-Spec`, `DetailTab-Checks` | Tab RadioButtons; the selected one: UIA SelectionItemPattern.IsSelected (only the selected tab's content ids are in the tree) |
 | `DetailBadge-Spec`, `DetailBadge-ChecksWaiting`, `DetailBadge-ChecksFailed` | Tab badges (only when shown) |
@@ -118,9 +143,37 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
      worktree; stop only the processes the click created, by id (compare the process list before and after).
 - Evidence: the before/after lists, screenshots.
 
+### cli.abandon / abandon.preview / abandon.run / agent-sessions.end-workspace / detail.abandon-button / detail.abandon-dialog / detail.abandon-confirm  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (SforgeCliAbandonTests, WorkspaceAbandonerTests,
+  AgentSessionsEndWorkspaceTests, WorkspaceAbandonDialogTests).
+
+### detail.abandon-live  [agent]
+- Preconditions: a fixture repository (workspaces.md) with workspace A that has one commit and one uncommitted file,
+  and workspace B in which `sforge state set running` was run; the app launched with `--repo` on the fixture's main
+  checkout and a new data folder.
+- Steps:
+  1. Open A, `DetailAbandon` -> `DetailAbandonCommitCount` "會遺失 1 個 commit", `DetailAbandonCommit-1` the commit,
+     `DetailAbandonUncommitted`, no `DetailAbandonTerminalWarning`; the focused element is `DetailAbandonCancel`; Esc
+     closes the dialog and A stays.
+  2. `DetailAbandon` again, a reason in `DetailAbandonReason`, `DetailAbandonConfirm` -> within 10 s the list without A
+     and the Snackbar 已放棄 <title>; A's worktree folder and branch are gone and `.sforge/archive/<A>` exists.
+  3. Open B, `DetailAbandon` -> `DetailAbandonTerminalWarning` with the working text, `DetailAbandonConfirm` enabled;
+     `DetailAbandonCancel` closes it and B stays.
+- Evidence: UI trees, the focused element, screenshots, `git branch` and the folder listing before and after.
+
+### detail.abandon-live-app-agent  [agent]
+- Preconditions: the probe repository with a throwaway workspace whose app session answered a message, launched as
+  agent-state.live-working says ([workspaces.md](workspaces.md)).
+- Steps:
+  1. `DetailAbandon` -> `DetailAbandonAgentNote` shows.
+  2. `DetailAbandonConfirm` with no reason -> no `DetailAbandonError`, the Snackbar, the worktree folder and branch
+     gone, no archive, and no process left whose command line holds the worktree or the session id.
+- Evidence: UI trees, screenshots, the process lists before and after.
+
 ## States
 default: header, tabs, content / loading: "正在讀取工作區內容…" / error: the error line above the last content /
-gone: the gone line, buttons disabled / disabled: the two header buttons when gone
+gone: the gone line, buttons disabled / disabled: the header buttons when gone; 放棄工作區 while reading, after a
+failed read and while abandoning
 
 ## Gotchas
 - `sforge ui click NavWorkspaces` on the selected rail item does not navigate (UIA select, no mouse event); go back
@@ -132,3 +185,8 @@ gone: the gone line, buttons disabled / disabled: the two header buttons when go
 - In two first launches the verifier and the implementer saw the tab or page change with no click of theirs and
   could not reproduce it; a background watcher of the selected tab (`watch-page-log.txt` in the evidence of
   9faa296) showed every later change matched an action. Note it if it shows again.
+- The Snackbar's text has no AutomationId of its own (`sforge ui wait MainSnackbar` reads an empty string): find it by
+  its text in the UIA tree, polling right after the click (it shows about 2 s after 放棄工作區 and leaves after about
+  8 s).
+- `window.ps1 -Action capture` (PrintWindow) leaves the DialogHost dialog out of the image: bring the window to the
+  front and use `sforge ui screenshot`.

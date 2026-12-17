@@ -33,6 +33,19 @@ public sealed class FakeAgentSessions : IAgentSessions
         Answers.Add((requestId, answer));
         return true;
     }
+
+    /// <summary>The workspaces whose session was ended, in order.</summary>
+    public List<string> EndedWorkspaces { get; } = [];
+
+    /// <summary>Called with "end:&lt;workspace id&gt;" when a workspace's session is ended, so a test can see the order of calls.</summary>
+    public Action<string>? OnCall { get; set; }
+
+    public Task EndWorkspaceSessionAsync(string workspaceId, CancellationToken cancellationToken = default)
+    {
+        EndedWorkspaces.Add(workspaceId);
+        OnCall?.Invoke("end:" + workspaceId);
+        return Task.CompletedTask;
+    }
 }
 
 /// <summary>Records closes; <see cref="Result"/> is what each close answers (null = closed).</summary>

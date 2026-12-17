@@ -46,7 +46,14 @@ public sealed class FakeClaudeSession(ClaudeSessionSpec spec) : IClaudeSession
         return Task.CompletedTask;
     }
 
-    public Task StopAsync() => Task.CompletedTask;
+    /// <summary>How many times the session was stopped (its process ended).</summary>
+    public int Stops { get; private set; }
+
+    public Task StopAsync()
+    {
+        Stops++;
+        return Task.CompletedTask;
+    }
 
     /// <summary>The permission modes set on this session, in order.</summary>
     public List<PermissionMode> ModeSets { get; } = [];

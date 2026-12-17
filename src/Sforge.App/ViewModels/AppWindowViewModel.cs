@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using Sforge.App.Core;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Localization;
+using Sforge.App.Core.Notes;
 using Sforge.App.Core.Setup;
 using Sforge.App.Services;
 
@@ -27,9 +28,64 @@ public partial class AppWindowViewModel(
     IWorkspaceCloser? closer = null,
     IConversations? conversations = null,
     ForgeHub? hub = null,
+    NotesViewModel? notes = null,
+    QuickNoteSettingsFile? noteSettings = null,
+    ITrayNotices? trayNotices = null,
     LanguageMenuViewModel? languageMenu = null,
-    IAppRelauncher? relauncher = null) : ObservableObject
+    IAppRelauncher? relauncher = null,
+    IWorkspaceAbandoner? abandoner = null) : ObservableObject
 {
+    // True from 結束 until 取消; the notice of the first hide, read once from the data folder.
+    private bool _exiting;
+    private bool? _stillRunningShown;
+    private bool _notesHooked;
+
+    /// <summary>True after 結束 (tray menu) until 取消: closing the window then ends the app instead of hiding it.</summary>
+    public bool IsExiting => _exiting;
+
+    /// <summary>The window must show (結束 asks while agents work).</summary>
+    public event EventHandler? ShowRequested;
+
+    /// <summary>
+    /// The window was hidden to the tray by its close button: the first time ever (per data folder) the tray says that
+    /// sforge keeps running.
+    /// </summary>
+    public void OnWindowHidden()
+    {
+        if (noteSettings is null || trayNotices is null)
+        {
+            return;
+        }
+
+        _stillRunningShown ??= noteSettings.Load().StillRunningShown;
+        if (_stillRunningShown.Value)
+        {
+            return;
+        }
+
+        _stillRunningShown = true;
+        trayNotices.Show(localizer.Get("tray.stillRunning"));
+        noteSettings.Save(noteSettings.Load() with { StillRunningShown = true });
+    }
+
+    /// <summary>
+    /// 結束 of the tray menu: with no agent at work the app may end (<see cref="CloseConfirmed"/>); otherwise the window
+    /// shows and asks (<see cref="CloseQuestion"/>).
+    /// </summary>
+    [RelayCommand]
+    private void Exit()
+    {
+        _exiting = true;
+        if (RequestClose())
+        {
+            _closeConfirmed = true;
+            CloseConfirmed?.Invoke(this, EventArgs.Empty);
+            return;
+        }
+
+        ShowRequested?.Invoke(this, EventArgs.Empty);
+    }
+
     /// <summary>The language button's menu on the title bar (every screen); null when not given.</summary>
     public LanguageMenuViewModel? LanguageMenu { get; } = languageMenu;
 
@@ -89,8 +145,9 @@ public partial class AppWindowViewModel(
     {
         var folder = IsShellVisible ? RepositoryPath : (Page as EnvironmentCheckViewModel)?.Folder;
 
-        // Nothing is at work, or the developer has confirmed: the window's close must not ask again.
+        // Nothing is at work, or the developer has confirmed: the window's close must neither ask again nor hide it.
         _closeConfirmed = true;
+        _exiting = true;
         _relauncher?.Relaunch(RestartArguments.For(options, folder));
     }
 
@@ -113,8 +170,8 @@ public partial class AppWindowViewModel(
     public MainViewModel Shell { get; } = shell;
 
     /// <summary>
-    /// The full-window page: a <see cref="StartViewModel"/>, a <see cref="CloneViewModel"/> or an
-    /// <see cref="EnvironmentCheckViewModel"/>; null shows the app.
+    /// The full-window page: a <see cref="StartViewModel"/>, a <see cref="CloneViewModel"/>, an
+    /// <see cref="EnvironmentCheckViewModel"/> or the <see cref="NotesViewModel"/>; null shows the app.
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsShellVisible))]
@@ -226,7 +283,7 @@ public partial class AppWindowViewModel(
 
     private bool _closeConfirmed;
 
-    /// <summary>The app may close now: the window closes itself.</summary>
+    /// <summary>The app may end now: the View shuts it down.</summary>
     public event EventHandler? CloseConfirmed;
 
     /// <summary>The window is about to close: true lets it, false keeps it open and asks (<see cref="CloseQuestion"/>).</summary>
@@ -266,7 +323,11 @@ public partial class AppWindowViewModel(
     }
 
     [RelayCommand]
-    private void CancelClose() => CloseQuestion = null;
+    private void CancelClose()
+    {
+        CloseQuestion = null;
+        _exiting = false;
+    }
 
     [RelayCommand]
     private void ShowEnvironment()
@@ -283,6 +344,7 @@ public partial class AppWindowViewModel(
         // An event cannot await: the open runs on its own, and its check turns any failure into text on the page.
         start.FolderChosen += (_, folder) => _ = OpenFolderAsync(folder);
         start.CloneRequested += (_, _) => ShowClone();
+        start.NotesRequested += (_, _) => ShowNotes();
         Page = start;
         await start.LoadAsync().ConfigureAwait(true);
     }
@@ -298,6 +360,25 @@ public partial class AppWindowViewModel(
         clone.BackRequested += (_, _) => _ = ShowStartAsync();
         clone.Cloned += (_, cloned) => _ = OpenClonedAsync(cloned);
         Page = clone;
+    }
+
+    // The Notes page full-window from the start screen, with ‹ 返回 (notes-from-start).
+    private void ShowNotes()
+    {
+        if (notes is null)
+        {
+            return;
+        }
+
+        if (!_notesHooked)
+        {
+            _notesHooked = true;
+            notes.BackRequested += (_, _) => _ = ShowStartAsync();
+        }
+
+        notes.CanGoBack = true;
+        notes.Refresh();
+        Page = notes;
     }
 
     private void Enter(EnvironmentCheckViewModel check)
@@ -325,8 +406,9 @@ public partial class AppWindowViewModel(
         _ = workspaces.OpenAsync(check.Folder, check.ExePath ?? string.Empty);
 
         // The inbox's 可以收尾: the merge check fetches the base branch now and then on its triggers, and 收尾 runs
-        // sforge close with the same exe in this repository (close-section).
+        // sforge close with the same exe in this repository (close-section); 放棄 runs sforge abandon the same way.
         closer?.Use(check.Folder, check.ExePath ?? string.Empty);
+        abandoner?.Use(check.Folder, check.ExePath ?? string.Empty);
         _ = merges?.OpenAsync(check.Folder);
 
         // The sessions the chat panel starts have their commands checked (sforge guard) with the same exe.
@@ -353,11 +435,17 @@ public partial class AppWindowViewModel(
     }
 
     // The menu belongs to the app: any full-window page hides it, and entering the app makes a new one.
+    // The Notes page shows 返回 only as the full-window page; in the app it is a rail item.
     partial void OnPageChanged(object? value)
     {
         if (value is not null)
         {
             RepoMenu = null;
+        }
+
+        if (notes is not null && !ReferenceEquals(value, notes))
+        {
+            notes.CanGoBack = false;
         }
     }
 

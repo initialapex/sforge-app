@@ -16,6 +16,16 @@ public sealed record AppOptions(string DataRoot, AppLocale? Locale, string? Repo
     /// </summary>
     public IReadOnlyList<string> ClaudeArguments { get; init; } = [];
 
+    /// <summary>
+    /// The quick notes folder: <c>%USERPROFILE%\.sforge\notes</c>, or <c>&lt;data-dir&gt;\notes</c> when <c>--data-dir</c> is given.
+    /// </summary>
+    public string NotesFolder
+    {
+        // Parse sets it, as it knows whether --data-dir was given; a record built directly keeps the notes under DataRoot.
+        get => field ?? Path.Combine(DataRoot, "notes");
+        init;
+    }
+
     /// <summary>The WebView2 user data folder.</summary>
     public string WebView2Folder => Path.Combine(DataRoot, "webview2");
 
@@ -27,6 +37,7 @@ public sealed record AppOptions(string DataRoot, AppLocale? Locale, string? Repo
     {
         ArgumentNullException.ThrowIfNull(args);
         var dataRoot = Path.Combine(userProfile, ".sforge", "app");
+        var notesFolder = Path.Combine(userProfile, ".sforge", "notes");
         AppLocale? locale = null;
         string? repo = null;
         string? sforge = null;
@@ -37,6 +48,7 @@ public sealed record AppOptions(string DataRoot, AppLocale? Locale, string? Repo
             {
                 case "--data-dir":
                     dataRoot = Path.GetFullPath(ValueOf(args, ref i));
+                    notesFolder = Path.Combine(dataRoot, "notes");
                     break;
                 case "--locale":
                     locale = ValueOf(args, ref i) switch
@@ -59,7 +71,7 @@ public sealed record AppOptions(string DataRoot, AppLocale? Locale, string? Repo
             }
         }
 
-        return new AppOptions(dataRoot, locale, repo, sforge) { ClaudeArguments = claudeArguments };
+        return new AppOptions(dataRoot, locale, repo, sforge) { ClaudeArguments = claudeArguments, NotesFolder = notesFolder };
     }
 
     private static string ValueOf(IReadOnlyList<string> args, ref int i, bool mayStartWithDashes = false)
