@@ -120,13 +120,15 @@ public sealed class WorkspaceDetailViewModelTests
     public void Header_ShowsTitleStateIdBranchAndType()
     {
         _h.List(Ws("20261208-export-csv", "implement", AgentActivity.Waiting, Now.AddMinutes(-5), "匯出 CSV", "feat", "feat/export-csv"));
+        _h.Read("20261208-export-csv", Req(), Verify());
         var page = _h.Create();
 
         page.Open("20261208-export-csv");
 
+        // The state is the status banner's (banner-design decision), shown once the details are read.
         Assert.Equal("匯出 CSV", page.Title);
-        Assert.Equal("waiting", page.StateKey);
-        Assert.Equal("等你", page.StateText);
+        Assert.Equal(BannerState.Waiting, page.Banner!.State);
+        Assert.Equal("等你", page.Banner.StateText);
         Assert.Equal("20261208-export-csv", page.WorkspaceId);
         Assert.Equal("feat/export-csv", page.Branch);
         Assert.Equal("feat", page.Type);
@@ -152,13 +154,14 @@ public sealed class WorkspaceDetailViewModelTests
     public void ListChange_UpdatesTheState_WithoutReopening()
     {
         _h.List(Ws("w1", "implement", AgentActivity.Waiting, Now.AddMinutes(-5)));
+        _h.Read("w1", Req(), Verify());
         var page = _h.Create();
         page.Open("w1");
 
         _h.List(Ws("w1", "implement", AgentActivity.Running, Now));
 
-        Assert.Equal("running", page.StateKey);
-        Assert.Equal("執行中", page.StateText);
+        Assert.Equal(BannerState.Running, page.Banner!.State);
+        Assert.Equal("執行中", page.Banner.StateText);
     }
 
     [Fact]
@@ -317,9 +320,8 @@ public sealed class WorkspaceDetailViewModelTests
 
         Assert.Equal(["Summary", "Spec", "Checks"], [page.SummaryTabText, page.SpecTabText, page.ChecksTabText]);
         Assert.Equal("1 open question", page.SpecBadge);
-        Assert.Equal("Waiting for you", page.StateText);
-        Assert.NotNull(page.Now);
-        Assert.Equal("The agent is waiting for your reply in its terminal. Go back to the terminal.", page.Now!.Text);
-        Assert.Equal("Last update 5 minutes ago", page.Now.TimeText);
+        Assert.Equal("Waiting for you", page.Banner!.StateText);
+        Assert.Equal("The agent is waiting for your reply in its terminal. Go back to the terminal.", page.Banner.Text);
+        Assert.Equal("Last update 5 minutes ago", page.Banner.TimeText);
     }
 }

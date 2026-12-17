@@ -9,7 +9,7 @@ using static Sforge.App.Tests.Fakes.DetailHarness;
 
 namespace Sforge.App.Tests.ViewModels;
 
-/// <summary>The row of the list, the detail page's header and its 現在 card follow the app's own agent (one-status).</summary>
+/// <summary>The row of the list and the detail page's status banner follow the app's own agent (one-status).</summary>
 public sealed class AppAgentStateTests
 {
     private static readonly Guid S = Guid.Parse("aaaaaaaa-1111-1111-1111-111111111111");
@@ -87,21 +87,24 @@ public sealed class AppAgentStateTests
     [Trait("AC", "detail.app-agent")]
     public void Header_SaysTheSameAsTheRow()
     {
-        void Both(string key, string text)
+        void Both(BannerState state, string key, string text)
         {
-            Assert.Equal((key, text), (_page.StateKey, _page.StateText));
+            Assert.Equal((state, text), (_page.Banner!.State, _page.Banner.StateText));
             Assert.Equal((key, text), (Row.StateKey, Row.StateText));
         }
 
         StartTurn();
-        Both("running", "執行中");
+        Both(BannerState.Running, "running", "執行中");
         AskPermission();
-        Both("waiting", "等你");
+        Both(BannerState.Waiting, "waiting", "等你");
         Allow();
         EndTurn();
-        Both("idle", "閒置");
+        Both(BannerState.Idle, "idle", "閒置");
+
+        // The banner's failed state word is shorter than the row's (banner-design decision).
         Fail();
-        Both("failed", "已停止（錯誤）");
+        Assert.Equal((BannerState.Failed, "失敗"), (_page.Banner!.State, _page.Banner.StateText));
+        Assert.Equal(("failed", "已停止（錯誤）"), (Row.StateKey, Row.StateText));
     }
 
     [Fact]
@@ -113,13 +116,13 @@ public sealed class AppAgentStateTests
 
         ListAgain(AgentActivity.Running, Later);
         Assert.Equal(("running", "執行中"), (Group, Row.StateText));
-        Assert.Equal("執行中", _page.StateText);
-        Assert.Equal("agent 正在工作（終端機）", _page.Now!.Text);
+        Assert.Equal("執行中", _page.Banner!.StateText);
+        Assert.Equal("agent 正在工作（終端機）", _page.Banner.Text);
 
         ListAgain(AgentActivity.Waiting, Later);
         Assert.Equal(("waiting", "等你"), (Group, Row.StateText));
-        Assert.Equal("等你", _page.StateText);
-        Assert.Equal("agent 在終端機等你回覆，請回到終端機", _page.Now!.Text);
+        Assert.Equal("等你", _page.Banner!.StateText);
+        Assert.Equal("agent 在終端機等你回覆，請回到終端機", _page.Banner.Text);
     }
 
     [Fact]
@@ -131,15 +134,14 @@ public sealed class AppAgentStateTests
 
         Fail();
 
-        Assert.Equal("agent 意外結束了，等你處理", _page.Now!.Text);
-        Assert.True(_page.Now.NeedsYou);
-        Assert.Equal("看記錄", _page.Now.ActionText);
-        Assert.Null(_page.NowChatText);
-        _page.RunNowActionCommand.Execute(null);
+        Assert.Equal("agent 意外結束了，等你處理", _page.Banner!.Text);
+        Assert.Equal(BannerState.Failed, _page.Banner.State);
+        Assert.Equal("看記錄", _page.Banner.ActionText);
+        _page.RunBannerActionCommand.Execute(null);
         Assert.Equal([("w1", ChatFocus.End)], _chat.Shown);
 
         StartTurn();
-        Assert.Equal("等你決定 1 項", _page.Now!.Text);
+        Assert.Equal("等你決定 1 項", _page.Banner!.Text);
     }
 
     [Fact]
@@ -153,8 +155,8 @@ public sealed class AppAgentStateTests
 
         Fail();
 
-        Assert.Equal("The agent ended unexpectedly and waits for you", page.Now!.Text);
-        Assert.Equal("Show log", page.Now.ActionText);
+        Assert.Equal("The agent ended unexpectedly and waits for you", page.Banner!.Text);
+        Assert.Equal("Show log", page.Banner.ActionText);
     }
 
     [Fact]
