@@ -62,6 +62,9 @@ button[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
 .ev-perm .r { font-size: 13px; color: var(--mute); margin: 0; white-space: pre-line; }
 .ev-perm .a, .ask .a { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; margin-top: 6px; }
 .ev-perm input { flex: 1 1 180px; font: inherit; line-height: 1.5; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; }
+/* 這段 session 都允許 <rule>: the rule inline in monospace, cut with … (gui-design). */
+.ev-perm .session { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ev-perm .session .rule { display: inline; margin: 0; padding: 0 4px; border: 0; border-radius: 4px; background: var(--sunk); white-space: nowrap; word-break: normal; }
 
 .ev-fail { border: 1px solid var(--warn); background: var(--warn-bg); border-radius: 10px; padding: 8px 10px; font-size: 14px; overflow-wrap: anywhere; }
 .ev-fail p { margin: 0; }
@@ -93,6 +96,32 @@ button[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
 .composer textarea:disabled { opacity: .45; cursor: not-allowed; }
 .composer .row { display: flex; gap: 8px; align-items: center; }
 .hint { flex: 1; font-size: 12px; color: var(--mute); }
+
+/* The permission mode button at the composer's bottom left and its menu, which opens upward (gui-design). */
+.composer { position: relative; }
+.mode { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); font-size: 13px; white-space: nowrap; }
+.mode:hover { border-color: var(--ink); }
+.mode .k { color: var(--mute); }
+.mode .v { font-weight: 700; }
+.mode::after { content: "\25BC" / ""; font-size: 10px; color: var(--mute); }
+.mode.busy::after { content: none; }
+.mode .spin { display: none; width: 10px; height: 10px; border: 2px solid var(--line); border-top-color: var(--ink); border-radius: 50%; animation: spin 1s linear infinite; }
+.mode.busy .spin { display: inline-block; }
+.mode.busy .k { display: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .mode .spin { animation: none; } }
+.menu { position: absolute; left: 10px; bottom: 48px; width: min(340px, calc(100% - 20px)); margin: 0; padding: 4px; list-style: none; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 20px rgba(0, 0, 0, .18); z-index: 3; }
+.newchat .menu { left: 0; bottom: 40px; }
+.menu .head { padding: 4px 10px 2px; font-size: 12px; color: var(--mute); }
+.menu [role="menuitemradio"] { display: grid; grid-template-columns: 18px 1fr auto; gap: 0 6px; padding: 6px 10px; border-radius: 8px; cursor: pointer; }
+.menu [role="menuitemradio"]:is(:hover, :focus) { background: var(--sel); outline: none; }
+.menu [role="menuitemradio"]:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.menu .chk { grid-row: span 2; font-weight: 700; }
+.menu .n { font-size: 14px; font-weight: 700; }
+.menu .key { font: 12px "Roboto Mono", Consolas, monospace; color: var(--mute); }
+.menu .d { grid-column: 2 / 4; font-size: 12px; color: var(--mute); line-height: 1.45; }
+.modefail { margin: 0; display: flex; gap: 8px; align-items: center; font-size: 13px; border: 1px solid var(--warn); background: var(--warn-bg); border-radius: 8px; padding: 4px 6px 4px 10px; }
+.modefail .txt { flex: 1; overflow-wrap: anywhere; }
 
 /* The 對話 page (chat-page-layout, mockup chat-page-v1): the workspace a chat opened, the new-chat prompt, and the
    read-only note in place of the composer. */

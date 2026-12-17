@@ -9,9 +9,12 @@
 /** @typedef {{ type: 'theme', theme: Theme }} ThemeMessage */
 
 /** @typedef {'me' | 'agent' | 'tool' | 'permission' | 'line' | 'failure'} EntryKind */
-/** @typedef {{ requestId: string, kindText: string, toolText: string, commandText: string, reasonText?: string | null, isRisky: boolean, isDenyDefault: boolean, allowLabel: string }} PermissionView */
-/** @typedef {{ id: number, kind: EntryKind, text: string, detail?: string | null, result?: string | null, tone?: 'busy' | 'good' | 'bad' | null, at?: string | null, permission?: PermissionView | null }} EntryView */
-/** @typedef {{ isEnabled: boolean, placeholder: string, buttonText: string, prefill?: string | null, warning?: string | null, hint?: string | null }} ComposerView */
+/** @typedef {{ requestId: string, kindText: string, toolText: string, commandText: string, reasonText?: string | null, isRisky: boolean, isDenyDefault: boolean, allowLabel: string, allowSessionLabel?: string | null, sessionRuleText?: string | null }} PermissionView */
+/** @typedef {{ id: number, kind: EntryKind, text: string, detail?: string | null, result?: string | null, tone?: 'busy' | 'good' | 'bad' | null, at?: string | null, permission?: PermissionView | null, dataId?: string | null }} EntryView */
+/** @typedef {'manual' | 'acceptEdits' | 'auto'} PermissionMode */
+/** @typedef {{ mode: PermissionMode, text: string, detail: string }} PermissionModeChoice */
+/** @typedef {{ mode: PermissionMode, label: string, text: string, isSwitching: boolean, menuTitle: string, choices: PermissionModeChoice[], error?: string | null, retryText?: string | null }} PermissionModeView The permission mode button and its menu. */
+/** @typedef {{ isEnabled: boolean, placeholder: string, buttonText: string, prefill?: string | null, warning?: string | null, hint?: string | null, mode?: PermissionModeView | null }} ComposerView */
 /** @typedef {{ id: string, title: string, detail: string, isNew: boolean, afterEntry?: number | null }} OpenedWorkspaceView */
 /** @typedef {{ isNew: boolean, isChat: boolean, workspace?: OpenedWorkspaceView | null, canRetry: boolean, isReadOnly: boolean }} ChatPageView What only the 對話 page shows. */
 /**
@@ -30,15 +33,17 @@
 
 /** @typedef {{ type: 'send', workspaceId: string | null, text: string, confirmed: boolean, conversation: string | null }} SendMessage */
 /** @typedef {{ type: 'stop', workspaceId: string | null, conversation: string | null }} StopTurnMessage */
-/** @typedef {{ type: 'answer', requestId: string, allow: boolean, reason: string | null }} AnswerMessage */
+/** @typedef {{ type: 'answer', requestId: string, allow: boolean, reason: string | null, forSession?: boolean }} AnswerMessage */
 /** @typedef {{ type: 'open-link', url: string }} OpenLinkMessage */
 /** @typedef {{ type: 'draft', text: string }} DraftMessage */
 /** @typedef {{ type: 'retry', conversation: string }} RetryMessage */
 /** @typedef {{ type: 'new-chat' }} NewChatMessage */
 /** @typedef {{ type: 'open-workspace', workspaceId: string }} OpenWorkspaceMessage */
+/** @typedef {{ type: 'permission-mode', workspaceId: string | null, mode: PermissionMode, conversation: string | null }} PermissionModeMessage */
+/** @typedef {{ type: 'permission-mode-retry', workspaceId: string | null, conversation: string | null }} PermissionModeRetryMessage */
 
 /** @typedef {InitMessage | ThemeMessage | ChatMessage} AppMessage Sent by the app. */
-/** @typedef {ReadyMessage | InitAckMessage | SendMessage | StopTurnMessage | AnswerMessage | OpenLinkMessage | DraftMessage | RetryMessage | NewChatMessage | OpenWorkspaceMessage} PageMessage Sent by the page. */
+/** @typedef {ReadyMessage | InitAckMessage | SendMessage | StopTurnMessage | AnswerMessage | OpenLinkMessage | DraftMessage | RetryMessage | NewChatMessage | OpenWorkspaceMessage | PermissionModeMessage | PermissionModeRetryMessage} PageMessage Sent by the page. */
 
 /**
  * The WebView2 channel; undefined when the page is opened in a normal browser.

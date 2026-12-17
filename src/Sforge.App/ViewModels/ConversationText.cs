@@ -18,8 +18,9 @@ internal static class ConversationText
         AgentMessage message => new(entry.Id, EntryKind.Agent, message.Text),
         ToolCallEntry tool => Tool(tool, localizer),
         PermissionEntry { Outcome: PermissionOutcome.Waiting } prompt => Prompt(prompt, localizer),
-        PermissionEntry prompt => new(entry.Id, EntryKind.Line, Answer(prompt, localizer)),
-        PermissionModeEntry changed => new(entry.Id, EntryKind.Line, localizer.Format("chat.mode.changed", ModeName(changed.Mode, localizer))),
+        PermissionEntry prompt => new(entry.Id, EntryKind.Line, Answer(prompt, localizer), DataId: "perm-answer-" + prompt.Ask.RequestId),
+        PermissionModeEntry changed =>
+            new(entry.Id, EntryKind.Line, localizer.Format("chat.mode.changed", ModeName(changed.Mode, localizer)), DataId: "chat-mode-line"),
         TurnEndEntry { Error: { } error } => new(entry.Id, EntryKind.Failure, localizer.Get("chat.turn.failed"), error),
         TurnEndEntry { Interrupted: true } => new(entry.Id, EntryKind.Line, localizer.Get("chat.turn.interrupted")),
         TurnEndEntry => new(entry.Id, EntryKind.Line, localizer.Get("chat.turn.end"), At: entry.At),

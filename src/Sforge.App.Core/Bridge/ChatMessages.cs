@@ -51,7 +51,8 @@ public sealed record PermissionView(
 
 /// <summary>
 /// One entry as the page shows it. <see cref="Result"/> and <see cref="Tone"/> are a tool's result side;
-/// <see cref="At"/> is set when the page adds the relative time to the text.
+/// <see cref="At"/> is set when the page adds the relative time to the text. <see cref="DataId"/> names a line the checks look
+/// for (chat-mode-line, perm-answer-&lt;request&gt;: gui-design); the page names other entries by their id.
 /// </summary>
 public sealed record EntryView(
     int Id,
@@ -61,7 +62,8 @@ public sealed record EntryView(
     string? Result = null,
     EntryTone? Tone = null,
     DateTimeOffset? At = null,
-    PermissionView? Permission = null);
+    PermissionView? Permission = null,
+    string? DataId = null);
 
 /// <summary>
 /// The message box. <see cref="Prefill"/> is the text it starts with (start-message); <see cref="Warning"/> shows

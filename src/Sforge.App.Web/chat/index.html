@@ -40,11 +40,18 @@
         <button id="confirm-no" class="btn small pri" type="button" data-id="chat-confirm-no"></button>
       </div>
     </div>
+    <div id="mode-error" class="modefail" role="alert" data-id="chat-mode-error" hidden>
+      <span id="mode-error-text" class="txt"></span>
+      <button id="mode-retry" class="btn small" type="button" data-id="chat-mode-retry"></button>
+    </div>
     <textarea id="box" data-id="chat-composer"></textarea>
     <div class="row">
+      <!-- The permission mode: Tab goes text box, mode, send (gui-design). -->
+      <button id="mode" class="mode" type="button" data-id="chat-mode" aria-haspopup="menu" aria-expanded="false" aria-controls="mode-menu" hidden><span class="spin" aria-hidden="true"></span><span id="mode-label" class="k"></span> <span id="mode-text" class="v"></span></button>
       <span id="hint" class="hint"></span>
       <button id="send" class="btn small pri" type="submit" data-id="chat-send"></button>
     </div>
+    <ul id="mode-menu" class="menu" role="menu" data-id="chat-mode-menu" hidden></ul>
   </form>
   <!-- A chat whose transcript Claude Code removed: read only, in place of the composer. -->
   <div id="readonly" class="readonly" data-id="chat-readonly" hidden>
