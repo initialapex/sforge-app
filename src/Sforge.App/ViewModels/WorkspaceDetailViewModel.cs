@@ -639,7 +639,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             new("open", open.ToString(CultureInfo.InvariantCulture), _localizer.Get("wsSummary.open"), DetailTab.Spec),
             new("passed", $"{checks.Count(c => c.Result == CaseResult.Pass)}/{checks.Count}", _localizer.Get("wsSummary.passed"), DetailTab.Checks),
         ];
-        _allProgress = ProgressLines(req.Progress, abandoned ? _localizer.Get("finished.progress.stopped") : null);
+        _allProgress = abandoned ? ProgressLines(req.Progress, _localizer.Get("finished.progress.stopped")) : FinishedLines(req.Progress);
         _foldAll = !abandoned;
         FoldProgress();
 
@@ -1079,6 +1079,25 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         return lines;
     }
 
+    // A merged or released workshop: its top-level steps, none current. Archives keep the steps left after the PR
+    // (17 close, sometimes 15 or 16 too) as todo or doing; they show as plain todo lines.
+    private static IReadOnlyList<ProgressLineViewModel> FinishedLines(ProgressView progress) =>
+    [
+        .. progress.Steps
+            .Where(s => s.Depth == 0)
+            .Select(s => new ProgressLineViewModel(
+                s.Id,
+                s.Depth,
+                s.Text,
+                s.Status switch
+                {
+                    "done" => StepMark.Done,
+                    "na" => StepMark.NotApplicable,
+                    _ => StepMark.Todo,
+                },
+                null)),
+    ];
+
     private static int IndexOf(IReadOnlyList<StepView> steps, StepView step)
     {
         for (var k = 0; k < steps.Count; k++)
@@ -1101,11 +1120,14 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         var lines = _allProgress;
         if (_foldAll)
         {
-            // "N 步都已完成" behind the same toggle as the earlier steps; N counts the top-level steps.
-            Progress = _showEarlier || lines.Count == 0 ? lines : [];
-            ProgressFoldText = lines.Count == 0 ? null
+            // The done and n/a steps fold into one line behind the same toggle as the earlier steps; the steps not
+            // done stay listed below it. "N 步都已完成" when nothing is left, else "N 步已完成".
+            var finished = lines.Count(l => l.Mark is StepMark.Done or StepMark.NotApplicable);
+            Progress = _showEarlier || finished == 0 ? lines
+                : [.. lines.Where(l => l.Mark is not (StepMark.Done or StepMark.NotApplicable))];
+            ProgressFoldText = finished == 0 ? null
                 : _showEarlier ? _localizer.Get("wsSummary.progress.hideEarlier")
-                : _localizer.Format("finished.progress.allDone", lines.Count(l => l.Depth == 0));
+                : _localizer.Format(finished == lines.Count ? "finished.progress.allDone" : "finished.progress.done", finished);
             ProgressTodoText = null;
             return;
         }
