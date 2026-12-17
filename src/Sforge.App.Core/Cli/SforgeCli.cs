@@ -137,6 +137,22 @@ public sealed class SforgeCli(string exePath, IProcessRunner runner, TimeSpan ti
     public Task<CliResult<CliResponse>> CloseAsync(string repository, string workspaceId, CancellationToken cancellationToken = default) =>
         RunAsync(repository, ["close", workspaceId], cancellationToken);
 
+    /// <summary>
+    /// <c>sforge abandon &lt;id&gt; --json</c> without <c>--yes</c>, run inside the main checkout <paramref name="repository"/>:
+    /// what abandoning would delete. The CLI answers it with exit code 3 and its data; any other answer is a failure
+    /// with the CLI's message (abandon-runs-cli).
+    /// </summary>
+    public Task<CliResult<AbandonView>> AbandonPreviewAsync(string repository, string workspaceId, CancellationToken cancellationToken = default) =>
+        throw new NotImplementedException();
+
+    /// <summary>
+    /// <c>sforge abandon &lt;id&gt; --yes [--reason &lt;reason&gt;] --json</c>, run inside the main checkout
+    /// <paramref name="repository"/>: the envelope as the CLI printed it (its exitCode is 0 when the workshop was
+    /// abandoned). <c>--reason</c> is passed only when <paramref name="reason"/> is given.
+    /// </summary>
+    public Task<CliResult<CliResponse>> AbandonAsync(string repository, string workspaceId, string? reason, CancellationToken cancellationToken = default) =>
+        throw new NotImplementedException();
+
     // A view of the workshop the worktree belongs to; an exe that does not know the command is too old.
     private async Task<CliResult<T>> ReadWorkshopAsync<T>(string worktree, string[] arguments, Func<T, T> normalize, CancellationToken cancellationToken)
         where T : class

@@ -19,6 +19,12 @@ public interface IAgentSessions
 
     /// <summary>Answers a permission prompt through the broker and resolves it on the hub; false when the broker refused it.</summary>
     bool AnswerPermission(string requestId, PermissionAnswer answer);
+
+    /// <summary>
+    /// Stops the running claude of <paramref name="workspaceId"/>, so its process no longer holds the worktree
+    /// (abandon-running-agent); nothing when the workspace has no running session.
+    /// </summary>
+    Task EndWorkspaceSessionAsync(string workspaceId, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -195,6 +201,9 @@ public sealed class AgentSessions : IAgentSessions, IConversations
         _hub.Apply(new PermissionResolved(requestId, _time.GetUtcNow()) { Answer = answered ? answer : null });
         return answered;
     }
+
+    public Task EndWorkspaceSessionAsync(string workspaceId, CancellationToken cancellationToken = default) =>
+        throw new NotImplementedException();
 
     private static bool IsTurnRunning(HubState state, Guid sessionId) =>
         state.Transcripts.GetValueOrDefault(sessionId)?.TurnRunning == true;

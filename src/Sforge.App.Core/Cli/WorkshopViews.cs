@@ -68,3 +68,9 @@ public sealed record VerifySummary(int Total, int Ok, int Unverified, int Failed
 
 /// <summary><c>sforge verify list --json</c>: every acceptance case in req order, judged against <see cref="Head"/>.</summary>
 public sealed record VerifyList(string Head, IReadOnlyList<CaseVerification> Cases, VerifySummary Summary);
+
+/// <summary>
+/// The data of <c>sforge abandon &lt;id&gt; --json</c>: the workshop, its branch and worktree, and the commits the delete
+/// would lose as the CLI prints them ("sha subject").
+/// </summary>
+public sealed record AbandonView(string Id, string Branch, string? Worktree, IReadOnlyList<string> LostCommits);
