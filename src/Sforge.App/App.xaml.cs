@@ -14,6 +14,7 @@ using Sforge.App.Core.Localization;
 using Sforge.App.Core.Notes;
 using Sforge.App.Core.Permissions;
 using Sforge.App.Core.Processes;
+using Sforge.App.Core.Review;
 using Sforge.App.Core.Setup;
 using Sforge.App.Core.Theming;
 using Sforge.App.Services;
@@ -260,7 +261,9 @@ public partial class App : Application
         services.AddSingleton<InboxViewModel>();
         // The workspace list subscribes to the hub once, so it lives as long as the app.
         services.AddSingleton<WorkspacesViewModel>();
-        // The workspace detail (screen D) shows one workspace at a time and subscribes once, like the list.
+        // The workspace detail (screen D) shows one workspace at a time and subscribes once, like the list. Its 規格
+        // tab keeps line comments in the worktree's .sforge/review.json (feature F).
+        services.AddSingleton<IReviewStore, ReviewStore>();
         services.AddSingleton<WorkspaceDetailViewModel>();
         services.AddSingleton<IWorkspaceOpener>(sp => sp.GetRequiredService<WorkspaceDetailViewModel>());
         // The 對話 page subscribes once too; Claude Code's transcripts tell which chats can only be read.

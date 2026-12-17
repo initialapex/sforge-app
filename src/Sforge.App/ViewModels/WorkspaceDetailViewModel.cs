@@ -138,7 +138,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     private readonly IMotionPreference? _motion;
 
     /// <summary>The line comments of the 規格 tab (feature F).</summary>
-    public SpecReviewViewModel Review => throw new NotImplementedException();
+    public SpecReviewViewModel Review { get; }
 
     // The last list row and details seen for the open workspace: they stay when it leaves the list (workspace-gone).
     private WorkspaceInfo? _workspace;
@@ -197,6 +197,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         _conversations = conversations;
         _notifications = notifications;
         _motion = motion;
+        Review = new SpecReviewViewModel(hub, reviews, conversations, notifications, chat, localizer, time);
 
         BackText = localizer.Get("wsDetail.back");
         OpenFolderText = localizer.Get("wsDetail.openFolder");
@@ -536,6 +537,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         FoldProgress();
         OpenCards = [.. req.Open.Select(o => OpenCard(o, req.Open))];
         OpenGroup = OpenGroupOf(state, workspace, req.Open);
+        Review.Update(state, workspace, _detail!, req, OpenGroup);
         Decisions = [.. req.Decisions.Select(d => new DecisionItemViewModel(d.Name, d.Decision ?? string.Empty, d.Why, d.By))];
         Cases = [.. req.Acceptance.Select(c => new CaseItemViewModel(c.Id, c.Level, c.Given, Numbered(c.Steps), c.Evidence))];
         ManualCases = [.. checks.Where(c => IsManual(c.Level))];
@@ -570,6 +572,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         ProgressFoldText = ProgressTodoText = null;
         OpenCards = [];
         OpenGroup = null;
+        Review.Clear();
         Decisions = [];
         Cases = [];
         ManualCases = [];
@@ -710,7 +713,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
 
         var group = OpenGroup is { } shown && string.Equals(shown.WorkspaceId, workspace.Id, StringComparison.Ordinal)
             ? shown
-            : new DecisionGroupViewModel(workspace.Id, _hub, _conversations, _folders, _notifications, _localizer, _time) { Chat = _chat };
+            : new DecisionGroupViewModel(workspace.Id, _hub, _conversations, _folders, _notifications, _localizer, _time) { Chat = _chat, ShowsSend = false };
         group.Update(state, workspace, open);
         return group;
     }
