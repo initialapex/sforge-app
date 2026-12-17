@@ -143,6 +143,13 @@ public partial class WorkspacesViewModel : ObservableObject
     [ObservableProperty]
     private int _count;
 
+    /// <summary>
+    /// False while the list loads, and under 已結束 when its first archive list failed or the CLI is too old: there is
+    /// no number to show then, and 0 would say the archive is empty (WorkspacesCount).
+    /// </summary>
+    [ObservableProperty]
+    private bool _isCountShown;
+
     /// <summary>"剛剛更新", "3 分鐘前更新", or "正在更新…"; empty before the first list.</summary>
     [ObservableProperty]
     private string _refreshText = string.Empty;
@@ -300,6 +307,7 @@ public partial class WorkspacesViewModel : ObservableObject
             IsLoading = _liveLoading;
             IsEmpty = _liveEmpty;
             ErrorText = _liveError;
+            IsCountShown = !IsLoading;
             Lead = _localizer.Get("workspaces.lead");
             LoadingText = _localizer.Get("workspaces.loading");
             EmptyText = _localizer.Get("workspaces.empty");
@@ -310,6 +318,7 @@ public partial class WorkspacesViewModel : ObservableObject
         IsLoading = _finishedLoading && _finished is null;
         IsEmpty = _finished is { Count: 0 } && _finishedError is null;
         ErrorText = _finishedError;
+        IsCountShown = !IsLoading && _finished is not null;
         Lead = _localizer.Get("finished.lead");
         LoadingText = _localizer.Get("finished.loading");
         EmptyText = _localizer.Get("finished.empty");

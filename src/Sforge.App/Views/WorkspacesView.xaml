@@ -132,7 +132,7 @@
                                    AutomationProperties.AutomationId="WorkspacesPageTitle" />
                         <!-- No count before the first list: "0" would be wrong while it loads. -->
                         <Border Style="{StaticResource App.Badge}" Margin="10,0,0,0"
-                                Visibility="{Binding IsLoading, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
+                                Visibility="{Binding IsCountShown, Converter={StaticResource BooleanToVisibilityConverter}}">
                             <TextBlock FontSize="12" FontWeight="Medium" Foreground="{DynamicResource App.Brush.Muted}"
                                        Text="{Binding Count}" AutomationProperties.AutomationId="WorkspacesCount" />
                         </Border>
