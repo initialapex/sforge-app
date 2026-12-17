@@ -135,9 +135,14 @@ public sealed partial class QuestionCardViewModel : ObservableObject
     [ObservableProperty]
     private string _stateText;
 
-    /// <summary>The answer text claude gets (ask-multi-wire); null while the question has none.</summary>
+    /// <summary>
+    /// The answer text claude gets (ask-multi-wire); null while the question has none. 其他 picked without text is no
+    /// answer, also beside picked options of a multiSelect question (ask-mockup), as the conversation's card counts it.
+    /// </summary>
     internal string? Answer =>
-        AskUserQuestion.AnswerText([.. Options.Where(o => o.IsSelected).Select(o => o.Label)], IsOtherSelected ? OtherText : null);
+        IsOtherSelected && string.IsNullOrWhiteSpace(OtherText)
+            ? null
+            : AskUserQuestion.AnswerText([.. Options.Where(o => o.IsSelected).Select(o => o.Label)], IsOtherSelected ? OtherText : null);
 
     partial void OnIsOtherSelectedChanged(bool value)
     {
