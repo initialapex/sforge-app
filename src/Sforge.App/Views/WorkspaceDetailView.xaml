@@ -870,11 +870,11 @@
                                             CommandParameter="{Binding Target}"
                                             AutomationProperties.AutomationId="{Binding Key, StringFormat='Number-{0}'}"
                                             AutomationProperties.Name="{Binding Label}">
-                                        <!-- 待決定 is orange while questions wait (workshop-banner-v1). -->
+                                        <!-- 待決定 is orange while questions wait (workshop-banner-v1); a finished workshop has nothing waiting. -->
                                         <Button.Style>
                                             <Style TargetType="Button" BasedOn="{StaticResource StatTile}">
                                                 <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding Key}" Value="open">
+                                                    <DataTrigger Binding="{Binding IsAttention}" Value="True">
                                                         <Setter Property="Background" Value="{DynamicResource App.Brush.AttentionBackground}" />
                                                         <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Attention}" />
                                                         <Setter Property="Foreground" Value="{DynamicResource App.Brush.AttentionSmallText}" />

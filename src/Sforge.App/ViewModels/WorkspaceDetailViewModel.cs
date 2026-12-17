@@ -79,7 +79,11 @@ public sealed record BannerViewModel(BannerState State, string StateText, string
 }
 
 /// <summary>One number of the summary; <see cref="Target"/> is the tab it opens. Key: decisions, open, passed.</summary>
-public sealed record NumberViewModel(string Key, string Value, string Label, DetailTab Target);
+public sealed record NumberViewModel(string Key, string Value, string Label, DetailTab Target)
+{
+    /// <summary>True for 待決定 of a live workspace: questions wait for the developer (orange). Never for a finished one.</summary>
+    public bool IsAttention { get; init; }
+}
 
 /// <summary>
 /// One line of the summary's Progress; <see cref="Note"/> is set on the current step only. The current step and the
@@ -838,7 +842,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         Numbers =
         [
             new("decisions", req.Decisions.Count.ToString(CultureInfo.InvariantCulture), _localizer.Get("wsSummary.decisions"), DetailTab.Spec),
-            new("open", open.ToString(CultureInfo.InvariantCulture), _localizer.Get("wsSummary.open"), DetailTab.Spec),
+            new("open", open.ToString(CultureInfo.InvariantCulture), _localizer.Get("wsSummary.open"), DetailTab.Spec) { IsAttention = true },
             new("passed", $"{checks.Count(c => c.Result == CaseResult.Pass)}/{checks.Count}", _localizer.Get("wsSummary.passed"), DetailTab.Checks),
         ];
         _allProgress = ProgressLines(req.Progress, CurrentLineText(Banner.State));
