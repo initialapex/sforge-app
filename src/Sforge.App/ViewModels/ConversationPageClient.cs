@@ -297,7 +297,14 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
         {
             // No token is passed, so a set that did not succeed failed.
             var failure = set.Exception?.InnerException;
-            _modeSwitches[sessionId] = (mode, failure is PermissionModeException refused ? refused.Reason : failure?.Message ?? set.Status.ToString());
+            _modeSwitches[sessionId] = (mode, failure switch
+            {
+                // The app words the failures it knows; a refusal keeps claude's own words.
+                PermissionModeException { Kind: PermissionModeFailure.NotRunning } => Localizer.Get("chat.mode.notRunning"),
+                PermissionModeException { Kind: PermissionModeFailure.NoAnswer } => Localizer.Get("chat.mode.noAnswer"),
+                PermissionModeException refused => refused.Reason,
+                _ => failure?.Message ?? set.Status.ToString(),
+            });
         }
 
         RefreshHeader();

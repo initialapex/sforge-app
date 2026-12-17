@@ -162,7 +162,7 @@ internal sealed class ClaudeSession(
         var process = _process;
         if (process is null || _stopped || Completion.IsCompleted)
         {
-            throw new PermissionModeException(NotRunningReason);
+            throw new PermissionModeException(PermissionModeFailure.NotRunning, NotRunningReason);
         }
 
         var requestId = Guid.NewGuid().ToString();
@@ -185,21 +185,23 @@ internal sealed class ClaudeSession(
             }
             catch (Exception e) when (e is IOException or ObjectDisposedException)
             {
-                throw new PermissionModeException(NotRunningReason, e);
+                throw new PermissionModeException(PermissionModeFailure.NotRunning, NotRunningReason, e);
             }
 
             if (await Task.WhenAny(answer.Task, timeout).ConfigureAwait(false) != answer.Task)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                throw new PermissionModeException(NoAnswerReason);
+                throw new PermissionModeException(PermissionModeFailure.NoAnswer, NoAnswerReason);
             }
 
             await cancelWait.CancelAsync().ConfigureAwait(false);
 
-            // The reader raised PermissionModeChanged before it gave the answer.
+            // The reader raised PermissionModeChanged before it gave the answer; the end of claude answers EndedReason.
             if (await answer.Task.ConfigureAwait(false) is { } error)
             {
-                throw new PermissionModeException(error);
+                throw ReferenceEquals(error, EndedReason)
+                    ? new PermissionModeException(PermissionModeFailure.NotRunning, error)
+                    : new PermissionModeException(PermissionModeFailure.Refused, error);
             }
         }
         finally

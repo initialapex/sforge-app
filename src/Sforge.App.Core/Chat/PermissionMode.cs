@@ -46,9 +46,23 @@ public interface IPermissionModeStore
     void SavePermissionMode(PermissionMode mode);
 }
 
+/// <summary>Why a permission mode switch did not happen; the UI words the last two itself.</summary>
+public enum PermissionModeFailure
+{
+    /// <summary>claude answered with an error; <see cref="PermissionModeException.Reason"/> holds its words.</summary>
+    Refused,
+
+    /// <summary>claude does not run, or ended before it answered.</summary>
+    NotRunning,
+
+    /// <summary>claude did not answer within 10 s.</summary>
+    NoAnswer,
+}
+
 /// <summary>
 /// A switch of a running session's permission mode that did not happen (live-switch): claude answered with an error,
-/// did not answer within 10 s, or does not run. <see cref="Reason"/> says which, in claude's words when it gave some.
+/// did not answer within 10 s, or does not run. <see cref="Kind"/> says which; <see cref="Reason"/> is claude's words
+/// for a refusal and an English description otherwise.
 /// </summary>
 public sealed class PermissionModeException : Exception
 {
@@ -66,6 +80,15 @@ public sealed class PermissionModeException : Exception
         : base(reason, innerException)
     {
     }
+
+    public PermissionModeException(PermissionModeFailure kind, string reason, Exception? innerException = null)
+        : base(reason, innerException)
+    {
+        Kind = kind;
+    }
+
+    /// <summary>Which way the switch failed.</summary>
+    public PermissionModeFailure Kind { get; }
 
     /// <summary>Why the switch did not happen.</summary>
     public string Reason => Message;

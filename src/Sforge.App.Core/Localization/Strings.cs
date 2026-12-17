@@ -381,7 +381,9 @@ public static class Strings
         ("chat.mode.auto.detail", "安全的動作直接做，有風險的才問你；sforge guard 的 class A 指令一律問你", "Does safe actions on its own and asks for risky ones; sforge guard still asks for every class A command"),
         ("chat.mode.switching",  "切換到{0}…",                         "Switching to {0}…"),
         ("chat.mode.failed",     "無法切換到「{0}」：{1}。目前仍是「{2}」。", "Could not switch to \"{0}\": {1}. It is still \"{2}\"."),
-        ("chat.mode.changed",    "權限模式改為「{0}」",                "Permission mode set to \"{0}\""),
+        ("chat.mode.notRunning", "agent 沒有在執行",                   "the agent is not running"),
+        ("chat.mode.noAnswer",   "claude 10 秒內沒有回應",             "claude did not answer within 10 s"),
+        ("chat.mode.changed",   "權限模式改為「{0}」",                "Permission mode set to \"{0}\""),
         ("chat.startFailed",     "無法啟動 agent：{0}",                "The agent could not start: {0}"),
 
         // The sessions page under 對話.

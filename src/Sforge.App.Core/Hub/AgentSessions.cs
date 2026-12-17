@@ -221,7 +221,7 @@ public sealed class AgentSessions : IAgentSessions, IConversations
     public Task SetPermissionModeAsync(Guid sessionId, PermissionMode mode, CancellationToken cancellationToken = default) =>
         RunningSessionOf(sessionId) is { } session
             ? session.SetPermissionModeAsync(mode, cancellationToken)
-            : Task.FromException(new PermissionModeException("claude is not running"));
+            : Task.FromException(new PermissionModeException(PermissionModeFailure.NotRunning, "claude is not running"));
 
     public bool AnswerPermission(string requestId, PermissionAnswer answer)
     {
