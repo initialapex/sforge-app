@@ -202,8 +202,25 @@ public sealed class AgentSessions : IAgentSessions, IConversations
         return answered;
     }
 
-    public Task EndWorkspaceSessionAsync(string workspaceId, CancellationToken cancellationToken = default) =>
-        throw new NotImplementedException();
+    // Inside the workspace's turn, so the stop never meets a launch or a message half done and finds the claude that
+    // holds the folder.
+    public async Task EndWorkspaceSessionAsync(string workspaceId, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(workspaceId);
+        var turn = TurnOf(workspaceId);
+        await turn.WaitAsync(cancellationToken).ConfigureAwait(true);
+        try
+        {
+            if (RunningSession(workspaceId) is { } session)
+            {
+                await session.StopAsync().ConfigureAwait(true);
+            }
+        }
+        finally
+        {
+            turn.Release();
+        }
+    }
 
     private static bool IsTurnRunning(HubState state, Guid sessionId) =>
         state.Transcripts.GetValueOrDefault(sessionId)?.TurnRunning == true;

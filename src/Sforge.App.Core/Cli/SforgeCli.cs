@@ -40,6 +40,9 @@ public sealed class SforgeCli(string exePath, IProcessRunner runner, TimeSpan ti
     /// <summary>The exit code the CLI uses for a usage error, such as a command it does not know.</summary>
     public const int UsageExitCode = 64;
 
+    // The exit code of a command that stops to ask for confirmation, such as abandon without --yes.
+    private const int PreviewExitCode = 3;
+
     private const string UnknownCommand = "unknown command";
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -142,8 +145,25 @@ public sealed class SforgeCli(string exePath, IProcessRunner runner, TimeSpan ti
     /// what abandoning would delete. The CLI answers it with exit code 3 and its data; any other answer is a failure
     /// with the CLI's message (abandon-runs-cli).
     /// </summary>
-    public Task<CliResult<AbandonView>> AbandonPreviewAsync(string repository, string workspaceId, CancellationToken cancellationToken = default) =>
-        throw new NotImplementedException();
+    public async Task<CliResult<AbandonView>> AbandonPreviewAsync(string repository, string workspaceId, CancellationToken cancellationToken = default)
+    {
+        var run = await RunAsync(repository, ["abandon", workspaceId], cancellationToken).ConfigureAwait(false);
+        if (run.Status != CliStatus.Ok)
+        {
+            return new CliResult<AbandonView>(run.Status, null, run.Message);
+        }
+
+        var response = run.Value!;
+        if (response.ExitCode != PreviewExitCode)
+        {
+            return CliResult<AbandonView>.Failed(Fallback(response.Message, $"sforge abandon exited with code {response.ExitCode}."));
+        }
+
+        var view = Read<AbandonView>(response.Data);
+        return view is null
+            ? CliResult<AbandonView>.Failed(Fallback(response.Message, "sforge abandon printed no data."))
+            : CliResult<AbandonView>.Ok(view with { LostCommits = view.LostCommits ?? [] }, response.Message);
+    }
 
     /// <summary>
     /// <c>sforge abandon &lt;id&gt; --yes [--reason &lt;reason&gt;] --json</c>, run inside the main checkout
@@ -151,7 +171,10 @@ public sealed class SforgeCli(string exePath, IProcessRunner runner, TimeSpan ti
     /// abandoned). <c>--reason</c> is passed only when <paramref name="reason"/> is given.
     /// </summary>
     public Task<CliResult<CliResponse>> AbandonAsync(string repository, string workspaceId, string? reason, CancellationToken cancellationToken = default) =>
-        throw new NotImplementedException();
+        RunAsync(
+            repository,
+            reason is null ? ["abandon", workspaceId, "--yes"] : ["abandon", workspaceId, "--yes", "--reason", reason],
+            cancellationToken);
 
     // A view of the workshop the worktree belongs to; an exe that does not know the command is too old.
     private async Task<CliResult<T>> ReadWorkshopAsync<T>(string worktree, string[] arguments, Func<T, T> normalize, CancellationToken cancellationToken)
