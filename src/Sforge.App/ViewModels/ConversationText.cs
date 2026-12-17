@@ -17,6 +17,7 @@ internal static class ConversationText
         DeveloperMessage message => new(entry.Id, EntryKind.Me, message.Text),
         AgentMessage message => new(entry.Id, EntryKind.Agent, message.Text),
         ToolCallEntry tool => Tool(tool, localizer),
+        PermissionEntry { Ask.Questions: { } questions } asked => Asked(asked, questions, localizer),
         PermissionEntry { Outcome: PermissionOutcome.Waiting } prompt => Prompt(prompt, localizer),
         PermissionEntry prompt => new(entry.Id, EntryKind.Line, Answer(prompt, localizer), DataId: "perm-answer-" + prompt.Ask.RequestId),
         PermissionModeEntry changed =>
@@ -61,12 +62,38 @@ internal static class ConversationText
         var (result, tone) = tool.State switch
         {
             ToolCallState.Running => ("chat.tool.running", EntryTone.Busy),
-            ToolCallState.Done => ("chat.tool.done", EntryTone.Good),
-            _ => ("chat.tool.failed", EntryTone.Bad),
+            ToolCallState.Done => (tool.Name == AskUserQuestion.ToolName ? "chat.ask.toolAnswered" : "chat.tool.done", EntryTone.Good),
+            _ => (tool.Name == AskUserQuestion.ToolName ? "chat.ask.toolWithdrawn" : "chat.tool.failed", EntryTone.Bad),
         };
         var text = tool.Argument is { } argument ? $"{tool.Name} {argument}" : tool.Name;
         return new(tool.Id, EntryKind.Tool, text, tool.Output, localizer.Get(result), tone);
     }
+
+    // An AskUserQuestion prompt (ask-mockup): the question card while it waits, 你回答了 with each answer once answered,
+    // and 這些問題已取消 once withdrawn or denied.
+    private static EntryView Asked(PermissionEntry prompt, IReadOnlyList<AskQuestion> questions, Localizer localizer)
+    {
+        var request = prompt.Ask.RequestId;
+        switch (prompt.Outcome)
+        {
+            case PermissionOutcome.Waiting:
+                var title = localizer.Format("ask.title", questions.Count);
+                return new(prompt.Id, EntryKind.Ask, title, Ask: AskCard(request, title, questions, null));
+            case PermissionOutcome.Allowed when prompt.Answers is { } answers:
+                var answered = localizer.Get("chat.ask.answered");
+                return new(prompt.Id, EntryKind.Answered, answered, DataId: "ask-answered-" + request, Ask: AskCard(request, answered, questions, answers));
+            default:
+                return new(prompt.Id, EntryKind.Line, localizer.Get("chat.ask.withdrawn"), At: prompt.At, DataId: "ask-withdrawn-" + request);
+        }
+    }
+
+    private static AskView AskCard(string request, string title, IReadOnlyList<AskQuestion> questions, IReadOnlyDictionary<string, string>? answers) =>
+        new(request, title, [.. questions.Select(q => new AskQuestionView(
+            q.Header,
+            q.Question,
+            q.MultiSelect,
+            [.. q.Options.Select(o => new AskOptionView(o.Label, o.Description))],
+            answers is not null && answers.TryGetValue(q.Question, out var answer) ? answer : null))]);
 
     private static EntryView Prompt(PermissionEntry prompt, Localizer localizer)
     {

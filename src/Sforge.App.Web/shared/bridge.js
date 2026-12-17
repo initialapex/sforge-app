@@ -8,9 +8,16 @@
 /** @typedef {{ type: 'init-ack', theme: Theme, locale: string, stringCount: number }} InitAckMessage */
 /** @typedef {{ type: 'theme', theme: Theme }} ThemeMessage */
 
-/** @typedef {'me' | 'agent' | 'tool' | 'permission' | 'line' | 'failure'} EntryKind */
+/** @typedef {'me' | 'agent' | 'tool' | 'permission' | 'ask' | 'answered' | 'line' | 'failure'} EntryKind */
 /** @typedef {{ requestId: string, kindText: string, toolText: string, commandText: string, reasonText?: string | null, isRisky: boolean, isDenyDefault: boolean, allowLabel: string, allowSessionLabel?: string | null, sessionRuleText?: string | null }} PermissionView */
-/** @typedef {{ id: number, kind: EntryKind, text: string, detail?: string | null, result?: string | null, tone?: 'busy' | 'good' | 'bad' | null, at?: string | null, permission?: PermissionView | null, dataId?: string | null }} EntryView */
+/** @typedef {{ label: string, description?: string | null }} AskOptionView */
+/** @typedef {{ header: string, question: string, multiSelect: boolean, options: AskOptionView[], answer?: string | null }} AskQuestionView `answer` is set on an answered entry. */
+/**
+ * An AskUserQuestion request: the waiting card (kind ask, `title` is agent 問你 N 個問題) or its summary (kind answered,
+ * `title` is 你回答了).
+ * @typedef {{ requestId: string, title: string, questions: AskQuestionView[] }} AskView
+ */
+/** @typedef {{ id: number, kind: EntryKind, text: string, detail?: string | null, result?: string | null, tone?: 'busy' | 'good' | 'bad' | null, at?: string | null, permission?: PermissionView | null, dataId?: string | null, ask?: AskView | null }} EntryView */
 /** @typedef {'manual' | 'acceptEdits' | 'auto'} PermissionMode */
 /** @typedef {{ mode: PermissionMode, text: string, detail: string }} PermissionModeChoice */
 /** @typedef {{ mode: PermissionMode, label: string, text: string, isSwitching: boolean, menuTitle: string, choices: PermissionModeChoice[], error?: string | null, retryText?: string | null }} PermissionModeView The permission mode button and its menu. */
@@ -34,6 +41,10 @@
 /** @typedef {{ type: 'send', workspaceId: string | null, text: string, confirmed: boolean, conversation: string | null }} SendMessage */
 /** @typedef {{ type: 'stop', workspaceId: string | null, conversation: string | null }} StopTurnMessage */
 /** @typedef {{ type: 'answer', requestId: string, allow: boolean, reason: string | null, forSession?: boolean }} AnswerMessage */
+/**
+ * The answers to a question card, one per question in order: the picked labels, and 其他's text when 其他 is picked.
+ * @typedef {{ type: 'ask-answer', requestId: string, answers: { picked: string[], other: string | null }[] }} AskAnswerMessage
+ */
 /** @typedef {{ type: 'open-link', url: string }} OpenLinkMessage */
 /** @typedef {{ type: 'draft', text: string }} DraftMessage */
 /** @typedef {{ type: 'retry', conversation: string }} RetryMessage */
@@ -43,7 +54,7 @@
 /** @typedef {{ type: 'permission-mode-retry', workspaceId: string | null, conversation: string | null }} PermissionModeRetryMessage */
 
 /** @typedef {InitMessage | ThemeMessage | ChatMessage} AppMessage Sent by the app. */
-/** @typedef {ReadyMessage | InitAckMessage | SendMessage | StopTurnMessage | AnswerMessage | OpenLinkMessage | DraftMessage | RetryMessage | NewChatMessage | OpenWorkspaceMessage | PermissionModeMessage | PermissionModeRetryMessage} PageMessage Sent by the page. */
+/** @typedef {ReadyMessage | InitAckMessage | SendMessage | StopTurnMessage | AnswerMessage | AskAnswerMessage | OpenLinkMessage | DraftMessage | RetryMessage | NewChatMessage | OpenWorkspaceMessage | PermissionModeMessage | PermissionModeRetryMessage} PageMessage Sent by the page. */
 
 /**
  * The WebView2 channel; undefined when the page is opened in a normal browser.

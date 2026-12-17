@@ -184,7 +184,8 @@ public sealed class PermissionBroker(string pipeName, IProcessRunner runner, Tim
             PermissionAsked?.Invoke(this, new PermissionAsked(
                 request.SessionId, requestId, request.ToolName, request.ToolUseId, request.Input, risk, findings, note)
             {
-                SessionRule = SessionRules.For(request.ToolName, request.Input, risk),
+                // An AskUserQuestion prompt is answered, never allowed for the session (ask-no-permission).
+                SessionRule = AskUserQuestion.Read(request.ToolName, request.Input) is null ? SessionRules.For(request.ToolName, request.Input, risk) : null,
             });
 
             if (await Task.WhenAny(waiting.Task, hungUp).ConfigureAwait(false) == hungUp && _waiting.TryRemove(requestId, out _))
@@ -198,7 +199,7 @@ public sealed class PermissionBroker(string pipeName, IProcessRunner runner, Tim
             }
 
             var answer = await waiting.Task.ConfigureAwait(false);
-            await PermissionWire.WriteAsync(writer, new PermissionWire.Reply(answer.Allow, answer.Message, answer.Allow ? answer.Rule : null), cancellationToken).ConfigureAwait(false);
+            await PermissionWire.WriteAsync(writer, new PermissionWire.Reply(answer.Allow, answer.Message, answer.Allow ? answer.Rule : null, answer.Allow ? answer.Answers : null), cancellationToken).ConfigureAwait(false);
 
             // Close only after the tool has read the answer and hung up (or a short grace).
             await Task.WhenAny(hungUp, Task.Delay(AnswerReadGrace, cancellationToken)).ConfigureAwait(false);
@@ -308,6 +309,9 @@ internal static class PermissionWire
 
     public sealed record Request(Guid SessionId, string ToolName, string? ToolUseId, JsonElement Input);
 
-    /// <summary>The answer; <see cref="Rule"/> goes with an allow for the rest of the session.</summary>
-    public sealed record Reply(bool Allow, string? Message, SessionRule? Rule = null);
+    /// <summary>
+    /// The answer; <see cref="Rule"/> goes with an allow for the rest of the session, <see cref="Answers"/> with the
+    /// allow that answers an AskUserQuestion call.
+    /// </summary>
+    public sealed record Reply(bool Allow, string? Message, SessionRule? Rule = null, IReadOnlyDictionary<string, string>? Answers = null);
 }

@@ -5,6 +5,7 @@ using Sforge.App.Core.Cli;
 using Sforge.App.Core.Bridge;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Localization;
+using Sforge.App.Core.Permissions;
 using Sforge.App.Core.Setup;
 using Sforge.App.Services;
 
@@ -570,6 +571,14 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         AutoCases = [];
     }
 
+    // The questions' headers joined with 、, at most three, then 等 (ask-mockup).
+    private string Headers(IReadOnlyList<AskQuestion> questions)
+    {
+        const int Shown = 3;
+        var headers = string.Join(_localizer.Get("ask.headerSep"), questions.Take(Shown).Select(q => q.Header));
+        return questions.Count > Shown ? _localizer.Format("ask.headersMore", headers) : headers;
+    }
+
     // The first rule that applies (banner-design decision; the app's session: entry-points and now-card-failed decisions).
     private BannerViewModel BannerOf(HubState state, WorkspaceInfo workspace, WorkspaceStatus status, ReqView req, int waitingManual)
     {
@@ -612,8 +621,10 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         var session = WorkspaceSessions.Find(state, workspaceId);
         if (session is not null && state.Permissions.FirstOrDefault(p => p.Ask.SessionId == session.SessionId) is { } permission)
         {
-            return (BannerState.Waiting, _localizer.Format("wsSummary.now.permission", permission.Ask.ToolName), false,
-                ("wsSummary.now.goToChat", null, ChatFocus.Permission));
+            var waits = permission.Ask.Questions is { } questions
+                ? _localizer.Format("wsSummary.now.question", questions.Count, Headers(questions))
+                : _localizer.Format("wsSummary.now.permission", permission.Ask.ToolName);
+            return (BannerState.Waiting, waits, false, ("wsSummary.now.goToChat", null, ChatFocus.Permission));
         }
 
         if (status.Activity == SessionActivity.Failed)

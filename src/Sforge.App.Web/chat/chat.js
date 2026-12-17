@@ -208,13 +208,19 @@ function focusOn(target) {
     focusComposer();
     return;
   }
-  const card = target === 'permission' && stream.querySelector('[data-kind="permission"]');
+  // A waiting permission card or question card, whichever comes first.
+  const card = target === 'permission' && stream.querySelector('[data-kind="permission"], [data-kind="ask"]');
   if (card) {
     card.scrollIntoView({ block: 'center' });
-    // While the reason box is open the default button is hidden, and the box is where the developer was.
-    const button = /** @type {HTMLElement} */ (card.querySelector('[data-default]'));
-    const reason = /** @type {HTMLElement} */ (card.querySelector('input'));
-    (button.checkVisibility() ? button : reason).focus();
+    if (card.matches('[data-kind="ask"]')) {
+      // The question card: its first option tile.
+      /** @type {HTMLElement | null} */ (card.querySelector('.opt'))?.focus();
+    } else {
+      // While the reason box is open the default button is hidden, and the box is where the developer was.
+      const button = /** @type {HTMLElement} */ (card.querySelector('[data-default]'));
+      const reason = /** @type {HTMLElement} */ (card.querySelector('input'));
+      (button.checkVisibility() ? button : reason).focus();
+    }
     readPinned();
   }
 }

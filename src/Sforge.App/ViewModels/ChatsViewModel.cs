@@ -416,7 +416,7 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
         var activity = WorkspaceSessions.ActivityOf(state, chat);
         var running = activity is SessionActivity.Working or SessionActivity.Waiting;
         var readOnly = !running && transcript is { HasConversation: true } && !HasTranscript(transcript.CurrentId ?? chat.SessionId.ToString());
-        var (stateKey, stateText) = readOnly ? ("readonly", _localizer.Get("chats.readOnly")) : StateOf(activity);
+        var (stateKey, stateText) = readOnly ? ("readonly", _localizer.Get("chats.readOnly")) : StateOf(state, chat.SessionId, activity);
         var title = TitleOf(state, chat);
         string[] note = running ? [_localizer.Get("chats.delete.running"), _localizer.Get("chats.delete.note")] : [_localizer.Get("chats.delete.note")];
         return new ChatRowLook(
@@ -441,7 +441,7 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
     private ChatRowLook WorkspaceLook(HubState state, WorkspaceInfo workspace, AgentSessionInfo session)
     {
         var activity = WorkspaceSessions.ActivityOf(state, session);
-        var (stateKey, stateText) = StateOf(activity);
+        var (stateKey, stateText) = StateOf(state, session.SessionId, activity);
         return new ChatRowLook(
             "ChatRow-ws-" + workspace.Id,
             session.SessionId,
@@ -479,10 +479,10 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
         IsReadOnly: false,
         IsFailed: false);
 
-    // A waiting chat says what it waits for: 等你允許.
-    private (string Key, string Text) StateOf(SessionActivity activity) =>
+    // A waiting chat says what it waits for: 等你允許, or 等你回答 for an AskUserQuestion card.
+    private (string Key, string Text) StateOf(HubState state, Guid sessionId, SessionActivity activity) =>
         activity == SessionActivity.Waiting
-            ? ("waiting", _localizer.Get("chats.waiting"))
+            ? ("waiting", _localizer.Get(ChatPanelViewModel.AsksQuestions(state, sessionId) ? "chats.waitingAnswer" : "chats.waiting"))
             : ChatPanelViewModel.StateOf(activity, _localizer);
 
     private bool HasTranscript(string id)

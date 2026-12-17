@@ -22,6 +22,12 @@ public enum EntryKind
 
     /// <summary>A turn or session that ended with an error; <see cref="EntryView.Detail"/> is its output.</summary>
     Failure,
+
+    /// <summary>An AskUserQuestion prompt that waits for answers; <see cref="EntryView.Ask"/> is set (ask-mockup).</summary>
+    Ask,
+
+    /// <summary>An answered AskUserQuestion prompt: 你回答了 with each question's answer in <see cref="EntryView.Ask"/>.</summary>
+    Answered,
 }
 
 /// <summary>The colour of a tool's result: it runs, it ended well, or it failed.</summary>
@@ -63,7 +69,20 @@ public sealed record EntryView(
     EntryTone? Tone = null,
     DateTimeOffset? At = null,
     PermissionView? Permission = null,
-    string? DataId = null);
+    string? DataId = null,
+    AskView? Ask = null);
+
+/// <summary>
+/// The question card of an AskUserQuestion prompt (ask-mockup): <see cref="Title"/> is agent 問你 N 個問題 while it
+/// waits and 你回答了 once answered.
+/// </summary>
+public sealed record AskView(string RequestId, string Title, IReadOnlyList<AskQuestionView> Questions);
+
+/// <summary>One question; <see cref="Answer"/> is the developer's answer once the prompt is answered.</summary>
+public sealed record AskQuestionView(string Header, string Question, bool MultiSelect, IReadOnlyList<AskOptionView> Options, string? Answer = null);
+
+/// <summary>One option tile: the label in bold, the description under it.</summary>
+public sealed record AskOptionView(string Label, string? Description);
 
 /// <summary>
 /// The message box. <see cref="Prefill"/> is the text it starts with (start-message); <see cref="Warning"/> shows
@@ -180,6 +199,14 @@ public sealed record StopTurnMessage(string? WorkspaceId, string? Conversation =
 /// "這段 session 都允許", which allows and adds the card's rule for the session.
 /// </summary>
 public sealed record AnswerMessage(string RequestId, bool Allow, string? Reason = null, bool ForSession = false) : BridgeMessage;
+
+/// <summary>
+/// From the page: 送出回答 on a question card. <see cref="Answers"/> has one entry per question, in the card's order.
+/// </summary>
+public sealed record AskAnswerMessage(string RequestId, IReadOnlyList<AskPick> Answers) : BridgeMessage;
+
+/// <summary>What the developer chose for one question: the picked labels, and 其他's text when 其他 is picked.</summary>
+public sealed record AskPick(IReadOnlyList<string> Picked, string? Other = null);
 
 /// <summary>
 /// Page to app: a mode picked in the permission mode menu of the conversation it names (as <see cref="SendMessage"/>
