@@ -17,6 +17,7 @@
 - read-only decision cards without an app session, send answers to the app's agent with one (#20)
 - pick the UI language on the title bar and remember it (#19)
 - start chats from the app's 對話 page (#23)
+- quick notes from the tray, sorted by an agent in the background (#24)
 - abandon a workspace from the app (#25)
 - run sessions in auto mode, switch the permission mode, allow a rule for the session (#26)
 
