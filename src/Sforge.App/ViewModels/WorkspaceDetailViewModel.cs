@@ -306,6 +306,13 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         ArgumentNullException.ThrowIfNull(workspaceId);
         _workspace = null;
         _detail = null;
+
+        // A confirmation left open belongs to the workspace shown before; one that runs finishes on its own.
+        if (AbandonDialog is { IsBusy: false })
+        {
+            AbandonDialog = null;
+        }
+
         WorkspaceId = workspaceId;
         Build(_hub.State);
         SelectedTab = _workspace?.Phase switch
