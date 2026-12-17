@@ -116,7 +116,8 @@
     </UserControl.Resources>
 
     <!-- Screen B of the confirmed prototype (APP-15): the unfinished workspaces grouped by state. -->
-    <ScrollViewer VerticalScrollBarVisibility="Auto" Background="{DynamicResource App.Brush.Background}">
+    <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" Background="{DynamicResource App.Brush.Background}"
+                  Loaded="OnScrollerLoaded" ScrollChanged="OnScrollChanged">
         <StackPanel Margin="24,20,24,40">
             <DockPanel Margin="0,0,0,16">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="16,0,0,0">
