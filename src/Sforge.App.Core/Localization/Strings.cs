@@ -307,6 +307,7 @@ public static class Strings
         ("wsSummary.now.running", "agent 正在工作（終端機）",          "The agent is working (terminal)"),
         ("wsSummary.now.idle",   "agent 閒置中，沒有等你的事",         "The agent is idle; nothing waits for you"),
         ("wsSummary.now.permission", "agent 等你允許：{0}",                "The agent waits for your permission: {0}"),
+        ("wsSummary.now.question", "agent 等你回答 {0} 個問題：{1}",       "The agent waits for your answer to {0} question: {1}|The agent waits for your answers to {0} questions: {1}"),
         ("wsSummary.now.goToChat", "到對話處理",                         "Go to the chat"),
         ("wsSummary.now.working", "agent 正在工作",                     "The agent is working"),
         ("wsSummary.now.failed", "agent 意外結束了，等你處理",          "The agent ended unexpectedly and waits for you"),
@@ -391,6 +392,26 @@ public static class Strings
         ("chat.permission.noReason", "（沒寫原因）",                       "(no reason given)"),
         ("chat.permission.withdrawn", "這個請求已取消",                     "This request was withdrawn"),
         ("chat.permission.allowedSession", "你允許了這段 session 的 {0}",  "You allowed for this session: {0}"),
+
+        // AskUserQuestion's question card, in the conversation and the inbox (ask-mockup).
+        ("ask.title",            "agent 問你 {0} 個問題",              "The agent asks you {0} question|The agent asks you {0} questions"),
+        ("ask.multi",            "可複選",                             "Pick any"),
+        ("ask.send",             "送出回答",                           "Send answers"),
+        ("ask.sending",          "送出中…",                            "Sending…"),
+        ("ask.missing",          "還有 {0} 題沒回答",                  "{0} question not answered yet|{0} questions not answered yet"),
+        ("ask.sendError",        "無法送出：{0}",                      "Could not send: {0}"),
+        ("ask.headerSep",        "、",                                 ", "),
+        ("ask.headersMore",      "{0}等",                              "{0}, …"),
+        ("chat.ask.answered",    "你回答了",                           "You answered"),
+        ("chat.ask.withdrawn",   "這些問題已取消",                     "These questions were withdrawn"),
+        ("chat.ask.toolAnswered", "已回答",                            "Answered"),
+        ("chat.ask.toolWithdrawn", "已取消",                           "Withdrawn"),
+        ("chat.state.waitingAnswer", "等你回答",                       "Waiting for your answer"),
+
+        // The developer's own long message, collapsed (collapse-when, ask-mockup's own-collapse-v1).
+        ("chat.me.showAll",      "顯示全部",                           "Show all"),
+        ("chat.me.collapse",     "收合",                               "Collapse"),
+        ("chat.me.chars",        "{0} 字",                             "{0} character|{0} characters"),
 
         // The permission mode button at the composer's bottom left and its menu (gui-design).
         ("chat.mode.label",      "權限",                               "Permissions"),
@@ -490,6 +511,7 @@ public static class Strings
         ("chats.clearSearch",    "清除搜尋",                           "Clear search"),
         ("chats.draft",          "尚未送出",                           "Not sent yet"),
         ("chats.waiting",        "等你允許",                           "Waiting for your permission"),
+        ("chats.waitingAnswer",  "等你回答",                           "Waiting for your answer"),
         ("chats.readOnly",       "只能閱讀",                           "Read only"),
         ("chats.delete",         "刪除",                               "Delete"),
         ("chats.delete.cancel",  "取消",                               "Cancel"),
