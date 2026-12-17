@@ -627,7 +627,19 @@ public sealed partial class DecisionGroupViewModel : InboxItemViewModel
     /// <summary>True when the app has a session of its own in the workspace (answerable-rule).</summary>
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SendCommand))]
+    [NotifyPropertyChangedFor(nameof(ShowsActions))]
     private bool _isAnswerable;
+
+    /// <summary>
+    /// False on the 規格 tab: the picked answers go with 送出 review there, so the group shows no send of its own
+    /// (open-cards-in-review). The inbox keeps it.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsActions))]
+    private bool _showsSend = true;
+
+    /// <summary>True when the send row (送出回答, 已送出, the confirmation) shows.</summary>
+    public bool ShowsActions => IsAnswerable && ShowsSend;
 
     /// <summary>"送出回答（n）", or "送出中…" while a send runs.</summary>
     [ObservableProperty]
@@ -743,16 +755,8 @@ public sealed partial class DecisionGroupViewModel : InboxItemViewModel
     // message-text, resend-scope: the header, then one line per answered card in card order; the picks stay.
     private async Task DeliverAsync()
     {
-        var answered = Cards.Where(c => c.IsAnswered && !c.IsLocked).ToList();
         var answers = Answered();
-        var text = string.Join(
-            "\n",
-            [
-                _localizer.Format("inbox.copy.header", WorkspaceId!),
-                .. answered.Select(c => c.Question.Length > 0
-                    ? _localizer.Format("inbox.send.line", c.Slug, c.Question, c.AnswerText)
-                    : _localizer.Format("inbox.send.lineNoQuestion", c.Slug, c.AnswerText)),
-            ]);
+        var text = string.Join("\n", [_localizer.Format("inbox.copy.header", WorkspaceId!), .. AnswerLines()]);
 
         SendErrorText = null;
         _isSending = true;
@@ -781,16 +785,33 @@ public sealed partial class DecisionGroupViewModel : InboxItemViewModel
         _notifications?.Show(SendErrorText);
     }
 
-    // The last line of the stderr tail of an app session the send left failed; otherwise the agent just did not get it.
-    private string FailureReason() =>
-        WorkspaceSessions.Find(_hub.State, WorkspaceId!) is { State: AgentSessionState.Failed, StdErrTail: { } tail }
+    private string FailureReason() => FailureReason(_hub.State, WorkspaceId!, _localizer);
+
+    /// <summary>
+    /// Why a send did not reach the agent: the last line of the stderr tail of an app session the send left failed;
+    /// otherwise the agent just did not get it. The 規格 tab's review says it the same way.
+    /// </summary>
+    internal static string FailureReason(HubState state, string workspaceId, Localizer localizer) =>
+        WorkspaceSessions.Find(state, workspaceId) is { State: AgentSessionState.Failed, StdErrTail: { } tail }
         && tail.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.Length > 0) is { } line
             ? line
-            : _localizer.Get("inbox.send.noAnswer");
+            : localizer.Get("inbox.send.noAnswer");
 
-    // The answers that count, by slug: what a send sends.
-    private Dictionary<string, CardAnswer> Answered() =>
+    /// <summary>One line per answered card in card order, as a send writes them (message-text).</summary>
+    internal IReadOnlyList<string> AnswerLines() =>
+    [
+        .. Cards.Where(c => c.IsAnswered && !c.IsLocked).Select(c => c.Question.Length > 0
+            ? _localizer.Format("inbox.send.line", c.Slug, c.Question, c.AnswerText)
+            : _localizer.Format("inbox.send.lineNoQuestion", c.Slug, c.AnswerText)),
+    ];
+
+    /// <summary>The answers that count, by slug: what a send sends.</summary>
+    internal Dictionary<string, CardAnswer> Answered() =>
         Cards.Where(c => c.IsAnswered && !c.IsLocked && c.Answer is not null).ToDictionary(c => c.Slug, c => c.Answer!, StringComparer.Ordinal);
+
+    /// <summary>The answers that count and differ from the ones last sent: what 送出 review would send anew.</summary>
+    internal int UnsentCount =>
+        Answered().Count(a => _sent is null || !_sent.Answers.TryGetValue(a.Key, out var was) || was != a.Value);
 
     private bool IsSent(Dictionary<string, CardAnswer> answers) =>
         _sent is { } sent

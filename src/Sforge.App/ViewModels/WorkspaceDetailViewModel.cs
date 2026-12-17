@@ -7,6 +7,7 @@ using Sforge.App.Core.Bridge;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Localization;
 using Sforge.App.Core.Permissions;
+using Sforge.App.Core.Review;
 using Sforge.App.Core.Setup;
 using Sforge.App.Services;
 
@@ -137,6 +138,9 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     private readonly INotificationService? _notifications;
     private readonly IMotionPreference? _motion;
 
+    /// <summary>The line comments of the 規格 tab (feature F).</summary>
+    public SpecReviewViewModel Review { get; }
+
     // The last list row and details seen for the open workspace: they stay when it leaves the list (workspace-gone).
     private WorkspaceInfo? _workspace;
     private WorkspaceDetail? _detail;
@@ -177,7 +181,8 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         Func<string, WorkspaceAbandonDialogViewModel>? abandonDialogs,
         IConversations? conversations,
         INotificationService? notifications,
-        IMotionPreference? motion = null)
+        IMotionPreference? motion = null,
+        IReviewStore? reviews = null)
     {
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(localizer);
@@ -193,6 +198,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         _conversations = conversations;
         _notifications = notifications;
         _motion = motion;
+        Review = new SpecReviewViewModel(hub, reviews, conversations, notifications, chat, localizer, time);
 
         BackText = localizer.Get("wsDetail.back");
         OpenFolderText = localizer.Get("wsDetail.openFolder");
@@ -206,7 +212,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         NumbersTitle = localizer.Get("wsSummary.numbers");
         ProgressTitle = localizer.Get("wsSummary.progress");
         SpecGoalTitle = localizer.Get("wsSpec.goal");
-        SpecOpenTitle = localizer.Get("wsSpec.open");
+        SpecOpenTitle = localizer.Get("wsSummary.open");
         SpecDecisionsTitle = localizer.Get("wsSpec.decisions");
         SpecAcceptanceTitle = localizer.Get("wsSpec.acceptance");
         RecommendedText = localizer.Get("wsSpec.recommended");
@@ -532,6 +538,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         FoldProgress();
         OpenCards = [.. req.Open.Select(o => OpenCard(o, req.Open))];
         OpenGroup = OpenGroupOf(state, workspace, req.Open);
+        Review.Update(state, workspace, _detail!, req, OpenGroup);
         Decisions = [.. req.Decisions.Select(d => new DecisionItemViewModel(d.Name, d.Decision ?? string.Empty, d.Why, d.By))];
         Cases = [.. req.Acceptance.Select(c => new CaseItemViewModel(c.Id, c.Level, c.Given, Numbered(c.Steps), c.Evidence))];
         ManualCases = [.. checks.Where(c => IsManual(c.Level))];
@@ -566,6 +573,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         ProgressFoldText = ProgressTodoText = null;
         OpenCards = [];
         OpenGroup = null;
+        Review.Clear();
         Decisions = [];
         Cases = [];
         ManualCases = [];
@@ -721,7 +729,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
 
         var group = OpenGroup is { } shown && string.Equals(shown.WorkspaceId, workspace.Id, StringComparison.Ordinal)
             ? shown
-            : new DecisionGroupViewModel(workspace.Id, _hub, _conversations, _folders, _notifications, _localizer, _time) { Chat = _chat };
+            : new DecisionGroupViewModel(workspace.Id, _hub, _conversations, _folders, _notifications, _localizer, _time) { Chat = _chat, ShowsSend = false };
         group.Update(state, workspace, open);
         return group;
     }

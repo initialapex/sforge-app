@@ -15,6 +15,8 @@
         <ResourceDictionary.MergedDictionaries>
             <!-- The inbox's decision cards: the Open section answers them in place (open-reuses-inbox-card). -->
             <views:DecisionCards />
+            <!-- The line comments of the 規格 tab (feature F). -->
+            <views:SpecReview />
         </ResourceDictionary.MergedDictionaries>
         <views:EqualsParameterConverter x:Key="EqualsParameter" />
         <views:OrdinalConverter x:Key="Ordinal" />
@@ -212,6 +214,34 @@
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
                     <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Attention}" />
+                </Trigger>
+                <Trigger Property="IsKeyboardFocused" Value="True">
+                    <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Ink}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- A section chip of the review bar (SectionNav-*): a sunken pill that scrolls to its section. -->
+        <Style x:Key="SectionChip" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
+            <Setter Property="Background" Value="{DynamicResource App.Brush.Sunken}" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
+                                CornerRadius="11" Padding="10,2">
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Muted}" />
                 </Trigger>
                 <Trigger Property="IsKeyboardFocused" Value="True">
                     <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Ink}" />
@@ -726,6 +756,13 @@
                                 <TextBlock Style="{StaticResource TabBadgeText}" Text="{Binding SpecBadge}"
                                            AutomationProperties.AutomationId="DetailBadge-Spec" />
                             </Border>
+                            <!-- The review's drafts and new answers, waiting for 送出 review. -->
+                            <Border Style="{StaticResource TabBadge}"
+                                    Visibility="{Binding Review.TabCountText, Converter={StaticResource PresenceToVisibilityConverter}}">
+                                <TextBlock Style="{StaticResource TabBadgeText}" Text="{Binding Review.TabCountText}"
+                                           AutomationProperties.Name="{Binding Review.TabCountName}"
+                                           AutomationProperties.AutomationId="SpecTabDraftCount" />
+                            </Border>
                         </StackPanel>
                     </RadioButton>
                     <RadioButton Style="{StaticResource DetailTab}" AutomationProperties.AutomationId="DetailTab-Checks"
@@ -746,10 +783,152 @@
                         </StackPanel>
                     </RadioButton>
                 </StackPanel>
+
+                <!-- The review bar of 規格 (mockup-v1): fixed under the tab strip, above the scrolling spec. Section
+                     chips on the left; 只看變更, the status, the draft count and 送出 review on the right. -->
+                <StackPanel Visibility="{Binding SelectedTab, Converter={StaticResource EqualsParameter}, ConverterParameter={x:Static vm:DetailTab.Spec}}">
+                <StackPanel DataContext="{Binding Review}" Visibility="{Binding GoalLine, Converter={StaticResource PresenceToVisibilityConverter}}">
+                    <GroupBox Style="{StaticResource AutomationGroup}" Margin="0,8,0,0" AutomationProperties.AutomationId="SpecReviewBar">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource MaterialDesignRaisedButton}" Height="32" Margin="12,0,0,0"
+                                    Content="{Binding Texts.Submit}" Command="{Binding SubmitCommand}"
+                                    ToolTip="{Binding SubmitTip}" ToolTipService.ShowOnDisabled="True"
+                                    AutomationProperties.AutomationId="ReviewSubmit" />
+                            <TextBlock DockPanel.Dock="Right" FontSize="13" FontWeight="Medium" Margin="12,0,0,0" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource App.Brush.AttentionSmallText}" Text="{Binding DraftCountText}"
+                                       AutomationProperties.AutomationId="ReviewDraftCount" />
+                            <TextBlock DockPanel.Dock="Right" Style="{StaticResource App.Muted}" FontSize="13" Margin="12,0,0,0" VerticalAlignment="Center"
+                                       Text="{Binding StatusText}" AutomationProperties.AutomationId="ReviewStatus" />
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0" VerticalAlignment="Center"
+                                        ToolTip="{Binding ChangesOnlyTip}" ToolTipService.ShowOnDisabled="True">
+                                <!-- The toolkit's disabled switch draws its track in 12 % black, invisible on the dark theme:
+                                     a muted track of the same geometry behind it keeps the switch readable while disabled. -->
+                                <Grid>
+                                    <Rectangle Width="40" Height="15" RadiusX="7.5" RadiusY="7.5" Margin="4.2,5,0,0"
+                                               HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False"
+                                               Fill="{DynamicResource App.Brush.Muted}" Opacity="0.35"
+                                               Visibility="{Binding HasChanges, Converter={StaticResource InverseBooleanToVisibilityConverter}}" />
+                                    <ToggleButton Style="{StaticResource MaterialDesignSwitchToggleButton}" IsChecked="{Binding ChangesOnly}"
+                                                  IsEnabled="{Binding HasChanges}"
+                                                  AutomationProperties.Name="{Binding ChangesOnlyText}"
+                                                  AutomationProperties.AutomationId="ChangesOnlyToggle" />
+                                </Grid>
+                                <TextBlock FontSize="13" Margin="6,0,0,0" VerticalAlignment="Center" Text="{Binding ChangesOnlyText}" />
+                            </StackPanel>
+                            <views:VisualItemsControl ItemsSource="{Binding Sections}" IsTabStop="False" Focusable="False" VerticalAlignment="Center">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:SectionChipViewModel}">
+                                        <Button Style="{StaticResource SectionChip}" Tag="{Binding Key}" Click="OnSectionChip"
+                                                AutomationProperties.Name="{Binding Label}"
+                                                AutomationProperties.AutomationId="{Binding Key, StringFormat='SectionNav-{0}'}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="{Binding Label}" />
+                                                <StackPanel Orientation="Horizontal" Margin="6,0,0,0" TextElement.Foreground="{DynamicResource App.Brush.AttentionSmallText}"
+                                                            Visibility="{Binding HasComments, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                                    <materialDesign:PackIcon Kind="CommentOutline" Width="13" Height="13" VerticalAlignment="Center" />
+                                                    <TextBlock Margin="2,0,0,0" Text="{Binding Comments}" />
+                                                </StackPanel>
+                                                <StackPanel Orientation="Horizontal" Margin="6,0,0,0" TextElement.Foreground="{DynamicResource App.Brush.Muted}"
+                                                            Visibility="{Binding HasChanges, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                                    <materialDesign:PackIcon Kind="Delta" Width="12" Height="12" VerticalAlignment="Center" />
+                                                    <TextBlock Margin="2,0,0,0" Text="{Binding Changes}" />
+                                                </StackPanel>
+                                                <TextBlock Margin="6,0,0,0" Foreground="{DynamicResource App.Brush.AttentionSmallText}" Text="{Binding Extra}"
+                                                           Visibility="{Binding Extra, Converter={StaticResource PresenceToVisibilityConverter}}" />
+                                            </StackPanel>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </views:VisualItemsControl>
+                        </DockPanel>
+                    </GroupBox>
+
+                    <!-- 送出 review: what goes, the optional overall comment; Ctrl+Enter sends, Esc cancels. -->
+                    <GroupBox Style="{StaticResource AutomationGroup}" Margin="0,8,0,0" AutomationProperties.AutomationId="ReviewSubmitPanel"
+                              Visibility="{Binding IsSubmitPanelOpen, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <Border Style="{StaticResource Card}" Margin="0">
+                            <StackPanel>
+                                <TextBlock FontSize="14" FontWeight="Bold" Text="{Binding Texts.Submit}" />
+                                <views:VisualItemsControl ItemsSource="{Binding PanelLines}" IsTabStop="False" Focusable="False" Margin="0,4,0,6">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock FontSize="13" Text="{Binding StringFormat='• {0}'}" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </views:VisualItemsControl>
+                                <TextBox Style="{StaticResource SpecReview.Field}" Text="{Binding OverallComment, UpdateSourceTrigger=PropertyChanged}"
+                                         materialDesign:HintAssist.Hint="{Binding Texts.OverallPlaceholder}"
+                                         AutomationProperties.Name="{Binding Texts.OverallPlaceholder}"
+                                         AutomationProperties.AutomationId="ReviewOverallComment"
+                                         IsVisibleChanged="OnFocusWhenShown">
+                                    <TextBox.InputBindings>
+                                        <KeyBinding Key="Enter" Modifiers="Control" Command="{Binding ConfirmSubmitCommand}" />
+                                        <KeyBinding Key="Escape" Command="{Binding CancelSubmitCommand}" />
+                                    </TextBox.InputBindings>
+                                </TextBox>
+                                <DockPanel Margin="0,8,0,0">
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                        <Button Style="{StaticResource SpecReview.Action}" Content="{Binding Texts.Cancel}" Command="{Binding CancelSubmitCommand}"
+                                                AutomationProperties.AutomationId="ReviewSubmitCancel" />
+                                        <Button Style="{StaticResource SpecReview.PrimaryAction}" Content="{Binding Texts.Send}" Command="{Binding ConfirmSubmitCommand}"
+                                                AutomationProperties.AutomationId="ReviewSubmitConfirm" />
+                                    </StackPanel>
+                                    <TextBlock Style="{StaticResource SpecReview.Hint}" Text="{Binding Texts.SubmitHint}" />
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+                    </GroupBox>
+
+                    <!-- Beside a terminal's agent: the composer's warning first, as the inbox's send. -->
+                    <Border Style="{StaticResource AbandonNote}" Margin="0,8,0,0" Background="{DynamicResource App.Brush.AttentionBackground}"
+                            Visibility="{Binding IsConfirming, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button Style="{StaticResource SpecReview.Action}" Content="{Binding Texts.ConfirmSend}" Command="{Binding ConfirmSendCommand}"
+                                        AutomationProperties.AutomationId="ReviewConfirmSend" />
+                                <Button Style="{StaticResource SpecReview.PrimaryAction}" Content="{Binding Texts.ConfirmCancel}" Command="{Binding CancelConfirmCommand}"
+                                        AutomationProperties.AutomationId="ReviewConfirmCancel" />
+                            </StackPanel>
+                            <TextBlock Style="{StaticResource AbandonNoteText}" VerticalAlignment="Center" Text="{Binding Texts.ConfirmText}"
+                                       AutomationProperties.AutomationId="ReviewConfirm" />
+                        </DockPanel>
+                    </Border>
+
+                    <!-- A send that failed: the drafts stay; 重試 sends again. -->
+                    <GroupBox Style="{StaticResource AutomationGroup}" Margin="0,8,0,0" AutomationProperties.AutomationId="ReviewError"
+                              Visibility="{Binding ErrorText, Converter={StaticResource PresenceToVisibilityConverter}}">
+                        <Border Style="{StaticResource AbandonNote}" Margin="0" Background="{DynamicResource App.Brush.ErrorBackground}">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Style="{StaticResource SpecReview.Action}" Content="{Binding Texts.Retry}"
+                                        Command="{Binding RetryCommand}" AutomationProperties.AutomationId="ReviewRetry" />
+                                <TextBlock Style="{StaticResource AbandonNoteText}" VerticalAlignment="Center" Foreground="{DynamicResource App.Brush.Error}"
+                                           Text="{Binding ErrorText}" />
+                            </DockPanel>
+                        </Border>
+                    </GroupBox>
+
+                    <!-- No agent session: drafts are kept; 啟動 lead opens the conversation, where a session starts. -->
+                    <GroupBox Style="{StaticResource AutomationGroup}" Margin="0,8,0,0" AutomationProperties.AutomationId="ReviewNoSession"
+                              Visibility="{Binding ShowsNoSession, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <Border Style="{StaticResource AbandonNote}" Margin="0" Background="{DynamicResource App.Brush.Sunken}">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Style="{StaticResource SpecReview.Action}" Content="{Binding Texts.StartSession}"
+                                        Command="{Binding StartSessionCommand}" AutomationProperties.AutomationId="ReviewStartSession" />
+                                <TextBlock Style="{StaticResource AbandonNoteText}" VerticalAlignment="Center" Text="{Binding Texts.NoSession}" />
+                            </DockPanel>
+                        </Border>
+                    </GroupBox>
+                </StackPanel>
+                </StackPanel>
             </StackPanel>
         </Border>
 
-        <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="24,18,24,40">
                 <!-- The workspace left the list: the last content stays below this line. -->
                 <Border CornerRadius="10" Padding="12,8" Margin="0,0,0,12" Background="{DynamicResource App.Brush.Sunken}"
@@ -979,98 +1158,112 @@
                     </StackPanel>
                 </StackPanel>
 
-                <!-- 規格 (read-only in v0.1): Goal, Open as decision cards, Decisions, Acceptance. -->
+                <!-- 規格: Goal, Open as decision cards, Decisions, Acceptance as commentable lines with their threads and
+                     change marks (feature F, mockup-v1 layout A); outdated threads at the bottom. -->
                 <StackPanel Visibility="{Binding SelectedTab, Converter={StaticResource EqualsParameter}, ConverterParameter={x:Static vm:DetailTab.Spec}}">
-                    <StackPanel Visibility="{Binding IsLoading, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
-                        <TextBlock Style="{StaticResource H2}" Margin="0,0,0,8" Text="{Binding SpecGoalTitle}" />
-                        <TextBlock Style="{StaticResource Body}" md:MarkdownText.Text="{Binding Goal}" AutomationProperties.AutomationId="SpecGoal" />
+                    <StackPanel DataContext="{Binding Review}"
+                                Visibility="{Binding DataContext.IsLoading, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
+                        <StackPanel.InputBindings>
+                            <KeyBinding Key="Enter" Modifiers="Control+Shift" Command="{Binding SubmitCommand}" />
+                        </StackPanel.InputBindings>
+                        <!-- 只看變更 hides an unchanged Goal with its heading; a muted line says so (HiddenCount-Goal). -->
+                        <TextBlock x:Name="SpecSection_Goal" Style="{StaticResource H2}" Margin="0,0,0,8" Text="{Binding Texts.Goal}"
+                                   Visibility="{Binding GoalLine.IsShown, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}" />
+                        <GroupBox Style="{StaticResource AutomationGroup}" AutomationProperties.AutomationId="SpecGoal"
+                                  Visibility="{Binding GoalLine.IsShown, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <ContentPresenter Content="{Binding GoalLine}" ContentTemplate="{StaticResource SpecReview.Line}" />
+                        </GroupBox>
+                        <TextBlock x:Name="SpecSection_GoalHidden" Style="{StaticResource App.Muted}" FontSize="12" Margin="0,12,0,0" Text="{Binding HiddenGoalText}"
+                                   Visibility="{Binding HiddenGoalText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                   AutomationProperties.AutomationId="HiddenCount-Goal" />
 
-                        <!-- Open: the inbox's decision cards with their send actions, answered in place (open-group-shared). -->
-                        <StackPanel Visibility="{Binding OpenGroup, Converter={StaticResource PresenceToVisibilityConverter}}">
-                            <TextBlock Style="{StaticResource H2}" Text="{Binding SpecOpenTitle}" />
-                            <GroupBox Style="{StaticResource AutomationGroup}" AutomationProperties.AutomationId="SpecOpenGroup"
-                                      AutomationProperties.Name="{Binding SpecOpenTitle}">
-                                <ContentPresenter Content="{Binding OpenGroup}" ContentTemplate="{StaticResource DecisionGroupBody}" />
-                            </GroupBox>
+                        <!-- Open: the inbox's decision cards answered in place; their answers go with 送出 review
+                             (open-cards-in-review), so the group shows no send of its own here. -->
+                        <StackPanel Visibility="{Binding ShowsOpen, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <StackPanel DataContext="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        Visibility="{Binding OpenGroup, Converter={StaticResource PresenceToVisibilityConverter}}">
+                                <WrapPanel>
+                                    <TextBlock x:Name="SpecSection_Open" Style="{StaticResource H2}" Text="{Binding SpecOpenTitle}" />
+                                    <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Margin="10,22,0,8" VerticalAlignment="Bottom"
+                                               Text="{Binding Review.Texts.OpenHint}" />
+                                </WrapPanel>
+                                <GroupBox Style="{StaticResource AutomationGroup}" AutomationProperties.AutomationId="SpecOpenGroup"
+                                          AutomationProperties.Name="{Binding SpecOpenTitle}">
+                                    <ContentPresenter Content="{Binding OpenGroup}" ContentTemplate="{StaticResource DecisionGroupBody}" />
+                                </GroupBox>
+                            </StackPanel>
                         </StackPanel>
 
-                        <TextBlock Style="{StaticResource H2}" Text="{Binding SpecDecisionsTitle}" />
-                        <views:VisualItemsControl ItemsSource="{Binding Decisions}" IsTabStop="False">
+                        <TextBlock x:Name="SpecSection_Decisions" Style="{StaticResource H2}" Text="{Binding Texts.Decisions}" />
+                        <views:VisualItemsControl ItemsSource="{Binding DecisionLines}" IsTabStop="False">
                             <ItemsControl.ItemTemplate>
-                                <DataTemplate DataType="{x:Type vm:DecisionItemViewModel}">
-                                    <GroupBox Style="{StaticResource AutomationGroup}"
-                                              AutomationProperties.AutomationId="{Binding Name, StringFormat='Decision-{0}'}"
-                                              AutomationProperties.Name="{Binding Name}">
-                                        <Border Style="{StaticResource Card}">
-                                            <StackPanel>
-                                                <WrapPanel>
-                                                    <TextBlock FontFamily="{StaticResource App.Font.Mono}" FontSize="13" FontWeight="Medium" Margin="0,0,10,0"
-                                                               Text="{Binding Name}" />
-                                                    <TextBlock Style="{StaticResource App.Muted}" FontSize="12" VerticalAlignment="Center" Text="{Binding By}"
-                                                               Visibility="{Binding By, Converter={StaticResource PresenceToVisibilityConverter}}" />
-                                                </WrapPanel>
-                                                <TextBlock FontSize="14" TextWrapping="Wrap" Margin="0,2,0,0" md:MarkdownText.Text="{Binding Decision}" />
-                                                <TextBlock Style="{StaticResource App.Muted}" FontSize="13" Margin="0,2,0,0" TextWrapping="Wrap"
-                                                           Visibility="{Binding Why, Converter={StaticResource PresenceToVisibilityConverter}}">
-                                                    <md:MarkdownText.Text>
-                                                        <MultiBinding StringFormat="{}{0}：{1}">
-                                                            <Binding Path="DataContext.WhyText" RelativeSource="{RelativeSource AncestorType=UserControl}" />
-                                                            <Binding Path="Why" />
-                                                        </MultiBinding>
-                                                    </md:MarkdownText.Text>
-                                                </TextBlock>
-                                            </StackPanel>
-                                        </Border>
-                                    </GroupBox>
+                                <DataTemplate DataType="{x:Type vm:SpecLineViewModel}">
+                                    <Border Style="{StaticResource Card}" Visibility="{Binding IsShown, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                        <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource SpecReview.Line}" />
+                                    </Border>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </views:VisualItemsControl>
+                        <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Margin="0,0,0,8" Text="{Binding HiddenDecisionsText}"
+                                   Visibility="{Binding HiddenDecisionsText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                   AutomationProperties.AutomationId="HiddenCount-Decisions" />
 
-                        <TextBlock Style="{StaticResource H2}" Text="{Binding SpecAcceptanceTitle}" />
+                        <TextBlock x:Name="SpecSection_Acceptance" Style="{StaticResource H2}" Text="{Binding Texts.Acceptance}" />
                         <views:VisualItemsControl ItemsSource="{Binding Cases}" IsTabStop="False">
                             <ItemsControl.ItemTemplate>
-                                <DataTemplate DataType="{x:Type vm:CaseItemViewModel}">
+                                <DataTemplate DataType="{x:Type vm:SpecCaseViewModel}">
                                     <GroupBox Style="{StaticResource AutomationGroup}"
+                                              Visibility="{Binding IsShown, Converter={StaticResource BooleanToVisibilityConverter}}"
                                               AutomationProperties.AutomationId="{Binding Id, StringFormat='Case-{0}'}"
                                               AutomationProperties.Name="{Binding Id}">
                                         <Border Style="{StaticResource Card}">
                                             <StackPanel>
-                                                <WrapPanel>
+                                                <WrapPanel Margin="0,0,0,4">
+                                                    <Border Style="{StaticResource SpecReview.Mark}" VerticalAlignment="Center"
+                                                            Visibility="{Binding MarkText, Converter={StaticResource PresenceToVisibilityConverter}}">
+                                                        <TextBlock Text="{Binding MarkText}" />
+                                                    </Border>
                                                     <TextBlock FontFamily="{StaticResource App.Font.Mono}" FontSize="13" FontWeight="Medium" Margin="0,0,10,0"
                                                                VerticalAlignment="Center" Text="{Binding Id}" />
                                                     <Border Style="{StaticResource App.Badge}" Margin="0,0,10,0"
                                                             Visibility="{Binding Level, Converter={StaticResource PresenceToVisibilityConverter}}">
                                                         <TextBlock FontSize="12" Foreground="{DynamicResource App.Brush.Muted}" Text="{Binding Level}" />
                                                     </Border>
-                                                    <TextBlock Style="{StaticResource App.Mono}" VerticalAlignment="Center" Text="{Binding Evidence}"
+                                                    <TextBlock Style="{StaticResource App.Mono}" VerticalAlignment="Center" Margin="0,0,10,0" Text="{Binding Evidence}"
                                                                Visibility="{Binding Evidence, Converter={StaticResource PresenceToVisibilityConverter}}" />
+                                                    <TextBlock Style="{StaticResource App.Muted}" FontSize="12" VerticalAlignment="Center" Text="{Binding RemovedText}"
+                                                               Visibility="{Binding RemovedText, Converter={StaticResource PresenceToVisibilityConverter}}" />
                                                 </WrapPanel>
-                                                <StackPanel Margin="0,4,0,0" Visibility="{Binding Given, Converter={StaticResource PresenceToVisibilityConverter}}">
-                                                    <TextBlock Style="{StaticResource App.Muted}" FontSize="12"
-                                                               Text="{Binding DataContext.GivenText, RelativeSource={RelativeSource AncestorType=UserControl}}" />
-                                                    <TextBlock FontSize="14" TextWrapping="Wrap" md:MarkdownText.Text="{Binding Given}" />
-                                                </StackPanel>
-                                                <views:VisualItemsControl ItemsSource="{Binding Steps}" IsTabStop="False" AlternationCount="1000" Margin="0,4,0,0">
-                                                    <ItemsControl.ItemTemplate>
-                                                        <DataTemplate>
-                                                            <TextBlock FontSize="14" TextWrapping="Wrap" md:MarkdownText.Text="{Binding}">
-                                                                <AutomationProperties.AutomationId>
-                                                                    <MultiBinding StringFormat="CaseStep-{0}-{1}">
-                                                                        <Binding Path="DataContext.Id" RelativeSource="{RelativeSource AncestorType=ItemsControl}" />
-                                                                        <Binding Path="(ItemsControl.AlternationIndex)" RelativeSource="{RelativeSource TemplatedParent}"
-                                                                                 Converter="{StaticResource Ordinal}" />
-                                                                    </MultiBinding>
-                                                                </AutomationProperties.AutomationId>
-                                                            </TextBlock>
-                                                        </DataTemplate>
-                                                    </ItemsControl.ItemTemplate>
-                                                </views:VisualItemsControl>
+                                                <views:VisualItemsControl ItemsSource="{Binding Lines}" IsTabStop="False" Focusable="False"
+                                                              ItemTemplate="{StaticResource SpecReview.Line}" />
                                             </StackPanel>
                                         </Border>
                                     </GroupBox>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </views:VisualItemsControl>
+                        <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Text="{Binding HiddenAcceptanceText}"
+                                   Visibility="{Binding HiddenAcceptanceText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                   AutomationProperties.AutomationId="HiddenCount-Acceptance" />
+
+                        <!-- 過時的留言: unresolved threads whose line was removed before the last submit, with the line quoted. -->
+                        <StackPanel Visibility="{Binding OutdatedThreads.Count, Converter={StaticResource PresenceToVisibilityConverter}}">
+                            <TextBlock Style="{StaticResource H2}" Text="{Binding Texts.OutdatedTitle}" />
+                            <views:VisualItemsControl ItemsSource="{Binding OutdatedThreads}" IsTabStop="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:CommentThreadViewModel}">
+                                        <Border Style="{StaticResource Card}">
+                                            <StackPanel>
+                                                <TextBlock Style="{StaticResource App.Mono}" Text="{Binding Anchor}" />
+                                                <TextBlock Style="{StaticResource App.Muted}" FontSize="13" TextWrapping="Wrap" Margin="0,2,0,4"
+                                                           TextDecorations="Strikethrough" Text="{Binding Quote}" />
+                                                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource SpecReview.Thread}" Margin="-28,0,0,0" />
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </views:VisualItemsControl>
+                        </StackPanel>
                     </StackPanel>
                 </StackPanel>
 

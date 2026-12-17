@@ -43,12 +43,14 @@ of the workspace. When a rule before the Open rule wins while Open entries wait,
   refreshes. The current line has a 4 px bar and a tint in the banner's state color and a small state word on the
   right (進行中, 等你, 暫停, 失敗); while the banner is 執行中 and Windows animation effects are on
   (`SystemParameters.ClientAreaAnimation`), its background pulses (2.4 s, opacity 0 -> 12 % -> 0).
-- 規格 (native WPF; F replaces it in v0.2): Goal, Open as the inbox's decision group (the shared card of
-  `Views/DecisionCards.xaml`, the same `DecisionGroupViewModel`, hub draft and send message as the inbox,
-  [inbox.md](inbox.md)): answerable with an app session in the workspace, read-only with the hint otherwise; a pick on
-  either page shows on the other. Unlike the inbox it also shows an entry whose `after:` names an entry still in Open,
-  locked (muted, 等「<after>」回答後才能決定, options as text, no answer). Then Decisions (name, decision, why, by),
-  Acceptance (id, level, given, numbered steps, evidence). Req section names stay English in both languages (APP-14).
+- 規格 (native WPF, line comments of feature F, [Line comments](#line-comments-規格)): a review bar under the tab
+  strip, then Goal, 待決定 (Open as the inbox's decision group: the shared card of `Views/DecisionCards.xaml`, the same
+  `DecisionGroupViewModel` and hub draft as the inbox, [inbox.md](inbox.md); answerable with an app session in the
+  workspace, read-only with the hint otherwise; a pick on either page shows on the other; on this tab the group has no
+  send button of its own: its answers go with 送出 review. Unlike the inbox it also shows an entry whose `after:` names
+  an entry still in Open, locked: muted, 等「<after>」回答後才能決定, options as text, no answer), Decisions (name,
+  decision, why, by), Acceptance (id, level, evidence; the given and numbered steps are commentable lines). Req
+  section names stay English in both languages (APP-14), except the Open heading, which reads 待決定 like its chip.
 - 驗收 (read-only in v0.1): 手動 above 自動 (auto and agent cases), in req order. Results: 通過 (PASS or PASS+NOTES
   at HEAD), 未通過 with its note, 無法判定, "舊結果 · <short commit>" for a result of another commit, 還沒執行; a
   manual case reads 驗證階段才檢查 outside phase verify and 等你檢查 (with its given and steps) in phase verify when it
@@ -84,6 +86,25 @@ does nothing. A failure keeps the dialog and the reason and shows 無法放棄�
 shows the workspace list and the Snackbar 已放棄 <title>. The app must be on the main checkout: from inside a workshop
 folder the CLI refuses abandon, which shows as a read failure.
 
+## Line comments (規格)
+
+Feature F (mockup spec-review-v1, layout A). Every Goal, Decision, case Given and case step is a line; hovering or
+focusing it shows a + in the gutter; the box adds a draft on Ctrl+Enter (Esc cancels). Comments live in the worktree's
+`.sforge/review.json` (not in git): drafts survive a restart and are written without a session (送出 review is then
+disabled and `ReviewNoSession` offers 啟動 lead). 送出 review opens a small panel (counts, optional overall comment;
+Ctrl+Enter sends); one message goes to the workspace's session: a header with the round, one "[c<n>] <anchor>「<line>」:
+<text>" per draft (follow-ups name the comment they answer), the picked Open answers as the inbox sends them, the
+overall comment, and the instruction to reply under "## c<n>" in `.sforge/review-replies.md`. After a sent review the
+drafts read 已送出 · 等 agent 回覆, the round and the spec at that moment (the snapshot) are saved, the Open answers count
+as sent (as the inbox's send), and a Snackbar offers 看對話; a failed send keeps every draft and shows `ReviewError`.
+The watcher treats `review-replies.md` like req.md, so a write by the agent refreshes the tab: each "## c<n>" text is a
+reply block under that comment. 解決 (developer only, never sent) folds a thread to one dashed line; replying to it
+opens it again as a draft follow-up for the next review. Since the last submit, lines are marked against the snapshot:
+新 (green bar), 改 (orange bar, word diff: inserted green, deleted red struck through; Chinese per character), 已刪
+(a ghost line, its threads marked 過時, no new comment; after the next submit unresolved outdated threads move to
+過時的留言 at the bottom). 只看變更 (n) hides lines without a change or a new reply, with HiddenCount lines; the next
+submit clears the marks. Section chips show unresolved threads and changes per section.
+
 ## Entry points
 - `WorkspaceOpen-<id>` on a row of the workspace list.
 
@@ -111,7 +132,18 @@ folder the CLI refuses abandon, which shows as a read failure.
 | `ProgressList`, `ProgressFoldToggle`, `ProgressTodoToggle` | The Progress list and its two fold buttons (only when something folds) |
 | `ProgressLine-<id>`, `ProgressMark-<id>`, `ProgressNote-<id>` | A Progress line (Name = step text), its mark and note |
 | `SpecGoal`, `SpecOpenGroup` | 規格: goal, and the Open group; its cards carry the inbox ids (`InboxCard-<ws>-<slug>`, `InboxCardQuestion-…`, `InboxCardOption-…-<n>` from 0, `InboxCardHint-…`, `InboxCardLocked-…`, `InboxSendAnswers-<ws>`, …: [inbox.md](inbox.md)) |
-| `Decision-<name>`, `Case-<id>`, `CaseStep-<id>-<n>` | 規格: Decisions and Acceptance |
+| `Decision-<name>`, `Case-<id>`, `CaseGiven-<id>`, `CaseStep-<id>-<n>` | 規格: the commentable lines (Goal is `Goal`); `LineText-<anchor>`, `LineWhy-<anchor>` their texts |
+| `SpecReviewBar`, `SectionNav-<Goal\|Open\|Decisions\|Acceptance>`, `SpecSection_Open` | 規格: the review bar, its section chips, the 待決定 heading |
+| `ChangesOnlyToggle`, `ReviewStatus`, `ReviewDraftCount`, `ReviewSubmit`, `SpecTabDraftCount` | 只看變更 (n), status text, "N 則留言 · N 個回答", 送出 review, the "N 草稿" tab badge |
+| `ReviewSubmitPanel`, `ReviewOverallComment`, `ReviewSubmitConfirm`, `ReviewSubmitCancel` | The submit panel |
+| `ReviewConfirm`, `ReviewConfirmSend`, `ReviewConfirmCancel` | The confirmation beside a terminal's agent |
+| `ReviewError`, `ReviewRetry`, `ReviewNoSession`, `ReviewStartSession` | Send failed + 重試; no session + 啟動 lead (opens the chat panel) |
+| `CommentAdd-<anchor>`, `CommentBox-<anchor>`, `CommentBoxAdd-<anchor>`, `CommentBoxCancel-<anchor>` | The + of a line and its comment box |
+| `Thread-<c>`, `CommentText-<c>`, `CommentState-<c>`, `CommentEdit-<c>`, `CommentDelete-<c>`, `CommentEditBox-<c>`, `CommentEditSave-<c>`, `CommentEditCancel-<c>` | A thread and its root comment (`<c>` = c1, c2, … of review.json) |
+| `ThreadReplyText-<c>`, `ThreadReplyText-<c>-<n>` | The agent's replies to a comment, one block each (n from 2) |
+| `ThreadReply-<c>`, `ThreadResolve-<c>`, `ThreadReopen-<c>`, `ThreadExpand-<c>`, `ThreadReplyBox-<c>`, `ThreadReplyAdd-<c>`, `ThreadReplyCancel-<c>` | Thread actions; a resolved thread is one `ThreadExpand-<c>` line |
+| `FollowupText-<c>-<n>`, `FollowupDelete-<c>-<n>`, `CommentOutdated-<c>` | A follow-up draft of root `<c>`; the 過時 mark |
+| `ChangeMark-<anchor>`, `ChangeDiff-<anchor>`, `HiddenCount-<Goal\|Decisions\|Acceptance>` | 新／改／已刪 (right end of the row), the word diff, what 只看變更 hides |
 | `ChecksManualTitle`, `ChecksAutoTitle`, `ChecksHint` | 驗收 section titles and hint |
 | `Check-<id>`, `CheckResult-<id>`, `CheckBy-<id>`, `CheckNote-<id>`, `CheckEvidence-<id>` | 驗收: a case |
 
@@ -246,6 +278,26 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
   2. Click `DetailOpenTerminal` -> within 5 s a new WindowsTerminal (or powershell) process whose folder is V's
      worktree; stop only the processes the click created, by id (compare the process list before and after).
 - Evidence: the before/after lists, screenshots.
+
+### spec-review.lines / spec-review.diff / spec-review.store / spec-review.replies / spec-review.draft / spec-review.submit / spec-review.thread / spec-review.changes  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (SpecLinesTests, SpecDiffTests, ReviewStoreTests, ReviewRepliesTests, RepliesWatchTests, SpecReviewTests).
+
+### spec-review.app  [agent]
+- Preconditions: a throwaway repository (not a worktree of this repo) with a workspace in phase spec whose req has
+  Decisions, a case and an Open entry; the app entered; an app session started from the chat panel (a cheap model).
+- Steps:
+  1. 規格: hover a Decision line, `CommentAdd-Decision-<slug>`, type, Ctrl+Enter -> draft c1 under the line,
+     `ReviewDraftCount` and `SpecTabDraftCount` count it; review.json holds it.
+  2. Pick an Open option, `ReviewSubmit`, `ReviewOverallComment`, `ReviewSubmitConfirm` -> the chat panel shows the
+     message; `CommentState-c1` reads 已送出 · 等 agent 回覆.
+  3. Write review-replies.md ("## c1", twice) and change that Decision in req.md -> `ThreadReplyText-c1` and
+     `-c1-2`, `ChangeMark-Decision-<slug>` 改 with `ChangeDiff`; `ChangesOnlyToggle` hides unchanged lines.
+  4. `ThreadResolve-c1` -> one `ThreadExpand-c1` line, nothing sent; expand, `ThreadReply-c1`, Ctrl+Enter -> reopened,
+     draft c2 with replyTo c1.
+  5. The Open cards on 規格 have no `InboxSendAnswers-*`; the inbox's card keeps it with the same pick.
+- Evidence: screenshots and trees per step; review.json copies.
+- Gotcha: a real agent in 自動 mode may write its own replies and change the req before you do; keep its file as
+  evidence and write yours after it.
 
 ### cli.abandon / abandon.preview / abandon.run / agent-sessions.end-workspace / detail.abandon-button / detail.abandon-dialog / detail.abandon-confirm  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (SforgeCliAbandonTests, WorkspaceAbandonerTests,
