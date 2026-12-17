@@ -36,6 +36,45 @@ public sealed class FakeWorkspaceOpener : IWorkspaceOpener
 }
 
 /// <summary>
+/// Records what the abandon dialog asks of the abandoner. <see cref="PreviewResult"/> and <see cref="AbandonResult"/>
+/// are the answers (null = abandoned); a gate, when set, keeps the call running until the test completes it.
+/// </summary>
+public sealed class FakeWorkspaceAbandoner : IWorkspaceAbandoner
+{
+    public List<(string Repository, string ExePath)> Used { get; } = [];
+
+    public List<(string WorkspaceId, string Worktree)> Previews { get; } = [];
+
+    public List<(string WorkspaceId, string? Reason)> Abandons { get; } = [];
+
+    public AbandonPreviewResult PreviewResult { get; set; } = new(new AbandonPreview([], 0), null);
+
+    public TaskCompletionSource<AbandonPreviewResult>? PreviewGate { get; set; }
+
+    public string? AbandonResult { get; set; }
+
+    public TaskCompletionSource<string?>? AbandonGate { get; set; }
+
+    /// <summary>Called with "abandon:&lt;id&gt;:&lt;reason&gt;" when an abandon starts, so a test can see the order of calls.</summary>
+    public Action<string>? OnCall { get; set; }
+
+    public void Use(string repository, string exePath) => Used.Add((repository, exePath));
+
+    public Task<AbandonPreviewResult> PreviewAsync(string workspaceId, string worktree, CancellationToken cancellationToken = default)
+    {
+        Previews.Add((workspaceId, worktree));
+        return PreviewGate?.Task ?? Task.FromResult(PreviewResult);
+    }
+
+    public Task<string?> AbandonAsync(string workspaceId, string? reason, CancellationToken cancellationToken = default)
+    {
+        Abandons.Add((workspaceId, reason));
+        OnCall?.Invoke($"abandon:{workspaceId}:{reason}");
+        return AbandonGate?.Task ?? Task.FromResult(AbandonResult);
+    }
+}
+
+/// <summary>
 /// A hub, a fixed clock and the detail page's fakes, with builders for the CLI views (req show, verify list) that
 /// the details slice holds.
 /// </summary>
@@ -57,8 +96,18 @@ public sealed class DetailHarness
 
     public FakeTerminalLauncher Terminal { get; } = new();
 
+    public FakeWorkspaceAbandoner Abandoner { get; } = new();
+
+    public FakeAgentSessions Sessions { get; } = new();
+
+    public FakeNotifications Notifications { get; } = new();
+
     public WorkspaceDetailViewModel Create(AppLocale locale = AppLocale.TraditionalChinese) =>
-        new(Hub, Details, Navigation, Folders, Terminal, new Localizer(locale), Time);
+        new(Hub, Details, Navigation, Folders, Terminal, new Localizer(locale), Time, null, id => Dialog(id, locale));
+
+    /// <summary>The 放棄 confirmation of <paramref name="workspaceId"/> over this harness's hub and fakes.</summary>
+    public WorkspaceAbandonDialogViewModel Dialog(string workspaceId, AppLocale locale = AppLocale.TraditionalChinese) =>
+        new(workspaceId, Hub, Abandoner, Sessions, Navigation, Notifications, new Localizer(locale));
 
     public static WorkspaceInfo Ws(
         string id,

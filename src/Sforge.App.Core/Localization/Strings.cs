@@ -274,6 +274,28 @@ public static class Strings
         ("wsDetail.error",       "無法讀取工作區內容：{0}",            "The workspace could not be read: {0}"),
         ("wsDetail.gone",        "這個工作區已經結束（不在 sforge list 裡）", "This workspace has ended (sforge list no longer shows it)"),
 
+        // Workspace detail: 放棄 and its confirmation (abandon-mockup)
+        ("detail.abandon",       "放棄",                               "Abandon"),
+        ("detail.abandon.title", "放棄「{0}」？",                      "Abandon “{0}”?"),
+        ("detail.abandon.text",  "放棄會刪除這個工作區的 worktree 和本機分支。還沒合併的工作會遺失，無法復原。", "Abandoning deletes this workspace's worktree and local branch. Work that is not merged is lost and cannot be restored."),
+        ("detail.abandon.reading", "正在檢查會遺失哪些 commit…",       "Checking which commits would be lost…"),
+        ("detail.abandon.noCommits", "沒有會遺失的 commit：分支上的 commit 都已經在 {0} 裡。", "No commits would be lost: every commit of the branch is already in {0}."),
+        ("detail.abandon.commitCount", "會遺失 {0} 個 commit",         "{0} commit would be lost|{0} commits would be lost"),
+        ("detail.abandon.uncommitted", "另有 {0} 個檔案的修改還沒 commit，也會遺失。", "{0} file has changes that are not committed; they are lost too.|{0} files have changes that are not committed; they are lost too."),
+        ("detail.abandon.readError", "無法檢查會遺失哪些 commit：{0}。沒有這份清單就不能放棄；可以重試，或在終端機執行 sforge abandon。", "Could not check which commits would be lost: {0}. Without that list the app cannot abandon; retry, or run sforge abandon in a terminal."),
+        ("detail.abandon.agentNote", "這個工作區有 app 的 agent 對話，放棄前會先停止它。", "The app's agent session in this workspace is stopped before abandoning."),
+        ("detail.abandon.terminalWorking", "終端機裡的 agent 正在這個工作區工作。app 不會停止它；先在終端機結束它，否則刪除資料夾可能失敗，或它之後會寫進已刪除的資料夾。", "A terminal's agent is working in this workspace. The app does not stop it; end it in the terminal first, or the folder delete may fail, or the agent writes into a deleted folder."),
+        ("detail.abandon.terminalWaiting", "終端機裡的 agent 正在這個工作區等你回覆。app 不會停止它；先在終端機結束它，否則刪除資料夾可能失敗，或它之後會寫進已刪除的資料夾。", "A terminal's agent is waiting for you in this workspace. The app does not stop it; end it in the terminal first, or the folder delete may fail, or the agent writes into a deleted folder."),
+        ("detail.abandon.reason", "原因（選填）",                       "Reason (optional)"),
+        ("detail.abandon.reasonHelp", "填寫時，會先把這個任務連同原因封存再刪除；留空就不封存任何紀錄。", "With a reason, the task is archived with it before the delete; left empty, nothing is archived."),
+        ("detail.abandon.busy",  "正在放棄…（停止 agent、封存、刪除 worktree 和分支）", "Abandoning… (stopping the agent, archiving, deleting the worktree and branch)"),
+        ("detail.abandon.busyNoReason", "正在放棄…（停止 agent、刪除 worktree 和分支）", "Abandoning… (stopping the agent, deleting the worktree and branch)"),
+        ("detail.abandon.error", "無法放棄：{0}。關閉使用這個資料夾的程式後再試一次。", "Could not abandon: {0}. Close the programs that use this folder, then try again."),
+        ("detail.abandon.cancel", "取消",                              "Cancel"),
+        ("detail.abandon.retry", "重試",                               "Retry"),
+        ("detail.abandon.confirm", "放棄工作區",                       "Abandon workspace"),
+        ("detail.abandon.done",  "已放棄 {0}",                         "Abandoned {0}"),
+
         // Workspace detail: summary tab
         ("wsSummary.now",        "現在",                               "Now"),
         ("wsSummary.now.terminalWaiting", "agent 在終端機等你回覆，請回到終端機", "The agent is waiting for your reply in its terminal. Go back to the terminal."),

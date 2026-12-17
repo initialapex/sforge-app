@@ -105,6 +105,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     private readonly Localizer _localizer;
     private readonly TimeProvider _time;
     private readonly IChatPanel? _chat;
+    private readonly Func<string, WorkspaceAbandonDialogViewModel>? _abandonDialogs;
 
     // The last list row and details seen for the open workspace: they stay when it leaves the list (workspace-gone).
     private WorkspaceInfo? _workspace;
@@ -118,7 +119,8 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         ITerminalLauncher terminal,
         Localizer localizer,
         TimeProvider time,
-        IChatPanel? chat = null)
+        IChatPanel? chat = null,
+        Func<string, WorkspaceAbandonDialogViewModel>? abandonDialogs = null)
     {
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(localizer);
@@ -130,10 +132,12 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         _localizer = localizer;
         _time = time;
         _chat = chat;
+        _abandonDialogs = abandonDialogs;
 
         BackText = localizer.Get("wsDetail.back");
         OpenFolderText = localizer.Get("wsDetail.openFolder");
         OpenTerminalText = localizer.Get("wsDetail.openTerminal");
+        AbandonText = localizer.Get("detail.abandon");
         SummaryTabText = localizer.Get("wsDetail.tab.summary");
         SpecTabText = localizer.Get("wsDetail.tab.spec");
         ChecksTabText = localizer.Get("wsDetail.tab.checks");
@@ -168,6 +172,9 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     public string OpenFolderText { get; }
 
     public string OpenTerminalText { get; }
+
+    /// <summary>放棄 (DetailAbandon).</summary>
+    public string AbandonText { get; }
 
     public string SummaryTabText { get; }
 
@@ -204,7 +211,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     public string GivenText { get; }
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(OpenFolderCommand), nameof(OpenTerminalCommand))]
+    [NotifyCanExecuteChangedFor(nameof(OpenFolderCommand), nameof(OpenTerminalCommand), nameof(AbandonCommand))]
     private string? _workspaceId;
 
     [ObservableProperty]
@@ -252,7 +259,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     private string? _errorText;
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(OpenFolderCommand), nameof(OpenTerminalCommand))]
+    [NotifyCanExecuteChangedFor(nameof(OpenFolderCommand), nameof(OpenTerminalCommand), nameof(AbandonCommand))]
     private bool _isGone;
 
     [ObservableProperty]
@@ -289,12 +296,23 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     [ObservableProperty]
     private string? _checksHint;
 
+    /// <summary>The open 放棄 confirmation (DetailAbandonDialog); null when none is open.</summary>
+    [ObservableProperty]
+    private WorkspaceAbandonDialogViewModel? _abandonDialog;
+
     /// <summary>Shows the workspace: picks the first tab by phase, asks for fresh details, and navigates here.</summary>
     public void Open(string workspaceId)
     {
         ArgumentNullException.ThrowIfNull(workspaceId);
         _workspace = null;
         _detail = null;
+
+        // A confirmation left open belongs to the workspace shown before; one that runs finishes on its own.
+        if (AbandonDialog is { IsBusy: false })
+        {
+            AbandonDialog = null;
+        }
+
         WorkspaceId = workspaceId;
         Build(_hub.State);
         SelectedTab = _workspace?.Phase switch
@@ -361,6 +379,22 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         {
             _terminal.Open([], workspace.Path);
         }
+    }
+
+    /// <summary>放棄: opens the confirmation for the open workspace and starts reading what would be lost.</summary>
+    [RelayCommand(CanExecute = nameof(CanUseWorktree))]
+    private void Abandon()
+    {
+        if (_abandonDialogs is null || WorkspaceId is not { } id)
+        {
+            return;
+        }
+
+        var dialog = _abandonDialogs(id);
+        AbandonDialog = dialog;
+
+        // ReadAsync never throws: a failed read shows in the dialog with 重試.
+        _ = dialog.ReadAsync();
     }
 
     private bool CanUseWorktree() => WorkspaceId is not null && !IsGone;

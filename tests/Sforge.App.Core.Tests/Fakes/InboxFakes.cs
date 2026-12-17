@@ -46,7 +46,14 @@ public sealed class FakeClaudeSession(ClaudeSessionSpec spec) : IClaudeSession
         return Task.CompletedTask;
     }
 
-    public Task StopAsync() => Task.CompletedTask;
+    /// <summary>How many times the session was stopped (its process ended).</summary>
+    public int Stops { get; private set; }
+
+    public Task StopAsync()
+    {
+        Stops++;
+        return Task.CompletedTask;
+    }
 
     /// <summary>Raises an event as claude's reader would; a <see cref="SessionEnded"/> also completes the session.</summary>
     public void Raise(ChatEvent e)

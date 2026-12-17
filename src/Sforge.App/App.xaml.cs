@@ -245,6 +245,10 @@ public partial class App : Application
         services.AddSingleton<MergeSource>();
         services.AddSingleton<IMergeSource>(sp => sp.GetRequiredService<MergeSource>());
         services.AddSingleton<IWorkspaceCloser, WorkspaceCloser>();
+        // 放棄 on the detail page runs sforge abandon like 收尾 runs sforge close (abandon-shapes).
+        services.AddSingleton<IWorkspaceAbandoner, WorkspaceAbandoner>();
+        services.AddSingleton<Func<string, WorkspaceAbandonDialogViewModel>>(sp => workspaceId =>
+            ActivatorUtilities.CreateInstance<WorkspaceAbandonDialogViewModel>(sp, workspaceId));
 
         // Pages. The inbox subscribes to the hub once, so it lives as long as the app.
         services.AddSingleton<InboxViewModel>();

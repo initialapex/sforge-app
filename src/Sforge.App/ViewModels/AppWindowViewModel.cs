@@ -32,7 +32,8 @@ public partial class AppWindowViewModel(
     QuickNoteSettingsFile? noteSettings = null,
     ITrayNotices? trayNotices = null,
     LanguageMenuViewModel? languageMenu = null,
-    IAppRelauncher? relauncher = null) : ObservableObject
+    IAppRelauncher? relauncher = null,
+    IWorkspaceAbandoner? abandoner = null) : ObservableObject
 {
     // True from 結束 until 取消; the notice of the first hide, read once from the data folder.
     private bool _exiting;
@@ -405,8 +406,9 @@ public partial class AppWindowViewModel(
         _ = workspaces.OpenAsync(check.Folder, check.ExePath ?? string.Empty);
 
         // The inbox's 可以收尾: the merge check fetches the base branch now and then on its triggers, and 收尾 runs
-        // sforge close with the same exe in this repository (close-section).
+        // sforge close with the same exe in this repository (close-section); 放棄 runs sforge abandon the same way.
         closer?.Use(check.Folder, check.ExePath ?? string.Empty);
+        abandoner?.Use(check.Folder, check.ExePath ?? string.Empty);
         _ = merges?.OpenAsync(check.Folder);
 
         // The sessions the chat panel starts have their commands checked (sforge guard) with the same exe.
