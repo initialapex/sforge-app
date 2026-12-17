@@ -29,6 +29,9 @@
     <Color x:Key="App.Color.OkBackground">#1B2A1F</Color>
     <Color x:Key="App.Color.Failed">#DC9F98</Color>
     <Color x:Key="App.Color.FailedBackground">#2F1C1B</Color>
+    <!-- A running agent: the status banner, the running Progress row and the state dot (7.5:1 on RunningBackground, 8.3:1 on Surface). -->
+    <Color x:Key="App.Color.Running">#8FB4E0</Color>
+    <Color x:Key="App.Color.RunningBackground">#172131</Color>
     <Color x:Key="App.Color.Error">#FF5A52</Color>
     <Color x:Key="App.Color.ErrorBackground">#3B1514</Color>
 
@@ -56,6 +59,8 @@
     <SolidColorBrush x:Key="App.Brush.OkBackground" Color="{StaticResource App.Color.OkBackground}" />
     <SolidColorBrush x:Key="App.Brush.Failed" Color="{StaticResource App.Color.Failed}" />
     <SolidColorBrush x:Key="App.Brush.FailedBackground" Color="{StaticResource App.Color.FailedBackground}" />
+    <SolidColorBrush x:Key="App.Brush.Running" Color="{StaticResource App.Color.Running}" />
+    <SolidColorBrush x:Key="App.Brush.RunningBackground" Color="{StaticResource App.Color.RunningBackground}" />
     <SolidColorBrush x:Key="App.Brush.Error" Color="{StaticResource App.Color.Error}" />
     <SolidColorBrush x:Key="App.Brush.ErrorBackground" Color="{StaticResource App.Color.ErrorBackground}" />
 

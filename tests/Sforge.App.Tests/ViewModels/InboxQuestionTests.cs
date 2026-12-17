@@ -135,9 +135,9 @@ public sealed class QuestionWaitingTextsTests
 
         h.Hub.Apply(new PermissionRequested(ChatPanelAskTests.Question(S, "q"), DetailHarness.Now));
 
-        Assert.Equal("agent 等你回答 2 個問題：顏色、水果", page.Now!.Text);
-        Assert.True(page.Now.NeedsYou);
-        Assert.Equal("到對話處理", page.Now.ActionText);
+        Assert.Equal("agent 等你回答 2 個問題：顏色、水果", page.Banner!.Text);
+        Assert.Equal(BannerState.Waiting, page.Banner.State);
+        Assert.Equal("到對話處理", page.Banner.ActionText);
     }
 
     [Fact]
@@ -162,7 +162,7 @@ public sealed class QuestionWaitingTextsTests
 
         h.Hub.Apply(new PermissionRequested(ChatPanelAskTests.Question(S, "q", four), DetailHarness.Now));
 
-        Assert.Equal("agent 等你回答 4 個問題：一、二、三等", page.Now!.Text);
+        Assert.Equal("agent 等你回答 4 個問題：一、二、三等", page.Banner!.Text);
     }
 }
 

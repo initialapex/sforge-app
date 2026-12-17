@@ -147,3 +147,9 @@ public sealed class ClipboardService : IClipboardService
         }
     }
 }
+
+/// <summary>Windows' animation effects setting (SystemParameters.ClientAreaAnimation), read each time it is asked.</summary>
+public sealed class MotionPreference : IMotionPreference
+{
+    public bool AnimationsEnabled => SystemParameters.ClientAreaAnimation;
+}

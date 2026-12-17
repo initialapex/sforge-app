@@ -297,8 +297,13 @@ public static class Strings
         ("detail.abandon.confirm", "放棄工作區",                       "Abandon workspace"),
         ("detail.abandon.done",  "已放棄 {0}",                         "Abandoned {0}"),
 
+        // Workspace detail: status banner (running, waiting and idle use workspaces.state.*)
+        ("wsBanner.state.finished", "已完成",                          "Finished"),
+        ("wsBanner.state.failed", "失敗",                              "Failed"),
+        ("wsBanner.merged",      "PR 已合併",                          "PR merged"),
+        ("wsBanner.openCount",   "另有 {0} 項待決定",                  "{0} more question waits|{0} more questions wait"),
+
         // Workspace detail: summary tab
-        ("wsSummary.now",        "現在",                               "Now"),
         ("wsSummary.now.terminalWaiting", "agent 在終端機等你回覆，請回到終端機", "The agent is waiting for your reply in its terminal. Go back to the terminal."),
         ("wsSummary.now.open",   "等你決定 {0} 項",                    "{0} question waits for your decision|{0} questions wait for your decision"),
         ("wsSummary.now.goToSpec", "到規格",                           "Go to Spec"),
@@ -313,6 +318,12 @@ public static class Strings
         ("wsSummary.now.failed", "agent 意外結束了，等你處理",          "The agent ended unexpectedly and waits for you"),
         ("wsSummary.now.showChat", "看對話",                             "Show the chat"),
         ("wsSummary.goal",       "目標",                               "Goal"),
+        ("wsSummary.progress.earlier", "前面 {0} 步已完成",            "{0} earlier step done|{0} earlier steps done"),
+        ("wsSummary.progress.hideEarlier", "收起較早的步驟",           "Hide the earlier steps"),
+        ("wsSummary.progress.later", "後面還有 {0} 步",                "{0} more step|{0} more steps"),
+        ("wsSummary.progress.hideLater", "收起後面的步驟",             "Hide the later steps"),
+        ("wsSummary.progress.running", "進行中",                       "In progress"),
+        ("wsSummary.progress.idle", "暫停",                            "Paused"),
         ("wsSummary.numbers",    "數字",                               "Numbers"),
         ("wsSummary.progress",   "Progress",                           "Progress"),
         ("wsSummary.decisions",  "Decisions",                          "Decisions"),
