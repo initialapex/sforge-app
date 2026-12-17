@@ -859,6 +859,9 @@ public sealed partial class DecisionCardViewModel : ObservableObject
 
     public string Question { get; }
 
+    /// <summary>What a screen reader reads for the card: the question, or the slug of an entry without one.</summary>
+    public string AccessibleName => Question.Length > 0 ? Question : Slug;
+
     public IReadOnlyList<CardOptionViewModel> Options { get; }
 
     /// <summary>其他.</summary>

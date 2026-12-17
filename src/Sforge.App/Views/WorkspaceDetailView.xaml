@@ -6,10 +6,16 @@
              xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
              xmlns:vm="clr-namespace:Sforge.App.ViewModels"
              xmlns:views="clr-namespace:Sforge.App.Views"
+             xmlns:md="clr-namespace:Sforge.App.Views.Markdown"
              mc:Ignorable="d"
              d:DataContext="{d:DesignInstance Type=vm:WorkspaceDetailViewModel, IsDesignTimeCreatable=False}">
 
     <UserControl.Resources>
+        <ResourceDictionary>
+        <ResourceDictionary.MergedDictionaries>
+            <!-- The inbox's decision cards: the Open section answers them in place (open-reuses-inbox-card). -->
+            <views:DecisionCards />
+        </ResourceDictionary.MergedDictionaries>
         <views:EqualsParameterConverter x:Key="EqualsParameter" />
         <views:OrdinalConverter x:Key="Ordinal" />
 
@@ -276,11 +282,11 @@
                         <StackPanel Margin="0,6,0,2" Visibility="{Binding Given, Converter={StaticResource PresenceToVisibilityConverter}}">
                             <TextBlock Style="{StaticResource App.Muted}" FontSize="12"
                                        Text="{Binding DataContext.GivenText, RelativeSource={RelativeSource AncestorType=UserControl}}" />
-                            <TextBlock FontSize="14" TextWrapping="Wrap" Text="{Binding Given}" />
+                            <TextBlock FontSize="14" TextWrapping="Wrap" md:MarkdownText.Text="{Binding Given}" />
                             <views:VisualItemsControl ItemsSource="{Binding Steps}" IsTabStop="False" Margin="0,4,0,0">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <TextBlock FontSize="14" TextWrapping="Wrap" Text="{Binding}" />
+                                        <TextBlock FontSize="14" TextWrapping="Wrap" md:MarkdownText.Text="{Binding}" />
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </views:VisualItemsControl>
@@ -289,6 +295,7 @@
                 </Border>
             </GroupBox>
         </DataTemplate>
+        </ResourceDictionary>
     </UserControl.Resources>
 
     <!-- The 放棄 confirmation (abandon-mockup) covers the page, not the chat panel, like RestartDialog. -->
@@ -594,7 +601,7 @@
                         </Border>
 
                         <TextBlock Style="{StaticResource H2}" Text="{Binding GoalTitle}" />
-                        <TextBlock Style="{StaticResource Body}" Text="{Binding Goal}" AutomationProperties.AutomationId="SummaryGoal" />
+                        <TextBlock Style="{StaticResource Body}" md:MarkdownText.Text="{Binding Goal}" AutomationProperties.AutomationId="SummaryGoal" />
 
                         <TextBlock Style="{StaticResource H2}" Text="{Binding NumbersTitle}" />
                         <views:VisualItemsControl ItemsSource="{Binding Numbers}" IsTabStop="False" Margin="0,0,-10,-10">
@@ -627,7 +634,7 @@
                                     <DataTemplate DataType="{x:Type vm:ProgressLineViewModel}">
                                         <GroupBox Style="{StaticResource AutomationGroup}"
                                                   AutomationProperties.AutomationId="{Binding Id, StringFormat='ProgressLine-{0}'}"
-                                                  AutomationProperties.Name="{Binding Text}">
+                                                  AutomationProperties.Name="{Binding Text, Converter={x:Static md:MarkdownPlainTextConverter.Instance}}">
                                             <Border BorderBrush="{DynamicResource App.Brush.Line}" BorderThickness="0,0,0,1">
                                                 <Border.Style>
                                                     <Style TargetType="Border">
@@ -687,10 +694,10 @@
                                                     <TextBlock DockPanel.Dock="Left" Margin="0,0,8,0" FontFamily="{StaticResource App.Font.Mono}"
                                                                FontSize="13" VerticalAlignment="Top" Padding="0,1,0,0" Text="{Binding Id}" />
                                                     <StackPanel>
-                                                        <TextBlock TextWrapping="Wrap" Text="{Binding Text}" />
+                                                        <TextBlock TextWrapping="Wrap" md:MarkdownText.Text="{Binding Text}" />
                                                         <TextBlock FontSize="13" FontWeight="Normal" TextWrapping="Wrap"
                                                                    Foreground="{DynamicResource App.Brush.Attention}"
-                                                                   Text="{Binding Note, StringFormat='— {0}'}"
+                                                                   md:MarkdownText.Text="{Binding Note, StringFormat='— {0}'}"
                                                                    Visibility="{Binding Note, Converter={StaticResource PresenceToVisibilityConverter}}"
                                                                    AutomationProperties.AutomationId="{Binding Id, StringFormat='ProgressNote-{0}'}" />
                                                     </StackPanel>
@@ -708,69 +715,15 @@
                 <StackPanel Visibility="{Binding SelectedTab, Converter={StaticResource EqualsParameter}, ConverterParameter={x:Static vm:DetailTab.Spec}}">
                     <StackPanel Visibility="{Binding IsLoading, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
                         <TextBlock Style="{StaticResource H2}" Margin="0,0,0,8" Text="{Binding SpecGoalTitle}" />
-                        <TextBlock Style="{StaticResource Body}" Text="{Binding Goal}" AutomationProperties.AutomationId="SpecGoal" />
+                        <TextBlock Style="{StaticResource Body}" md:MarkdownText.Text="{Binding Goal}" AutomationProperties.AutomationId="SpecGoal" />
 
-                        <StackPanel Visibility="{Binding OpenCards.Count, Converter={StaticResource PresenceToVisibilityConverter}}">
+                        <!-- Open: the inbox's decision cards with their send actions, answered in place (open-group-shared). -->
+                        <StackPanel Visibility="{Binding OpenGroup, Converter={StaticResource PresenceToVisibilityConverter}}">
                             <TextBlock Style="{StaticResource H2}" Text="{Binding SpecOpenTitle}" />
-                            <views:VisualItemsControl ItemsSource="{Binding OpenCards}" IsTabStop="False">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate DataType="{x:Type vm:OpenCardViewModel}">
-                                        <GroupBox Style="{StaticResource AutomationGroup}"
-                                                  AutomationProperties.AutomationId="{Binding Name, StringFormat='OpenCard-{0}'}"
-                                                  AutomationProperties.Name="{Binding Name}">
-                                            <Border>
-                                                <Border.Style>
-                                                    <Style TargetType="Border" BasedOn="{StaticResource Card}">
-                                                        <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Attention}" />
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding IsLocked}" Value="True">
-                                                                <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Line}" />
-                                                                <Setter Property="Background" Value="{DynamicResource App.Brush.Sunken}" />
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </Border.Style>
-                                                <StackPanel>
-                                                    <TextBlock Style="{StaticResource App.Mono}" FontSize="13" Text="{Binding Name}" />
-                                                    <TextBlock Style="{StaticResource Body}" FontWeight="Medium" Margin="0,2,0,4" Text="{Binding Question}"
-                                                               AutomationProperties.AutomationId="{Binding Name, StringFormat='OpenQuestion-{0}'}" />
-                                                    <views:VisualItemsControl ItemsSource="{Binding Options}" IsTabStop="False" AlternationCount="1000">
-                                                        <ItemsControl.ItemTemplate>
-                                                            <DataTemplate DataType="{x:Type vm:OptionViewModel}">
-                                                                <StackPanel Orientation="Horizontal" Margin="0,1">
-                                                                    <TextBlock FontSize="14" TextWrapping="Wrap" Text="{Binding Text, StringFormat='• {0}'}">
-                                                                        <AutomationProperties.AutomationId>
-                                                                            <MultiBinding StringFormat="OpenOption-{0}-{1}">
-                                                                                <Binding Path="DataContext.Name" RelativeSource="{RelativeSource AncestorType=ItemsControl}" />
-                                                                                <Binding Path="(ItemsControl.AlternationIndex)" RelativeSource="{RelativeSource TemplatedParent}"
-                                                                                         Converter="{StaticResource Ordinal}" />
-                                                                            </MultiBinding>
-                                                                        </AutomationProperties.AutomationId>
-                                                                    </TextBlock>
-                                                                    <Border CornerRadius="4" Padding="6,0" Margin="8,0,0,0" VerticalAlignment="Center"
-                                                                            Background="{DynamicResource App.Brush.OkBackground}"
-                                                                            Visibility="{Binding IsRecommended, Converter={StaticResource BooleanToVisibilityConverter}}">
-                                                                        <TextBlock FontSize="12" FontWeight="Medium" Foreground="{DynamicResource App.Brush.Ok}"
-                                                                                   Text="{Binding DataContext.RecommendedText, RelativeSource={RelativeSource AncestorType=UserControl}}" />
-                                                                    </Border>
-                                                                </StackPanel>
-                                                            </DataTemplate>
-                                                        </ItemsControl.ItemTemplate>
-                                                    </views:VisualItemsControl>
-                                                    <TextBlock Style="{StaticResource App.Muted}" FontSize="13" Margin="0,4,0,0"
-                                                               Visibility="{Binding Why, Converter={StaticResource PresenceToVisibilityConverter}}">
-                                                        <Run Text="{Binding DataContext.WhyText, RelativeSource={RelativeSource AncestorType=UserControl}, Mode=OneWay}" /><Run Text="：" /><Run Text="{Binding Why, Mode=OneWay}" />
-                                                    </TextBlock>
-                                                    <TextBlock FontSize="13" Margin="0,4,0,0" TextWrapping="Wrap" Foreground="{DynamicResource App.Brush.Muted}"
-                                                               Text="{Binding LockedText}"
-                                                               Visibility="{Binding LockedText, Converter={StaticResource PresenceToVisibilityConverter}}"
-                                                               AutomationProperties.AutomationId="{Binding Name, StringFormat='OpenLocked-{0}'}" />
-                                                </StackPanel>
-                                            </Border>
-                                        </GroupBox>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </views:VisualItemsControl>
+                            <GroupBox Style="{StaticResource AutomationGroup}" AutomationProperties.AutomationId="SpecOpenGroup"
+                                      AutomationProperties.Name="{Binding SpecOpenTitle}">
+                                <ContentPresenter Content="{Binding OpenGroup}" ContentTemplate="{StaticResource DecisionGroupBody}" />
+                            </GroupBox>
                         </StackPanel>
 
                         <TextBlock Style="{StaticResource H2}" Text="{Binding SpecDecisionsTitle}" />
@@ -788,10 +741,15 @@
                                                     <TextBlock Style="{StaticResource App.Muted}" FontSize="12" VerticalAlignment="Center" Text="{Binding By}"
                                                                Visibility="{Binding By, Converter={StaticResource PresenceToVisibilityConverter}}" />
                                                 </WrapPanel>
-                                                <TextBlock FontSize="14" TextWrapping="Wrap" Margin="0,2,0,0" Text="{Binding Decision}" />
-                                                <TextBlock Style="{StaticResource App.Muted}" FontSize="13" Margin="0,2,0,0"
+                                                <TextBlock FontSize="14" TextWrapping="Wrap" Margin="0,2,0,0" md:MarkdownText.Text="{Binding Decision}" />
+                                                <TextBlock Style="{StaticResource App.Muted}" FontSize="13" Margin="0,2,0,0" TextWrapping="Wrap"
                                                            Visibility="{Binding Why, Converter={StaticResource PresenceToVisibilityConverter}}">
-                                                    <Run Text="{Binding DataContext.WhyText, RelativeSource={RelativeSource AncestorType=UserControl}, Mode=OneWay}" /><Run Text="：" /><Run Text="{Binding Why, Mode=OneWay}" />
+                                                    <md:MarkdownText.Text>
+                                                        <MultiBinding StringFormat="{}{0}：{1}">
+                                                            <Binding Path="DataContext.WhyText" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                                                            <Binding Path="Why" />
+                                                        </MultiBinding>
+                                                    </md:MarkdownText.Text>
                                                 </TextBlock>
                                             </StackPanel>
                                         </Border>
@@ -822,12 +780,12 @@
                                                 <StackPanel Margin="0,4,0,0" Visibility="{Binding Given, Converter={StaticResource PresenceToVisibilityConverter}}">
                                                     <TextBlock Style="{StaticResource App.Muted}" FontSize="12"
                                                                Text="{Binding DataContext.GivenText, RelativeSource={RelativeSource AncestorType=UserControl}}" />
-                                                    <TextBlock FontSize="14" TextWrapping="Wrap" Text="{Binding Given}" />
+                                                    <TextBlock FontSize="14" TextWrapping="Wrap" md:MarkdownText.Text="{Binding Given}" />
                                                 </StackPanel>
                                                 <views:VisualItemsControl ItemsSource="{Binding Steps}" IsTabStop="False" AlternationCount="1000" Margin="0,4,0,0">
                                                     <ItemsControl.ItemTemplate>
                                                         <DataTemplate>
-                                                            <TextBlock FontSize="14" TextWrapping="Wrap" Text="{Binding}">
+                                                            <TextBlock FontSize="14" TextWrapping="Wrap" md:MarkdownText.Text="{Binding}">
                                                                 <AutomationProperties.AutomationId>
                                                                     <MultiBinding StringFormat="CaseStep-{0}-{1}">
                                                                         <Binding Path="DataContext.Id" RelativeSource="{RelativeSource AncestorType=ItemsControl}" />
