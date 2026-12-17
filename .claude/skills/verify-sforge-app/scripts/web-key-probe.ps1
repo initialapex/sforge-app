@@ -30,6 +30,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# powershell -File passes 'Home,End' as one string: split it into chords.
+$Keys = @($Keys | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 $A = [System.Windows.Automation.AutomationElement]
 $sendKeys = Join-Path $PSScriptRoot 'send-keys.ps1'
@@ -74,8 +76,18 @@ $start = if ($Caret -ge 0) { $Caret } else { [int]($Text.Length / 2) }
 $prepare = "(() => { const b = document.querySelector('[data-id=chat-composer]'); b.focus(); b.value = '$jsText'; " +
     "b.dispatchEvent(new InputEvent('input', { bubbles: true })); b.setSelectionRange($start, $start); return 'ok'; })()"
 
+# A key that switched the page leaves it there: select the starting page again before the next key.
+function Restore-Nav([string]$id) {
+    if ((Get-Nav) -eq $id) { return }
+    $item = Find-Id $id
+    $item.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+    Start-Sleep -Seconds 4
+}
+
+$homeNav = $null
 foreach ($key in $Keys) {
     powershell -NoProfile -File $window -ProcessId $ProcessId -Action front | Out-Null
+    if ($homeNav) { Restore-Nav $homeNav } else { $homeNav = Get-Nav }
     $composer = Find-Composer
     if (-not $composer) { throw "No composer in $viewId." }
     $composer.SetFocus()

@@ -41,6 +41,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# powershell -File passes 'Home,End' as one string: split it into chords.
+$Keys = @($Keys | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 $A = [System.Windows.Automation.AutomationElement]
 $sendKeys = Join-Path $PSScriptRoot 'send-keys.ps1'
@@ -93,7 +95,17 @@ function Set-Caret($box, [int]$offset) {
 }
 
 $start = if ($Caret -ge 0) { $Caret } else { [int]($Text.Length / 2) }
+# A key that switched the page leaves it there: select the starting page again before the next key.
+function Restore-Nav([string]$id) {
+    if ((Get-Pages).Split('/')[0] -eq $id) { return }
+    $item = Find-Id $id
+    $item.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+    Start-Sleep -Seconds 4
+}
+
+$homeNav = $null
 foreach ($key in $Keys) {
+    if ($homeNav) { Restore-Nav $homeNav } else { $homeNav = (Get-Pages).Split('/')[0] }
     $box = Find-Id $Id
     if (-not $box) { throw "No element '$Id'." }
     powershell -NoProfile -File $window -ProcessId $ProcessId -Action front | Out-Null
