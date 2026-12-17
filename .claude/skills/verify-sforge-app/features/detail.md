@@ -148,6 +148,31 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
   5. `DetailBack`, open S -> 規格 selected.
 - Evidence: tree.txt per step, the JSON of both commands, screenshots.
 
+### detail.banner-ui  [agent]
+- Preconditions: a fixture workshop with 2 Open entries (phase implement, a doing step); the app launched as in
+  detail.open. The app follows the Windows theme: capture the theme Windows has; the light colors are covered by
+  theme.running-color.
+- Steps:
+  1. Open the workshop -> `DetailBanner` above `DetailPhaseBar`, Name "等你：等你決定 2 項"; `DetailState` 等你,
+     `DetailBannerAction` 到規格; no `NowAction`/`NowChat`, no state dot next to the title.
+  2. Select 規格, then 驗收 -> `DetailBanner` stays.
+  3. 概要, click `DetailBannerAction` -> 規格 is selected (`SpecGoal`).
+  4. Delete the Open entries from the req -> within 3 s `DetailState` 閒置; line 2 still shows phase and step.
+  5. Screenshot waiting and idle; bar, tint and the current phase segment match workshop-banner-v1.
+- Evidence: tree.txt per step, screenshots.
+
+### detail.running-row  [agent]
+- Preconditions: a fixture workshop with a doing step and a terminal agent at work (`$env:CLAUDE_CODE_SESSION_ID`
+  set to a fixture name, `state set running` inside it); Windows animation effects on.
+- Steps:
+  1. Open it -> `DetailState` 執行中, the banner and the current phase segment blue (App.Brush.Running).
+  2. 概要: the current `ProgressLine-<id>` has a 4 px blue bar, a tint and 進行中; two screenshots 1.2 s apart differ
+     in that row's background (the pulse).
+  3. `ProgressFoldToggle` and `ProgressTodoToggle` show and hide the folded lines, their text switching to
+     收起較早的步驟 / 收起後面的步驟.
+  4. The workspace list shows the workshop's state dot blue.
+- Evidence: tree.txt, the screenshots, the sampled pixel series.
+
 ### detail.live  [agent]
 - Preconditions: the app of detail.open on I's 概要; keep `$env:CLAUDE_CODE_SESSION_ID` set to a fixture name; do not
   click in the app during steps 1-3.
