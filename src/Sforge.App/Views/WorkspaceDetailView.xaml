@@ -258,9 +258,21 @@
                                        Visibility="{Binding ByText, Converter={StaticResource PresenceToVisibilityConverter}}"
                                        AutomationProperties.AutomationId="{Binding Id, StringFormat='CheckBy-{0}'}" />
                         </WrapPanel>
-                        <TextBlock FontSize="13" TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{DynamicResource App.Brush.Failed}"
+                        <!-- The note: muted, red only on a failed case (passed-note-color). -->
+                        <TextBlock FontSize="13" TextWrapping="Wrap" Margin="0,6,0,0"
                                    Text="{Binding Note}" Visibility="{Binding Note, Converter={StaticResource PresenceToVisibilityConverter}}"
-                                   AutomationProperties.AutomationId="{Binding Id, StringFormat='CheckNote-{0}'}" />
+                                   AutomationProperties.AutomationId="{Binding Id, StringFormat='CheckNote-{0}'}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.Muted}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Result}" Value="{x:Static vm:CaseResult.Fail}">
+                                            <Setter Property="Foreground" Value="{DynamicResource App.Brush.Failed}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
                         <StackPanel Margin="0,6,0,2" Visibility="{Binding Given, Converter={StaticResource PresenceToVisibilityConverter}}">
                             <TextBlock Style="{StaticResource App.Muted}" FontSize="12"
                                        Text="{Binding DataContext.GivenText, RelativeSource={RelativeSource AncestorType=UserControl}}" />
