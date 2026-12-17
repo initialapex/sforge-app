@@ -18,13 +18,25 @@ public sealed record SessionInitialized(Guid SessionId, string ReportedSessionId
 public sealed record TextDelta(Guid SessionId, string Text) : ChatEvent(SessionId);
 
 /// <summary>A complete text block of an assistant message.</summary>
-public sealed record AssistantText(Guid SessionId, string Text) : ChatEvent(SessionId);
+public sealed record AssistantText(Guid SessionId, string Text) : ChatEvent(SessionId)
+{
+    /// <summary>The id of the Agent call whose subagent wrote it; null for the lead's own text (fold-shape decision).</summary>
+    public string? ParentToolUseId { get; init; }
+}
 
 /// <summary>The assistant called a tool.</summary>
-public sealed record ToolCalled(Guid SessionId, string ToolUseId, string ToolName, JsonElement Input) : ChatEvent(SessionId);
+public sealed record ToolCalled(Guid SessionId, string ToolUseId, string ToolName, JsonElement Input) : ChatEvent(SessionId)
+{
+    /// <summary>The id of the Agent call whose subagent called it; null for the lead's own call (fold-shape decision).</summary>
+    public string? ParentToolUseId { get; init; }
+}
 
 /// <summary>A tool call's result as the agent sees it.</summary>
-public sealed record ToolResult(Guid SessionId, string ToolUseId, string Content, bool IsError) : ChatEvent(SessionId);
+public sealed record ToolResult(Guid SessionId, string ToolUseId, string Content, bool IsError) : ChatEvent(SessionId)
+{
+    /// <summary>The id of the Agent call whose subagent got it; null for the lead's own result (fold-shape decision).</summary>
+    public string? ParentToolUseId { get; init; }
+}
 
 /// <summary>
 /// One turn ended (claude's <c>result</c> line). <paramref name="TotalCostUsd"/> is the session's total, also across

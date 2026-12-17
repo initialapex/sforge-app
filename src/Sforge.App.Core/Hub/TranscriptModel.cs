@@ -33,7 +33,18 @@ public sealed record AgentMessage(int Id, DateTimeOffset At, string Text, bool I
 
 /// <summary>A tool call (tool-line decision): <see cref="Output"/> is the last 200 lines of its result, null before it.</summary>
 public sealed record ToolCallEntry(int Id, DateTimeOffset At, string ToolUseId, string Name, string? Argument, ToolCallState State, string? Output)
-    : TranscriptEntry(Id, At);
+    : TranscriptEntry(Id, At)
+{
+    /// <summary>What the subagent this Agent call started did, in order (fold-shape decision); empty for other tools.</summary>
+    public ImmutableList<SubagentStep> Steps { get; init; } = [];
+}
+
+/// <summary>
+/// One step of a subagent under its Agent call (fold-shape decision): a tool call has <see cref="ToolUseId"/>,
+/// <see cref="Name"/>, <see cref="Argument"/> and <see cref="State"/> and no <see cref="Text"/>; a text has only
+/// <see cref="Text"/>.
+/// </summary>
+public sealed record SubagentStep(string? ToolUseId, string? Name, string? Argument, ToolCallState? State, string? Text);
 
 /// <summary>A permission prompt and, once it is over, its outcome; <see cref="Reason"/> is the developer's reason of a denial.</summary>
 public sealed record PermissionEntry(int Id, DateTimeOffset At, PermissionAsked Ask, PermissionOutcome Outcome, string? Reason)

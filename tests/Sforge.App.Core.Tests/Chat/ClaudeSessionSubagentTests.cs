@@ -136,4 +136,55 @@ public sealed class ClaudeSessionSubagentTests : IDisposable
 
         Assert.Equal([[("a9", "general-purpose", "Look around")]], lists);
     }
+
+    // A subagent's assistant and user lines as claude 2.1.348 printed them (.sforge/scratch/probe/raw.jsonl), trimmed;
+    // {0} is the parent_tool_use_id value: "toolu_A" for a subagent, null for the lead.
+    private const string SubagentAssistant = """{"type":"assistant","message":{"model":"claude-haiku-5-5","id":"msg_1","type":"message","role":"assistant","content":[{"type":"tool_use","id":"toolu_B","name":"Bash","input":{"command":"echo x","description":"Echo x"},"caller":{"type":"direct"}},{"type":"text","text":"done"}],"stop_reason":null},"parent_tool_use_id":{0},"agent_id":"a2ef6c62675ce4b2d","session_id":"f09a2266-4af6-4cb0-afaa-3beca434937f","subagent_type":"general-purpose","task_description":"Child probe"}""";
+    private const string SubagentUser = """{"type":"user","message":{"role":"user","content":[{"tool_use_id":"toolu_B","type":"tool_result","content":"x","is_error":false}]},"parent_tool_use_id":{0},"agent_id":"a2ef6c62675ce4b2d","session_id":"f09a2266-4af6-4cb0-afaa-3beca434937f","subagent_type":"general-purpose","task_description":"Child probe"}""";
+
+    // The tool calls, texts and results the session raised for the lines, with the parent each carries.
+    private async Task<List<(string Kind, string Value, string? Parent)>> MessagesOf(string parent)
+    {
+        var starter = new FakeInteractiveProcessStarter();
+        var launcher = new ClaudeSessionLauncher(
+            new ClaudeLaunchSettings("claude", @"C:\apps\sforge-app\sforge-app.exe", _dataRoot), starter, _environment, _permissions, TimeProvider.System);
+        var session = launcher.Create(ClaudeSessionSpec.New(U, "20261218-demo-lead", Worktree, @"C:\tools\sforge.exe"));
+        var log = new EventLog<ChatEvent>();
+        session.EventReceived += (_, e) => log.Add(e);
+        await session.StartAsync();
+        starter.Last.Emit(SubagentAssistant.Replace("{0}", parent, StringComparison.Ordinal));
+        starter.Last.Emit(SubagentUser.Replace("{0}", parent, StringComparison.Ordinal));
+        starter.Last.Exit(0);
+        await log.WaitForAsync<SessionEnded>();
+
+        return [.. log.Events.Select(e => e switch
+        {
+            ToolCalled called => ("tool", $"{called.ToolUseId} {called.ToolName}", called.ParentToolUseId),
+            AssistantText text => ("text", text.Text, text.ParentToolUseId),
+            ToolResult result => ("result", $"{result.ToolUseId} {result.Content}", result.ParentToolUseId),
+            _ => (string.Empty, string.Empty, null),
+        }).Where(m => m.Item1.Length > 0)];
+    }
+
+    [Fact]
+    [Trait("AC", "thread.subagent-parse")]
+    public async Task SubagentLines_CarryTheirParent()
+    {
+        var messages = await MessagesOf("\"toolu_A\"");
+
+        Assert.Equal(
+            [("tool", "toolu_B Bash", "toolu_A"), ("text", "done", "toolu_A"), ("result", "toolu_B x", "toolu_A")],
+            messages);
+    }
+
+    [Fact]
+    [Trait("AC", "thread.subagent-parse")]
+    public async Task LeadLines_HaveNoParent()
+    {
+        var messages = await MessagesOf("null");
+
+        Assert.Equal(
+            [("tool", "toolu_B Bash", (string?)null), ("text", "done", null), ("result", "toolu_B x", null)],
+            messages);
+    }
 }

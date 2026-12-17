@@ -391,6 +391,8 @@ public static class Strings
         ("chat.who",             "agent",                              "agent"),
         ("chat.role.lead",       "lead",                               "lead"),
         ("chat.typing",          "agent 正在工作…",                    "The agent is working…"),
+        ("chat.typing.subagent", "subagent 正在工作：{0} - {1}",       "A subagent is working: {0} - {1}"),
+        ("chat.typing.subagentMore", "subagent 正在工作：{0} - {1}（另 {2} 個）", "A subagent is working: {0} - {1} (+{2} more)"),
         ("chat.toolOutput",      "輸出",                               "Output"),
         ("chat.tool.running",    "執行中",                             "Running"),
         ("chat.tool.done",       "完成",                               "Done"),
