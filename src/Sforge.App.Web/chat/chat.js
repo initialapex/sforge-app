@@ -136,6 +136,8 @@ function showHeader(next) {
   setText(byId('state'), next.stateText);
   byId('role').hidden = next.page?.isChat === true;
   typing.hidden = next.stateKey !== 'working' || isNew;
+  // Who works: null is the lead agent, a text names a background subagent (typing-subagent).
+  setText(typing, next.typingText ?? t('chat.typing'));
   showNew(isNew);
   showComposer(next);
   readOnly.hidden = next.page?.isReadOnly !== true;
@@ -256,7 +258,6 @@ connect(
   () => {
     setText(byId('role'), t('chat.role.lead'));
     setText(stop, t('chat.stop'));
-    setText(typing, t('chat.typing'));
     setText(byId('new-title'), t('chat.new.title'));
     setText(byId('new-intro'), t('chat.new.intro'));
     setText(/** @type {HTMLElement} */ (wsCard.querySelector('.k')), t('chat.workspace.opened'));

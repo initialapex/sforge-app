@@ -60,7 +60,8 @@ public sealed class ChatPageViewModel : ConversationPageClient
         }
 
         // The agent itself, not its background subagents: a message reaches an agent that waits for them.
-        var atWork = state.Sessions.FirstOrDefault(s => s.SessionId == row.SessionId) is { } session
+        var session = state.Sessions.FirstOrDefault(s => s.SessionId == row.SessionId);
+        var atWork = session is not null
             && WorkspaceSessions.TurnActivityOf(state, session) is SessionActivity.Working or SessionActivity.Waiting;
         var composer = row.IsReadOnly
             ? null
@@ -72,7 +73,7 @@ public sealed class ChatPageViewModel : ConversationPageClient
                 Hint: Localizer.Get("chat.page.hint"),
                 Mode: ModeView(row.SessionId));
         var page = new ChatPageView(IsChat: row.CanDelete, Workspace: Opened(state, row), CanRetry: row.IsFailed, IsReadOnly: row.IsReadOnly);
-        return new HeaderView(row.WorkspaceId, row.Title, row.StateKey, row.StateText, atWork, null, composer, row.Key, page);
+        return new HeaderView(row.WorkspaceId, row.Title, row.StateKey, row.StateText, atWork, null, composer, row.Key, page, TypingText(state, session));
     }
 
     protected override void OnHubChanged(HubChangedEventArgs e)

@@ -202,6 +202,28 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
     }
 
     /// <summary>
+    /// The typing line while the session's agent has no turn of its own but background subagents run (typing-subagent
+    /// decision): the oldest one by the name the workspace banner shows, and how many more run. Null otherwise, which
+    /// is the page's default, agent 正在工作….
+    /// </summary>
+    protected string? TypingText(HubState state, AgentSessionInfo? session)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (session is null
+            || WorkspaceSessions.TurnActivityOf(state, session) != SessionActivity.Idle
+            || state.Transcripts.GetValueOrDefault(session.SessionId)?.Subagents is not { Count: > 0 } running)
+        {
+            return null;
+        }
+
+        var oldest = running[0];
+        var name = ConversationText.SubagentName(oldest);
+        return running.Count == 1
+            ? Localizer.Format("chat.typing.subagent", name, oldest.Description)
+            : Localizer.Format("chat.typing.subagentMore", name, oldest.Description, running.Count - 1);
+    }
+
+    /// <summary>
     /// The permission mode button of the conversation of <paramref name="sessionId"/> (null: no session yet): the mode its
     /// claude runs in, or the default when none runs, with a switch in flight or the one that failed (gui-design).
     /// </summary>

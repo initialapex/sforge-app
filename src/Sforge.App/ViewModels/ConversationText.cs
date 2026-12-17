@@ -51,6 +51,9 @@ internal static class ConversationText
             rule);
     }
 
+    /// <summary>A subagent's name without its plugin prefix, as the workspace banner and the typing line show it (subagent-name).</summary>
+    public static string SubagentName(RunningSubagent subagent) => subagent.Name[(subagent.Name.LastIndexOf(':') + 1)..];
+
     /// <summary>The name of a permission mode as the mode button and its menu show it.</summary>
     public static string ModeName(PermissionMode mode, Localizer localizer) => localizer.Get("chat.mode." + mode.ToCliValue());
 
@@ -65,9 +68,31 @@ internal static class ConversationText
             ToolCallState.Done => (tool.Name == AskUserQuestion.ToolName ? "chat.ask.toolAnswered" : "chat.tool.done", EntryTone.Good),
             _ => (tool.Name == AskUserQuestion.ToolName ? "chat.ask.toolWithdrawn" : "chat.tool.failed", EntryTone.Bad),
         };
-        var text = tool.Argument is { } argument ? $"{tool.Name} {argument}" : tool.Name;
-        return new(tool.Id, EntryKind.Tool, text, tool.Output, localizer.Get(result), tone);
+        return new(tool.Id, EntryKind.Tool, ToolLine(tool.Name, tool.Argument), Detail(tool, localizer), localizer.Get(result), tone);
     }
+
+    // The steps of the subagent an Agent call started, one line each, above the call's own output (fold-shape decision).
+    private static string? Detail(ToolCallEntry tool, Localizer localizer)
+    {
+        if (tool.Steps.IsEmpty)
+        {
+            return tool.Output;
+        }
+
+        var lines = tool.Steps.Select(s => s.Text is { } text ? FirstLine(text) : $"{ToolLine(s.Name, s.Argument)} · {StateText(s.State, localizer)}");
+        return string.Join("\n", tool.Output is { } output ? [.. lines, output] : lines);
+    }
+
+    private static string ToolLine(string? name, string? argument) => argument is null ? name ?? string.Empty : $"{name} {argument}";
+
+    private static string StateText(ToolCallState? state, Localizer localizer) => localizer.Get(state switch
+    {
+        ToolCallState.Done => "chat.tool.done",
+        ToolCallState.Failed => "chat.tool.failed",
+        _ => "chat.tool.running",
+    });
+
+    private static string FirstLine(string text) => text.Split('\n', 2)[0].TrimEnd('\r');
 
     // An AskUserQuestion prompt (ask-mockup): the question card while it waits, 你回答了 with each answer once answered,
     // and 這些問題已取消 once withdrawn or denied.

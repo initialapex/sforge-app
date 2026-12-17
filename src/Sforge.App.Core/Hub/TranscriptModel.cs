@@ -303,6 +303,13 @@ public static class TranscriptReducer
 
     private static void Next(Editor edit, ChatEvent e, DateTimeOffset at)
     {
+        // A subagent's event is a step of the Agent call that started it, never an entry of its own (fold-shape decision).
+        if (ParentOf(e) is { } parent)
+        {
+            edit.UpdateSteps(parent, steps => NextSteps(steps, e));
+            return;
+        }
+
         switch (e)
         {
             case SessionInitialized init:
@@ -346,6 +353,32 @@ public static class TranscriptReducer
                 edit.Add(id => new TurnEndEntry(id, at, turn.Interrupted, turn.IsError && !turn.Interrupted ? turn.Result ?? turn.Subtype : null));
                 edit.Transcript = edit.Transcript with { TurnRunning = false, LastTotalCostUsd = turn.TotalCostUsd };
                 break;
+        }
+    }
+
+    private static string? ParentOf(ChatEvent e) => e switch
+    {
+        AssistantText text => text.ParentToolUseId,
+        ToolCalled called => called.ParentToolUseId,
+        ToolResult result => result.ParentToolUseId,
+        _ => null,
+    };
+
+    // The steps after one event of the subagent; the same list when the event changes none (a result of an unknown call).
+    private static ImmutableList<SubagentStep> NextSteps(ImmutableList<SubagentStep> steps, ChatEvent e)
+    {
+        switch (e)
+        {
+            case ToolCalled called:
+                return steps.Add(new SubagentStep(
+                    called.ToolUseId, called.ToolName, MainArgument(called.ToolName, called.Input), ToolCallState.Running, null));
+            case ToolResult result:
+                var at = steps.FindLastIndex(s => s.ToolUseId == result.ToolUseId);
+                return at < 0 ? steps : steps.SetItem(at, steps[at] with { State = result.IsError ? ToolCallState.Failed : ToolCallState.Done });
+            case AssistantText text:
+                return steps.Add(new SubagentStep(null, null, null, null, text.Text));
+            default:
+                return steps;
         }
     }
 
@@ -396,6 +429,26 @@ public static class TranscriptReducer
         }
 
         /// <summary>
+        /// Changes the steps of the Agent call <paramref name="parent"/>; nothing changes when the transcript has no such
+        /// call or the steps stay the same list.
+        /// </summary>
+        public void UpdateSteps(string parent, Func<ImmutableList<SubagentStep>, ImmutableList<SubagentStep>> update)
+        {
+            var at = Transcript.Entries.FindLastIndex(e => e is ToolCallEntry t && t.ToolUseId == parent);
+            if (at < 0)
+            {
+                return;
+            }
+
+            var tool = (ToolCallEntry)Transcript.Entries[at];
+            var steps = update(tool.Steps);
+            if (!ReferenceEquals(steps, tool.Steps))
+            {
+                Replace(at, tool with { Steps = steps });
+            }
+        }
+
+        /// <summary>
         /// Closes what the turn that just ended left open: its growing text, tool calls whose result never came (an
         /// interrupt), and, when claude itself is gone, its prompts.
         /// </summary>
@@ -409,8 +462,13 @@ public static class TranscriptReducer
                     case AgentMessage { IsComplete: false } text:
                         Replace(at, text with { IsComplete = true });
                         break;
-                    case ToolCallEntry { State: ToolCallState.Running } tool:
-                        Replace(at, tool with { State = ToolCallState.Failed });
+                    case ToolCallEntry tool when tool.State == ToolCallState.Running || (processEnded && tool.Steps.Exists(IsRunning)):
+                        // A background subagent outlives the lead's turn: only the end of claude ends its steps.
+                        Replace(at, tool with
+                        {
+                            State = tool.State == ToolCallState.Running ? ToolCallState.Failed : tool.State,
+                            Steps = processEnded ? tool.Steps.ConvertAll(s => IsRunning(s) ? s with { State = ToolCallState.Failed } : s) : tool.Steps,
+                        });
                         break;
                     case PermissionEntry { Outcome: PermissionOutcome.Waiting } prompt when processEnded:
                         Replace(at, prompt with { Outcome = PermissionOutcome.Withdrawn });
@@ -418,6 +476,8 @@ public static class TranscriptReducer
                 }
             }
         }
+
+        private static bool IsRunning(SubagentStep step) => step.State == ToolCallState.Running;
 
         private void Replace(int at, TranscriptEntry entry)
         {

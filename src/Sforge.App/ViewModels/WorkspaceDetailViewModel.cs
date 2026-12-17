@@ -622,7 +622,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     private string SubagentText(IReadOnlyList<RunningSubagent> running)
     {
         var oldest = running[0];
-        var name = oldest.Name[(oldest.Name.LastIndexOf(':') + 1)..];
+        var name = ConversationText.SubagentName(oldest);
         return running.Count == 1
             ? _localizer.Format("wsSummary.now.subagentStep", name, oldest.Description)
             : _localizer.Format("wsSummary.now.subagentStepMore", name, oldest.Description, running.Count - 1);
