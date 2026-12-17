@@ -39,7 +39,16 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
     private readonly IWorkspaceOpener? _workspaces;
     private readonly INavigationService? _navigation;
 
-    private bool _hasDraft;
+    // The unsent new-chat drafts, newest first; they live only while the app runs.
+    private readonly List<DraftSlot> _drafts = [];
+
+    // Draft keys handed out in this run: a key is never given twice, or the page would bring back a deleted draft's
+    // text that it still keeps under that key.
+    private int _draftCount;
+
+    // What the prompt holds while nothing is selected: the text of the draft the next key belongs to.
+    private string _pendingText = string.Empty;
+
     private string? _confirmingKey;
     private Guid? _selectWhenListed;
     private bool _building;
@@ -135,7 +144,7 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
     /// <summary>刪除對話（Delete）: the tooltip and name of a row's delete button.</summary>
     public string DeleteTip { get; }
 
-    /// <summary>The rows the search lets through; the draft row first when there is one.</summary>
+    /// <summary>The rows the search lets through; the draft rows first, newest first.</summary>
     public ObservableCollection<ChatRowViewModel> Rows { get; } = [];
 
     /// <summary>The row whose conversation shows in the middle; a draft row shows the new-chat prompt, focused.</summary>
@@ -146,15 +155,45 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
     [ObservableProperty]
     private string _searchText = string.Empty;
 
-    /// <summary>What the new-chat prompt box holds; a draft left while it is empty goes away.</summary>
-    [ObservableProperty]
-    private string _draftText = string.Empty;
+    /// <summary>
+    /// What the selected draft's prompt box holds (the next draft's when nothing is selected); a draft left while it
+    /// is empty goes away.
+    /// </summary>
+    public string DraftText
+    {
+        get => SelectedDraft?.Text ?? _pendingText;
+        set
+        {
+            if (value == DraftText)
+            {
+                return;
+            }
+
+            if (SelectedDraft is { } draft)
+            {
+                // Its row's title and delete follow the text.
+                draft.Text = value;
+                Build(_hub.State);
+            }
+            else
+            {
+                _pendingText = value;
+            }
+
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>The key the next draft gets: the prompt's key while nothing is selected.</summary>
+    internal string NextDraftKey => _draftCount == 0 ? DraftKey : DraftKey + "-" + (_draftCount + 1);
+
+    private DraftSlot? SelectedDraft => Selected is { IsDraft: true } row ? _drafts.Find(d => d.Key == row.Key) : null;
 
     /// <summary>True when the repository has no chat and no workspace conversation (還沒有對話。…).</summary>
     [ObservableProperty]
     private bool _isEmpty;
 
-    /// <summary>True when the search lets no row through.</summary>
+    /// <summary>True when at least one conversation exists and the search lets none of them through.</summary>
     [ObservableProperty]
     private bool _isNoMatch;
 
@@ -164,11 +203,24 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
 
     /// <summary>
     /// Sends the prompt of the selected row: a draft starts a new chat in the repository's root, a chat gets the text as
-    /// its next message. False when nothing was sent.
+    /// its next message. With nothing selected the prompt is the next draft's. False when nothing was sent.
     /// </summary>
     public async Task<bool> SendAsync(string text)
     {
-        if (string.IsNullOrWhiteSpace(text) || Selected is not { IsReadOnly: false } row)
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return false;
+        }
+
+        // The prompt with nothing selected (no chat yet) becomes the draft that is sent, under the key it showed.
+        if (Selected is null)
+        {
+            var next = AddDraft(_pendingText);
+            _pendingText = string.Empty;
+            Select(next);
+        }
+
+        if (Selected is not { IsReadOnly: false } row)
         {
             return false;
         }
@@ -180,11 +232,11 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
                 return false;
             }
 
-            // The new chat's row takes the draft's place as soon as the hub has it.
-            _hasDraft = false;
-            DraftText = string.Empty;
+            // The new chat's row takes this draft's place as soon as the hub has it; other drafts stay.
+            _drafts.RemoveAll(d => d.Key == row.Key);
             _selectWhenListed = id;
             Build(_hub.State);
+            OnPropertyChanged(nameof(DraftText));
             return true;
         }
 
@@ -193,13 +245,35 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
             : row.WorkspaceId is { } workspace && await _conversations.SendAsync(workspace, text).ConfigureAwait(true);
     }
 
-    /// <summary>新對話: a selected draft row on top and the new-chat prompt (Ctrl+N goes through the shell).</summary>
+    /// <summary>
+    /// 新對話: an empty draft row on top, selected, and the new-chat prompt (Ctrl+N goes through the shell). Drafts
+    /// that hold text stay as their own rows; an empty draft is reused.
+    /// </summary>
     [RelayCommand]
     private void NewChat()
     {
-        _hasDraft = true;
+        // Text typed with nothing selected is the next draft's: it keeps that draft as a row.
+        if (Selected is null && !string.IsNullOrWhiteSpace(_pendingText))
+        {
+            AddDraft(_pendingText);
+            _pendingText = string.Empty;
+        }
+
+        Select(_drafts.Find(d => string.IsNullOrWhiteSpace(d.Text)) ?? AddDraft(string.Empty));
+    }
+
+    private DraftSlot AddDraft(string text)
+    {
+        var draft = new DraftSlot(NextDraftKey) { Text = text };
+        _draftCount++;
+        _drafts.Insert(0, draft);
+        return draft;
+    }
+
+    private void Select(DraftSlot draft)
+    {
         Build(_hub.State);
-        Selected = Rows.First(r => r.IsDraft);
+        Selected = Rows.First(r => r.Key == draft.Key);
     }
 
     [RelayCommand]
@@ -270,12 +344,18 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
         row.IsConfirmingDelete = true;
     }
 
-    /// <summary>刪除 in the row's question: deletes the chat (a running one is stopped first).</summary>
+    /// <summary>刪除 in the row's question: deletes the chat (a running one is stopped first) or drops the draft.</summary>
     [RelayCommand]
     private async Task ConfirmDeleteAsync(ChatRowViewModel row)
     {
         CancelDelete(row);
-        if (row.CanDelete && row.SessionId is { } id)
+        if (row is { CanDelete: true, IsDraft: true })
+        {
+            _drafts.RemoveAll(d => d.Key == row.Key);
+            Build(_hub.State);
+            OnPropertyChanged(nameof(DraftText));
+        }
+        else if (row.CanDelete && row.SessionId is { } id)
         {
             await _conversations.DeleteChatAsync(id).ConfigureAwait(true);
         }
@@ -316,6 +396,7 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
     // Opening a conversation shows its chip as seen; leaving an empty draft removes it.
     partial void OnSelectedChanged(ChatRowViewModel? oldValue, ChatRowViewModel? newValue)
     {
+        OnPropertyChanged(nameof(DraftText));
         if (_building)
         {
             return;
@@ -326,9 +407,10 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
             newValue.IsChipNew = false;
         }
 
-        if (oldValue is { IsDraft: true } && newValue is not { IsDraft: true } && string.IsNullOrWhiteSpace(DraftText))
+        if (oldValue is { IsDraft: true } && newValue?.Key != oldValue.Key
+            && _drafts.Find(d => d.Key == oldValue.Key) is { } left && string.IsNullOrWhiteSpace(left.Text))
         {
-            _hasDraft = false;
+            _drafts.Remove(left);
             Build(_hub.State);
         }
     }
@@ -337,10 +419,7 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
     {
         var looks = Looks(state).OrderByDescending(l => l.At).Select(l => l.Look).ToList();
         IsEmpty = looks.Count == 0;
-        if (_hasDraft)
-        {
-            looks.Insert(0, Draft());
-        }
+        looks.InsertRange(0, _drafts.Select(DraftLook));
 
         var rows = looks.Select(RowOf).ToList();
         foreach (var gone in _built.Keys.Except(rows.Select(r => r.Key), StringComparer.Ordinal).ToList())
@@ -350,7 +429,8 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
 
         var search = SearchText.Trim();
         var shown = rows.Where(r => r.IsDraft || search.Length == 0 || Matches(r.Title, search) || Matches(r.LastReply, search)).ToList();
-        IsNoMatch = search.Length > 0 && !shown.Any(r => !r.IsDraft);
+        // With no conversation at all the empty text says it; "no match" would mislead (no-chats-wins).
+        IsNoMatch = !IsEmpty && search.Length > 0 && !shown.Any(r => !r.IsDraft);
         NoMatchText = IsNoMatch ? _localizer.Format("chats.noMatch", search) : string.Empty;
 
         // The selection stays on its key; a new chat is selected once the hub lists it. Read before the list changes:
@@ -461,23 +541,29 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
             activity == SessionActivity.Failed);
     }
 
-    private ChatRowLook Draft() => new(
-        DraftKey,
-        null,
-        null,
-        _localizer.Get("chats.new"),
-        null,
-        "draft",
-        _localizer.Get("chats.draft"),
-        string.Empty,
-        null,
-        CanDelete: false,
-        string.Empty,
-        string.Empty,
-        IsWaiting: false,
-        IsDraft: true,
-        IsReadOnly: false,
-        IsFailed: false);
+    // A draft is titled with its first line; one that holds text can be deleted like a chat.
+    private ChatRowLook DraftLook(DraftSlot draft)
+    {
+        var title = FirstLine(draft.Text) ?? _localizer.Get("chats.new");
+        var hasText = !string.IsNullOrWhiteSpace(draft.Text);
+        return new ChatRowLook(
+            draft.Key,
+            null,
+            null,
+            title,
+            null,
+            "draft",
+            _localizer.Get("chats.draft"),
+            string.Empty,
+            null,
+            CanDelete: hasText,
+            hasText ? _localizer.Format("chats.delete.question", title) : string.Empty,
+            hasText ? _localizer.Get("chats.delete.draftNote") : string.Empty,
+            IsWaiting: false,
+            IsDraft: true,
+            IsReadOnly: false,
+            IsFailed: false);
+    }
 
     // A waiting chat says what it waits for: 等你允許, or 等你回答 for an AskUserQuestion card.
     private (string Key, string Text) StateOf(HubState state, Guid sessionId, SessionActivity activity) =>
@@ -520,11 +606,19 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
         workspaceId.Length > 9 && workspaceId[8] == '-' && workspaceId[..8].All(char.IsAsciiDigit) ? workspaceId[9..] : workspaceId;
 
     private static bool Matches(string? text, string search) => text?.Contains(search, StringComparison.OrdinalIgnoreCase) == true;
+
+    // One unsent new-chat draft: its row's key and what its prompt holds.
+    private sealed class DraftSlot(string key)
+    {
+        public string Key { get; } = key;
+
+        public string Text { get; set; } = string.Empty;
+    }
 }
 
 /// <summary>
 /// One row of the 對話 page: a chat (<c>ChatRow-{sessionId}</c>), a workspace conversation (<c>ChatRow-ws-{workspaceId}</c>)
-/// or the new-chat draft (<c>ChatRow-draft</c>). <see cref="StateKey"/> is working, waiting, idle, failed, readonly or draft.
+/// or a new-chat draft (<c>ChatRow-draft</c>, <c>ChatRow-draft-2</c>, ...). <see cref="StateKey"/> is working, waiting, idle, failed, readonly or draft.
 /// One object per key: a rebuild changes what it shows (<see cref="Show"/>), never which object it is.
 /// </summary>
 public sealed partial class ChatRowViewModel : ObservableObject
@@ -566,7 +660,7 @@ public sealed partial class ChatRowViewModel : ObservableObject
     [ObservableProperty]
     private bool _isChipNew;
 
-    /// <summary>False for a workspace conversation and the draft.</summary>
+    /// <summary>False for a workspace conversation and an empty draft.</summary>
     public bool CanDelete => _look.CanDelete;
 
     /// <summary>True while the row shows its delete question.</summary>
