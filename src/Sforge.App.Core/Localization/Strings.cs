@@ -334,7 +334,6 @@ public static class Strings
 
         // Workspace detail: spec tab (read-only in v0.1)
         ("wsSpec.goal",          "Goal",                               "Goal"),
-        ("wsSpec.open",          "Open",                               "Open"),
         ("wsSpec.decisions",     "Decisions",                          "Decisions"),
         ("wsSpec.acceptance",    "Acceptance",                         "Acceptance"),
         ("wsSpec.recommended",   "建議",                               "Recommended"),
@@ -392,6 +391,10 @@ public static class Strings
         ("review.outdatedTitle", "過時的留言",                         "Outdated comments"),
         ("review.hidden.decisions", "另有 {0} 個沒變更，已隱藏",       "{0} more without changes, hidden"),
         ("review.hidden.acceptance", "另有 {0} 個 case 沒變更，已隱藏", "{0} more case without changes, hidden|{0} more cases without changes, hidden"),
+        ("review.hidden.lines",  "另有 {0} 行沒變更，已隱藏",          "{0} more line without changes, hidden|{0} more lines without changes, hidden"),
+        ("review.hidden.casesAndLines", "另有 {0} 個 case 和 {1} 行沒變更，已隱藏", "Hidden without changes: cases {0}, lines {1}"),
+        ("review.hidden.goal",   "Goal 沒變更，已隱藏",                "The Goal has no changes, hidden"),
+        ("review.tabCount",      "{0} 草稿",                           "{0} draft|{0} drafts"),
         ("review.caseRemoved",   "agent 刪掉了這個 case；下一次送出後不再顯示", "The agent removed this case; it goes away after the next submit"),
         ("review.openHint",      "回答會跟 review 一起送出",           "The answers go with the review"),
         ("review.sent.toast",    "review 已送出給 agent",              "Review sent to the agent"),

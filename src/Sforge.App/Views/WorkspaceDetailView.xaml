@@ -760,6 +760,7 @@
                             <Border Style="{StaticResource TabBadge}"
                                     Visibility="{Binding Review.TabCountText, Converter={StaticResource PresenceToVisibilityConverter}}">
                                 <TextBlock Style="{StaticResource TabBadgeText}" Text="{Binding Review.TabCountText}"
+                                           AutomationProperties.Name="{Binding Review.TabCountName}"
                                            AutomationProperties.AutomationId="SpecTabDraftCount" />
                             </Border>
                         </StackPanel>
@@ -800,10 +801,18 @@
                                        Text="{Binding StatusText}" AutomationProperties.AutomationId="ReviewStatus" />
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0" VerticalAlignment="Center"
                                         ToolTip="{Binding ChangesOnlyTip}" ToolTipService.ShowOnDisabled="True">
-                                <ToggleButton Style="{StaticResource MaterialDesignSwitchToggleButton}" IsChecked="{Binding ChangesOnly}"
-                                              IsEnabled="{Binding HasChanges}"
-                                              AutomationProperties.Name="{Binding ChangesOnlyText}"
-                                              AutomationProperties.AutomationId="ChangesOnlyToggle" />
+                                <!-- The toolkit's disabled switch draws its track in 12 % black, invisible on the dark theme:
+                                     a muted track of the same geometry behind it keeps the switch readable while disabled. -->
+                                <Grid>
+                                    <Rectangle Width="40" Height="15" RadiusX="7.5" RadiusY="7.5" Margin="4.2,5,0,0"
+                                               HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False"
+                                               Fill="{DynamicResource App.Brush.Muted}" Opacity="0.35"
+                                               Visibility="{Binding HasChanges, Converter={StaticResource InverseBooleanToVisibilityConverter}}" />
+                                    <ToggleButton Style="{StaticResource MaterialDesignSwitchToggleButton}" IsChecked="{Binding ChangesOnly}"
+                                                  IsEnabled="{Binding HasChanges}"
+                                                  AutomationProperties.Name="{Binding ChangesOnlyText}"
+                                                  AutomationProperties.AutomationId="ChangesOnlyToggle" />
+                                </Grid>
                                 <TextBlock FontSize="13" Margin="6,0,0,0" VerticalAlignment="Center" Text="{Binding ChangesOnlyText}" />
                             </StackPanel>
                             <views:VisualItemsControl ItemsSource="{Binding Sections}" IsTabStop="False" Focusable="False" VerticalAlignment="Center">
@@ -1157,19 +1166,24 @@
                         <StackPanel.InputBindings>
                             <KeyBinding Key="Enter" Modifiers="Control+Shift" Command="{Binding SubmitCommand}" />
                         </StackPanel.InputBindings>
-                        <TextBlock x:Name="SpecSection_Goal" Style="{StaticResource H2}" Margin="0,0,0,8" Text="{Binding Texts.Goal}" />
+                        <!-- 只看變更 hides an unchanged Goal with its heading; a muted line says so (HiddenCount-Goal). -->
+                        <TextBlock x:Name="SpecSection_Goal" Style="{StaticResource H2}" Margin="0,0,0,8" Text="{Binding Texts.Goal}"
+                                   Visibility="{Binding GoalLine.IsShown, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}" />
                         <GroupBox Style="{StaticResource AutomationGroup}" AutomationProperties.AutomationId="SpecGoal"
                                   Visibility="{Binding GoalLine.IsShown, Converter={StaticResource BooleanToVisibilityConverter}}">
                             <ContentPresenter Content="{Binding GoalLine}" ContentTemplate="{StaticResource SpecReview.Line}" />
                         </GroupBox>
+                        <TextBlock x:Name="SpecSection_GoalHidden" Style="{StaticResource App.Muted}" FontSize="12" Margin="0,12,0,0" Text="{Binding HiddenGoalText}"
+                                   Visibility="{Binding HiddenGoalText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                   AutomationProperties.AutomationId="HiddenCount-Goal" />
 
                         <!-- Open: the inbox's decision cards answered in place; their answers go with 送出 review
                              (open-cards-in-review), so the group shows no send of its own here. -->
-                        <StackPanel x:Name="SpecSection_Open" Visibility="{Binding ShowsOpen, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <StackPanel Visibility="{Binding ShowsOpen, Converter={StaticResource BooleanToVisibilityConverter}}">
                             <StackPanel DataContext="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                         Visibility="{Binding OpenGroup, Converter={StaticResource PresenceToVisibilityConverter}}">
                                 <WrapPanel>
-                                    <TextBlock Style="{StaticResource H2}" Text="{Binding SpecOpenTitle}" />
+                                    <TextBlock x:Name="SpecSection_Open" Style="{StaticResource H2}" Text="{Binding SpecOpenTitle}" />
                                     <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Margin="10,22,0,8" VerticalAlignment="Bottom"
                                                Text="{Binding Review.Texts.OpenHint}" />
                                 </WrapPanel>

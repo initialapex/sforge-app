@@ -122,11 +122,18 @@ public sealed partial class SpecReviewViewModel : ObservableObject
     [ObservableProperty]
     private int _hiddenCount;
 
+    /// <summary>"Goal 沒變更，已隱藏" in place of the Goal (HiddenCount-Goal); null when the Goal shows.</summary>
+    [ObservableProperty]
+    private string? _hiddenGoalText;
+
     /// <summary>"另有 N 個沒變更，已隱藏" under the Decisions; null when none is hidden.</summary>
     [ObservableProperty]
     private string? _hiddenDecisionsText;
 
-    /// <summary>"另有 N 個 case 沒變更，已隱藏" under the Acceptance; null when none is hidden.</summary>
+    /// <summary>
+    /// Under the Acceptance: the hidden cases and the hidden lines of the shown cases ("另有 N 個 case 沒變更，已隱藏");
+    /// null when nothing of the Acceptance is hidden.
+    /// </summary>
     [ObservableProperty]
     private string? _hiddenAcceptanceText;
 
@@ -166,9 +173,13 @@ public sealed partial class SpecReviewViewModel : ObservableObject
     [ObservableProperty]
     private string _draftCountText = string.Empty;
 
-    /// <summary>The number on the 規格 tab label (SpecTabDraftCount); null when nothing waits.</summary>
+    /// <summary>"n 草稿" on the 規格 tab label (SpecTabDraftCount); null when nothing waits.</summary>
     [ObservableProperty]
     private string? _tabCountText;
+
+    /// <summary>The tab label count's accessible name: both counts, as <see cref="DraftCountText"/>.</summary>
+    [ObservableProperty]
+    private string? _tabCountName;
 
     /// <summary>The submit button's tooltip: the shortcut, or why it is disabled.</summary>
     [ObservableProperty]
@@ -614,8 +625,13 @@ public sealed partial class SpecReviewViewModel : ObservableObject
         HiddenCount = ChangesOnly ? _lines.Values.Count(l => !l.IsShown) : 0;
         var hiddenDecisions = ChangesOnly ? DecisionLines.Count(l => !l.IsShown) : 0;
         var hiddenCases = ChangesOnly ? Cases.Count(c => !c.IsShown) : 0;
+        var hiddenCaseLines = ChangesOnly ? Cases.Where(c => c.IsShown).Sum(c => c.Lines.Count(l => !l.IsShown)) : 0;
+        HiddenGoalText = GoalLine is { IsShown: false } ? _localizer.Get("review.hidden.goal") : null;
         HiddenDecisionsText = hiddenDecisions > 0 ? _localizer.Format("review.hidden.decisions", hiddenDecisions) : null;
-        HiddenAcceptanceText = hiddenCases > 0 ? _localizer.Format("review.hidden.acceptance", hiddenCases) : null;
+        HiddenAcceptanceText = hiddenCases > 0 && hiddenCaseLines > 0 ? _localizer.Format("review.hidden.casesAndLines", hiddenCases, hiddenCaseLines)
+            : hiddenCases > 0 ? _localizer.Format("review.hidden.acceptance", hiddenCases)
+            : hiddenCaseLines > 0 ? _localizer.Format("review.hidden.lines", hiddenCaseLines)
+            : null;
         UpdateBar();
     }
 
@@ -637,7 +653,8 @@ public sealed partial class SpecReviewViewModel : ObservableObject
         }
 
         DraftCountText = string.Join(" · ", parts);
-        TabCountText = waiting > 0 ? waiting.ToString(CultureInfo.InvariantCulture) : null;
+        TabCountText = waiting > 0 ? _localizer.Format("review.tabCount", waiting) : null;
+        TabCountName = waiting > 0 ? DraftCountText : null;
         StatusText = Status();
         SubmitTip = !HasSession ? _localizer.Get("review.submit.noSession")
             : waiting == 0 ? _localizer.Get("review.submit.nothing")
@@ -692,7 +709,8 @@ public sealed partial class SpecReviewViewModel : ObservableObject
 
     private IReadOnlyList<SectionChipViewModel> Chips()
     {
-        int Comments(string prefix) => _review.Comments.Count(c => c.Anchor.StartsWith(prefix, StringComparison.Ordinal));
+        // Open threads only: a resolved thread needs nothing more from the developer.
+        int Comments(string prefix) => _review.Comments.Count(c => c.ReplyTo is null && !c.Resolved && c.Anchor.StartsWith(prefix, StringComparison.Ordinal));
         int Changes(Func<SpecLineViewModel, bool> where) => _lines.Values.Count(l => where(l) && l.Change != ChangeKind.Unchanged);
 
         var chips = new List<SectionChipViewModel>
@@ -1153,9 +1171,13 @@ public sealed partial class CommentViewModel : ObservableObject
 
     public bool HasReplies => Replies.Count > 0;
 
-    /// <summary>The replies as one text (ThreadReplyText-{id}).</summary>
+    /// <summary>The replies as one text.</summary>
     [ObservableProperty]
     private string _replyText = string.Empty;
+
+    /// <summary>Each reply as its own block: ThreadReplyText-{id}, then ThreadReplyText-{id}-2, -3, ...</summary>
+    [ObservableProperty]
+    private IReadOnlyList<ReplyViewModel> _replyItems = [];
 
     /// <summary>草稿, 已送出 · 等 agent 回覆, 已回覆 or 已解決 (CommentState-{id}).</summary>
     [ObservableProperty]
@@ -1185,6 +1207,7 @@ public sealed partial class CommentViewModel : ObservableObject
         State = comment.State;
         Replies = replies;
         ReplyText = string.Join("\n\n", replies);
+        ReplyItems = [.. replies.Select((text, i) => new ReplyViewModel(text, i == 0 ? $"ThreadReplyText-{Id}" : $"ThreadReplyText-{Id}-{i + 1}"))];
         IsFollowUp = followUp > 0;
         TextAutomationId = IsFollowUp ? $"FollowupText-{rootId}-{followUp}" : $"CommentText-{Id}";
         DeleteAutomationId = IsFollowUp ? $"FollowupDelete-{rootId}-{followUp}" : $"CommentDelete-{Id}";
@@ -1219,3 +1242,6 @@ public sealed partial class CommentViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(IsDraft))]
     private void Delete() => _owner.DeleteComment(Id);
 }
+
+/// <summary>One reply of the agent to a comment, shown as its own block under the comment.</summary>
+public sealed record ReplyViewModel(string Text, string AutomationId);

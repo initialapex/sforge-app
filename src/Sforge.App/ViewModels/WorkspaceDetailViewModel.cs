@@ -211,7 +211,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         NumbersTitle = localizer.Get("wsSummary.numbers");
         ProgressTitle = localizer.Get("wsSummary.progress");
         SpecGoalTitle = localizer.Get("wsSpec.goal");
-        SpecOpenTitle = localizer.Get("wsSpec.open");
+        SpecOpenTitle = localizer.Get("wsSummary.open");
         SpecDecisionsTitle = localizer.Get("wsSpec.decisions");
         SpecAcceptanceTitle = localizer.Get("wsSpec.acceptance");
         RecommendedText = localizer.Get("wsSpec.recommended");
