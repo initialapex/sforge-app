@@ -19,7 +19,8 @@ selection, a composer's unsent text, opened tool outputs and the draft's prompt 
   刪除「title」? with focus on 刪除; Enter deletes, Esc cancels. A running chat is stopped first. A deleted linked chat
   leaves the list; its workspace keeps the conversation as `ChatRow-ws-<workspace id>`.
 - Search (Ctrl+F on this page) matches titles and last replies, case-insensitive; no match shows
-  沒有符合「…」的對話 and 清除搜尋.
+  沒有符合「…」的對話 and 清除搜尋. With no conversation at all the page shows only the empty text, whatever the search
+  box holds (no-chats-wins); the two never show together.
 - A failed chat shows 失敗 and 再試一次 (resumes the same session); a chat whose Claude Code transcript is gone is
   read-only: the composer is replaced by a note and 開新對話.
 - The inbox's permission or failure of a chat without a workspace carries the chat's title; that title opens the chat
@@ -56,7 +57,7 @@ them with `[System.Windows.Forms.SendKeys]::SendWait('^n')` after `Add-Type -Ass
 
 ## Cases
 
-### chats.new-in-main, chats.link-workspace, chats.list, chats.draft, chats.kept, chats.delete, chats.search, chats.failed-readonly  [auto]
+### chats.new-in-main, chats.link-workspace, chats.list, chats.draft, chats.kept, chats.delete, chats.search, chats.search-without-chats, chats.failed-readonly  [auto]
 - `dotnet test -c Release --filter "AC=<case id>"` (ChatsTests, ChatsViewModelTests, ChatHistoryTests,
   ClaudeTranscriptsTests). The page client, the bridge's conversation key and the inbox link have their own tests
   (ChatPageViewModelTests, ConversationKeyTests, InboxChatLinkTests, ChatStartFailureTests).
@@ -84,6 +85,17 @@ them with `[System.Windows.Forms.SendKeys]::SendWait('^n')` after `Add-Type -Ass
   2. Click `chat-workspace-go` -> the workspace detail page of that workspace.
   3. Clean up: `sforge abandon <id> --yes --reason verify` in the throwaway repository.
 - Evidence: trees, DOM dumps, screenshots in `.sforge/evidence/chats.opens-workspace/`.
+
+### chats.empty-states  [agent]
+- Preconditions: the app launched with a new data folder and `--claude-args "--no-such-option-xyz"`: claude exits at
+  once with `unknown option`, so a chat's row stays (失敗, titled with the prompt) without spending tokens.
+- Steps:
+  1. No chat, `NavChat`, type `abc` into `ChatSearchTextBox` -> `ChatListEmptyText` only; no `ChatNoMatchText` or
+     `ChatClearSearchButton`.
+  2. Clear the search (`sforge ui type ChatSearchTextBox '""'`: PowerShell 5.1 drops a bare empty argument), start one
+     chat, search `zzz` -> `ChatNoMatchText` and `ChatClearSearchButton`; no `ChatListEmptyText`.
+  3. `ChatClearSearchButton` -> the chat's row is back; neither text shows.
+- Evidence: trees and screenshots in `.sforge/evidence/chats.empty-states/`.
 
 ### chats.look  [manual]
 - The developer compares the page in light and dark with `.sforge/scratch/chat-page-v1.html` of the task that
