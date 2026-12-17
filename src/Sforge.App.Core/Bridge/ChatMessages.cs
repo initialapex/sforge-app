@@ -220,8 +220,11 @@ public sealed record PermissionModeRetryMessage(string? WorkspaceId, string? Con
 /// <summary>Page to app: a link in agent text was clicked (markdown-links).</summary>
 public sealed record OpenLinkMessage(string Url) : BridgeMessage;
 
-/// <summary>Page to app: what the new-chat prompt holds now, so leaving it empty removes the draft (chat-page-layout).</summary>
-public sealed record DraftMessage(string Text) : BridgeMessage;
+/// <summary>
+/// Page to app: what the new-chat prompt holds now, so leaving it empty removes the draft (chat-page-layout).
+/// <see cref="Conversation"/> is the key of the draft it belongs to; null from a page that does not name it.
+/// </summary>
+public sealed record DraftMessage(string Text, string? Conversation = null) : BridgeMessage;
 
 /// <summary>Page to app: 再試一次 on the failure card of the conversation.</summary>
 public sealed record RetryMessage(string Conversation) : BridgeMessage;

@@ -185,12 +185,12 @@ box.addEventListener('keydown', (event) => {
 });
 
 // The question was about the text as it was; a changed text is asked about again. The new-chat prompt tells the app
-// what it holds, so leaving it empty removes the draft.
+// what it holds and which draft it is (there may be several), so leaving it empty removes that draft.
 box.addEventListener('input', () => {
   isEdited = true;
   confirm.hidden = true;
   if (shown?.page?.isNew) {
-    send({ type: 'draft', text: box.value });
+    send({ type: 'draft', text: box.value, conversation: key });
   }
 });
 
