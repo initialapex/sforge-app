@@ -239,6 +239,7 @@ public static class Strings
         ("inbox.send.error",     "無法送出：{0}",                      "Could not send: {0}"),
         ("inbox.send.noAnswer",  "agent 沒有收到訊息",                 "The agent did not get the message"),
         ("inbox.send.line",      "- {0}（{1}）：{2}",                  "- {0} ({1}): {2}"),
+        ("inbox.send.lineNoQuestion", "- {0}：{1}",                     "- {0}: {1}"),
         ("inbox.readOnly.text",  "這個工作區的 agent 在終端機或 Claude Code Desktop 執行，請到那裡回答。", "This workspace's agent runs in a terminal or Claude Code Desktop. Answer there."),
         ("inbox.confirm.send",   "仍要送出",                           "Send anyway"),
         ("inbox.copy.header",    "我對 {0} 的 Open 問題的回答（請寫進 Decisions，by: developer）：", "My answers to the Open questions of {0} (write them in Decisions, by: developer):"),
@@ -256,6 +257,7 @@ public static class Strings
         ("inbox.failed.restartError", "無法重新啟動 agent：{0}",       "The agent could not be restarted: {0}"),
         ("inbox.card.waiting",   "等你決定",                           "To decide"),
         ("inbox.card.otherPlaceholder", "寫下你的答案",                "Write your answer"),
+        ("inbox.card.unformatted", "這題沒有照 req 格式寫，無法顯示問題和選項。請問 agent 這題在問什麼；卡片可以作答時，也能用「其他」直接回答。", "This question is not written in the req format, so its question and options cannot be shown. Ask the agent what it asks; when the card can be answered, you can also answer with Other."),
         ("inbox.verify.separator", "、",                               ", "),
 
         ("workspaces.open",      "開啟",                               "Open"),

@@ -21,6 +21,7 @@ using Sforge.App.Services.Ui;
 using Sforge.App.Services.Web;
 using Sforge.App.ViewModels;
 using Sforge.App.Views;
+using Sforge.App.Views.Markdown;
 using Sforge.App.Views.QuickNotes;
 
 namespace Sforge.App;
@@ -68,6 +69,9 @@ public partial class App : Application
 
         // Apply the Windows theme before the window shows, so it does not flash in the wrong one.
         _host.Services.GetRequiredService<ThemeService>().Start();
+
+        // The links of rendered markdown open through the app's link opener; templates cannot take it any other way.
+        MarkdownText.Links = _host.Services.GetRequiredService<ILinkOpener>();
 
         var window = _host.Services.GetRequiredService<MainWindow>();
         var app = _host.Services.GetRequiredService<AppWindowViewModel>();
