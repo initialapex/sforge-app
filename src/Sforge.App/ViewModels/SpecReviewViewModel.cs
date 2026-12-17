@@ -1,0 +1,1247 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Sforge.App.Core.Bridge;
+using Sforge.App.Core.Cli;
+using Sforge.App.Core.Hub;
+using Sforge.App.Core.Localization;
+using Sforge.App.Core.Review;
+using Sforge.App.Services;
+
+namespace Sforge.App.ViewModels;
+
+/// <summary>
+/// The line comments of the 規格 tab (feature F, mockup spec-review-v1 layout A): the commentable lines with their
+/// threads and change marks, and the review bar (drafts, 只看變更, 送出 review). Kept in the worktree's review.json.
+/// </summary>
+public sealed partial class SpecReviewViewModel : ObservableObject
+{
+    // The quoted line text of a sent comment is cut here, so a long Decision does not fill the message.
+    private const int QuoteLength = 60;
+
+    private static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> NoReplies =
+        new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+
+    private readonly ForgeHub _hub;
+    private readonly IReviewStore? _store;
+    private readonly IConversations? _conversations;
+    private readonly INotificationService? _notifications;
+    private readonly IChatPanel? _chat;
+    private readonly Localizer _localizer;
+    private readonly TimeProvider _time;
+
+    private string? _workspaceId;
+    private string? _worktree;
+    private ReqView? _req;
+    private WorkspaceDetail? _loadedFrom;
+    private DecisionGroupViewModel? _group;
+    private ReviewFile _review = ReviewFile.Empty;
+    private IReadOnlyDictionary<string, IReadOnlyList<string>> _replies = NoReplies;
+
+    // The view models stay by key across rebuilds, so an open comment box or edit keeps its text and focus.
+    private Dictionary<string, SpecLineViewModel> _lines = new(StringComparer.Ordinal);
+    private Dictionary<string, CommentThreadViewModel> _threads = new(StringComparer.Ordinal);
+    private Dictionary<string, CommentViewModel> _comments = new(StringComparer.Ordinal);
+    private Dictionary<string, SpecCaseViewModel> _cases = new(StringComparer.Ordinal);
+
+    public SpecReviewViewModel(
+        ForgeHub hub,
+        IReviewStore? store,
+        IConversations? conversations,
+        INotificationService? notifications,
+        IChatPanel? chat,
+        Localizer localizer,
+        TimeProvider time)
+    {
+        ArgumentNullException.ThrowIfNull(hub);
+        ArgumentNullException.ThrowIfNull(localizer);
+        ArgumentNullException.ThrowIfNull(time);
+        _hub = hub;
+        _store = store;
+        _conversations = conversations;
+        _notifications = notifications;
+        _chat = chat;
+        _localizer = localizer;
+        _time = time;
+        Texts = new SpecReviewTexts(localizer);
+        _changesOnlyText = Texts.ChangesOnly;
+    }
+
+    /// <summary>The fixed labels of the review UI.</summary>
+    public SpecReviewTexts Texts { get; }
+
+    /// <summary>Every line in spec order, removed (ghost) lines included; <see cref="SpecLineViewModel.IsShown"/> filters them.</summary>
+    public ObservableCollection<SpecLineViewModel> Lines { get; } = [];
+
+    /// <summary>The Goal line; null before the details are read.</summary>
+    [ObservableProperty]
+    private SpecLineViewModel? _goalLine;
+
+    /// <summary>The Decision lines in order, removed ones included.</summary>
+    public ObservableCollection<SpecLineViewModel> DecisionLines { get; } = [];
+
+    /// <summary>The acceptance cases with their Given and step lines, removed cases included.</summary>
+    public ObservableCollection<SpecCaseViewModel> Cases { get; } = [];
+
+    /// <summary>Unresolved threads whose line is gone since an earlier submit (過時的留言 at the bottom).</summary>
+    public ObservableCollection<CommentThreadViewModel> OutdatedThreads { get; } = [];
+
+    /// <summary>The section chips of the review bar: Goal, 待決定, Decisions, Acceptance.</summary>
+    [ObservableProperty]
+    private IReadOnlyList<SectionChipViewModel> _sections = [];
+
+    /// <summary>Draft comments, follow-ups included.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SubmitCommand))]
+    private int _draftCount;
+
+    /// <summary>Picked Open answers that differ from the ones last sent.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SubmitCommand))]
+    private int _answerCount;
+
+    /// <summary>True when the workspace has an agent session the review can go to.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SubmitCommand), nameof(RetryCommand))]
+    private bool _hasSession;
+
+    /// <summary>只看變更: hides the lines without a change and without a new reply.</summary>
+    [ObservableProperty]
+    private bool _changesOnly;
+
+    /// <summary>Lines added, changed or removed since the last submit.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasChanges))]
+    private int _changeCount;
+
+    /// <summary>True once something changed since the last submit: 只看變更 can be turned on.</summary>
+    public bool HasChanges => ChangeCount > 0;
+
+    /// <summary>Lines 只看變更 hides now; 0 when it is off.</summary>
+    [ObservableProperty]
+    private int _hiddenCount;
+
+    /// <summary>"Goal 沒變更，已隱藏" in place of the Goal (HiddenCount-Goal); null when the Goal shows.</summary>
+    [ObservableProperty]
+    private string? _hiddenGoalText;
+
+    /// <summary>"另有 N 個沒變更，已隱藏" under the Decisions; null when none is hidden.</summary>
+    [ObservableProperty]
+    private string? _hiddenDecisionsText;
+
+    /// <summary>
+    /// Under the Acceptance: the hidden cases and the hidden lines of the shown cases ("另有 N 個 case 沒變更，已隱藏");
+    /// null when nothing of the Acceptance is hidden.
+    /// </summary>
+    [ObservableProperty]
+    private string? _hiddenAcceptanceText;
+
+    /// <summary>只看變更, with the change count once there is one.</summary>
+    [ObservableProperty]
+    private string _changesOnlyText;
+
+    /// <summary>The toggle's tooltip: what it shows, or that nothing changed.</summary>
+    [ObservableProperty]
+    private string? _changesOnlyTip;
+
+    [ObservableProperty]
+    private bool _isSubmitPanelOpen;
+
+    /// <summary>The optional overall comment of the submit panel.</summary>
+    [ObservableProperty]
+    private string _overallComment = string.Empty;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SubmitCommand), nameof(ConfirmSubmitCommand), nameof(RetryCommand))]
+    private bool _isSending;
+
+    /// <summary>True while the confirmation beside a terminal's agent waits (the inbox's send-beside-terminal rule).</summary>
+    [ObservableProperty]
+    private bool _isConfirming;
+
+    /// <summary>Set when the last submit did not reach the agent; the drafts stay.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(RetryCommand))]
+    private string? _errorText;
+
+    /// <summary>The review bar's status (ReviewStatus): 送出中…, 已送出 · 等 agent 回覆, agent 已回覆, or the hint.</summary>
+    [ObservableProperty]
+    private string? _statusText;
+
+    /// <summary>"n 則留言 · m 個回答" (ReviewDraftCount); empty when nothing waits.</summary>
+    [ObservableProperty]
+    private string _draftCountText = string.Empty;
+
+    /// <summary>"n 草稿" on the 規格 tab label (SpecTabDraftCount); null when nothing waits.</summary>
+    [ObservableProperty]
+    private string? _tabCountText;
+
+    /// <summary>The tab label count's accessible name: both counts, as <see cref="DraftCountText"/>.</summary>
+    [ObservableProperty]
+    private string? _tabCountName;
+
+    /// <summary>The submit button's tooltip: the shortcut, or why it is disabled.</summary>
+    [ObservableProperty]
+    private string? _submitTip;
+
+    /// <summary>What the submit panel will send, one line each.</summary>
+    [ObservableProperty]
+    private IReadOnlyList<string> _panelLines = [];
+
+    /// <summary>The no-session line (ReviewNoSession): shown when a workspace is open without an agent session.</summary>
+    [ObservableProperty]
+    private bool _showsNoSession;
+
+    /// <summary>True while the 待決定 section shows (not under 只看變更).</summary>
+    public bool ShowsOpen => !ChangesOnly;
+
+    /// <summary>The line of <paramref name="anchor"/>; throws when there is none.</summary>
+    public SpecLineViewModel Line(string anchor) => Lines.Single(l => l.Anchor == anchor);
+
+    /// <summary>
+    /// Takes the workspace, its req and the shared Open group from a new snapshot. The review file and the agent's
+    /// replies are read again when another workspace opens or its details were read again.
+    /// </summary>
+    internal void Update(HubState state, WorkspaceInfo workspace, WorkspaceDetail detail, ReqView req, DecisionGroupViewModel? group)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(workspace);
+        var another = !string.Equals(_workspaceId, workspace.Id, StringComparison.Ordinal);
+        if (another)
+        {
+            ChangesOnly = false;
+            IsSubmitPanelOpen = IsConfirming = false;
+            ErrorText = null;
+            OverallComment = string.Empty;
+        }
+
+        _workspaceId = workspace.Id;
+        _worktree = workspace.Path;
+        _req = req;
+        _group = group;
+        if (another || !ReferenceEquals(_loadedFrom, detail))
+        {
+            _loadedFrom = detail;
+            _review = _store?.Load(workspace.Path) ?? (another ? ReviewFile.Empty : _review);
+            _replies = _store?.ReadReplies(workspace.Path) ?? NoReplies;
+        }
+
+        HasSession = WorkspaceSessions.Find(state, workspace.Id) is not null;
+        AnswerCount = group?.UnsentCount ?? 0;
+        Rebuild();
+    }
+
+    /// <summary>Nothing to show: the workspace is gone or its details are not read.</summary>
+    internal void Clear()
+    {
+        _workspaceId = _worktree = null;
+        _req = null;
+        _loadedFrom = null;
+        _group = null;
+        _review = ReviewFile.Empty;
+        _replies = NoReplies;
+        HasSession = false;
+        AnswerCount = 0;
+        IsSubmitPanelOpen = IsConfirming = false;
+        ErrorText = null;
+        Rebuild();
+    }
+
+    partial void OnChangesOnlyChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShowsOpen));
+        Filter();
+    }
+
+    // ---------- the review bar ----------
+
+    /// <summary>Opens the submit panel; enabled with a session, something to send, and no send running.</summary>
+    [RelayCommand(CanExecute = nameof(CanSubmit))]
+    private void Submit() => IsSubmitPanelOpen = true;
+
+    private bool CanSubmit() => HasSession && !IsSending && (DraftCount > 0 || AnswerCount > 0);
+
+    // send-beside-terminal: beside a terminal's agent the developer confirms first, as the inbox does.
+    [RelayCommand(CanExecute = nameof(CanSend))]
+    private async Task ConfirmSubmitAsync()
+    {
+        if (_workspaceId is { } id && WorkspaceSessions.IsTerminalAgentActive(_hub.State, id))
+        {
+            IsConfirming = true;
+            return;
+        }
+
+        await DeliverAsync().ConfigureAwait(true);
+    }
+
+    private bool CanSend() => !IsSending;
+
+    [RelayCommand]
+    private void CancelSubmit() => IsSubmitPanelOpen = false;
+
+    /// <summary>仍要送出 beside a terminal's agent.</summary>
+    [RelayCommand]
+    private async Task ConfirmSendAsync()
+    {
+        IsConfirming = false;
+        await DeliverAsync().ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private void CancelConfirm() => IsConfirming = false;
+
+    [RelayCommand(CanExecute = nameof(CanRetry))]
+    private async Task RetryAsync() => await DeliverAsync().ConfigureAwait(true);
+
+    private bool CanRetry() => ErrorText is not null && HasSession && !IsSending;
+
+    /// <summary>啟動 lead: the chat panel of the workspace, where a session starts.</summary>
+    [RelayCommand]
+    private void StartSession()
+    {
+        if (_workspaceId is { } id)
+        {
+            _chat?.Show(id);
+        }
+    }
+
+    // One message with every draft, the Open answers, the overall comment and where to reply; on success the drafts
+    // are sent, a round is recorded and the spec now is the base of the next changes view.
+    private async Task DeliverAsync()
+    {
+        if (_workspaceId is not { } id || _worktree is not { } worktree || _req is not { } req)
+        {
+            return;
+        }
+
+        var round = _review.Rounds.Count + 1;
+        var drafts = _review.Comments.Where(c => c.State == CommentState.Draft).ToList();
+        var answers = AnswerCount > 0 ? _group?.Answered() : null;
+        var overall = string.IsNullOrWhiteSpace(OverallComment) ? null : OverallComment.Trim();
+        var text = Message(id, round, drafts, answers is null ? [] : _group!.AnswerLines(), overall);
+
+        ErrorText = null;
+        IsSubmitPanelOpen = false;
+        IsSending = true;
+        UpdateBar();
+        bool isSent;
+        try
+        {
+            isSent = _conversations is not null && await _conversations.SendAsync(id, text).ConfigureAwait(true);
+        }
+        finally
+        {
+            IsSending = false;
+        }
+
+        if (!isSent)
+        {
+            ErrorText = _localizer.Format("review.error", DecisionGroupViewModel.FailureReason(_hub.State, id, _localizer));
+            UpdateBar();
+            return;
+        }
+
+        // The page may show another workspace by now: the review of the one sent to is changed on disk.
+        var same = string.Equals(_workspaceId, id, StringComparison.Ordinal);
+        var current = same ? _review : _store?.Load(worktree) ?? ReviewFile.Empty;
+        var sentIds = drafts.Select(d => d.Id).ToHashSet(StringComparer.Ordinal);
+        var now = _time.GetUtcNow();
+        var updated = current with
+        {
+            Comments = [.. current.Comments.Select(c => c.State == CommentState.Draft && sentIds.Contains(c.Id) ? c with { State = CommentState.Sent, Round = round } : c)],
+            Rounds = [.. current.Rounds, new ReviewRound(round, now, overall)],
+            Snapshot = SpecLines.From(req),
+        };
+        _store?.Save(worktree, updated);
+        if (same)
+        {
+            _review = updated;
+            OverallComment = string.Empty;
+
+            // The marks of this round are cleared, so there is nothing left for 只看變更 to show.
+            ChangesOnly = false;
+            Rebuild();
+        }
+
+        // The answers count as sent, as the inbox's send records them (open-cards-in-review: one shared draft).
+        if (answers is { Count: > 0 })
+        {
+            _hub.Apply(new DraftSent(id, answers, now));
+        }
+
+        _notifications?.Show(_localizer.Get("review.sent.toast"), _localizer.Get("inbox.sent.openChat"), () => _chat?.Show(id, ChatFocus.End));
+    }
+
+    private string Message(string id, int round, IReadOnlyList<ReviewComment> drafts, IReadOnlyList<string> answers, string? overall)
+    {
+        var lines = new List<string> { _localizer.Format("review.send.header", id, round) };
+        foreach (var draft in drafts)
+        {
+            var quote = Shorten(draft.LineText);
+            lines.Add(draft.ReplyTo is { } root
+                ? _localizer.Format("review.send.followUp", draft.Id, root, draft.Anchor, quote, draft.Text)
+                : _localizer.Format("review.send.line", draft.Id, draft.Anchor, quote, draft.Text));
+        }
+
+        if (answers.Count > 0)
+        {
+            lines.Add(_localizer.Get("review.send.answers"));
+            lines.AddRange(answers);
+        }
+
+        if (overall is not null)
+        {
+            lines.Add(_localizer.Format("review.send.overall", overall));
+        }
+
+        lines.Add(_localizer.Format("review.send.instruction", ReviewPaths.RepliesRelative));
+        return string.Join("\n", lines);
+    }
+
+    private static string Shorten(string text)
+    {
+        var line = text.ReplaceLineEndings(" ").Trim();
+        return line.Length <= QuoteLength ? line : string.Concat(line.AsSpan(0, QuoteLength), "…");
+    }
+
+    // ---------- changes by the developer: each is saved at once ----------
+
+    internal void AddComment(SpecLineViewModel line, string text)
+    {
+        if (_worktree is null || string.IsNullOrWhiteSpace(text))
+        {
+            return;
+        }
+
+        var comment = new ReviewComment(NextId(), line.Anchor, line.Text, text.Trim(), CommentState.Draft, null, false, _time.GetUtcNow(), null);
+        Change(_review with { NextId = _review.NextId + 1, Comments = [.. _review.Comments, comment] });
+    }
+
+    internal void AddFollowUp(string rootId, string text)
+    {
+        if (_worktree is null || string.IsNullOrWhiteSpace(text) || Find(rootId) is not { } root)
+        {
+            return;
+        }
+
+        var lineText = _lines.GetValueOrDefault(root.Anchor)?.Text ?? root.LineText;
+        var followUp = new ReviewComment(NextId(), root.Anchor, lineText, text.Trim(), CommentState.Draft, root.Id, false, _time.GetUtcNow(), null);
+
+        // A reply on a resolved thread opens it again.
+        Change(_review with
+        {
+            NextId = _review.NextId + 1,
+            Comments = [.. _review.Comments.Select(c => c.Id == rootId ? c with { Resolved = false } : c), followUp],
+        });
+    }
+
+    internal void EditComment(string id, string text)
+    {
+        if (string.IsNullOrWhiteSpace(text) || Find(id) is not { State: CommentState.Draft })
+        {
+            return;
+        }
+
+        Change(_review with { Comments = [.. _review.Comments.Select(c => c.Id == id ? c with { Text = text.Trim() } : c)] });
+    }
+
+    // A deleted draft root takes its follow-ups with it.
+    internal void DeleteComment(string id)
+    {
+        if (Find(id) is not { State: CommentState.Draft })
+        {
+            return;
+        }
+
+        Change(_review with { Comments = [.. _review.Comments.Where(c => c.Id != id && c.ReplyTo != id)] });
+    }
+
+    // resolve-silent: kept in review.json only; nothing goes to the agent.
+    internal void SetResolved(string rootId, bool resolved) =>
+        Change(_review with { Comments = [.. _review.Comments.Select(c => c.Id == rootId ? c with { Resolved = resolved } : c)] });
+
+    private ReviewComment? Find(string id) => _review.Comments.FirstOrDefault(c => c.Id == id);
+
+    private string NextId() => "c" + _review.NextId.ToString(CultureInfo.InvariantCulture);
+
+    private void Change(ReviewFile review)
+    {
+        _review = review;
+        if (_worktree is { } worktree)
+        {
+            _store?.Save(worktree, review);
+        }
+
+        Rebuild();
+    }
+
+    // ---------- building the lines ----------
+
+    private void Rebuild()
+    {
+        if (_req is not { } req)
+        {
+            _lines = [];
+            _threads = [];
+            _comments = [];
+            _cases = [];
+            Lines.Clear();
+            DecisionLines.Clear();
+            Cases.Clear();
+            OutdatedThreads.Clear();
+            GoalLine = null;
+            ChangeCount = DraftCount = 0;
+            UpdateBar();
+            return;
+        }
+
+        var current = SpecLines.From(req);
+        var changes = _review.Snapshot is { } snapshot
+            ? SpecDiff.Compare(snapshot, current)
+            : [.. current.Select(l => new LineChange(l.Anchor, ChangeKind.Unchanged, l, l, [], []))];
+
+        var byAnchor = req.Decisions.ToDictionary(d => "Decision-" + d.Name, d => d.By, StringComparer.Ordinal);
+        var lines = new Dictionary<string, SpecLineViewModel>(StringComparer.Ordinal);
+        foreach (var change in changes)
+        {
+            var line = _lines.GetValueOrDefault(change.Anchor) ?? new SpecLineViewModel(this, change.Anchor, _localizer);
+            line.Set(change, byAnchor.GetValueOrDefault(change.Anchor));
+            lines[change.Anchor] = line;
+        }
+
+        _lines = lines;
+        Collections.Sync(Lines, [.. lines.Values]);
+        GoalLine = lines.GetValueOrDefault("Goal");
+        Collections.Sync(DecisionLines, [.. lines.Values.Where(l => l.Kind == SpecLineKind.Decision)]);
+        BuildCases(req);
+        BuildThreads();
+        ChangeCount = lines.Values.Count(l => l.Change != ChangeKind.Unchanged);
+        DraftCount = _review.Comments.Count(c => c.State == CommentState.Draft);
+        Filter();
+    }
+
+    // The case lines grouped by case, in line order; a case the agent removed keeps its ghost lines.
+    private void BuildCases(ReqView req)
+    {
+        var info = req.Acceptance.ToDictionary(c => c.Id, StringComparer.Ordinal);
+        var cases = new Dictionary<string, SpecCaseViewModel>(StringComparer.Ordinal);
+        var order = new List<SpecCaseViewModel>();
+        var members = new Dictionary<string, List<SpecLineViewModel>>(StringComparer.Ordinal);
+        foreach (var line in _lines.Values.Where(l => l.CaseId is not null))
+        {
+            var id = line.CaseId!;
+            if (!cases.TryGetValue(id, out var group))
+            {
+                group = _cases.GetValueOrDefault(id) ?? new SpecCaseViewModel(id);
+                cases[id] = group;
+                order.Add(group);
+                members[id] = [];
+            }
+
+            members[id].Add(line);
+        }
+
+        foreach (var group in order)
+        {
+            var known = info.GetValueOrDefault(group.Id);
+            group.Set(known?.Level, known?.Evidence, known is null, members[group.Id], _localizer);
+        }
+
+        _cases = cases;
+        Collections.Sync(Cases, order);
+    }
+
+    private void BuildThreads()
+    {
+        var threads = new Dictionary<string, CommentThreadViewModel>(StringComparer.Ordinal);
+        var comments = new Dictionary<string, CommentViewModel>(StringComparer.Ordinal);
+        var onLine = new Dictionary<string, List<CommentThreadViewModel>>(StringComparer.Ordinal);
+        var outdated = new List<CommentThreadViewModel>();
+        foreach (var root in _review.Comments.Where(c => c.ReplyTo is null))
+        {
+            var line = _lines.GetValueOrDefault(root.Anchor);
+
+            // A resolved thread whose line is gone has nothing left to say.
+            if (line is null && root.Resolved)
+            {
+                continue;
+            }
+
+            var members = new List<CommentViewModel>();
+            var followUps = 0;
+            foreach (var comment in _review.Comments.Where(c => c.Id == root.Id || c.ReplyTo == root.Id))
+            {
+                var view = _comments.GetValueOrDefault(comment.Id) ?? new CommentViewModel(this, comment.Id, _localizer);
+                var isFollowUp = comment.ReplyTo is not null;
+                view.Set(comment, _replies.GetValueOrDefault(comment.Id) ?? [], root.Id, isFollowUp ? ++followUps : 0, root.Resolved);
+                comments[comment.Id] = view;
+                members.Add(view);
+            }
+
+            var thread = _threads.GetValueOrDefault(root.Id) ?? new CommentThreadViewModel(this, root.Id, _localizer);
+            thread.Set(root, members, line is null || line.Change == ChangeKind.Removed);
+            threads[root.Id] = thread;
+            if (line is null)
+            {
+                outdated.Add(thread);
+            }
+            else
+            {
+                if (!onLine.TryGetValue(line.Anchor, out var list))
+                {
+                    list = [];
+                    onLine[line.Anchor] = list;
+                }
+
+                list.Add(thread);
+            }
+        }
+
+        _threads = threads;
+        _comments = comments;
+        foreach (var line in _lines.Values)
+        {
+            Collections.Sync(line.Threads, onLine.GetValueOrDefault(line.Anchor) ?? []);
+            line.HasThreads = line.Threads.Count > 0;
+        }
+
+        Collections.Sync(OutdatedThreads, outdated);
+    }
+
+    // 只看變更: a line shows when it changed, or has an unresolved thread whose latest comment was sent and answered.
+    private void Filter()
+    {
+        foreach (var line in _lines.Values)
+        {
+            line.IsShown = !ChangesOnly || line.Change != ChangeKind.Unchanged || line.Threads.Any(t => t.HasNewReply);
+        }
+
+        foreach (var group in Cases)
+        {
+            group.IsShown = group.Lines.Any(l => l.IsShown);
+        }
+
+        HiddenCount = ChangesOnly ? _lines.Values.Count(l => !l.IsShown) : 0;
+        var hiddenDecisions = ChangesOnly ? DecisionLines.Count(l => !l.IsShown) : 0;
+        var hiddenCases = ChangesOnly ? Cases.Count(c => !c.IsShown) : 0;
+        var hiddenCaseLines = ChangesOnly ? Cases.Where(c => c.IsShown).Sum(c => c.Lines.Count(l => !l.IsShown)) : 0;
+        HiddenGoalText = GoalLine is { IsShown: false } ? _localizer.Get("review.hidden.goal") : null;
+        HiddenDecisionsText = hiddenDecisions > 0 ? _localizer.Format("review.hidden.decisions", hiddenDecisions) : null;
+        HiddenAcceptanceText = hiddenCases > 0 && hiddenCaseLines > 0 ? _localizer.Format("review.hidden.casesAndLines", hiddenCases, hiddenCaseLines)
+            : hiddenCases > 0 ? _localizer.Format("review.hidden.acceptance", hiddenCases)
+            : hiddenCaseLines > 0 ? _localizer.Format("review.hidden.lines", hiddenCaseLines)
+            : null;
+        UpdateBar();
+    }
+
+    private void UpdateBar()
+    {
+        ChangesOnlyText = ChangeCount > 0 ? _localizer.Format("review.changesOnlyCount", ChangeCount) : Texts.ChangesOnly;
+        ChangesOnlyTip = _localizer.Get(ChangeCount > 0 ? "review.changesOnlyTip" : "review.noChangesTip");
+
+        var waiting = DraftCount + AnswerCount;
+        var parts = new List<string>();
+        if (DraftCount > 0)
+        {
+            parts.Add(_localizer.Format("comments.count", DraftCount));
+        }
+
+        if (AnswerCount > 0)
+        {
+            parts.Add(_localizer.Format("review.count.answers", AnswerCount));
+        }
+
+        DraftCountText = string.Join(" · ", parts);
+        TabCountText = waiting > 0 ? _localizer.Format("review.tabCount", waiting) : null;
+        TabCountName = waiting > 0 ? DraftCountText : null;
+        StatusText = Status();
+        SubmitTip = !HasSession ? _localizer.Get("review.submit.noSession")
+            : waiting == 0 ? _localizer.Get("review.submit.nothing")
+            : _localizer.Get("review.submitTip");
+        ShowsNoSession = _workspaceId is not null && _req is not null && !HasSession;
+
+        var panel = new List<string>();
+        if (DraftCount > 0)
+        {
+            panel.Add(_localizer.Format("comments.count", DraftCount));
+        }
+
+        if (AnswerCount > 0)
+        {
+            panel.Add(_localizer.Format("review.submit.answers", AnswerCount));
+        }
+
+        if (ChangeCount > 0)
+        {
+            panel.Add(_localizer.Get("review.submit.clears"));
+        }
+
+        PanelLines = panel;
+        Sections = Chips();
+    }
+
+    private string? Status()
+    {
+        if (IsSending)
+        {
+            return _localizer.Get("review.status.sending");
+        }
+
+        var lastRound = _review.Rounds.Count > 0 ? _review.Rounds[^1] : null;
+        if (lastRound is not null)
+        {
+            var ofRound = _review.Comments.Where(c => c.Round == lastRound.Number).ToList();
+            if (ofRound.Any(c => _replies.ContainsKey(c.Id)))
+            {
+                return _localizer.Get("review.status.replied");
+            }
+
+            if (ofRound.Count > 0)
+            {
+                var local = TimeZoneInfo.ConvertTime(lastRound.SentAt, _time.LocalTimeZone);
+                return _localizer.Format("review.status.sent", local.ToString("HH:mm", CultureInfo.InvariantCulture));
+            }
+        }
+
+        return _review.Comments.Count == 0 && AnswerCount == 0 ? _localizer.Get("review.status.empty") : null;
+    }
+
+    private IReadOnlyList<SectionChipViewModel> Chips()
+    {
+        // Open threads only: a resolved thread needs nothing more from the developer.
+        int Comments(string prefix) => _review.Comments.Count(c => c.ReplyTo is null && !c.Resolved && c.Anchor.StartsWith(prefix, StringComparison.Ordinal));
+        int Changes(Func<SpecLineViewModel, bool> where) => _lines.Values.Count(l => where(l) && l.Change != ChangeKind.Unchanged);
+
+        var chips = new List<SectionChipViewModel>
+        {
+            new("Goal", Texts.Goal, Comments("Goal"), Changes(l => l.Kind == SpecLineKind.Goal), null),
+        };
+        if (_group is { } group && group.Cards.Any(c => !c.IsLocked) && !ChangesOnly)
+        {
+            chips.Add(new("Open", Texts.Open, 0, 0, AnswerCount > 0 ? _localizer.Format("review.count.answers", AnswerCount) : null));
+        }
+
+        chips.Add(new("Decisions", Texts.Decisions, Comments("Decision-"), Changes(l => l.Kind == SpecLineKind.Decision), null));
+        chips.Add(new("Acceptance", Texts.Acceptance, Comments("Case"), Changes(l => l.CaseId is not null), null));
+        return chips;
+    }
+}
+
+/// <summary>The fixed labels of the 規格 tab's review UI, read once.</summary>
+public sealed class SpecReviewTexts(Localizer localizer)
+{
+    public string AddLabel { get; } = localizer.Get("review.addLabel");
+
+    public string BoxPlaceholder { get; } = localizer.Get("review.boxPlaceholder");
+
+    public string ReplyPlaceholder { get; } = localizer.Get("review.replyPlaceholder");
+
+    public string Add { get; } = localizer.Get("review.add");
+
+    public string Cancel { get; } = localizer.Get("review.cancel");
+
+    public string AddHint { get; } = localizer.Get("review.addHint");
+
+    public string EditHint { get; } = localizer.Get("review.editHint");
+
+    public string Save { get; } = localizer.Get("review.save");
+
+    public string Edit { get; } = localizer.Get("review.edit");
+
+    public string Delete { get; } = localizer.Get("review.delete");
+
+    public string You { get; } = localizer.Get("review.you");
+
+    public string Agent { get; } = localizer.Get("review.agent");
+
+    public string Outdated { get; } = localizer.Get("review.outdated");
+
+    public string Reply { get; } = localizer.Get("review.reply");
+
+    public string Resolve { get; } = localizer.Get("review.resolve");
+
+    public string Reopen { get; } = localizer.Get("review.reopen");
+
+    public string ChangesOnly { get; } = localizer.Get("review.changesOnly");
+
+    public string Submit { get; } = localizer.Get("review.submit");
+
+    public string OverallPlaceholder { get; } = localizer.Get("review.overallPlaceholder");
+
+    public string SubmitHint { get; } = localizer.Get("review.submit.hint");
+
+    public string Send { get; } = localizer.Get("review.submit.send");
+
+    public string Retry { get; } = localizer.Get("review.retry");
+
+    public string NoSession { get; } = localizer.Get("review.noSession");
+
+    public string StartSession { get; } = localizer.Get("review.startSession");
+
+    public string OutdatedTitle { get; } = localizer.Get("review.outdatedTitle");
+
+    public string OpenHint { get; } = localizer.Get("review.openHint");
+
+    public string ConfirmText { get; } = localizer.Get("chat.confirm.question");
+
+    public string ConfirmSend { get; } = localizer.Get("inbox.confirm.send");
+
+    public string ConfirmCancel { get; } = localizer.Get("chat.confirm.no");
+
+    public string Goal { get; } = localizer.Get("wsSpec.goal");
+
+    public string Open { get; } = localizer.Get("wsSummary.open");
+
+    public string Decisions { get; } = localizer.Get("wsSpec.decisions");
+
+    public string Acceptance { get; } = localizer.Get("wsSpec.acceptance");
+
+    public string Given { get; } = localizer.Get("wsChecks.given");
+
+    public string Why { get; } = localizer.Get("wsSpec.why");
+}
+
+/// <summary>A chip of the review bar (SectionNav-{Key}): the section, its comments and changes, or the picked answers.</summary>
+public sealed record SectionChipViewModel(string Key, string Label, int Comments, int Changes, string? Extra)
+{
+    public bool HasComments => Comments > 0;
+
+    public bool HasChanges => Changes > 0;
+}
+
+/// <summary>An acceptance case of the 規格 tab: its id, level and evidence, and its Given and step lines.</summary>
+public sealed partial class SpecCaseViewModel(string id) : ObservableObject
+{
+    public string Id { get; } = id;
+
+    public ObservableCollection<SpecLineViewModel> Lines { get; } = [];
+
+    [ObservableProperty]
+    private string? _level;
+
+    [ObservableProperty]
+    private string? _evidence;
+
+    /// <summary>True when the agent removed the case since the last submit: its lines are ghost lines.</summary>
+    [ObservableProperty]
+    private bool _isRemoved;
+
+    /// <summary>新, 改 or 已刪 on the case; null when nothing of it changed.</summary>
+    [ObservableProperty]
+    private string? _markText;
+
+    [ObservableProperty]
+    private string? _removedText;
+
+    /// <summary>False when 只看變更 hides every line of the case.</summary>
+    [ObservableProperty]
+    private bool _isShown = true;
+
+    internal void Set(string? level, string? evidence, bool removed, IReadOnlyList<SpecLineViewModel> lines, Localizer localizer)
+    {
+        Level = level;
+        Evidence = evidence;
+        IsRemoved = removed;
+        RemovedText = removed ? localizer.Get("review.caseRemoved") : null;
+        Collections.Sync(Lines, lines);
+        MarkText = removed ? localizer.Get("review.mark.removed")
+            : lines.All(l => l.Change == ChangeKind.Added) ? localizer.Get("review.mark.added")
+            : lines.Any(l => l.Change != ChangeKind.Unchanged) ? localizer.Get("review.mark.changed")
+            : null;
+    }
+}
+
+/// <summary>One commentable line: its text, change mark and word diff, its threads, and the new-comment box.</summary>
+public sealed partial class SpecLineViewModel : ObservableObject
+{
+    private readonly SpecReviewViewModel _owner;
+    private readonly Localizer _localizer;
+
+    internal SpecLineViewModel(SpecReviewViewModel owner, string anchor, Localizer localizer)
+    {
+        _owner = owner;
+        _localizer = localizer;
+        Anchor = anchor;
+        CaseId = CaseOf(anchor);
+        Slug = anchor.StartsWith("Decision-", StringComparison.Ordinal) ? anchor["Decision-".Length..] : null;
+    }
+
+    public string Anchor { get; }
+
+    public SpecReviewTexts Texts => _owner.Texts;
+
+    /// <summary>The case of a CaseGiven or CaseStep line; null otherwise.</summary>
+    public string? CaseId { get; }
+
+    /// <summary>The slug of a Decision line; null otherwise.</summary>
+    public string? Slug { get; }
+
+    [ObservableProperty]
+    private SpecLineKind _kind;
+
+    [ObservableProperty]
+    private string _text = string.Empty;
+
+    [ObservableProperty]
+    private string? _detail;
+
+    /// <summary>A Decision's by; null otherwise.</summary>
+    [ObservableProperty]
+    private string? _by;
+
+    /// <summary>"Given" or "n." before a case line; null on Goal and Decision lines.</summary>
+    [ObservableProperty]
+    private string? _label;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanComment), nameof(IsChanged), nameof(IsRemoved), nameof(IsAdded))]
+    [NotifyCanExecuteChangedFor(nameof(StartCommentCommand))]
+    private ChangeKind _change;
+
+    /// <summary>新, 改 or 已刪 (ChangeMark-{anchor}); null on an unchanged line.</summary>
+    [ObservableProperty]
+    private string? _markText;
+
+    [ObservableProperty]
+    private IReadOnlyList<DiffToken> _textDiff = [];
+
+    [ObservableProperty]
+    private IReadOnlyList<DiffToken> _detailDiff = [];
+
+    /// <summary>False when 只看變更 hides the line.</summary>
+    [ObservableProperty]
+    private bool _isShown = true;
+
+    [ObservableProperty]
+    private bool _hasThreads;
+
+    public bool IsChanged => Change == ChangeKind.Changed;
+
+    public bool IsAdded => Change == ChangeKind.Added;
+
+    public bool IsRemoved => Change == ChangeKind.Removed;
+
+    /// <summary>False on a removed (ghost) line.</summary>
+    public bool CanComment => Change != ChangeKind.Removed;
+
+    public ObservableCollection<CommentThreadViewModel> Threads { get; } = [];
+
+    [ObservableProperty]
+    private bool _isComposing;
+
+    [ObservableProperty]
+    private string _newText = string.Empty;
+
+    internal void Set(LineChange change, string? by)
+    {
+        var line = change.New ?? change.Old!;
+        Kind = line.Kind;
+        Text = line.Text;
+        Detail = line.Detail;
+        By = change.New is null ? null : by;
+        Change = change.Kind;
+        TextDiff = change.Kind == ChangeKind.Changed && change.Old?.Text != change.New?.Text ? change.TextDiff : [];
+        DetailDiff = change.Kind == ChangeKind.Changed && change.Old?.Detail != change.New?.Detail ? change.DetailDiff : [];
+        // Plain conditions, not a switch: the view model rule test walks the IL and does not step over a switch table.
+        MarkText = change.Kind == ChangeKind.Unchanged ? null : _localizer.Get(MarkKey(change.Kind));
+        Label = line.Kind == SpecLineKind.CaseGiven ? _localizer.Get("wsChecks.given")
+            : line.Kind == SpecLineKind.CaseStep ? Anchor[(Anchor.LastIndexOf('-') + 1)..] + "."
+            : null;
+        if (!CanComment)
+        {
+            IsComposing = false;
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanComment))]
+    private void StartComment() => IsComposing = true;
+
+    /// <summary>Adds <see cref="NewText"/> as a draft comment (Ctrl+Enter, 加入 review).</summary>
+    [RelayCommand]
+    private void AddComment()
+    {
+        if (string.IsNullOrWhiteSpace(NewText))
+        {
+            return;
+        }
+
+        var text = NewText;
+        NewText = string.Empty;
+        IsComposing = false;
+        _owner.AddComment(this, text);
+    }
+
+    [RelayCommand]
+    private void CancelComment()
+    {
+        NewText = string.Empty;
+        IsComposing = false;
+    }
+
+    private static string MarkKey(ChangeKind kind) =>
+        kind == ChangeKind.Added ? "review.mark.added"
+        : kind == ChangeKind.Removed ? "review.mark.removed"
+        : "review.mark.changed";
+
+    // CaseGiven-{id} or CaseStep-{id}-{n}: a case id may hold dashes, the step number is the last part.
+    private static string? CaseOf(string anchor)
+    {
+        if (anchor.StartsWith("CaseGiven-", StringComparison.Ordinal))
+        {
+            return anchor["CaseGiven-".Length..];
+        }
+
+        if (anchor.StartsWith("CaseStep-", StringComparison.Ordinal))
+        {
+            var rest = anchor["CaseStep-".Length..];
+            var dash = rest.LastIndexOf('-');
+            return dash > 0 ? rest[..dash] : rest;
+        }
+
+        return null;
+    }
+}
+
+/// <summary>A thread: the root comment, then its follow-ups, each with the agent's replies.</summary>
+public sealed partial class CommentThreadViewModel : ObservableObject
+{
+    private readonly SpecReviewViewModel _owner;
+    private readonly Localizer _localizer;
+
+    internal CommentThreadViewModel(SpecReviewViewModel owner, string rootId, Localizer localizer)
+    {
+        _owner = owner;
+        _localizer = localizer;
+        RootId = rootId;
+    }
+
+    public string RootId { get; }
+
+    public SpecReviewTexts Texts => _owner.Texts;
+
+    public ObservableCollection<CommentViewModel> Comments { get; } = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsFolded))]
+    [NotifyCanExecuteChangedFor(nameof(ResolveCommand), nameof(ReopenCommand))]
+    private bool _isResolved;
+
+    /// <summary>True when the agent removed the thread's line.</summary>
+    [ObservableProperty]
+    private bool _isOutdated;
+
+    /// <summary>The line's text when the comment was written: the quote of an outdated thread.</summary>
+    [ObservableProperty]
+    private string _quote = string.Empty;
+
+    /// <summary>The anchor the thread hangs on.</summary>
+    [ObservableProperty]
+    private string _anchor = string.Empty;
+
+    /// <summary>True once the root went out with a review: 回覆 and 解決 show.</summary>
+    [ObservableProperty]
+    private bool _isSent;
+
+    /// <summary>True when the thread is open and its latest comment was sent and answered (只看變更 shows it).</summary>
+    [ObservableProperty]
+    private bool _hasNewReply;
+
+    /// <summary>A resolved thread shows one dashed line until it is expanded.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsFolded))]
+    private bool _isExpanded;
+
+    public bool IsFolded => IsResolved && !IsExpanded;
+
+    /// <summary>"✓ 已解決：…" of the folded thread.</summary>
+    [ObservableProperty]
+    private string _foldedText = string.Empty;
+
+    [ObservableProperty]
+    private bool _isReplying;
+
+    [ObservableProperty]
+    private string _replyText = string.Empty;
+
+    internal void Set(ReviewComment root, IReadOnlyList<CommentViewModel> comments, bool outdated)
+    {
+        if (!root.Resolved)
+        {
+            IsExpanded = false;
+        }
+
+        IsResolved = root.Resolved;
+        IsOutdated = outdated;
+        Quote = root.LineText;
+        Anchor = root.Anchor;
+        IsSent = root.State == CommentState.Sent;
+        Collections.Sync(Comments, comments);
+        var latest = comments[^1];
+        HasNewReply = !root.Resolved && latest.State == CommentState.Sent && latest.Replies.Count > 0;
+        var drafts = comments.Count(c => c.IsDraft);
+        FoldedText = drafts > 0
+            ? _localizer.Format("review.foldedDrafts", drafts, Shorten(root.Text))
+            : _localizer.Format("review.folded", Shorten(root.Text));
+    }
+
+    private static string Shorten(string text)
+    {
+        var line = text.ReplaceLineEndings(" ").Trim();
+        return line.Length <= 40 ? line : string.Concat(line.AsSpan(0, 40), "…");
+    }
+
+    [RelayCommand(CanExecute = nameof(CanResolve))]
+    private void Resolve()
+    {
+        IsExpanded = false;
+        _owner.SetResolved(RootId, true);
+    }
+
+    private bool CanResolve() => !IsResolved;
+
+    [RelayCommand(CanExecute = nameof(IsResolved))]
+    private void Reopen() => _owner.SetResolved(RootId, false);
+
+    /// <summary>Opens a folded thread on screen (ThreadExpand); it stays resolved.</summary>
+    [RelayCommand]
+    private void Expand() => IsExpanded = !IsExpanded;
+
+    [RelayCommand]
+    private void StartReply()
+    {
+        IsExpanded = true;
+        IsReplying = true;
+    }
+
+    /// <summary>Adds <see cref="ReplyText"/> as a draft follow-up; on a resolved thread it opens the thread again.</summary>
+    [RelayCommand]
+    private void AddReply()
+    {
+        if (string.IsNullOrWhiteSpace(ReplyText))
+        {
+            return;
+        }
+
+        var text = ReplyText;
+        ReplyText = string.Empty;
+        IsReplying = false;
+        _owner.AddFollowUp(RootId, text);
+    }
+
+    [RelayCommand]
+    private void CancelReply()
+    {
+        ReplyText = string.Empty;
+        IsReplying = false;
+    }
+}
+
+/// <summary>One comment of a thread and the agent's replies to it.</summary>
+public sealed partial class CommentViewModel : ObservableObject
+{
+    private readonly SpecReviewViewModel _owner;
+    private readonly Localizer _localizer;
+
+    internal CommentViewModel(SpecReviewViewModel owner, string id, Localizer localizer)
+    {
+        _owner = owner;
+        _localizer = localizer;
+        Id = id;
+    }
+
+    public string Id { get; }
+
+    public SpecReviewTexts Texts => _owner.Texts;
+
+    [ObservableProperty]
+    private string _text = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsDraft))]
+    [NotifyCanExecuteChangedFor(nameof(EditCommand), nameof(DeleteCommand))]
+    private CommentState _state;
+
+    public bool IsDraft => State == CommentState.Draft;
+
+    /// <summary>The agent's replies to this comment, from review-replies.md.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasReplies))]
+    private IReadOnlyList<string> _replies = [];
+
+    public bool HasReplies => Replies.Count > 0;
+
+    /// <summary>The replies as one text.</summary>
+    [ObservableProperty]
+    private string _replyText = string.Empty;
+
+    /// <summary>Each reply as its own block: ThreadReplyText-{id}, then ThreadReplyText-{id}-2, -3, ...</summary>
+    [ObservableProperty]
+    private IReadOnlyList<ReplyViewModel> _replyItems = [];
+
+    /// <summary>草稿, 已送出 · 等 agent 回覆, 已回覆 or 已解決 (CommentState-{id}).</summary>
+    [ObservableProperty]
+    private string _stateText = string.Empty;
+
+    /// <summary>True on a follow-up of a thread.</summary>
+    [ObservableProperty]
+    private bool _isFollowUp;
+
+    /// <summary>CommentText-{id} on a root, FollowupText-{root}-{n} on a follow-up.</summary>
+    [ObservableProperty]
+    private string _textAutomationId = string.Empty;
+
+    /// <summary>CommentDelete-{id} on a root, FollowupDelete-{root}-{n} on a follow-up.</summary>
+    [ObservableProperty]
+    private string _deleteAutomationId = string.Empty;
+
+    [ObservableProperty]
+    private bool _isEditing;
+
+    [ObservableProperty]
+    private string _editText = string.Empty;
+
+    internal void Set(ReviewComment comment, IReadOnlyList<string> replies, string rootId, int followUp, bool resolved)
+    {
+        Text = comment.Text;
+        State = comment.State;
+        Replies = replies;
+        ReplyText = string.Join("\n\n", replies);
+        ReplyItems = [.. replies.Select((text, i) => new ReplyViewModel(text, i == 0 ? $"ThreadReplyText-{Id}" : $"ThreadReplyText-{Id}-{i + 1}"))];
+        IsFollowUp = followUp > 0;
+        TextAutomationId = IsFollowUp ? $"FollowupText-{rootId}-{followUp}" : $"CommentText-{Id}";
+        DeleteAutomationId = IsFollowUp ? $"FollowupDelete-{rootId}-{followUp}" : $"CommentDelete-{Id}";
+        StateText = _localizer.Get(
+            comment.State == CommentState.Draft ? "review.state.draft"
+            : resolved && !IsFollowUp ? "review.state.resolved"
+            : replies.Count > 0 ? "review.state.replied"
+            : "review.state.sent");
+        if (!IsDraft)
+        {
+            IsEditing = false;
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(IsDraft))]
+    private void Edit()
+    {
+        EditText = Text;
+        IsEditing = true;
+    }
+
+    [RelayCommand]
+    private void SaveEdit()
+    {
+        IsEditing = false;
+        _owner.EditComment(Id, EditText);
+    }
+
+    [RelayCommand]
+    private void CancelEdit() => IsEditing = false;
+
+    [RelayCommand(CanExecute = nameof(IsDraft))]
+    private void Delete() => _owner.DeleteComment(Id);
+}
+
+/// <summary>One reply of the agent to a comment, shown as its own block under the comment.</summary>
+public sealed record ReplyViewModel(string Text, string AutomationId);
