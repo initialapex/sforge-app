@@ -175,6 +175,9 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     private bool _showLater;
     private IReadOnlyList<ProgressLineViewModel> _allProgress = [];
 
+    // A merged or released workshop folds every step into one line (finished-design).
+    private bool _foldAll;
+
     public WorkspaceDetailViewModel(
         ForgeHub hub,
         IWorkspaceDetailSource details,
@@ -612,7 +615,10 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         var failed = checks.Count(c => c.Result == CaseResult.Fail);
         ChecksFailedBadge = failed > 0 ? _localizer.Format("wsDetail.badge.failed", failed) : null;
         ChecksHint = null;
-        ArchiveNoteText = archived.Verify is null ? _localizer.Get("finished.archiveNote") : null;
+        // Without results: the old-archive note; an abandoned one's results are its last before it was dropped.
+        ArchiveNoteText = archived.Verify is null ? _localizer.Get("finished.archiveNote")
+            : abandoned ? _localizer.Get("finished.archiveNote.abandoned")
+            : null;
 
         Banner = null;
         Goal = req.Goal;
@@ -623,6 +629,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             new("passed", $"{checks.Count(c => c.Result == CaseResult.Pass)}/{checks.Count}", _localizer.Get("wsSummary.passed"), DetailTab.Checks),
         ];
         _allProgress = ProgressLines(req.Progress, abandoned ? _localizer.Get("finished.progress.stopped") : null);
+        _foldAll = !abandoned;
         FoldProgress();
 
         // Open entries left at abandon: read-only cards, nothing to submit.
@@ -703,6 +710,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         IsFinished = false;
         Result = null;
         ArchiveNoteText = OpenPrText = null;
+        _foldAll = false;
         _workspace = null;
         _detail = null;
         _showEarlier = _showLater = false;
@@ -1080,6 +1088,17 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     {
         const int Before = 3, After = 2;
         var lines = _allProgress;
+        if (_foldAll)
+        {
+            // "N 步都已完成" behind the same toggle as the earlier steps; N counts the top-level steps.
+            Progress = _showEarlier || lines.Count == 0 ? lines : [];
+            ProgressFoldText = lines.Count == 0 ? null
+                : _showEarlier ? _localizer.Get("wsSummary.progress.hideEarlier")
+                : _localizer.Format("finished.progress.allDone", lines.Count(l => l.Depth == 0));
+            ProgressTodoText = null;
+            return;
+        }
+
         var currentAt = -1;
         for (var k = 0; k < lines.Count; k++)
         {
