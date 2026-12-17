@@ -1,0 +1,139 @@
+using Sforge.App.Core.Chat;
+using Sforge.App.Core.Tests.Fakes;
+
+namespace Sforge.App.Core.Tests.Chat;
+
+/// <summary>
+/// The background subagents of an app session come from claude's stream-json system lines (stream-lines decision);
+/// the lines are the ones claude 2.1.348 printed for one background Agent call, trimmed.
+/// </summary>
+public sealed class ClaudeSessionSubagentTests : IDisposable
+{
+    private const string Worktree = @"C:\work\repo\.claude\worktrees\20261218-demo";
+    private const string Pipe = "sforge-app-permission-778";
+    private static readonly Guid U = Guid.Parse("f09a2266-4af6-4cb0-afaa-3beca434937f");
+
+    private readonly string _dataRoot = Path.Combine(Path.GetTempPath(), "sforge-app-tests", Guid.NewGuid().ToString("N"));
+    private readonly FakePermissionRegistry _permissions = new(Pipe);
+    private readonly FakeEnvironmentSource _environment = new(
+        ClaudeProcessEnvironmentTests.DesktopEnvironment(insideClaudeCode: true), ClaudeProcessEnvironmentTests.RegistryNames);
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_dataRoot))
+        {
+            Directory.Delete(_dataRoot, recursive: true);
+        }
+    }
+
+    private const string Changed = """{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"a3b05a5f2c8e7d2c9","run_id":"0mxrn0yss-f992ecf4","task_type":"local_agent","subagent_type":"sforge:verifier","description":"Verify two cases","start_time":1797516690219,"accepts_messages":true}],"session_id":"f09a2266-4af6-4cb0-afaa-3beca434937f"}""";
+    private const string Started = """{"type":"system","subtype":"task_started","task_id":"a3b05a5f2c8e7d2c9","run_id":"0mxrn0yss-f992ecf4","tool_use_id":"toolu_013cvx6Ug4KvjNyyHYuwEHo6","description":"Verify two cases","subagent_type":"sforge:verifier","is_backgrounded":true,"spawn_depth":1,"task_type":"local_agent","prompt":"Verify.","session_id":"f09a2266-4af6-4cb0-afaa-3beca434937f"}""";
+    private const string NestedBash = """{"type":"system","subtype":"task_started","task_id":"bwj2y1rt4","run_id":"0mxrn123i-c337dcf1","owned_by_subagent":true,"tool_use_id":"toolu_01PD9tvZdrt9GNMTSVe6Mk1h","description":"Wait about 40 seconds","is_backgrounded":false,"parent_task_id":"a3b05a5f2c8e7d2c9","task_type":"local_bash","session_id":"f09a2266-4af6-4cb0-afaa-3beca434937f"}""";
+    private const string NestedAgent = """{"type":"system","subtype":"task_started","task_id":"a77","owned_by_subagent":true,"tool_use_id":"toolu_02","description":"Nested helper","subagent_type":"Explore","is_backgrounded":true,"parent_task_id":"a3b05a5f2c8e7d2c9","task_type":"local_agent","session_id":"f09a2266-4af6-4cb0-afaa-3beca434937f"}""";
+    private const string BackgroundBash = """{"type":"system","subtype":"task_started","task_id":"b88","tool_use_id":"toolu_03","description":"Run the build","is_backgrounded":true,"task_type":"local_bash","session_id":"f09a2266-4af6-4cb0-afaa-3beca434937f"}""";
+    private const string Progress = """{"type":"system","subtype":"task_progress","task_id":"a3b05a5f2c8e7d2c9","description":"Running Wait about 40 seconds","last_tool_name":"Bash","session_id":"f09a2266-4af6-4cb0-afaa-3beca434937f"}""";
+    private const string Updated = """{"type":"system","subtype":"task_updated","task_id":"a3b05a5f2c8e7d2c9","run_id":"0mxrn0yss-f992ecf4","patch":{"status":"completed","end_time":1797516733708},"session_id":"f09a2266-4af6-4cb0-afaa-3beca434937f"}""";
+    private const string Notified = """{"type":"system","subtype":"task_notification","task_id":"a3b05a5f2c8e7d2c9","run_id":"0mxrn0yss-f992ecf4","description":"Verify two cases","tool_use_id":"toolu_013cvx6Ug4KvjNyyHYuwEHo6","status":"completed","output_file":"","summary":"done","session_id":"f09a2266-4af6-4cb0-afaa-3beca434937f"}""";
+    private const string Empty = """{"type":"system","subtype":"background_tasks_changed","tasks":[],"session_id":"f09a2266-4af6-4cb0-afaa-3beca434937f"}""";
+
+    private static readonly RunningSubagent Verifier =
+        new("a3b05a5f2c8e7d2c9", "sforge:verifier", "Verify two cases", DateTimeOffset.FromUnixTimeMilliseconds(1797516690219));
+
+    // The lists the session reported, in order, without repeats of the same list.
+    private async Task<List<List<(string Id, string Name, string Description)>>> ListsOf(params string[] lines)
+    {
+        var starter = new FakeInteractiveProcessStarter();
+        var launcher = new ClaudeSessionLauncher(
+            new ClaudeLaunchSettings("claude", @"C:\apps\sforge-app\sforge-app.exe", _dataRoot), starter, _environment, _permissions, TimeProvider.System);
+        var session = launcher.Create(ClaudeSessionSpec.New(U, "20261218-demo-lead", Worktree, @"C:\tools\sforge.exe"));
+        var log = new EventLog<ChatEvent>();
+        session.EventReceived += (_, e) => log.Add(e);
+        await session.StartAsync();
+        foreach (var line in lines)
+        {
+            starter.Last.Emit(line);
+        }
+
+        starter.Last.Exit(0);
+        await log.WaitForAsync<SessionEnded>();
+
+        var lists = new List<List<(string, string, string)>>();
+        foreach (var changed in log.Events.OfType<SubagentsChanged>())
+        {
+            Assert.Equal(U, changed.SessionId);
+            var list = changed.Running.Select(r => (r.Id, r.Name, r.Description)).ToList();
+            if (lists.Count == 0 || !lists[^1].SequenceEqual(list))
+            {
+                lists.Add(list);
+            }
+        }
+
+        return lists;
+    }
+
+    [Fact]
+    [Trait("AC", "subagent.stream-events")]
+    public async Task BackgroundTasksChanged_IsTheWholeList()
+    {
+        var starter = new FakeInteractiveProcessStarter();
+        var launcher = new ClaudeSessionLauncher(
+            new ClaudeLaunchSettings("claude", @"C:\apps\sforge-app\sforge-app.exe", _dataRoot), starter, _environment, _permissions, TimeProvider.System);
+        var session = launcher.Create(ClaudeSessionSpec.New(U, "20261218-demo-lead", Worktree, @"C:\tools\sforge.exe"));
+        var log = new EventLog<ChatEvent>();
+        session.EventReceived += (_, e) => log.Add(e);
+        await session.StartAsync();
+
+        starter.Last.Emit(Changed);
+        var changed = await log.WaitForAsync<SubagentsChanged>();
+
+        Assert.Equal(new SubagentsChanged(U, [Verifier]), changed);
+    }
+
+    [Fact]
+    [Trait("AC", "subagent.stream-events")]
+    public async Task OneAgentStartsAndEnds_TheRealSequence()
+    {
+        var lists = await ListsOf(Changed, Started, NestedBash, Progress, Updated, Notified, Empty);
+
+        Assert.Equal(
+            [
+                [("a3b05a5f2c8e7d2c9", "sforge:verifier", "Verify two cases")],
+                [],
+            ],
+            lists);
+    }
+
+    [Fact]
+    [Trait("AC", "subagent.stream-events")]
+    public async Task NestedTasks_AndBackgroundBash_NeverCount()
+    {
+        var lists = await ListsOf(Changed, NestedBash, NestedAgent, BackgroundBash);
+
+        Assert.Equal([[("a3b05a5f2c8e7d2c9", "sforge:verifier", "Verify two cases")]], lists);
+    }
+
+    [Fact]
+    [Trait("AC", "subagent.stream-events")]
+    public async Task TaskStartedThenNotification_WithoutTheList()
+    {
+        var lists = await ListsOf(Started, Notified);
+
+        Assert.Equal(
+            [
+                [("a3b05a5f2c8e7d2c9", "sforge:verifier", "Verify two cases")],
+                [],
+            ],
+            lists);
+    }
+
+    [Fact]
+    [Trait("AC", "subagent.stream-events")]
+    public async Task ACallWithoutSubagentType_IsGeneralPurpose()
+    {
+        const string NoType = """{"type":"system","subtype":"background_tasks_changed","tasks":[{"task_id":"a9","task_type":"local_agent","description":"Look around","start_time":1797516690219}],"session_id":"f09a2266-4af6-4cb0-afaa-3beca434937f"}""";
+
+        var lists = await ListsOf(NoType);
+
+        Assert.Equal([[("a9", "general-purpose", "Look around")]], lists);
+    }
+}

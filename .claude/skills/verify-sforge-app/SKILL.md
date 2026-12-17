@@ -55,7 +55,7 @@ failed, so it is gone then:
 & $sforge ui tree --id ChatPanel      # ChatPanelToggle and ChatWebView, no ChatPanelStatus
 ```
 
-To read or drive the page itself, launch with a DevTools port of this run (a free one), and ask the page:
+To read or drive the page itself, launch with a DevTools port of this run (a free one: `Get-NetTCPConnection -LocalPort <port> -State Listen` finds nothing, since another sforge-app may already use it), and ask the page:
 
 ```powershell
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9333'   # before the launch; remove it after
@@ -203,6 +203,9 @@ data folder under `.sforge/scratch/` is ignored by git.
   pixels) of an open context menu of that process, for spacing checks (titlebar.md).
 - [scripts/hold-clipboard.ps1](scripts/hold-clipboard.ps1): keeps the clipboard open for some seconds, so a copy in the
   app is refused (features/clipboard.md).
+- [scripts/key-probe.ps1](scripts/key-probe.ps1) and [scripts/web-key-probe.ps1](scripts/web-key-probe.ps1): press caret
+  keys in a WPF text box or a page's composer and report the page, the caret and the focus per key
+  ([features/textkeys.md](features/textkeys.md)).
 - [scripts/chat-page.ps1](scripts/chat-page.ps1) `-Port <DevTools port> -Expr <JavaScript>`: evaluates the expression
   in the chat page and prints its value.
 - [scripts/terminal-claude.ps1](scripts/terminal-claude.ps1): a real interactive claude as in a terminal, without a window

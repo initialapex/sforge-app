@@ -1,3 +1,5 @@
+using Sforge.App.Core.Chat;
+
 namespace Sforge.App.Core.Hub;
 
 /// <summary>Applies one input to a snapshot: the only place the hub's state changes.</summary>
@@ -21,6 +23,7 @@ public static class HubReducer
             MessageSent or ChatEventReceived or SessionRestored => TranscriptReducer.Apply(state, input),
             AgentFailureDismissed or ChatHidden or DraftAnswerSet or DraftAnswerCleared or DraftSent or MergesChecked or MergeCheckFailed => InboxReducer.Apply(state, input),
             ChatDeleted deleted => DeleteChat(state, deleted.SessionId),
+            TerminalSubagentsRead read => SetTerminalSubagents(state, read),
             _ => throw new ArgumentException($"The hub does not know the input {input.GetType().Name}.", nameof(input)),
         };
     }
@@ -120,6 +123,28 @@ public static class HubReducer
                 Permissions = [.. state.Permissions.Where(p => p.Ask.SessionId != sessionId)],
             },
             [.. gone.Select(p => new PermissionRemoved(p))]);
+    }
+
+    // A session without running subagents has no entry; the same list again changes nothing.
+    private static (HubState, IReadOnlyList<HubChange>) SetTerminalSubagents(HubState state, TerminalSubagentsRead read)
+    {
+        var before = state.TerminalSubagents.GetValueOrDefault(read.SessionId) ?? [];
+        if (before.SequenceEqual(read.Running))
+        {
+            return (state, []);
+        }
+
+        var subagents = new Dictionary<string, IReadOnlyList<RunningSubagent>>(state.TerminalSubagents, StringComparer.OrdinalIgnoreCase);
+        if (read.Running.Count == 0)
+        {
+            subagents.Remove(read.SessionId);
+        }
+        else
+        {
+            subagents[read.SessionId] = [.. read.Running];
+        }
+
+        return (state with { TerminalSubagents = subagents }, []);
     }
 
     // A detail input for a workspace that is not listed (gone, or of another repository) changes nothing.

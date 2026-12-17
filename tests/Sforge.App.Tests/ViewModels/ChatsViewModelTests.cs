@@ -367,6 +367,32 @@ public sealed class ChatsViewModelTests : IDisposable
     }
 
     [Fact]
+    [Trait("AC", "chats.search-without-chats")]
+    public void ASearch_WithoutAnyChat_ShowsOnlyTheEmptyText()
+    {
+        var page = Create();
+
+        page.SearchText = "abc";
+
+        Assert.True(page.IsEmpty);
+        Assert.False(page.IsNoMatch);
+        Assert.Equal(string.Empty, page.NoMatchText);
+    }
+
+    [Fact]
+    [Trait("AC", "chats.search-without-chats")]
+    public void ASearch_WithOnlyTheDraft_NeverSaysNoMatch()
+    {
+        var page = Create();
+        page.NewChatCommand.Execute(null);
+
+        page.SearchText = "abc";
+
+        Assert.True(page.IsEmpty);
+        Assert.False(page.IsNoMatch);
+    }
+
+    [Fact]
     [Trait("AC", "chats.failed-readonly")]
     public async Task AFailedChat_ShowsFailed_AndRetryResumesTheSameSession()
     {

@@ -317,6 +317,9 @@ public static class Strings
         ("wsSummary.now.question", "agent 等你回答 {0} 個問題：{1}",       "The agent waits for your answer to {0} question: {1}|The agent waits for your answers to {0} questions: {1}"),
         ("wsSummary.now.goToChat", "到對話處理",                         "Go to the chat"),
         ("wsSummary.now.working", "agent 正在工作",                     "The agent is working"),
+        ("wsSummary.now.subagent", "subagent 正在工作",                 "A subagent is working"),
+        ("wsSummary.now.subagentStep", "subagent: {0} - {1}",           "subagent: {0} - {1}"),
+        ("wsSummary.now.subagentStepMore", "subagent: {0} - {1} (另 {2} 個)", "subagent: {0} - {1} (+{2} more)"),
         ("wsSummary.now.failed", "agent 意外結束了，等你處理",          "The agent ended unexpectedly and waits for you"),
         ("wsSummary.now.showChat", "看對話",                             "Show the chat"),
         ("wsSummary.goal",       "目標",                               "Goal"),
@@ -594,6 +597,7 @@ public static class Strings
         ("chats.delete.cancel",  "取消",                               "Cancel"),
         ("chats.delete.question", "刪除「{0}」？",                     "Delete \"{0}\"?"),
         ("chats.delete.note",    "對話內容會從 app 移除，不能復原。",  "The conversation is removed from the app. This cannot be undone."),
+        ("chats.delete.draftNote", "未送出的文字會被丟掉，不能復原。", "The unsent text is discarded. This cannot be undone."),
         ("chats.delete.running", "這段對話還在執行，刪除會先停止它。", "This chat is still running; deleting it stops it first."),
 
         // The conversation of the 對話 page; the page reads these itself (src/Sforge.App.Web/chat).

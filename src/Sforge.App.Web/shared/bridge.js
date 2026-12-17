@@ -46,7 +46,7 @@
  * @typedef {{ type: 'ask-answer', requestId: string, answers: { picked: string[], other: string | null }[] }} AskAnswerMessage
  */
 /** @typedef {{ type: 'open-link', url: string }} OpenLinkMessage */
-/** @typedef {{ type: 'draft', text: string }} DraftMessage */
+/** @typedef {{ type: 'draft', text: string, conversation: string | null }} DraftMessage */
 /** @typedef {{ type: 'retry', conversation: string }} RetryMessage */
 /** @typedef {{ type: 'new-chat' }} NewChatMessage */
 /** @typedef {{ type: 'open-workspace', workspaceId: string }} OpenWorkspaceMessage */

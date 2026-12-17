@@ -192,7 +192,9 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
         _title = state.Workspaces.FirstOrDefault(w => string.Equals(w.Id, id, StringComparison.Ordinal))?.Title ?? _title;
         var gone = IsGone(state);
         var started = activity != SessionActivity.None;
-        var atWork = activity is SessionActivity.Working or SessionActivity.Waiting;
+        // The agent itself, not its background subagents: a message reaches an agent that waits for them.
+        var atWork = WorkspaceSessions.Find(state, id) is { } own
+            && WorkspaceSessions.TurnActivityOf(state, own) is SessionActivity.Working or SessionActivity.Waiting;
         var notice = gone ? "chat.gone" : started ? null : "chat.notStarted";
         var composer = new ComposerView(
             IsEnabled: !gone,
