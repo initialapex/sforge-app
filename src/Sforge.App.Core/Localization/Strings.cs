@@ -239,6 +239,7 @@ public static class Strings
         ("inbox.send.error",     "無法送出：{0}",                      "Could not send: {0}"),
         ("inbox.send.noAnswer",  "agent 沒有收到訊息",                 "The agent did not get the message"),
         ("inbox.send.line",      "- {0}（{1}）：{2}",                  "- {0} ({1}): {2}"),
+        ("inbox.send.lineNoQuestion", "- {0}：{1}",                     "- {0}: {1}"),
         ("inbox.readOnly.text",  "這個工作區的 agent 在終端機或 Claude Code Desktop 執行，請到那裡回答。", "This workspace's agent runs in a terminal or Claude Code Desktop. Answer there."),
         ("inbox.confirm.send",   "仍要送出",                           "Send anyway"),
         ("inbox.copy.header",    "我對 {0} 的 Open 問題的回答（請寫進 Decisions，by: developer）：", "My answers to the Open questions of {0} (write them in Decisions, by: developer):"),

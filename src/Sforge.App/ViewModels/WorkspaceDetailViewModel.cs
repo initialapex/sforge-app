@@ -290,7 +290,6 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     /// The 規格 tab's Open section: the inbox's decision group of this workspace, locked entries included
     /// (open-reuses-inbox-card, open-group-shared); null while nothing is shown.
     /// </summary>
-    // Target stub: not built yet.
     [ObservableProperty]
     private DecisionGroupViewModel? _openGroup;
 
@@ -463,6 +462,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         ];
         Progress = ProgressLines(req.Progress);
         OpenCards = [.. req.Open.Select(o => OpenCard(o, req.Open))];
+        OpenGroup = OpenGroupOf(state, workspace, req.Open);
         Decisions = [.. req.Decisions.Select(d => new DecisionItemViewModel(d.Name, d.Decision ?? string.Empty, d.Why, d.By))];
         Cases = [.. req.Acceptance.Select(c => new CaseItemViewModel(c.Id, c.Level, c.Given, Numbered(c.Steps), c.Evidence))];
         ManualCases = [.. checks.Where(c => IsManual(c.Level))];
@@ -498,6 +498,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         Numbers = [];
         Progress = [];
         OpenCards = [];
+        OpenGroup = null;
         Decisions = [];
         Cases = [];
         ManualCases = [];
@@ -566,6 +567,22 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             entry.Why,
             locked,
             locked ? _localizer.Format("wsSpec.locked", entry.After!) : null);
+    }
+
+    // The inbox's decision group of the workspace, locked entries included (open-group-shared); the same group stays
+    // while the same workspace is shown, so its cards keep their controls.
+    private DecisionGroupViewModel? OpenGroupOf(HubState state, WorkspaceInfo workspace, IReadOnlyList<OpenView> open)
+    {
+        if (open.Count == 0)
+        {
+            return null;
+        }
+
+        var group = OpenGroup is { } shown && string.Equals(shown.WorkspaceId, workspace.Id, StringComparison.Ordinal)
+            ? shown
+            : new DecisionGroupViewModel(workspace.Id, _hub, _conversations, _folders, _notifications, _localizer, _time) { Chat = _chat };
+        group.Update(state, workspace, open);
+        return group;
     }
 
     // Top-level steps, plus the sub-steps of the current step's top-level step (progress-shape decision).
