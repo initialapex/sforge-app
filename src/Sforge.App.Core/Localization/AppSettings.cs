@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Sforge.App.Core.Chat;
 using Sforge.App.Core.Setup;
 
@@ -11,6 +12,7 @@ namespace Sforge.App.Core.Localization;
 public sealed class AppSettings(string dataRoot, IFileSystem files) : IPermissionModeStore
 {
     private const string LocaleKey = "locale";
+    private const string PermissionModeKey = "permissionMode";
     private const string SystemValue = "system";
 
     private readonly IFileSystem _files = files;
@@ -18,48 +20,12 @@ public sealed class AppSettings(string dataRoot, IFileSystem files) : IPermissio
     public string FilePath => Path.Combine(dataRoot, "settings.json");
 
     /// <summary>The saved language; <see cref="LocaleChoice.System"/> when nothing usable is saved.</summary>
-    public LocaleChoice LoadLocale()
+    public LocaleChoice LoadLocale() => ReadString(LocaleKey) switch
     {
-        string? text;
-        try
-        {
-            text = _files.ReadAllText(FilePath);
-        }
-        catch (IOException)
-        {
-            return LocaleChoice.System;
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return LocaleChoice.System;
-        }
-
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return LocaleChoice.System;
-        }
-
-        try
-        {
-            using var document = JsonDocument.Parse(text);
-            var root = document.RootElement;
-            var value = root.ValueKind == JsonValueKind.Object
-                && root.TryGetProperty(LocaleKey, out var locale)
-                && locale.ValueKind == JsonValueKind.String
-                    ? locale.GetString()
-                    : null;
-            return value switch
-            {
-                "zh-TW" => LocaleChoice.TraditionalChinese,
-                "en" => LocaleChoice.English,
-                _ => LocaleChoice.System,
-            };
-        }
-        catch (JsonException)
-        {
-            return LocaleChoice.System;
-        }
-    }
+        "zh-TW" => LocaleChoice.TraditionalChinese,
+        "en" => LocaleChoice.English,
+        _ => LocaleChoice.System,
+    };
 
     /// <summary>Saves the language; a failed write throws the file system's exception.</summary>
     public void SaveLocale(LocaleChoice choice)
@@ -70,12 +36,51 @@ public sealed class AppSettings(string dataRoot, IFileSystem files) : IPermissio
             LocaleChoice.English => AppLocale.English.ToTag(),
             _ => SystemValue,
         };
-        _files.WriteAllText(FilePath, JsonSerializer.Serialize(new Dictionary<string, string> { [LocaleKey] = value }));
+        WriteString(LocaleKey, value);
     }
 
     /// <inheritdoc />
-    public PermissionMode LoadPermissionMode() => throw new NotImplementedException();
+    public PermissionMode LoadPermissionMode() => PermissionModes.Parse(ReadString(PermissionModeKey)) ?? PermissionMode.Auto;
 
     /// <inheritdoc />
-    public void SavePermissionMode(PermissionMode mode) => throw new NotImplementedException();
+    public void SavePermissionMode(PermissionMode mode) => WriteString(PermissionModeKey, mode.ToCliValue());
+
+    private string? ReadString(string key) =>
+        ReadObject() is { } settings && settings[key] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+
+    // Sets one key and keeps every other key the file holds; an unreadable file starts over.
+    private void WriteString(string key, string value)
+    {
+        var settings = ReadObject() ?? [];
+        settings[key] = value;
+        _files.WriteAllText(FilePath, settings.ToJsonString());
+    }
+
+    // The file's JSON object; null when there is no file or it holds no JSON object.
+    private JsonObject? ReadObject()
+    {
+        string? text;
+        try
+        {
+            text = _files.ReadAllText(FilePath);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        try
+        {
+            return JsonNode.Parse(text) as JsonObject;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
 }

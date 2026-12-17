@@ -15,10 +15,22 @@ public enum PermissionMode
 public static class PermissionModes
 {
     /// <summary>The value of <c>--permission-mode</c> and of <c>set_permission_mode</c>: <c>manual</c>, <c>acceptEdits</c> or <c>auto</c>.</summary>
-    public static string ToCliValue(this PermissionMode mode) => throw new NotImplementedException();
+    public static string ToCliValue(this PermissionMode mode) => mode switch
+    {
+        PermissionMode.Manual => "manual",
+        PermissionMode.AcceptEdits => "acceptEdits",
+        PermissionMode.Auto => "auto",
+        _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, null),
+    };
 
     /// <summary>The mode a CLI value names; null for any other value (such as <c>bypassPermissions</c>).</summary>
-    public static PermissionMode? Parse(string? value) => throw new NotImplementedException();
+    public static PermissionMode? Parse(string? value) => value switch
+    {
+        "manual" => PermissionMode.Manual,
+        "acceptEdits" => PermissionMode.AcceptEdits,
+        "auto" => PermissionMode.Auto,
+        _ => null,
+    };
 }
 
 /// <summary>

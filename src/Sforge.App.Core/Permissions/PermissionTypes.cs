@@ -71,7 +71,61 @@ public static class SessionRules
     /// Bash: <c>&lt;first word&gt; *</c>, or <c>&lt;first two words&gt; *</c> for a tool with subcommands; none for a
     /// chained, substituted or assigning command. Other tools: the whole tool. PowerShell and Risky prompts: none (null).
     /// </summary>
-    public static SessionRule? For(string toolName, JsonElement input, PermissionRisk risk) => throw new NotImplementedException();
+    public static SessionRule? For(string toolName, JsonElement input, PermissionRisk risk)
+    {
+        if (risk == PermissionRisk.Risky || toolName == "PowerShell")
+        {
+            return null;
+        }
+
+        if (toolName != "Bash")
+        {
+            return new SessionRule(toolName, null);
+        }
+
+        return input.ValueKind == JsonValueKind.Object
+            && input.TryGetProperty("command", out var command)
+            && command.ValueKind == JsonValueKind.String
+            && BashPrefix(command.GetString()!) is { } prefix
+                ? new SessionRule(toolName, prefix + " *")
+                : null;
+    }
+
+    // Tools whose first word alone is as wide as the tool: their rule takes the subcommand too.
+    private static readonly HashSet<string> SubcommandTools = new(StringComparer.Ordinal)
+    {
+        "git", "dotnet", "npm", "pnpm", "yarn", "gh", "glab", "docker", "cargo", "go", "pip", "conda", "winget", "kubectl", "sforge",
+    };
+
+    // claude checks each part of a chained command on its own, so a rule from the first part would not stop the next ask.
+    private static readonly string[] ChainMarks = ["&&", "||", ";", "|", "\n", "\r", "`", "$("];
+
+    // The words a prefix rule of the command starts with; null when no rule fits it.
+    private static string? BashPrefix(string command)
+    {
+        var trimmed = command.Trim();
+        if (trimmed.Length == 0 || ChainMarks.Any(m => trimmed.Contains(m, StringComparison.Ordinal)))
+        {
+            return null;
+        }
+
+        var words = trimmed.Split([' ', '\t'], 3, StringSplitOptions.RemoveEmptyEntries);
+        var first = words[0];
+
+        // A variable assignment (NAME=...) changes what the command runs.
+        var equals = first.IndexOf('=', StringComparison.Ordinal);
+        if (equals > 0 && first[..equals].All(c => char.IsAsciiLetterOrDigit(c) || c == '_'))
+        {
+            return null;
+        }
+
+        if (!SubcommandTools.Contains(first))
+        {
+            return first;
+        }
+
+        return words.Length >= 2 && !words[1].StartsWith('-') ? first + " " + words[1] : null;
+    }
 }
 
 /// <summary>The permission prompts of the app's sessions as they arrive and go, and the way to answer them.</summary>

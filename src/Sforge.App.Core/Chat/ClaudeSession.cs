@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -20,8 +21,15 @@ internal sealed class ClaudeSession(
 {
     private static readonly TimeSpan StopGrace = TimeSpan.FromSeconds(5);
 
+    // How long a set_permission_mode request waits for claude's control_response (live-switch).
+    private static readonly TimeSpan ControlAnswerTimeout = TimeSpan.FromSeconds(10);
+
     // Enough of stderr to show why claude ended, without keeping a long run's output.
     private const int StdErrTailLength = 4096;
+
+    private const string NotRunningReason = "claude is not running";
+    private const string NoAnswerReason = "claude did not answer within 10 s";
+    private const string EndedReason = "claude ended before it answered";
 
     private readonly object _gate = new();
     private readonly SemaphoreSlim _stdinLock = new(1, 1);
@@ -30,6 +38,10 @@ internal sealed class ClaudeSession(
     private Task<int>? _exit;
     private Task? _stop;
     private volatile bool _stopped;
+
+    // The set_permission_mode requests that wait for claude's answer, by request_id: the mode asked for, and the answer
+    // (null for success, else claude's error).
+    private readonly ConcurrentDictionary<string, (PermissionMode Mode, TaskCompletionSource<string?> Answer)> _modeSets = new(StringComparer.Ordinal);
 
     // Set by an interrupt, taken by the next result: that turn ended because of it, or had already finished.
     private bool _interrupting;
@@ -51,6 +63,7 @@ internal sealed class ClaudeSession(
         "--name", spec.Name,
         "--mcp-config", mcpConfigPath,
         "--permission-prompt-tool", ClaudeSessionLauncher.PermissionPromptTool,
+        "--permission-mode", spec.PermissionMode.ToCliValue(),
         .. spec.ExtraArguments,
     ];
 
@@ -144,8 +157,56 @@ internal sealed class ClaudeSession(
         }
     }
 
-    public Task SetPermissionModeAsync(PermissionMode mode, CancellationToken cancellationToken = default) =>
-        throw new NotImplementedException();
+    public async Task SetPermissionModeAsync(PermissionMode mode, CancellationToken cancellationToken = default)
+    {
+        var process = _process;
+        if (process is null || _stopped || Completion.IsCompleted)
+        {
+            throw new PermissionModeException(NotRunningReason);
+        }
+
+        var requestId = Guid.NewGuid().ToString();
+        var answer = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _modeSets[requestId] = (mode, answer);
+        try
+        {
+            // Armed before the request leaves, so the 10 s count from the moment claude can read it.
+            using var cancelWait = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            var timeout = Task.Delay(ControlAnswerTimeout, time, cancelWait.Token);
+            var line = new JsonObject
+            {
+                ["type"] = "control_request",
+                ["request_id"] = requestId,
+                ["request"] = new JsonObject { ["subtype"] = "set_permission_mode", ["mode"] = mode.ToCliValue() },
+            }.ToJsonString();
+            try
+            {
+                await WriteLineAsync(process, line, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception e) when (e is IOException or ObjectDisposedException)
+            {
+                throw new PermissionModeException(NotRunningReason, e);
+            }
+
+            if (await Task.WhenAny(answer.Task, timeout).ConfigureAwait(false) != answer.Task)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                throw new PermissionModeException(NoAnswerReason);
+            }
+
+            await cancelWait.CancelAsync().ConfigureAwait(false);
+
+            // The reader raised PermissionModeChanged before it gave the answer.
+            if (await answer.Task.ConfigureAwait(false) is { } error)
+            {
+                throw new PermissionModeException(error);
+            }
+        }
+        finally
+        {
+            _modeSets.TryRemove(requestId, out _);
+        }
+    }
 
     private async Task WriteLineAsync(IInteractiveProcess process, string line, CancellationToken cancellationToken)
     {
@@ -266,10 +327,18 @@ internal sealed class ClaudeSession(
             }
 
             List<ChatEvent> events;
+            (TaskCompletionSource<string?> Answer, string? Error)? modeSet = null;
             try
             {
                 using var document = JsonDocument.Parse(line);
-                events = Parse(document.RootElement);
+                if (StringOf(document.RootElement, "type") == "control_response")
+                {
+                    modeSet = ModeSetAnswer(document.RootElement, out events);
+                }
+                else
+                {
+                    events = Parse(document.RootElement);
+                }
             }
             catch (JsonException)
             {
@@ -281,7 +350,39 @@ internal sealed class ClaudeSession(
             {
                 Raise(e);
             }
+
+            // After the event, so a caller that awaited the switch finds the new mode already known.
+            modeSet?.Answer.TrySetResult(modeSet.Value.Error);
         }
+
+        // claude ended: no switch that still waits will be answered.
+        foreach (var (_, (_, answer)) in _modeSets)
+        {
+            answer.TrySetResult(EndedReason);
+        }
+    }
+
+    // The answer to a set_permission_mode request of this session; null for other control responses. A success raises
+    // PermissionModeChanged.
+    private (TaskCompletionSource<string?> Answer, string? Error)? ModeSetAnswer(JsonElement root, out List<ChatEvent> events)
+    {
+        events = [];
+        if (PropertyOf(root, "response") is not { } response
+            || StringOf(response, "request_id") is not { } requestId
+            || !_modeSets.TryRemove(requestId, out var waiting))
+        {
+            return null;
+        }
+
+        var subtype = StringOf(response, "subtype");
+        if (subtype == "success")
+        {
+            events.Add(new PermissionModeChanged(spec.SessionId, waiting.Mode));
+            return (waiting.Answer, null);
+        }
+
+        var error = StringOf(response, "error");
+        return (waiting.Answer, string.IsNullOrWhiteSpace(error) ? $"claude answered {subtype ?? "without a result"}" : error);
     }
 
     private static async Task<string> ReadTailAsync(TextReader stderr)
