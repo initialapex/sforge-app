@@ -48,7 +48,8 @@ public sealed class ViewLoadTests
     });
 
     // The dictionaries of App.xaml in its order; the brand geometry is already merged by AppResources.
-    private static void EnsureAppResources()
+    // Call on the AppResources thread; other view tests use it too.
+    internal static void EnsureAppResources()
     {
         var merged = Application.Current!.Resources.MergedDictionaries;
         if (merged.OfType<BundledTheme>().Any())

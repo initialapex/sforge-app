@@ -25,6 +25,8 @@
     <!-- The tray icon and its menu (tray-library). -->
     <PackageReference Include="H.NotifyIcon.Wpf" />
     <PackageReference Include="MaterialDesignThemes" />
+    <!-- The markdown of req texts and inbox cards (markdown-markdig). -->
+    <PackageReference Include="Markdig" />
     <PackageReference Include="Microsoft.Extensions.Hosting" />
     <PackageReference Include="Microsoft.Web.WebView2" />
   </ItemGroup>
