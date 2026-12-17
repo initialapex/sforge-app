@@ -15,6 +15,9 @@ namespace Sforge.App.ViewModels;
 public interface IWorkspaceOpener
 {
     void Open(string workspaceId);
+
+    /// <summary>Shows a finished workshop of the archive read-only (finished-design).</summary>
+    void OpenFinished(string taskId);
 }
 
 /// <summary>The tabs of the detail page, in their order.</summary>
@@ -94,7 +97,11 @@ public sealed record OptionViewModel(string Text, bool IsRecommended);
 /// <summary>A read-only decision card of the 規格 tab; <see cref="LockedText"/> is set when <see cref="IsLocked"/>.</summary>
 public sealed record OpenCardViewModel(string Name, string Question, IReadOnlyList<OptionViewModel> Options, string? Why, bool IsLocked, string? LockedText);
 
-public sealed record DecisionItemViewModel(string Name, string Decision, string? Why, string? By);
+public sealed record DecisionItemViewModel(string Name, string Decision, string? Why, string? By)
+{
+    /// <summary>The archived meeting record of the decision's source thread (DecisionSource-&lt;name&gt;); null when none.</summary>
+    public string? SourcePath { get; init; }
+}
 
 /// <summary>An acceptance case of the 規格 tab; <see cref="Steps"/> are numbered "1. …".</summary>
 public sealed record CaseItemViewModel(string Id, string? Level, string? Given, IReadOnlyList<string> Steps, string? Evidence);
@@ -112,7 +119,26 @@ public sealed record CheckCaseViewModel(
     string? Note,
     string? Given,
     IReadOnlyList<string> Steps,
-    string? Evidence);
+    string? Evidence)
+{
+    /// <summary>The archived evidence file or folder that 開啟證據 opens (CheckEvidenceOpen-&lt;case&gt;); null when none.</summary>
+    public string? EvidencePath { get; init; }
+}
+
+/// <summary>
+/// The result banner of a finished workshop (finished-design). <see cref="ResultKey"/> is merged, released or abandoned;
+/// <see cref="IsSuccess"/> is true for merged and released (green); <see cref="ReasonText"/> and
+/// <see cref="StoppedText"/> only for an abandoned one; <see cref="PrUrl"/> only with a PR (DetailOpenPr).
+/// </summary>
+public sealed record FinishedResultViewModel(
+    string ResultKey,
+    string ResultText,
+    bool IsSuccess,
+    string ClosedText,
+    string? DurationText,
+    string? ReasonText,
+    string? StoppedText,
+    string? PrUrl);
 
 /// <summary>
 /// The workspace detail page (screen D, APP-16): header, tabs 概要 | 規格 | 驗收, read from the hub's workspace
@@ -177,6 +203,30 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         IConversations? conversations,
         INotificationService? notifications,
         IMotionPreference? motion = null)
+        : this(hub, details, navigation, folders, terminal, localizer, time, chat, abandonDialogs, conversations, notifications, motion, null, null, null)
+    {
+    }
+
+    /// <summary>
+    /// The container's constructor: <paramref name="archive"/> reads a finished workshop, <paramref name="files"/> opens
+    /// its archived files, <paramref name="links"/> its PR (finished-design, open-archived-files).
+    /// </summary>
+    public WorkspaceDetailViewModel(
+        ForgeHub hub,
+        IWorkspaceDetailSource details,
+        INavigationService navigation,
+        IFolderOpener folders,
+        ITerminalLauncher terminal,
+        Localizer localizer,
+        TimeProvider time,
+        IChatPanel? chat,
+        Func<string, WorkspaceAbandonDialogViewModel>? abandonDialogs,
+        IConversations? conversations,
+        INotificationService? notifications,
+        IMotionPreference? motion,
+        IArchiveReader? archive,
+        IFileOpener? files,
+        ILinkOpener? links)
     {
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(localizer);
@@ -400,6 +450,35 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     /// <summary>The open 放棄 confirmation (DetailAbandonDialog); null when none is open.</summary>
     [ObservableProperty]
     private WorkspaceAbandonDialogViewModel? _abandonDialog;
+
+    /// <summary>True while a finished workshop of the archive is shown: read-only, no chat, no workspace actions.</summary>
+    [ObservableProperty]
+    private bool _isFinished;
+
+    /// <summary>The result banner of the finished workshop; null for a live one.</summary>
+    [ObservableProperty]
+    private FinishedResultViewModel? _result;
+
+    /// <summary>The 驗收 tab's note for an archive without results (ChecksArchiveNote); null otherwise.</summary>
+    [ObservableProperty]
+    private string? _archiveNoteText;
+
+    /// <summary>Shows a finished workshop: runs <c>archive show</c>, builds the read-only page, and navigates here.</summary>
+    public Task OpenFinishedAsync(string taskId) => throw new NotImplementedException();
+
+    public void OpenFinished(string taskId) => _ = OpenFinishedAsync(taskId);
+
+    /// <summary>DetailOpenPr: the finished workshop's PR in the browser.</summary>
+    [RelayCommand]
+    private void OpenPr() => throw new NotImplementedException();
+
+    /// <summary>CheckEvidenceOpen-&lt;case&gt;: the archived evidence in its default program.</summary>
+    [RelayCommand]
+    private void OpenEvidence(CheckCaseViewModel item) => throw new NotImplementedException();
+
+    /// <summary>DecisionSource-&lt;name&gt;: the archived meeting record in its default program.</summary>
+    [RelayCommand]
+    private void OpenSource(DecisionItemViewModel item) => throw new NotImplementedException();
 
     /// <summary>Shows the workspace: picks the first tab by phase, asks for fresh details, and navigates here.</summary>
     public void Open(string workspaceId)

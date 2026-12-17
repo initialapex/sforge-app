@@ -1,0 +1,29 @@
+{
+  "exitCode": 0,
+  "message": "20261217-permission-mode: merged.",
+  "data": {
+    "workspace": {
+      "id": "20261217-permission-mode",
+      "title": "Run app sessions in auto mode",
+      "type": "feat",
+      "status": "merged",
+      "started": "2026-12-17T12:20:13+08:00",
+      "closed": "2026-12-17T14:26:10+08:00",
+      "pr": "https://github.com/initialapex/sforge-app/pull/26",
+      "reason": null,
+      "branch": "feat/permission-mode"
+    },
+    "req": {
+      "path": "C:\\work\\repo\\.sforge\\archive\\20261217-permission-mode\\req.md",
+      "frontmatter": { "id": "20261217-permission-mode", "phase": "pr" },
+      "goal": "Start app sessions in auto mode.",
+      "decisions": [],
+      "acceptance": [
+        { "id": "mode.default", "level": "auto", "review": "no", "given": "A new session.", "steps": ["Start it -> auto"], "evidence": "ModeTests", "fields": {} }
+      ],
+      "open": [],
+      "progress": { "steps": [ { "id": "1", "depth": 0, "status": "done", "text": "Start", "note": null } ], "next": null, "closed": 1, "total": 1 }
+    },
+    "verify": null
+  }
+}

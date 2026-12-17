@@ -45,6 +45,23 @@ public partial class WorkspacesViewModel : ObservableObject
     /// its agent's conversation.
     /// </summary>
     public WorkspacesViewModel(ForgeHub hub, IWorkspaceSource source, Localizer localizer, TimeProvider time, IWorkspaceOpener? opener, IChatPanel? chat = null)
+        : this(hub, source, localizer, time, opener, chat, null, null)
+    {
+    }
+
+    /// <summary>
+    /// The container's constructor: <paramref name="archive"/> reads the finished workshops of 已結束 (archive-reads),
+    /// <paramref name="links"/> opens a finished row's PR.
+    /// </summary>
+    public WorkspacesViewModel(
+        ForgeHub hub,
+        IWorkspaceSource source,
+        Localizer localizer,
+        TimeProvider time,
+        IWorkspaceOpener? opener,
+        IChatPanel? chat,
+        IArchiveReader? archive,
+        ILinkOpener? links)
     {
         _opener = opener;
         _chat = chat;
@@ -118,6 +135,42 @@ public partial class WorkspacesViewModel : ObservableObject
 
     [RelayCommand]
     private void Open(WorkspaceRowViewModel row) => _opener?.Open(row.Id);
+
+    /// <summary>進行中 (WorkspacesFilter-Active).</summary>
+    public string ActiveFilterText { get; } = string.Empty;
+
+    /// <summary>已結束 (WorkspacesFilter-Finished).</summary>
+    public string FinishedFilterText { get; } = string.Empty;
+
+    /// <summary>True while 已結束 is selected; false (進行中) at the start (finished-design).</summary>
+    [ObservableProperty]
+    private bool _showFinished;
+
+    /// <summary>The finished workshops by closing day: today, yesterday, week, then yyyy-MM, newest first (finished-design).</summary>
+    public ObservableCollection<FinishedGroupViewModel> FinishedGroups { get; } = [];
+
+    /// <summary>The 已結束 search box (FinishedSearch): filters the rows by title or id (finished-search).</summary>
+    [ObservableProperty]
+    private string _searchText = string.Empty;
+
+    /// <summary>True when the search matches no row (FinishedNoMatch).</summary>
+    [ObservableProperty]
+    private bool _isNoMatch;
+
+    /// <summary>The text of FinishedNoMatch.</summary>
+    public string NoMatchText { get; } = string.Empty;
+
+    /// <summary>FinishedSearchClear, and Esc in the search box.</summary>
+    [RelayCommand]
+    private void ClearSearch() => throw new NotImplementedException();
+
+    /// <summary>開啟 of a finished row (FinishedOpen-&lt;id&gt;): the read-only detail.</summary>
+    [RelayCommand]
+    private void OpenFinished(FinishedRowViewModel row) => throw new NotImplementedException();
+
+    /// <summary>The PR link of a finished row (FinishedPr-&lt;id&gt;), in the browser.</summary>
+    [RelayCommand]
+    private void OpenPr(FinishedRowViewModel row) => throw new NotImplementedException();
 
     /// <summary>The bar's six segments: done before the phase, current at it, todo after; a phase outside the six fills none.</summary>
     internal static IReadOnlyList<PhaseSegment> Segments(string phase)
@@ -255,6 +308,36 @@ public sealed record WorkspaceRowViewModel(
     /// <summary>True when the workspace's app session ended on its own: state 已停止（錯誤）, red dot and border, first in 等你.</summary>
     public bool IsFailed { get; init; }
 
+    // UI Automation names the list item after it.
+    public override string ToString() => Title;
+}
+
+/// <summary>A closing-day group of 已結束: key today, yesterday, week, or yyyy-MM; its title, count and rows.</summary>
+public sealed record FinishedGroupViewModel(string Key, string Title, int Count, IReadOnlyList<FinishedRowViewModel> Rows)
+{
+    public string AutomationId => $"WorkspaceGroup-{Key}";
+
+    // UI Automation names the list item after it.
+    public override string ToString() => Title;
+}
+
+/// <summary>
+/// One finished workshop of 已結束. <see cref="ResultKey"/> is merged, released or abandoned; <see cref="ReasonText"/>
+/// "原因：…" only for an abandoned one with a reason; <see cref="PrText"/> "#n" and <see cref="PrUrl"/> only with a PR;
+/// <see cref="ClosedText"/> HH:mm today, else MM/dd（週）HH:mm; <see cref="DurationText"/> "歷時 …" (closed - started).
+/// </summary>
+public sealed record FinishedRowViewModel(
+    string Id,
+    string Title,
+    string Type,
+    string ResultKey,
+    string ResultText,
+    string? ReasonText,
+    string? PrText,
+    string? PrUrl,
+    string ClosedText,
+    string? DurationText)
+{
     // UI Automation names the list item after it.
     public override string ToString() => Title;
 }

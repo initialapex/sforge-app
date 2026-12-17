@@ -1,0 +1,28 @@
+{
+  "exitCode": 0,
+  "message": "2 finished workshops.",
+  "data": [
+    {
+      "id": "20261217-permission-mode",
+      "title": "Run app sessions in auto mode",
+      "type": "feat",
+      "status": "merged",
+      "started": "2026-12-17T12:20:13+08:00",
+      "closed": "2026-12-17T14:26:10+08:00",
+      "pr": "https://github.com/initialapex/sforge-app/pull/26",
+      "reason": null,
+      "branch": "feat/permission-mode"
+    },
+    {
+      "id": "20261216-notes-export",
+      "title": "Export the sorted quick notes",
+      "type": "feat",
+      "status": "abandoned",
+      "started": "2026-12-16T14:52:00+08:00",
+      "closed": "2026-12-16T16:02:00+08:00",
+      "pr": null,
+      "reason": "改用 quick notes",
+      "branch": "feat/notes-export"
+    }
+  ]
+}

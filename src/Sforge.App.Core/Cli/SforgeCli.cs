@@ -134,6 +134,20 @@ public sealed class SforgeCli(string exePath, IProcessRunner runner, TimeSpan ti
         ReadWorkshopAsync<VerifyList>(worktree, ["verify", "list"], Normalize, cancellationToken);
 
     /// <summary>
+    /// <c>sforge archive list --json</c>, run inside the main checkout <paramref name="repository"/>: the finished
+    /// workshops, newest closed first; TooOld when the exe has no archive command.
+    /// </summary>
+    public Task<CliResult<IReadOnlyList<ArchivedTask>>> ArchiveListAsync(string repository, CancellationToken cancellationToken = default) =>
+        throw new NotImplementedException();
+
+    /// <summary>
+    /// <c>sforge archive show &lt;id&gt; --json</c>, run inside the main checkout <paramref name="repository"/>; TooOld when
+    /// the exe has no archive command.
+    /// </summary>
+    public Task<CliResult<ArchivedTaskDetail>> ArchiveShowAsync(string repository, string taskId, CancellationToken cancellationToken = default) =>
+        throw new NotImplementedException();
+
+    /// <summary>
     /// <c>sforge close &lt;id&gt; --json</c>, run inside the main checkout <paramref name="repository"/>: the envelope as the
     /// CLI printed it (its exitCode is 0 when the workshop was closed).
     /// </summary>
