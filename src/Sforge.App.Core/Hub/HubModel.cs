@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Immutable;
+using Sforge.App.Core.Chat;
 using Sforge.App.Core.Cli;
 
 namespace Sforge.App.Core.Hub;
@@ -94,6 +95,8 @@ public sealed record HubState(
     private static readonly IReadOnlyDictionary<string, ReviewDraft> NoDrafts = new Dictionary<string, ReviewDraft>(StringComparer.Ordinal);
 
     private static readonly IReadOnlyDictionary<Guid, Transcript> NoTranscripts = new Dictionary<Guid, Transcript>();
+    private static readonly IReadOnlyDictionary<string, IReadOnlyList<RunningSubagent>> NoTerminalSubagents =
+        new Dictionary<string, IReadOnlyList<RunningSubagent>>(StringComparer.OrdinalIgnoreCase);
 
     public static HubState Empty { get; } = new(null, [], false, false, null, null);
 
@@ -117,7 +120,16 @@ public sealed record HubState(
 
     /// <summary>The message of the last merge check's failed fetch; null when none failed.</summary>
     public string? MergeError { get; init; }
+
+    /// <summary>
+    /// The running background subagents of sessions the app did not start, by their session id as <c>sforge list</c>
+    /// names it; a session without one has no entry (terminal-sessions decision).
+    /// </summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<RunningSubagent>> TerminalSubagents { get; init; } = NoTerminalSubagents;
 }
+
+/// <summary>The running subagents of a session the app did not start were read from its transcript.</summary>
+public sealed record TerminalSubagentsRead(string SessionId, IReadOnlyList<RunningSubagent> Running, DateTimeOffset At) : HubInput(At);
 
 /// <summary>What one input changed, for subscribers that animate or update in place.</summary>
 public abstract record HubChange;

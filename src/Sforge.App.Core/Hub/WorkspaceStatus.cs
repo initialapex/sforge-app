@@ -1,3 +1,5 @@
+using Sforge.App.Core.Chat;
+
 namespace Sforge.App.Core.Hub;
 
 /// <summary>
@@ -7,6 +9,12 @@ namespace Sforge.App.Core.Hub;
 /// </summary>
 public sealed record WorkspaceStatus(SessionActivity Activity, bool IsTerminal, DateTimeOffset? At)
 {
+    /// <summary>
+    /// The background subagents that make the workspace <see cref="SessionActivity.Working"/> while its agent itself is
+    /// idle, oldest first; empty otherwise (banner-layout decision).
+    /// </summary>
+    public IReadOnlyList<RunningSubagent> Subagents { get; init; } = [];
+
     /// <summary>
     /// The app's agent while it works, waits or has failed, otherwise the terminal's; a terminal's that waits comes before
     /// the app's that works, because only the waiting one needs the developer (both-active decision).

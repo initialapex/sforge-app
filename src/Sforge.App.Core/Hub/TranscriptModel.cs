@@ -73,6 +73,9 @@ public sealed record Transcript(
 
     /// <summary>The id of the last init line, the conversation a resume continues; null before one (current-id decision).</summary>
     public string? CurrentId { get; init; }
+
+    /// <summary>The background subagents of its claude that still run, oldest first (stream-lines decision).</summary>
+    public ImmutableList<RunningSubagent> Subagents { get; init; } = [];
 }
 
 /// <summary>An event of an app session's claude (permission prompts and the session's end have their own inputs).</summary>
