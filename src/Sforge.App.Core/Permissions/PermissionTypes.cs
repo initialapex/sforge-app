@@ -61,7 +61,7 @@ public sealed record PermissionAnswer(bool Allow, string? Message)
     public IReadOnlyDictionary<string, string>? Answers { get; init; }
 
     /// <summary>Answers an AskUserQuestion call: an allow that hands claude <paramref name="answers"/> (ask-answer-wire).</summary>
-    public static PermissionAnswer Answered(IReadOnlyDictionary<string, string> answers) => throw new NotImplementedException();
+    public static PermissionAnswer Answered(IReadOnlyDictionary<string, string> answers) => new(true, null) { Answers = answers };
 
     /// <summary>Allows the call and adds <paramref name="rule"/> for the rest of the session.</summary>
     public static PermissionAnswer AllowForSession(SessionRule rule) => new(true, null) { Rule = rule };

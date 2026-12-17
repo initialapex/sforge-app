@@ -255,6 +255,7 @@ public static class TranscriptReducer
                             : PermissionOutcome.Denied,
                         Reason = resolved.Answer is { Allow: false } denial ? denial.Message : null,
                         AllowedRule = resolved.Answer is { Allow: true } allow ? allow.Rule : null,
+                        Answers = resolved.Answer is { Allow: true } answered ? answered.Answers : null,
                     });
                 break;
 
