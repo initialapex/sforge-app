@@ -205,4 +205,89 @@ public sealed class SummaryTests
         Assert.Equal(["1", "2", "3"], page.Progress.Select(l => l.Id));
         Assert.DoesNotContain(page.Progress, l => l.Mark == StepMark.Current);
     }
+
+    // ---------- progress.short ----------
+
+    // 1-5 done (3 n/a), 6 holds 6.1-6.6 with 6.1-6.3 done and 6.4 doing, 7-10 todo.
+    private static readonly StepView[] LongSteps =
+    [
+        Step("1", "done"),
+        Step("2", "done"),
+        Step("3", "na"),
+        Step("4", "done"),
+        Step("5", "done"),
+        Step("6", "todo"),
+        Step("6.1", "done"),
+        Step("6.2", "done"),
+        Step("6.3", "done"),
+        Step("6.4", "doing"),
+        Step("6.5", "todo"),
+        Step("6.6", "todo"),
+        Step("7", "todo"),
+        Step("8", "todo"),
+        Step("9", "todo"),
+        Step("10", "todo"),
+    ];
+
+    [Fact]
+    [Trait("AC", "progress.short")]
+    public void LatestThreeBefore_TheCurrent_AndTwoAfter_TheRestFolded()
+    {
+        var page = OpenW1("implement", AgentActivity.Idle, null, Req(steps: LongSteps, next: "6.4"), Verify());
+
+        Assert.Equal(["6", "6.1", "6.2", "6.3", "6.4", "6.5", "6.6"], page.Progress.Select(l => l.Id));
+        Assert.Equal("前面 5 步已完成", page.ProgressFoldText);
+        Assert.Equal("後面還有 4 步", page.ProgressTodoText);
+    }
+
+    [Fact]
+    [Trait("AC", "progress.short")]
+    public void FoldToggle_ShowsAndHidesTheEarlierLines()
+    {
+        var page = OpenW1("implement", AgentActivity.Idle, null, Req(steps: LongSteps, next: "6.4"), Verify());
+
+        page.ToggleProgressFoldCommand.Execute(null);
+        Assert.Equal(["1", "2", "3", "4", "5", "6", "6.1", "6.2", "6.3", "6.4", "6.5", "6.6"], page.Progress.Select(l => l.Id));
+        Assert.Equal("收起較早的步驟", page.ProgressFoldText);
+
+        page.ToggleProgressFoldCommand.Execute(null);
+        Assert.Equal(["6", "6.1", "6.2", "6.3", "6.4", "6.5", "6.6"], page.Progress.Select(l => l.Id));
+        Assert.Equal("前面 5 步已完成", page.ProgressFoldText);
+    }
+
+    [Fact]
+    [Trait("AC", "progress.short")]
+    public void TodoToggle_ShowsTheLaterLines()
+    {
+        var page = OpenW1("implement", AgentActivity.Idle, null, Req(steps: LongSteps, next: "6.4"), Verify());
+
+        page.ToggleProgressTodoCommand.Execute(null);
+
+        Assert.Equal(["6", "6.1", "6.2", "6.3", "6.4", "6.5", "6.6", "7", "8", "9", "10"], page.Progress.Select(l => l.Id));
+        Assert.Equal("收起後面的步驟", page.ProgressTodoText);
+    }
+
+    [Fact]
+    [Trait("AC", "progress.short")]
+    public void AllDone_TheLastThreeLines()
+    {
+        StepView[] steps = [.. Enumerable.Range(1, 10).Select(i => Step(i.ToString(System.Globalization.CultureInfo.InvariantCulture), "done"))];
+
+        var page = OpenW1("implement", AgentActivity.Idle, null, Req(steps: steps, next: null), Verify());
+
+        Assert.Equal(["8", "9", "10"], page.Progress.Select(l => l.Id));
+        Assert.Equal("前面 7 步已完成", page.ProgressFoldText);
+        Assert.Null(page.ProgressTodoText);
+    }
+
+    [Fact]
+    [Trait("AC", "progress.short")]
+    public void ShortProgress_NoToggle()
+    {
+        var page = OpenW1("implement", AgentActivity.Idle, null, Req(steps: Steps, next: "3"), Verify());
+
+        Assert.Equal(["1", "2", "3", "3.1", "3.2", "4", "5"], page.Progress.Select(l => l.Id));
+        Assert.Null(page.ProgressFoldText);
+        Assert.Null(page.ProgressTodoText);
+    }
 }

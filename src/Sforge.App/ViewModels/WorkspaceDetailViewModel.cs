@@ -57,6 +57,31 @@ public sealed record NowCardViewModel(string Text, string? TimeText, bool NeedsY
     public ChatFocus? ActionFocus { get; init; }
 }
 
+/// <summary>The status banner's state, which picks its color: running blue, waiting orange, idle gray, finished green, failed red.</summary>
+public enum BannerState
+{
+    Running,
+    Waiting,
+    Idle,
+    Finished,
+    Failed,
+}
+
+/// <summary>
+/// The status banner at the top of every tab (DetailBanner). <see cref="Text"/> is the message of the first rule
+/// that applies; <see cref="ActionText"/> is its one button, set together with <see cref="ActionTab"/> or
+/// <see cref="ActionFocus"/>; <see cref="StepText"/> is "&lt;id&gt; &lt;text&gt;" of the current Progress step, or
+/// empty; <see cref="OpenCountText"/> is the "另有 N 項待決定" chip, set when another rule wins while Open entries wait.
+/// </summary>
+public sealed record BannerViewModel(BannerState State, string StateText, string Text, string? TimeText, string? ActionText, string Phase, string StepText)
+{
+    public DetailTab? ActionTab { get; init; }
+
+    public ChatFocus? ActionFocus { get; init; }
+
+    public string? OpenCountText { get; init; }
+}
+
 /// <summary>One number of the summary; <see cref="Target"/> is the tab it opens. Key: decisions, open, passed.</summary>
 public sealed record NumberViewModel(string Key, string Value, string Label, DetailTab Target);
 
@@ -120,7 +145,8 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         Localizer localizer,
         TimeProvider time,
         IChatPanel? chat = null,
-        Func<string, WorkspaceAbandonDialogViewModel>? abandonDialogs = null)
+        Func<string, WorkspaceAbandonDialogViewModel>? abandonDialogs = null,
+        IMotionPreference? motion = null)
     {
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(localizer);
@@ -295,6 +321,31 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     /// <summary>The 驗收 tab's hint outside phase verify; null in phase verify.</summary>
     [ObservableProperty]
     private string? _checksHint;
+
+    /// <summary>The status banner; null before the details are read.</summary>
+    public BannerViewModel? Banner => throw new NotImplementedException();
+
+    /// <summary>True while the banner is running and Windows plays animations: the current Progress row pulses.</summary>
+    public bool IsPulseEnabled => throw new NotImplementedException();
+
+    /// <summary>"前面 N 步已完成" or "收起較早的步驟" (ProgressFoldToggle); null when nothing is folded before.</summary>
+    public string? ProgressFoldText => throw new NotImplementedException();
+
+    /// <summary>"後面還有 N 步" or "收起後面的步驟" (ProgressTodoToggle); null when nothing is folded after.</summary>
+    public string? ProgressTodoText => throw new NotImplementedException();
+
+    [RelayCommand]
+    private void RunBannerAction() => throw new NotImplementedException();
+
+    /// <summary>The banner's "另有 N 項待決定" chip: opens 規格.</summary>
+    [RelayCommand]
+    private void ShowOpen() => throw new NotImplementedException();
+
+    [RelayCommand]
+    private void ToggleProgressFold() => throw new NotImplementedException();
+
+    [RelayCommand]
+    private void ToggleProgressTodo() => throw new NotImplementedException();
 
     /// <summary>The open 放棄 confirmation (DetailAbandonDialog); null when none is open.</summary>
     [ObservableProperty]
