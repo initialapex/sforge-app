@@ -106,6 +106,8 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     private readonly TimeProvider _time;
     private readonly IChatPanel? _chat;
     private readonly Func<string, WorkspaceAbandonDialogViewModel>? _abandonDialogs;
+    private readonly IConversations? _conversations;
+    private readonly INotificationService? _notifications;
 
     // The last list row and details seen for the open workspace: they stay when it leaves the list (workspace-gone).
     private WorkspaceInfo? _workspace;
@@ -120,7 +122,9 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         Localizer localizer,
         TimeProvider time,
         IChatPanel? chat = null,
-        Func<string, WorkspaceAbandonDialogViewModel>? abandonDialogs = null)
+        Func<string, WorkspaceAbandonDialogViewModel>? abandonDialogs = null,
+        IConversations? conversations = null,
+        INotificationService? notifications = null)
     {
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(localizer);
@@ -133,6 +137,8 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         _time = time;
         _chat = chat;
         _abandonDialogs = abandonDialogs;
+        _conversations = conversations;
+        _notifications = notifications;
 
         BackText = localizer.Get("wsDetail.back");
         OpenFolderText = localizer.Get("wsDetail.openFolder");
@@ -279,6 +285,14 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
 
     [ObservableProperty]
     private IReadOnlyList<OpenCardViewModel> _openCards = [];
+
+    /// <summary>
+    /// The 規格 tab's Open section: the inbox's decision group of this workspace, locked entries included
+    /// (open-reuses-inbox-card, open-group-shared); null while nothing is shown.
+    /// </summary>
+    // Target stub: not built yet.
+    [ObservableProperty]
+    private DecisionGroupViewModel? _openGroup;
 
     [ObservableProperty]
     private IReadOnlyList<DecisionItemViewModel> _decisions = [];

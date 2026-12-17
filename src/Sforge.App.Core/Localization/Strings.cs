@@ -256,6 +256,7 @@ public static class Strings
         ("inbox.failed.restartError", "無法重新啟動 agent：{0}",       "The agent could not be restarted: {0}"),
         ("inbox.card.waiting",   "等你決定",                           "To decide"),
         ("inbox.card.otherPlaceholder", "寫下你的答案",                "Write your answer"),
+        ("inbox.card.unformatted", "這題沒有照 req 格式寫，無法顯示問題和選項。請在對話裡問 agent，或用「其他」回答。", "This question is not written in the req format, so its question and options cannot be shown. Ask the agent in the chat, or answer with Other."),
         ("inbox.verify.separator", "、",                               ", "),
 
         ("workspaces.open",      "開啟",                               "Open"),

@@ -853,9 +853,24 @@ public sealed partial class DecisionCardViewModel : ObservableObject
     /// <summary>"理由：…", or null when the entry has no why.</summary>
     public string? WhyText { get; }
 
+    /// <summary>
+    /// The hint of an entry that came without question and options (unformatted-open-entry); null otherwise.
+    /// </summary>
+    // Target stub: not set yet.
+    public string? HintText { get; }
+
     /// <summary>True when the card only shows the entry: no pick, no 其他 (read-only-card).</summary>
     [ObservableProperty]
     private bool _isReadOnly;
+
+    /// <summary>True while the entry's after: names an entry still in Open; a locked card cannot be answered.</summary>
+    // Target stub: not set yet.
+    [ObservableProperty]
+    private bool _isLocked;
+
+    /// <summary>"等「&lt;after&gt;」回答後才能決定" while <see cref="IsLocked"/>; null otherwise.</summary>
+    [ObservableProperty]
+    private string? _lockedText;
 
     /// <summary>"已選，待送出" once an answer that counts is picked; null otherwise.</summary>
     [ObservableProperty]
