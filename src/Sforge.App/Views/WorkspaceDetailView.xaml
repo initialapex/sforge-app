@@ -852,7 +852,7 @@
 
                 <!-- 概要: the goal, the numbers, Progress. Nothing before the details are read. -->
                 <StackPanel Visibility="{Binding SelectedTab, Converter={StaticResource EqualsParameter}, ConverterParameter={x:Static vm:DetailTab.Summary}}">
-                    <StackPanel Visibility="{Binding Banner, Converter={StaticResource PresenceToVisibilityConverter}}">
+                    <StackPanel Visibility="{Binding HasSummary, Converter={StaticResource BooleanToVisibilityConverter}}">
                         <TextBlock Style="{StaticResource H2}" Margin="0,0,0,8" Text="{Binding GoalTitle}" />
                         <TextBlock Style="{StaticResource Body}" FontSize="16" MaxWidth="820" HorizontalAlignment="Left" md:MarkdownText.Text="{Binding Goal}"
                                    AutomationProperties.AutomationId="SummaryGoal" />

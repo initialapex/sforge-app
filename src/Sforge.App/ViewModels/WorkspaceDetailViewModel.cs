@@ -423,8 +423,14 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
 
     /// <summary>The status banner; null before the details are read.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsPulseEnabled))]
+    [NotifyPropertyChangedFor(nameof(IsPulseEnabled), nameof(HasSummary))]
     private BannerViewModel? _banner;
+
+    /// <summary>
+    /// True once the 概要 content is built: a live workspace has its status banner, a finished one its result banner;
+    /// false while the details are read or after a failed read.
+    /// </summary>
+    public bool HasSummary => Banner is not null || Result is not null;
 
     /// <summary>True while the banner is running and Windows plays animations: the current Progress row pulses.</summary>
     public bool IsPulseEnabled => Banner?.State == BannerState.Running && (_motion?.AnimationsEnabled ?? true);
@@ -484,6 +490,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
 
     /// <summary>The result banner of the finished workshop; null for a live one.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSummary))]
     private FinishedResultViewModel? _result;
 
     /// <summary>The 驗收 tab's note for an archive without results (ChecksArchiveNote); null otherwise.</summary>
@@ -610,8 +617,8 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
 
         var checks = ArchivedChecks(req, archived.Verify, folder);
         var open = req.Open.Count;
-        SpecBadge = open > 0 ? _localizer.Format("wsDetail.badge.open", open) : null;
-        ChecksWaitingBadge = null;
+        // Nothing waits for the developer: Open entries left at abandon can no longer be answered.
+        SpecBadge = ChecksWaitingBadge = null;
         var failed = checks.Count(c => c.Result == CaseResult.Fail);
         ChecksFailedBadge = failed > 0 ? _localizer.Format("wsDetail.badge.failed", failed) : null;
         ChecksHint = null;
