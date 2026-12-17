@@ -226,12 +226,13 @@ public static class TranscriptReducer
         {
             case AgentSessionOpened:
                 edit.Settle(processEnded: true);
-                edit.Transcript = edit.Transcript with { TurnRunning = false };
+                edit.Transcript = edit.Transcript with { TurnRunning = false, Subagents = [] };
                 break;
 
             case AgentSessionEnded ended:
+                // The subagents run inside its claude and end with it (stream-lines decision).
                 edit.Settle(processEnded: true);
-                edit.Transcript = edit.Transcript with { TurnRunning = false };
+                edit.Transcript = edit.Transcript with { TurnRunning = false, Subagents = [] };
                 if (!ended.Stopped)
                 {
                     edit.Add(id => new SessionFailedEntry(id, at, ended.ExitCode, ended.StdErrTail));
@@ -273,6 +274,11 @@ public static class TranscriptReducer
             case ChatEventReceived { Event: PermissionModeChanged changed }:
                 // The app switched the mode: claude has not answered anything, so there is still nothing to resume.
                 edit.Add(id => new PermissionModeEntry(id, at, changed.Mode));
+                break;
+
+            case ChatEventReceived { Event: SubagentsChanged changed }:
+                // Not a turn and nothing to resume: only who still runs in the background.
+                edit.Transcript = edit.Transcript with { Subagents = [.. changed.Running.OrderBy(r => r.StartedAt ?? DateTimeOffset.MaxValue)] };
                 break;
 
             case ChatEventReceived received:
@@ -502,8 +508,23 @@ public static class WorkspaceSessions
             ? workspace.Activity
             : TerminalAgentOf(state, workspace)?.Activity ?? AgentActivity.Idle) != AgentActivity.Idle;
 
-    /// <summary>What the session's agent is doing; a chat without a workspace has no other state (chat-page-layout).</summary>
+    /// <summary>
+    /// What the session's agent is doing; a chat without a workspace has no other state (chat-page-layout). An idle agent
+    /// whose background subagents still run is working (other-screens decision).
+    /// </summary>
     public static SessionActivity ActivityOf(HubState state, AgentSessionInfo session)
+    {
+        var turn = TurnActivityOf(state, session);
+        return turn is SessionActivity.Idle && state.Transcripts.GetValueOrDefault(session.SessionId)?.Subagents.Count > 0
+            ? SessionActivity.Working
+            : turn;
+    }
+
+    /// <summary>
+    /// What the session's agent itself is doing, without its background subagents: the composer and the stop button
+    /// follow it, because a message reaches an agent that waits for its subagents (other-screens decision).
+    /// </summary>
+    public static SessionActivity TurnActivityOf(HubState state, AgentSessionInfo session)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(session);
@@ -511,6 +532,21 @@ public static class WorkspaceSessions
         : state.Permissions.Any(p => p.Ask.SessionId == session.SessionId) ? SessionActivity.Waiting
         : state.Transcripts.GetValueOrDefault(session.SessionId)?.TurnRunning == true ? SessionActivity.Working
         : SessionActivity.Idle;
+    }
+
+    /// <summary>
+    /// The running subagents of the workspace's terminal sessions (the ones <see cref="TerminalAgentOf"/> counts), oldest
+    /// first; empty when the list does not name its sessions (terminal-sessions decision).
+    /// </summary>
+    public static IReadOnlyList<RunningSubagent> TerminalSubagentsOf(HubState state, WorkspaceInfo workspace)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(workspace);
+        return workspace.Sessions is not { } sessions
+            ? []
+            : [.. sessions.Where(s => !string.IsNullOrEmpty(s.Id) && IsTerminals(state, workspace.Id, s))
+                .SelectMany(s => state.TerminalSubagents.GetValueOrDefault(s.Id!) ?? [])
+                .OrderBy(r => r.StartedAt ?? DateTimeOffset.MaxValue)];
     }
 
     // Not an id of the app's sessions of this workspace, or one of them that a terminal resumed (resumed-in-a-terminal).

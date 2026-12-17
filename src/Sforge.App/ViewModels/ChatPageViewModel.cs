@@ -59,7 +59,9 @@ public sealed class ChatPageViewModel : ConversationPageClient
             return new HeaderView(null, null, "none", Localizer.Get("chat.state.none"), false, null, prompt, SelectedKey, new ChatPageView(IsNew: true, IsChat: true));
         }
 
-        var atWork = row.StateKey is "working" or "waiting";
+        // The agent itself, not its background subagents: a message reaches an agent that waits for them.
+        var atWork = state.Sessions.FirstOrDefault(s => s.SessionId == row.SessionId) is { } session
+            && WorkspaceSessions.TurnActivityOf(state, session) is SessionActivity.Working or SessionActivity.Waiting;
         var composer = row.IsReadOnly
             ? null
             : new ComposerView(

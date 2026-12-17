@@ -1,6 +1,7 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Sforge.App.Core.Chat;
 using Sforge.App.Core.Cli;
 using Sforge.App.Core.Bridge;
 using Sforge.App.Core.Hub;
@@ -606,12 +607,25 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             time,
             action is null ? null : _localizer.Get(action.Value.TextKey),
             workspace.Phase,
-            step is null ? string.Empty : $"{step.Id} {step.Text}")
+            bannerState == BannerState.Running && status.Subagents.Count > 0 ? SubagentText(status.Subagents)
+            : step is null ? string.Empty
+            : $"{step.Id} {step.Text}")
         {
             ActionTab = action?.Tab,
             ActionFocus = action?.Focus,
             OpenCountText = !isOpenRule && unlocked > 0 ? _localizer.Format("wsBanner.openCount", unlocked) : null,
         };
+    }
+
+    // Line 2 while only subagents work: the oldest one by its name without the plugin prefix (subagent-name), and how
+    // many more run (banner-layout).
+    private string SubagentText(IReadOnlyList<RunningSubagent> running)
+    {
+        var oldest = running[0];
+        var name = oldest.Name[(oldest.Name.LastIndexOf(':') + 1)..];
+        return running.Count == 1
+            ? _localizer.Format("wsSummary.now.subagentStep", name, oldest.Description)
+            : _localizer.Format("wsSummary.now.subagentStepMore", name, oldest.Description, running.Count - 1);
     }
 
     // (state, message, whether line 2 shows the update time, the button) of the first rule that applies.
@@ -652,9 +666,11 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
 
         if (status.Activity == SessionActivity.Working)
         {
+            // The agent itself is idle while its background subagents work (banner-layout decision).
+            var text = status.Subagents.Count > 0 ? _localizer.Get("wsSummary.now.subagent") : null;
             return status.IsTerminal
-                ? (BannerState.Running, _localizer.Get("wsSummary.now.running"), true, null)
-                : (BannerState.Running, _localizer.Get("wsSummary.now.working"), false, ("wsSummary.now.showChat", null, ChatFocus.None));
+                ? (BannerState.Running, text ?? _localizer.Get("wsSummary.now.running"), true, null)
+                : (BannerState.Running, text ?? _localizer.Get("wsSummary.now.working"), false, ("wsSummary.now.showChat", null, ChatFocus.None));
         }
 
         // Finished: the PR is merged, as the inbox's merge check reports (finished-source decision); no button.

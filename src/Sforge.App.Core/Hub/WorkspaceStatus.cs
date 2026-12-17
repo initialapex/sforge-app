@@ -17,7 +17,9 @@ public sealed record WorkspaceStatus(SessionActivity Activity, bool IsTerminal, 
 
     /// <summary>
     /// The app's agent while it works, waits or has failed, otherwise the terminal's; a terminal's that waits comes before
-    /// the app's that works, because only the waiting one needs the developer (both-active decision).
+    /// the app's that works, because only the waiting one needs the developer (both-active decision). When neither agent
+    /// runs a turn, background subagents that still run make the workspace work: the app's, then the terminal's
+    /// (banner-layout decision).
     /// </summary>
     public static WorkspaceStatus Of(HubState state, WorkspaceInfo workspace)
     {
@@ -25,7 +27,7 @@ public sealed record WorkspaceStatus(SessionActivity Activity, bool IsTerminal, 
         ArgumentNullException.ThrowIfNull(workspace);
         var session = WorkspaceSessions.Find(state, workspace.Id);
         DateTimeOffset? last = session is null ? null : WorkspaceSessions.LastActivityAt(state, session);
-        var activity = WorkspaceSessions.ActivityOf(state, workspace.Id);
+        var activity = session is null ? SessionActivity.None : WorkspaceSessions.TurnActivityOf(state, session);
         var terminal = WorkspaceSessions.TerminalAgentOf(state, workspace);
         if (activity is SessionActivity.Waiting or SessionActivity.Failed
             || (activity is SessionActivity.Working && terminal?.Activity != AgentActivity.Waiting))
@@ -39,6 +41,16 @@ public sealed record WorkspaceStatus(SessionActivity Activity, bool IsTerminal, 
                 return new(SessionActivity.Working, true, terminal.At);
             case AgentActivity.Waiting:
                 return new(SessionActivity.Waiting, true, terminal.At);
+        }
+
+        if (session is not null && state.Transcripts.GetValueOrDefault(session.SessionId)?.Subagents is { Count: > 0 } own)
+        {
+            return new(SessionActivity.Working, false, last) { Subagents = own };
+        }
+
+        if (WorkspaceSessions.TerminalSubagentsOf(state, workspace) is { Count: > 0 } terminals)
+        {
+            return new(SessionActivity.Working, true, terminal?.At) { Subagents = terminals };
         }
 
         // Nobody is at work: the state is the last one's (idle-mark). A claude of the app also writes idle when the app
