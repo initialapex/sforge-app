@@ -268,4 +268,77 @@ public sealed class HubInboxTests
         Assert.Equal(["w1"], _hub.State.Merged);
         Assert.Equal("fetch failed", _hub.State.MergeError);
     }
+
+    // inbox.hub-sent: w1 with Open a and b, both answered.
+    private void AnsweredAB()
+    {
+        ReadOpen("a", "b");
+        _hub.Apply(new DraftAnswerSet("w1", "a", new CardAnswer(0, null), T0));
+        _hub.Apply(new DraftAnswerSet("w1", "b", new CardAnswer(null, "use 45 s"), T0));
+    }
+
+    private static Dictionary<string, CardAnswer> SentAB() => new(StringComparer.Ordinal)
+    {
+        ["a"] = new CardAnswer(0, null),
+        ["b"] = new CardAnswer(null, "use 45 s"),
+    };
+
+    [Fact]
+    [Trait("AC", "inbox.hub-sent")]
+    public void DraftSent_KeepsThePicks_AndRecordsWhatWasSentAndWhen()
+    {
+        AnsweredAB();
+        var at = T0.AddMinutes(2);
+
+        _hub.Apply(new DraftSent("w1", SentAB(), at));
+
+        var draft = _hub.State.Drafts["w1"];
+        Assert.Equal(2, draft.Answers.Count);
+        var sent = Assert.IsType<SentAnswers>(draft.Sent);
+        Assert.Equal(at, sent.At);
+        Assert.Equal(new CardAnswer(0, null), sent.Answers["a"]);
+        Assert.Equal(new CardAnswer(null, "use 45 s"), sent.Answers["b"]);
+        Assert.Contains(_events[^1].Changes, c => c is DraftChanged { WorkspaceId: "w1" });
+    }
+
+    [Fact]
+    [Trait("AC", "inbox.hub-sent")]
+    public void APickChangedAfterTheSend_KeepsWhatWasSent()
+    {
+        AnsweredAB();
+        _hub.Apply(new DraftSent("w1", SentAB(), T0.AddMinutes(2)));
+
+        _hub.Apply(new DraftAnswerSet("w1", "b", new CardAnswer(null, "use 60 s"), T0.AddMinutes(3)));
+
+        var draft = _hub.State.Drafts["w1"];
+        Assert.Equal(new CardAnswer(null, "use 60 s"), draft.Answers["b"]);
+        Assert.Equal(new CardAnswer(null, "use 45 s"), draft.Sent!.Answers["b"]);
+        Assert.Equal(T0.AddMinutes(2), draft.Sent.At);
+    }
+
+    [Fact]
+    [Trait("AC", "inbox.hub-sent")]
+    public void AnEntryThatLeftOpen_LeavesThePicksAndTheSentAnswers()
+    {
+        AnsweredAB();
+        _hub.Apply(new DraftSent("w1", SentAB(), T0.AddMinutes(2)));
+
+        ReadOpen("b");
+
+        var draft = _hub.State.Drafts["w1"];
+        Assert.Equal(["b"], draft.Answers.Keys);
+        Assert.Equal(["b"], draft.Sent!.Answers.Keys);
+    }
+
+    [Fact]
+    [Trait("AC", "inbox.hub-sent")]
+    public void AnotherRepository_LeavesNoDraftAndNothingSent()
+    {
+        AnsweredAB();
+        _hub.Apply(new DraftSent("w1", SentAB(), T0.AddMinutes(2)));
+
+        _hub.Apply(new RepositoryOpened(@"C:\work\other", T0.AddMinutes(5)));
+
+        Assert.Empty(_hub.State.Drafts);
+    }
 }

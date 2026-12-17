@@ -25,15 +25,24 @@ public interface INotificationService
 {
     void Show(string message);
 
+    /// <summary>A message with one action button (<paramref name="actionLabel"/>) that runs <paramref name="action"/>.</summary>
+    void Show(string message, string actionLabel, Action action);
+
     /// <summary>
-    /// A message with one action button (復原); the action runs on the UI thread when it is pressed. An implementation
-    /// without buttons shows the message only.
+    /// The same, shown for <paramref name="duration"/> instead of the default. The default implementation ignores the
+    /// duration, for notification fakes that only know the shorter form.
     /// </summary>
-    void Show(string message, string actionText, Action action) => Show(message);
+    void Show(string message, string actionLabel, Action action, TimeSpan duration) => Show(message, actionLabel, action);
 }
 
 /// <summary>A Windows notice from the tray icon (the main window hidden, the hotkey taken).</summary>
 public interface ITrayNotices
 {
     void Show(string text);
+}
+
+/// <summary>Starts the app again with other start-up arguments and ends this one.</summary>
+public interface IAppRelauncher
+{
+    void Relaunch(IReadOnlyList<string> arguments);
 }

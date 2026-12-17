@@ -11,6 +11,7 @@
         Style="{StaticResource AppWindowStyle}"
         Title="{Binding WindowTitle}"
         Width="1280" Height="800" MinWidth="800" MinHeight="500"
+        Icon="/sforge-app;component/Assets/sforge.ico"
         WindowStartupLocation="CenterScreen"
         AutomationProperties.AutomationId="MainWindow">
 
@@ -21,18 +22,32 @@
                       ResizeBorderThickness="{x:Static SystemParameters.WindowResizeBorderThickness}" />
     </WindowChrome.WindowChrome>
 
+    <!-- Ctrl+N anywhere in the app: the 對話 page with a new chat (chat-place). -->
+    <Window.InputBindings>
+        <KeyBinding Gesture="Ctrl+N" Command="{Binding Shell.NewChatCommand}" />
+    </Window.InputBindings>
+
     <DockPanel x:Name="Root">
-        <!-- Title bar: the app name, the opened repository, the environment button (APP-18), and the window buttons.
-             Dark in both themes. Text is caption (drag, double-click, system menu); only buttons take clicks. -->
+        <!-- Title bar: the sforge mark, the app name, the opened repository, the environment button (APP-18), and the
+             window buttons. Dark in both themes. Text is caption (drag, double-click, system menu); only buttons take clicks. -->
         <Grid x:Name="TitleBar" DockPanel.Dock="Top" Background="{DynamicResource App.Brush.Bar}" Height="46">
             <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
+            <!-- The sforge mark (the mark on dark, the bar is dark in both themes). Caption like the app name: drag,
+                 double-click, system menu. Outside App.TitleBarContent: it keeps full opacity while the window is
+                 inactive, as Windows keeps an app icon in color. Decorative: the app name follows it. -->
+            <Image Grid.Column="0" Margin="16,0,0,0" Height="20" VerticalAlignment="Center"
+                   Source="{StaticResource Brand.Image.MarkOnDark}"
+                   AutomationProperties.AutomationId="TitleBarLogo" />
+
             <!-- The app name (identity), a divider, and the repository button (where you are; its menu holds the path). -->
-            <DockPanel Margin="16,0,12,0" LastChildFill="False" Style="{StaticResource App.TitleBarContent}">
+            <DockPanel Grid.Column="1" Margin="12,0,12,0" LastChildFill="False" Style="{StaticResource App.TitleBarContent}">
                 <TextBlock VerticalAlignment="Center" FontSize="16" FontWeight="Bold"
                            Foreground="{DynamicResource App.Brush.OnBar}" Text="{Binding Shell.Title}"
                            AutomationProperties.AutomationId="TitleBarAppName" />
@@ -94,7 +109,114 @@
                 </Button>
             </DockPanel>
 
-            <Button Grid.Column="1" Margin="0,0,12,0"
+            <!-- The language button (locale-setting): the language of this run; its menu holds the saved choice. On
+                 every screen: 8 DIP left of the environment button in the app, 12 DIP from the window buttons where
+                 the environment button is not shown. -->
+            <Button x:Name="LanguageButton" Grid.Column="2" Click="OnLanguageButtonClick"
+                    Visibility="{Binding LanguageMenu, Converter={StaticResource PresenceToVisibilityConverter}}"
+                    Height="28" Padding="10,0" FontSize="12"
+                    WindowChrome.IsHitTestVisibleInChrome="True"
+                    materialDesign:ButtonAssist.CornerRadius="14"
+                    ToolTip="{Binding LanguageMenu.ButtonName}"
+                    AutomationProperties.AutomationId="TopBarLanguage"
+                    AutomationProperties.Name="{Binding LanguageMenu.ButtonName}">
+                <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource MaterialDesignOutlinedButton}">
+                        <Setter Property="Foreground" Value="{DynamicResource App.Brush.OnBar}" />
+                        <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.OnBarSubtle}" />
+                        <Setter Property="Margin" Value="0,0,12,0" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsShellVisible}" Value="True">
+                                <Setter Property="Margin" Value="0,0,8,0" />
+                            </DataTrigger>
+                            <!-- Inactive window: dims with the rest of the bar, like the environment button. -->
+                            <DataTrigger Binding="{Binding IsActive, RelativeSource={RelativeSource AncestorType=Window}}" Value="False">
+                                <Setter Property="Opacity" Value="0.5" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Button.Style>
+                <StackPanel Orientation="Horizontal">
+                    <materialDesign:PackIcon Kind="Translate" Width="14" Height="14" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <TextBlock Text="{Binding LanguageMenu.ButtonText}" VerticalAlignment="Center" />
+                </StackPanel>
+                <!-- Opened below the button, right edges aligned (MainWindow.xaml.cs), like the repository menu. Focus
+                     starts on the checked choice; arrows move, Enter picks, Esc closes and focus goes back to the button. -->
+                <Button.ContextMenu>
+                    <!-- IsOpen only tells the ViewModel (OneWayToSource): the menu gets its DataContext when it opens,
+                         and a two-way binding would then close it again with the ViewModel's false. A pick closes the
+                         menu by itself. -->
+                    <ContextMenu materialDesign:MenuAssist.MenuItemsPresenterMargin="0,0,0,16" MinWidth="300"
+                                 IsOpen="{Binding LanguageMenu.IsOpen, Mode=OneWayToSource}"
+                                 Opened="OnLanguageMenuOpened" Closed="OnLanguageMenuClosed">
+                        <ContextMenu.Resources>
+                            <!-- One choice: a radio item whose check marks the saved choice; "follow Windows" tells
+                                 which language Windows gives now on a second line. -->
+                            <Style x:Key="LanguageChoice" TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+                                <Setter Property="Header" Value="{Binding}" />
+                                <Setter Property="IsChecked" Value="{Binding IsChecked, Mode=OneWay}" />
+                                <Setter Property="Command" Value="{Binding DataContext.LanguageMenu.PickCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                <Setter Property="CommandParameter" Value="{Binding Choice}" />
+                                <Setter Property="AutomationProperties.Name" Value="{Binding Text}" />
+                                <Setter Property="HeaderTemplate">
+                                    <Setter.Value>
+                                        <DataTemplate DataType="{x:Type vm:LanguageOptionViewModel}">
+                                            <DockPanel>
+                                                <!-- The check: hidden, not collapsed, so the three names line up. -->
+                                                <materialDesign:PackIcon x:Name="ChoiceCheck" Kind="Check" Width="16" Height="16"
+                                                                         Margin="0,1,16,0" VerticalAlignment="Top" Visibility="Hidden" />
+                                                <StackPanel>
+                                                    <TextBlock x:Name="ChoiceText" Text="{Binding Text}" />
+                                                    <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Text="{Binding Detail}"
+                                                               Visibility="{Binding Detail, Converter={StaticResource PresenceToVisibilityConverter}}" />
+                                                </StackPanel>
+                                            </DockPanel>
+                                            <DataTemplate.Triggers>
+                                                <DataTrigger Binding="{Binding IsChecked}" Value="True">
+                                                    <Setter TargetName="ChoiceCheck" Property="Visibility" Value="Visible" />
+                                                    <Setter TargetName="ChoiceText" Property="FontWeight" Value="SemiBold" />
+                                                </DataTrigger>
+                                            </DataTemplate.Triggers>
+                                        </DataTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ContextMenu.Resources>
+                        <MenuItem Style="{StaticResource App.MenuHeader}" AutomationProperties.AutomationId="LanguageMenuHeader"
+                                  AutomationProperties.Name="{Binding LanguageMenu.HeaderText}">
+                            <MenuItem.Header>
+                                <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Text="{Binding LanguageMenu.HeaderText}" />
+                            </MenuItem.Header>
+                        </MenuItem>
+                        <Separator />
+                        <!-- The ids are the options' AutomationId, in the options' order. -->
+                        <MenuItem Style="{StaticResource LanguageChoice}" DataContext="{Binding LanguageMenu.Options[0]}"
+                                  AutomationProperties.AutomationId="LanguageMenuSystem" />
+                        <MenuItem Style="{StaticResource LanguageChoice}" DataContext="{Binding LanguageMenu.Options[1]}"
+                                  AutomationProperties.AutomationId="LanguageMenuZhTw" />
+                        <MenuItem Style="{StaticResource LanguageChoice}" DataContext="{Binding LanguageMenu.Options[2]}"
+                                  AutomationProperties.AutomationId="LanguageMenuEn" />
+                        <!-- Only when the saved choice applies from the next launch, or in a run with a locale option. -->
+                        <MenuItem Style="{StaticResource App.MenuHeader}" Padding="24,8,24,0"
+                                  Visibility="{Binding LanguageMenu.NoteText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                  AutomationProperties.AutomationId="LanguageMenuNoteText"
+                                  AutomationProperties.Name="{Binding LanguageMenu.NoteText}">
+                            <MenuItem.Header>
+                                <Border Background="{DynamicResource App.Brush.Sunken}" CornerRadius="4" Padding="10,8" MaxWidth="252">
+                                    <DockPanel>
+                                        <materialDesign:PackIcon Kind="InformationOutline" Width="14" Height="14" Margin="0,1,8,0"
+                                                                 Foreground="{DynamicResource App.Brush.Muted}" />
+                                        <TextBlock Style="{StaticResource App.Muted}" FontSize="12" TextWrapping="Wrap"
+                                                   Text="{Binding LanguageMenu.NoteText}" />
+                                    </DockPanel>
+                                </Border>
+                            </MenuItem.Header>
+                        </MenuItem>
+                    </ContextMenu>
+                </Button.ContextMenu>
+            </Button>
+
+            <Button Grid.Column="3" Margin="0,0,12,0"
                     Command="{Binding ShowEnvironmentCommand}"
                     Visibility="{Binding IsShellVisible, Converter={StaticResource BooleanToVisibilityConverter}}"
                     Height="28" Padding="10,0" FontSize="12"
@@ -154,7 +276,7 @@
             </Button>
 
             <!-- Window buttons, flush with the window's right edge (commands in MainWindow.xaml.cs). -->
-            <StackPanel Grid.Column="2" Orientation="Horizontal">
+            <StackPanel Grid.Column="4" Orientation="Horizontal">
                 <Button Style="{StaticResource App.CaptionButton}" Content="&#xE921;" Click="OnMinimizeClick"
                         AutomationProperties.AutomationId="TitleBarMinimize"
                         AutomationProperties.Name="{Binding MinimizeText}" ToolTip="{Binding MinimizeText}" />
@@ -211,75 +333,143 @@
                         </StackPanel>
                     </DataTemplate>
                 </materialDesign:DialogHost.DialogContentTemplate>
-                <Grid>
-                    <!-- The app for the opened repository. -->
-                    <Grid DataContext="{Binding Shell}"
-                          Visibility="{Binding DataContext.IsShellVisible, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibilityConverter}}">
-                        <!-- Navigation rail with the current page on its right. -->
-                        <TabControl x:Name="NavigationRail" Style="{StaticResource MaterialDesignNavigationRailTabControl}"
-                                    TabStripPlacement="Left"
-                                    ItemsSource="{Binding NavigationItems}"
-                                    SelectedItem="{Binding SelectedNavigationItem}"
-                                    AutomationProperties.AutomationId="Navigation">
-                            <TabControl.ItemContainerStyle>
-                                <Style TargetType="TabItem" BasedOn="{StaticResource MaterialDesignNavigationRailTabItem}">
-                                    <!-- Wide enough for "Workspaces" in English. -->
-                                    <Setter Property="Width" Value="96" />
-                                    <Setter Property="AutomationProperties.AutomationId" Value="{Binding AutomationId}" />
-                                    <!-- "收件匣，9 件待處理" while the inbox has items (rail-count). -->
-                                    <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
-                                    <!-- A click on the selected item shows its page again (from the workspace detail). -->
-                                    <EventSetter Event="PreviewMouseLeftButtonDown" Handler="OnRailItemPreviewMouseLeftButtonDown" />
+                <!-- Restart now while sessions the app started are running (restart-confirm): on every screen. -->
+                <materialDesign:DialogHost DialogTheme="Inherit"
+                                           IsOpen="{Binding IsRestartConfirming, Mode=OneWay}"
+                                           DialogContent="{Binding}">
+                    <materialDesign:DialogHost.DialogContentTemplate>
+                        <DataTemplate DataType="{x:Type vm:AppWindowViewModel}">
+                            <!-- A UserControl, so the dialog has its own element (RestartDialog) in the UIA tree. -->
+                            <UserControl AutomationProperties.AutomationId="RestartDialog"
+                                         AutomationProperties.Name="{Binding RestartTitleText}">
+                                <StackPanel Margin="24" Width="392">
+                                    <TextBlock FontSize="18" FontWeight="Medium" Margin="0,0,0,12" Text="{Binding RestartTitleText}" />
+                                    <TextBlock TextWrapping="Wrap" Margin="0,0,0,8" Text="{Binding RestartQuestion}"
+                                               AutomationProperties.AutomationId="RestartDialogText" />
+                                    <TextBlock Style="{StaticResource App.Muted}" FontSize="13" TextWrapping="Wrap"
+                                               Text="{Binding RestartTerminalText}" />
+                                    <!-- 取消 comes first: the dialog focuses its first button, and Esc presses it. -->
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+                                        <Button Style="{StaticResource MaterialDesignFlatButton}" IsCancel="True"
+                                                Content="{Binding RestartCancelText}" Command="{Binding CancelRestartCommand}"
+                                                AutomationProperties.AutomationId="RestartCancelButton" />
+                                        <Button Style="{StaticResource MaterialDesignRaisedButton}" Margin="8,0,0,0"
+                                                Content="{Binding RestartConfirmText}" Command="{Binding ConfirmRestartCommand}"
+                                                AutomationProperties.AutomationId="RestartConfirmButton" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </UserControl>
+                        </DataTemplate>
+                    </materialDesign:DialogHost.DialogContentTemplate>
+                    <Grid>
+                        <!-- The app for the opened repository. -->
+                        <Grid DataContext="{Binding Shell}"
+                              Visibility="{Binding DataContext.IsShellVisible, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <!-- Navigation rail with the current page on its right. -->
+                            <TabControl x:Name="NavigationRail" Style="{StaticResource MaterialDesignNavigationRailTabControl}"
+                                        TabStripPlacement="Left"
+                                        ItemsSource="{Binding NavigationItems}"
+                                        SelectedItem="{Binding SelectedNavigationItem}"
+                                        AutomationProperties.AutomationId="Navigation">
+                                <TabControl.ItemContainerStyle>
+                                    <Style TargetType="TabItem" BasedOn="{StaticResource MaterialDesignNavigationRailTabItem}">
+                                        <!-- Wide enough for "Workspaces" in English. -->
+                                        <Setter Property="Width" Value="96" />
+                                        <Setter Property="AutomationProperties.AutomationId" Value="{Binding AutomationId}" />
+                                        <!-- "收件匣，9 件待處理" while the inbox has items (rail-count). -->
+                                        <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+                                        <!-- A click on the selected item shows its page again (from the workspace detail). -->
+                                        <EventSetter Event="PreviewMouseLeftButtonDown" Handler="OnRailItemPreviewMouseLeftButtonDown" />
+                                    </Style>
+                                </TabControl.ItemContainerStyle>
+                                <TabControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:NavigationItem}">
+                                        <Grid>
+                                            <StackPanel>
+                                                <materialDesign:PackIcon Kind="{Binding Icon}" Width="24" Height="24" HorizontalAlignment="Center" />
+                                                <TextBlock Text="{Binding Title}" HorizontalAlignment="Center" />
+                                            </StackPanel>
+                                            <!-- The inbox count at the icon's top right; none at 0 (rail-count). -->
+                                            <Border MinWidth="18" Height="18" CornerRadius="9" Padding="5,0" Margin="0,-4,-10,0"
+                                                    HorizontalAlignment="Right" VerticalAlignment="Top"
+                                                    Background="{DynamicResource App.Brush.Attention}"
+                                                    Visibility="{Binding HasCount, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                                <TextBlock FontSize="11" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                           Foreground="{DynamicResource App.Brush.Surface}" Text="{Binding Count}"
+                                                           AutomationProperties.AutomationId="{Binding AutomationId, StringFormat='{}{0}Count'}" />
+                                            </Border>
+                                        </Grid>
+                                    </DataTemplate>
+                                </TabControl.ItemTemplate>
+                                <TabControl.ContentTemplate>
+                                    <DataTemplate>
+                                        <Grid>
+                                            <!-- Show the shell's current page, not the navigation item. -->
+                                            <ContentControl Focusable="False" Binding.TargetUpdated="OnPageChanged"
+                                                            Content="{Binding DataContext.OtherPage, RelativeSource={RelativeSource AncestorType=TabControl}, NotifyOnTargetUpdated=True}" />
+                                            <!-- The 對話 page stays in the window and is only hidden on other pages, like the chat panel:
+                                                 its web page keeps the composer's text, the opened tool outputs and the draft's prompt. -->
+                                            <views:ChatsView DataContext="{Binding DataContext.Chats, RelativeSource={RelativeSource AncestorType=TabControl}}"
+                                                             Visibility="{Binding DataContext.IsChatPanelShown, RelativeSource={RelativeSource AncestorType=TabControl}, Converter={StaticResource InverseBooleanToVisibilityConverter}}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </TabControl.ContentTemplate>
+                            </TabControl>
+                        </Grid>
+
+                        <!-- Start screen or environment check: the whole area below the top bar (templates in ViewTemplates.xaml). -->
+                        <ContentControl Focusable="False"
+                                        Content="{Binding Page}"
+                                        Background="{DynamicResource App.Brush.Background}"
+                                        Visibility="{Binding Page, Converter={StaticResource PresenceToVisibilityConverter}}" />
+
+                        <!-- Its MessageQueue is the app's shared queue (set in MainWindow.xaml.cs). Over the app and the
+                             full-window pages: the language menu is on every screen. On the 對話 page the conversation is
+                             a WebView2 that would cover it, so there it keeps to the native chat list pane
+                             (snackbar-on-chats): as wide as the pane (ChatsView's first column), its action below the text. -->
+                        <materialDesign:Snackbar x:Name="MainSnackbar"
+                                                 VerticalAlignment="Bottom"
+                                                 AutomationProperties.AutomationId="MainSnackbar">
+                            <materialDesign:Snackbar.Style>
+                                <Style TargetType="materialDesign:Snackbar" BasedOn="{StaticResource {x:Type materialDesign:Snackbar}}">
+                                    <Setter Property="HorizontalAlignment" Value="Stretch" />
+                                    <Style.Triggers>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding IsShellVisible}" Value="True" />
+                                                <Condition Binding="{Binding Shell.IsChatPanelShown}" Value="False" />
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="HorizontalAlignment" Value="Left" />
+                                            <!-- Past the navigation rail (its items are 96 wide), over the list pane. -->
+                                            <Setter Property="Margin" Value="96,0,0,0" />
+                                            <Setter Property="MinWidth" Value="0" />
+                                            <Setter Property="Width" Value="320" />
+                                            <Setter Property="ActionButtonPlacement" Value="SeparateLine" />
+                                        </MultiDataTrigger>
+                                    </Style.Triggers>
                                 </Style>
-                            </TabControl.ItemContainerStyle>
-                            <TabControl.ItemTemplate>
-                                <DataTemplate DataType="{x:Type vm:NavigationItem}">
-                                    <Grid>
-                                        <StackPanel>
-                                            <materialDesign:PackIcon Kind="{Binding Icon}" Width="24" Height="24" HorizontalAlignment="Center" />
-                                            <TextBlock Text="{Binding Title}" HorizontalAlignment="Center" />
-                                        </StackPanel>
-                                        <!-- The inbox count at the icon's top right; none at 0 (rail-count). -->
-                                        <Border MinWidth="18" Height="18" CornerRadius="9" Padding="5,0" Margin="0,-4,-10,0"
-                                                HorizontalAlignment="Right" VerticalAlignment="Top"
-                                                Background="{DynamicResource App.Brush.Attention}"
-                                                Visibility="{Binding HasCount, Converter={StaticResource BooleanToVisibilityConverter}}">
-                                            <TextBlock FontSize="11" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                       Foreground="{DynamicResource App.Brush.Surface}" Text="{Binding Count}"
-                                                       AutomationProperties.AutomationId="{Binding AutomationId, StringFormat='{}{0}Count'}" />
-                                        </Border>
-                                    </Grid>
-                                </DataTemplate>
-                            </TabControl.ItemTemplate>
-                            <TabControl.ContentTemplate>
-                                <DataTemplate>
-                                    <!-- Show the shell's current page, not the navigation item. -->
-                                    <ContentControl Focusable="False" Binding.TargetUpdated="OnPageChanged"
-                                                    Content="{Binding DataContext.CurrentViewModel, RelativeSource={RelativeSource AncestorType=TabControl}, NotifyOnTargetUpdated=True}" />
-                                </DataTemplate>
-                            </TabControl.ContentTemplate>
-                        </TabControl>
-
+                            </materialDesign:Snackbar.Style>
+                        </materialDesign:Snackbar>
                     </Grid>
-
-                    <!-- Start screen or environment check: the whole area below the top bar (templates in ViewTemplates.xaml). -->
-                    <ContentControl Focusable="False"
-                                    Content="{Binding Page}"
-                                    Background="{DynamicResource App.Brush.Background}"
-                                    Visibility="{Binding Page, Converter={StaticResource PresenceToVisibilityConverter}}" />
-
-                    <!-- Its MessageQueue is the app's shared queue (set in MainWindow.xaml.cs). Above the full-window
-                         page too: the Notes page shown from the start screen offers its undo here. -->
-                    <materialDesign:Snackbar x:Name="MainSnackbar"
-                                             HorizontalAlignment="Stretch"
-                                             VerticalAlignment="Bottom"
-                                             AutomationProperties.AutomationId="MainSnackbar" />
-                </Grid>
+                </materialDesign:DialogHost>
             </materialDesign:DialogHost>
 
+            <!-- Hidden on the 對話 page, whose middle is the same conversation. -->
             <views:ChatPanelView Grid.Column="1" DataContext="{Binding Shell.ChatPanel}"
-                                 Visibility="{Binding DataContext.IsShellVisible, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibilityConverter}}"
-                                 AutomationProperties.AutomationId="ChatPanel" />
+                                 AutomationProperties.AutomationId="ChatPanel">
+                <views:ChatPanelView.Style>
+                    <Style TargetType="views:ChatPanelView">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding DataContext.IsShellVisible, RelativeSource={RelativeSource AncestorType=Window}}" Value="False">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding DataContext.Shell.IsChatPanelShown, RelativeSource={RelativeSource AncestorType=Window}}" Value="False">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </views:ChatPanelView.Style>
+            </views:ChatPanelView>
         </Grid>
     </DockPanel>
 </Window>

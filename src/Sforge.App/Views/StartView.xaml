@@ -12,36 +12,45 @@
 
     <!-- Start screen of the confirmed prototype (APP-18): open a folder, drop one, or pick a recent one. -->
     <ScrollViewer VerticalScrollBarVisibility="Auto" Background="{DynamicResource App.Brush.Background}">
-        <StackPanel MaxWidth="720" Margin="24,48,24,24">
-            <!-- 筆記 sits apart from the repository buttons: the notes belong to no repository (notes-from-start). -->
-            <DockPanel>
-                <Button DockPanel.Dock="Right" VerticalAlignment="Top" Style="{StaticResource MaterialDesignOutlinedButton}"
-                        Command="{Binding ShowNotesCommand}" AutomationProperties.AutomationId="StartNotes"
-                        AutomationProperties.Name="{Binding NotesText}">
-                    <StackPanel Orientation="Horizontal">
-                        <materialDesign:PackIcon Kind="NoteTextOutline" Width="18" Height="18" Margin="0,0,8,0" VerticalAlignment="Center" />
-                        <TextBlock VerticalAlignment="Center" Text="{Binding NotesText}" />
-                    </StackPanel>
-                </Button>
-                <TextBlock Style="{StaticResource App.PageTitle}" Text="{Binding TitleText}" AutomationProperties.AutomationId="StartTitle" />
-            </DockPanel>
-            <TextBlock Style="{StaticResource App.Muted}" Margin="0,4,0,28" Text="{Binding LeadText}" />
+        <StackPanel MaxWidth="720" Margin="24,32,24,24">
+            <!-- The logo with the main action on one card (variant B of the brand prototype). -->
+            <Border BorderBrush="{DynamicResource App.Brush.Line}" BorderThickness="1" CornerRadius="10" Padding="24"
+                    Margin="0,0,0,28" Background="{DynamicResource App.Brush.Surface}">
+                <StackPanel>
+                    <!-- The palette's logo: DynamicResource, so a theme switch swaps it. 192 wide, the height follows. -->
+                    <!-- 筆記 sits apart from the repository buttons: the notes belong to no repository (notes-from-start). -->
+                    <DockPanel Margin="0,0,0,24">
+                        <Button DockPanel.Dock="Right" VerticalAlignment="Top" Style="{StaticResource MaterialDesignOutlinedButton}"
+                                Command="{Binding ShowNotesCommand}" AutomationProperties.AutomationId="StartNotes"
+                                AutomationProperties.Name="{Binding NotesText}">
+                            <StackPanel Orientation="Horizontal">
+                                <materialDesign:PackIcon Kind="NoteTextOutline" Width="18" Height="18" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                <TextBlock VerticalAlignment="Center" Text="{Binding NotesText}" />
+                            </StackPanel>
+                        </Button>
+                        <Image Width="192" HorizontalAlignment="Left" Source="{DynamicResource Brand.Image.Logo}"
+                               AutomationProperties.AutomationId="StartLogo" AutomationProperties.Name="sforge" />
+                    </DockPanel>
+                    <TextBlock Style="{StaticResource App.PageTitle}" Text="{Binding TitleText}" AutomationProperties.AutomationId="StartTitle" />
+                    <TextBlock Style="{StaticResource App.Muted}" Margin="0,4,0,28" Text="{Binding LeadText}" />
 
-            <DockPanel Margin="0,0,0,28">
-                <Button DockPanel.Dock="Left" Style="{StaticResource MaterialDesignRaisedButton}"
-                        Content="{Binding OpenFolderText}" Command="{Binding OpenFolderCommand}" Margin="0,0,12,0"
-                        AutomationProperties.AutomationId="StartOpenFolder" />
-                <Button DockPanel.Dock="Left" Style="{StaticResource MaterialDesignOutlinedButton}"
-                        Content="{Binding CloneText}" Command="{Binding CloneCommand}" Margin="0,0,12,0"
-                        AutomationProperties.AutomationId="StartClone" />
-                <!-- Dashed outline like the prototype's drop area; the whole page accepts the drop. -->
-                <Grid MinHeight="48">
-                    <Rectangle Stroke="{DynamicResource App.Brush.Line}" StrokeThickness="1.5" StrokeDashArray="4 3" RadiusX="10" RadiusY="10" />
-                    <!-- The id is on the text: a Grid has no automation peer, so UI Automation cannot see it. -->
-                    <TextBlock Style="{StaticResource App.Muted}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="14"
-                               Text="{Binding DropText}" AutomationProperties.AutomationId="StartDropZone" />
-                </Grid>
-            </DockPanel>
+                    <DockPanel>
+                        <Button DockPanel.Dock="Left" Style="{StaticResource MaterialDesignRaisedButton}"
+                                Content="{Binding OpenFolderText}" Command="{Binding OpenFolderCommand}" Margin="0,0,12,0"
+                                AutomationProperties.AutomationId="StartOpenFolder" />
+                        <Button DockPanel.Dock="Left" Style="{StaticResource MaterialDesignOutlinedButton}"
+                                Content="{Binding CloneText}" Command="{Binding CloneCommand}" Margin="0,0,12,0"
+                                AutomationProperties.AutomationId="StartClone" />
+                        <!-- Dashed outline like the prototype's drop area; the whole page accepts the drop. -->
+                        <Grid MinHeight="48">
+                            <Rectangle Stroke="{DynamicResource App.Brush.Line}" StrokeThickness="1.5" StrokeDashArray="4 3" RadiusX="10" RadiusY="10" />
+                            <!-- The id is on the text: a Grid has no automation peer, so UI Automation cannot see it. -->
+                            <TextBlock Style="{StaticResource App.Muted}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="14"
+                                       Text="{Binding DropText}" AutomationProperties.AutomationId="StartDropZone" />
+                        </Grid>
+                    </DockPanel>
+                </StackPanel>
+            </Border>
 
             <TextBlock Style="{StaticResource App.SectionTitle}" Text="{Binding RecentTitle}" />
             <Border BorderBrush="{DynamicResource App.Brush.Line}" BorderThickness="1" CornerRadius="10"

@@ -16,22 +16,40 @@ public enum AgentSessionState
 
 /// <summary>
 /// One agent session the app started. <see cref="ExitCode"/> and <see cref="StdErrTail"/> are set when it ended on its
-/// own; <see cref="At"/> is when it last opened or ended.
+/// own; <see cref="At"/> is when it last opened or ended. <see cref="WorkspaceId"/> is null for a chat that has not
+/// opened a workspace yet (chat-design).
 /// </summary>
 public sealed record AgentSessionInfo(
     Guid SessionId,
-    string WorkspaceId,
+    string? WorkspaceId,
     string Name,
     AgentSessionState State,
     int? ExitCode,
     string? StdErrTail,
-    DateTimeOffset At);
+    DateTimeOffset At)
+{
+    /// <summary>True when the session was started as a chat from the 對話 page, not from a workspace.</summary>
+    public bool IsChat { get; init; }
+
+    /// <summary>The folder claude runs in; null for the workspace's path (the sessions started from a workspace).</summary>
+    public string? WorkingDirectory { get; init; }
+
+    /// <summary>A linked chat the developer deleted: it left the chat list, its workspace keeps the conversation.</summary>
+    public bool HiddenFromChats { get; init; }
+}
 
 /// <summary>The developer's pick on one decision card: <see cref="Option"/> set picks that option, null picks 其他 with <see cref="Other"/>.</summary>
 public sealed record CardAnswer(int? Option, string? Other);
 
 /// <summary>The picked answers of one workspace's decision cards, by Open entry slug (draft-store decision).</summary>
-public sealed record ReviewDraft(IReadOnlyDictionary<string, CardAnswer> Answers);
+public sealed record ReviewDraft(IReadOnlyDictionary<string, CardAnswer> Answers)
+{
+    /// <summary>The answers last sent to the workspace's app agent and when (sent-state-lifetime); null when none was sent.</summary>
+    public SentAnswers? Sent { get; init; }
+}
+
+/// <summary>The answers of one send to the app's agent, by Open entry slug, and when they were sent.</summary>
+public sealed record SentAnswers(IReadOnlyDictionary<string, CardAnswer> Answers, DateTimeOffset At);
 
 /// <summary>The broker asked the developer about a tool call of an app session.</summary>
 public sealed record PermissionRequested(PermissionAsked Ask, DateTimeOffset At) : HubInput(At);
@@ -42,8 +60,24 @@ public sealed record PermissionResolved(string RequestId, DateTimeOffset At) : H
     public PermissionAnswer? Answer { get; init; }
 }
 
-/// <summary>An app session started or was restarted.</summary>
-public sealed record AgentSessionOpened(Guid SessionId, string WorkspaceId, string Name, DateTimeOffset At) : HubInput(At);
+/// <summary>An app session started or was restarted; <see cref="WorkspaceId"/> is null for a chat without a workspace.</summary>
+public sealed record AgentSessionOpened(Guid SessionId, string? WorkspaceId, string Name, DateTimeOffset At) : HubInput(At)
+{
+    /// <summary>True when the session is a chat (chat-design).</summary>
+    public bool IsChat { get; init; }
+
+    /// <summary>The folder claude runs in; null for the workspace's path.</summary>
+    public string? WorkingDirectory { get; init; }
+}
+
+/// <summary>The developer deleted a chat that has no workspace: it leaves the hub, and its history with it.</summary>
+public sealed record ChatDeleted(Guid SessionId, DateTimeOffset At) : HubInput(At);
+
+/// <summary>The developer deleted a linked chat: it leaves the chat list only, its workspace keeps the conversation.</summary>
+public sealed record ChatHidden(Guid SessionId, DateTimeOffset At) : HubInput(At);
+
+/// <summary>A chat was found in the list under a workspace and is that workspace's conversation from now on.</summary>
+public sealed record ChatLinked(Guid SessionId, string WorkspaceId) : HubChange;
 
 /// <summary>An app session ended: <see cref="Stopped"/> when the app stopped it, otherwise on its own.</summary>
 public sealed record AgentSessionEnded(Guid SessionId, bool Stopped, int ExitCode, string? StdErrTail, DateTimeOffset At) : HubInput(At);
@@ -56,6 +90,9 @@ public sealed record DraftAnswerSet(string WorkspaceId, string Slug, CardAnswer 
 
 /// <summary>The developer took back the answer of a decision card.</summary>
 public sealed record DraftAnswerCleared(string WorkspaceId, string Slug, DateTimeOffset At) : HubInput(At);
+
+/// <summary>The developer's answers of a workspace reached its app agent (send-to-app-agent).</summary>
+public sealed record DraftSent(string WorkspaceId, IReadOnlyDictionary<string, CardAnswer> Answers, DateTimeOffset At) : HubInput(At);
 
 /// <summary>A merge check ended: the workspaces in phase pr whose branch has no commit outside the base branch.</summary>
 public sealed record MergesChecked(IReadOnlyList<string> MergedIds, DateTimeOffset At) : HubInput(At);
@@ -86,13 +123,21 @@ public static class InboxReducer
         {
             PermissionRequested requested => RequestPermission(state, requested),
             PermissionResolved resolved => ResolvePermission(state, resolved),
-            AgentSessionOpened opened => SetSession(state, opened.SessionId, _ =>
-                new AgentSessionInfo(opened.SessionId, opened.WorkspaceId, opened.Name, AgentSessionState.Running, null, null, opened.At)),
+            AgentSessionOpened opened => SetSession(state, opened.SessionId, before =>
+                new AgentSessionInfo(opened.SessionId, opened.WorkspaceId ?? before?.WorkspaceId, opened.Name, AgentSessionState.Running, null, null, opened.At)
+                {
+                    // A resumed chat stays what it was: a chat in its own folder, linked once linked, hidden once deleted.
+                    IsChat = opened.IsChat || before?.IsChat == true,
+                    WorkingDirectory = opened.WorkingDirectory ?? before?.WorkingDirectory,
+                    HiddenFromChats = before?.HiddenFromChats == true,
+                }),
+            ChatHidden hidden => SetSession(state, hidden.SessionId, before => before is null ? null : before with { HiddenFromChats = true }),
             AgentSessionEnded ended => EndSession(state, ended),
             AgentFailureDismissed dismissed => SetSession(state, dismissed.SessionId, before =>
                 before is { State: AgentSessionState.Failed } ? before with { State = AgentSessionState.Stopped, ExitCode = null, StdErrTail = null } : before),
             DraftAnswerSet set => SetAnswer(state, set.WorkspaceId, set.Slug, set.Answer),
             DraftAnswerCleared cleared => SetAnswer(state, cleared.WorkspaceId, cleared.Slug, null),
+            DraftSent sent => SetSent(state, sent),
             MergesChecked checkedMerges => SetMerged(state with { MergeError = null }, checkedMerges.MergedIds),
             MergeCheckFailed failed => (state with { MergeError = failed.Message }, []),
             _ => throw new ArgumentException($"The inbox does not know the input {input?.GetType().Name}.", nameof(input)),
@@ -114,13 +159,18 @@ public static class InboxReducer
             IReadOnlyDictionary<string, CardAnswer> kept = open is null
                 ? draft.Answers
                 : draft.Answers.Where(a => open.Contains(a.Key)).ToDictionary(StringComparer.Ordinal);
-            if (kept.Count == draft.Answers.Count)
+
+            // The sent answers drop entries that left Open like the picks do (sent-state-lifetime).
+            IReadOnlyDictionary<string, CardAnswer>? sentKept = open is null || draft.Sent is null
+                ? draft.Sent?.Answers
+                : draft.Sent.Answers.Where(a => open.Contains(a.Key)).ToDictionary(StringComparer.Ordinal);
+            if (kept.Count == draft.Answers.Count && sentKept?.Count == draft.Sent?.Answers.Count)
             {
                 continue;
             }
 
             drafts ??= new Dictionary<string, ReviewDraft>(state.Drafts, StringComparer.Ordinal);
-            var after = kept.Count == 0 ? null : new ReviewDraft(kept);
+            var after = kept.Count == 0 ? null : new ReviewDraft(kept) { Sent = draft.Sent is null ? null : draft.Sent with { Answers = sentKept! } };
             if (after is null)
             {
                 drafts.Remove(id);
@@ -224,7 +274,27 @@ public static class InboxReducer
             answers[slug] = answer;
         }
 
-        var after = answers.Count == 0 ? null : new ReviewDraft(answers);
+        // A changed pick keeps what was sent: the card shows it differs (after-send).
+        var after = answers.Count == 0 ? null : new ReviewDraft(answers) { Sent = before?.Sent };
+        return SetDraft(state, workspaceId, before, after);
+    }
+
+    // after-send: the picks stay and the draft records what was sent and when; a workspace that is not listed changes nothing.
+    private static (HubState, IReadOnlyList<HubChange>) SetSent(HubState state, DraftSent sent)
+    {
+        if (!state.Workspaces.Any(w => string.Equals(w.Id, sent.WorkspaceId, StringComparison.Ordinal)))
+        {
+            return (state, []);
+        }
+
+        var before = state.Drafts.GetValueOrDefault(sent.WorkspaceId);
+        var answers = new Dictionary<string, CardAnswer>(sent.Answers, StringComparer.Ordinal);
+        var after = (before ?? new ReviewDraft(answers)) with { Sent = new SentAnswers(answers, sent.At) };
+        return SetDraft(state, sent.WorkspaceId, before, after);
+    }
+
+    private static (HubState, IReadOnlyList<HubChange>) SetDraft(HubState state, string workspaceId, ReviewDraft? before, ReviewDraft? after)
+    {
         var drafts = new Dictionary<string, ReviewDraft>(state.Drafts, StringComparer.Ordinal);
         if (after is null)
         {

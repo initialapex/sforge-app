@@ -59,4 +59,19 @@
     <SolidColorBrush x:Key="App.Brush.FailedBackground" Color="{StaticResource App.Color.FailedBackground}" />
     <SolidColorBrush x:Key="App.Brush.Error" Color="{StaticResource App.Color.Error}" />
     <SolidColorBrush x:Key="App.Brush.ErrorBackground" Color="{StaticResource App.Color.ErrorBackground}" />
+
+    <!-- The horizontal logo in this theme's colors (sforge-logo-on-light.svg), over the geometry of Themes/Brand.xaml.
+         Owned by the palette so a theme switch swaps it (the start screen binds it with DynamicResource). -->
+    <DrawingImage x:Key="Brand.Image.Logo">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="Transparent" Geometry="{StaticResource Brand.Geometry.LogoBox}" />
+                <DrawingGroup ClipGeometry="{StaticResource Brand.Geometry.S}">
+                    <GeometryDrawing Brush="#18181B" Geometry="{StaticResource Brand.Geometry.Field}" />
+                    <GeometryDrawing Brush="#D06A2E" Geometry="{StaticResource Brand.Geometry.Heat}" />
+                </DrawingGroup>
+                <GeometryDrawing Brush="#18181B" Geometry="{StaticResource Brand.Geometry.Wordmark}" />
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
 </ResourceDictionary>

@@ -94,8 +94,10 @@ public partial class App : Application
         // The tray icon goes at once (no stale icon in the notification area), and the hotkey is given back.
         _quickNoteWindows?.Dispose();
 
+        AppRelauncher? relauncher = null;
         if (_host is { } host)
         {
+            relauncher = host.Services.GetRequiredService<AppRelauncher>();
             host.Services.GetRequiredService<WorkspaceSource>().Dispose();
             host.Services.GetRequiredService<WorkspaceDetailSource>().Dispose();
             host.Services.GetRequiredService<MergeSource>().Dispose();
@@ -114,6 +116,10 @@ public partial class App : Application
         }
 
         base.OnExit(e);
+
+        // "Restart now": the new run starts only now, after the sessions, the pipe and the history above are done
+        // (or their wait timed out), because it reads the same data folder.
+        relauncher?.StartPending();
     }
 
     private static IHost BuildHost(AppOptions options)
@@ -128,8 +134,17 @@ public partial class App : Application
         services.AddSingleton(options);
         WebViewEnvironment.Configure(options.WebView2Folder);
 
-        // The UI language follows the Windows display language unless --locale fixes it.
-        services.AddSingleton(new Localizer(options.Locale ?? AppLocales.FromCulture(CultureInfo.CurrentUICulture)));
+        // The UI language of this run, once (live-strings): --locale, else the language saved in settings.json, else
+        // the Windows display language. The language button's menu changes the saved one for the next launch.
+        var settings = new AppSettings(options.DataRoot, new FileSystem());
+        var windows = AppLocales.FromCulture(CultureInfo.CurrentUICulture);
+        var language = new LanguageState(AppLocales.Resolve(options.Locale, settings.LoadLocale(), windows), windows, options.Locale);
+        services.AddSingleton(settings);
+        services.AddSingleton(language);
+        services.AddSingleton(new Localizer(language.Run));
+        services.AddSingleton<LanguageMenuViewModel>();
+        services.AddSingleton(_ => new AppRelauncher());
+        services.AddSingleton<IAppRelauncher>(sp => sp.GetRequiredService<AppRelauncher>());
         services.AddSingleton<IWindowsThemeSource, WindowsThemeSource>();
         services.AddSingleton<IThemeApplier, MaterialThemeApplier>();
         services.AddSingleton<ThemeService>();
@@ -213,6 +228,7 @@ public partial class App : Application
         // The chat panel shows one workspace's conversation; the other screens pick which.
         services.AddSingleton<ChatPanelViewModel>();
         services.AddSingleton<IChatPanel>(sp => sp.GetRequiredService<ChatPanelViewModel>());
+        services.AddSingleton<IChatsPage>(sp => sp.GetRequiredService<ChatsViewModel>());
 
         // The inbox's services (APP-15, APP-22): the app's agent sessions and their permission prompts, the merge
         // check of workspaces in phase pr, and sforge close.
@@ -237,8 +253,9 @@ public partial class App : Application
         // The workspace detail (screen D) shows one workspace at a time and subscribes once, like the list.
         services.AddSingleton<WorkspaceDetailViewModel>();
         services.AddSingleton<IWorkspaceOpener>(sp => sp.GetRequiredService<WorkspaceDetailViewModel>());
-        // The sessions page subscribes once too.
-        services.AddSingleton<ChatViewModel>();
+        // The 對話 page subscribes once too; Claude Code's transcripts tell which chats can only be read.
+        services.AddSingleton<IClaudeTranscripts>(_ => new ClaudeTranscripts(new SystemEnvironmentSource()));
+        services.AddSingleton<ChatsViewModel>();
 
         return builder.Build();
     }

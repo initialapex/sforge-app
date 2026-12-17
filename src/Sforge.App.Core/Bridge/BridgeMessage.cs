@@ -22,6 +22,10 @@ namespace Sforge.App.Core.Bridge;
 [JsonDerivedType(typeof(StopTurnMessage), "stop")]
 [JsonDerivedType(typeof(AnswerMessage), "answer")]
 [JsonDerivedType(typeof(OpenLinkMessage), "open-link")]
+[JsonDerivedType(typeof(DraftMessage), "draft")]
+[JsonDerivedType(typeof(RetryMessage), "retry")]
+[JsonDerivedType(typeof(NewChatMessage), "new-chat")]
+[JsonDerivedType(typeof(OpenWorkspaceMessage), "open-workspace")]
 public abstract record BridgeMessage;
 
 /// <summary>Page to app: the page is loaded and waits for <see cref="InitMessage"/>.</summary>

@@ -9,9 +9,20 @@ What waits for the developer, most urgent first, in four sections; an empty sect
    terminal's agent waits, also beside a working agent of the app, with no card and no check item: the app cannot answer
    it, 開啟工作區資料夾).
 2. **要你決定** (`decide`): one group per workspace with the Open questions of `sforge req show`; a card whose
-   `after` entry is still open is hidden. Picking an option or 其他 with text keeps a draft in the hub (it survives
-   a page change and drops answers whose question left Open); 複製回答（n） puts one message with every answer on the
-   clipboard for the workspace's terminal, and the answers stay.
+   `after` entry is still open is hidden. The cards can be answered only when the app has a session of its own in the
+   workspace (any state); without one (its agent runs in a terminal or Claude Code Desktop, which the app cannot
+   write to) they are read-only: question, options as text with 建議 and 理由, no 其他, and a hint row 這個工作區的
+   agent 在終端機或 Claude Code Desktop 執行，請到那裡回答。 with 開啟工作區資料夾, no button. Picking an option or 其他
+   with text keeps a draft in the hub (it survives a page change, not an app restart, and drops answers whose
+   question left Open). 送出回答（n） sends one message to the workspace's app agent (`IConversations.SendAsync`,
+   which resumes an ended session): the header 我對 <id> 的 Open 問題的回答（請寫進 Decisions，by: developer）： and a
+   line `- <slug>（<question>）：<answer>` per answered card. While a terminal's agent is active there it first shows
+   the chat composer's warning in place of the button, with 仍要送出 and 取消 (the default; Esc cancels). A sent group
+   keeps its picks, reads ✓ 已送出 HH:mm (M/d HH:mm on another day; kept with the draft), its cards' chips read
+   已送出, and the button waits for a changed pick (a changed card reads 已選，待送出; the next send sends every
+   answer). The Snackbar says 已送出給 agent with 看對話 (`MainSnackbarAction`, about 8 s), which shows the
+   conversation at its end; the page stays. A failed send shows 無法送出：<the last stderr line of the failed app
+   session, or agent 沒有收到訊息> in the group until the next send and in a Snackbar; the picks stay.
 3. **要你驗收** (`verify`): a workspace in phase verify, integrate or pr with manual cases that `sforge verify list`
    reports not ok; it lists their ids. No button.
 4. **可以收尾** (`close`): a workspace in phase pr whose branch has no commit outside the base branch, locally or on
@@ -47,8 +58,10 @@ minutes while a pr workspace is listed; checks never overlap and queue one more.
 | `InboxPermission-<requestId>` and `InboxPermission{Kind,Command,Reason,Allow,Deny,DenyReason,DenyConfirm,DenyCancel}-<requestId>` | A permission prompt and its parts |
 | `InboxFailed-<sessionId>` and `InboxFailed{Detail,Log,Dismiss,Restart}-<sessionId>` | A failed app session |
 | `InboxTerminal-<ws>`, `InboxTerminalOpenFolder-<ws>` | A terminal wait |
-| `InboxDecisionGroup-<ws>`, `InboxDecisionGroupCount-<ws>`, `InboxCopyAnswers-<ws>` | A workspace's decisions and its copy button |
-| `InboxCard-<ws>-<slug>` and `InboxCard{Question,Other,OtherText,Why}-<ws>-<slug>`, `InboxCardOption-<ws>-<slug>-<n>` (n from 0) | A card |
+| `InboxDecisionGroup-<ws>`, `InboxDecisionGroupCount-<ws>`, `InboxSendAnswers-<ws>` | A workspace's decisions and its send button |
+| `InboxDecision{Sent,SendError,Confirm,ConfirmSend,ConfirmCancel,ReadOnlyHint,OpenFolder}-<ws>` | 已送出, the send error, the confirmation beside a terminal's agent, the read-only hint and its folder button |
+| `InboxCard-<ws>-<slug>` and `InboxCard{Question,Other,OtherText,Why,State}-<ws>-<slug>`, `InboxCardOption-<ws>-<slug>-<n>` (n from 0; a text on a read-only card) | A card; State is its chip |
+| `MainSnackbarAction` | The action button of a Snackbar message (看對話) |
 | `InboxVerify-<ws>`, `InboxVerifyCases-<ws>` | A check item |
 | `InboxClose-<ws>` and `InboxClose{Button,Confirm,Cancel,Error}-<ws>` | A close item |
 | `NavInboxCount` | The rail number (absent at 0) |
@@ -74,9 +87,12 @@ state file. Delete the fixture folder afterwards.
   MergeSourceTests). Run agent-sessions, permission-live, merge-rule and merge-triggers more than once: they wait
   on background work.
 
-### inbox.sections / inbox.permission-card / inbox.failed-card / inbox.terminal-wait / inbox.cards / inbox.card-copy / inbox.verify-item / inbox.close-item / inbox.page-states / inbox.rail-count / inbox.landing  [auto]
+### inbox.sections / inbox.permission-card / inbox.failed-card / inbox.terminal-wait / inbox.cards / inbox.verify-item / inbox.close-item / inbox.page-states / inbox.rail-count / inbox.landing  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (InboxBuilderTests, WorkspaceCloserTests,
   InboxViewModelTests, ShellInboxTests).
+
+### inbox.hub-sent / inbox.card-answerable / inbox.card-send / inbox.card-sent / inbox.card-send-failed / inbox.card-send-confirm  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (HubInboxTests, InboxViewModelTests).
 
 ### inbox.failure-restored / inbox.failure-dismissed  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (RestoredFailureTests, FailedCardDismissTests). Live:
@@ -102,15 +118,30 @@ state file. Delete the fixture folder afterwards.
      `git log --format=%h <D's branch> --not develop origin/develop` (empty after `git fetch`). Screenshot.
 
 ### inbox.live-answer  [agent]
-- Preconditions: inbox.live's app on the inbox.
+- Preconditions: inbox.live's app on the inbox, launched with a real claude as inbox.live-send says, and one message
+  sent to A from the chat panel (the cards of a workspace without an app session are read-only).
 - Steps:
   1. Click `InboxCardOption-<A>-a-0` (recommended), `InboxCardOther-<A>-b`, type `my text` into
-     `InboxCardOtherText-<A>-b`, click `InboxCopyAnswers-<A>` ("複製回答（2）") -> the clipboard holds the copy
-     message with `- a: no heartbeat for a while` and `- b: my text`. Read it with `Get-Clipboard` a moment after the
-     click (the write is asynchronous); the Snackbar alone is not proof.
+     `InboxCardOtherText-<A>-b` -> `InboxSendAnswers-<A>` reads 送出回答（2）.
   2. Move `### a` from Open to Decisions in A's `.sforge/req.md` -> within 3 s card a is gone, b keeps `my text`,
      c stays hidden, `NavInboxCount` reads 4.
   3. Move `### b` -> within 3 s `InboxCard-<A>-c` appears; the count stays 4.
+
+### inbox.live-send  [agent]
+- Preconditions: inbox.live's fixture; the app launched as [chat-panel.md](chat-panel.md) says (haiku, an isolated
+  `--data-dir`, `--plugin-dir` of the sforge plugin), entered, on the inbox; no app session in A yet.
+- Steps:
+  1. Read A's group -> `InboxDecisionReadOnlyHint-<A>` reads the hint, `InboxDecisionOpenFolder-<A>` exists,
+     `InboxCardOption-<A>-a-0` is a Text, `InboxSendAnswers-<A>` and `InboxCardOther-<A>-a` read "No control".
+  2. Send A a short message from `WorkspaceChat-<A>` and wait for the reply -> `InboxSendAnswers-<A>` reads
+     送出回答（0） and `InboxCardOther-<A>-a` exists.
+  3. Pick `InboxCardOption-<A>-a-0`, click `InboxSendAnswers-<A>` -> `InboxDecisionSent-<A>` reads 已送出 HH:mm, the
+     card's chip 已送出, and A's conversation holds the message with `- a（` and the option text. The Snackbar's
+     `MainSnackbarAction` lives about 8 s: start `sforge ui wait MainSnackbarAction` in a background job before the
+     click, as workspaces.live-update step 5 does.
+- Evidence: the group's tree after each step, the conversation text, screenshots.
+- Gotcha: the agent then edits A's req.md and waits for that permission; answer or deny it before closing the app,
+  or `sforge ui close` reports that the app did not exit.
 
 ### inbox.live-close  [agent]
 - Preconditions: inbox.live's app.

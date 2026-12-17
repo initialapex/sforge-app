@@ -19,6 +19,7 @@ const KINDS = { me, agent, tool, permission, line, failure };
 export function createEntry(view) {
   const shown = KINDS[view.kind](view);
   shown.element.dataset.id = `entry-${view.id}`;
+  shown.element.dataset.entry = String(view.id);
   shown.element.dataset.kind = view.kind;
   shown.update(view);
   return { ...shown, key: keyOf(view) };

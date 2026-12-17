@@ -17,7 +17,17 @@ public sealed class WebBridge : IWebBridge
 
     public event EventHandler<BridgeMessage>? MessageReceived;
 
-    public void Post(BridgeMessage message) => _core.PostWebMessageAsJson(BridgeSerializer.Serialize(message));
+    public void Post(BridgeMessage message)
+    {
+        try
+        {
+            _core.PostWebMessageAsJson(BridgeSerializer.Serialize(message));
+        }
+        catch (InvalidOperationException)
+        {
+            // The web view is disposed: its page left the window (another page of the rail); nobody listens any more.
+        }
+    }
 
     private void OnWebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
     {

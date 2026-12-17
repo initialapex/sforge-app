@@ -1,8 +1,9 @@
 # Title bar
 
 The main window has no Windows title bar: the dark bar at the top is the title bar (WPF `WindowChrome`). Left:
-"sforge" (16 Bold), and in the app a divider and the repository button "<repo> ⌄", whose menu holds the full
-path and what to do with it. Right: in the app the environment button (envcheck.md), then minimize,
+the sforge mark (`TitleBarLogo`, paper S with ember, 17.73 x 20 DIP, 16 DIP from the edge, the same in both themes
+and at full opacity when the window is inactive), 12 DIP later "sforge" (16 Bold), and in the app a divider and the repository button "<repo> ⌄", whose menu holds the full
+path and what to do with it. Right: the language button (theme.md; on every screen), in the app the environment button (envcheck.md), then minimize,
 maximize/restore and close (46 DIP wide, Segoe Fluent Icons glyphs, close turns red on hover). The bar is dark in
 both themes. The window title is "sforge" on the start screen and the check, "<repo> - sforge" in the app.
 
@@ -21,6 +22,7 @@ bar stays on the screen.
 
 | AutomationId | What it is |
 |---|---|
+| `TitleBarLogo` | The sforge mark (Image, `Brand.Image.MarkOnDark`); caption area: drag and the system menu, no click of its own |
 | `TitleBarAppName` | "sforge" |
 | `TopBarRepoButton` | Repository button; contains `TopBarRepoName` (folder name); tooltip = full path |
 | `RepoMenuHeader` | Menu header (not clickable): 完整路徑 and `TopBarRepoPath`, the full path in mono; a separator below it |
@@ -29,6 +31,7 @@ bar stays on the screen.
 | `RepoMenuOpenTerminal` | 在這裡開終端機: Windows Terminal `-d <folder>` with a plain PowerShell (no commands) |
 | `RepoMenuChangeFolder` | 換資料夾…: back to the start screen |
 | `TopBarEnvironment` | Environment button (envcheck.md) |
+| `TopBarLanguage` | Language button (every screen; left of `TopBarEnvironment` in the app): translate icon and 中文 / EN; its menu and Snackbar in [theme.md](theme.md) |
 | `TitleBarMinimize`, `TitleBarMaximize`, `TitleBarClose` | Window buttons |
 
 The frame is read with `scripts/window-frame.ps1` (SKILL.md, Helpers): hit codes 1 client, 2 caption, 9 maximize
@@ -44,7 +47,7 @@ button, 10 left, 12 top, 17 bottom-right.
 - Preconditions: new `--data-dir`, `--locale zh-TW`.
 - Steps:
   1. Launch without `--repo` (and without `--sforge`: the start screen may then show in red that the plugin's
-     sforge CLI is too old; expected, not part of this case) -> start screen; tree: `TitleBarAppName` "sforge", `TitleBarMinimize` "最小化",
+     sforge CLI is too old; expected, not part of this case) -> start screen; tree: `TitleBarLogo`, `TitleBarAppName` "sforge", `TitleBarMinimize` "最小化",
      `TitleBarMaximize` "最大化", `TitleBarClose` "關閉"; no `TopBarRepoButton`, `TopBarRepoName`, `TopBarRepoPath`,
      `TopBarEnvironment`; `window-frame.ps1 title` -> "sforge".
   2. Screenshot -> no Windows title bar: the top row is the dark bar.
@@ -56,7 +59,7 @@ button, 10 left, 12 top, 17 bottom-right.
 ### titlebar.app-layout  [agent]
 - Preconditions: `--repo` this worktree, `--sforge` 0.3.0 or later, all doctor items ok.
 - Steps:
-  1. Launch -> the app; left edges in this order: `TitleBarAppName`, `TopBarRepoButton` (`TopBarRepoName` = folder
+  1. Launch -> the app; left edges in this order: `TitleBarLogo`, `TitleBarAppName`, `TopBarRepoButton` (`TopBarRepoName` = folder
      name), `TopBarEnvironment`, `TitleBarMinimize`, `TitleBarMaximize`, `TitleBarClose`; no `TopBarRepoPath`.
   2. Click `TopBarEnvironment` -> `CheckPage`.
 - Evidence: tree.txt, `window-frame.ps1 rect` output, screenshot.
@@ -64,7 +67,7 @@ button, 10 left, 12 top, 17 bottom-right.
 ### titlebar.hit-areas  [agent]
 - Preconditions: the app of titlebar.app-layout, not maximized.
 - Steps (`window-frame.ps1 hit`):
-  1. `-Id TitleBarAppName`, `-Edge barempty` -> 2.
+  1. `-Id TitleBarLogo`, `-Id TitleBarAppName`, `-Edge barempty` -> 2.
   2. `-Id TopBarRepoButton`, `TopBarEnvironment`, `TitleBarMinimize`, `TitleBarClose` -> 1.
   3. `-Id TitleBarMaximize` -> 9.
   4. The page (`-Id Navigation`: the tab control's center lies in the page) -> 1.
@@ -88,6 +91,18 @@ button, 10 left, 12 top, 17 bottom-right.
   quick-notes.md); the first time, a tray notice says so. The app ends only from the tray menu's 結束.
 - Evidence: `sforge ui doctor` (only the quick-note windows left), `Get-Process -Id <pid>`, `<data-dir>\quick-notes.json`
   with `stillRunningShown: true`.
+
+### titlebar.logo  [agent]
+- Preconditions: the start screen, then the app of titlebar.app-layout.
+- Steps:
+  1. `TitleBarLogo` is left of `TitleBarAppName`: 17.73 x 20 DIP (whole px: 17.5 at 200 %), 16 DIP from the
+     window's left edge, 12 DIP before `TitleBarAppName`, centered in the 46 DIP bar (within 1 physical px).
+  2. `window-frame.ps1 hit -Id TitleBarLogo` -> 2.
+  3. In the app the order is `TitleBarLogo`, `TitleBarAppName`, `TopBarRepoButton`, `TopBarEnvironment`, the window
+     buttons.
+  4. A zoomed crop (8x or more, nearest neighbour) of the mark on a live screenshot: no background line inside the
+     S, no fringe; with the window inactive the mark's pixels are unchanged while the text dims.
+- Evidence: tree.txt, helper output, screenshots and crops.
 
 ### titlebar.repo-menu  [agent]
 - Preconditions: the app of titlebar.app-layout.
@@ -124,6 +139,7 @@ button, 10 left, 12 top, 17 bottom-right.
   right-click system menu. The agent watches `window-frame.ps1 state` meanwhile.
 
 ## States
+inactive also: the mark stays at full opacity /
 default: normal window / maximized: restore glyph and name, inset / inactive: bar text, repo button, ok-state
 environment button and glyphs at half opacity; the orange need state stays / start and check pages: only "sforge"
 and the three buttons / menu open: a popup below the repository button.
@@ -138,5 +154,8 @@ and the three buttons / menu open: a popup below the repository button.
 - A screenshot can show a hover look where the developer's mouse cursor rests (for example the repository
   button's grey fill); check the cursor position before calling it a defect.
 - The Snackbar has no automation peer: `sforge ui read MainSnackbar` fails; find the message as a Text in the tree.
+- Right after Alt+Space and Esc, the first right-click on `TitleBarLogo` opens no system menu; a second one does,
+  and a right-click on the name or the empty bar always does (seen 4 of 4 at e49285c, not fixed). Right-click
+  the empty bar when a case needs the menu.
 - The Snap Layouts flyout cannot be observed by the agent (not in screenshots or the top-level window list with
   injected mouse moves, not even for a native title bar), so titlebar.snap-layouts is manual.

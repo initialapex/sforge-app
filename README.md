@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/brand/svg/sforge-logo-on-dark.svg">
+  <img alt="sforge" src="assets/brand/svg/sforge-logo-on-light.svg" height="56">
+</picture>
+
 # sforge-app
 
 The Windows desktop app of the [sforge](https://github.com/initialapex/sforge) Claude Code plugin: an inbox
@@ -7,7 +12,7 @@ with the agents of each workshop running in the background.
 It reads everything through the sforge CLI (`sforge ... --json`, from
 [sforge-cli](https://github.com/initialapex/sforge-cli)) and runs Claude Code headless for the roles.
 
-Status: in development; nothing is released yet.
+Status: in development; pre-releases are on the [releases page](https://github.com/initialapex/sforge-app/releases).
 
 ## Stack
 
@@ -31,13 +36,32 @@ detail: what waits for the developer, its goal, numbers and progress, and its sp
 `doctor` (0.3.0 or later).
 
 Start-up options: `--data-dir <folder>` moves every file the app writes (default `%USERPROFILE%\.sforge\app`);
-`--locale zh-TW|en` fixes the UI language (default: the Windows display language); `--repo <folder>` opens that
+`--locale zh-TW|en` fixes the UI language for that run (default: the choice saved with the title bar's language
+button, else the Windows display language); `--repo <folder>` opens that
 folder instead of the start screen; `--sforge <exe>` picks the sforge CLI (default: the repository's
 `git config sforge.exe`, then the CLI inside the enabled sforge plugin).
 
 `sforge-app.exe --mcp-permission --pipe <name> --session <id>` is not for people: it is the permission tool that
 the app's claude sessions start (a stdio MCP server without a window), which passes each permission prompt to the
 running app over a named pipe open only to the current user.
+
+## Release and install
+
+The version comes from the git tags: `tools\Update-GitVersion.ps1` (imported through `tools\GitVersion.targets` by
+each project in `src\`; a new project needs the same import) writes it before the compiler, so the exe's product
+version is the tag (`v0.1.0-alpha1` gives `0.1.0-alpha1`) and no file carries it. A build needs git and Windows
+PowerShell; without a version tag it is `0.1.0-unknown`.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\Build-ReleasePackage.ps1
+```
+
+On a clean checkout of a tagged commit this publishes the app self-contained for win-x64 and writes
+`dist\sforge-app-v<version>-win-x64.zip`, with `sforge-app.exe` at its top; `tools\package.psd1` lists what ships.
+It is the `packageCommand` that `/sforge:release` runs, and a release attaches the zip and its `.sha256`.
+
+People install the app with the sforge plugin, which pins a released zip by version and SHA256:
+`Install-SforgeApp.ps1` downloads it, or takes it from the `app\` folder of the plugin's offline package.
 
 ## Layout
 

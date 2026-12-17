@@ -158,34 +158,51 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
         return waiter.Task;
     }
 
-    // A quiet first run completes no trigger: one that came during it gets the run after it.
+    // A quiet first run completes no trigger: one that came during it gets the run after it. The triggers of a run
+    // complete once the loop has decided what follows it, so a refresh that completed has armed the quiet timer.
     private async Task RunLoopAsync(bool quiet)
     {
+        List<TaskCompletionSource> done = [];
         while (true)
         {
-            List<TaskCompletionSource> waiters;
-            string repository;
-            string exePath;
+            List<TaskCompletionSource> waiters = [];
+            string? repository = null;
+            var exePath = string.Empty;
             lock (_lock)
             {
                 if (_disposed || (!quiet && _waiting.Count == 0) || _repository is null)
                 {
                     _running = false;
-                    return;
-                }
 
-                waiters = quiet ? [] : _waiting;
-                _waiting = quiet ? _waiting : [];
-                repository = _repository;
-                exePath = _exePath;
+                    // The 10 s wait starts when the last run has ended: a tick during the runs found _running set and was
+                    // dropped. Armed under the lock, so a later loop's end cannot be overtaken by this one's.
+                    if (!_disposed)
+                    {
+                        _active.Change(_relist ? ActiveInterval : Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+                    }
+                }
+                else
+                {
+                    waiters = quiet ? [] : _waiting;
+                    _waiting = quiet ? _waiting : [];
+                    repository = _repository;
+                    exePath = _exePath;
+                }
+            }
+
+            foreach (var waiter in done)
+            {
+                waiter.TrySetResult();
+            }
+
+            if (repository is null)
+            {
+                return;
             }
 
             await RunOnceAsync(repository, exePath, quiet).ConfigureAwait(false);
             quiet = false;
-            foreach (var waiter in waiters)
-            {
-                waiter.TrySetResult();
-            }
+            done = waiters;
         }
     }
 
@@ -224,10 +241,10 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
             return;
         }
 
-        // A run that failed says nothing about the agents: what the last list said still holds.
+        // A run that failed says nothing about the agents: what the last list said still holds. The end of the loop arms
+        // the quiet timer by it.
         var listed = result as WorkspacesListed;
         _relist = listed?.Workspaces.Any(IsTerminalActive) ?? _relist;
-        _active.Change(_relist ? ActiveInterval : Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
 
         // The 60 s list reports a failure that lasts.
         if (quiet && (listed is null || (_hub.State.Error is null && listed.Workspaces.SequenceEqual(_hub.State.Workspaces))))
@@ -270,7 +287,7 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
 
     private void OnTimer(object? state) => _ = Trigger();
 
-    // Dropped while a run is on: the end of that run decides about the next quiet one.
+    // Dropped while a run is on: the end of its loop arms the timer again.
     private void OnActiveTimer(object? state)
     {
         lock (_lock)

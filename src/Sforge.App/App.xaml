@@ -12,7 +12,11 @@
                 <!-- 2. Material Design 2 control styles. -->
                 <ResourceDictionary Source="pack://application:,,,/MaterialDesignThemes.Wpf;component/Themes/MaterialDesign2.Defaults.xaml" />
 
-                <!-- 3. The app's palette (light or dark, swapped by MaterialThemeApplier), styles, and page templates. -->
+                <!-- 3. The brand geometry and the title bar mark. Before the palette: each palette's Brand.Image.Logo
+                        refers to this geometry with StaticResource, also when MaterialThemeApplier swaps it in later. -->
+                <ResourceDictionary Source="Themes/Brand.xaml" />
+
+                <!-- 4. The app's palette (light or dark, swapped by MaterialThemeApplier), styles, and page templates. -->
                 <ResourceDictionary Source="Themes/Palette.Light.xaml" />
                 <ResourceDictionary Source="Themes/AppStyles.xaml" />
                 <ResourceDictionary Source="Views/ViewTemplates.xaml" />

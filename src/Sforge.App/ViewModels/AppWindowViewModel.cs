@@ -30,7 +30,9 @@ public partial class AppWindowViewModel(
     ForgeHub? hub = null,
     NotesViewModel? notes = null,
     QuickNoteSettingsFile? noteSettings = null,
-    ITrayNotices? trayNotices = null) : ObservableObject
+    ITrayNotices? trayNotices = null,
+    LanguageMenuViewModel? languageMenu = null,
+    IAppRelauncher? relauncher = null) : ObservableObject
 {
     // True from 結束 until 取消; the notice of the first hide, read once from the data folder.
     private bool _exiting;
@@ -83,6 +85,74 @@ public partial class AppWindowViewModel(
         ShowRequested?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>The language button's menu on the title bar (every screen); null when not given.</summary>
+    public LanguageMenuViewModel? LanguageMenu { get; } = languageMenu;
+
+    private readonly IAppRelauncher? _relauncher = relauncher;
+
+    /// <summary>"app 啟動的 N 個 claude session 會停止…" while restart now asks; null otherwise.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsRestartConfirming))]
+    private string? _restartQuestion;
+
+    /// <summary>True while the restart dialog is open.</summary>
+    public bool IsRestartConfirming => RestartQuestion is not null;
+
+    public string RestartTitleText => localizer.Get("restart.title");
+
+    public string RestartTerminalText => localizer.Get("restart.terminal");
+
+    public string RestartConfirmText => localizer.Get("restart.confirm");
+
+    public string RestartCancelText => localizer.Get("restart.cancel");
+
+    /// <summary>
+    /// Restart now: at once when no app-started agent works or waits, otherwise asks first (<see cref="RestartQuestion"/>).
+    /// </summary>
+    public Task RequestRestartAsync()
+    {
+        var atWork = AgentsAtWork();
+        if (atWork == 0)
+        {
+            Relaunch();
+        }
+        else
+        {
+            RestartQuestion = localizer.Format("restart.question", atWork);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    [RelayCommand]
+    private async Task ConfirmRestartAsync()
+    {
+        if (conversations is not null)
+        {
+            await conversations.StopAllTurnsAsync().ConfigureAwait(true);
+        }
+
+        RestartQuestion = null;
+        Relaunch();
+    }
+
+    [RelayCommand]
+    private void CancelRestart() => RestartQuestion = null;
+
+    // The same repository after the restart (restart-target): the app's, the check's, or none on the start screen.
+    private void Relaunch()
+    {
+        var folder = IsShellVisible ? RepositoryPath : (Page as EnvironmentCheckViewModel)?.Folder;
+
+        // Nothing is at work, or the developer has confirmed: the window's close must neither ask again nor hide it.
+        _closeConfirmed = true;
+        _exiting = true;
+        _relauncher?.Relaunch(RestartArguments.For(options, folder));
+    }
+
+    // The workspaces whose app-started session works or waits for the developer.
+    private int AgentsAtWork() => hub is null ? 0 : AgentsAtWork(hub.State);
+
     /// <summary>"sforge" on the start screen and the check; "&lt;repository&gt; - sforge" in the app.</summary>
     public string WindowTitle => IsShellVisible
         ? localizer.Format("titleBar.windowTitle", RepositoryName ?? string.Empty, localizer.Get("app.title"))
@@ -133,7 +203,17 @@ public partial class AppWindowViewModel(
     private bool _environmentNeedsAttention;
 
     /// <summary>Called once after the window is shown: <c>--repo</c> opens that folder, otherwise the start screen shows.</summary>
-    public Task StartAsync() => options.Repo is { } repo ? OpenFolderAsync(repo) : ShowStartAsync();
+    public Task StartAsync()
+    {
+        // The Snackbar's "restart now" after a language change (locale-setting). Subscribed here, not in a field
+        // initializer, which cannot reach this instance; StartAsync runs once, right after the window shows.
+        if (LanguageMenu is not null)
+        {
+            LanguageMenu.RestartRequested += (_, _) => _ = RequestRestartAsync();
+        }
+
+        return options.Repo is { } repo ? OpenFolderAsync(repo) : ShowStartAsync();
+    }
 
     /// <summary>Checks the folder; all ok enters the app at once, anything else shows the check.</summary>
     public Task OpenFolderAsync(string folder) => OpenAsync(folder, null);
@@ -208,12 +288,21 @@ public partial class AppWindowViewModel(
     /// <summary>The window is about to close: true lets it, false keeps it open and asks (<see cref="CloseQuestion"/>).</summary>
     public bool RequestClose()
     {
-        var atWork = hub is null || _closeConfirmed ? 0 : hub.State.Sessions
-            .Select(s => s.WorkspaceId)
-            .Distinct(StringComparer.Ordinal)
-            .Count(id => WorkspaceSessions.ActivityOf(hub.State, id) is SessionActivity.Working or SessionActivity.Waiting);
+        var atWork = _closeConfirmed ? 0 : AgentsAtWork();
         CloseQuestion = atWork > 0 ? localizer.Format("close.question", atWork) : null;
         return atWork == 0;
+    }
+
+    // One per workspace whose agent works or waits, and one per such chat that has not opened a workspace.
+    private static int AgentsAtWork(HubState state)
+    {
+        static bool IsAtWork(SessionActivity activity) => activity is SessionActivity.Working or SessionActivity.Waiting;
+        var workspaces = state.Sessions
+            .Select(s => s.WorkspaceId)
+            .OfType<string>()
+            .Distinct(StringComparer.Ordinal)
+            .Count(id => IsAtWork(WorkspaceSessions.ActivityOf(state, id)));
+        return workspaces + state.Sessions.Count(s => s.WorkspaceId is null && IsAtWork(WorkspaceSessions.ActivityOf(state, s)));
     }
 
     [RelayCommand]

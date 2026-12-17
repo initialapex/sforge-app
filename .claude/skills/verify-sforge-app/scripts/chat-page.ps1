@@ -1,16 +1,18 @@
-# Evaluates a JavaScript expression in the chat page of a running sforge-app and prints its value (UTF-8).
+# Evaluates a JavaScript expression in a chat page of a running sforge-app and prints its value (UTF-8).
+# -Page panel (default) is the chat panel on the right; -Page page is the conversation in the middle of the Chat page.
 # The app must run with WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=<port>.
 # An object or array is printed as JSON. Exit code 1: no page, or the expression threw (the reason is on stderr).
 #
 #   powershell -NoProfile -File chat-page.ps1 -Port 9333 -Expr "document.querySelector('[data-id=title]').textContent"
-param([Parameter(Mandatory)][int]$Port, [Parameter(Mandatory)][string]$Expr)
+param([Parameter(Mandatory)][int]$Port, [Parameter(Mandatory)][string]$Expr, [ValidateSet('panel', 'page')][string]$Page = 'panel')
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 
 try {
     $target = (Invoke-RestMethod "http://127.0.0.1:$Port/json") |
-        Where-Object { $_.type -eq 'page' -and $_.url -like 'https://sforge-ui.invalid/*' } | Select-Object -First 1
-    if (-not $target) { throw "No chat page on port $Port." }
+        Where-Object { $_.type -eq 'page' -and $_.url -like 'https://sforge-ui.invalid/*' -and (($_.url -like '*?in=page*') -eq ($Page -eq 'page')) } |
+        Select-Object -First 1
+    if (-not $target) { throw "No chat $Page on port $Port." }
 
     $ws = New-Object System.Net.WebSockets.ClientWebSocket
     $ct = (New-Object System.Threading.CancellationTokenSource 10000).Token
