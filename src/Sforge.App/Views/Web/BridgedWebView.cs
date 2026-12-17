@@ -91,7 +91,7 @@ public sealed class BridgedWebView : ContentControl
     // The one place that picks the WebView2 control: the standard HWND control. WPF cannot draw over it, so in-tree
     // overlays (DialogHost, Snackbar, drawers, adorners) stay inside the native main area and never cover a web
     // panel; popups (menus, tooltips) may. WebView2CompositionControl is the swap-in if overlays must cover it.
-    private static FrameworkElement CreateWebView() => new WebView2();
+    private static FrameworkElement CreateWebView() => new AppWebView();
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
@@ -120,6 +120,8 @@ public sealed class BridgedWebView : ContentControl
             var core = view.CoreWebView2;
             core.Settings.AreHostObjectsAllowed = false;
             core.Settings.IsStatusBarEnabled = false;
+            // App screens, not a browser: no back/forward, reload, print or find keys.
+            core.Settings.AreBrowserAcceleratorKeysEnabled = false;
             core.SetVirtualHostNameToFolderMapping(WebPages.Host, WebViewEnvironment.WebFolder, CoreWebView2HostResourceAccessKind.Deny);
             core.NavigationStarting += (_, args) => args.Cancel = !WebPages.IsAppOrigin(args.Uri);
             core.FrameNavigationStarting += (_, args) => args.Cancel = !WebPages.IsAppOrigin(args.Uri);
