@@ -6,6 +6,7 @@ using Sforge.App.Core.Bridge;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Localization;
 using Sforge.App.Core.Permissions;
+using Sforge.App.Core.Review;
 using Sforge.App.Core.Setup;
 using Sforge.App.Services;
 
@@ -136,6 +137,9 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     private readonly INotificationService? _notifications;
     private readonly IMotionPreference? _motion;
 
+    /// <summary>The line comments of the 規格 tab (feature F).</summary>
+    public SpecReviewViewModel Review => throw new NotImplementedException();
+
     // The last list row and details seen for the open workspace: they stay when it leaves the list (workspace-gone).
     private WorkspaceInfo? _workspace;
     private WorkspaceDetail? _detail;
@@ -176,7 +180,8 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         Func<string, WorkspaceAbandonDialogViewModel>? abandonDialogs,
         IConversations? conversations,
         INotificationService? notifications,
-        IMotionPreference? motion = null)
+        IMotionPreference? motion = null,
+        IReviewStore? reviews = null)
     {
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(localizer);
