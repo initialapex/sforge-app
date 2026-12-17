@@ -177,15 +177,21 @@
                 </StackPanel>
             </Border>
 
-            <!-- The agent's reply from review-replies.md. -->
-            <Border Style="{StaticResource SpecReview.Message}" Background="{DynamicResource App.Brush.Sunken}"
-                    Visibility="{Binding HasReplies, Converter={StaticResource BooleanToVisibilityConverter}}">
-                <StackPanel>
-                    <TextBlock FontSize="12" FontWeight="Bold" Foreground="{DynamicResource App.Brush.Agent}" Text="{Binding Texts.Agent}" />
-                    <TextBlock FontSize="14" TextWrapping="Wrap" Margin="0,4,0,0" md:MarkdownText.Text="{Binding ReplyText}"
-                               AutomationProperties.AutomationId="{Binding Id, StringFormat='ThreadReplyText-{0}'}" />
-                </StackPanel>
-            </Border>
+            <!-- The agent's replies from review-replies.md, each its own block with its own label. -->
+            <views:VisualItemsControl ItemsSource="{Binding ReplyItems}" IsTabStop="False" Focusable="False">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type vm:ReplyViewModel}">
+                        <Border Style="{StaticResource SpecReview.Message}" Background="{DynamicResource App.Brush.Sunken}">
+                            <StackPanel>
+                                <TextBlock FontSize="12" FontWeight="Bold" Foreground="{DynamicResource App.Brush.Muted}"
+                                           Text="{Binding DataContext.Texts.Agent, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
+                                <TextBlock FontSize="14" TextWrapping="Wrap" Margin="0,4,0,0" md:MarkdownText.Text="{Binding Text}"
+                                           AutomationProperties.AutomationId="{Binding AutomationId}" />
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </views:VisualItemsControl>
         </StackPanel>
     </DataTemplate>
 
@@ -284,13 +290,17 @@
                   AutomationProperties.AutomationId="{Binding Anchor}"
                   AutomationProperties.Name="{Binding Text, Converter={x:Static md:MarkdownPlainTextConverter.Instance}}">
             <StackPanel>
-                <Border x:Name="Row" Background="Transparent" Padding="0,3" CornerRadius="6">
+                <!-- The left bar marks a new (ok), changed (attention) or removed (failed) line; it is always 3 px wide
+                     (transparent when unchanged) so a marked line's text stays in line with the others. -->
+                <Border x:Name="Row" Background="Transparent" Padding="0,3" CornerRadius="6" BorderThickness="3,0,0,0" BorderBrush="Transparent">
                     <DockPanel>
                         <Button x:Name="Add" DockPanel.Dock="Left" Style="{StaticResource SpecReview.AddButton}" Content="+"
                                 Command="{Binding StartCommentCommand}" ToolTip="{Binding Texts.AddLabel}"
                                 AutomationProperties.Name="{Binding Texts.AddLabel}"
                                 AutomationProperties.AutomationId="{Binding Anchor, StringFormat='CommentAdd-{0}'}" />
-                        <Border DockPanel.Dock="Left" Style="{StaticResource SpecReview.Mark}"
+                        <!-- The mark sits at the right end of the row: before the text it would push the text of one
+                             changed step out of line with the other steps of its case. -->
+                        <Border DockPanel.Dock="Right" Style="{StaticResource SpecReview.Mark}" Margin="8,1,0,0"
                                 Visibility="{Binding MarkText, Converter={StaticResource PresenceToVisibilityConverter}}">
                             <TextBlock Text="{Binding MarkText}" AutomationProperties.AutomationId="{Binding Anchor, StringFormat='ChangeMark-{0}'}" />
                         </Border>
@@ -363,8 +373,13 @@
                 <Setter TargetName="DetailText" Property="TextDecorations" Value="Strikethrough" />
             </DataTrigger>
             <DataTrigger Binding="{Binding IsAdded}" Value="True">
-                <Setter TargetName="Row" Property="BorderThickness" Value="3,0,0,0" />
                 <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource App.Brush.Ok}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsChanged}" Value="True">
+                <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource App.Brush.Attention}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsRemoved}" Value="True">
+                <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource App.Brush.Failed}" />
             </DataTrigger>
         </DataTemplate.Triggers>
     </DataTemplate>
