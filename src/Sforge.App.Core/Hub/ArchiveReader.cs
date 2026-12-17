@@ -22,15 +22,42 @@ public interface IArchiveReader
 /// <summary>Runs <c>sforge archive list|show</c> in the main checkout.</summary>
 public sealed class ArchiveReader(IProcessRunner runner) : IArchiveReader
 {
+    private const string NoRepository = "No repository is open to read the archive of.";
+
+    // Reading the archive is a few small files; the limit only stops a hung exe.
+    private static readonly TimeSpan ReadTimeout = TimeSpan.FromSeconds(30);
+
     private readonly IProcessRunner _runner = runner;
+    private (string Repository, string ExePath)? _target;
 
-    public void Use(string repository, string exePath) => throw new NotImplementedException();
+    public void Use(string repository, string exePath)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(repository);
+        ArgumentException.ThrowIfNullOrEmpty(exePath);
+        _target = (repository, exePath);
+    }
 
-    public Task<CliResult<IReadOnlyList<ArchivedTask>>> ListAsync(CancellationToken cancellationToken = default) =>
-        throw new NotImplementedException();
+    public Task<CliResult<IReadOnlyList<ArchivedTask>>> ListAsync(CancellationToken cancellationToken = default)
+    {
+        if (_target is not { } target)
+        {
+            return Task.FromResult(CliResult<IReadOnlyList<ArchivedTask>>.Failed(NoRepository));
+        }
 
-    public Task<CliResult<ArchivedTaskDetail>> ShowAsync(string taskId, CancellationToken cancellationToken = default) =>
-        throw new NotImplementedException();
+        return new SforgeCli(target.ExePath, _runner, ReadTimeout).ArchiveListAsync(target.Repository, cancellationToken);
+    }
 
-    public string? FolderOf(string taskId) => throw new NotImplementedException();
+    public Task<CliResult<ArchivedTaskDetail>> ShowAsync(string taskId, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(taskId);
+        if (_target is not { } target)
+        {
+            return Task.FromResult(CliResult<ArchivedTaskDetail>.Failed(NoRepository));
+        }
+
+        return new SforgeCli(target.ExePath, _runner, ReadTimeout).ArchiveShowAsync(target.Repository, taskId, cancellationToken);
+    }
+
+    public string? FolderOf(string taskId) =>
+        _target is { } target ? Path.Combine(target.Repository, ".sforge", "archive", taskId) : null;
 }
