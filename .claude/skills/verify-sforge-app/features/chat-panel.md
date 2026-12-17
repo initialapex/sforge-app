@@ -24,6 +24,14 @@ of the same repository; a failed agent comes back as failed, any other one as �
 leaves the list. The 對話 page lists the chats and the app's workspace conversations
 ([chats.md](chats.md)); the panel is hidden there. Closing the window while agents work asks once.
 
+A subagent's own messages (claude's stream-json lines with a `parent_tool_use_id`, background or foreground) never
+become entries: they are the steps of the Agent call that started it, and its expanded output lists them above the
+call's own output (a tool as "<name> <argument> · 完成/失敗/執行中", a text as its first line); a step under an unknown
+call is dropped. events.jsonl keeps the parent (`parentToolUseId`), so a restore folds the same way; sessions recorded
+before that show the subagent's steps as entries. While the agent has no turn of its own but a background subagent
+runs (header 執行中), the typing line reads "subagent 正在工作：<name> - <description>" (oldest one, "（另 N 個）" for
+more; the name as the workspace banner shows it), otherwise "agent 正在工作…". The 對話 page does the same.
+
 The page (`src/Sforge.App.Web/chat`) draws what C# sends. Agent text is markdown without raw HTML or images, cleaned by
 DOMPurify; a link opens in the browser.
 
@@ -80,9 +88,9 @@ that folder's `events.jsonl`).
 
 ## Cases
 
-### transcript.entries, transcript.tool-line, transcript.state, chat.start, chat.send, chat.stop, chat.permission, chat.focus, chat.messages, chat.history, chat.resume-after-clear, app.close-while-running  [auto]
+### transcript.entries, transcript.tool-line, transcript.state, chat.start, chat.send, chat.stop, chat.permission, chat.focus, chat.messages, chat.history, chat.resume-after-clear, app.close-while-running, thread.subagent-parse, thread.subagent-fold, thread.subagent-detail, thread.subagent-history, chat.typing-subagent  [auto]
 - `dotnet test -c Release --filter "AC=<case id>"` (TranscriptReducerTests, ToolLineTests, SessionStateTests,
-  ConversationsTests, ClearResumeTests, SessionHistoryTests, ChatPanel*Tests, ChatPageMessagesTests,
+  ConversationsTests, ClearResumeTests, SessionHistoryTests, ClaudeSessionSubagentTests, ChatPanel*Tests, ChatPageMessagesTests,
   CloseWhileRunningTests).
 - The 對話 page that listed the app's sessions (sessions-page.list) was replaced by [chats.md](chats.md) (chats.list).
 
@@ -179,3 +187,17 @@ empty: no workspace picked, or the agent not started / working: 執行中 with t
   own turn.
 - Inputs that only change a conversation come many times a second: `HubChangedEventArgs.IsConversationOnly`.
 - A permission or session input lists the inbox's change only; the panel finds that entry by comparing transcripts.
+
+### thread.subagent-live  [agent]
+- Preconditions: a fixture workshop in the probe repository, the app on it with haiku claude-args and a DevTools port.
+- Steps:
+  1. In its chat ask for one background Agent ("Child probe") that runs `echo CHILD-BASH-RAN`, `sleep 40` and replies
+     CHILD-TEXT-DONE, and the lead to reply MAIN-LAUNCHED and end its turn -> while it runs: entries me / tool (Agent) /
+     agent / line only, `chat-typing` visible with "subagent 正在工作：general-purpose - Child probe"; `tool-toggle-<n>` of
+     the Agent entry -> `tool-output-<n>` lists "Bash echo CHILD-BASH-RAN · 完成", "Bash sleep 40 · 執行中" above the
+     launch output.
+  2. After the subagent and claude's follow-up turn -> every step 完成 under the Agent entry (haiku hands back through a
+     `SubagentHandback` step), the follow-up text is a top-level entry, 閒置, no typing line.
+  3. Restart with the same data folder -> the same entries and outputs.
+- Evidence: DOM dumps of the entries, the typing line and the expanded output; window captures. A second empty 這一輪結束
+  after the follow-up turn is a known separate issue (claude's empty turn).

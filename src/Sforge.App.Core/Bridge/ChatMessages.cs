@@ -123,6 +123,8 @@ public sealed record PermissionModeChoice(PermissionMode Mode, string Text, stri
 /// notice in place of or under the conversation, and the composer (null before any workspace is picked).
 /// <see cref="Conversation"/> is the key the page sends back with what it asks of the shown conversation; null means
 /// <see cref="WorkspaceId"/> is the key (the chat panel). <see cref="Page"/> is what only the 對話 page shows.
+/// <see cref="TypingText"/> is the typing line while only subagents work (typing-subagent decision); null means the
+/// page's default, agent 正在工作….
 /// </summary>
 public sealed record HeaderView(
     string? WorkspaceId,
@@ -133,7 +135,8 @@ public sealed record HeaderView(
     string? Notice,
     ComposerView? Composer,
     string? Conversation = null,
-    ChatPageView? Page = null);
+    ChatPageView? Page = null,
+    string? TypingText = null);
 
 /// <summary>
 /// What the 對話 page shows besides the conversation (chat-page-layout): the new-chat prompt (要做什麼？), whether the

@@ -410,6 +410,9 @@ internal sealed class ClaudeSession(
     {
         var id = spec.SessionId;
         var events = new List<ChatEvent>();
+
+        // A subagent's line names the Agent call that started it; the lead's lines carry null (fold-shape decision).
+        var parent = StringOf(root, "parent_tool_use_id");
         switch (StringOf(root, "type"))
         {
             case "system" when StringOf(root, "subtype") == "init":
@@ -421,7 +424,9 @@ internal sealed class ClaudeSession(
                 break;
 
             case "stream_event":
-                if (PropertyOf(root, "event") is { } streamEvent
+                // A subagent's delta must never become the lead's text.
+                if (parent is null
+                    && PropertyOf(root, "event") is { } streamEvent
                     && StringOf(streamEvent, "type") == "content_block_delta"
                     && PropertyOf(streamEvent, "delta") is { } delta
                     && StringOf(delta, "type") == "text_delta"
@@ -438,11 +443,11 @@ internal sealed class ClaudeSession(
                     switch (StringOf(block, "type"))
                     {
                         case "text" when StringOf(block, "text") is { } text:
-                            events.Add(new AssistantText(id, text));
+                            events.Add(new AssistantText(id, text) { ParentToolUseId = parent });
                             break;
                         case "tool_use":
                             var input = PropertyOf(block, "input")?.Clone() ?? default;
-                            events.Add(new ToolCalled(id, StringOf(block, "id") ?? string.Empty, StringOf(block, "name") ?? string.Empty, input));
+                            events.Add(new ToolCalled(id, StringOf(block, "id") ?? string.Empty, StringOf(block, "name") ?? string.Empty, input) { ParentToolUseId = parent });
                             break;
                     }
                 }
@@ -452,7 +457,7 @@ internal sealed class ClaudeSession(
             case "user":
                 foreach (var block in ContentBlocks(root).Where(b => StringOf(b, "type") == "tool_result"))
                 {
-                    events.Add(new ToolResult(id, StringOf(block, "tool_use_id") ?? string.Empty, ToolResultText(block), BoolOf(block, "is_error")));
+                    events.Add(new ToolResult(id, StringOf(block, "tool_use_id") ?? string.Empty, ToolResultText(block), BoolOf(block, "is_error")) { ParentToolUseId = parent });
                 }
 
                 break;

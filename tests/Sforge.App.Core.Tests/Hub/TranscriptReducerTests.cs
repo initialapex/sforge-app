@@ -173,4 +173,69 @@ public sealed class TranscriptReducerTests
 
         Assert.Equal([S1], _hub.State.Transcripts.Keys);
     }
+
+    // The lead's Agent call toolu_A and its result: the subagent runs in the background (thread.subagent-fold).
+    private ToolCallEntry AgentLaunched()
+    {
+        using var input = JsonDocument.Parse("""{"description":"Child probe","subagent_type":"general-purpose","prompt":"Run echo x."}""");
+        Chat(new ToolCalled(S1, "toolu_A", "Agent", input.RootElement.Clone()));
+        Chat(new ToolResult(S1, "toolu_A", "Async agent launched successfully.", false));
+        _changes.Clear();
+        return Assert.IsType<ToolCallEntry>(Assert.Single(Entries));
+    }
+
+    // A subagent's Bash "echo x", its result and its text "done", all under the Agent call parent.
+    private void SubagentWorks(string parent)
+    {
+        Chat(Tool("toolu_B", "echo x") with { ParentToolUseId = parent });
+        Chat(new ToolResult(S1, "toolu_B", "x", false) { ParentToolUseId = parent });
+        Chat(new AssistantText(S1, "done") { ParentToolUseId = parent });
+    }
+
+    [Fact]
+    [Trait("AC", "thread.subagent-fold")]
+    public void SubagentEvents_AreStepsOfTheirAgentCall_NotEntries()
+    {
+        var agent = AgentLaunched();
+
+        SubagentWorks("toolu_A");
+
+        var folded = Assert.IsType<ToolCallEntry>(Assert.Single(Entries));
+        Assert.Equal(agent.Id, folded.Id);
+        Assert.Equal((ToolCallState.Done, "Async agent launched successfully."), (folded.State, folded.Output));
+        Assert.Equal(
+            [
+                new SubagentStep("toolu_B", "Bash", "echo x", ToolCallState.Done, null),
+                new SubagentStep(null, null, null, null, "done"),
+            ],
+            folded.Steps);
+        Assert.DoesNotContain(_changes, c => c is TranscriptEntryChanged { Added: true });
+    }
+
+    [Fact]
+    [Trait("AC", "thread.subagent-fold")]
+    public void SubagentEvents_OfAnUnknownParent_ChangeNothing()
+    {
+        AgentLaunched();
+        var before = _hub.State.Transcripts[S1].Entries;
+
+        SubagentWorks("toolu_X");
+
+        Assert.Equal(before, _hub.State.Transcripts[S1].Entries);
+        Assert.DoesNotContain(_changes, c => c is TranscriptEntryChanged);
+    }
+
+    [Fact]
+    [Trait("AC", "thread.subagent-fold")]
+    public void LeadText_AfterSubagentSteps_IsANewEntry()
+    {
+        AgentLaunched();
+        SubagentWorks("toolu_A");
+
+        Chat(new AssistantText(S1, "MAIN-LAUNCHED"));
+
+        Assert.Equal(2, Entries.Count);
+        var text = Assert.IsType<AgentMessage>(Entries[1]);
+        Assert.Equal(("MAIN-LAUNCHED", true), (text.Text, text.IsComplete));
+    }
 }

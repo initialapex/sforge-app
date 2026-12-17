@@ -193,7 +193,8 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
         var gone = IsGone(state);
         var started = activity != SessionActivity.None;
         // The agent itself, not its background subagents: a message reaches an agent that waits for them.
-        var atWork = WorkspaceSessions.Find(state, id) is { } own
+        var own = WorkspaceSessions.Find(state, id);
+        var atWork = own is not null
             && WorkspaceSessions.TurnActivityOf(state, own) is SessionActivity.Working or SessionActivity.Waiting;
         var notice = gone ? "chat.gone" : started ? null : "chat.notStarted";
         var composer = new ComposerView(
@@ -203,6 +204,6 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
             started ? null : StartText,
             !gone && WorkspaceSessions.IsTerminalAgentActive(state, id) ? Localizer.Get("chat.terminalWarning") : null,
             Mode: ModeView(ShownSessionId(state)));
-        return new HeaderView(id, _title, StateKey, StateText, CanStop: atWork, notice is null ? null : Localizer.Get(notice), composer);
+        return new HeaderView(id, _title, StateKey, StateText, CanStop: atWork, notice is null ? null : Localizer.Get(notice), composer, TypingText: TypingText(state, own));
     }
 }
