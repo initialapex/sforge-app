@@ -204,10 +204,10 @@
                 <Setter Property="Fill" Value="{DynamicResource App.Brush.Attention}" />
             </DataTrigger>
             <DataTrigger Binding="{Binding StateKey}" Value="running">
-                <Setter Property="Fill" Value="{DynamicResource App.Brush.Ink}" />
+                <Setter Property="Fill" Value="{DynamicResource App.Brush.Running}" />
             </DataTrigger>
             <DataTrigger Binding="{Binding StateKey}" Value="working">
-                <Setter Property="Fill" Value="{DynamicResource App.Brush.Ink}" />
+                <Setter Property="Fill" Value="{DynamicResource App.Brush.Running}" />
             </DataTrigger>
             <DataTrigger Binding="{Binding StateKey}" Value="failed">
                 <Setter Property="Fill" Value="{DynamicResource App.Brush.Error}" />
