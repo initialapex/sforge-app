@@ -28,7 +28,8 @@ public partial class AppWindowViewModel(
     IConversations? conversations = null,
     ForgeHub? hub = null,
     LanguageMenuViewModel? languageMenu = null,
-    IAppRelauncher? relauncher = null) : ObservableObject
+    IAppRelauncher? relauncher = null,
+    IWorkspaceAbandoner? abandoner = null) : ObservableObject
 {
     /// <summary>The language button's menu on the title bar (every screen); null when not given.</summary>
     public LanguageMenuViewModel? LanguageMenu { get; } = languageMenu;
@@ -325,8 +326,9 @@ public partial class AppWindowViewModel(
         _ = workspaces.OpenAsync(check.Folder, check.ExePath ?? string.Empty);
 
         // The inbox's 可以收尾: the merge check fetches the base branch now and then on its triggers, and 收尾 runs
-        // sforge close with the same exe in this repository (close-section).
+        // sforge close with the same exe in this repository (close-section); 放棄 runs sforge abandon the same way.
         closer?.Use(check.Folder, check.ExePath ?? string.Empty);
+        abandoner?.Use(check.Folder, check.ExePath ?? string.Empty);
         _ = merges?.OpenAsync(check.Folder);
 
         // The sessions the chat panel starts have their commands checked (sforge guard) with the same exe.

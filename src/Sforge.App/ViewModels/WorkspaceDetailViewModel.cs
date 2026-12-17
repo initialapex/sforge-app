@@ -211,7 +211,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     public string GivenText { get; }
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(OpenFolderCommand), nameof(OpenTerminalCommand))]
+    [NotifyCanExecuteChangedFor(nameof(OpenFolderCommand), nameof(OpenTerminalCommand), nameof(AbandonCommand))]
     private string? _workspaceId;
 
     [ObservableProperty]
@@ -259,7 +259,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     private string? _errorText;
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(OpenFolderCommand), nameof(OpenTerminalCommand))]
+    [NotifyCanExecuteChangedFor(nameof(OpenFolderCommand), nameof(OpenTerminalCommand), nameof(AbandonCommand))]
     private bool _isGone;
 
     [ObservableProperty]
@@ -375,9 +375,19 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     }
 
     /// <summary>放棄: opens the confirmation for the open workspace and starts reading what would be lost.</summary>
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanUseWorktree))]
     private void Abandon()
     {
+        if (_abandonDialogs is null || WorkspaceId is not { } id)
+        {
+            return;
+        }
+
+        var dialog = _abandonDialogs(id);
+        AbandonDialog = dialog;
+
+        // ReadAsync never throws: a failed read shows in the dialog with 重試.
+        _ = dialog.ReadAsync();
     }
 
     private bool CanUseWorktree() => WorkspaceId is not null && !IsGone;
