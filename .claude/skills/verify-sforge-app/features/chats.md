@@ -12,6 +12,12 @@ selection, a composer's unsent text, opened tool outputs and the draft's prompt 
   on top and the prompt 要做什麼? in the middle, its box focused. Ctrl+Enter starts a headless claude in the
   repository root with no workspace (`AgentSessions.StartChatAsync`); the row is titled with the prompt's first line,
   also when claude fails to start. Several chats run at once. Selecting another row without typing drops the draft.
+- Several unsent drafts: Ctrl+N or 新對話 while a draft holds text keeps it as its own row (titled with its first
+  line, 尚未送出, with delete) and selects a new empty draft; a selected empty draft is reused. Drafts are on top,
+  newest first, and live only while the app runs. Each has its own key: `ChatRow-draft`, then `ChatRow-draft-2`, ...
+  (never reused in a run); the page's `draft` message names it. Selecting a draft puts the focus in its box, so the
+  Delete key deletes a draft only from the list (Tab from the search box); its delete button works on hover or
+  selection. A chat's own unsent composer text is kept per chat, as before.
 - When `sforge list` names a chat's session under a workspace, the row gets the workspace chip (new until the
   conversation is opened) and the conversation shows the green 已開工作區 card; 到工作區 and the chip open the
   workspace detail. The chat keeps its own working directory when it resumes.
@@ -39,7 +45,7 @@ selection, a composer's unsent text, opened tool outputs and the draft's prompt 
 | AutomationId | What it is |
 |---|---|
 | `ChatListPane`, `NewChatButton`, `ChatSearchTextBox`, `ChatListBox` | The list pane |
-| `ChatRow-draft`, `ChatRow-<session id>`, `ChatRow-ws-<workspace id>` | Rows: the draft, a chat, a workspace conversation |
+| `ChatRow-draft`, `ChatRow-draft-<n>`, `ChatRow-<session id>`, `ChatRow-ws-<workspace id>` | Rows: the drafts, a chat, a workspace conversation |
 | `ChatWorkspaceChip-<row id>`, `ChatDeleteButton-<row id>` | A row's chip and delete (`<row id>` is the key without `ChatRow-`) |
 | `ChatDeleteQuestion-<row id>`, `ChatDeleteConfirmButton-<row id>`, `ChatDeleteCancelButton-<row id>` | The in-row question |
 | `ChatListEmptyText`, `ChatNoMatchText`, `ChatClearSearchButton` | Empty list, no match |
@@ -57,10 +63,11 @@ them with `[System.Windows.Forms.SendKeys]::SendWait('^n')` after `Add-Type -Ass
 
 ## Cases
 
-### chats.new-in-main, chats.link-workspace, chats.list, chats.draft, chats.kept, chats.delete, chats.search, chats.search-without-chats, chats.failed-readonly  [auto]
+### chats.new-in-main, chats.link-workspace, chats.list, chats.draft, chats.draft-new-empty, chats.draft-switch, chats.draft-order, chats.draft-delete, chats.draft-send, chats.kept, chats.delete, chats.search, chats.search-without-chats, chats.failed-readonly  [auto]
 - `dotnet test -c Release --filter "AC=<case id>"` (ChatsTests, ChatsViewModelTests, ChatHistoryTests,
   ClaudeTranscriptsTests). The page client, the bridge's conversation key and the inbox link have their own tests
-  (ChatPageViewModelTests, ConversationKeyTests, InboxChatLinkTests, ChatStartFailureTests).
+  (ChatPageViewModelTests, ConversationKeyTests, InboxChatLinkTests, ChatStartFailureTests). Several drafts:
+  ChatsDraftsTests.
 
 ### chats.page  [agent]
 - Preconditions: a throwaway repository with sforge set up (`git init`, one commit, `sforge setup`), not the probe
@@ -96,6 +103,19 @@ them with `[System.Windows.Forms.SendKeys]::SendWait('^n')` after `Add-Type -Ass
      chat, search `zzz` -> `ChatNoMatchText` and `ChatClearSearchButton`; no `ChatListEmptyText`.
   3. `ChatClearSearchButton` -> the chat's row is back; neither text shows.
 - Evidence: trees and screenshots in `.sforge/evidence/chats.empty-states/`.
+
+### chats.draft-ctrl-n  [agent]
+- Preconditions: as chats.page (probe repository, `--claude-args`, a DevTools port); one chat made by sending
+  "Reply with the single word OK." from the prompt. Type with real keys (`scripts/send-keys.ps1 -ProcessId`), so the
+  page's input events fire; after clicking a chat row, click `ChatPageWebView` before typing into its composer.
+- Steps:
+  1. Type `unsent new-chat text` in 要做什麼?, Ctrl+N -> an empty, focused box (`chat-composer`) under 要做什麼?; the
+     list has a new 新對話 row on top and a row titled `unsent new-chat text` (尚未送出).
+  2. Select that row -> its text is back in the box; the empty draft left is removed.
+  3. Select the chat, type in its composer, Ctrl+N -> the new prompt is empty; back on the chat its text is there.
+  4. `ChatDeleteButton-<draft id>` on the old draft -> 刪除「unsent new-chat text」? with 未送出的文字會被丟掉，不能復原。;
+     `ChatDeleteConfirmButton-<draft id>` -> the row is gone, the other rows stay. An empty draft has no delete button.
+- Evidence: trees, DOM reads, window captures in `.sforge/evidence/chats.draft-ctrl-n/`.
 
 ### chats.look  [manual]
 - The developer compares the page in light and dark with `.sforge/scratch/chat-page-v1.html` of the task that
