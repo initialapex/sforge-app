@@ -84,20 +84,23 @@ folder the CLI refuses abandon, which shows as a read failure.
 ## Finished workshops (read-only)
 
 「開啟」 of a 已結束 row (`FinishedOpen-<id>`) runs `sforge archive show <id> --json` in the main checkout and shows the
-same page read-only: no 開啟資料夾 / 開終端機 / 放棄 (the worktree and branch are gone), and the chat panel does not
-follow it. The status banner is replaced by the result banner (`DetailResultBanner`): ok green with ✓ for 已合併 and
+same page read-only: no 開啟資料夾 / 開終端機 / 放棄 (the worktree and branch are gone), and the chat panel
+(`ChatPanel`) is hidden while it shows (it shows again when a live workspace opens). The status banner is replaced by the result banner (`DetailResultBanner`): ok green with ✓ for 已合併 and
 已發佈, muted gray with ✕ for 已放棄; line 1 the result (`DetailResult`), the closing time "MM/dd（週）HH:mm"
 (`DetailClosed`) and, when abandoned, "原因：…" (`DetailReason`); line 2 "停在 <phase>" when abandoned
 (`DetailStopped`), "開始 MM/dd HH:mm · 歷時 …" (`DetailDuration`) and "已結束，唯讀"; 「開啟 PR #n ↗」
 (`DetailOpenPr`) only with a PR. The phase bar is all done when merged or released and stops at the archived req's
-phase when abandoned; Progress marks the step it stopped at ("停在這裡"). 規格: Open entries left at abandon are read-only
+phase when abandoned. Progress of a merged or released one is one line "N 步都已完成" (`ProgressFoldToggle`, N = the
+top-level steps) that shows every step on click; of an abandoned one it marks the step it stopped at ("停在這裡") with
+the usual folds before and after it. 規格: Open entries left at abandon are read-only
 cards (`OpenCard-<name>`, `OpenCardLocked-<name>` "已結束，不能再回答", no options to pick, no submit); a decision with a
 source has 「會議紀錄」 (`DecisionSource-<name>`), which opens `<repo>\.sforge\archive\<id>\meetings\<thread>.md` in
 its default program. 驗收: results as the archive recorded them (no HEAD comparison: PASS is 通過), by
 "<by> · <short commit> · MM/dd HH:mm", and 「開啟證據」 (`CheckEvidenceOpen-<case>`) opening the archived evidence
 (resolved against the archive folder) in its default program; an archive without results shows `ChecksArchiveNote`
-once and "沒有結果紀錄" per case with only its evidence field. 「‹ 工作區」 returns to the list with 已結束 still
-selected. Opening a live workspace leaves the read-only mode.
+once ("這個工作區在 sforge 開始封存驗收結果之前就結束了：…") and "沒有結果紀錄" per case with only its evidence field; an
+abandoned one with results shows `ChecksArchiveNote` "放棄前最後一次驗收的結果；放棄的工作區沒有通過全部驗收。".
+「‹ 工作區」 returns to the list with 已結束 still selected and at the scroll position it had. Opening a live workspace leaves the read-only mode.
 
 ## Entry points
 - `WorkspaceOpen-<id>` on a row of the workspace list.

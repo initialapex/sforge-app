@@ -34,12 +34,14 @@ the exe of the environment check), newest closed first, grouped 今天 / 昨天 
 month (`WorkspaceGroup-today|yesterday|week|yyyy-MM`, title "2026 年 11 月"), each with its count. A row shows the
 title, id, type chip, the reason of an abandoned one ("原因：…"), the result (✓ 已合併 / ✓ 已發佈 in ok green, ✕ 已放棄
 muted), "#n ↗" for a PR (the browser), the closing time ("HH:mm" today, else "MM/dd（週）HH:mm"), "歷時 …" and
-「開啟」, which shows the read-only detail ([detail.md](detail.md)); no chat, state, badges or phase bar. The count and
+「開啟」, which shows the read-only detail ([detail.md](detail.md)); no chat, state, badges or phase bar. The scroll
+position of 已結束 is kept while the app runs: 「‹ 工作區」 from a finished workshop returns to it. The count and
 the lead ("這個 repo 已經結束的工作區，最新結束的在最上面。") follow the filter. The archive is read the first time 已結束
 shows, on 「重新整理」 while 已結束 shows, and on the next showing after a workspace left the live list; the first read
 shows "正在讀取已結束的工作區…". No archived task: "這個 repo 還沒有已結束的工作區。合併、發佈，或附上原因放棄的工作區會出現在
 這裡。"; a failed read: "無法讀取已結束的工作區：<message>"; a CLI without `archive` (usage exit 64): "目前的 sforge CLI 還
-不能列出已結束的工作區。在 Claude Code 裡執行 /sforge:setup --cli 更新。". A workshop abandoned without a reason is not
+不能列出已結束的工作區。在 Claude Code 裡執行 /sforge:setup --cli 更新。"; with either error and no list read before,
+`WorkspacesCount` is hidden instead of showing 0. A workshop abandoned without a reason is not
 archived. The search box (已結束 only; Ctrl+F focuses it, Esc clears it) keeps the rows whose title or id contains
 the text, any case, and drops empty groups; no match shows "沒有標題或 ID 含「…」的已結束工作區。" with 「清除搜尋」.
 
