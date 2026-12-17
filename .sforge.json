@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "baseBranch": "develop",
+  "mainBranch": "main",
+  "remote": "origin",
+  "platform": "github",
+  "worktreeRoot": ".claude/worktrees",
+  "languages": [
+    "csharp"
+  ],
+  "versionFiles": [],
+  "changelog": "CHANGELOG.md",
+  "packageCommand": "powershell -NoProfile -ExecutionPolicy Bypass -File tools\\Build-ReleasePackage.ps1"
+}

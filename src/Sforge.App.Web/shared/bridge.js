@@ -1,0 +1,114 @@
+// @ts-check
+// The page side of the WebView2 message channel. Messages are JSON objects { type, ... } both ways; the C# side
+// is Sforge.App.Core.Bridge. No build step: pages import this file as an ES module.
+
+/** @typedef {'light' | 'dark'} Theme */
+/** @typedef {{ type: 'ready' }} ReadyMessage */
+/** @typedef {{ type: 'init', theme: Theme, locale: string, strings: Record<string, string> }} InitMessage */
+/** @typedef {{ type: 'init-ack', theme: Theme, locale: string, stringCount: number }} InitAckMessage */
+/** @typedef {{ type: 'theme', theme: Theme }} ThemeMessage */
+
+/** @typedef {'me' | 'agent' | 'tool' | 'permission' | 'line' | 'failure'} EntryKind */
+/** @typedef {{ requestId: string, kindText: string, toolText: string, commandText: string, reasonText?: string | null, isRisky: boolean, isDenyDefault: boolean, allowLabel: string, allowSessionLabel?: string | null, sessionRuleText?: string | null }} PermissionView */
+/** @typedef {{ id: number, kind: EntryKind, text: string, detail?: string | null, result?: string | null, tone?: 'busy' | 'good' | 'bad' | null, at?: string | null, permission?: PermissionView | null, dataId?: string | null }} EntryView */
+/** @typedef {'manual' | 'acceptEdits' | 'auto'} PermissionMode */
+/** @typedef {{ mode: PermissionMode, text: string, detail: string }} PermissionModeChoice */
+/** @typedef {{ mode: PermissionMode, label: string, text: string, isSwitching: boolean, menuTitle: string, choices: PermissionModeChoice[], error?: string | null, retryText?: string | null }} PermissionModeView The permission mode button and its menu. */
+/** @typedef {{ isEnabled: boolean, placeholder: string, buttonText: string, prefill?: string | null, warning?: string | null, hint?: string | null, mode?: PermissionModeView | null }} ComposerView */
+/** @typedef {{ id: string, title: string, detail: string, isNew: boolean, afterEntry?: number | null }} OpenedWorkspaceView */
+/** @typedef {{ isNew: boolean, isChat: boolean, workspace?: OpenedWorkspaceView | null, canRetry: boolean, isReadOnly: boolean }} ChatPageView What only the 對話 page shows. */
+/**
+ * The head of the shown conversation. `conversation` is the key the page sends back with what it asks of it; without
+ * one (the chat panel) the workspace is the key.
+ * @typedef {{ workspaceId?: string | null, title?: string | null, stateKey: 'none' | 'working' | 'waiting' | 'idle' | 'failed' | 'readonly', stateText: string, canStop: boolean, notice?: string | null, composer?: ComposerView | null, conversation?: string | null, page?: ChatPageView | null }} HeaderView
+ */
+
+/** @typedef {{ type: 'conversation', header: HeaderView, entries: EntryView[] }} ConversationMessage */
+/** @typedef {{ type: 'header', header: HeaderView }} HeaderMessage */
+/** @typedef {{ type: 'entry', entry: EntryView }} EntryMessage */
+/** @typedef {{ type: 'focus', target: 'none' | 'permission' | 'end' | 'composer' }} FocusMessage */
+/** @typedef {{ type: 'send-result', workspaceId?: string | null, sent: boolean, conversation?: string | null }} SendResultMessage */
+/** @typedef {{ type: 'confirm-start', workspaceId?: string | null, question: string, conversation?: string | null }} ConfirmStartMessage */
+/** @typedef {ConversationMessage | HeaderMessage | EntryMessage | FocusMessage | SendResultMessage | ConfirmStartMessage} ChatMessage */
+
+/** @typedef {{ type: 'send', workspaceId: string | null, text: string, confirmed: boolean, conversation: string | null }} SendMessage */
+/** @typedef {{ type: 'stop', workspaceId: string | null, conversation: string | null }} StopTurnMessage */
+/** @typedef {{ type: 'answer', requestId: string, allow: boolean, reason: string | null, forSession?: boolean }} AnswerMessage */
+/** @typedef {{ type: 'open-link', url: string }} OpenLinkMessage */
+/** @typedef {{ type: 'draft', text: string }} DraftMessage */
+/** @typedef {{ type: 'retry', conversation: string }} RetryMessage */
+/** @typedef {{ type: 'new-chat' }} NewChatMessage */
+/** @typedef {{ type: 'open-workspace', workspaceId: string }} OpenWorkspaceMessage */
+/** @typedef {{ type: 'permission-mode', workspaceId: string | null, mode: PermissionMode, conversation: string | null }} PermissionModeMessage */
+/** @typedef {{ type: 'permission-mode-retry', workspaceId: string | null, conversation: string | null }} PermissionModeRetryMessage */
+
+/** @typedef {InitMessage | ThemeMessage | ChatMessage} AppMessage Sent by the app. */
+/** @typedef {ReadyMessage | InitAckMessage | SendMessage | StopTurnMessage | AnswerMessage | OpenLinkMessage | DraftMessage | RetryMessage | NewChatMessage | OpenWorkspaceMessage | PermissionModeMessage | PermissionModeRetryMessage} PageMessage Sent by the page. */
+
+/**
+ * The WebView2 channel; undefined when the page is opened in a normal browser.
+ * @type {{ postMessage(message: unknown): void, addEventListener(type: 'message', listener: (event: MessageEvent) => void): void } | undefined}
+ */
+const webview = /** @type {any} */ (globalThis).chrome?.webview;
+
+/** @type {Record<string, string>} */
+let strings = {};
+
+/** @param {PageMessage} message */
+export function send(message) {
+  webview?.postMessage(message);
+}
+
+/** @param {Theme} theme */
+export function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+}
+
+/**
+ * The text of a key with its arguments filled in. An English plural is written "{0} comment|{0} comments":
+ * argument {0} chooses the form (1 takes the first, every other number the second), as in Strings.cs.
+ * @param {string} key
+ * @param {...(string | number)} args
+ * @returns {string}
+ */
+export function t(key, ...args) {
+  const text = strings[key] ?? key;
+  const forms = text.split('|');
+  const chosen = forms.length > 1 ? (args[0] === 1 ? forms[0] : forms[1]) : text;
+  return chosen.replace(/\{(\d+)\}/g, (match, index) => {
+    const value = args[Number(index)];
+    return value === undefined ? match : String(value);
+  });
+}
+
+/**
+ * Starts the handshake: sends `ready`; on `init` applies the theme, the locale, and the strings, calls
+ * `onInit` so the page can draw, and answers `init-ack`. Later `theme` messages switch the theme; every other
+ * message goes to `onMessage`.
+ * @param {(init: InitMessage) => void} onInit
+ * @param {(message: ChatMessage) => void} onMessage
+ */
+export function connect(onInit, onMessage) {
+  webview?.addEventListener('message', (event) => {
+    /** @type {AppMessage} */
+    const message = event.data;
+    switch (message?.type) {
+      case 'init':
+        strings = message.strings;
+        document.documentElement.lang = message.locale;
+        document.documentElement.dataset.stringCount = String(Object.keys(strings).length);
+        applyTheme(message.theme);
+        onInit(message);
+        send({ type: 'init-ack', theme: message.theme, locale: message.locale, stringCount: Object.keys(strings).length });
+        break;
+      case 'theme':
+        applyTheme(message.theme);
+        break;
+      default:
+        if (message) {
+          onMessage(message);
+        }
+    }
+  });
+  send({ type: 'ready' });
+}

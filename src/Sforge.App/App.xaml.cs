@@ -1,0 +1,273 @@
+using System.Globalization;
+using System.IO;
+using System.Windows;
+using MaterialDesignThemes.Wpf;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Sforge.App.Core;
+using Sforge.App.Core.Chat;
+using Sforge.App.Core.Cli;
+using Sforge.App.Core.Clone;
+using Sforge.App.Core.Hub;
+using Sforge.App.Core.Localization;
+using Sforge.App.Core.Notes;
+using Sforge.App.Core.Permissions;
+using Sforge.App.Core.Processes;
+using Sforge.App.Core.Setup;
+using Sforge.App.Core.Theming;
+using Sforge.App.Services;
+using Sforge.App.Services.Ui;
+using Sforge.App.Services.Web;
+using Sforge.App.ViewModels;
+using Sforge.App.Views;
+using Sforge.App.Views.QuickNotes;
+
+namespace Sforge.App;
+
+/// <summary>Composition root: the Generic Host creates every service, ViewModel, and the main window.</summary>
+public partial class App : Application
+{
+    private IHost? _host;
+    private QuickNoteWindows? _quickNoteWindows;
+
+    protected override async void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+
+        // The app lives in the tray: closing the main window hides it, and only 結束 (or an error below) ends the app.
+        ShutdownMode = ShutdownMode.OnExplicitShutdown;
+
+        AppOptions options;
+        try
+        {
+            options = AppOptions.Parse(e.Args, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+        }
+        catch (ArgumentException ex)
+        {
+            // A WinExe has no console to print to: show the bad start-up argument, then exit with code 2.
+            MessageBox.Show(ex.Message, "sforge-app", MessageBoxButton.OK, MessageBoxImage.Error);
+            Shutdown(2);
+            return;
+        }
+
+        _host = BuildHost(options);
+
+        // The hub takes SynchronizationContext.Current when it is created: create it here, on the UI thread, before
+        // anything else can resolve it from another thread.
+        _host.Services.GetRequiredService<ForgeHub>();
+        await _host.StartAsync();
+
+        // Permission prompts of the claude sessions this app starts arrive on this pipe (APP-22). AgentSessions
+        // subscribes to the broker when it is created: create it first, so every prompt reaches the hub (inbox).
+        _host.Services.GetRequiredService<IAgentSessions>();
+        _host.Services.GetRequiredService<PermissionBroker>().Start();
+
+        // Restores a repository's conversations after its first list, so it must see that list.
+        _host.Services.GetRequiredService<SessionHistory>();
+
+        // Apply the Windows theme before the window shows, so it does not flash in the wrong one.
+        _host.Services.GetRequiredService<ThemeService>().Start();
+
+        var window = _host.Services.GetRequiredService<MainWindow>();
+        var app = _host.Services.GetRequiredService<AppWindowViewModel>();
+        window.DataContext = app;
+        MainWindow = window;
+        window.Show();
+
+        // The quick notes: the tray icon, the floating icon, the note box, and Ctrl+Alt+N. They do not depend on an
+        // opened repository, so they start with the start screen; notes left pending by the last run are sorted again.
+        _quickNoteWindows = new QuickNoteWindows(
+            _host.Services.GetRequiredService<TrayViewModel>(),
+            _host.Services.GetRequiredService<NoteBoxViewModel>(),
+            _host.Services.GetRequiredService<TrayIcon>(),
+            window);
+        _quickNoteWindows.Start();
+        _host.Services.GetRequiredService<QuickNotes>().ResumePending();
+
+        // The start screen, or the environment check of --repo; the shell starts once a folder is entered.
+        await app.StartAsync();
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        // The tray icon goes at once (no stale icon in the notification area), and the hotkey is given back.
+        _quickNoteWindows?.Dispose();
+
+        AppRelauncher? relauncher = null;
+        if (_host is { } host)
+        {
+            relauncher = host.Services.GetRequiredService<AppRelauncher>();
+            host.Services.GetRequiredService<WorkspaceSource>().Dispose();
+            host.Services.GetRequiredService<WorkspaceDetailSource>().Dispose();
+            host.Services.GetRequiredService<MergeSource>().Dispose();
+
+            // The app owns the claude sessions it started: stop them, close the permission pipe, then finish the
+            // history. The process ends when OnExit returns (an await would return too early), so wait here, longer
+            // than a claude gets to end on its own.
+            Task.Run(async () =>
+            {
+                await host.Services.GetRequiredService<ClaudeSessionLauncher>().StopAllAsync();
+                await host.Services.GetRequiredService<PermissionBroker>().DisposeAsync();
+                await host.Services.GetRequiredService<SessionHistory>().FlushAsync();
+                await host.StopAsync();
+            }).Wait(TimeSpan.FromSeconds(15));
+            host.Dispose();
+        }
+
+        base.OnExit(e);
+
+        // "Restart now": the new run starts only now, after the sessions, the pipe and the history above are done
+        // (or their wait timed out), because it reads the same data folder.
+        relauncher?.StartPending();
+    }
+
+    private static IHost BuildHost(AppOptions options)
+    {
+        var builder = Host.CreateApplicationBuilder();
+
+        // A desktop app has no console: log to the debugger only, not to the stdout of whoever started it.
+        builder.Logging.ClearProviders();
+        builder.Logging.AddDebug();
+
+        var services = builder.Services;
+        services.AddSingleton(options);
+        WebViewEnvironment.Configure(options.WebView2Folder);
+
+        // The UI language of this run, once (live-strings): --locale, else the language saved in settings.json, else
+        // the Windows display language. The language button's menu changes the saved one for the next launch.
+        var settings = new AppSettings(options.DataRoot, new FileSystem());
+        var windows = AppLocales.FromCulture(CultureInfo.CurrentUICulture);
+        var language = new LanguageState(AppLocales.Resolve(options.Locale, settings.LoadLocale(), windows), windows, options.Locale);
+        services.AddSingleton(settings);
+        services.AddSingleton(language);
+        services.AddSingleton(new Localizer(language.Run));
+        services.AddSingleton<LanguageMenuViewModel>();
+        services.AddSingleton(_ => new AppRelauncher());
+        services.AddSingleton<IAppRelauncher>(sp => sp.GetRequiredService<AppRelauncher>());
+        services.AddSingleton<IWindowsThemeSource, WindowsThemeSource>();
+        services.AddSingleton<IThemeApplier, MaterialThemeApplier>();
+        services.AddSingleton<ThemeService>();
+        services.AddSingleton<INavigationService, NavigationService>();
+
+        // The sforge CLI and the folder services of the start screen and the environment check (APP-18).
+        services.AddSingleton<IProcessRunner, ProcessRunner>();
+        services.AddSingleton<IFileSystem, FileSystem>();
+        services.AddSingleton(sp => new SforgeExeLocator(sp.GetRequiredService<IProcessRunner>(), File.Exists));
+        services.AddSingleton<ISforgeService>(sp => new SforgeService(
+            options.Sforge, sp.GetRequiredService<SforgeExeLocator>(), sp.GetRequiredService<IProcessRunner>(), sp.GetRequiredService<IFileSystem>()));
+        services.AddSingleton<ICommandRunner>(sp => new PowerShellCommandRunner(sp.GetRequiredService<IProcessRunner>(), TimeSpan.FromMinutes(10)));
+        services.AddSingleton<ITerminalLauncher>(new TerminalLauncher(IsOnPath));
+        services.AddSingleton(sp => new RecentFolders(options.DataRoot, sp.GetRequiredService<IFileSystem>()));
+        services.AddSingleton<IFolderPicker, FolderPicker>();
+        services.AddSingleton<IClipboardService, ClipboardService>();
+
+        // The repository button's menu on the title bar: File Explorer, and the main window's Snackbar for
+        // "path copied" (MainWindow shows this queue; created with the window, on the UI thread).
+        services.AddSingleton<IFolderOpener, FolderOpener>();
+        services.AddSingleton<ILinkOpener, LinkOpener>();
+        services.AddSingleton(_ => new SnackbarMessageQueue(TimeSpan.FromSeconds(3)));
+        services.AddSingleton<INotificationService, NotificationService>();
+        services.AddSingleton<Func<string, RepoMenuViewModel>>(sp => folder =>
+            ActivatorUtilities.CreateInstance<RepoMenuViewModel>(sp, folder));
+
+        // Clone from a remote (APP-18, screen A2): the ssh git uses, git clone itself, and the last parent folder.
+        services.AddSingleton<ISshHostKeys>(sp => new SshHostKeys(sp.GetRequiredService<IProcessRunner>(), File.Exists));
+        services.AddSingleton<IGitCloner>(sp => new GitCloner("git", sp.GetRequiredService<ISshHostKeys>()));
+        services.AddSingleton(sp => new CloneSettings(options.DataRoot, sp.GetRequiredService<IFileSystem>()));
+
+        // The state hub (APP-17, APP-24): created here on the UI thread, so every change reaches the screens there.
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton(_ => new ForgeHub(SynchronizationContext.Current));
+        services.AddSingleton<IRepositoryWatcher, RepositoryWatcher>();
+        services.AddSingleton<WorkspaceDetailSource>();
+        services.AddSingleton<IWorkspaceDetailSource>(sp => sp.GetRequiredService<WorkspaceDetailSource>());
+        // The container fills WorkspaceSource's optional detail source with the registered one.
+        services.AddSingleton<WorkspaceSource>();
+        services.AddSingleton<IWorkspaceSource>(sp => sp.GetRequiredService<WorkspaceSource>());
+
+        // The chat back end (APP-22): headless claude sessions and their permission prompts. The broker is given as
+        // an instance, so the container does not dispose it (it is IAsyncDisposable only; OnExit disposes it).
+        var broker = new PermissionBroker(
+            PermissionBroker.PipeNameFor(Environment.ProcessId), new ProcessRunner(), TimeSpan.FromSeconds(30));
+        services.AddSingleton(broker);
+        services.AddSingleton<IPermissionRegistry>(broker);
+        services.AddSingleton(sp => new ClaudeSessionLauncher(
+            new ClaudeLaunchSettings("claude", Environment.ProcessPath ?? "sforge-app.exe", options.DataRoot),
+            new InteractiveProcessStarter(),
+            new SystemEnvironmentSource(),
+            sp.GetRequiredService<IPermissionRegistry>(),
+            TimeProvider.System));
+
+        // Quick notes: save first to the notes folder, then sort in the background with one short claude session per
+        // note (the app's launcher; the sorter never joins the hub). The windows and the tray icon live in the View.
+        services.AddSingleton<INoteStore>(_ => new NoteStore(options.NotesFolder, TimeProvider.System));
+        services.AddSingleton(sp => new QuickNotes(
+            sp.GetRequiredService<INoteStore>(),
+            new ClaudeNoteSorter(sp.GetRequiredService<ClaudeSessionLauncher>().Create, options.NotesFolder, TimeProvider.System, options.ClaudeArguments),
+            sp.GetRequiredService<RecentFolders>().Load));
+        services.AddSingleton<INoteSubmitter>(sp => sp.GetRequiredService<QuickNotes>());
+        services.AddSingleton(sp => new QuickNoteSettingsFile(options.DataRoot, sp.GetRequiredService<IFileSystem>()));
+        services.AddSingleton<TrayIcon>();
+        services.AddSingleton<ITrayNotices>(sp => sp.GetRequiredService<TrayIcon>());
+        services.AddSingleton<TrayViewModel>();
+        services.AddSingleton<NoteBoxViewModel>();
+        // The Notes page follows the store; created with the main window, on the UI thread, where it shows the changes.
+        services.AddSingleton<NotesViewModel>();
+
+        // Shell: one instance for the application's lifetime.
+        services.AddSingleton<MainWindow>();
+        services.AddSingleton<AppWindowViewModel>();
+        services.AddSingleton<Func<StartViewModel>>(sp => () => ActivatorUtilities.CreateInstance<StartViewModel>(
+            sp, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)));
+        services.AddSingleton<Func<CloneViewModel>>(sp => () => ActivatorUtilities.CreateInstance<CloneViewModel>(
+            sp, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)));
+        services.AddSingleton<Func<string, EnvironmentCheckViewModel>>(sp => folder =>
+            ActivatorUtilities.CreateInstance<EnvironmentCheckViewModel>(sp, folder));
+        services.AddSingleton<MainViewModel>();
+        // The chat panel shows one workspace's conversation; the other screens pick which.
+        services.AddSingleton<ChatPanelViewModel>();
+        services.AddSingleton<IChatPanel>(sp => sp.GetRequiredService<ChatPanelViewModel>());
+        services.AddSingleton<IChatsPage>(sp => sp.GetRequiredService<ChatsViewModel>());
+
+        // The inbox's services (APP-15, APP-22): the app's agent sessions and their permission prompts, the merge
+        // check of workspaces in phase pr, and sforge close.
+        services.AddSingleton(sp => new AgentSessions(
+            sp.GetRequiredService<ForgeHub>(),
+            sp.GetRequiredService<ClaudeSessionLauncher>().Create,
+            sp.GetRequiredService<PermissionBroker>(),
+            sp.GetRequiredService<TimeProvider>(),
+            options.ClaudeArguments,
+            settings));
+        services.AddSingleton<IAgentSessions>(sp => sp.GetRequiredService<AgentSessions>());
+        services.AddSingleton<IConversations>(sp => sp.GetRequiredService<AgentSessions>());
+        services.AddSingleton(sp => new SessionHistory(
+            sp.GetRequiredService<ForgeHub>(), options.DataRoot, sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<MergeSource>();
+        services.AddSingleton<IMergeSource>(sp => sp.GetRequiredService<MergeSource>());
+        services.AddSingleton<IWorkspaceCloser, WorkspaceCloser>();
+        // 放棄 on the detail page runs sforge abandon like 收尾 runs sforge close (abandon-shapes).
+        services.AddSingleton<IWorkspaceAbandoner, WorkspaceAbandoner>();
+        services.AddSingleton<Func<string, WorkspaceAbandonDialogViewModel>>(sp => workspaceId =>
+            ActivatorUtilities.CreateInstance<WorkspaceAbandonDialogViewModel>(sp, workspaceId));
+
+        // Pages. The inbox subscribes to the hub once, so it lives as long as the app.
+        services.AddSingleton<InboxViewModel>();
+        // The workspace list subscribes to the hub once, so it lives as long as the app.
+        services.AddSingleton<WorkspacesViewModel>();
+        // The workspace detail (screen D) shows one workspace at a time and subscribes once, like the list.
+        services.AddSingleton<WorkspaceDetailViewModel>();
+        services.AddSingleton<IWorkspaceOpener>(sp => sp.GetRequiredService<WorkspaceDetailViewModel>());
+        // The 對話 page subscribes once too; Claude Code's transcripts tell which chats can only be read.
+        services.AddSingleton<IClaudeTranscripts>(_ => new ClaudeTranscripts(new SystemEnvironmentSource()));
+        services.AddSingleton<ChatsViewModel>();
+
+        return builder.Build();
+    }
+
+    // Whether a program can be started by name: it is in one of the PATH folders.
+    private static bool IsOnPath(string program) =>
+        (Environment.GetEnvironmentVariable("PATH") ?? string.Empty)
+            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Any(folder => File.Exists(Path.Combine(folder, program)));
+}

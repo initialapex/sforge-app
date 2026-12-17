@@ -1,0 +1,541 @@
+using System.Collections.Immutable;
+using System.Text.Json;
+using Sforge.App.Core.Chat;
+using Sforge.App.Core.Permissions;
+
+namespace Sforge.App.Core.Hub;
+
+/// <summary>How far a tool call is: its result has not arrived, arrived, or arrived as an error.</summary>
+public enum ToolCallState
+{
+    Running,
+    Done,
+    Failed,
+}
+
+/// <summary>What became of a permission prompt.</summary>
+public enum PermissionOutcome
+{
+    Waiting,
+    Allowed,
+    Denied,
+    Withdrawn,
+}
+
+/// <summary>One line of a session's conversation. <see cref="Id"/> is unique in its transcript and never changes.</summary>
+public abstract record TranscriptEntry(int Id, DateTimeOffset At);
+
+/// <summary>A message the developer sent.</summary>
+public sealed record DeveloperMessage(int Id, DateTimeOffset At, string Text) : TranscriptEntry(Id, At);
+
+/// <summary>Text of the agent: it grows piece by piece until <see cref="IsComplete"/>.</summary>
+public sealed record AgentMessage(int Id, DateTimeOffset At, string Text, bool IsComplete) : TranscriptEntry(Id, At);
+
+/// <summary>A tool call (tool-line decision): <see cref="Output"/> is the last 200 lines of its result, null before it.</summary>
+public sealed record ToolCallEntry(int Id, DateTimeOffset At, string ToolUseId, string Name, string? Argument, ToolCallState State, string? Output)
+    : TranscriptEntry(Id, At);
+
+/// <summary>A permission prompt and, once it is over, its outcome; <see cref="Reason"/> is the developer's reason of a denial.</summary>
+public sealed record PermissionEntry(int Id, DateTimeOffset At, PermissionAsked Ask, PermissionOutcome Outcome, string? Reason)
+    : TranscriptEntry(Id, At)
+{
+    /// <summary>The rule the developer allowed for the rest of the session with this answer (allow-for-session); null otherwise.</summary>
+    public SessionRule? AllowedRule { get; init; }
+}
+
+/// <summary>claude switched the session to another permission mode (live-switch): 權限模式改為「X」.</summary>
+public sealed record PermissionModeEntry(int Id, DateTimeOffset At, PermissionMode Mode) : TranscriptEntry(Id, At);
+
+/// <summary>A turn ended; <see cref="Error"/> is claude's message when it ended with an error that is not an interrupt.</summary>
+public sealed record TurnEndEntry(int Id, DateTimeOffset At, bool Interrupted, string? Error) : TranscriptEntry(Id, At);
+
+/// <summary>claude ended on its own, or could not start (<see cref="ExitCode"/> -1 and the reason as the tail).</summary>
+public sealed record SessionFailedEntry(int Id, DateTimeOffset At, int ExitCode, string? StdErrTail) : TranscriptEntry(Id, At);
+
+/// <summary>
+/// The conversation of one app session (transcript-in-hub decision). <see cref="TurnRunning"/> is true from a sent
+/// message or claude's init line until the turn's result (session-state). <see cref="HasConversation"/> is true once
+/// claude answered at all: only then can the session be resumed.
+/// </summary>
+public sealed record Transcript(
+    Guid SessionId,
+    ImmutableList<TranscriptEntry> Entries,
+    bool TurnRunning,
+    bool HasConversation,
+    decimal? LastTotalCostUsd,
+    DateTimeOffset LastActivityAt)
+{
+    /// <summary>The session ids its claudes reported: <c>/clear</c> goes on under a new one (own-ids decision).</summary>
+    public ImmutableHashSet<string> ReportedIds { get; init; } = ImmutableHashSet.Create<string>(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The id of the last init line, the conversation a resume continues; null before one (current-id decision).</summary>
+    public string? CurrentId { get; init; }
+}
+
+/// <summary>An event of an app session's claude (permission prompts and the session's end have their own inputs).</summary>
+public sealed record ChatEventReceived(ChatEvent Event, DateTimeOffset At) : HubInput(At);
+
+/// <summary>The developer's message reached claude.</summary>
+public sealed record MessageSent(Guid SessionId, string Text, DateTimeOffset At) : HubInput(At);
+
+/// <summary>
+/// An earlier session of the app, read from its files, with the conversation its inputs make (history). No claude runs
+/// for it: it is failed when its last claude ended on its own and the developer has not dealt with that, otherwise stopped.
+/// </summary>
+public sealed record SessionRestored(Guid SessionId, string? WorkspaceId, string Name, IReadOnlyList<HubInput> Inputs, DateTimeOffset At) : HubInput(At)
+{
+    /// <summary>True when the session is a chat (chat-design).</summary>
+    public bool IsChat { get; init; }
+
+    /// <summary>The folder claude runs in; null for the workspace's path.</summary>
+    public string? WorkingDirectory { get; init; }
+}
+
+/// <summary>One entry of a conversation was added or updated; no other entry changed.</summary>
+public sealed record TranscriptEntryChanged(Guid SessionId, TranscriptEntry Entry, bool Added) : HubChange;
+
+/// <summary>A message or claude started or ended a turn of the session: the state of its workspace changed with it.</summary>
+public sealed record TurnChanged(Guid SessionId, bool Running) : HubChange;
+
+/// <summary>Applies the inputs of a conversation to a snapshot.</summary>
+public static class TranscriptReducer
+{
+    /// <summary>The longest output a tool entry keeps, in lines from its end.</summary>
+    public const int MaxOutputLines = 200;
+
+    /// <summary>An input of a session the hub does not know changes nothing.</summary>
+    public static (HubState State, IReadOnlyList<HubChange> Changes) Apply(HubState state, HubInput input)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(input);
+        if (input is SessionRestored restored)
+        {
+            return Restore(state, restored);
+        }
+
+        if (SessionOf(state, input) is not { } id)
+        {
+            return (state, []);
+        }
+
+        var before = state.Transcripts.GetValueOrDefault(id) ?? (input is AgentSessionOpened ? Empty(id, input.At) : null);
+        if (before is null)
+        {
+            return (state, []);
+        }
+
+        var edit = new Editor(before);
+        Next(edit, input);
+        var running = edit.Transcript.TurnRunning;
+        return (With(state, edit.Transcript), running == before.TurnRunning ? edit.Changes : [.. edit.Changes, new TurnChanged(id, running)]);
+    }
+
+    /// <summary>The one argument a tool's line shows (tool-line), or null when the app knows none for it.</summary>
+    public static string? MainArgument(string toolName, JsonElement input)
+    {
+        var name = toolName switch
+        {
+            "Bash" or "PowerShell" => "command",
+            "Read" or "Write" or "Edit" => "file_path",
+            "Grep" or "Glob" => "pattern",
+            "WebFetch" => "url",
+            "Task" or "Agent" => "description",
+            _ => null,
+        };
+        return name is not null
+            && input.ValueKind == JsonValueKind.Object
+            && input.TryGetProperty(name, out var value)
+            && value.ValueKind == JsonValueKind.String
+                ? value.GetString()
+                : null;
+    }
+
+    private static Transcript Empty(Guid id, DateTimeOffset at) => new(id, [], false, false, null, at);
+
+    private static HubState With(HubState state, Transcript transcript) =>
+        state with { Transcripts = new Dictionary<Guid, Transcript>(state.Transcripts) { [transcript.SessionId] = transcript } };
+
+    private static Guid? SessionOf(HubState state, HubInput input) => input switch
+    {
+        MessageSent sent => sent.SessionId,
+        ChatEventReceived received => received.Event.SessionId,
+        AgentSessionOpened opened => opened.SessionId,
+        AgentSessionEnded ended => ended.SessionId,
+        PermissionRequested requested => requested.Ask.SessionId,
+
+        // It names its request only; the request is still in the snapshot when it is resolved.
+        PermissionResolved resolved => state.Permissions.FirstOrDefault(p => p.Ask.RequestId == resolved.RequestId)?.Ask.SessionId,
+        _ => throw new ArgumentException($"The conversations do not know the input {input.GetType().Name}.", nameof(input)),
+    };
+
+    // No claude runs for a restored session: whatever its last turn left open is over.
+    private static (HubState, IReadOnlyList<HubChange>) Restore(HubState state, SessionRestored restored)
+    {
+        if (state.Sessions.Any(s => s.SessionId == restored.SessionId))
+        {
+            return (state, []);
+        }
+
+        var edit = new Editor(Empty(restored.SessionId, restored.At));
+        foreach (var input in restored.Inputs)
+        {
+            Next(edit, input);
+        }
+
+        edit.Settle(processEnded: true);
+        edit.Transcript = edit.Transcript with { TurnRunning = false };
+        var session = RestoredSession(restored);
+        return (With(state, edit.Transcript) with { Sessions = [.. state.Sessions, session] }, [new AgentSessionChanged(null, session)]);
+    }
+
+    // failure-from-history: its openings, ends, dismissals and a chat's deletion again, by the rules they had when they
+    // happened.
+    private static AgentSessionInfo RestoredSession(SessionRestored restored)
+    {
+        var state = HubState.Empty with
+        {
+            Sessions =
+            [
+                new(restored.SessionId, restored.WorkspaceId, restored.Name, AgentSessionState.Stopped, null, null, restored.At)
+                {
+                    IsChat = restored.IsChat,
+                    WorkingDirectory = restored.WorkingDirectory,
+                },
+            ],
+        };
+        foreach (var input in restored.Inputs.Where(i => i is AgentSessionOpened or AgentSessionEnded or AgentFailureDismissed or ChatHidden))
+        {
+            state = InboxReducer.Apply(state, input).State;
+        }
+
+        // Opened without an end: the app went away first, and its claude with it.
+        var session = state.Sessions[0];
+        return session.State == AgentSessionState.Running ? session with { State = AgentSessionState.Stopped } : session;
+    }
+
+    private static void Next(Editor edit, HubInput input)
+    {
+        var at = input.At;
+        switch (input)
+        {
+            case AgentSessionOpened:
+                edit.Settle(processEnded: true);
+                edit.Transcript = edit.Transcript with { TurnRunning = false };
+                break;
+
+            case AgentSessionEnded ended:
+                edit.Settle(processEnded: true);
+                edit.Transcript = edit.Transcript with { TurnRunning = false };
+                if (!ended.Stopped)
+                {
+                    edit.Add(id => new SessionFailedEntry(id, at, ended.ExitCode, ended.StdErrTail));
+                }
+
+                break;
+
+            case MessageSent sent:
+                edit.Add(id => new DeveloperMessage(id, at, sent.Text));
+                edit.Transcript = edit.Transcript with { TurnRunning = true };
+                break;
+
+            case PermissionRequested requested:
+                edit.Add(id => new PermissionEntry(id, at, requested.Ask, PermissionOutcome.Waiting, null));
+                break;
+
+            case PermissionResolved resolved:
+                edit.Update<PermissionEntry>(
+                    p => p.Outcome == PermissionOutcome.Waiting && p.Ask.RequestId == resolved.RequestId,
+                    p => p with
+                    {
+                        Outcome = resolved.Answer is not { } answer ? PermissionOutcome.Withdrawn
+                            : answer.Allow ? PermissionOutcome.Allowed
+                            : PermissionOutcome.Denied,
+                        Reason = resolved.Answer is { Allow: false } denial ? denial.Message : null,
+                        AllowedRule = resolved.Answer is { Allow: true } allow ? allow.Rule : null,
+                    });
+                break;
+
+            case ChatEventReceived { Event: SessionStarted }:
+                // The process runs; claude has not said anything yet.
+                return;
+
+            case AgentFailureDismissed or ChatHidden:
+                // It is about the session: nothing happened in its conversation, which keeps the failure line.
+                return;
+
+            case ChatEventReceived { Event: PermissionModeChanged changed }:
+                // The app switched the mode: claude has not answered anything, so there is still nothing to resume.
+                edit.Add(id => new PermissionModeEntry(id, at, changed.Mode));
+                break;
+
+            case ChatEventReceived received:
+                edit.Transcript = edit.Transcript with { HasConversation = true };
+                Next(edit, received.Event, at);
+                break;
+        }
+
+        edit.Transcript = edit.Transcript with { LastActivityAt = at };
+    }
+
+    private static void Next(Editor edit, ChatEvent e, DateTimeOffset at)
+    {
+        switch (e)
+        {
+            case SessionInitialized init:
+                edit.Transcript = edit.Transcript with
+                {
+                    TurnRunning = true,
+                    ReportedIds = edit.Transcript.ReportedIds.Add(init.ReportedSessionId),
+                    CurrentId = string.IsNullOrEmpty(init.ReportedSessionId) ? edit.Transcript.CurrentId : init.ReportedSessionId,
+                };
+                break;
+
+            case TextDelta delta:
+                if (!edit.Update<AgentMessage>(m => !m.IsComplete, m => m with { Text = m.Text + delta.Text }))
+                {
+                    edit.Add(id => new AgentMessage(id, at, delta.Text, false));
+                }
+
+                break;
+
+            case AssistantText full:
+                if (!edit.Update<AgentMessage>(m => !m.IsComplete, m => m with { Text = full.Text, IsComplete = true }))
+                {
+                    edit.Add(id => new AgentMessage(id, at, full.Text, true));
+                }
+
+                break;
+
+            case ToolCalled called:
+                edit.Add(id => new ToolCallEntry(
+                    id, at, called.ToolUseId, called.ToolName, MainArgument(called.ToolName, called.Input), ToolCallState.Running, null));
+                break;
+
+            case ToolResult result:
+                edit.Update<ToolCallEntry>(
+                    t => t.ToolUseId == result.ToolUseId,
+                    t => t with { State = result.IsError ? ToolCallState.Failed : ToolCallState.Done, Output = LastLines(result.Content) });
+                break;
+
+            case TurnCompleted turn:
+                edit.Settle(processEnded: false);
+                edit.Add(id => new TurnEndEntry(id, at, turn.Interrupted, turn.IsError && !turn.Interrupted ? turn.Result ?? turn.Subtype : null));
+                edit.Transcript = edit.Transcript with { TurnRunning = false, LastTotalCostUsd = turn.TotalCostUsd };
+                break;
+        }
+    }
+
+    private static string LastLines(string text)
+    {
+        var start = text.Length;
+        for (var lines = 0; lines < MaxOutputLines; lines++)
+        {
+            start = start == 0 ? -1 : text.LastIndexOf('\n', start - 1);
+            if (start < 0)
+            {
+                return text;
+            }
+        }
+
+        return text[(start + 1)..];
+    }
+
+    // One input's edit of a transcript, with the change of each entry it touched. Entries are never removed, so an
+    // entry's place gives its id.
+    private sealed class Editor(Transcript transcript)
+    {
+        private readonly List<HubChange> _changes = [];
+
+        public Transcript Transcript { get; set; } = transcript;
+
+        public IReadOnlyList<HubChange> Changes => _changes;
+
+        public void Add(Func<int, TranscriptEntry> create)
+        {
+            var entry = create(Transcript.Entries.Count + 1);
+            Transcript = Transcript with { Entries = Transcript.Entries.Add(entry) };
+            _changes.Add(new TranscriptEntryChanged(Transcript.SessionId, entry, true));
+        }
+
+        /// <summary>Updates the last entry that matches; false when none does.</summary>
+        public bool Update<T>(Func<T, bool> matches, Func<T, T> update)
+            where T : TranscriptEntry
+        {
+            var at = Transcript.Entries.FindLastIndex(e => e is T entry && matches(entry));
+            if (at < 0)
+            {
+                return false;
+            }
+
+            Replace(at, update((T)Transcript.Entries[at]));
+            return true;
+        }
+
+        /// <summary>
+        /// Closes what the turn that just ended left open: its growing text, tool calls whose result never came (an
+        /// interrupt), and, when claude itself is gone, its prompts.
+        /// </summary>
+        public void Settle(bool processEnded)
+        {
+            // A turn's end closed what came before it, except a prompt that still waits for an answer.
+            for (var at = Transcript.Entries.Count - 1; at >= 0 && (processEnded || Transcript.Entries[at] is not TurnEndEntry); at--)
+            {
+                switch (Transcript.Entries[at])
+                {
+                    case AgentMessage { IsComplete: false } text:
+                        Replace(at, text with { IsComplete = true });
+                        break;
+                    case ToolCallEntry { State: ToolCallState.Running } tool:
+                        Replace(at, tool with { State = ToolCallState.Failed });
+                        break;
+                    case PermissionEntry { Outcome: PermissionOutcome.Waiting } prompt when processEnded:
+                        Replace(at, prompt with { Outcome = PermissionOutcome.Withdrawn });
+                        break;
+                }
+            }
+        }
+
+        private void Replace(int at, TranscriptEntry entry)
+        {
+            Transcript = Transcript with { Entries = Transcript.Entries.SetItem(at, entry) };
+            _changes.Add(new TranscriptEntryChanged(Transcript.SessionId, entry, false));
+        }
+    }
+}
+
+/// <summary>What a workspace's agent is doing, as the app shows it (session-state decision).</summary>
+public enum SessionActivity
+{
+    /// <summary>未啟動: the app has no session of the workspace.</summary>
+    None,
+
+    /// <summary>執行中: a turn runs.</summary>
+    Working,
+
+    /// <summary>等你: a permission prompt waits.</summary>
+    Waiting,
+
+    /// <summary>閒置: no turn runs; the next message continues the session.</summary>
+    Idle,
+
+    /// <summary>失敗: claude ended on its own or could not start.</summary>
+    Failed,
+}
+
+/// <summary>What a terminal's agent does in a workspace; <see cref="At"/> is when it was last active, null when the list does not say.</summary>
+public sealed record TerminalAgent(AgentActivity Activity, DateTimeOffset? At);
+
+/// <summary>Reads the app's sessions out of a snapshot: one rule for the panel, the sessions page and <see cref="WorkspaceStatus"/>.</summary>
+public static class WorkspaceSessions
+{
+    /// <summary>The app's session of the workspace: the one that opened or ended last; null when there is none.</summary>
+    public static AgentSessionInfo? Find(HubState state, string workspaceId)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        AgentSessionInfo? latest = null;
+        foreach (var session in state.Sessions)
+        {
+            if (string.Equals(session.WorkspaceId, workspaceId, StringComparison.Ordinal) && (latest is null || session.At >= latest.At))
+            {
+                latest = session;
+            }
+        }
+
+        return latest;
+    }
+
+    public static SessionActivity ActivityOf(HubState state, string workspaceId) =>
+        Find(state, workspaceId) is { } session ? ActivityOf(state, session) : SessionActivity.None;
+
+    /// <summary>When the session's agent was last active.</summary>
+    public static DateTimeOffset LastActivityAt(HubState state, AgentSessionInfo session)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(session);
+        return state.Transcripts.GetValueOrDefault(session.SessionId)?.LastActivityAt ?? session.At;
+    }
+
+    /// <summary>
+    /// What a terminal's agent does in the workspace; null when the list shows none. The sessions that are not the app's
+    /// are the terminal's (by-session), merged as the CLI does it. A CLI that does not name them leaves only the time to
+    /// tell whose the one state is (who-wrote-the-list).
+    /// </summary>
+    public static TerminalAgent? TerminalAgentOf(HubState state, WorkspaceInfo workspace)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(workspace);
+        if (workspace.Sessions is not { } sessions)
+        {
+            return IsListOfTerminal(state, workspace) ? new(workspace.Activity, workspace.ActivityUpdatedAt) : null;
+        }
+
+        var terminals = sessions.Where(s => IsTerminals(state, workspace.Id, s)).ToList();
+        if (terminals.Count == 0)
+        {
+            return null;
+        }
+
+        var activity = terminals.Any(s => s.Activity == AgentActivity.Waiting) ? AgentActivity.Waiting
+            : terminals.Any(s => s.Activity == AgentActivity.Running) ? AgentActivity.Running
+            : AgentActivity.Idle;
+        return new(activity, terminals.Where(s => s.Activity == activity).Max(s => s.UpdatedAt));
+    }
+
+    /// <summary>
+    /// True when the next message may start a second agent beside a terminal's (terminal-also-running,
+    /// second-agent-warning); never while the app's agent works or waits (warning-at-work). For a stopped session any
+    /// activity of the list counts, also one that <see cref="TerminalAgentOf"/> takes for the app's own: that one only
+    /// chooses what to show, while here a missing warning means two agents in the same files and a needless one costs a
+    /// click.
+    /// </summary>
+    public static bool IsTerminalAgentActive(HubState state, string workspaceId) =>
+        state.Workspaces.FirstOrDefault(w => string.Equals(w.Id, workspaceId, StringComparison.Ordinal)) is { } workspace
+        && ActivityOf(state, workspaceId) is not (SessionActivity.Working or SessionActivity.Waiting)
+        && (Find(state, workspaceId) is { State: AgentSessionState.Stopped }
+            ? workspace.Activity
+            : TerminalAgentOf(state, workspace)?.Activity ?? AgentActivity.Idle) != AgentActivity.Idle;
+
+    /// <summary>What the session's agent is doing; a chat without a workspace has no other state (chat-page-layout).</summary>
+    public static SessionActivity ActivityOf(HubState state, AgentSessionInfo session)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(session);
+        return session.State == AgentSessionState.Failed ? SessionActivity.Failed
+        : state.Permissions.Any(p => p.Ask.SessionId == session.SessionId) ? SessionActivity.Waiting
+        : state.Transcripts.GetValueOrDefault(session.SessionId)?.TurnRunning == true ? SessionActivity.Working
+        : SessionActivity.Idle;
+    }
+
+    // Not an id of the app's sessions of this workspace, or one of them that a terminal resumed (resumed-in-a-terminal).
+    // An agent of the app that came here from another workspace must not be left out: no state of this one shows it.
+    private static bool IsTerminals(HubState state, string workspaceId, ListedSession listed) =>
+        string.IsNullOrEmpty(listed.Id)
+        || state.Sessions.FirstOrDefault(s => string.Equals(s.WorkspaceId, workspaceId, StringComparison.Ordinal) && IsIdOf(state, s, listed.Id)) is not { } own
+        || (listed.Activity != AgentActivity.Idle && IsAfter(state, own, listed.UpdatedAt));
+
+    /// <summary>True when <paramref name="id"/> is the session's own id or one its claudes reported.</summary>
+    internal static bool IsIdOf(HubState state, AgentSessionInfo session, string id) =>
+        string.Equals(session.SessionId.ToString(), id, StringComparison.OrdinalIgnoreCase)
+        || state.Transcripts.GetValueOrDefault(session.SessionId)?.ReportedIds.Contains(id) == true;
+
+    // True when a terminal's agent wrote the one state that the list has per workspace.
+    private static bool IsListOfTerminal(HubState state, WorkspaceInfo workspace) =>
+        Find(state, workspace.Id) is not { } session || IsAfter(state, session, workspace.ActivityUpdatedAt);
+
+    /// <summary>
+    /// True when a state written at <paramref name="updatedAt"/> is not the app's agent's. The sforge hooks write it for
+    /// the app's claude too: one that is not newer than the app's agent is what that left behind (neither an interrupt
+    /// nor the end of claude resets it), and nobody can tell while the app's agent is at work.
+    /// </summary>
+    private static bool IsAfter(HubState state, AgentSessionInfo session, DateTimeOffset? updatedAt)
+    {
+        if (ActivityOf(state, session) is SessionActivity.Working or SessionActivity.Waiting || updatedAt is not { } updated)
+        {
+            return false;
+        }
+
+        // At the same instant only a stopped session's state is a terminal's: a claude that failed may have written it last.
+        var last = LastActivityAt(state, session);
+        return updated > last || (updated == last && session.State == AgentSessionState.Stopped);
+    }
+}

@@ -1,0 +1,86 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Sforge.App.Core.Chat;
+using Sforge.App.Core.Setup;
+
+namespace Sforge.App.Core.Localization;
+
+/// <summary>
+/// The app's own settings, kept in <c>&lt;data-dir&gt;\settings.json</c>: the UI language (<c>locale</c>) and the
+/// permission mode of new sessions (<c>permissionMode</c>, settings-file). Saving one key keeps the other.
+/// </summary>
+public sealed class AppSettings(string dataRoot, IFileSystem files) : IPermissionModeStore
+{
+    private const string LocaleKey = "locale";
+    private const string PermissionModeKey = "permissionMode";
+    private const string SystemValue = "system";
+
+    private readonly IFileSystem _files = files;
+
+    public string FilePath => Path.Combine(dataRoot, "settings.json");
+
+    /// <summary>The saved language; <see cref="LocaleChoice.System"/> when nothing usable is saved.</summary>
+    public LocaleChoice LoadLocale() => ReadString(LocaleKey) switch
+    {
+        "zh-TW" => LocaleChoice.TraditionalChinese,
+        "en" => LocaleChoice.English,
+        _ => LocaleChoice.System,
+    };
+
+    /// <summary>Saves the language; a failed write throws the file system's exception.</summary>
+    public void SaveLocale(LocaleChoice choice)
+    {
+        var value = choice switch
+        {
+            LocaleChoice.TraditionalChinese => AppLocale.TraditionalChinese.ToTag(),
+            LocaleChoice.English => AppLocale.English.ToTag(),
+            _ => SystemValue,
+        };
+        WriteString(LocaleKey, value);
+    }
+
+    /// <inheritdoc />
+    public PermissionMode LoadPermissionMode() => PermissionModes.Parse(ReadString(PermissionModeKey)) ?? PermissionMode.Auto;
+
+    /// <inheritdoc />
+    public void SavePermissionMode(PermissionMode mode) => WriteString(PermissionModeKey, mode.ToCliValue());
+
+    private string? ReadString(string key) =>
+        ReadObject() is { } settings && settings[key] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+
+    // Sets one key and keeps every other key the file holds; an unreadable file starts over.
+    private void WriteString(string key, string value)
+    {
+        var settings = ReadObject() ?? [];
+        settings[key] = value;
+        _files.WriteAllText(FilePath, settings.ToJsonString());
+    }
+
+    // The file's JSON object; null when there is no file or it holds no JSON object.
+    private JsonObject? ReadObject()
+    {
+        string? text;
+        try
+        {
+            text = _files.ReadAllText(FilePath);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        try
+        {
+            return JsonNode.Parse(text) as JsonObject;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+}

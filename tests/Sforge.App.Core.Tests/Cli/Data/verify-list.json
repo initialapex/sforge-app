@@ -1,0 +1,55 @@
+{
+  "exitCode": 0,
+  "message": "1/3 cases verified at HEAD f9706e0.\n- \u0027device-list.order\u0027 was verified at 8df09fa, not at HEAD f9706e0: verify it again.\n- \u0027device-list.offline-look\u0027 has no verification result.",
+  "data": {
+    "head": "f9706e0ecc702998bc56f73c9b5d5c69d835b726",
+    "cases": [
+      {
+        "id": "device-list.reconnect-refresh",
+        "level": "auto",
+        "latest": {
+          "result": "PASS\u002BNOTES",
+          "commit": "f9706e0ecc702998bc56f73c9b5d5c69d835b726",
+          "by": "verifier",
+          "evidence": ".sforge/evidence/device-list.reconnect-refresh",
+          "note": "Online after 1.4 s",
+          "recordedAt": "2026-12-11T00:42:20.0861611+08:00"
+        },
+        "atHead": true,
+        "ok": true,
+        "problem": null
+      },
+      {
+        "id": "device-list.order",
+        "level": "auto",
+        "latest": {
+          "result": "PASS",
+          "commit": "8df09fa6ab343ed08723aa0736dc17c1ec55bc84",
+          "by": "verifier",
+          "evidence": ".sforge/evidence/device-list.order",
+          "note": null,
+          "recordedAt": "2026-12-11T00:42:19.6905671+08:00"
+        },
+        "atHead": false,
+        "ok": false,
+        "problem": "\u0027device-list.order\u0027 was verified at 8df09fa, not at HEAD f9706e0: verify it again."
+      },
+      {
+        "id": "device-list.offline-look",
+        "level": "manual",
+        "latest": null,
+        "atHead": false,
+        "ok": false,
+        "problem": "\u0027device-list.offline-look\u0027 has no verification result."
+      }
+    ],
+    "summary": {
+      "total": 3,
+      "ok": 1,
+      "unverified": 1,
+      "failed": 0,
+      "outdated": 1,
+      "needsDeveloper": 0
+    }
+  }
+}

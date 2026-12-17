@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Logic shared by the app and the tests. No WPF and no WebView2 here. Windows-only: pipe ACLs and the registry. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The permission tool (the MCP mode of sforge-app.exe) is a stdio MCP server (APP-22). -->
+    <PackageReference Include="ModelContextProtocol" />
+    <!-- Hosts that server on stdio (WithStdioServerTransport). -->
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+  </ItemGroup>
+
+  <!-- The version comes from the git tags (tools/Update-GitVersion.ps1). -->
+  <Import Project="..\..\tools\GitVersion.targets" />
+
+</Project>

@@ -1,0 +1,509 @@
+using System.Collections.Concurrent;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Sforge.App.Core.Permissions;
+
+namespace Sforge.App.Core.Chat;
+
+/// <summary>
+/// One <c>claude -p</c> process in stream-json mode (APP-22). One background reader turns claude's stdout lines into
+/// <see cref="ChatEvent"/>s in the order claude printed them; when both outputs have ended and the process has
+/// exited, the session unregisters from permission prompts and raises <see cref="SessionEnded"/>.
+/// </summary>
+internal sealed class ClaudeSession(
+    ClaudeSessionSpec spec,
+    ClaudeLaunchSettings settings,
+    IInteractiveProcessStarter starter,
+    IEnvironmentSource environment,
+    IPermissionRegistry permissions,
+    TimeProvider time) : IClaudeSession
+{
+    private static readonly TimeSpan StopGrace = TimeSpan.FromSeconds(5);
+
+    // How long a set_permission_mode request waits for claude's control_response (live-switch).
+    private static readonly TimeSpan ControlAnswerTimeout = TimeSpan.FromSeconds(10);
+
+    // Enough of stderr to show why claude ended, without keeping a long run's output.
+    private const int StdErrTailLength = 4096;
+
+    private const string NotRunningReason = "claude is not running";
+    private const string NoAnswerReason = "claude did not answer within 10 s";
+    private const string EndedReason = "claude ended before it answered";
+
+    private readonly object _gate = new();
+    private readonly SemaphoreSlim _stdinLock = new(1, 1);
+    private readonly TaskCompletionSource _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private IInteractiveProcess? _process;
+    private Task<int>? _exit;
+    private Task? _stop;
+    private volatile bool _stopped;
+
+    // The set_permission_mode requests that wait for claude's answer, by request_id: the mode asked for, and the answer
+    // (null for success, else claude's error).
+    private readonly ConcurrentDictionary<string, (PermissionMode Mode, TaskCompletionSource<string?> Answer)> _modeSets = new(StringComparer.Ordinal);
+
+    // Set by an interrupt, taken by the next result: that turn ended because of it, or had already finished.
+    private bool _interrupting;
+
+    // The session's total cost before the next result line; null when a resumed session's total is unknown.
+    private decimal? _previousTotal = spec.LastTotalCostUsd;
+
+    public Guid SessionId => spec.SessionId;
+
+    public event EventHandler<ChatEvent>? EventReceived;
+
+    public Task Completion => _completion.Task;
+
+    /// <summary>The claude arguments of <paramref name="spec"/>, in the agreed order, then its extra arguments.</summary>
+    internal static List<string> Arguments(ClaudeSessionSpec spec, string mcpConfigPath) =>
+    [
+        "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+        spec.Resume ? "--resume" : "--session-id", (spec.Resume ? spec.ResumeId : null) ?? spec.SessionId.ToString(),
+        "--name", spec.Name,
+        "--mcp-config", mcpConfigPath,
+        "--permission-prompt-tool", ClaudeSessionLauncher.PermissionPromptTool,
+        "--permission-mode", spec.PermissionMode.ToCliValue(),
+        .. spec.ExtraArguments,
+    ];
+
+    public async Task StartAsync(CancellationToken cancellationToken = default)
+    {
+        lock (_gate)
+        {
+            if (_process is not null || _stop is not null)
+            {
+                throw new InvalidOperationException("The session was already started.");
+            }
+        }
+
+        var configPath = await WriteMcpConfigAsync(cancellationToken).ConfigureAwait(false);
+
+        var env = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, value) in environment.GetCurrent())
+        {
+            env[name] = value;
+        }
+
+        ClaudeProcessEnvironment.RemoveHostVariables(env, environment.GetPersistentNames());
+
+        permissions.Register(spec.SessionId, spec.WorkingDirectory, spec.SforgeExe);
+        IInteractiveProcess process;
+        try
+        {
+            process = starter.Start(new InteractiveProcessRequest(settings.ClaudeExe, Arguments(spec, configPath), spec.WorkingDirectory, env));
+        }
+        catch
+        {
+            permissions.Unregister(spec.SessionId);
+            throw;
+        }
+
+        lock (_gate)
+        {
+            _process = process;
+            _exit = process.WaitForExitAsync(CancellationToken.None);
+        }
+
+        Raise(new SessionStarted(spec.SessionId, spec.Resume));
+        _ = Task.Run(() => RunAsync(process), CancellationToken.None);
+    }
+
+    public async Task SendAsync(string text, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var process = _process;
+        if (process is null || _stopped || Completion.IsCompleted)
+        {
+            throw new InvalidOperationException("The session is not running.");
+        }
+
+        var line = new JsonObject
+        {
+            ["type"] = "user",
+            ["message"] = new JsonObject
+            {
+                ["role"] = "user",
+                ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = text }),
+            },
+        }.ToJsonString();
+
+        await WriteLineAsync(process, line, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task InterruptAsync(CancellationToken cancellationToken = default)
+    {
+        var process = _process;
+        if (process is null || _stopped || Completion.IsCompleted)
+        {
+            return;
+        }
+
+        var line = new JsonObject
+        {
+            ["type"] = "control_request",
+            ["request_id"] = Guid.NewGuid().ToString(),
+            ["request"] = new JsonObject { ["subtype"] = "interrupt" },
+        }.ToJsonString();
+
+        Volatile.Write(ref _interrupting, true);
+        try
+        {
+            await WriteLineAsync(process, line, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is IOException or ObjectDisposedException)
+        {
+            // claude ended meanwhile: there is no turn left to interrupt.
+        }
+    }
+
+    public async Task SetPermissionModeAsync(PermissionMode mode, CancellationToken cancellationToken = default)
+    {
+        var process = _process;
+        if (process is null || _stopped || Completion.IsCompleted)
+        {
+            throw new PermissionModeException(PermissionModeFailure.NotRunning, NotRunningReason);
+        }
+
+        var requestId = Guid.NewGuid().ToString();
+        var answer = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _modeSets[requestId] = (mode, answer);
+        try
+        {
+            // Armed before the request leaves, so the 10 s count from the moment claude can read it.
+            using var cancelWait = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            var timeout = Task.Delay(ControlAnswerTimeout, time, cancelWait.Token);
+            var line = new JsonObject
+            {
+                ["type"] = "control_request",
+                ["request_id"] = requestId,
+                ["request"] = new JsonObject { ["subtype"] = "set_permission_mode", ["mode"] = mode.ToCliValue() },
+            }.ToJsonString();
+            try
+            {
+                await WriteLineAsync(process, line, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception e) when (e is IOException or ObjectDisposedException)
+            {
+                throw new PermissionModeException(PermissionModeFailure.NotRunning, NotRunningReason, e);
+            }
+
+            if (await Task.WhenAny(answer.Task, timeout).ConfigureAwait(false) != answer.Task)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                throw new PermissionModeException(PermissionModeFailure.NoAnswer, NoAnswerReason);
+            }
+
+            await cancelWait.CancelAsync().ConfigureAwait(false);
+
+            // The reader raised PermissionModeChanged before it gave the answer; the end of claude answers EndedReason.
+            if (await answer.Task.ConfigureAwait(false) is { } error)
+            {
+                throw ReferenceEquals(error, EndedReason)
+                    ? new PermissionModeException(PermissionModeFailure.NotRunning, error)
+                    : new PermissionModeException(PermissionModeFailure.Refused, error);
+            }
+        }
+        finally
+        {
+            _modeSets.TryRemove(requestId, out _);
+        }
+    }
+
+    private async Task WriteLineAsync(IInteractiveProcess process, string line, CancellationToken cancellationToken)
+    {
+        await _stdinLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            // One stream-json line per message; "\n" rather than WriteLine so the line ends the same everywhere.
+            await process.StandardInput.WriteAsync(line + "\n").ConfigureAwait(false);
+            await process.StandardInput.FlushAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _stdinLock.Release();
+        }
+    }
+
+    public Task StopAsync()
+    {
+        lock (_gate)
+        {
+            if (_process is null || _exit is null)
+            {
+                // Never started: nothing runs, and a later start is refused.
+                _stop ??= Task.CompletedTask;
+                return _stop;
+            }
+
+            var process = _process;
+            var exit = _exit;
+            return _stop ??= Task.Run(() => StopCoreAsync(process, exit));
+        }
+    }
+
+    private async Task StopCoreAsync(IInteractiveProcess process, Task<int> exit)
+    {
+        if (Completion.IsCompleted)
+        {
+            return;
+        }
+
+        _stopped = true;
+        await _stdinLock.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            process.StandardInput.Close();
+        }
+        catch (IOException)
+        {
+            // claude already closed its end.
+        }
+        catch (ObjectDisposedException)
+        {
+            // The process ended and its streams are gone.
+        }
+        finally
+        {
+            _stdinLock.Release();
+        }
+
+        using var cancelGrace = new CancellationTokenSource();
+        var grace = Task.Delay(StopGrace, time, cancelGrace.Token);
+        if (await Task.WhenAny(exit, grace).ConfigureAwait(false) != exit)
+        {
+            process.KillTree();
+        }
+
+        await cancelGrace.CancelAsync().ConfigureAwait(false);
+        await Completion.ConfigureAwait(false);
+    }
+
+    private async Task<string> WriteMcpConfigAsync(CancellationToken cancellationToken)
+    {
+        var path = Path.Combine(settings.DataRoot, "sessions", spec.SessionId.ToString(), "mcp.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var config = new JsonObject
+        {
+            ["mcpServers"] = new JsonObject
+            {
+                ["sforge_app"] = new JsonObject
+                {
+                    ["type"] = "stdio",
+                    ["command"] = settings.AppExe,
+                    ["args"] = new JsonArray(
+                        PermissionMcpServer.ModeArgument, "--pipe", permissions.PipeName, "--session", spec.SessionId.ToString()),
+                },
+            },
+        };
+        await File.WriteAllTextAsync(path, config.ToJsonString(), cancellationToken).ConfigureAwait(false);
+        return path;
+    }
+
+    private async Task RunAsync(IInteractiveProcess process)
+    {
+        var stderr = ReadTailAsync(process.StandardError);
+        await ReadEventsAsync(process.StandardOutput).ConfigureAwait(false);
+        var tail = await stderr.ConfigureAwait(false);
+        var exitCode = await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+
+        permissions.Unregister(spec.SessionId);
+        try
+        {
+            Raise(new SessionEnded(spec.SessionId, _stopped, exitCode, tail));
+        }
+        finally
+        {
+            process.Dispose();
+            _completion.TrySetResult();
+        }
+    }
+
+    private async Task ReadEventsAsync(TextReader stdout)
+    {
+        while (await stdout.ReadLineAsync().ConfigureAwait(false) is { } line)
+        {
+            if (string.IsNullOrWhiteSpace(line))
+            {
+                continue;
+            }
+
+            List<ChatEvent> events;
+            (TaskCompletionSource<string?> Answer, string? Error)? modeSet = null;
+            try
+            {
+                using var document = JsonDocument.Parse(line);
+                if (StringOf(document.RootElement, "type") == "control_response")
+                {
+                    modeSet = ModeSetAnswer(document.RootElement, out events);
+                }
+                else
+                {
+                    events = Parse(document.RootElement);
+                }
+            }
+            catch (JsonException)
+            {
+                // Not a stream-json line: skip it and keep reading.
+                continue;
+            }
+
+            foreach (var e in events)
+            {
+                Raise(e);
+            }
+
+            // After the event, so a caller that awaited the switch finds the new mode already known.
+            modeSet?.Answer.TrySetResult(modeSet.Value.Error);
+        }
+
+        // claude ended: no switch that still waits will be answered.
+        foreach (var (_, (_, answer)) in _modeSets)
+        {
+            answer.TrySetResult(EndedReason);
+        }
+    }
+
+    // The answer to a set_permission_mode request of this session; null for other control responses. A success raises
+    // PermissionModeChanged.
+    private (TaskCompletionSource<string?> Answer, string? Error)? ModeSetAnswer(JsonElement root, out List<ChatEvent> events)
+    {
+        events = [];
+        if (PropertyOf(root, "response") is not { } response
+            || StringOf(response, "request_id") is not { } requestId
+            || !_modeSets.TryRemove(requestId, out var waiting))
+        {
+            return null;
+        }
+
+        var subtype = StringOf(response, "subtype");
+        if (subtype == "success")
+        {
+            events.Add(new PermissionModeChanged(spec.SessionId, waiting.Mode));
+            return (waiting.Answer, null);
+        }
+
+        var error = StringOf(response, "error");
+        return (waiting.Answer, string.IsNullOrWhiteSpace(error) ? $"claude answered {subtype ?? "without a result"}" : error);
+    }
+
+    private static async Task<string> ReadTailAsync(TextReader stderr)
+    {
+        var tail = new StringBuilder();
+        while (await stderr.ReadLineAsync().ConfigureAwait(false) is { } line)
+        {
+            tail.Append(line).Append('\n');
+            if (tail.Length > StdErrTailLength)
+            {
+                tail.Remove(0, tail.Length - StdErrTailLength);
+            }
+        }
+
+        return tail.ToString();
+    }
+
+    /// <summary>The events of one stream-json line; lines of other types raise nothing.</summary>
+    private List<ChatEvent> Parse(JsonElement root)
+    {
+        var id = spec.SessionId;
+        var events = new List<ChatEvent>();
+        switch (StringOf(root, "type"))
+        {
+            case "system" when StringOf(root, "subtype") == "init":
+                events.Add(new SessionInitialized(id, StringOf(root, "session_id") ?? string.Empty, StringOf(root, "model")));
+                break;
+
+            case "stream_event":
+                if (PropertyOf(root, "event") is { } streamEvent
+                    && StringOf(streamEvent, "type") == "content_block_delta"
+                    && PropertyOf(streamEvent, "delta") is { } delta
+                    && StringOf(delta, "type") == "text_delta"
+                    && StringOf(delta, "text") is { } deltaText)
+                {
+                    events.Add(new TextDelta(id, deltaText));
+                }
+
+                break;
+
+            case "assistant":
+                foreach (var block in ContentBlocks(root))
+                {
+                    switch (StringOf(block, "type"))
+                    {
+                        case "text" when StringOf(block, "text") is { } text:
+                            events.Add(new AssistantText(id, text));
+                            break;
+                        case "tool_use":
+                            var input = PropertyOf(block, "input")?.Clone() ?? default;
+                            events.Add(new ToolCalled(id, StringOf(block, "id") ?? string.Empty, StringOf(block, "name") ?? string.Empty, input));
+                            break;
+                    }
+                }
+
+                break;
+
+            case "user":
+                foreach (var block in ContentBlocks(root).Where(b => StringOf(b, "type") == "tool_result"))
+                {
+                    events.Add(new ToolResult(id, StringOf(block, "tool_use_id") ?? string.Empty, ToolResultText(block), BoolOf(block, "is_error")));
+                }
+
+                break;
+
+            case "result":
+                events.Add(Completed(root));
+                break;
+        }
+
+        return events;
+    }
+
+    private TurnCompleted Completed(JsonElement result)
+    {
+        var total = PropertyOf(result, "total_cost_usd") is { ValueKind: JsonValueKind.Number } cost && cost.TryGetDecimal(out var value)
+            ? value
+            : (decimal?)null;
+
+        // A turn costs the difference to the previous total; unknown when either total is unknown.
+        decimal? turn = total is not null && _previousTotal is not null ? total - _previousTotal : null;
+        if (total is not null)
+        {
+            _previousTotal = total;
+        }
+
+        var subtype = StringOf(result, "subtype") ?? string.Empty;
+        var interrupting = Interlocked.Exchange(ref _interrupting, false);
+        return new TurnCompleted(spec.SessionId, subtype, BoolOf(result, "is_error"), StringOf(result, "result"), total ?? 0m, turn)
+        {
+            // A turn that finished before the interrupt reached claude ended normally.
+            Interrupted = interrupting && subtype == "error_during_execution",
+        };
+    }
+
+    private static IEnumerable<JsonElement> ContentBlocks(JsonElement line) =>
+        PropertyOf(line, "message") is { } message && PropertyOf(message, "content") is { ValueKind: JsonValueKind.Array } content
+            ? content.EnumerateArray().Where(b => b.ValueKind == JsonValueKind.Object)
+            : [];
+
+    // A tool result's content is a string or a list of blocks, of which the text blocks are joined.
+    private static string ToolResultText(JsonElement block) =>
+        PropertyOf(block, "content") switch
+        {
+            { ValueKind: JsonValueKind.String } text => text.GetString() ?? string.Empty,
+            { ValueKind: JsonValueKind.Array } blocks => string.Join(
+                "\n",
+                blocks.EnumerateArray().Where(b => b.ValueKind == JsonValueKind.Object && StringOf(b, "type") == "text").Select(b => StringOf(b, "text"))),
+            _ => string.Empty,
+        };
+
+    private static JsonElement? PropertyOf(JsonElement element, string name) =>
+        element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) ? value : null;
+
+    private static string? StringOf(JsonElement element, string name) =>
+        PropertyOf(element, name) is { ValueKind: JsonValueKind.String } value ? value.GetString() : null;
+
+    private static bool BoolOf(JsonElement element, string name) =>
+        PropertyOf(element, name) is { ValueKind: JsonValueKind.True };
+
+    private void Raise(ChatEvent e) => EventReceived?.Invoke(this, e);
+}

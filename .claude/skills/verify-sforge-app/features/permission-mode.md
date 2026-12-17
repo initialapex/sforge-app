@@ -1,0 +1,59 @@
+# Permission mode and allow for the session
+
+Every session the app starts runs claude with `--permission-mode <mode>` (manual, acceptEdits or auto). The mode is
+the default in `<data folder>\settings.json` (`permissionMode`, beside `locale`): auto until the developer picks
+another, then the last pick. New chats, workspace leads, resumed and restarted sessions all start in it.
+
+The composer of the chat panel and the 對話 page shows the mode (`chat-mode`, "權限 自動 ▼") and opens a menu upward
+(`chat-mode-menu`, items `chat-mode-manual`, `chat-mode-acceptEdits`, `chat-mode-auto`). A pick saves the default;
+when the session's claude runs it is switched at once with the stream-json `control_request`
+`set_permission_mode` (`IConversations.SetPermissionModeAsync`), the button reads "切換到<mode>…" (aria-disabled)
+until claude answers, and the stream gets the line `chat-mode-line` "權限模式改為「<mode>」". An error answer, no
+answer in 10 s, or a claude that ended shows `chat-mode-error` (role=alert) with `chat-mode-retry`; the button keeps
+the actual mode and the default stays the pick. Without a running claude a pick only saves the default.
+
+A Normal permission prompt with a rule (see [permission.md](permission.md), `SessionRules.For`) offers 拒絕… |
+這段 session 都允許 `<rule>` | 允許一次 (default): `InboxPermissionAllowSession-<request>` in the inbox and
+`perm-allow-session-<request>` on the chat stream's card. After it the stream shows `perm-answer-<request>`
+"你允許了這段 session 的 <rule>". Risky, PowerShell and chained commands offer allow once only.
+
+## Entry points
+- `ConversationPageClient` (`ModeView`, `PickMode`, `RetryMode`), shared by `ChatPanelViewModel` and `ChatPageViewModel`;
+  the page messages `permission-mode` and `permission-mode-retry`.
+- `PermissionItemViewModel.AllowForSessionCommand` (inbox); the page's `answer` message with `forSession: true`.
+- `AppSettings.LoadPermissionMode` / `SavePermissionMode` (`IPermissionModeStore`).
+
+## Cases
+
+### permission-mode.default, permission-mode.start-default, chat-mode.pick, chat-mode.pick-idle, permission.session-offer  [auto]
+- `dotnet test Sforge.App.slnx -c Release --filter "AC=<case id>"`: the tests are in both test projects
+  (`AppSettingsPermissionModeTests`, `PermissionModeSessionsTests`, `ChatPanelModeTests`, `ChatPageModeTests`,
+  `InboxSessionRuleTests`, `ChatPanelSessionRuleTests`, `PermissionSessionRuleTests`).
+
+### permission-mode.live  [agent]
+- Preconditions: the Release build launched as [chat-panel.md](chat-panel.md) says, with a fresh data folder and
+  `--claude-args '--setting-sources project --strict-mcp-config --model sonnet'` (auto mode was proven with sonnet).
+- Steps:
+  1. New chat: `chat-mode` shows 自動. Ask it to run Bash `mkdir live-a` -> no permission card; the folder exists.
+  2. Open `chat-mode`, pick `chat-mode-manual` -> `chat-mode-line` "權限模式改為「手動確認」"; `chat-mode` shows 手動確認;
+     settings.json holds `"permissionMode":"manual"`.
+  3. Ask it to run Bash `mkdir live-b` -> a card; `InboxPermissionAllowSession-<id>` reads "這段 session 都允許 mkdir *";
+     click it -> the folder exists; `perm-answer-<id>` reads "你允許了這段 session 的 mkdir *".
+  4. Ask it to run Bash `mkdir live-c` -> no card; the folder exists.
+  5. Ask it to run Bash `git push --force origin develop` -> a Risky card without `InboxPermissionAllowSession-<id>`; deny.
+  6. Another new chat -> `chat-mode` shows 手動確認; its claude's command line holds `--permission-mode manual`.
+  7. Focus `chat-mode`, Enter, 3 -> 自動 and focus on `chat-composer`; Enter, Esc -> the menu closes, focus on `chat-mode`.
+- Evidence: page values and screenshots per step, the claude command lines (`Get-CimInstance Win32_Process`).
+
+### permission-mode.switch-failed-view  [agent]
+- The failure itself is chat-mode.pick; this checks how the page draws it. Deliver through the page's bridge
+  (`scripts/chat-page.ps1` dispatching a `MessageEvent` on `chrome.webview`) a captured header changed to the failed
+  shape of chat-mode.pick step 4 -> `chat-mode-error` with `chat-mode-retry`, `chat-mode` on the actual mode, the text
+  box still takes input. A switching header -> `chat-mode` reads 切換到手動確認… with aria-disabled; `chat-send` works.
+
+## Gotchas
+- claude answers `set_permission_mode` manual with `{"mode":"default"}`: manual is claude's default mode.
+- Its `PermissionModeChanged` event can arrive before the control_response, so a header still switching may already
+  carry the new mode.
+- claude ignores a prefix session rule for the PowerShell tool, and checks each part of a chained Bash command on its
+  own; that is why neither is offered.

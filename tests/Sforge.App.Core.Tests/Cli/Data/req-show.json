@@ -1,0 +1,193 @@
+{
+  "exitCode": 0,
+  "message": "20261211-demo: Demo workshop (phase spec)\nDecisions 2, acceptance cases 3, open 2, progress 3/5\n- offline-detection: How does the program decide that a device is Offline?\n- offline-timeout: After how long without data is a device shown as Offline?\nBroken source of \u0027list-order\u0027: the thread \u002720261211-0042-missing\u0027 does not exist in .sforge/threads.",
+  "data": {
+    "path": "C:\\work\\repo\\wt\\20261211-demo\\.sforge\\req.md",
+    "frontmatter": {
+      "sforge-req": "1",
+      "id": "20261211-demo",
+      "title": "Demo workshop",
+      "type": "feat",
+      "phase": "spec",
+      "branch": "feat/demo",
+      "base": "develop",
+      "created": "2026-12-11T00:41:48\u002B08:00"
+    },
+    "goal": "Refresh the device list after a reconnect.",
+    "decisions": [
+      {
+        "name": "refresh-trigger",
+        "decision": "The list refreshes when DeviceService raises Reconnected.",
+        "why": "The service already knows the connection state.",
+        "by": "developer",
+        "evidence": ".sforge/scratch/probe.log",
+        "source": {
+          "text": "20261211-0042-refresh#20261210164202774-9bc578",
+          "thread": "20261211-0042-refresh",
+          "message": "20261210164202774-9bc578",
+          "problem": null
+        },
+        "fields": {
+          "decision": "The list refreshes when DeviceService raises Reconnected.",
+          "why": "The service already knows the connection state.",
+          "by": "developer",
+          "evidence": ".sforge/scratch/probe.log",
+          "source": "20261211-0042-refresh#20261210164202774-9bc578"
+        }
+      },
+      {
+        "name": "list-order",
+        "decision": "Devices stay in the order they connected.",
+        "why": null,
+        "by": "agent",
+        "evidence": null,
+        "source": {
+          "text": "20261211-0042-missing#20261210164202774-000000",
+          "thread": "20261211-0042-missing",
+          "message": "20261210164202774-000000",
+          "problem": "the thread \u002720261211-0042-missing\u0027 does not exist in .sforge/threads."
+        },
+        "fields": {
+          "decision": "Devices stay in the order they connected.",
+          "by": "agent",
+          "source": "20261211-0042-missing#20261210164202774-000000"
+        }
+      }
+    ],
+    "acceptance": [
+      {
+        "id": "device-list.reconnect-refresh",
+        "level": "auto",
+        "review": "no",
+        "given": "One simulated device is connected.",
+        "steps": [
+          "Disconnect the device -\u003E the list shows it as Offline.",
+          "Reconnect it -\u003E within 2 seconds the list shows it as Online, and the selection is kept."
+        ],
+        "evidence": "DeviceListTests.Reconnect_RefreshesDeviceList",
+        "fields": {
+          "level": "auto",
+          "review": "no",
+          "given": "One simulated device is connected.",
+          "steps": "1. Disconnect the device -\u003E the list shows it as Offline.\n2. Reconnect it -\u003E within 2 seconds the list shows it as Online,\nand the selection is kept.",
+          "evidence": "DeviceListTests.Reconnect_RefreshesDeviceList"
+        }
+      },
+      {
+        "id": "device-list.order",
+        "level": "auto",
+        "review": null,
+        "given": "Two devices.",
+        "steps": [
+          "Connect B, then A -\u003E B is first."
+        ],
+        "evidence": null,
+        "fields": {
+          "level": "auto",
+          "given": "Two devices.",
+          "steps": "1. Connect B, then A -\u003E B is first."
+        }
+      },
+      {
+        "id": "device-list.offline-look",
+        "level": "manual",
+        "review": "needed",
+        "given": null,
+        "steps": [
+          "Unplug the device -\u003E the row turns grey."
+        ],
+        "evidence": null,
+        "fields": {
+          "level": "manual",
+          "review": "needed",
+          "steps": "1. Unplug the device -\u003E the row turns grey."
+        }
+      }
+    ],
+    "open": [
+      {
+        "name": "offline-detection",
+        "question": "How does the program decide that a device is Offline?",
+        "options": [
+          "no heartbeat for a while",
+          "the driver\u0027s disconnect event"
+        ],
+        "recommend": "no heartbeat for a while",
+        "why": "The driver raises disconnect only for USB devices.",
+        "evidence": null,
+        "after": null,
+        "source": null,
+        "fields": {
+          "question": "How does the program decide that a device is Offline?",
+          "options": "no heartbeat for a while | the driver\u0027s disconnect event",
+          "recommend": "no heartbeat for a while",
+          "why": "The driver raises disconnect only for USB devices."
+        }
+      },
+      {
+        "name": "offline-timeout",
+        "question": "After how long without data is a device shown as Offline?",
+        "options": [
+          "10 s",
+          "30 s",
+          "60 s"
+        ],
+        "recommend": "30 s",
+        "why": "The device sends a heartbeat every 10 s.",
+        "evidence": "heartbeat.log",
+        "after": "offline-detection",
+        "source": null,
+        "fields": {
+          "question": "After how long without data is a device shown as Offline?",
+          "options": "10 s | 30 s | 60 s",
+          "recommend": "30 s",
+          "why": "The device sends a heartbeat every 10 s.",
+          "evidence": "heartbeat.log",
+          "after": "offline-detection"
+        }
+      }
+    ],
+    "progress": {
+      "steps": [
+        {
+          "id": "1",
+          "depth": 0,
+          "status": "done",
+          "text": "Run phase \u0060start\u0060.",
+          "note": null
+        },
+        {
+          "id": "1.1",
+          "depth": 1,
+          "status": "done",
+          "text": "Start the workshop.",
+          "note": null
+        },
+        {
+          "id": "1.2",
+          "depth": 1,
+          "status": "na",
+          "text": "Write Goal.",
+          "note": "n/a: Goal came with the request"
+        },
+        {
+          "id": "2",
+          "depth": 0,
+          "status": "doing",
+          "text": "Read the code.",
+          "note": "waiting for the driver source"
+        },
+        {
+          "id": "3",
+          "depth": 0,
+          "status": "todo",
+          "text": "Write the acceptance cases.",
+          "note": null
+        }
+      ],
+      "next": "2",
+      "closed": 3,
+      "total": 5
+    }
+  }
+}

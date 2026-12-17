@@ -1,0 +1,206 @@
+using Sforge.App.Core.Chat;
+
+namespace Sforge.App.Core.Bridge;
+
+/// <summary>What a conversation entry looks like on the page.</summary>
+public enum EntryKind
+{
+    /// <summary>The developer's message, plain text.</summary>
+    Me,
+
+    /// <summary>The agent's text, markdown.</summary>
+    Agent,
+
+    /// <summary>A tool call: one line that expands to <see cref="EntryView.Detail"/>.</summary>
+    Tool,
+
+    /// <summary>A permission prompt that waits; <see cref="EntryView.Permission"/> is set.</summary>
+    Permission,
+
+    /// <summary>A quiet line in the middle: an answered prompt, a turn's end.</summary>
+    Line,
+
+    /// <summary>A turn or session that ended with an error; <see cref="EntryView.Detail"/> is its output.</summary>
+    Failure,
+}
+
+/// <summary>The colour of a tool's result: it runs, it ended well, or it failed.</summary>
+public enum EntryTone
+{
+    Busy,
+    Good,
+    Bad,
+}
+
+/// <summary>
+/// The waiting permission card, with the inbox's texts and rules (permission-card-shared). A prompt that offers
+/// "allow for this session" has <see cref="AllowSessionLabel"/> (這段 session 都允許 &lt;rule&gt;) and the rule alone in
+/// <see cref="SessionRuleText"/>; both are null when it offers allow once only.
+/// </summary>
+public sealed record PermissionView(
+    string RequestId,
+    string KindText,
+    string ToolText,
+    string CommandText,
+    string? ReasonText,
+    bool IsRisky,
+    bool IsDenyDefault,
+    string AllowLabel,
+    string? AllowSessionLabel = null,
+    string? SessionRuleText = null);
+
+/// <summary>
+/// One entry as the page shows it. <see cref="Result"/> and <see cref="Tone"/> are a tool's result side;
+/// <see cref="At"/> is set when the page adds the relative time to the text. <see cref="DataId"/> names a line the checks look
+/// for (chat-mode-line, perm-answer-&lt;request&gt;: gui-design); the page names other entries by their id.
+/// </summary>
+public sealed record EntryView(
+    int Id,
+    EntryKind Kind,
+    string Text,
+    string? Detail = null,
+    string? Result = null,
+    EntryTone? Tone = null,
+    DateTimeOffset? At = null,
+    PermissionView? Permission = null,
+    string? DataId = null);
+
+/// <summary>
+/// The message box. <see cref="Prefill"/> is the text it starts with (start-message); <see cref="Warning"/> shows
+/// above it (terminal-also-running); <see cref="Hint"/> replaces the page's own hint under it; <see cref="Mode"/> is the
+/// permission mode button at its bottom left (gui-design).
+/// </summary>
+public sealed record ComposerView(
+    bool IsEnabled,
+    string Placeholder,
+    string ButtonText,
+    string? Prefill = null,
+    string? Warning = null,
+    string? Hint = null,
+    PermissionModeView? Mode = null);
+
+/// <summary>
+/// The permission mode button and its menu (mode-switch, gui-design): <see cref="Mode"/> is the mode the session's claude
+/// runs in, or the default when no claude runs; <see cref="Text"/> is the button's text, the mode's name or
+/// 切換到&lt;mode&gt;… while <see cref="IsSwitching"/>. <see cref="Error"/> is the line of a switch that failed, with
+/// <see cref="RetryText"/> (再試一次); both null otherwise.
+/// </summary>
+/// <remarks>The page compares heads: give the same <see cref="Choices"/> list each time, so an unchanged head stays equal.</remarks>
+public sealed record PermissionModeView(
+    PermissionMode Mode,
+    string Label,
+    string Text,
+    bool IsSwitching,
+    string MenuTitle,
+    IReadOnlyList<PermissionModeChoice> Choices,
+    string? Error = null,
+    string? RetryText = null);
+
+/// <summary>One entry of the permission mode menu: the mode, its name and its one-line detail.</summary>
+public sealed record PermissionModeChoice(PermissionMode Mode, string Text, string Detail);
+
+/// <summary>
+/// The head of the panel: the workspace, its state (none, working, waiting, idle, failed), whether 停止 shows, a
+/// notice in place of or under the conversation, and the composer (null before any workspace is picked).
+/// <see cref="Conversation"/> is the key the page sends back with what it asks of the shown conversation; null means
+/// <see cref="WorkspaceId"/> is the key (the chat panel). <see cref="Page"/> is what only the 對話 page shows.
+/// </summary>
+public sealed record HeaderView(
+    string? WorkspaceId,
+    string? Title,
+    string StateKey,
+    string StateText,
+    bool CanStop,
+    string? Notice,
+    ComposerView? Composer,
+    string? Conversation = null,
+    ChatPageView? Page = null);
+
+/// <summary>
+/// What the 對話 page shows besides the conversation (chat-page-layout): the new-chat prompt (要做什麼？), whether the
+/// conversation is a chat (no lead role), the workspace a chat opened, 再試一次 on its failure card, and the read-only
+/// note with 開新對話 in place of the composer.
+/// </summary>
+public sealed record ChatPageView(bool IsNew = false, bool IsChat = false, OpenedWorkspaceView? Workspace = null, bool CanRetry = false, bool IsReadOnly = false);
+
+/// <summary>
+/// The workspace a chat opened: its header chip and the green 已開工作區 card, which follows entry
+/// <see cref="AfterEntry"/> (at the end when null). <see cref="IsNew"/> is green until the conversation is opened.
+/// </summary>
+public sealed record OpenedWorkspaceView(string Id, string Title, string Detail, bool IsNew, int? AfterEntry);
+
+/// <summary>Where the page scrolls to and what it focuses.</summary>
+public enum ChatFocus
+{
+    None,
+
+    /// <summary>The waiting permission card, with its default button focused.</summary>
+    Permission,
+
+    /// <summary>The end of the conversation.</summary>
+    End,
+
+    /// <summary>The message box.</summary>
+    Composer,
+}
+
+/// <summary>App to page: everything of the shown workspace; it replaces what the page shows.</summary>
+public sealed record ConversationMessage(HeaderView Header, IReadOnlyList<EntryView> Entries) : BridgeMessage;
+
+/// <summary>App to page: the head changed, the entries did not.</summary>
+public sealed record HeaderMessage(HeaderView Header) : BridgeMessage;
+
+/// <summary>App to page: one entry of the shown conversation is new or changed.</summary>
+public sealed record EntryMessage(EntryView Entry) : BridgeMessage;
+
+/// <summary>App to page: scroll to and focus something in the shown conversation.</summary>
+public sealed record FocusMessage(ChatFocus Target) : BridgeMessage;
+
+/// <summary>
+/// App to page: what became of the <see cref="SendMessage"/> of a conversation; the page empties that composer only
+/// when it was sent. Every send gets exactly one answer: this or <see cref="ConfirmStartMessage"/>. It names the
+/// conversation as the send did.
+/// </summary>
+public sealed record SendResultMessage(string? WorkspaceId, bool Sent, string? Conversation = null) : BridgeMessage;
+
+/// <summary>App to page: ask once more before starting next to a terminal agent; yes sends the text again, confirmed.</summary>
+public sealed record ConfirmStartMessage(string? WorkspaceId, string Question, string? Conversation = null) : BridgeMessage;
+
+/// <summary>
+/// Page to app: the composer's text; it starts the session when there is none. It names the conversation by the
+/// header's <see cref="HeaderView.WorkspaceId"/> and <see cref="HeaderView.Conversation"/>.
+/// </summary>
+public sealed record SendMessage(string? WorkspaceId, string Text, bool Confirmed = false, string? Conversation = null) : BridgeMessage;
+
+/// <summary>Page to app: 停止.</summary>
+public sealed record StopTurnMessage(string? WorkspaceId, string? Conversation = null) : BridgeMessage;
+
+/// <summary>
+/// Page to app: the answer to a permission card; <see cref="Reason"/> goes with a denial; <see cref="ForSession"/> is
+/// "這段 session 都允許", which allows and adds the card's rule for the session.
+/// </summary>
+public sealed record AnswerMessage(string RequestId, bool Allow, string? Reason = null, bool ForSession = false) : BridgeMessage;
+
+/// <summary>
+/// Page to app: a mode picked in the permission mode menu of the conversation it names (as <see cref="SendMessage"/>
+/// does): it becomes the default, and a running claude switches to it.
+/// </summary>
+public sealed record PermissionModeMessage(string? WorkspaceId, PermissionMode Mode, string? Conversation = null) : BridgeMessage;
+
+/// <summary>Page to app: 再試一次 on the failed switch line: the switch that failed is sent again.</summary>
+public sealed record PermissionModeRetryMessage(string? WorkspaceId, string? Conversation = null) : BridgeMessage;
+
+/// <summary>Page to app: a link in agent text was clicked (markdown-links).</summary>
+public sealed record OpenLinkMessage(string Url) : BridgeMessage;
+
+/// <summary>Page to app: what the new-chat prompt holds now, so leaving it empty removes the draft (chat-page-layout).</summary>
+public sealed record DraftMessage(string Text) : BridgeMessage;
+
+/// <summary>Page to app: 再試一次 on the failure card of the conversation.</summary>
+public sealed record RetryMessage(string Conversation) : BridgeMessage;
+
+/// <summary>Page to app: 開新對話 under a read-only chat.</summary>
+public sealed record NewChatMessage : BridgeMessage;
+
+/// <summary>Page to app: 到工作區 or the header chip: the workspace's detail page.</summary>
+public sealed record OpenWorkspaceMessage(string WorkspaceId) : BridgeMessage;

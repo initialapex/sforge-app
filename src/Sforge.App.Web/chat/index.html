@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'">
+  <title>chat</title>
+  <link rel="stylesheet" href="../shared/theme.css">
+  <link rel="stylesheet" href="chat.css">
+  <script type="module" src="chat.js"></script>
+</head>
+<body>
+  <header id="head" class="dhead" hidden>
+    <span id="title" class="title" data-id="chat-title"></span>
+    <button id="ws-chip" class="chip" type="button" data-id="chat-workspace" hidden></button>
+    <span class="sess">
+      <span id="dot" class="sdot" aria-hidden="true"></span>
+      <span id="role" data-id="chat-role"></span>
+      <span id="state" class="state" role="status" data-id="chat-state"></span>
+    </span>
+    <button id="stop" class="iconbtn" type="button" data-id="chat-stop" hidden></button>
+  </header>
+  <div id="stream" class="stream" role="log" aria-relevant="additions" aria-labelledby="title" tabindex="0" data-id="chat-stream">
+    <p id="notice" class="empty" data-id="chat-notice" hidden></p>
+    <div id="typing" class="typing" data-id="chat-typing" hidden></div>
+  </div>
+  <!-- The 對話 page's new chat: the composer moves in here while it shows. -->
+  <main id="new" class="newchat" hidden>
+    <div class="box">
+      <h2 id="new-title" data-id="chat-new-title"></h2>
+      <p id="new-intro" class="lead" data-id="chat-new-intro"></p>
+      <div id="new-slot"></div>
+    </div>
+  </main>
+  <form id="composer" class="composer" hidden>
+    <p id="warning" class="warning" data-id="chat-warning" hidden></p>
+    <div id="confirm" class="ask" role="group" aria-labelledby="question" data-id="chat-confirm" hidden>
+      <span id="question"></span>
+      <div class="a">
+        <button id="confirm-yes" class="btn small" type="button" data-id="chat-confirm-yes"></button>
+        <button id="confirm-no" class="btn small pri" type="button" data-id="chat-confirm-no"></button>
+      </div>
+    </div>
+    <div id="mode-error" class="modefail" role="alert" data-id="chat-mode-error" hidden>
+      <span id="mode-error-text" class="txt"></span>
+      <button id="mode-retry" class="btn small" type="button" data-id="chat-mode-retry"></button>
+    </div>
+    <textarea id="box" data-id="chat-composer"></textarea>
+    <div class="row">
+      <!-- The permission mode: Tab goes text box, mode, send (gui-design). -->
+      <button id="mode" class="mode" type="button" data-id="chat-mode" aria-haspopup="menu" aria-expanded="false" aria-controls="mode-menu" hidden><span class="spin" aria-hidden="true"></span><span id="mode-label" class="k"></span> <span id="mode-text" class="v"></span></button>
+      <span id="hint" class="hint"></span>
+      <button id="send" class="btn small pri" type="submit" data-id="chat-send"></button>
+    </div>
+    <ul id="mode-menu" class="menu" role="menu" data-id="chat-mode-menu" hidden></ul>
+  </form>
+  <!-- A chat whose transcript Claude Code removed: read only, in place of the composer. -->
+  <div id="readonly" class="readonly" data-id="chat-readonly" hidden>
+    <span id="readonly-text" class="txt"></span>
+    <button id="readonly-new" class="btn small" type="button" data-id="chat-readonly-new"></button>
+  </div>
+</body>
+</html>

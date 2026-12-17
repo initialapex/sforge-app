@@ -1,0 +1,146 @@
+/* The conversation dock of the confirmed prototype (artifact D6HvXbN11aqH9NbvN6ZDQp). Colours: ../shared/theme.css. */
+* { min-width: 0; }
+[hidden] { display: none !important; }
+
+html, body { height: 100%; }
+body { display: flex; flex-direction: column; overflow: hidden; }
+
+button { font: inherit; color: inherit; cursor: pointer; }
+button[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+.btn { min-height: 36px; padding: 4px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); font-size: 14px; }
+.btn:hover { background: var(--sunk); }
+.btn.pri { background: var(--pri); color: var(--on-pri); border-color: transparent; }
+.btn.small { min-height: 32px; padding: 2px 10px; font-size: 13px; }
+
+/* head */
+.dhead { display: flex; gap: 6px; align-items: center; padding: 8px 10px; border-bottom: 1px solid var(--line); background: var(--sunk); }
+.title { flex: 1; font-size: 14px; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.sess { flex: none; border: 1px solid var(--ink); border-radius: 999px; background: var(--surface); padding: 2px 10px; min-height: 30px; font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; }
+.state { font-weight: 400; color: var(--mute); }
+.iconbtn { flex: none; border: 1px solid var(--line); background: var(--surface); border-radius: 6px; min-width: 32px; min-height: 30px; font-size: 13px; padding: 0 8px; }
+.sdot { flex: none; width: 8px; height: 8px; border-radius: 50%; }
+.sdot.none { border: 1px solid var(--mute); }
+.sdot.working { background: var(--ink); }
+.sdot.waiting { background: var(--need); }
+.sdot.idle { background: var(--line); }
+.sdot.failed { background: var(--del-ink); }
+.sdot.readonly { border: 1px solid var(--mute); }
+
+@keyframes pulse { 50% { opacity: .3; } }
+.sdot.working, .typing { animation: pulse 1.2s infinite; }
+@media (prefers-reduced-motion: reduce) { .sdot.working, .typing { animation: none; } }
+
+/* stream */
+.stream { flex: 1; overflow: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.stream:focus-visible { outline-offset: -2px; }
+.stream > * { flex: none; }
+.empty { margin: 0; padding: 20px; text-align: center; color: var(--mute); font-size: 14px; }
+.typing { font-size: 13px; color: var(--mute); }
+
+.ev-me { align-self: flex-end; max-width: 85%; background: var(--sel); border-radius: 10px; padding: 6px 10px; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ev-agent { font-size: 14px; overflow-wrap: anywhere; }
+.ev-agent .who { font-size: 12px; color: var(--mute); display: block; }
+.ev-done { font-size: 12px; color: var(--mute); text-align: center; overflow-wrap: anywhere; }
+
+.ev-tool { border: 1px solid var(--line); border-radius: 8px; font: 12px/1.5 "Roboto Mono", Consolas, monospace; background: var(--sunk); }
+.ev-tool button { border: 0; border-radius: 8px; background: none; width: 100%; text-align: left; padding: 4px 8px; display: flex; gap: 6px; align-items: baseline; }
+.ev-tool button:disabled { color: inherit; cursor: default; }
+.ev-tool .mark { flex: none; }
+.ev-tool .call { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ev-tool [aria-expanded="true"] .call { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ev-tool .res { flex: none; color: var(--mute); margin-left: auto; font-family: Roboto, "Microsoft JhengHei UI", "Noto Sans TC", sans-serif; white-space: nowrap; }
+.ev-tool .res.good { color: var(--add-ink); }
+.ev-tool .res.bad { color: var(--del-ink); }
+.ev-tool pre { margin: 0; padding: 6px 8px; border-top: 1px solid var(--line); font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--mute); }
+
+.ev-perm, .ask { border: 1px solid var(--need); background: var(--need-bg); border-radius: 10px; padding: 8px 10px; font-size: 14px; overflow-wrap: anywhere; }
+.ev-perm.warn { border-color: var(--warn); background: var(--warn-bg); }
+.ev-perm b { display: block; }
+.ev-perm code { display: block; margin: 4px 0; padding: 4px 8px; border-radius: 6px; background: var(--surface); border: 1px solid var(--line); font: 12px/1.5 "Roboto Mono", Consolas, monospace; white-space: pre-wrap; word-break: break-all; }
+.ev-perm .r { font-size: 13px; color: var(--mute); margin: 0; white-space: pre-line; }
+.ev-perm .a, .ask .a { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; margin-top: 6px; }
+.ev-perm input { flex: 1 1 180px; font: inherit; line-height: 1.5; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; }
+/* 這段 session 都允許 <rule>: the rule inline in monospace, cut with … (gui-design). */
+.ev-perm .session { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ev-perm .session .rule { display: inline; margin: 0; padding: 0 4px; border: 0; border-radius: 4px; background: var(--sunk); white-space: nowrap; word-break: normal; }
+
+.ev-fail { border: 1px solid var(--warn); background: var(--warn-bg); border-radius: 10px; padding: 8px 10px; font-size: 14px; overflow-wrap: anywhere; }
+.ev-fail p { margin: 0; }
+.ev-fail pre { margin: 4px 0 0; font: 12px/1.5 "Roboto Mono", Consolas, monospace; white-space: pre-wrap; color: var(--mute); }
+
+/* the agent's markdown */
+.md :is(p, ul, ol, pre, blockquote, div) { margin: 6px 0; }
+.md :is(ul, ol) { padding-left: 22px; }
+.md li > :is(p, ul, ol) { margin: 2px 0; }
+.md :is(h1, h2, h3, h4, h5, h6) { font-size: 15px; font-weight: 700; line-height: 1.4; margin: 12px 0 4px; }
+.md > :first-child { margin-top: 0; }
+.md > :last-child { margin-bottom: 0; }
+.md a { color: inherit; }
+.md hr { border: 0; border-top: 1px solid var(--line); }
+.md blockquote { padding-left: 10px; border-left: 3px solid var(--line); color: var(--mute); }
+.md code { font: .86em/1.5 "Roboto Mono", Consolas, monospace; background: var(--sunk); border-radius: 4px; padding: 1px 4px; }
+.md pre { background: var(--sunk); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; overflow-x: auto; }
+.md pre code { background: none; padding: 0; overflow-wrap: normal; }
+.md .table { overflow-x: auto; }
+.md table { border-collapse: collapse; font-size: 13px; overflow-wrap: normal; }
+.md :is(th, td) { border: 1px solid var(--line); padding: 2px 8px; }
+.md th { background: var(--sunk); font-weight: 700; }
+
+/* under the stream */
+.notice { margin: 0; padding: 6px 12px; border-top: 1px solid var(--line); font-size: 13px; color: var(--mute); }
+.composer { border-top: 1px solid var(--line); padding: 8px 10px; display: grid; gap: 6px; }
+.composer .warning { margin: 0; font-size: 13px; color: var(--need); }
+.composer textarea { width: 100%; min-height: 56px; max-height: 50vh; resize: vertical; font: inherit; line-height: 1.5; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; }
+.composer textarea:disabled { opacity: .45; cursor: not-allowed; }
+.composer .row { display: flex; gap: 8px; align-items: center; }
+.hint { flex: 1; font-size: 12px; color: var(--mute); }
+
+/* The permission mode button at the composer's bottom left and its menu, which opens upward (gui-design). */
+.composer { position: relative; }
+.mode { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); font-size: 13px; white-space: nowrap; }
+.mode:hover { border-color: var(--ink); }
+.mode .k { color: var(--mute); }
+.mode .v { font-weight: 700; }
+.mode::after { content: "\25BC" / ""; font-size: 10px; color: var(--mute); }
+.mode.busy::after { content: none; }
+.mode .spin { display: none; width: 10px; height: 10px; border: 2px solid var(--line); border-top-color: var(--ink); border-radius: 50%; animation: spin 1s linear infinite; }
+.mode.busy .spin { display: inline-block; }
+.mode.busy .k { display: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .mode .spin { animation: none; } }
+.menu { position: absolute; left: 10px; bottom: 48px; width: min(340px, calc(100% - 20px)); margin: 0; padding: 4px; list-style: none; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 20px rgba(0, 0, 0, .18); z-index: 3; }
+.newchat .menu { left: 0; bottom: 40px; }
+.menu .head { padding: 4px 10px 2px; font-size: 12px; color: var(--mute); }
+.menu [role="menuitemradio"] { display: grid; grid-template-columns: 18px 1fr auto; gap: 0 6px; padding: 6px 10px; border-radius: 8px; cursor: pointer; }
+.menu [role="menuitemradio"]:is(:hover, :focus) { background: var(--sel); outline: none; }
+.menu [role="menuitemradio"]:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.menu .chk { grid-row: span 2; font-weight: 700; }
+.menu .n { font-size: 14px; font-weight: 700; }
+.menu .key { font: 12px "Roboto Mono", Consolas, monospace; color: var(--mute); }
+.menu .d { grid-column: 2 / 4; font-size: 12px; color: var(--mute); line-height: 1.45; }
+.modefail { margin: 0; display: flex; gap: 8px; align-items: center; font-size: 13px; border: 1px solid var(--warn); background: var(--warn-bg); border-radius: 8px; padding: 4px 6px 4px 10px; }
+.modefail .txt { flex: 1; overflow-wrap: anywhere; }
+
+/* The 對話 page (chat-page-layout, mockup chat-page-v1): the workspace a chat opened, the new-chat prompt, and the
+   read-only note in place of the composer. */
+.chip { flex: none; max-width: 220px; border: 1px solid var(--line); border-radius: 999px; padding: 0 10px; min-height: 26px; background: var(--surface); font: 12px/24px "Roboto Mono", Consolas, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chip:hover { border-color: var(--ink); }
+.chip.new { background: var(--add); border-color: var(--add-ink); color: var(--add-ink); }
+
+.ev-ws { border: 1px solid var(--add-ink); background: var(--add); border-radius: 10px; padding: 10px 12px; display: flex; gap: 12px; align-items: center; font-size: 14px; }
+.ev-ws .txt { flex: 1; overflow-wrap: anywhere; }
+.ev-ws .k { font-size: 12px; color: var(--add-ink); font-weight: 700; }
+.ev-ws .id { font: 12px/1.5 "Roboto Mono", Consolas, monospace; color: var(--mute); }
+.ev-fail .a { display: flex; justify-content: flex-end; margin-top: 6px; }
+
+.newchat { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 24px; overflow: auto; }
+.newchat .box { width: 100%; max-width: 640px; }
+.newchat h2 { margin: 0 0 4px; font-size: 20px; }
+.newchat .lead { margin: 0 0 12px; color: var(--mute); font-size: 13px; }
+.newchat .composer { border-top: 0; padding: 0; }
+.newchat .composer textarea { min-height: 140px; border: 2px solid var(--ink); border-radius: 10px; padding: 10px 12px; font-size: 15px; line-height: 1.6; }
+
+.readonly { border-top: 1px solid var(--line); background: var(--sunk); padding: 10px 12px; display: flex; gap: 12px; align-items: center; font-size: 13px; color: var(--mute); }
+.readonly .txt { flex: 1; }

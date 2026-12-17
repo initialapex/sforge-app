@@ -1,0 +1,168 @@
+using System.Collections;
+using System.Collections.Immutable;
+using Sforge.App.Core.Cli;
+
+namespace Sforge.App.Core.Hub;
+
+/// <summary>What the agents of a workspace are doing, as <c>sforge list</c> reports it (any other value reads as idle).</summary>
+public enum AgentActivity
+{
+    Idle,
+    Running,
+    Waiting,
+}
+
+/// <summary>
+/// One unfinished workspace of the opened repository. <see cref="ActivityUpdatedAt"/> is null when no session has
+/// written its state yet.
+/// </summary>
+public sealed record WorkspaceInfo(
+    string Id,
+    string Title,
+    string Type,
+    string Phase,
+    string Branch,
+    string Path,
+    AgentActivity Activity,
+    DateTimeOffset? ActivityUpdatedAt)
+{
+    /// <summary>
+    /// The sessions behind <see cref="Activity"/>, which merges them all, the app's own too; null when the CLI does not
+    /// name them, and then nobody knows whose the merged state is.
+    /// </summary>
+    public ListedSessions? Sessions { get; init; }
+}
+
+/// <summary>One claude session of a workspace, as <c>sforge list</c> reports it.</summary>
+public sealed record ListedSession(string? Id, AgentActivity Activity, DateTimeOffset? UpdatedAt);
+
+/// <summary>The sessions of one workspace. Two with the same content are equal, so an unchanged row stays an unchanged row.</summary>
+public sealed class ListedSessions(IEnumerable<ListedSession> sessions) : IReadOnlyList<ListedSession>, IEquatable<ListedSessions>
+{
+    private readonly ImmutableArray<ListedSession> _sessions = [.. sessions];
+
+    public int Count => _sessions.Length;
+
+    public ListedSession this[int index] => _sessions[index];
+
+    public bool Equals(ListedSessions? other) => other is not null && _sessions.SequenceEqual(other._sessions);
+
+    public override bool Equals(object? obj) => Equals(obj as ListedSessions);
+
+    public override int GetHashCode()
+    {
+        var hash = default(HashCode);
+        foreach (var session in _sessions)
+        {
+            hash.Add(session);
+        }
+
+        return hash.ToHashCode();
+    }
+
+    public IEnumerator<ListedSession> GetEnumerator() => ((IEnumerable<ListedSession>)_sessions).GetEnumerator();
+
+    IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+}
+
+/// <summary>
+/// What <c>sforge req show</c> and <c>sforge verify list</c> last said about one workspace. A view is null until its
+/// first successful read; <see cref="Error"/> is the message of the last read when it failed (the views stay as they
+/// were) and null after a read succeeds. <see cref="ReadAt"/> is when the last read, successful or not, ended.
+/// </summary>
+public sealed record WorkspaceDetail(string WorkspaceId, ReqView? Req, VerifyList? Verify, DateTimeOffset ReadAt, string? Error);
+
+/// <summary>
+/// The app's shared state (hub-shape decision): one immutable snapshot that every screen reads. It holds the
+/// workspace slice and, per workspace, its details, plus the app's agent sessions with their conversations.
+/// </summary>
+/// <param name="RepositoryPath">The opened repository, or null before one is opened.</param>
+/// <param name="Workspaces">The workspaces in the order the CLI lists them.</param>
+/// <param name="Loaded">True once a list of the opened repository has arrived.</param>
+/// <param name="Refreshing">True from a list start until it is listed or fails.</param>
+/// <param name="RefreshedAt">The time of the last list that succeeded.</param>
+/// <param name="Error">The message of the last list when it failed; null after a list succeeds.</param>
+public sealed record HubState(
+    string? RepositoryPath,
+    IReadOnlyList<WorkspaceInfo> Workspaces,
+    bool Loaded,
+    bool Refreshing,
+    DateTimeOffset? RefreshedAt,
+    string? Error)
+{
+    private static readonly IReadOnlyDictionary<string, WorkspaceDetail> NoDetails = new Dictionary<string, WorkspaceDetail>(StringComparer.Ordinal);
+    private static readonly IReadOnlyDictionary<string, ReviewDraft> NoDrafts = new Dictionary<string, ReviewDraft>(StringComparer.Ordinal);
+
+    private static readonly IReadOnlyDictionary<Guid, Transcript> NoTranscripts = new Dictionary<Guid, Transcript>();
+
+    public static HubState Empty { get; } = new(null, [], false, false, null, null);
+
+    /// <summary>The details of the listed workspaces that have been read, by workspace id.</summary>
+    public IReadOnlyDictionary<string, WorkspaceDetail> Details { get; init; } = NoDetails;
+
+    /// <summary>The permission prompts of app sessions that wait for the developer, in arrival order.</summary>
+    public IReadOnlyList<PendingPermission> Permissions { get; init; } = [];
+
+    /// <summary>The agent sessions the app started, in open order.</summary>
+    public IReadOnlyList<AgentSessionInfo> Sessions { get; init; } = [];
+
+    /// <summary>The conversations of <see cref="Sessions"/>, by session id (transcript-in-hub).</summary>
+    public IReadOnlyDictionary<Guid, Transcript> Transcripts { get; init; } = NoTranscripts;
+
+    /// <summary>The picked answers of decision cards, by workspace id; a workspace without an answer has no entry.</summary>
+    public IReadOnlyDictionary<string, ReviewDraft> Drafts { get; init; } = NoDrafts;
+
+    /// <summary>The workspaces in phase pr whose branch is merged into the base branch, in list order.</summary>
+    public IReadOnlyList<string> Merged { get; init; } = [];
+
+    /// <summary>The message of the last merge check's failed fetch; null when none failed.</summary>
+    public string? MergeError { get; init; }
+}
+
+/// <summary>What one input changed, for subscribers that animate or update in place.</summary>
+public abstract record HubChange;
+
+public sealed record RepositoryChanged(string? Path) : HubChange;
+
+public sealed record WorkspaceAdded(WorkspaceInfo Workspace) : HubChange;
+
+public sealed record WorkspaceChanged(WorkspaceInfo Before, WorkspaceInfo After) : HubChange;
+
+public sealed record WorkspaceRemoved(WorkspaceInfo Workspace) : HubChange;
+
+/// <summary>A workspace's details: <see cref="Before"/> is null when added, <see cref="After"/> null when removed.</summary>
+public sealed record DetailChanged(string WorkspaceId, WorkspaceDetail? Before, WorkspaceDetail? After) : HubChange;
+
+/// <summary>Something a source tells the hub; each carries the time it happened (APP-24 records these later).</summary>
+public abstract record HubInput(DateTimeOffset At);
+
+public sealed record RepositoryOpened(string Path, DateTimeOffset At) : HubInput(At);
+
+public sealed record ListStarted(DateTimeOffset At) : HubInput(At);
+
+public sealed record WorkspacesListed(IReadOnlyList<WorkspaceInfo> Workspaces, DateTimeOffset At) : HubInput(At);
+
+public sealed record ListFailed(string Message, DateTimeOffset At) : HubInput(At);
+
+/// <summary>A read of one workspace ended; a null view was not read this time and keeps its previous value.</summary>
+public sealed record DetailsRead(string WorkspaceId, ReqView? Req, VerifyList? Verify, DateTimeOffset At) : HubInput(At);
+
+/// <summary>A read of one workspace failed; its previous views stay.</summary>
+public sealed record DetailsFailed(string WorkspaceId, string Message, DateTimeOffset At) : HubInput(At);
+
+/// <summary>The new snapshot and what the input changed in it.</summary>
+public sealed class HubChangedEventArgs(HubState state, IReadOnlyList<HubChange> changes, HubInput? input = null) : EventArgs
+{
+    /// <summary>The input that was applied (the session history and, later, APP-24's recording read it).</summary>
+    public HubInput? Input { get; } = input;
+
+    /// <summary>
+    /// True when the input touched one conversation only, and not whether its agent works. These come many times a
+    /// second while an agent works, so screens that show nothing of a conversation skip them.
+    /// </summary>
+    public bool IsConversationOnly => Input is ChatEventReceived or MessageSent && !Changes.Any(c => c is TurnChanged);
+
+    public HubState State { get; } = state;
+
+    public IReadOnlyList<HubChange> Changes { get; } = changes;
+}

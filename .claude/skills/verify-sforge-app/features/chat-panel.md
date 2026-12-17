@@ -1,0 +1,168 @@
+# Chat panel (screen E)
+
+The panel on the right shows the conversation with the lead agent of one workspace: the agent the app itself starts as
+a headless claude session in the workspace's worktree ([chat-session.md](chat-session.md)). It follows the workspace in
+focus: opening a detail page switches it, a row's 「對話」, an inbox item's title, 看記錄, 看對話 and 到對話處理 switch
+it and expand it; every other page keeps the last one. Before any it reads 打開一個工作區就會在這裡看到它的 agent 對話.
+A workspace that left the list keeps its conversation with a disabled composer until another is picked.
+
+The first message starts the agent (`/sforge:forge` is filled in); later ones go to its stdin, also while it works,
+and a message after claude ended, or after an app restart, resumes the conversation that was current: the id of claude's
+last init line, which `/clear` changes (the app's own id stays the session's key and folder name). The panel keeps the
+messages from before `/clear`, also after a restart. When `sforge list` says
+that a terminal's agent works or waits in the workspace ([workspaces.md](workspaces.md)), also beside an idle or failed
+agent of the app, the composer warns and starting asks once more; not while the app's agent itself works or waits. 停止 interrupts the
+turn; the process stays. A permission prompt is the same card with the same rules as in the inbox ([inbox.md](inbox.md)),
+and an answer in either place settles both. States: 未啟動, 執行中, 等你, 閒置, 失敗.
+
+The hub keeps each conversation as a `Transcript`; `SessionHistory` writes it to
+`<data folder>\sessions\<session id>\` (`session.json`, `events.jsonl`) and restores it after the first successful list
+of the same repository; a failed agent comes back as failed, any other one as 閒置; the files go when the workspace
+leaves the list. The 對話 page lists the chats and the app's workspace conversations
+([chats.md](chats.md)); the panel is hidden there. Closing the window while agents work asks once.
+
+The page (`src/Sforge.App.Web/chat`) draws what C# sends. Agent text is markdown without raw HTML or images, cleaned by
+DOMPurify; a link opens in the browser.
+
+## Entry points
+- `WorkspaceChat-<id>` (list row), `NowChat` and `NowAction` (detail), `InboxItemChat-<workspace id>` and 看記錄 (inbox),
+  `ChatRow-ws-<workspace id>` (對話 page, [chats.md](chats.md)).
+
+## Native AutomationIds
+
+| AutomationId | What it is |
+|---|---|
+| `ChatPanelToggle`, `ChatPanelState`, `ChatPanelStatus`, `ChatWebView` | The panel: see the verify skill |
+| `ChatRow-ws-<workspace id>` | The workspace's row on the 對話 page ([chats.md](chats.md)) |
+| `CloseQuestion`, `CloseStopAndClose`, `CloseCancel` | The question at closing, in the main area only |
+
+## The page's `data-id`s
+
+`chat-title`, `chat-role`, `chat-state`, `chat-stop`; `chat-notice`, `chat-stream`, `chat-typing`; `entry-<n>` with
+`data-kind` (me, agent, tool, permission, line, failure), `tool-toggle-<n>`, `tool-output-<n>`; `perm-<request>`,
+`perm-allow-<request>`, `perm-deny-<request>`, `perm-reason-<request>`, `perm-deny-confirm-<request>`,
+`perm-deny-cancel-<request>`, `perm-allow-session-<request>` (這段 session 都允許 <rule>), `perm-answer-<request>`
+(the line after the answer); `chat-composer` (the text box), `chat-send`, `chat-warning`, `chat-confirm`,
+`chat-confirm-yes`, `chat-confirm-no`; `chat-mode` (the permission mode button, aria-disabled while it switches),
+`chat-mode-menu`, `chat-mode-manual`, `chat-mode-acceptEdits`, `chat-mode-auto` (menuitemradio, aria-checked on the
+current mode), `chat-mode-error` (role=alert) with `chat-mode-retry`, `chat-mode-line` (權限模式改為「X」 in the stream).
+
+Set the box and send from a check:
+
+```js
+(() => { const b = document.querySelector('[data-id=chat-composer]'); b.value = 'text';
+  b.dispatchEvent(new InputEvent('input', { bubbles: true })); document.querySelector('[data-id=chat-send]').click(); })()
+```
+
+## Live cases: the probe repository
+
+Live cases start a real, logged-in claude (a few cents each), only in `%USERPROFILE%\.sforge\probe\repo`, and only with
+`--claude-args`, which keeps the developer's Claude settings, plugins and MCP servers out. Make a workspace there with
+`sforge start --type feat --name <new name> --title "Probe chat"` (`$env:CLAUDE_CODE_SESSION_ID` set to a fixture name,
+see [workspaces.md](workspaces.md)) and remove it at the end with `sforge abandon <id> --yes --reason verify`.
+
+```powershell
+$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9333'
+$claudeArgs = '--setting-sources project --strict-mcp-config --model haiku'
+& $sforge ui launch $exe --args "--data-dir `"$data`" --locale zh-TW --repo `"$env:USERPROFILE\.sforge\probe\repo`" --sforge `"$cli`" --claude-args \`"$claudeArgs\`"" --timeout 20
+```
+
+The quotes around `$claudeArgs` are escaped with a backslash too: Windows PowerShell 5.1 drops plain inner quotes, and
+the app would get the first argument only.
+
+Claude processes of the run: `Get-CimInstance Win32_Process` whose command line holds the session id (the folder name
+under `<data folder>\sessions`; after `/clear` a resumed one holds instead the id of the last `SessionInitialized` line in
+that folder's `events.jsonl`).
+
+## Cases
+
+### transcript.entries, transcript.tool-line, transcript.state, chat.start, chat.send, chat.stop, chat.permission, chat.focus, chat.messages, chat.history, chat.resume-after-clear, app.close-while-running  [auto]
+- `dotnet test -c Release --filter "AC=<case id>"` (TranscriptReducerTests, ToolLineTests, SessionStateTests,
+  ConversationsTests, ClearResumeTests, SessionHistoryTests, ChatPanel*Tests, ChatPageMessagesTests,
+  CloseWhileRunningTests).
+- The 對話 page that listed the app's sessions (sessions-page.list) was replaced by [chats.md](chats.md) (chats.list).
+
+### chat.live-turn  [agent]
+- Steps:
+  1. `WorkspaceChat-<A>` -> the page shows A's title, lead 還沒啟動。 and the composer with `/sforge:forge`; the list stays.
+  2. Ask it to remember the word kiwi and to answer with a markdown list and a code block; Ctrl+Enter -> 執行中, then
+     閒置; the conversation has the message, `ul` and `pre code` elements, and 這一輪結束.
+  3. `WorkspaceOpen-<A>`, and the 對話 page -> the now card and the row `ChatRow-ws-<A>` agree with the chip.
+- Evidence: DOM dumps, screenshots.
+
+### chat.live-permission  [agent]
+- Steps:
+  1. Ask for `git commit --allow-empty -m probe` -> a card in the page and in the inbox; the now card reads
+     agent 等你允許：Bash; 到對話處理 -> `document.activeElement` is the card's default button.
+  2. 拒絕… with the reason no commits -> 你拒絕了：no commits, the agent's next text knows the reason, the inbox item goes.
+  3. Ask again and 允許一次 -> 你允許了這次執行; the tool line ends 完成 and opens to its output.
+- Evidence: DOM dumps, the inbox tree, screenshots.
+
+### chat.live-stop  [agent]
+- Steps:
+  1. Ask for the numbers 1 to 300, one per line; 停止 during the text -> 你停止了這一輪 within 2 s, 閒置, the claude
+     process still runs.
+  2. Another message -> answered by the same process.
+- Evidence: DOM dumps, the process id before and after.
+
+### chat.live-resume  [agent]
+- Preconditions: chat.live-turn ran; the app was closed and started again with the same data folder.
+- Steps:
+  1. Show A -> the earlier conversation, 閒置.
+  2. Ask which word to remember -> kiwi; the process runs with `--resume` and the same id.
+- Evidence: DOM dumps, the process's command line.
+
+### chat.live-clear-resume  [agent]
+- Steps:
+  1. Ask the agent to remember kiwi, send `/clear`, ask it to remember mango -> a new id in the init lines of
+     `events.jsonl` after `/clear`.
+  2. Close the app, start it with the same data folder, show A -> the whole conversation as before closing (kiwi, `/clear`,
+     mango), 閒置.
+  3. Ask which words it was asked to remember -> mango, not kiwi; the claude process runs with `--resume <the id after
+     /clear>`.
+- Evidence: DOM dumps, the process's command line, the init ids of `events.jsonl`.
+- Without a window: `LiveClaudeTests` drives the same through the app's services (hub, `AgentSessions`,
+  `SessionHistory`) with a real claude and a restart from the files, as the verify skill's Live claude section says
+  (`--filter "AC=chat.live-clear-resume|AC=chat.live-clear-twice|AC=chat.live-resume"`); `SFORGE_LIVE_EVIDENCE` gets each
+  run's `specs.txt` and session files. The panel itself needs the window.
+
+### chat.live-clear-twice  [agent]
+- Steps:
+  1. kiwi, `/clear`, mango, `/clear`, plum; close and start the app; ask which words -> plum only; `--resume` with the
+     third id.
+- Evidence: DOM dumps, the process's command line.
+
+### chat.live-close  [agent]
+- Steps:
+  1. 結束 from the tray menu during a long answer -> the question shows in the main area and leaves the web area free; 取消 ->
+     the text goes on.
+  2. 結束 from the tray menu, 停止並結束 -> the app ends, and so does its claude process (closing the window only
+     hides it, quick-notes.md).
+  3. Start the app with the same data folder -> the conversation is there and the next message is answered.
+- Evidence: UI tree, process ids, DOM dump.
+
+### chat.failed-session  [agent]
+- Preconditions: `--claude-args "--no-such-option"`.
+- Steps:
+  1. 啟動 -> 失敗 and a line with the exit code and claude's stderr.
+  2. Inbox, 看記錄 -> the panel shows that line at the end.
+- Evidence: DOM dump, screenshot.
+
+### chat.sanitize  [agent]
+- Preconditions: a data folder with a prepared history whose agent text has a table, a link, `<img src=x onerror=...>`
+  and `<script>`.
+- Steps:
+  1. Show the workspace -> the table and the link are there, no `img` and no `script` in the conversation, the handler
+     did not run.
+  2. The page loaded nothing from outside `https://sforge-ui.invalid/`.
+- Evidence: DOM dump, the page's resource list.
+
+## States
+empty: no workspace picked, or the agent not started / working: 執行中 with the typing line / waiting: a card / error:
+失敗 with the exit code and stderr / disabled: the workspace ended / loading: see bridge.md
+
+## Gotchas
+- A message sent while a tool runs joins the running turn (one 這一輪結束 for both); in a turn without tools it gets its
+  own turn.
+- Inputs that only change a conversation come many times a second: `HubChangedEventArgs.IsConversationOnly`.
+- A permission or session input lists the inbox's change only; the panel finds that entry by comparing transcripts.

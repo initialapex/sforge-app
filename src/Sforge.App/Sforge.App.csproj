@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <!-- WebView2CompositionControl needs the Windows SDK projection (spike1-result). -->
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>sforge-app</AssemblyName>
+    <RootNamespace>Sforge.App</RootNamespace>
+    <!-- Program.Main picks the MCP permission mode or the WPF app (APP-22). -->
+    <StartupObject>Sforge.App.Program</StartupObject>
+    <!-- The sforge tile (assets/brand/README.md): the exe icon in File Explorer. -->
+    <ApplicationIcon>..\..\assets\brand\sforge.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The same tile as the window icon (taskbar, Alt+Tab, system menu): MainWindow's Icon="/sforge-app;component/Assets/sforge.ico". -->
+    <Resource Include="..\..\assets\brand\sforge.ico" Link="Assets\sforge.ico" />
+    <!-- Whoever gets the exe folder gets the notices (the wordmark is outlined Sora). -->
+    <None Include="..\..\THIRD_PARTY_NOTICES.md" Link="THIRD_PARTY_NOTICES.md" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <!-- The tray icon and its menu (tray-library). -->
+    <PackageReference Include="H.NotifyIcon.Wpf" />
+    <PackageReference Include="MaterialDesignThemes" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="Microsoft.Web.WebView2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Sforge.App.Core\Sforge.App.Core.csproj" />
+  </ItemGroup>
+
+  <!-- The web pages are plain files (no build step); they are served from the output folder web\. -->
+  <ItemGroup>
+    <None Include="..\Sforge.App.Web\**\*" LinkBase="web" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- The version comes from the git tags (tools/Update-GitVersion.ps1). -->
+  <Import Project="..\..\tools\GitVersion.targets" />
+
+</Project>

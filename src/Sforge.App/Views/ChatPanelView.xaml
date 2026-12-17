@@ -1,0 +1,93 @@
+<UserControl x:Class="Sforge.App.Views.ChatPanelView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
+             xmlns:vm="clr-namespace:Sforge.App.ViewModels"
+             xmlns:web="clr-namespace:Sforge.App.Views.Web"
+             mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance Type=vm:ChatPanelViewModel, IsDesignTimeCreatable=False}">
+
+    <!-- Open: 400 wide with the web page. Collapsed: a thin edge with the toggle and the agent's state. -->
+    <Border BorderThickness="1,0,0,0"
+            BorderBrush="{DynamicResource App.Brush.Line}"
+            Background="{DynamicResource App.Brush.Surface}">
+        <Border.Style>
+            <Style TargetType="Border">
+                <Setter Property="Width" Value="400" />
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsExpanded}" Value="False">
+                        <Setter Property="Width" Value="48" />
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+        </Border.Style>
+
+        <DockPanel>
+            <DockPanel DockPanel.Dock="Top" Background="{DynamicResource App.Brush.Sunken}" MinHeight="48">
+                <Button DockPanel.Dock="Left"
+                        Style="{StaticResource MaterialDesignIconButton}"
+                        Width="40" Height="40" Margin="4"
+                        Command="{Binding ToggleCommand}"
+                        ToolTip="{Binding ToggleText}"
+                        AutomationProperties.Name="{Binding ToggleText}"
+                        AutomationProperties.AutomationId="ChatPanelToggle">
+                    <materialDesign:PackIcon Width="20" Height="20">
+                        <materialDesign:PackIcon.Style>
+                            <!-- Kind is set by the style so the trigger can change it. -->
+                            <Style TargetType="materialDesign:PackIcon">
+                                <Setter Property="Kind" Value="ChevronRight" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsExpanded}" Value="False">
+                                        <Setter Property="Kind" Value="ChevronLeft" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </materialDesign:PackIcon.Style>
+                    </materialDesign:PackIcon>
+                </Button>
+                <!-- Only while the page loads or when it failed; a connected page draws its own head. -->
+                <TextBlock VerticalAlignment="Center" Margin="4,0,12,0"
+                           Text="{Binding Status}"
+                           ToolTip="{Binding Status}"
+                           TextTrimming="CharacterEllipsis"
+                           Foreground="{DynamicResource App.Brush.Muted}"
+                           AutomationProperties.AutomationId="ChatPanelStatus">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsExpanded}" Value="False">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsConnected}" Value="True">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+            </DockPanel>
+
+            <!-- A GroupBox, because an Ellipse has no automation peer. -->
+            <GroupBox DockPanel.Dock="Top" Focusable="False" Margin="0,12,0,0"
+                      ToolTip="{Binding StateText}"
+                      Visibility="{Binding IsExpanded, Converter={StaticResource InverseBooleanToVisibilityConverter}}"
+                      AutomationProperties.Name="{Binding StateText}"
+                      AutomationProperties.AutomationId="ChatPanelState">
+                <GroupBox.Template>
+                    <ControlTemplate TargetType="GroupBox">
+                        <Border Background="Transparent" Padding="0,8">
+                            <Ellipse Style="{StaticResource App.StateDot}" Width="10" Height="10" />
+                        </Border>
+                    </ControlTemplate>
+                </GroupBox.Template>
+            </GroupBox>
+
+            <web:BridgedWebView Source="{Binding Source}"
+                                Client="{Binding}"
+                                Visibility="{Binding IsExpanded, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                AutomationProperties.AutomationId="ChatWebView" />
+        </DockPanel>
+    </Border>
+</UserControl>

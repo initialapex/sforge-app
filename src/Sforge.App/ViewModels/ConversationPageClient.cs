@@ -1,0 +1,427 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using Sforge.App.Core.Bridge;
+using Sforge.App.Core.Chat;
+using Sforge.App.Core.Hub;
+using Sforge.App.Core.Localization;
+using Sforge.App.Core.Permissions;
+using Sforge.App.Core.Theming;
+using Sforge.App.Services;
+
+namespace Sforge.App.ViewModels;
+
+/// <summary>
+/// The app side of one chat web page (src/Sforge.App.Web/chat) that shows one conversation of the hub. The page sends
+/// <c>ready</c>, this answers <c>init</c>, the page answers <c>init-ack</c>; from then on the page gets the whole
+/// conversation when the shown one changes, and one message per changed entry or head. What is shown, its head, and
+/// what the page asks of it belong to the subclass: the chat panel or the 對話 page.
+/// </summary>
+public abstract partial class ConversationPageClient : ObservableObject, IWebPageClient
+{
+    /// <summary>Growing text reaches the page at most this often.</summary>
+    private static readonly TimeSpan TextInterval = TimeSpan.FromMilliseconds(50);
+
+    private readonly ThemeService _theme;
+    private readonly IAgentSessions? _sessions;
+    private readonly IConversations? _conversations;
+    private readonly ILinkOpener? _links;
+    private readonly SynchronizationContext? _context = SynchronizationContext.Current;
+    private readonly ITimer? _textTimer;
+    private IWebBridge? _page;
+
+    // What the page shows.
+    private Transcript? _transcript;
+    private HeaderView? _header;
+
+    // Asked for before the page was connected.
+    private ChatFocus _waitingFocus;
+
+    // Growing text that came within the interval after the last one; a following entry sends it at once.
+    private AgentMessage? _heldText;
+    private bool _textJustSent;
+
+    // The mode switches of running claudes that are not settled: in flight (Error null) or failed with claude's reason;
+    // a switch that succeeded leaves. The menu's entries are one list, so an unchanged head stays equal.
+    private readonly Dictionary<Guid, (PermissionMode Target, string? Error)> _modeSwitches = [];
+    private readonly IReadOnlyList<PermissionModeChoice> _modeChoices;
+
+    protected ConversationPageClient(
+        ThemeService theme, Localizer localizer, ForgeHub? hub, IAgentSessions? sessions, ILinkOpener? links, TimeProvider? time, IConversations? conversations = null)
+    {
+        ArgumentNullException.ThrowIfNull(localizer);
+        _theme = theme;
+        Localizer = localizer;
+        Hub = hub;
+        _sessions = sessions;
+        _conversations = conversations;
+        _modeChoices = [.. Enum.GetValues<PermissionMode>().Select(m => new PermissionModeChoice(m, ConversationText.ModeName(m, localizer), ConversationText.ModeDetail(m, localizer)))];
+        _links = links;
+        _status = localizer.Get("chatPanel.connecting");
+        if (hub is not null && time is not null)
+        {
+            _textTimer = time.CreateTimer(_ => OnContext(SendHeldText), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+            hub.Changed += (_, e) => OnHubChanged(e);
+        }
+    }
+
+    /// <summary>The page this client talks to.</summary>
+    public virtual Uri Source => WebPages.Chat;
+
+    [ObservableProperty]
+    private string _status;
+
+    /// <summary>True while the page is there and answers; the view shows <see cref="Status"/> otherwise.</summary>
+    [ObservableProperty]
+    private bool _isConnected;
+
+    protected Localizer Localizer { get; }
+
+    protected ForgeHub? Hub { get; }
+
+    public void Attach(IWebBridge bridge)
+    {
+        ArgumentNullException.ThrowIfNull(bridge);
+        if (_page is not null)
+        {
+            _page.MessageReceived -= OnPageMessage;
+        }
+
+        IsConnected = false;
+        _page = bridge;
+        _page.MessageReceived += OnPageMessage;
+    }
+
+    public void OnLoadFailed(string reason)
+    {
+        IsConnected = false;
+        Status = Localizer.Format("chatPanel.failed", reason);
+    }
+
+    /// <summary>The transcript of the shown conversation; null when there is none.</summary>
+    protected abstract Transcript? TranscriptOf(HubState state);
+
+    /// <summary>The head of the shown conversation.</summary>
+    protected abstract HeaderView Header(HubState state);
+
+    /// <summary>A message of the page that is about the shown conversation: a send, 停止, and the like.</summary>
+    protected abstract void Receive(BridgeMessage message);
+
+    /// <summary>Sends what the page shows from the start: the head and every entry of the shown conversation.</summary>
+    protected void SendConversation()
+    {
+        _heldText = null;
+        if (Hub is null)
+        {
+            return;
+        }
+
+        _transcript = TranscriptOf(Hub.State);
+        _header = Header(Hub.State);
+        Post(new ConversationMessage(_header, [.. (_transcript?.Entries ?? []).Select(e => ConversationText.Entry(e, Localizer))]));
+    }
+
+    /// <summary>Scrolls the page to and focuses <paramref name="focus"/>, once it is connected.</summary>
+    protected void RequestFocus(ChatFocus focus)
+    {
+        _waitingFocus = focus;
+        SendFocus();
+    }
+
+    /// <summary>Sends the head again when it changed.</summary>
+    protected void SendHeader(HubState state)
+    {
+        var header = Header(state);
+        if (header != _header)
+        {
+            _header = header;
+            Post(new HeaderMessage(header));
+        }
+    }
+
+    // The page hears nothing before its handshake: it gets the whole conversation after it.
+    protected void Post(BridgeMessage message)
+    {
+        if (IsConnected)
+        {
+            _page?.Post(message);
+        }
+    }
+
+    /// <summary>The shown conversation's changes: a new transcript is sent whole, otherwise each changed entry.</summary>
+    protected virtual void OnHubChanged(HubChangedEventArgs e)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        var state = e.State;
+        var transcript = TranscriptOf(state);
+        if (transcript?.SessionId != _transcript?.SessionId)
+        {
+            SendConversation();
+            return;
+        }
+
+        var before = _transcript;
+        _transcript = transcript;
+        foreach (var entry in ChangedEntries(before, transcript, e))
+        {
+            SendEntry(entry);
+        }
+
+        SendHeader(state);
+    }
+
+    private void OnPageMessage(object? sender, BridgeMessage message)
+    {
+        switch (message)
+        {
+            case ReadyMessage when _page is not null:
+                IsConnected = false;
+                _page.Post(new InitMessage(_theme.Current, Localizer.Locale.ToTag(), Localizer.Table()));
+                _theme.Attach(_page);
+                break;
+            case InitAckMessage ack:
+                Status = Localizer.Format("chatPanel.connected", ack.StringCount, ack.Locale, ack.Theme.ToWire());
+                IsConnected = true;
+                SendConversation();
+                SendFocus();
+                break;
+            case AnswerMessage answer:
+                _sessions?.AnswerPermission(answer.RequestId, AnswerOf(answer));
+                break;
+            case OpenLinkMessage link:
+                _links?.Open(link.Url);
+                break;
+            default:
+                Receive(message);
+                break;
+        }
+    }
+
+    /// <summary>
+    /// The permission mode button of the conversation of <paramref name="sessionId"/> (null: no session yet): the mode its
+    /// claude runs in, or the default when none runs, with a switch in flight or the one that failed (gui-design).
+    /// </summary>
+    protected PermissionModeView? ModeView(Guid? sessionId)
+    {
+        if (_conversations is null)
+        {
+            return null;
+        }
+
+        var running = sessionId is { } id ? _conversations.PermissionModeOf(id) : null;
+        var mode = running ?? _conversations.DefaultPermissionMode;
+        var name = ConversationText.ModeName(mode, Localizer);
+        var label = Localizer.Get("chat.mode.label");
+        var title = Localizer.Get("chat.mode.menuTitle");
+
+        // A switch is about a running claude only: once it ended, the button shows the default again.
+        if (running is null || !_modeSwitches.TryGetValue(sessionId!.Value, out var pending))
+        {
+            return new PermissionModeView(mode, label, name, false, title, _modeChoices);
+        }
+
+        var target = ConversationText.ModeName(pending.Target, Localizer);
+        return pending.Error is not { } error
+            ? new PermissionModeView(mode, label, Localizer.Format("chat.mode.switching", target), true, title, _modeChoices)
+            : new PermissionModeView(mode, label, name, false, title, _modeChoices, Localizer.Format("chat.mode.failed", target, error, name), Localizer.Get("chat.retry"));
+    }
+
+    /// <summary>
+    /// A mode picked in the menu (mode-switch, default-source): it becomes the default, and a running claude of
+    /// <paramref name="sessionId"/> switches to it. Picking the mode it runs in sends nothing.
+    /// </summary>
+    protected void PickMode(Guid? sessionId, PermissionMode mode)
+    {
+        if (_conversations is null)
+        {
+            return;
+        }
+
+        var running = sessionId is { } id ? _conversations.PermissionModeOf(id) : null;
+        if (running is not null && _modeSwitches.TryGetValue(sessionId!.Value, out var pending) && pending.Error is null)
+        {
+            // The button is disabled while a switch is in flight.
+            return;
+        }
+
+        if (mode != _conversations.DefaultPermissionMode)
+        {
+            _conversations.SaveDefaultPermissionMode(mode);
+        }
+
+        if (running is null)
+        {
+            RefreshHeader();
+        }
+        else if (mode != running)
+        {
+            SwitchMode(sessionId!.Value, mode);
+        }
+        else if (_modeSwitches.Remove(sessionId!.Value))
+        {
+            // Back to the mode it runs in: the failed switch is moot.
+            RefreshHeader();
+        }
+    }
+
+    /// <summary>再試一次: the switch of <paramref name="sessionId"/> that failed is sent again.</summary>
+    protected void RetryMode(Guid? sessionId)
+    {
+        if (sessionId is { } id
+            && _conversations?.PermissionModeOf(id) is not null
+            && _modeSwitches.TryGetValue(id, out var failed)
+            && failed.Error is not null)
+        {
+            SwitchMode(id, failed.Target);
+        }
+    }
+
+    // claude's answer is shown in the context the pick came in (the page's thread), or at once without one.
+    private void SwitchMode(Guid sessionId, PermissionMode mode)
+    {
+        _modeSwitches[sessionId] = (mode, null);
+        RefreshHeader();
+        var context = SynchronizationContext.Current;
+        _ = _conversations!.SetPermissionModeAsync(sessionId, mode).ContinueWith(
+            set => InContext(context, () => SwitchEnded(sessionId, mode, set)),
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
+    }
+
+    private void SwitchEnded(Guid sessionId, PermissionMode mode, Task set)
+    {
+        if (set.IsCompletedSuccessfully)
+        {
+            _modeSwitches.Remove(sessionId);
+        }
+        else
+        {
+            // No token is passed, so a set that did not succeed failed.
+            var failure = set.Exception?.InnerException;
+            _modeSwitches[sessionId] = (mode, failure switch
+            {
+                // The app words the failures it knows; a refusal keeps claude's own words.
+                PermissionModeException { Kind: PermissionModeFailure.NotRunning } => Localizer.Get("chat.mode.notRunning"),
+                PermissionModeException { Kind: PermissionModeFailure.NoAnswer } => Localizer.Get("chat.mode.noAnswer"),
+                PermissionModeException refused => refused.Reason,
+                _ => failure?.Message ?? set.Status.ToString(),
+            });
+        }
+
+        RefreshHeader();
+    }
+
+    private static void InContext(SynchronizationContext? context, Action action)
+    {
+        if (context is null || SynchronizationContext.Current == context)
+        {
+            action();
+        }
+        else
+        {
+            context.Post(_ => action(), null);
+        }
+    }
+
+    private void RefreshHeader()
+    {
+        if (Hub is not null)
+        {
+            SendHeader(Hub.State);
+        }
+    }
+
+    // 這段 session 都允許 allows with the rule the request offered; a request without one (or gone) is allowed once.
+    private PermissionAnswer AnswerOf(AnswerMessage answer)
+    {
+        if (!answer.Allow)
+        {
+            return PermissionAnswer.Deny(string.IsNullOrWhiteSpace(answer.Reason) ? null : answer.Reason.Trim());
+        }
+
+        return answer.ForSession
+            && Hub?.State.Permissions.FirstOrDefault(p => p.Ask.RequestId == answer.RequestId)?.Ask is { Risk: PermissionRisk.Normal, SessionRule: { } rule }
+                ? PermissionAnswer.AllowForSession(rule)
+                : PermissionAnswer.AllowOnce;
+    }
+
+    private void SendFocus()
+    {
+        if (IsConnected && _waitingFocus != ChatFocus.None)
+        {
+            SendHeldText();
+            Post(new FocusMessage(_waitingFocus));
+            _waitingFocus = ChatFocus.None;
+        }
+    }
+
+    // The conversation's own inputs name the entries they touched; a prompt's and a session's end name the inbox's
+    // changes only, so those entries are found by comparing.
+    private static IEnumerable<TranscriptEntry> ChangedEntries(Transcript? before, Transcript? after, HubChangedEventArgs e)
+    {
+        if (after is null || ReferenceEquals(before, after))
+        {
+            return [];
+        }
+
+        return e.IsConversationOnly
+            ? e.Changes.OfType<TranscriptEntryChanged>().Select(c => c.Entry)
+            : after.Entries.Where((entry, at) => before is null || at >= before.Entries.Count || !ReferenceEquals(entry, before.Entries[at]));
+    }
+
+    private void SendEntry(TranscriptEntry entry)
+    {
+        if (entry is AgentMessage { IsComplete: false } text)
+        {
+            if (_textJustSent)
+            {
+                _heldText = text;
+                return;
+            }
+
+            SendText(text);
+            return;
+        }
+
+        if (_heldText?.Id == entry.Id)
+        {
+            _heldText = null;
+        }
+
+        if (_heldText is { } held)
+        {
+            SendText(held);
+        }
+
+        Post(new EntryMessage(ConversationText.Entry(entry, Localizer)));
+    }
+
+    private void SendText(AgentMessage text)
+    {
+        _heldText = null;
+        _textJustSent = true;
+        _textTimer?.Change(TextInterval, Timeout.InfiniteTimeSpan);
+        Post(new EntryMessage(ConversationText.Entry(text, Localizer)));
+    }
+
+    private void SendHeldText()
+    {
+        _textJustSent = false;
+        if (_heldText is { } held)
+        {
+            SendText(held);
+        }
+    }
+
+    // The timer fires on its own thread; the client and the page belong to the thread that created the client.
+    private void OnContext(Action action)
+    {
+        if (_context is null || SynchronizationContext.Current == _context)
+        {
+            action();
+        }
+        else
+        {
+            _context.Post(_ => action(), null);
+        }
+    }
+}

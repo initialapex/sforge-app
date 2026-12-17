@@ -1,0 +1,45 @@
+namespace Sforge.App.Core.Hub;
+
+/// <summary>
+/// What the agent of a workspace is doing, for every screen that shows a workspace's state (one-status decision).
+/// <see cref="IsTerminal"/> is true when it is an agent the app did not start; <see cref="At"/> is when it was last
+/// active, null when no agent ever was.
+/// </summary>
+public sealed record WorkspaceStatus(SessionActivity Activity, bool IsTerminal, DateTimeOffset? At)
+{
+    /// <summary>
+    /// The app's agent while it works, waits or has failed, otherwise the terminal's; a terminal's that waits comes before
+    /// the app's that works, because only the waiting one needs the developer (both-active decision).
+    /// </summary>
+    public static WorkspaceStatus Of(HubState state, WorkspaceInfo workspace)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(workspace);
+        var session = WorkspaceSessions.Find(state, workspace.Id);
+        DateTimeOffset? last = session is null ? null : WorkspaceSessions.LastActivityAt(state, session);
+        var activity = WorkspaceSessions.ActivityOf(state, workspace.Id);
+        var terminal = WorkspaceSessions.TerminalAgentOf(state, workspace);
+        if (activity is SessionActivity.Waiting or SessionActivity.Failed
+            || (activity is SessionActivity.Working && terminal?.Activity != AgentActivity.Waiting))
+        {
+            return new(activity, false, last);
+        }
+
+        switch (terminal?.Activity)
+        {
+            case AgentActivity.Running:
+                return new(SessionActivity.Working, true, terminal.At);
+            case AgentActivity.Waiting:
+                return new(SessionActivity.Waiting, true, terminal.At);
+        }
+
+        // Nobody is at work: the state is the last one's (idle-mark). A claude of the app also writes idle when the app
+        // sees no activity of it, as at its start. The sessions show whose idle is the newest; without them an idle list
+        // never is a terminal's while a claude of the app runs.
+        var isTerminal = terminal?.At is { } at
+            && (workspace.Sessions is { } sessions
+                ? (last is null || at > last) && at == sessions.Max(s => s.UpdatedAt)
+                : session is not { State: AgentSessionState.Running });
+        return new(SessionActivity.Idle, isTerminal, isTerminal ? terminal!.At : last);
+    }
+}
