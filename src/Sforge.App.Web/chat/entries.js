@@ -6,10 +6,12 @@ import { renderInto } from './markdown.js';
 
 /** @typedef {import('../shared/bridge.js').EntryView} EntryView */
 /** @typedef {import('../shared/bridge.js').PermissionView} PermissionView */
+/** @typedef {import('../shared/bridge.js').AskView} AskView */
+/** @typedef {import('../shared/bridge.js').AskQuestionView} AskQuestionView */
 /** @typedef {{ element: HTMLElement, update(view: EntryView): void }} Shown */
 
 /** @type {Record<import('../shared/bridge.js').EntryKind, (view: EntryView) => Shown>} */
-const KINDS = { me, agent, tool, permission, line, failure };
+const KINDS = { me, agent, tool, permission, ask, answered, line, failure };
 
 /**
  * The element of a new entry.
@@ -18,7 +20,7 @@ const KINDS = { me, agent, tool, permission, line, failure };
  */
 export function createEntry(view) {
   const shown = KINDS[view.kind](view);
-  shown.element.dataset.id = view.dataId ?? `entry-${view.id}`;
+  shown.element.dataset.id = view.dataId ?? (view.kind === 'ask' && view.ask ? `ask-${view.ask.requestId}` : `entry-${view.id}`);
   shown.element.dataset.entry = String(view.id);
   shown.element.dataset.kind = view.kind;
   shown.update(view);
@@ -30,13 +32,111 @@ export function createEntry(view) {
  * @param {EntryView} view
  */
 export function keyOf(view) {
-  return `${view.kind} ${view.permission?.requestId ?? ''}`;
+  return `${view.kind} ${view.permission?.requestId ?? view.ask?.requestId ?? ''}`;
 }
 
-/** @returns {Shown} */
-function me() {
-  const element = create('div', { class: 'ev-me' });
-  return { element, update: (view) => setText(element, view.text) };
+// A developer's message longer than this collapses (collapse-when, collapse-chars).
+const MAX_LINES = 6;
+const MAX_CHARS = 400;
+
+/** @type {WeakMap<Element, () => void>} */
+const measures = new WeakMap();
+
+// One observer for every own message: it measures a message once it is laid out and again when its width may change.
+const meObserver = new ResizeObserver((records) => {
+  for (const record of records) {
+    measures.get(record.target)?.();
+  }
+});
+
+/**
+ * The developer's message. A long one shows its first lines, the count, and 顯示全部; the text stays plain text.
+ * @param {EntryView} first
+ * @returns {Shown}
+ */
+function me(first) {
+  const text = create('div', { class: 'txt' });
+  text.id = `me-text-${first.id}`;
+  const size = create('span', { class: 'size' });
+  const toggle = createButton('', `me-toggle-${first.id}`, onToggle, 'link');
+  toggle.setAttribute('aria-controls', text.id);
+  const more = create('div', { class: 'more' }, size, toggle);
+  const element = create('div', { class: 'ev-me' }, text, more);
+
+  let full = '';
+  /** @type {string[]} Code points, so a cut never splits a character. */
+  let chars = [];
+  let isLong = false;
+  let isExpanded = false;
+  // The width of the stream the last measure saw; a change of the message's own size alone does not measure again.
+  let measuredWidth = -1;
+
+  /**
+   * Counts the displayed lines of the whole text at the current width.
+   * @param {boolean} [isForced] Measure even when the width is the same (the text changed).
+   */
+  function measure(isForced = false) {
+    const width = element.isConnected ? element.parentElement?.getBoundingClientRect().width ?? 0 : 0;
+    if (width === 0 || (!isForced && width === measuredWidth)) {
+      return;
+    }
+    measuredWidth = width;
+    element.classList.remove('collapsed');
+    setText(text, full);
+    const style = getComputedStyle(text);
+    const lineHeight = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.6;
+    const lines = Math.round(text.getBoundingClientRect().height / lineHeight);
+    isLong = chars.length > MAX_CHARS || lines > MAX_LINES;
+    show();
+  }
+
+  function show() {
+    const isCollapsed = isLong && !isExpanded;
+    element.classList.toggle('collapsed', isCollapsed);
+    setText(text, isCollapsed && chars.length > MAX_CHARS ? `${chars.slice(0, MAX_CHARS).join('')}…` : full);
+    more.hidden = !isLong;
+    size.hidden = !isCollapsed;
+    setText(size, t('chat.me.chars', chars.length.toLocaleString()));
+    setText(toggle, t(isExpanded ? 'chat.me.collapse' : 'chat.me.showAll'));
+    toggle.ariaExpanded = String(isExpanded);
+  }
+
+  // The message's top stays where it was; a top above the view comes to the view's top.
+  function onToggle() {
+    const scroller = element.closest('.stream');
+    const before = element.getBoundingClientRect().top;
+    isExpanded = !isExpanded;
+    show();
+    if (scroller) {
+      const viewTop = scroller.getBoundingClientRect().top;
+      scroller.scrollTop += element.getBoundingClientRect().top - Math.max(before, viewTop);
+    }
+  }
+
+  measures.set(element, () => {
+    // The page drops a message for good once it leaves a conversation it was shown in.
+    if (!element.isConnected && measuredWidth !== -1) {
+      meObserver.unobserve(element);
+      return;
+    }
+    measure();
+  });
+  meObserver.observe(element);
+
+  return {
+    element,
+    update(view) {
+      if (view.text === full) {
+        return;
+      }
+      full = view.text;
+      chars = Array.from(full);
+      // Until it is laid out only the character rule is known; the observer measures the lines then.
+      isLong = chars.length > MAX_CHARS;
+      show();
+      measure(true);
+    },
+  };
 }
 
 /** @returns {Shown} */
@@ -205,6 +305,228 @@ function createSessionButton(requestId, label, rule, onClick) {
   button.title = label;
   button.ariaLabel = label;
   return button;
+}
+
+/**
+ * AskUserQuestion's question card (mockup ask-card-v1): per question the options as tiles and 其他 with a text box,
+ * then one 送出回答 that waits until every question has an answer. The app replaces the card once it is answered.
+ * @param {EntryView} first
+ * @returns {Shown}
+ */
+function ask(first) {
+  const { requestId, questions } = /** @type {AskView} */ (first.ask);
+  const title = create('b', { dataId: `ask-title-${requestId}` });
+  const shownQuestions = questions.map((question, index) => createQuestion(requestId, question, index, refresh));
+  const missing = create('span', { class: 'missing', dataId: `ask-missing-${requestId}` });
+  missing.role = 'status';
+  const sendButton = createButton(t('ask.send'), `ask-send-${requestId}`, trySend, 'btn small pri');
+  const element = create('div', { class: 'ev-ask' }, title, ...shownQuestions.map((shown) => shown.element),
+    create('div', { class: 'a' }, missing, sendButton));
+  element.role = 'group';
+  let isSent = false;
+
+  // Enter anywhere in the card sends; while an input method composes, Enter belongs to it.
+  element.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.isComposing && !event.shiftKey && !event.ctrlKey && !event.altKey) {
+      event.preventDefault();
+      trySend();
+    }
+  });
+
+  function refresh() {
+    const count = shownQuestions.filter((shown) => !shown.isAnswered()).length;
+    showText(missing, count > 0 && !isSent ? t('ask.missing', count) : null);
+    sendButton.ariaDisabled = String(count > 0 || isSent);
+  }
+
+  // Before every question has an answer, 送出回答 takes the developer to the first one without.
+  function trySend() {
+    if (isSent) {
+      return;
+    }
+    const open = shownQuestions.find((shown) => !shown.isAnswered());
+    if (open) {
+      open.focusAnswer();
+      return;
+    }
+    isSent = true;
+    send({ type: 'ask-answer', requestId, answers: shownQuestions.map((shown) => shown.answer()) });
+    element.classList.add('sending');
+    setText(sendButton, t('ask.sending'));
+    for (const shown of shownQuestions) {
+      shown.disable();
+    }
+    refresh();
+  }
+
+  refresh();
+  return {
+    element,
+    update(view) {
+      const text = view.ask?.title ?? '';
+      setText(title, text);
+      element.ariaLabel = text;
+    },
+  };
+}
+
+/**
+ * One question of the card: a radio group (or check boxes when multiSelect) with 其他 last.
+ * @param {string} requestId
+ * @param {AskQuestionView} question
+ * @param {number} index
+ * @param {() => void} onChange
+ */
+function createQuestion(requestId, question, index, onChange) {
+  const isMulti = question.multiSelect;
+  const role = isMulti ? 'checkbox' : 'radio';
+  const questionText = create('span', { class: 'qt', text: question.question, dataId: `ask-question-${requestId}-${index}` });
+  questionText.id = `ask-q-${requestId}-${index}`;
+  const head = create('div', { class: 'qh' });
+  if (question.header) {
+    head.append(create('span', { class: 'chiph', text: question.header }));
+  }
+  head.append(questionText);
+  if (isMulti) {
+    head.append(create('span', { class: 'multi', text: t('ask.multi') }));
+  }
+
+  const tiles = question.options.map((option, o) =>
+    createTile(option.label, option.description, `ask-option-${requestId}-${index}-${o}`, role, isMulti));
+  const otherTile = createTile(t('inbox.card.other'), null, `ask-other-${requestId}-${index}`, role, isMulti);
+  const all = [...tiles, otherTile];
+  const options = create('div', { class: 'opts' }, ...all);
+  options.role = isMulti ? 'group' : 'radiogroup';
+  options.setAttribute('aria-labelledby', questionText.id);
+
+  const other = create('input', { class: 'other', dataId: `ask-other-text-${requestId}-${index}` });
+  other.type = 'text';
+  other.placeholder = t('inbox.card.otherPlaceholder');
+  other.ariaLabel = `${t('inbox.card.other')}: ${question.question}`;
+  other.hidden = true;
+  other.addEventListener('input', onChange);
+
+  let isDisabled = false;
+
+  /** @param {HTMLElement} tile */
+  const isChecked = (tile) => tile.ariaChecked === 'true';
+
+  /**
+   * @param {HTMLElement} tile
+   * @param {boolean} focusesOther 其他 takes the focus to its text box, except while arrow keys walk the group.
+   */
+  function pick(tile, focusesOther) {
+    if (isDisabled) {
+      return;
+    }
+    if (isMulti) {
+      tile.ariaChecked = String(!isChecked(tile));
+    } else {
+      for (const each of all) {
+        each.ariaChecked = String(each === tile);
+      }
+    }
+    const wasHidden = other.hidden;
+    other.hidden = !isChecked(otherTile);
+    if (!other.hidden && wasHidden && focusesOther) {
+      other.focus();
+    }
+    rove();
+    onChange();
+  }
+
+  // A radio group is one Tab stop: the picked tile, or the first one.
+  function rove() {
+    if (!isMulti) {
+      const current = all.find(isChecked) ?? all[0];
+      for (const each of all) {
+        each.tabIndex = each === current ? 0 : -1;
+      }
+    }
+  }
+
+  for (const tile of all) {
+    tile.addEventListener('click', () => pick(tile, true));
+  }
+  if (!isMulti) {
+    options.addEventListener('keydown', (event) => {
+      const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
+      const at = all.indexOf(/** @type {HTMLButtonElement} */ (event.target));
+      if (!step || at < 0) {
+        return;
+      }
+      event.preventDefault();
+      const next = all[(at + step + all.length) % all.length];
+      next.focus();
+      pick(next, false);
+    });
+  }
+  rove();
+
+  return {
+    element: create('div', { class: 'q' }, head, options, other),
+    /** 其他 counts only with its text. */
+    isAnswered() {
+      return isChecked(otherTile) ? other.value.trim() !== '' : tiles.some(isChecked);
+    },
+    answer() {
+      return {
+        picked: question.options.filter((_, o) => isChecked(tiles[o])).map((option) => option.label),
+        other: isChecked(otherTile) ? other.value.trim() : null,
+      };
+    },
+    focusAnswer() {
+      (isChecked(otherTile) ? other : all.find(isChecked) ?? all[0]).focus();
+    },
+    disable() {
+      isDisabled = true;
+      for (const each of all) {
+        each.ariaDisabled = 'true';
+      }
+      other.readOnly = true;
+      other.ariaDisabled = 'true';
+    },
+  };
+}
+
+/**
+ * A full-width option tile: the dot (a box when multiSelect), the label in bold, the description under it.
+ * @param {string} label
+ * @param {string | null | undefined} description
+ * @param {string} dataId
+ * @param {'radio' | 'checkbox'} role
+ * @param {boolean} isBox
+ */
+function createTile(label, description, dataId, role, isBox) {
+  const dot = create('span', { class: 'dot' });
+  dot.ariaHidden = 'true';
+  const tile = createButton('', dataId, () => {}, isBox ? 'opt box' : 'opt');
+  tile.role = role;
+  tile.ariaChecked = 'false';
+  tile.append(dot, create('span', { class: 'l', text: label }));
+  if (description) {
+    tile.append(create('span', { class: 'd', text: description }));
+  }
+  return tile;
+}
+
+/**
+ * The summary that replaces an answered question card: 你回答了, then header -> answer per question.
+ * @returns {Shown}
+ */
+function answered() {
+  const label = create('span', { class: 'k' });
+  const list = create('dl');
+  return {
+    element: create('div', { class: 'ev-asked' }, label, list),
+    update(view) {
+      setText(label, view.ask?.title || t('chat.ask.answered'));
+      list.replaceChildren(...(view.ask?.questions ?? []).flatMap((question) => [
+        create('dt', { text: question.header || question.question }),
+        create('dd', { text: question.answer ?? '' }),
+      ]));
+    },
+  };
 }
 
 /** @returns {Shown} */
