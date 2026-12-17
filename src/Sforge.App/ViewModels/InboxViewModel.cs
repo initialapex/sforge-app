@@ -367,6 +367,9 @@ public sealed partial class PermissionItemViewModel : InboxItemViewModel
         AllowLabel = card.AllowLabel;
         AllowSessionLabel = card.AllowSessionLabel;
         SessionRuleText = card.SessionRuleText;
+        AllowSessionPrefix = AllowSessionLabel is { } label && SessionRuleText is { } rule && label.EndsWith(rule, StringComparison.Ordinal)
+            ? label[..^rule.Length].TrimEnd()
+            : AllowSessionLabel;
         _sessionRule = card.SessionRuleText is null ? null : ask.SessionRule;
         DenyLabel = localizer.Get("inbox.permission.deny");
         IsAllowDefault = !card.IsDenyDefault;
@@ -402,6 +405,9 @@ public sealed partial class PermissionItemViewModel : InboxItemViewModel
 
     /// <summary>The rule alone, as the button shows it in monospace; null with <see cref="AllowSessionLabel"/>.</summary>
     public string? SessionRuleText { get; }
+
+    /// <summary>The button's text before the rule (這段 session 都允許); null with <see cref="AllowSessionLabel"/>.</summary>
+    public string? AllowSessionPrefix { get; }
 
     public string DenyLabel { get; }
 
