@@ -81,8 +81,27 @@ does nothing. A failure keeps the dialog and the reason and shows 無法放棄�
 shows the workspace list and the Snackbar 已放棄 <title>. The app must be on the main checkout: from inside a workshop
 folder the CLI refuses abandon, which shows as a read failure.
 
+## Finished workshops (read-only)
+
+「開啟」 of a 已結束 row (`FinishedOpen-<id>`) runs `sforge archive show <id> --json` in the main checkout and shows the
+same page read-only: no 開啟資料夾 / 開終端機 / 放棄 (the worktree and branch are gone), and the chat panel does not
+follow it. The status banner is replaced by the result banner (`DetailResultBanner`): ok green with ✓ for 已合併 and
+已發佈, muted gray with ✕ for 已放棄; line 1 the result (`DetailResult`), the closing time "MM/dd（週）HH:mm"
+(`DetailClosed`) and, when abandoned, "原因：…" (`DetailReason`); line 2 "停在 <phase>" when abandoned
+(`DetailStopped`), "開始 MM/dd HH:mm · 歷時 …" (`DetailDuration`) and "已結束，唯讀"; 「開啟 PR #n ↗」
+(`DetailOpenPr`) only with a PR. The phase bar is all done when merged or released and stops at the archived req's
+phase when abandoned; Progress marks the step it stopped at ("停在這裡"). 規格: Open entries left at abandon are read-only
+cards (`OpenCard-<name>`, `OpenCardLocked-<name>` "已結束，不能再回答", no options to pick, no submit); a decision with a
+source has 「會議紀錄」 (`DecisionSource-<name>`), which opens `<repo>\.sforge\archive\<id>\meetings\<thread>.md` in
+its default program. 驗收: results as the archive recorded them (no HEAD comparison: PASS is 通過), by
+"<by> · <short commit> · MM/dd HH:mm", and 「開啟證據」 (`CheckEvidenceOpen-<case>`) opening the archived evidence
+(resolved against the archive folder) in its default program; an archive without results shows `ChecksArchiveNote`
+once and "沒有結果紀錄" per case with only its evidence field. 「‹ 工作區」 returns to the list with 已結束 still
+selected. Opening a live workspace leaves the read-only mode.
+
 ## Entry points
 - `WorkspaceOpen-<id>` on a row of the workspace list.
+- `FinishedOpen-<id>` on a row of 已結束 (read-only).
 
 ## AutomationIds
 
@@ -111,6 +130,9 @@ folder the CLI refuses abandon, which shows as a read failure.
 | `Decision-<name>`, `Case-<id>`, `CaseStep-<id>-<n>` | 規格: Decisions and Acceptance |
 | `ChecksManualTitle`, `ChecksAutoTitle`, `ChecksHint` | 驗收 section titles and hint |
 | `Check-<id>`, `CheckResult-<id>`, `CheckBy-<id>`, `CheckNote-<id>`, `CheckEvidence-<id>` | 驗收: a case |
+| `DetailResultBanner`, `DetailResult`, `DetailClosed`, `DetailReason`, `DetailStopped`, `DetailDuration`, `DetailOpenPr` | Finished only: the result banner and its parts |
+| `OpenCard-<name>`, `OpenCardLocked-<name>` | Finished only: a read-only Open card in `SpecOpenGroup` and its "已結束，不能再回答" |
+| `DecisionSource-<name>`, `CheckEvidenceOpen-<case>`, `ChecksArchiveNote` | Finished only: open the archived meeting record or evidence; the note of an archive without results |
 
 ## Fixture repository
 
@@ -241,6 +263,10 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
   2. `DetailAbandonConfirm` with no reason -> no `DetailAbandonError`, the Snackbar, the worktree folder and branch
      gone, no archive, and no process left whose command line holds the worktree or the session id.
 - Evidence: UI trees, screenshots, the process lists before and after.
+
+### finished.detail / finished.checks  [auto]
+`FinishedDetailTests`: `dotnet test -c Release --filter "AC=finished.detail|AC=finished.checks"`. Driven live by
+finished.live ([workspaces.md](workspaces.md)).
 
 ## States
 default: header, tabs, content / loading: "正在讀取工作區內容…" / error: the error line above the last content /
