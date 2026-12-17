@@ -91,7 +91,7 @@ public sealed class SessionHistory : IDisposable
                     Append(session, resolved);
                 }
             },
-            ChatEventReceived { Event: not (TextDelta or SessionStarted) } received => () =>
+            ChatEventReceived { Event: not (TextDelta or SessionStarted or SubagentsChanged) } received => () =>
             {
                 Append(received.Event.SessionId, received);
                 if (received.Event is TurnCompleted turn && _records.TryGetValue(turn.SessionId, out var record))

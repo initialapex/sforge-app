@@ -47,3 +47,23 @@ public sealed record PermissionModeChanged(Guid SessionId, PermissionMode Mode) 
 /// <paramref name="ExitCode"/> and the last lines of its stderr.
 /// </summary>
 public sealed record SessionEnded(Guid SessionId, bool Stopped, int ExitCode, string StdErrTail) : ChatEvent(SessionId);
+
+/// <summary>
+/// A background subagent of a session that still runs: <paramref name="Id"/> is claude's task id (the agent id),
+/// <paramref name="Name"/> its subagent_type as claude names it (general-purpose when the call names none),
+/// <paramref name="Description"/> the Agent call's description, <paramref name="StartedAt"/> when it started, null when
+/// unknown (subagent-text decision).
+/// </summary>
+public sealed record RunningSubagent(string Id, string Name, string Description, DateTimeOffset? StartedAt);
+
+/// <summary>
+/// The session's running background subagents changed; <paramref name="Running"/> is the whole list, oldest first, and
+/// empty when none runs any more (stream-lines decision).
+/// </summary>
+public sealed record SubagentsChanged(Guid SessionId, IReadOnlyList<RunningSubagent> Running) : ChatEvent(SessionId)
+{
+    public bool Equals(SubagentsChanged? other) =>
+        other is not null && SessionId == other.SessionId && Running.SequenceEqual(other.Running);
+
+    public override int GetHashCode() => HashCode.Combine(SessionId, Running.Count);
+}

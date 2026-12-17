@@ -67,6 +67,9 @@ public partial class App : Application
         // Restores a repository's conversations after its first list, so it must see that list.
         _host.Services.GetRequiredService<SessionHistory>();
 
+        // Reads the transcripts of the terminal's sessions after every list and every few seconds (terminal-sessions).
+        _host.Services.GetRequiredService<TerminalSubagentSource>();
+
         // Apply the Windows theme before the window shows, so it does not flash in the wrong one.
         _host.Services.GetRequiredService<ThemeService>().Start();
 
@@ -105,6 +108,7 @@ public partial class App : Application
             host.Services.GetRequiredService<WorkspaceSource>().Dispose();
             host.Services.GetRequiredService<WorkspaceDetailSource>().Dispose();
             host.Services.GetRequiredService<MergeSource>().Dispose();
+            host.Services.GetRequiredService<TerminalSubagentSource>().Dispose();
 
             // The app owns the claude sessions it started: stop them, close the permission pipe, then finish the
             // history. The process ends when OnExit returns (an await would return too early), so wait here, longer
@@ -250,6 +254,8 @@ public partial class App : Application
             sp.GetRequiredService<ForgeHub>(), options.DataRoot, sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton<MergeSource>();
         services.AddSingleton<IMergeSource>(sp => sp.GetRequiredService<MergeSource>());
+        services.AddSingleton<IClaudeSubagents>(sp => new ClaudeSubagents(new SystemEnvironmentSource(), sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<TerminalSubagentSource>();
         services.AddSingleton<IWorkspaceCloser, WorkspaceCloser>();
         // 放棄 on the detail page runs sforge abandon like 收尾 runs sforge close (abandon-shapes).
         services.AddSingleton<IWorkspaceAbandoner, WorkspaceAbandoner>();

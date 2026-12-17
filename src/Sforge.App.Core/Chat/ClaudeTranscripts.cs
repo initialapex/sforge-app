@@ -24,15 +24,21 @@ public sealed class ClaudeTranscripts : IClaudeTranscripts
     public bool Exists(string id)
     {
         ArgumentException.ThrowIfNullOrEmpty(id);
-        var projects = ConfigDir() is { } config ? Path.Combine(config, "projects") : null;
-        return projects is not null
-            && Directory.Exists(projects)
-            && Directory.EnumerateDirectories(projects).Any(project => File.Exists(Path.Combine(project, id + ".jsonl")));
+        return PathOf(_environment, id) is not null;
     }
 
-    private string? ConfigDir()
+    /// <summary>The path of the transcript of session id <paramref name="id"/>; null when Claude Code has none.</summary>
+    internal static string? PathOf(IEnvironmentSource environment, string id)
     {
-        var variables = _environment.GetCurrent();
+        var projects = ConfigDir(environment) is { } config ? Path.Combine(config, "projects") : null;
+        return projects is null || !Directory.Exists(projects)
+            ? null
+            : Directory.EnumerateDirectories(projects).Select(project => Path.Combine(project, id + ".jsonl")).FirstOrDefault(File.Exists);
+    }
+
+    private static string? ConfigDir(IEnvironmentSource environment)
+    {
+        var variables = environment.GetCurrent();
         if (variables.GetValueOrDefault("CLAUDE_CONFIG_DIR") is { Length: > 0 } config)
         {
             return config;
