@@ -18,6 +18,12 @@ public enum QuestionPlace
 public sealed record MergeTarget(string? Branch, string? Base);
 
 /// <summary>
+/// A question text split around its PR / MR link (workshop-answer-design): <see cref="Url"/> shows as a link that runs
+/// <see cref="Open"/>; <see cref="Id"/> ends its AutomationId (DetailQuestionLink-&lt;r&gt;).
+/// </summary>
+public sealed record QuestionLink(string Before, string Url, string After, string Id, System.Windows.Input.ICommand Open);
+
+/// <summary>
 /// An AskUserQuestion prompt of an app session in the inbox (ask-where, ask-mockup) or on the workshop's 概要
 /// (workshop-answer-design): agent 問你 N 個問題, one card per question with option tiles and 其他, and 送出回答, which
 /// is enabled once every question has an answer.
@@ -81,7 +87,10 @@ public sealed partial class QuestionItemViewModel : InboxItemViewModel
 
         var prefix = workshop ? "Detail" : "Inbox";
         Cards = [.. questions.Select((q, index) => new QuestionCardViewModel(
-            q, $"{RequestId}-{index}", localizer, Changed, prefix, isMerge ? localizer.Get("detailCard.classA") : null, OnPicked))];
+            q, $"{RequestId}-{index}", localizer, Changed, prefix, isMerge ? localizer.Get("detailCard.classA") : null, OnPicked)
+        {
+            Link = index == 0 ? LinkOf(q.Question) : null,
+        })];
         Changed();
     }
 
@@ -170,6 +179,18 @@ public sealed partial class QuestionItemViewModel : InboxItemViewModel
 
         IsConfirming = false;
         Cards[0].Options[0].IsSelected = false;
+    }
+
+    // The PR / MR URL in the question of a PR / MR card on the workshop, as a link that opens it (pr-card-extra).
+    private QuestionLink? LinkOf(string question)
+    {
+        if (OpenPrText is null || PrCard?.Url is not { } url)
+        {
+            return null;
+        }
+
+        var at = question.IndexOf(url, StringComparison.Ordinal);
+        return at < 0 ? null : new QuestionLink(question[..at], url, question[(at + url.Length)..], RequestId, OpenPrCommand);
     }
 
     /// <summary>還有 N 題沒回答, or null when every question has an answer.</summary>
@@ -281,6 +302,9 @@ public sealed partial class QuestionCardViewModel : ObservableObject
     public string Header { get; }
 
     public string Question { get; }
+
+    /// <summary>The question split around its PR / MR link on a workshop PR / MR card; null for a plain question.</summary>
+    public QuestionLink? Link { get; init; }
 
     public bool MultiSelect { get; }
 

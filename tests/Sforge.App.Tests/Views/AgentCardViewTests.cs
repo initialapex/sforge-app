@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
@@ -60,7 +61,7 @@ public sealed class AgentCardViewTests
     public void TheMergeConfirm_ShowsTheCommandInTheMonoFont_AndTheEscHint() => AppResources.Run(() =>
     {
         ViewLoadTests.EnsureAppResources();
-        var (page, _) = Workshop(Card(S, "m1", "Merge", "Merge it now?", "合併", "先不要"));
+        var (page, _, _) = Workshop(Card(S, "m1", "Merge", "Merge it now?", "合併", "先不要"));
         var card = Assert.IsType<QuestionItemViewModel>(Assert.Single(page.AgentCards));
         card.Cards[0].Options[0].IsSelected = true;
 
@@ -86,7 +87,7 @@ public sealed class AgentCardViewTests
             ask = ask with { Input = System.Text.Json.JsonDocument.Parse(ask.Input.GetRawText().Replace("\"multiSelect\":false", "\"multiSelect\":true", StringComparison.Ordinal)).RootElement.Clone() };
         }
 
-        var (page, _) = Workshop(ask);
+        var (page, _, _) = Workshop(ask);
         var workshop = Layout(new WorkspaceDetailView { DataContext = page });
         var hub = new InboxHub().Sections();
         hub.Hub.Apply(new PermissionRequested(ask with { SessionId = InboxHub.S2 }, Now));
@@ -102,6 +103,47 @@ public sealed class AgentCardViewTests
             var options = Descendants(view).OfType<ItemsControl>().Single(i => i.ItemsSource is IReadOnlyList<QuestionOptionViewModel>);
             var peer = UIElementAutomationPeer.CreatePeerForElement(options);
             Assert.Equal(["小", "大"], peer.GetChildren().Select(c => c.GetName()));
+        }
+    });
+
+    [Fact]
+    [Trait("AC", "answer.pr-extra")]
+    public void ThePrCardsUrl_IsALinkThatOpensIt_AndSendsNothing() => AppResources.Run(() =>
+    {
+        ViewLoadTests.EnsureAppResources();
+        var (page, links, sessions) = Workshop(PrCardAsk(S, "pr1"));
+        var view = Layout(new WorkspaceDetailView { DataContext = page });
+
+        var text = Descendants(view).OfType<TextBlock>().Single(t => AutomationProperties.GetAutomationId(t) == "DetailQuestionText-pr1-0" && t.ActualHeight > 0);
+        var link = Assert.Single(text.Inlines.OfType<Hyperlink>());
+        Assert.Equal("DetailQuestionLink-pr1", AutomationProperties.GetAutomationId(link));
+        Assert.Equal(PrQuestion, new TextRange(text.ContentStart, text.ContentEnd).Text);
+        Assert.Equal("https://github.com/o/r/pull/41", new TextRange(link.ContentStart, link.ContentEnd).Text);
+
+        var invoke = (IInvokeProvider)ContentElementAutomationPeer.CreatePeerForElement(link).GetPattern(PatternInterface.Invoke);
+        invoke.Invoke();
+
+        Assert.Equal(["https://github.com/o/r/pull/41"], links.Opened);
+        Assert.Empty(sessions.Answers);
+    });
+
+    [Fact]
+    [Trait("AC", "answer.pr-extra")]
+    public void APlainQuestion_HasNoLink_AndTheInboxsPrCardNeither() => AppResources.Run(() =>
+    {
+        ViewLoadTests.EnsureAppResources();
+        var (page, _, _) = Workshop(Card(S, "q1", "範圍", "See https://github.com/o/r/pull/41 first?", "小", "大"));
+        var hub = new InboxHub().Sections();
+        hub.Hub.Apply(new PermissionRequested(PrCardAsk(InboxHub.S2, "pr9"), Now));
+        var inbox = new InboxViewModel(
+            hub.Hub, new FakeAgentSessions(), new FakeWorkspaceCloser(), new FakeClipboard(), new FakeNotifications(), new FakeFolderOpener(),
+            new Localizer(AppLocale.TraditionalChinese), TimeProvider.System, new FakeChatPanel());
+
+        foreach (var view in new[] { Layout(new WorkspaceDetailView { DataContext = page }), Layout(new InboxView { DataContext = inbox }) })
+        {
+            var shown = Descendants(view).OfType<TextBlock>().Where(t => AutomationProperties.GetAutomationId(t).Contains("QuestionText-", StringComparison.Ordinal) && t.ActualHeight > 0);
+            Assert.All(shown, t => Assert.Empty(t.Inlines.OfType<Hyperlink>()));
+            Assert.NotEmpty(shown);
         }
     });
 
@@ -126,7 +168,7 @@ public sealed class AgentCardViewTests
     });
 
     // A pr-phase workshop whose app session waits on the prompts, opened on its 概要.
-    private static (WorkspaceDetailViewModel Page, FakeLinkOpener Links) Workshop(params PermissionAsked[] prompts)
+    private static (WorkspaceDetailViewModel Page, FakeLinkOpener Links, FakeAgentSessions Sessions) Workshop(params PermissionAsked[] prompts)
     {
         var h = new DetailHarness();
         h.List(Ws("w1", "pr"));
@@ -142,7 +184,7 @@ public sealed class AgentCardViewTests
             h.Hub, h.Details, h.Navigation, h.Folders, h.Terminal, new Localizer(AppLocale.TraditionalChinese), h.Time, null,
             null, null, h.Notifications, h.Motion, null, null, links, null, h.Sessions);
         page.Open("w1");
-        return (page, links);
+        return (page, links, h.Sessions);
     }
 
     private static FrameworkElement Element(DependencyObject root, string automationId) =>

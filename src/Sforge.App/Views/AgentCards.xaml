@@ -407,7 +407,20 @@
                                                 </DockPanel>
                                             </Border>
                                             <TextBlock FontSize="15" FontWeight="Medium" TextWrapping="Wrap" Margin="12,8,12,0" Text="{Binding Question}"
+                                                       Visibility="{Binding Link, Converter={StaticResource PresenceToVisibilityConverter}, ConverterParameter=Invert}"
                                                        AutomationProperties.AutomationId="{views:CardId QuestionText-, Path=Key}" />
+                                            <!-- A workshop PR / MR card: the same text with its URL as a link that opens it (pr-card-extra). -->
+                                            <TextBlock FontSize="15" FontWeight="Medium" TextWrapping="Wrap" Margin="12,8,12,0"
+                                                       Visibility="{Binding Link, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                                       AutomationProperties.Name="{Binding Question}"
+                                                       AutomationProperties.AutomationId="{views:CardId QuestionText-, Path=Key}">
+                                                <Run Text="{Binding Link.Before, Mode=OneWay}" /><Hyperlink
+                                                    Command="{Binding Link.Open}" ToolTip="{Binding Link.Url}"
+                                                    Foreground="{DynamicResource App.Brush.Running}"
+                                                    AutomationProperties.Name="{Binding Link.Url}"
+                                                    AutomationProperties.AutomationId="{views:CardId QuestionLink-, Path=Link.Id}"><Run
+                                                    Text="{Binding Link.Url, Mode=OneWay}" /></Hyperlink><Run Text="{Binding Link.After, Mode=OneWay}" />
+                                            </TextBlock>
                                             <ContentControl Content="{Binding}" IsTabStop="False" Focusable="False" Margin="12,8,12,4">
                                                 <ContentControl.Style>
                                                     <Style TargetType="ContentControl">
