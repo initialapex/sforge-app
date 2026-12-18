@@ -495,7 +495,8 @@ public sealed partial class SketchEditorViewModel : ObservableObject
 
     private SketchPoint Clamp(SketchPoint p) => new(Math.Clamp(p.X, 0, CanvasWidth), Math.Clamp(p.Y, 0, CanvasHeight));
 
-    private static SketchPoint Snapped(SketchPoint p) => new(SketchLayout.Snap(p.X), SketchLayout.Snap(p.Y));
+    private SketchPoint Snapped(SketchPoint p) =>
+        new(Math.Min(SketchLayout.Snap(p.X), CanvasWidth), Math.Min(SketchLayout.Snap(p.Y), CanvasHeight));
 
     private static SketchPoint Rounded(SketchPoint p) => new(Math.Round(p.X), Math.Round(p.Y));
 
@@ -508,6 +509,9 @@ public sealed partial class SketchEditorViewModel : ObservableObject
             (left, top, right, bottom) = (SketchLayout.Snap(left), SketchLayout.Snap(top), SketchLayout.Snap(right), SketchLayout.Snap(bottom));
         }
 
+        // A grid point past the canvas edge is the edge (a canvas size need not be a whole number of grid steps).
+        (left, right) = (Math.Clamp(left, 0, CanvasWidth), Math.Clamp(right, 0, CanvasWidth));
+        (top, bottom) = (Math.Clamp(top, 0, CanvasHeight), Math.Clamp(bottom, 0, CanvasHeight));
         var least = IsGridOn ? SketchLayout.GridSize : 8;
         return (left, top, Math.Max(right - left, least), Math.Max(bottom - top, least));
     }
