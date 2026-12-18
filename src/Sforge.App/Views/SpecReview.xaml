@@ -185,8 +185,13 @@
                             <StackPanel>
                                 <TextBlock FontSize="12" FontWeight="Bold" Foreground="{DynamicResource App.Brush.Muted}"
                                            Text="{Binding DataContext.Texts.Agent, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
-                                <TextBlock FontSize="14" TextWrapping="Wrap" Margin="0,4,0,0" md:MarkdownText.Text="{Binding Text}"
+                                <TextBlock FontSize="14" TextWrapping="Wrap" Margin="0,4,0,0" md:MarkdownText.Text="{Binding ShownText}"
                                            AutomationProperties.AutomationId="{Binding AutomationId}" />
+                                <!-- A reply over six lines shows its first four; 展開 / 收合 switches. -->
+                                <Button Style="{StaticResource SpecReview.TextAction}" HorizontalAlignment="Left" Margin="-6,2,0,0"
+                                        Content="{Binding ToggleText}" Command="{Binding ToggleCommand}"
+                                        Visibility="{Binding CanFold, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                        AutomationProperties.AutomationId="{Binding ToggleAutomationId}" />
                             </StackPanel>
                         </Border>
                     </DataTemplate>

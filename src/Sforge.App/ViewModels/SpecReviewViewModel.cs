@@ -654,7 +654,7 @@ public sealed partial class SpecReviewViewModel : ObservableObject
 
         DraftCountText = string.Join(" · ", parts);
         TabCountText = waiting > 0 ? _localizer.Format("review.tabCount", waiting) : null;
-        TabCountName = waiting > 0 ? DraftCountText : null;
+        TabCountName = waiting > 0 ? _localizer.Format("review.tabCountName", TabCountText!, DraftCountText) : null;
         StatusText = Status();
         SubmitTip = !HasSession ? _localizer.Get("review.submit.noSession")
             : waiting == 0 ? _localizer.Get("review.submit.nothing")
@@ -1260,20 +1260,27 @@ public sealed partial class ReplyViewModel(string text, string automationId, Loc
     public string AutomationId { get; } = automationId;
 
     /// <summary>ThreadReplyToggle-{id}, or ThreadReplyToggle-{id}-{n}.</summary>
-    public string ToggleAutomationId => throw new NotImplementedException();
+    public string ToggleAutomationId { get; } = automationId.Replace("ThreadReplyText-", "ThreadReplyToggle-", StringComparison.Ordinal);
+
+    // The reply's lines; trailing line breaks do not count as lines.
+    private readonly string[] _lines = text.TrimEnd().Split('\n');
 
     /// <summary>True when the reply is long enough to fold.</summary>
-    public bool CanFold => throw new NotImplementedException();
+    public bool CanFold => _lines.Length > FoldAbove;
 
     /// <summary>The text on screen: the first lines while folded, otherwise the whole reply.</summary>
-    public string ShownText => throw new NotImplementedException();
+    public string ShownText => CanFold && !IsExpanded ? string.Join("\n", _lines.Take(FoldedLines).Select(l => l.TrimEnd('\r'))) : Text;
 
     /// <summary>展開（共 N 行） while folded, 收合 while expanded; null when the reply does not fold.</summary>
-    public string? ToggleText => localizer is null ? null : throw new NotImplementedException();
+    public string? ToggleText => !CanFold ? null
+        : IsExpanded ? localizer.Get("review.replyFold")
+        : localizer.Format("review.replyExpand", _lines.Length);
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShownText))]
+    [NotifyPropertyChangedFor(nameof(ToggleText))]
     private bool _isExpanded;
 
     [RelayCommand]
-    private void Toggle() => throw new NotImplementedException();
+    private void Toggle() => IsExpanded = !IsExpanded;
 }
