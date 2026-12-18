@@ -241,4 +241,67 @@ public sealed class SessionHistoryTests : IDisposable
         await history.FlushAsync();
         Assert.Equal(S1, Assert.Single(hub.State.Sessions).SessionId);
     }
+
+    // events.jsonl lines of one turn: the lead starts a background Agent (toolu_A), its subagent runs Bash "echo x" and
+    // writes "done", and the lead writes MAIN-LAUNCHED. {P} is where the subagent's chat events carry their parent.
+    private static readonly string[] SubagentTurn =
+    [
+        """{"type":"message","sessionId":"{S}","text":"go","at":"2026-12-12T09:00:00+08:00"}""",
+        """{"type":"chat","event":{"type":"tool","sessionId":"{S}","toolUseId":"toolu_A","toolName":"Agent","input":{"description":"Child probe","subagent_type":"general-purpose","prompt":"Run echo x."}},"at":"2026-12-12T09:00:01+08:00"}""",
+        """{"type":"chat","event":{"type":"result","sessionId":"{S}","toolUseId":"toolu_A","content":"Async agent launched successfully.","isError":false},"at":"2026-12-12T09:00:02+08:00"}""",
+        """{"type":"chat","event":{"type":"tool","sessionId":"{S}","toolUseId":"toolu_B","toolName":"Bash","input":{"command":"echo x"}{P}},"at":"2026-12-12T09:00:03+08:00"}""",
+        """{"type":"chat","event":{"type":"result","sessionId":"{S}","toolUseId":"toolu_B","content":"x","isError":false{P}},"at":"2026-12-12T09:00:04+08:00"}""",
+        """{"type":"chat","event":{"type":"text","sessionId":"{S}","text":"done"{P}},"at":"2026-12-12T09:00:05+08:00"}""",
+        """{"type":"chat","event":{"type":"text","sessionId":"{S}","text":"MAIN-LAUNCHED"},"at":"2026-12-12T09:00:06+08:00"}""",
+        """{"type":"chat","event":{"type":"turn","sessionId":"{S}","subtype":"success","isError":false,"result":"ok","totalCostUsd":0.1,"turnCostUsd":0.1,"interrupted":false},"at":"2026-12-12T09:00:07+08:00"}""",
+    ];
+
+    // The session's folder as an app left it: opened by the app, then the turn's lines as written with or without parents.
+    private async Task<ForgeHub> RestoredSubagentTurn(bool withParents)
+    {
+        var (before, writing) = StartApp();
+        List(before, Repo, "a");
+        before.Apply(new AgentSessionOpened(S1, "a", "a-lead", Now));
+        await writing.FlushAsync();
+        writing.Dispose();
+        var parent = withParents ? ",\"parentToolUseId\":\"toolu_A\"" : string.Empty;
+        await File.AppendAllLinesAsync(Events(S1), SubagentTurn.Select(l => l.Replace("{S}", S1.ToString(), StringComparison.Ordinal).Replace("{P}", parent, StringComparison.Ordinal)));
+
+        var (hub, history) = StartApp();
+        List(hub, Repo, "a");
+        await history.FlushAsync();
+        return hub;
+    }
+
+    // Each entry as the panel shows it, an Agent call with its steps.
+    private static List<string> ShownWithSteps(ForgeHub hub) => [.. hub.State.Transcripts[S1].Entries.Select(e => e switch
+    {
+        DeveloperMessage m => $"me {m.Text}",
+        AgentMessage m => $"agent {m.Text}",
+        ToolCallEntry t => $"tool {t.Name} {t.Argument} {t.State} [{string.Join(" | ", t.Steps.Select(s => s.Text ?? $"{s.Name} {s.Argument} {s.State}"))}]",
+        TurnEndEntry => "end",
+        _ => e.ToString(),
+    })];
+
+    [Fact]
+    [Trait("AC", "thread.subagent-history")]
+    public async Task SubagentEventsWithTheirParent_RestoreFoldedUnderTheAgentCall()
+    {
+        var hub = await RestoredSubagentTurn(withParents: true);
+
+        Assert.Equal(
+            ["me go", "tool Agent Child probe Done [Bash echo x Done | done]", "agent MAIN-LAUNCHED", "end"],
+            ShownWithSteps(hub));
+    }
+
+    [Fact]
+    [Trait("AC", "thread.subagent-history")]
+    public async Task EventsWrittenBeforeTheFix_RestoreAsBefore()
+    {
+        var hub = await RestoredSubagentTurn(withParents: false);
+
+        Assert.Equal(
+            ["me go", "tool Agent Child probe Done []", "tool Bash echo x Done []", "agent done", "agent MAIN-LAUNCHED", "end"],
+            ShownWithSteps(hub));
+    }
 }

@@ -27,7 +27,7 @@
 /**
  * The head of the shown conversation. `conversation` is the key the page sends back with what it asks of it; without
  * one (the chat panel) the workspace is the key.
- * @typedef {{ workspaceId?: string | null, title?: string | null, stateKey: 'none' | 'working' | 'waiting' | 'idle' | 'failed' | 'readonly', stateText: string, canStop: boolean, notice?: string | null, composer?: ComposerView | null, conversation?: string | null, page?: ChatPageView | null }} HeaderView
+ * @typedef {{ workspaceId?: string | null, title?: string | null, stateKey: 'none' | 'working' | 'waiting' | 'idle' | 'failed' | 'readonly', stateText: string, canStop: boolean, notice?: string | null, composer?: ComposerView | null, conversation?: string | null, page?: ChatPageView | null, typingText?: string | null }} HeaderView
  */
 
 /** @typedef {{ type: 'conversation', header: HeaderView, entries: EntryView[] }} ConversationMessage */

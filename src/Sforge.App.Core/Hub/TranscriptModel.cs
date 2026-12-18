@@ -33,7 +33,18 @@ public sealed record AgentMessage(int Id, DateTimeOffset At, string Text, bool I
 
 /// <summary>A tool call (tool-line decision): <see cref="Output"/> is the last 200 lines of its result, null before it.</summary>
 public sealed record ToolCallEntry(int Id, DateTimeOffset At, string ToolUseId, string Name, string? Argument, ToolCallState State, string? Output)
-    : TranscriptEntry(Id, At);
+    : TranscriptEntry(Id, At)
+{
+    /// <summary>What the subagent this Agent call started did, in order (fold-shape decision); empty for other tools.</summary>
+    public ImmutableList<SubagentStep> Steps { get; init; } = [];
+}
+
+/// <summary>
+/// One step of a subagent under its Agent call (fold-shape decision): a tool call has <see cref="ToolUseId"/>,
+/// <see cref="Name"/>, <see cref="Argument"/> and <see cref="State"/> and no <see cref="Text"/>; a text has only
+/// <see cref="Text"/>.
+/// </summary>
+public sealed record SubagentStep(string? ToolUseId, string? Name, string? Argument, ToolCallState? State, string? Text);
 
 /// <summary>A permission prompt and, once it is over, its outcome; <see cref="Reason"/> is the developer's reason of a denial.</summary>
 public sealed record PermissionEntry(int Id, DateTimeOffset At, PermissionAsked Ask, PermissionOutcome Outcome, string? Reason)
@@ -73,6 +84,9 @@ public sealed record Transcript(
 
     /// <summary>The id of the last init line, the conversation a resume continues; null before one (current-id decision).</summary>
     public string? CurrentId { get; init; }
+
+    /// <summary>The background subagents of its claude that still run, oldest first (stream-lines decision).</summary>
+    public ImmutableList<RunningSubagent> Subagents { get; init; } = [];
 }
 
 /// <summary>An event of an app session's claude (permission prompts and the session's end have their own inputs).</summary>
@@ -223,12 +237,13 @@ public static class TranscriptReducer
         {
             case AgentSessionOpened:
                 edit.Settle(processEnded: true);
-                edit.Transcript = edit.Transcript with { TurnRunning = false };
+                edit.Transcript = edit.Transcript with { TurnRunning = false, Subagents = [] };
                 break;
 
             case AgentSessionEnded ended:
+                // The subagents run inside its claude and end with it (stream-lines decision).
                 edit.Settle(processEnded: true);
-                edit.Transcript = edit.Transcript with { TurnRunning = false };
+                edit.Transcript = edit.Transcript with { TurnRunning = false, Subagents = [] };
                 if (!ended.Stopped)
                 {
                     edit.Add(id => new SessionFailedEntry(id, at, ended.ExitCode, ended.StdErrTail));
@@ -272,6 +287,11 @@ public static class TranscriptReducer
                 edit.Add(id => new PermissionModeEntry(id, at, changed.Mode));
                 break;
 
+            case ChatEventReceived { Event: SubagentsChanged changed }:
+                // Not a turn and nothing to resume: only who still runs in the background.
+                edit.Transcript = edit.Transcript with { Subagents = [.. changed.Running.OrderBy(r => r.StartedAt ?? DateTimeOffset.MaxValue)] };
+                break;
+
             case ChatEventReceived received:
                 edit.Transcript = edit.Transcript with { HasConversation = true };
                 Next(edit, received.Event, at);
@@ -283,6 +303,13 @@ public static class TranscriptReducer
 
     private static void Next(Editor edit, ChatEvent e, DateTimeOffset at)
     {
+        // A subagent's event is a step of the Agent call that started it, never an entry of its own (fold-shape decision).
+        if (ParentOf(e) is { } parent)
+        {
+            edit.UpdateSteps(parent, steps => NextSteps(steps, e));
+            return;
+        }
+
         switch (e)
         {
             case SessionInitialized init:
@@ -326,6 +353,32 @@ public static class TranscriptReducer
                 edit.Add(id => new TurnEndEntry(id, at, turn.Interrupted, turn.IsError && !turn.Interrupted ? turn.Result ?? turn.Subtype : null));
                 edit.Transcript = edit.Transcript with { TurnRunning = false, LastTotalCostUsd = turn.TotalCostUsd };
                 break;
+        }
+    }
+
+    private static string? ParentOf(ChatEvent e) => e switch
+    {
+        AssistantText text => text.ParentToolUseId,
+        ToolCalled called => called.ParentToolUseId,
+        ToolResult result => result.ParentToolUseId,
+        _ => null,
+    };
+
+    // The steps after one event of the subagent; the same list when the event changes none (a result of an unknown call).
+    private static ImmutableList<SubagentStep> NextSteps(ImmutableList<SubagentStep> steps, ChatEvent e)
+    {
+        switch (e)
+        {
+            case ToolCalled called:
+                return steps.Add(new SubagentStep(
+                    called.ToolUseId, called.ToolName, MainArgument(called.ToolName, called.Input), ToolCallState.Running, null));
+            case ToolResult result:
+                var at = steps.FindLastIndex(s => s.ToolUseId == result.ToolUseId);
+                return at < 0 ? steps : steps.SetItem(at, steps[at] with { State = result.IsError ? ToolCallState.Failed : ToolCallState.Done });
+            case AssistantText text:
+                return steps.Add(new SubagentStep(null, null, null, null, text.Text));
+            default:
+                return steps;
         }
     }
 
@@ -376,6 +429,26 @@ public static class TranscriptReducer
         }
 
         /// <summary>
+        /// Changes the steps of the Agent call <paramref name="parent"/>; nothing changes when the transcript has no such
+        /// call or the steps stay the same list.
+        /// </summary>
+        public void UpdateSteps(string parent, Func<ImmutableList<SubagentStep>, ImmutableList<SubagentStep>> update)
+        {
+            var at = Transcript.Entries.FindLastIndex(e => e is ToolCallEntry t && t.ToolUseId == parent);
+            if (at < 0)
+            {
+                return;
+            }
+
+            var tool = (ToolCallEntry)Transcript.Entries[at];
+            var steps = update(tool.Steps);
+            if (!ReferenceEquals(steps, tool.Steps))
+            {
+                Replace(at, tool with { Steps = steps });
+            }
+        }
+
+        /// <summary>
         /// Closes what the turn that just ended left open: its growing text, tool calls whose result never came (an
         /// interrupt), and, when claude itself is gone, its prompts.
         /// </summary>
@@ -389,8 +462,13 @@ public static class TranscriptReducer
                     case AgentMessage { IsComplete: false } text:
                         Replace(at, text with { IsComplete = true });
                         break;
-                    case ToolCallEntry { State: ToolCallState.Running } tool:
-                        Replace(at, tool with { State = ToolCallState.Failed });
+                    case ToolCallEntry tool when tool.State == ToolCallState.Running || (processEnded && tool.Steps.Exists(IsRunning)):
+                        // A background subagent outlives the lead's turn: only the end of claude ends its steps.
+                        Replace(at, tool with
+                        {
+                            State = tool.State == ToolCallState.Running ? ToolCallState.Failed : tool.State,
+                            Steps = processEnded ? tool.Steps.ConvertAll(s => IsRunning(s) ? s with { State = ToolCallState.Failed } : s) : tool.Steps,
+                        });
                         break;
                     case PermissionEntry { Outcome: PermissionOutcome.Waiting } prompt when processEnded:
                         Replace(at, prompt with { Outcome = PermissionOutcome.Withdrawn });
@@ -398,6 +476,8 @@ public static class TranscriptReducer
                 }
             }
         }
+
+        private static bool IsRunning(SubagentStep step) => step.State == ToolCallState.Running;
 
         private void Replace(int at, TranscriptEntry entry)
         {
@@ -499,8 +579,23 @@ public static class WorkspaceSessions
             ? workspace.Activity
             : TerminalAgentOf(state, workspace)?.Activity ?? AgentActivity.Idle) != AgentActivity.Idle;
 
-    /// <summary>What the session's agent is doing; a chat without a workspace has no other state (chat-page-layout).</summary>
+    /// <summary>
+    /// What the session's agent is doing; a chat without a workspace has no other state (chat-page-layout). An idle agent
+    /// whose background subagents still run is working (other-screens decision).
+    /// </summary>
     public static SessionActivity ActivityOf(HubState state, AgentSessionInfo session)
+    {
+        var turn = TurnActivityOf(state, session);
+        return turn is SessionActivity.Idle && state.Transcripts.GetValueOrDefault(session.SessionId)?.Subagents.Count > 0
+            ? SessionActivity.Working
+            : turn;
+    }
+
+    /// <summary>
+    /// What the session's agent itself is doing, without its background subagents: the composer and the stop button
+    /// follow it, because a message reaches an agent that waits for its subagents (other-screens decision).
+    /// </summary>
+    public static SessionActivity TurnActivityOf(HubState state, AgentSessionInfo session)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(session);
@@ -508,6 +603,21 @@ public static class WorkspaceSessions
         : state.Permissions.Any(p => p.Ask.SessionId == session.SessionId) ? SessionActivity.Waiting
         : state.Transcripts.GetValueOrDefault(session.SessionId)?.TurnRunning == true ? SessionActivity.Working
         : SessionActivity.Idle;
+    }
+
+    /// <summary>
+    /// The running subagents of the workspace's terminal sessions (the ones <see cref="TerminalAgentOf"/> counts), oldest
+    /// first; empty when the list does not name its sessions (terminal-sessions decision).
+    /// </summary>
+    public static IReadOnlyList<RunningSubagent> TerminalSubagentsOf(HubState state, WorkspaceInfo workspace)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(workspace);
+        return workspace.Sessions is not { } sessions
+            ? []
+            : [.. sessions.Where(s => !string.IsNullOrEmpty(s.Id) && IsTerminals(state, workspace.Id, s))
+                .SelectMany(s => state.TerminalSubagents.GetValueOrDefault(s.Id!) ?? [])
+                .OrderBy(r => r.StartedAt ?? DateTimeOffset.MaxValue)];
     }
 
     // Not an id of the app's sessions of this workspace, or one of them that a terminal resumed (resumed-in-a-terminal).

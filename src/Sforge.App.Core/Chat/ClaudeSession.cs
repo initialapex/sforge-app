@@ -49,6 +49,9 @@ internal sealed class ClaudeSession(
     // The session's total cost before the next result line; null when a resumed session's total is unknown.
     private decimal? _previousTotal = spec.LastTotalCostUsd;
 
+    // The background subagents that run, oldest first; only the stdout reader touches it (stream-lines decision).
+    private List<RunningSubagent> _subagents = [];
+
     public Guid SessionId => spec.SessionId;
 
     public event EventHandler<ChatEvent>? EventReceived;
@@ -407,14 +410,23 @@ internal sealed class ClaudeSession(
     {
         var id = spec.SessionId;
         var events = new List<ChatEvent>();
+
+        // A subagent's line names the Agent call that started it; the lead's lines carry null (fold-shape decision).
+        var parent = StringOf(root, "parent_tool_use_id");
         switch (StringOf(root, "type"))
         {
             case "system" when StringOf(root, "subtype") == "init":
                 events.Add(new SessionInitialized(id, StringOf(root, "session_id") ?? string.Empty, StringOf(root, "model")));
                 break;
 
+            case "system":
+                SubagentLine(root, events);
+                break;
+
             case "stream_event":
-                if (PropertyOf(root, "event") is { } streamEvent
+                // A subagent's delta must never become the lead's text.
+                if (parent is null
+                    && PropertyOf(root, "event") is { } streamEvent
                     && StringOf(streamEvent, "type") == "content_block_delta"
                     && PropertyOf(streamEvent, "delta") is { } delta
                     && StringOf(delta, "type") == "text_delta"
@@ -431,11 +443,11 @@ internal sealed class ClaudeSession(
                     switch (StringOf(block, "type"))
                     {
                         case "text" when StringOf(block, "text") is { } text:
-                            events.Add(new AssistantText(id, text));
+                            events.Add(new AssistantText(id, text) { ParentToolUseId = parent });
                             break;
                         case "tool_use":
                             var input = PropertyOf(block, "input")?.Clone() ?? default;
-                            events.Add(new ToolCalled(id, StringOf(block, "id") ?? string.Empty, StringOf(block, "name") ?? string.Empty, input));
+                            events.Add(new ToolCalled(id, StringOf(block, "id") ?? string.Empty, StringOf(block, "name") ?? string.Empty, input) { ParentToolUseId = parent });
                             break;
                     }
                 }
@@ -445,7 +457,7 @@ internal sealed class ClaudeSession(
             case "user":
                 foreach (var block in ContentBlocks(root).Where(b => StringOf(b, "type") == "tool_result"))
                 {
-                    events.Add(new ToolResult(id, StringOf(block, "tool_use_id") ?? string.Empty, ToolResultText(block), BoolOf(block, "is_error")));
+                    events.Add(new ToolResult(id, StringOf(block, "tool_use_id") ?? string.Empty, ToolResultText(block), BoolOf(block, "is_error")) { ParentToolUseId = parent });
                 }
 
                 break;
@@ -457,6 +469,49 @@ internal sealed class ClaudeSession(
 
         return events;
     }
+
+    // background_tasks_changed is the whole list; task_started adds a backgrounded agent and task_notification removes
+    // one, for a claude that omits the list. Tasks of subagents and other task types never count (stream-lines decision).
+    private void SubagentLine(JsonElement root, List<ChatEvent> events)
+    {
+        List<RunningSubagent> next;
+        switch (StringOf(root, "subtype"))
+        {
+            case "background_tasks_changed":
+                var tasks = PropertyOf(root, "tasks") is { ValueKind: JsonValueKind.Array } array
+                    ? array.EnumerateArray().Where(IsOwnAgent)
+                    : [];
+                next = [.. tasks.Select(t => SubagentOf(t, _subagents.Find(s => s.Id == StringOf(t, "task_id"))?.StartedAt))
+                    .OrderBy(s => s.StartedAt ?? DateTimeOffset.MaxValue)];
+                break;
+            case "task_started" when IsOwnAgent(root) && BoolOf(root, "is_backgrounded") && !_subagents.Exists(s => s.Id == StringOf(root, "task_id")):
+                next = [.. _subagents, SubagentOf(root, time.GetUtcNow())];
+                break;
+            case "task_notification" when StringOf(root, "task_id") is { } ended:
+                next = _subagents.FindAll(s => s.Id != ended);
+                break;
+            default:
+                return;
+        }
+
+        if (!next.SequenceEqual(_subagents))
+        {
+            _subagents = next;
+            events.Add(new SubagentsChanged(spec.SessionId, [.. next]));
+        }
+    }
+
+    private static bool IsOwnAgent(JsonElement task) =>
+        StringOf(task, "task_type") == "local_agent" && !BoolOf(task, "owned_by_subagent") && StringOf(task, "task_id") is not null;
+
+    private static RunningSubagent SubagentOf(JsonElement task, DateTimeOffset? knownStart) =>
+        new(
+            StringOf(task, "task_id")!,
+            StringOf(task, "subagent_type") ?? "general-purpose",
+            StringOf(task, "description") ?? string.Empty,
+            PropertyOf(task, "start_time") is { ValueKind: JsonValueKind.Number } start && start.TryGetInt64(out var ms)
+                ? DateTimeOffset.FromUnixTimeMilliseconds(ms)
+                : knownStart);
 
     private TurnCompleted Completed(JsonElement result)
     {

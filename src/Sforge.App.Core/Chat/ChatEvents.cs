@@ -18,13 +18,25 @@ public sealed record SessionInitialized(Guid SessionId, string ReportedSessionId
 public sealed record TextDelta(Guid SessionId, string Text) : ChatEvent(SessionId);
 
 /// <summary>A complete text block of an assistant message.</summary>
-public sealed record AssistantText(Guid SessionId, string Text) : ChatEvent(SessionId);
+public sealed record AssistantText(Guid SessionId, string Text) : ChatEvent(SessionId)
+{
+    /// <summary>The id of the Agent call whose subagent wrote it; null for the lead's own text (fold-shape decision).</summary>
+    public string? ParentToolUseId { get; init; }
+}
 
 /// <summary>The assistant called a tool.</summary>
-public sealed record ToolCalled(Guid SessionId, string ToolUseId, string ToolName, JsonElement Input) : ChatEvent(SessionId);
+public sealed record ToolCalled(Guid SessionId, string ToolUseId, string ToolName, JsonElement Input) : ChatEvent(SessionId)
+{
+    /// <summary>The id of the Agent call whose subagent called it; null for the lead's own call (fold-shape decision).</summary>
+    public string? ParentToolUseId { get; init; }
+}
 
 /// <summary>A tool call's result as the agent sees it.</summary>
-public sealed record ToolResult(Guid SessionId, string ToolUseId, string Content, bool IsError) : ChatEvent(SessionId);
+public sealed record ToolResult(Guid SessionId, string ToolUseId, string Content, bool IsError) : ChatEvent(SessionId)
+{
+    /// <summary>The id of the Agent call whose subagent got it; null for the lead's own result (fold-shape decision).</summary>
+    public string? ParentToolUseId { get; init; }
+}
 
 /// <summary>
 /// One turn ended (claude's <c>result</c> line). <paramref name="TotalCostUsd"/> is the session's total, also across
@@ -47,3 +59,23 @@ public sealed record PermissionModeChanged(Guid SessionId, PermissionMode Mode) 
 /// <paramref name="ExitCode"/> and the last lines of its stderr.
 /// </summary>
 public sealed record SessionEnded(Guid SessionId, bool Stopped, int ExitCode, string StdErrTail) : ChatEvent(SessionId);
+
+/// <summary>
+/// A background subagent of a session that still runs: <paramref name="Id"/> is claude's task id (the agent id),
+/// <paramref name="Name"/> its subagent_type as claude names it (general-purpose when the call names none),
+/// <paramref name="Description"/> the Agent call's description, <paramref name="StartedAt"/> when it started, null when
+/// unknown (subagent-text decision).
+/// </summary>
+public sealed record RunningSubagent(string Id, string Name, string Description, DateTimeOffset? StartedAt);
+
+/// <summary>
+/// The session's running background subagents changed; <paramref name="Running"/> is the whole list, oldest first, and
+/// empty when none runs any more (stream-lines decision).
+/// </summary>
+public sealed record SubagentsChanged(Guid SessionId, IReadOnlyList<RunningSubagent> Running) : ChatEvent(SessionId)
+{
+    public bool Equals(SubagentsChanged? other) =>
+        other is not null && SessionId == other.SessionId && Running.SequenceEqual(other.Running);
+
+    public override int GetHashCode() => HashCode.Combine(SessionId, Running.Count);
+}

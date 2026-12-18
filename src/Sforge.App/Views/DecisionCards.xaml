@@ -268,7 +268,7 @@
                     </Style>
                 </ItemsControl.ItemContainerStyle>
             </ItemsControl>
-            <StackPanel Visibility="{Binding IsAnswerable, Converter={StaticResource BooleanToVisibilityConverter}}">
+            <StackPanel Visibility="{Binding ShowsActions, Converter={StaticResource BooleanToVisibilityConverter}}">
                 <!-- Beside a terminal's agent: the composer's warning in place of the actions row. 取消 is the
                      default, as in the composer, and Esc cancels. -->
                 <Border CornerRadius="8" Margin="0,0,0,12" Padding="12,8" BorderThickness="1"

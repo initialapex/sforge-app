@@ -2,11 +2,13 @@ using System.Globalization;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Sforge.App.Core.Chat;
 using Sforge.App.Core.Cli;
 using Sforge.App.Core.Bridge;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Localization;
 using Sforge.App.Core.Permissions;
+using Sforge.App.Core.Review;
 using Sforge.App.Core.Setup;
 using Sforge.App.Services;
 
@@ -170,6 +172,9 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     private readonly IFileOpener? _files;
     private readonly ILinkOpener? _links;
 
+    /// <summary>The line comments of the 規格 tab (feature F).</summary>
+    public SpecReviewViewModel Review { get; }
+
     // The last list row and details seen for the open workspace: they stay when it leaves the list (workspace-gone).
     private WorkspaceInfo? _workspace;
     private WorkspaceDetail? _detail;
@@ -213,14 +218,16 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         Func<string, WorkspaceAbandonDialogViewModel>? abandonDialogs,
         IConversations? conversations,
         INotificationService? notifications,
-        IMotionPreference? motion = null)
-        : this(hub, details, navigation, folders, terminal, localizer, time, chat, abandonDialogs, conversations, notifications, motion, null, null, null)
+        IMotionPreference? motion = null,
+        IReviewStore? reviews = null)
+        : this(hub, details, navigation, folders, terminal, localizer, time, chat, abandonDialogs, conversations, notifications, motion, null, null, null, reviews)
     {
     }
 
     /// <summary>
     /// The container's constructor: <paramref name="archive"/> reads a finished workshop, <paramref name="files"/> opens
-    /// its archived files, <paramref name="links"/> its PR (finished-design, open-archived-files).
+    /// its archived files, <paramref name="links"/> its PR (finished-design, open-archived-files); <paramref name="reviews"/>
+    /// keeps the 規格 review drafts of a live workshop.
     /// </summary>
     public WorkspaceDetailViewModel(
         ForgeHub hub,
@@ -237,7 +244,8 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         IMotionPreference? motion,
         IArchiveReader? archive,
         IFileOpener? files,
-        ILinkOpener? links)
+        ILinkOpener? links,
+        IReviewStore? reviews = null)
     {
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(localizer);
@@ -256,6 +264,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         _archive = archive;
         _files = files;
         _links = links;
+        Review = new SpecReviewViewModel(hub, reviews, conversations, notifications, chat, localizer, time);
 
         BackText = localizer.Get("wsDetail.back");
         OpenFolderText = localizer.Get("wsDetail.openFolder");
@@ -269,7 +278,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         NumbersTitle = localizer.Get("wsSummary.numbers");
         ProgressTitle = localizer.Get("wsSummary.progress");
         SpecGoalTitle = localizer.Get("wsSpec.goal");
-        SpecOpenTitle = localizer.Get("wsSpec.open");
+        SpecOpenTitle = localizer.Get("wsSummary.open");
         SpecDecisionsTitle = localizer.Get("wsSpec.decisions");
         SpecAcceptanceTitle = localizer.Get("wsSpec.acceptance");
         RecommendedText = localizer.Get("wsSpec.recommended");
@@ -855,6 +864,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         FoldProgress();
         OpenCards = [.. req.Open.Select(o => OpenCard(o, req.Open))];
         OpenGroup = OpenGroupOf(state, workspace, req.Open);
+        Review.Update(state, workspace, _detail!, req, OpenGroup);
         Decisions = [.. req.Decisions.Select(d => new DecisionItemViewModel(d.Name, d.Decision ?? string.Empty, d.Why, d.By))];
         Cases = [.. req.Acceptance.Select(c => new CaseItemViewModel(c.Id, c.Level, c.Given, Numbered(c.Steps), c.Evidence))];
         ManualCases = [.. checks.Where(c => IsManual(c.Level))];
@@ -889,6 +899,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         ProgressFoldText = ProgressTodoText = null;
         OpenCards = [];
         OpenGroup = null;
+        Review.Clear();
         Decisions = [];
         Cases = [];
         ManualCases = [];
@@ -930,12 +941,25 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             time,
             action is null ? null : _localizer.Get(action.Value.TextKey),
             workspace.Phase,
-            step is null ? string.Empty : $"{step.Id} {step.Text}")
+            bannerState == BannerState.Running && status.Subagents.Count > 0 ? SubagentText(status.Subagents)
+            : step is null ? string.Empty
+            : $"{step.Id} {step.Text}")
         {
             ActionTab = action?.Tab,
             ActionFocus = action?.Focus,
             OpenCountText = !isOpenRule && unlocked > 0 ? _localizer.Format("wsBanner.openCount", unlocked) : null,
         };
+    }
+
+    // Line 2 while only subagents work: the oldest one by its name without the plugin prefix (subagent-name), and how
+    // many more run (banner-layout).
+    private string SubagentText(IReadOnlyList<RunningSubagent> running)
+    {
+        var oldest = running[0];
+        var name = ConversationText.SubagentName(oldest);
+        return running.Count == 1
+            ? _localizer.Format("wsSummary.now.subagentStep", name, oldest.Description)
+            : _localizer.Format("wsSummary.now.subagentStepMore", name, oldest.Description, running.Count - 1);
     }
 
     // (state, message, whether line 2 shows the update time, the button) of the first rule that applies.
@@ -976,9 +1000,11 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
 
         if (status.Activity == SessionActivity.Working)
         {
+            // The agent itself is idle while its background subagents work (banner-layout decision).
+            var text = status.Subagents.Count > 0 ? _localizer.Get("wsSummary.now.subagent") : null;
             return status.IsTerminal
-                ? (BannerState.Running, _localizer.Get("wsSummary.now.running"), true, null)
-                : (BannerState.Running, _localizer.Get("wsSummary.now.working"), false, ("wsSummary.now.showChat", null, ChatFocus.None));
+                ? (BannerState.Running, text ?? _localizer.Get("wsSummary.now.running"), true, null)
+                : (BannerState.Running, text ?? _localizer.Get("wsSummary.now.working"), false, ("wsSummary.now.showChat", null, ChatFocus.None));
         }
 
         // Finished: the PR is merged, as the inbox's merge check reports (finished-source decision); no button.
@@ -1029,7 +1055,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
 
         var group = OpenGroup is { } shown && string.Equals(shown.WorkspaceId, workspace.Id, StringComparison.Ordinal)
             ? shown
-            : new DecisionGroupViewModel(workspace.Id, _hub, _conversations, _folders, _notifications, _localizer, _time) { Chat = _chat };
+            : new DecisionGroupViewModel(workspace.Id, _hub, _conversations, _folders, _notifications, _localizer, _time) { Chat = _chat, ShowsSend = false };
         group.Update(state, workspace, open);
         return group;
     }

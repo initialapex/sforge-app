@@ -55,7 +55,7 @@ failed, so it is gone then:
 & $sforge ui tree --id ChatPanel      # ChatPanelToggle and ChatWebView, no ChatPanelStatus
 ```
 
-To read or drive the page itself, launch with a DevTools port of this run (a free one), and ask the page:
+To read or drive the page itself, launch with a DevTools port of this run (a free one: `Get-NetTCPConnection -LocalPort <port> -State Listen` finds nothing, since another sforge-app may already use it), and ask the page:
 
 ```powershell
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9333'   # before the launch; remove it after
