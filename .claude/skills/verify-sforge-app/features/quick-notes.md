@@ -50,7 +50,8 @@ first while an agent works (停止並結束 / 取消).
 
 ### note-sorter.claude-run  [auto]
 - One claude session per note in the notes folder with `--model haiku --tools "" --no-session-persistence
-  --setting-sources project --json-schema <project, category, text>`; the turn's result is the answer.
+  --setting-sources project --json-schema <project, category, text>`; the turn's result is the answer. No
+  `--plugin-dir`: with `--tools ""` the session cannot run a tool, so there is no command for the guard to judge.
 
 ### note-sorter.live  [agent]
 - A live test sorts "sforge-app 的筆記頁要加搜尋" with candidates sforge-app and sforge-cli -> sforge-app, a defined

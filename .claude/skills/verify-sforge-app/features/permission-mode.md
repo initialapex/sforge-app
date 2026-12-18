@@ -32,7 +32,8 @@ A Normal permission prompt with a rule (see [permission.md](permission.md), `Ses
 
 ### permission-mode.live  [agent]
 - Preconditions: the Release build launched as [chat-panel.md](chat-panel.md) says, with a fresh data folder and
-  `--claude-args '--setting-sources project --strict-mcp-config --model sonnet'` (auto mode was proven with sonnet).
+  `--claude-args '--setting-sources project --strict-mcp-config --model sonnet --plugin-dir <the sforge plugin folder>'`
+  (auto mode was proven with sonnet).
 - Steps:
   1. New chat: `chat-mode` shows 自動. Ask it to run Bash `mkdir live-a` -> no permission card; the folder exists.
   2. Open `chat-mode`, pick `chat-mode-manual` -> `chat-mode-line` "權限模式改為「手動確認」"; `chat-mode` shows 手動確認;

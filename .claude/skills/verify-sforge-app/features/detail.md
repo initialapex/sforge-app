@@ -403,8 +403,10 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
   DetailMergeConfirmTests, ChatPanelAskByAppTests, AgentCardViewTests, DetailFocusCardViewTests).
 
 ### answer.live-question / answer.live-permission / answer.live-pr-auto / answer.live-merge  [agent]
-- Preconditions: Live cases in [chat-panel.md](chat-panel.md) (probe repository, haiku). The permission card needs the
-  session in 手動確認: in 自動 claude runs the command without asking.
+- Preconditions: Live cases in [chat-panel.md](chat-panel.md) (probe repository, haiku). A plain permission card needs
+  the session in 手動確認: in 自動 claude asks the app's permission tool only when a PreToolUse hook asks. The app
+  always passes the sforge guard as such a hook with `--settings`, so a guarded command (`git push origin --delete ...`)
+  brings its class A card in 自動 too, with or without the plugin (guard.auto-mode-asks).
 - Steps: ask the agent for AskUserQuestion (one single-select question; a Merge card 合併 / 先不要; a PR card exactly as
   forge's phases/pr.md step 6) or a guarded command (`git push origin --delete feat/does-not-exist`), then drive the
   card by the ids above. live-pr-auto: a phase-pr workshop whose branch is merged into develop (e.g. reset the branch
