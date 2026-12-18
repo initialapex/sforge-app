@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.2.0 (2026-12-18)
+
+### Features
+
+- status banner on every tab and a short Progress (#27)
+- collapse long own messages; answer AskUserQuestion as a question card (#29)
+- show a running background subagent in the workshop banner (#34)
+- line comments on the spec tab, like a code review (feature F) (#35)
+- list finished workshops under 已結束 and open them read-only (#33)
+- answer the agent's questions and permissions on the workshop's 概要 (#40)
+
+### Fixes
+
+- passed-check color, answerable Open cards, wrapped options, req markdown (#28)
+- keep caret keys of text boxes in the page (#30)
+- show either the empty state or the no-match state, never both (#31)
+- give Ctrl+N an empty prompt and keep unsent drafts as rows (#32)
+- fold a subagent's messages under its Agent call (#36)
+- ViewModelRulesTests walker mis-skips the IL switch operand (#37)
+- one turn end after a background subagent, and its Agent row runs until it ends (#38)
+- fold long agent replies, name the spec badge by its text, show the app's CLI version, keep Ctrl+Enter on one line (#39)
+
 ## v0.1.0 (2026-12-17)
 
 ### Features
