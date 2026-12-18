@@ -30,6 +30,7 @@ public sealed partial class SpecReviewViewModel : ObservableObject
     private readonly IChatPanel? _chat;
     private readonly Localizer _localizer;
     private readonly TimeProvider _time;
+    private readonly IReviewStopStore? _stops;
 
     private string? _workspaceId;
     private string? _worktree;
@@ -52,7 +53,8 @@ public sealed partial class SpecReviewViewModel : ObservableObject
         INotificationService? notifications,
         IChatPanel? chat,
         Localizer localizer,
-        TimeProvider time)
+        TimeProvider time,
+        IReviewStopStore? stops = null)
     {
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(localizer);
@@ -64,6 +66,7 @@ public sealed partial class SpecReviewViewModel : ObservableObject
         _chat = chat;
         _localizer = localizer;
         _time = time;
+        _stops = stops;
         Texts = new SpecReviewTexts(localizer);
         _changesOnlyText = Texts.ChangesOnly;
     }
@@ -195,6 +198,86 @@ public sealed partial class SpecReviewViewModel : ObservableObject
 
     /// <summary>True while the 待決定 section shows (not under 只看變更).</summary>
     public bool ShowsOpen => !ChangesOnly;
+
+    // ---------- the review stop (spec-review-stop, spec-review-signal; mockup spec-review-v3) ----------
+
+    /// <summary>
+    /// The view scrolls to the element of this AutomationId and flashes it: a line anchor (Decision-&lt;name&gt;, a case
+    /// line), a thread (Thread-c&lt;n&gt;), or an Open card (InboxCard-&lt;workspace&gt;-&lt;slug&gt;).
+    /// </summary>
+    public event EventHandler<string>? ScrollRequested;
+
+    /// <summary>True while review-stop.json has a spec stop for this workspace (SpecReviewStop); false without one.</summary>
+    [ObservableProperty]
+    private bool _showsStop;
+
+    /// <summary>True for a spec-mid stop, false for a spec-final one.</summary>
+    [ObservableProperty]
+    private bool _isMidStop;
+
+    /// <summary>The round of the shown spec stop.</summary>
+    [ObservableProperty]
+    private int _stopRound;
+
+    /// <summary>Line 1 of the stop row (SpecReviewPrompt).</summary>
+    [ObservableProperty]
+    private string? _stopPromptText;
+
+    /// <summary>Line 2 of the stop row.</summary>
+    [ObservableProperty]
+    private string? _stopDetailText;
+
+    /// <summary>SpecApprove: 規格 OK，開始 at a spec-final stop, 這幾項 OK，繼續 at a spec-mid stop.</summary>
+    [ObservableProperty]
+    private string _approveText = string.Empty;
+
+    /// <summary>Why SpecApprove is disabled (SpecApproveBlocked), one reason at a time; null when it is not blocked.</summary>
+    [ObservableProperty]
+    private string? _approveBlockedText;
+
+    /// <summary>True when <see cref="ApproveBlockedText"/> is the 還有 N 項待決定 link (SpecApproveBlockedLink).</summary>
+    [ObservableProperty]
+    private bool _isApproveBlockedLink;
+
+    /// <summary>SpecApproveState after an approve (你已核可規格 · HH:mm) or a submitted review (已送出 review（第 N 輪）· 等 agent 回覆).</summary>
+    [ObservableProperty]
+    private string? _approveStateText;
+
+    /// <summary>True once the developer approved the shown stop (green).</summary>
+    [ObservableProperty]
+    private bool _isApproved;
+
+    /// <summary>True once a review went out for the shown stop's round (gray), until the lead writes the next round.</summary>
+    [ObservableProperty]
+    private bool _isReviewed;
+
+    /// <summary>True when 送出 review (ReviewSubmit) is the primary button: drafts or answers wait at a stop.</summary>
+    [ObservableProperty]
+    private bool _isSubmitPrimary;
+
+    /// <summary>The Decisions and cases marked review: needed (LowConfidenceNext shows the count).</summary>
+    [ObservableProperty]
+    private int _lowConfidenceCount;
+
+    /// <summary>只看要確認 (LowConfidenceOnlyToggle): only the low-confidence items show; on by default at a spec-mid stop.</summary>
+    [ObservableProperty]
+    private bool _lowConfidenceOnly;
+
+    /// <summary>SpecApprove: records approved in review-stop-answers.json and tells the agent.</summary>
+    [RelayCommand(CanExecute = nameof(CanApprove))]
+    private Task ApproveAsync() => throw new NotImplementedException();
+
+    private bool CanApprove() => throw new NotImplementedException();
+
+    /// <summary>SpecApproveBlockedLink: scrolls to the first unanswered Open card (its thread's card when it has one).</summary>
+    [RelayCommand]
+    private void GoToBlocking() => throw new NotImplementedException();
+
+    /// <summary>LowConfidenceNext: scrolls to the next low-confidence item, in spec order.</summary>
+    [RelayCommand]
+    private void NextLowConfidence() => throw new NotImplementedException();
+
+    private void RequestScroll(string automationId) => ScrollRequested?.Invoke(this, automationId);
 
     /// <summary>The line of <paramref name="anchor"/>; throws when there is none.</summary>
     public SpecLineViewModel Line(string anchor) => Lines.Single(l => l.Anchor == anchor);
@@ -916,6 +999,18 @@ public sealed partial class SpecLineViewModel : ObservableObject
     [ObservableProperty]
     private bool _hasThreads;
 
+    /// <summary>True on the line of a Decision or case marked review: needed (LowConfidenceMark-&lt;anchor&gt;).</summary>
+    [ObservableProperty]
+    private bool _isLowConfidence;
+
+    /// <summary>要確認, or ✓ 已確認 after the approve; null on other lines.</summary>
+    [ObservableProperty]
+    private string? _lowConfidenceText;
+
+    /// <summary>為什麼：&lt;review-why&gt; (LowConfidenceWhy-&lt;anchor&gt;); null without a review-why.</summary>
+    [ObservableProperty]
+    private string? _lowConfidenceWhy;
+
     public bool IsChanged => Change == ChangeKind.Changed;
 
     public bool IsAdded => Change == ChangeKind.Added;
@@ -1063,6 +1158,19 @@ public sealed partial class CommentThreadViewModel : ObservableObject
 
     [ObservableProperty]
     private string _replyText = string.Empty;
+
+    /// <summary>
+    /// The Open entries whose <c>comment:</c> names this thread's root, as decision cards under the agent's reply
+    /// (line-question decision; ThreadDecision-&lt;slug&gt;).
+    /// </summary>
+    public ObservableCollection<ThreadDecisionViewModel> Decisions { get; } = [];
+
+    /// <summary>The Decisions whose <c>comment:</c> names this thread's root: the receipts (ThreadDecisionDone-&lt;slug&gt;).</summary>
+    public ObservableCollection<ThreadDecisionDoneViewModel> DoneDecisions { get; } = [];
+
+    /// <summary>還有待決定沒有回答，先回答再解決 while a card of the thread is unanswered (ThreadResolve is disabled); null otherwise.</summary>
+    [ObservableProperty]
+    private string? _resolveBlockedText;
 
     internal void Set(ReviewComment root, IReadOnlyList<CommentViewModel> comments, bool outdated)
     {
@@ -1291,4 +1399,58 @@ public sealed partial class ReplyViewModel(string text, string automationId, Loc
 
     [RelayCommand]
     private void Toggle() => IsExpanded = !IsExpanded;
+}
+
+/// <summary>
+/// An Open entry's decision card inside the thread of its <c>comment:</c> (ThreadDecision-&lt;slug&gt;): the same answer
+/// as the card in 待決定 and the inbox (the hub's draft), so a pick in either place shows in both.
+/// </summary>
+public sealed partial class ThreadDecisionViewModel(string slug) : ObservableObject
+{
+    public string Slug { get; } = slug;
+
+    /// <summary>決定 · &lt;slug&gt;.</summary>
+    [ObservableProperty]
+    private string _titleText = string.Empty;
+
+    [ObservableProperty]
+    private string _question = string.Empty;
+
+    /// <summary>The options (ThreadDecisionOption-&lt;slug&gt;-&lt;n&gt;); checking one sets the shared draft answer.</summary>
+    [ObservableProperty]
+    private IReadOnlyList<CardOptionViewModel> _options = [];
+
+    /// <summary>ThreadDecisionState: 待決定, 已選，待送出, or 已送出.</summary>
+    [ObservableProperty]
+    private string _stateText = string.Empty;
+
+    /// <summary>理由：… ; null without a why.</summary>
+    [ObservableProperty]
+    private string? _whyText;
+
+    /// <summary>True without an app session: 沒有 session，現在不能回答。</summary>
+    [ObservableProperty]
+    private bool _isReadOnly;
+
+    /// <summary>ThreadDecisionOpenLink (也在 待決定): scrolls to the same card in 待決定.</summary>
+    [RelayCommand]
+    private void OpenLink() => throw new NotImplementedException();
+}
+
+/// <summary>
+/// The receipt of a decision that came from this thread (ThreadDecisionDone-&lt;slug&gt;): ✓ 已決定：&lt;answer&gt;, and
+/// ThreadDecisionDoneLink to the Decision.
+/// </summary>
+public sealed partial class ThreadDecisionDoneViewModel(string name) : ObservableObject
+{
+    /// <summary>The Decision's name.</summary>
+    public string Name { get; } = name;
+
+    /// <summary>✓ 已決定：&lt;answer&gt;，寫進 Decisions.</summary>
+    [ObservableProperty]
+    private string _text = string.Empty;
+
+    /// <summary>ThreadDecisionDoneLink: scrolls to the Decision's line.</summary>
+    [RelayCommand]
+    private void DoneLink() => throw new NotImplementedException();
 }

@@ -11,6 +11,7 @@ using Sforge.App.Core.Localization;
 using Sforge.App.Core.Permissions;
 using Sforge.App.Core.Review;
 using Sforge.App.Core.Setup;
+using Sforge.App.Core.Sketches;
 using Sforge.App.Services;
 
 namespace Sforge.App.ViewModels;
@@ -24,12 +25,24 @@ public interface IWorkspaceOpener
     void OpenFinished(string taskId);
 }
 
+/// <summary>
+/// Opens a workspace's 規格 tab at the thread of a line comment (inbox-source decision: the inbox card of an Open
+/// entry with <c>comment: c&lt;n&gt;</c>).
+/// </summary>
+public interface ISpecThreadOpener
+{
+    void OpenThread(string workspaceId, string commentId);
+}
+
 /// <summary>The tabs of the detail page, in their order.</summary>
 public enum DetailTab
 {
     Summary,
     Spec,
     Checks,
+
+    /// <summary>草圖 (placement decision): the mockup versions and the developer's sketches.</summary>
+    Sketch,
 }
 
 /// <summary>How a Progress line is marked: ☐, ☑, —, or ▶.</summary>
@@ -162,7 +175,7 @@ public sealed record FinishedResultViewModel(
 /// list and details slice. A singleton that subscribes to the hub once and shows one workspace at a time
 /// (page-lifetime decision).
 /// </summary>
-public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpener
+public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpener, ISpecThreadOpener
 {
     private const string VerifyPhase = "verify";
 
@@ -185,6 +198,9 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
 
     /// <summary>The line comments of the 規格 tab (feature F).</summary>
     public SpecReviewViewModel Review { get; }
+
+    /// <summary>The 草圖 tab: the mockup versions under review and the developer's sketches.</summary>
+    public SketchTabViewModel Sketch { get; }
 
     // The last list row and details seen for the open workspace: they stay when it leaves the list (workspace-gone).
     private WorkspaceInfo? _workspace;
@@ -238,7 +254,9 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     /// <summary>
     /// The container's constructor: <paramref name="archive"/> reads a finished workshop, <paramref name="files"/> opens
     /// its archived files, <paramref name="links"/> its PR (finished-design, open-archived-files); <paramref name="reviews"/>
-    /// keeps the 規格 review drafts of a live workshop.
+    /// keeps the 規格 review drafts of a live workshop; <paramref name="stops"/> reads the lead's review stops and keeps the
+    /// developer's answers, <paramref name="sketches"/> the 草圖 tab's sketches, which <paramref name="renderer"/> draws into
+    /// PNGs (review-files, handoff-format).
     /// </summary>
     public WorkspaceDetailViewModel(
         ForgeHub hub,
@@ -257,7 +275,10 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         IFileOpener? files,
         ILinkOpener? links,
         IReviewStore? reviews = null,
-        IAgentSessions? sessions = null)
+        IAgentSessions? sessions = null,
+        IReviewStopStore? stops = null,
+        ISketchStore? sketches = null,
+        ISketchRenderer? renderer = null)
     {
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(localizer);
@@ -277,7 +298,8 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         _files = files;
         _links = links;
         _sessions = sessions;
-        Review = new SpecReviewViewModel(hub, reviews, conversations, notifications, chat, localizer, time);
+        Review = new SpecReviewViewModel(hub, reviews, conversations, notifications, chat, localizer, time, stops);
+        Sketch = new SketchTabViewModel(hub, stops, sketches, renderer, conversations, notifications, chat, files, localizer, time);
 
         BackText = localizer.Get("wsDetail.back");
         OpenFolderText = localizer.Get("wsDetail.openFolder");
@@ -286,6 +308,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         SummaryTabText = localizer.Get("wsDetail.tab.summary");
         SpecTabText = localizer.Get("wsDetail.tab.spec");
         ChecksTabText = localizer.Get("wsDetail.tab.checks");
+        SketchTabText = localizer.Get("wsDetail.tab.sketch");
         LoadingText = localizer.Get("wsDetail.loading");
         GoalTitle = localizer.Get("wsSummary.goal");
         NumbersTitle = localizer.Get("wsSummary.numbers");
@@ -328,6 +351,9 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     public string SpecTabText { get; }
 
     public string ChecksTabText { get; }
+
+    /// <summary>草圖 (DetailTab-Sketch).</summary>
+    public string SketchTabText { get; }
 
     public string LoadingText { get; }
 
@@ -390,6 +416,20 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     /// <summary>"N 待決定" on the 規格 tab; null when Open is empty.</summary>
     [ObservableProperty]
     private string? _specBadge;
+
+    /// <summary>
+    /// The 規格 tab's review stop badge (DetailBadge-SpecReview): 定稿 for a waiting spec-final stop, "確認 N" for a waiting
+    /// spec-mid stop; null when no spec stop waits.
+    /// </summary>
+    [ObservableProperty]
+    private string? _specReviewBadge;
+
+    /// <summary>
+    /// The 草圖 tab's badge (DetailBadge-Sketch): "審查 vN" (orange) while a mockup stop waits, else "N 草稿" (gray) for the
+    /// drafts with content; null otherwise.
+    /// </summary>
+    [ObservableProperty]
+    private string? _sketchBadge;
 
     /// <summary>"N 等你檢查" on the 驗收 tab; null when no manual case waits.</summary>
     [ObservableProperty]
@@ -792,6 +832,12 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         _chat?.Follow(workspaceId);
         _navigation.NavigateTo<WorkspaceDetailViewModel>();
     }
+
+    /// <summary>
+    /// Shows the workspace on its 規格 tab and asks the view to scroll to the thread of <paramref name="commentId"/>
+    /// (Thread-c&lt;n&gt;) through <see cref="SpecReviewViewModel.ScrollRequested"/>.
+    /// </summary>
+    public void OpenThread(string workspaceId, string commentId) => throw new NotImplementedException();
 
     [RelayCommand]
     private void Back() => _navigation.NavigateTo<WorkspacesViewModel>();

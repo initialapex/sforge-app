@@ -7,6 +7,7 @@ using Sforge.App.Core.Cli;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Localization;
 using Sforge.App.Core.Permissions;
+using Sforge.App.Core.Review;
 using Sforge.App.Services;
 
 namespace Sforge.App.ViewModels;
@@ -33,6 +34,8 @@ public sealed partial class InboxViewModel : ObservableObject
     private readonly IChatPanel? _chat;
     private readonly IConversations? _conversations;
     private readonly IChatsPage? _chats;
+    private readonly IReviewStore? _reviews;
+    private readonly ISpecThreadOpener? _threads;
 
     private readonly Dictionary<InboxSectionKey, InboxSectionViewModel> _sections = [];
     private Dictionary<string, InboxItemViewModel> _items = new(StringComparer.Ordinal);
@@ -51,7 +54,9 @@ public sealed partial class InboxViewModel : ObservableObject
         TimeProvider time,
         IChatPanel? chat = null,
         IConversations? conversations = null,
-        IChatsPage? chats = null)
+        IChatsPage? chats = null,
+        IReviewStore? reviews = null,
+        ISpecThreadOpener? threads = null)
     {
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(localizer);
@@ -65,6 +70,8 @@ public sealed partial class InboxViewModel : ObservableObject
         _chat = chat;
         _conversations = conversations;
         _chats = chats;
+        _reviews = reviews;
+        _threads = threads;
         Title = localizer.Get("nav.inbox");
         Lead = localizer.Get("inbox.lead");
         LoadingText = localizer.Get("inbox.loading");
@@ -930,6 +937,17 @@ public sealed partial class DecisionCardViewModel : ObservableObject
     /// <summary>True while the card's answer is the one last sent (the chip reads 已送出).</summary>
     [ObservableProperty]
     private bool _isSent;
+
+    /// <summary>
+    /// For an entry with <c>comment: c&lt;n&gt;</c> (line-question, inbox-source): "來自留言 c&lt;n&gt; · &lt;line&gt;" on the 規格
+    /// tab (OpenCardSource-&lt;slug&gt;), "來自規格留言 c&lt;n&gt; · &lt;line&gt;" in the inbox; null for any other entry.
+    /// </summary>
+    [ObservableProperty]
+    private string? _sourceText;
+
+    /// <summary>The source link: the thread of the comment on the 規格 tab (opened from the inbox).</summary>
+    [RelayCommand]
+    private void OpenSource() => throw new NotImplementedException();
 
     /// <summary>Picking 其他 shows its text box; picking it sets the card's draft answer.</summary>
     [ObservableProperty]
