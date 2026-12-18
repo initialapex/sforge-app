@@ -1207,7 +1207,15 @@ public sealed partial class CommentViewModel : ObservableObject
         State = comment.State;
         Replies = replies;
         ReplyText = string.Join("\n\n", replies);
-        ReplyItems = [.. replies.Select((text, i) => new ReplyViewModel(text, i == 0 ? $"ThreadReplyText-{Id}" : $"ThreadReplyText-{Id}-{i + 1}", _localizer))];
+        // Keep the blocks whose text did not change, so a reply the developer expanded stays expanded on a refresh.
+        var shown = ReplyItems;
+        ReplyItems = [.. replies.Select((text, i) =>
+        {
+            var automationId = i == 0 ? $"ThreadReplyText-{Id}" : $"ThreadReplyText-{Id}-{i + 1}";
+            return i < shown.Count && shown[i].Text == text && shown[i].AutomationId == automationId
+                ? shown[i]
+                : new ReplyViewModel(text, automationId, _localizer);
+        })];
         IsFollowUp = followUp > 0;
         TextAutomationId = IsFollowUp ? $"FollowupText-{rootId}-{followUp}" : $"CommentText-{Id}";
         DeleteAutomationId = IsFollowUp ? $"FollowupDelete-{rootId}-{followUp}" : $"CommentDelete-{Id}";
