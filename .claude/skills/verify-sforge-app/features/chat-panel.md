@@ -73,13 +73,16 @@ Set the box and send from a check:
 ## Live cases: the probe repository
 
 Live cases start a real, logged-in claude (a few cents each), only in `%USERPROFILE%\.sforge\probe\repo`, and only with
-`--claude-args`, which keeps the developer's Claude settings, plugins and MCP servers out. Make a workspace there with
+`--claude-args`, which keeps the developer's Claude settings, plugins and MCP servers out and loads only the sforge
+plugin with `--plugin-dir`, as a developer has it (its hooks run next to the guard hook the app always passes with
+`--settings`). Make a workspace there with
 `sforge start --type feat --name <new name> --title "Probe chat"` (`$env:CLAUDE_CODE_SESSION_ID` set to a fixture name,
 see [workspaces.md](workspaces.md)) and remove it at the end with `sforge abandon <id> --yes --reason verify`.
 
 ```powershell
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9333'
-$claudeArgs = '--setting-sources project --strict-mcp-config --model haiku'
+$plugin = '<the sforge plugin folder>'   # e.g. %USERPROFILE%\.claude\plugins\cache\sforge\sforge\<version>; no spaces
+$claudeArgs = "--setting-sources project --strict-mcp-config --model haiku --plugin-dir $plugin"
 & $sforge ui launch $exe --args "--data-dir `"$data`" --locale zh-TW --repo `"$env:USERPROFILE\.sforge\probe\repo`" --sforge `"$cli`" --claude-args \`"$claudeArgs\`"" --timeout 20
 ```
 

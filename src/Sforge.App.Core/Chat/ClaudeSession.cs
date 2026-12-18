@@ -63,12 +63,13 @@ internal sealed class ClaudeSession(
     public Task Completion => _completion.Task;
 
     /// <summary>The claude arguments of <paramref name="spec"/>, in the agreed order, then its extra arguments.</summary>
-    internal static List<string> Arguments(ClaudeSessionSpec spec, string mcpConfigPath) =>
+    internal static List<string> Arguments(ClaudeSessionSpec spec, string mcpConfigPath, string guardSettingsPath) =>
     [
         "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
         spec.Resume ? "--resume" : "--session-id", (spec.Resume ? spec.ResumeId : null) ?? spec.SessionId.ToString(),
         "--name", spec.Name,
         "--mcp-config", mcpConfigPath,
+        "--settings", guardSettingsPath,
         "--permission-prompt-tool", ClaudeSessionLauncher.PermissionPromptTool,
         "--permission-mode", spec.PermissionMode.ToCliValue(),
         .. spec.ExtraArguments,
@@ -85,6 +86,7 @@ internal sealed class ClaudeSession(
         }
 
         var configPath = await WriteMcpConfigAsync(cancellationToken).ConfigureAwait(false);
+        var guardPath = await WriteGuardSettingsAsync(cancellationToken).ConfigureAwait(false);
 
         var env = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         foreach (var (name, value) in environment.GetCurrent())
@@ -98,7 +100,7 @@ internal sealed class ClaudeSession(
         IInteractiveProcess process;
         try
         {
-            process = starter.Start(new InteractiveProcessRequest(settings.ClaudeExe, Arguments(spec, configPath), spec.WorkingDirectory, env));
+            process = starter.Start(new InteractiveProcessRequest(settings.ClaudeExe, Arguments(spec, configPath, guardPath), spec.WorkingDirectory, env));
         }
         catch
         {
@@ -304,6 +306,29 @@ internal sealed class ClaudeSession(
             },
         };
         await File.WriteAllTextAsync(path, config.ToJsonString(), cancellationToken).ConfigureAwait(false);
+        return path;
+    }
+
+    // The sforge guard as a PreToolUse hook (guard-mechanism decision): in auto mode claude asks the permission tool
+    // only when a hook asks, so without this hook a session that runs without the sforge plugin is not guarded.
+    // Forward slashes keep the quoted path intact in Claude Code's hook shell on Windows.
+    // It lives next to mcp.json, in the folder WriteMcpConfigAsync made, and goes with it.
+    private async Task<string> WriteGuardSettingsAsync(CancellationToken cancellationToken)
+    {
+        var path = Path.Combine(settings.DataRoot, "sessions", spec.SessionId.ToString(), "settings.json");
+        var command = $"\"{spec.SforgeExe.Replace('\\', '/')}\" hook claude pre-tool-use";
+        var guard = new JsonObject
+        {
+            ["hooks"] = new JsonObject
+            {
+                ["PreToolUse"] = new JsonArray(new JsonObject
+                {
+                    ["matcher"] = "Bash|PowerShell",
+                    ["hooks"] = new JsonArray(new JsonObject { ["type"] = "command", ["command"] = command, ["timeout"] = 15 }),
+                }),
+            },
+        };
+        await File.WriteAllTextAsync(path, guard.ToJsonString(), cancellationToken).ConfigureAwait(false);
         return path;
     }
 

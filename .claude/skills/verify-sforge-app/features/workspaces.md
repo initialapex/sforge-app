@@ -221,9 +221,9 @@ Abandoning without `--reason` archives nothing: such a task never shows in 已�
 - Evidence: the readings, `sforge list --json`.
 
 ### agent-state.live-working  [agent]
-- Preconditions: a workspace A in the probe repository, the app launched as [chat-panel.md](chat-panel.md) says with
-  `--plugin-dir <the sforge plugin folder>` added to `$claudeArgs`: the hooks then write A's state file, as they do for
-  a developer who has the plugin.
+- Preconditions: a workspace A in the probe repository, the app launched as [chat-panel.md](chat-panel.md) says (its
+  `$claudeArgs` loads the plugin with `--plugin-dir`): the hooks then write A's state file, as they do for a developer
+  who has the plugin.
 - Steps:
   1. `WorkspaceChat-<A>`, ask for the numbers 1 to 6000 (haiku finishes 1 to 1500 before the readings) -> the page's `chat-state`, `WorkspaceState-<A>` and
      `DetailState` read 執行中 (A is in `WorkspaceGroup-running`), `NowText` agent 正在工作, no `WorkspaceTerminal-<A>`.

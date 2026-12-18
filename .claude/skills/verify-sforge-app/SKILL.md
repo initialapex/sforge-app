@@ -142,7 +142,9 @@ from the `Start-Process` run above.
 A conversation through the app's own chat panel is driven as [features/chat-panel.md](features/chat-panel.md) says. The
 agent cases of the back end alone (chat-session.live, permission.mcp-mode) are driven by live xUnit tests that start a real, logged-in claude, only in the probe repo
 (`%USERPROFILE%\.sforge\probe\repo`), with `--setting-sources project --strict-mcp-config --model haiku` so the
-developer's own Claude settings, plugins and MCP servers stay out. They are skipped unless `SFORGE_LIVE_CLAUDE=1`,
+developer's own Claude settings, plugins and MCP servers stay out. They need no `--plugin-dir`: the app's session passes
+the sforge guard hook itself with `--settings`, and these cases use none of the plugin's other hooks. They are skipped
+unless `SFORGE_LIVE_CLAUDE=1`,
 and each run costs a few cents.
 
 ```powershell
