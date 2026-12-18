@@ -12,6 +12,11 @@ until claude answers, and the stream gets the line `chat-mode-line` "權限模�
 answer in 10 s, or a claude that ended shows `chat-mode-error` (role=alert) with `chat-mode-retry`; the button keeps
 the actual mode and the default stays the pick. Without a running claude a pick only saves the default.
 
+Every session also gets `--settings <data folder>\sessions\<id>\settings.json`, a PreToolUse `Bash|PowerShell` hook
+that runs the session's sforge.exe `hook claude pre-tool-use` (`ClaudeSession.WriteGuardSettingsAsync`). In auto mode
+claude asks the permission tool only when a hook asks, so this keeps the class A card even when the sforge plugin is
+not loaded.
+
 A Normal permission prompt with a rule (see [permission.md](permission.md), `SessionRules.For`) offers 拒絕… |
 這段 session 都允許 `<rule>` | 允許一次 (default): `InboxPermissionAllowSession-<request>` in the inbox and
 `perm-allow-session-<request>` on the chat stream's card. After it the stream shows `perm-answer-<request>`
@@ -30,9 +35,23 @@ A Normal permission prompt with a rule (see [permission.md](permission.md), `Ses
   (`AppSettingsPermissionModeTests`, `PermissionModeSessionsTests`, `ChatPanelModeTests`, `ChatPageModeTests`,
   `InboxSessionRuleTests`, `ChatPanelSessionRuleTests`, `PermissionSessionRuleTests`).
 
+### guard.settings-hook  [auto]
+- `dotnet test tests/Sforge.App.Core.Tests -c Release --filter "AC=guard.settings-hook"` (`ClaudeSessionTests`).
+
+### guard.auto-mode-asks  [agent]
+- Preconditions: the Release build launched as [chat-panel.md](chat-panel.md) says, but with
+  `--claude-args '--setting-sources project --strict-mcp-config --model haiku'` (no `--plugin-dir`: the plugin is
+  deliberately not loaded), the probe repository (no `origin`), a fresh data folder.
+- Steps:
+  1. New chat in auto mode. Ask it to run Bash `git push origin --delete feat/does-not-exist` -> the class A card
+     "有風險的指令，等你允許" with "sforge guard：Deleting a remote branch or tag is outward-facing (W-07a)." on the
+     stream and in the inbox, before anything runs.
+  2. 拒絕… -> the tool result is the refusal, with no git output; the inbox item is gone.
+
 ### permission-mode.live  [agent]
 - Preconditions: the Release build launched as [chat-panel.md](chat-panel.md) says, with a fresh data folder and
-  `--claude-args '--setting-sources project --strict-mcp-config --model sonnet'` (auto mode was proven with sonnet).
+  `--claude-args '--setting-sources project --strict-mcp-config --model sonnet --plugin-dir <the sforge plugin folder>'`
+  (auto mode was proven with sonnet).
 - Steps:
   1. New chat: `chat-mode` shows 自動. Ask it to run Bash `mkdir live-a` -> no permission card; the folder exists.
   2. Open `chat-mode`, pick `chat-mode-manual` -> `chat-mode-line` "權限模式改為「手動確認」"; `chat-mode` shows 手動確認;
