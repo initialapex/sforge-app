@@ -5,6 +5,7 @@
   "remote": "origin",
   "platform": "github",
   "worktreeRoot": ".claude/worktrees",
+  "developerLanguage": "zh-TW",
   "languages": [
     "csharp"
   ],
