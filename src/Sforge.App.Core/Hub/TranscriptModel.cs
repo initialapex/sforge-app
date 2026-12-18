@@ -61,6 +61,9 @@ public sealed record PermissionEntry(int Id, DateTimeOffset At, PermissionAsked 
 
     /// <summary>The developer's answers to an AskUserQuestion prompt, question text to answer text; null otherwise.</summary>
     public IReadOnlyDictionary<string, string>? Answers { get; init; }
+
+    /// <summary>The app answered the prompt itself, not the developer (auto-answer-on-merge).</summary>
+    public bool ByApp { get; init; }
 }
 
 /// <summary>claude switched the session to another permission mode (live-switch): 權限模式改為「X」.</summary>
@@ -277,6 +280,7 @@ public static class TranscriptReducer
                         Reason = resolved.Answer is { Allow: false } denial ? denial.Message : null,
                         AllowedRule = resolved.Answer is { Allow: true } allow ? allow.Rule : null,
                         Answers = resolved.Answer is { Allow: true } answered ? answered.Answers : null,
+                        ByApp = resolved.Answer is { ByApp: true },
                     });
                 break;
 

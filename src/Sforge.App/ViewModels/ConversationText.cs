@@ -94,8 +94,8 @@ internal static class ConversationText
 
     private static string FirstLine(string text) => text.Split('\n', 2)[0].TrimEnd('\r');
 
-    // An AskUserQuestion prompt (ask-mockup): the question card while it waits, 你回答了 with each answer once answered,
-    // and 這些問題已取消 once withdrawn or denied.
+    // An AskUserQuestion prompt (ask-mockup): the question card while it waits, 你回答了 (app 已替你回答 … when the app
+    // answered it) with each answer once answered, and 這些問題已取消 once withdrawn or denied.
     private static EntryView Asked(PermissionEntry prompt, IReadOnlyList<AskQuestion> questions, Localizer localizer)
     {
         var request = prompt.Ask.RequestId;
@@ -105,7 +105,10 @@ internal static class ConversationText
                 var title = localizer.Format("ask.title", questions.Count);
                 return new(prompt.Id, EntryKind.Ask, title, Ask: AskCard(request, title, questions, null));
             case PermissionOutcome.Allowed when prompt.Answers is { } answers:
-                var answered = localizer.Get("chat.ask.answered");
+                // The app's own answer reads as the workshop's receipt: app 已替你回答 <header> 卡 (receipt).
+                var answered = prompt.ByApp
+                    ? localizer.Format("detailCard.answeredByApp", questions.Count > 0 ? questions[0].Header : string.Empty)
+                    : localizer.Get("chat.ask.answered");
                 return new(prompt.Id, EntryKind.Answered, answered, DataId: "ask-answered-" + request, Ask: AskCard(request, answered, questions, answers));
             default:
                 return new(prompt.Id, EntryKind.Line, localizer.Get("chat.ask.withdrawn"), At: prompt.At, DataId: "ask-withdrawn-" + request);
