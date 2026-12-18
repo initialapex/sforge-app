@@ -36,6 +36,12 @@ public sealed record ToolResult(Guid SessionId, string ToolUseId, string Content
 {
     /// <summary>The id of the Agent call whose subagent got it; null for the lead's own result (fold-shape decision).</summary>
     public string? ParentToolUseId { get; init; }
+
+    /// <summary>
+    /// True when it is the launch of a background subagent: the Agent call runs on until <see cref="SubagentEnded"/>
+    /// (row-shape decision).
+    /// </summary>
+    public bool Background { get; init; }
 }
 
 /// <summary>
@@ -47,7 +53,19 @@ public sealed record TurnCompleted(Guid SessionId, string Subtype, bool IsError,
 {
     /// <summary>True when the turn ended because the app interrupted it (<see cref="IClaudeSession.InterruptAsync"/>).</summary>
     public bool Interrupted { get; init; }
+
+    /// <summary>
+    /// True when claude handled a subagent's notification without a model call: the turn shows nothing (empty-turn
+    /// decision).
+    /// </summary>
+    public bool Empty { get; init; }
 }
+
+/// <summary>
+/// The background subagent that the lead's Agent call <paramref name="ToolUseId"/> started ended with claude's
+/// <paramref name="Status"/> (completed, failed, stopped, killed; row-state decision).
+/// </summary>
+public sealed record SubagentEnded(Guid SessionId, string ToolUseId, string Status) : ChatEvent(SessionId);
 
 /// <summary>
 /// claude switched the session to <paramref name="Mode"/> (live-switch): the conversation shows "權限模式改為「X」".

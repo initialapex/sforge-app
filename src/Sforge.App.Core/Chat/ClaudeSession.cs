@@ -52,6 +52,10 @@ internal sealed class ClaudeSession(
     // The background subagents that run, oldest first; only the stdout reader touches it (stream-lines decision).
     private List<RunningSubagent> _subagents = [];
 
+    // The lead's Agent calls whose subagent runs in the background, until its notification; only the stdout reader
+    // touches it (row-shape decision).
+    private readonly HashSet<string> _backgroundCalls = new(StringComparer.Ordinal);
+
     public Guid SessionId => spec.SessionId;
 
     public event EventHandler<ChatEvent>? EventReceived;
@@ -457,7 +461,12 @@ internal sealed class ClaudeSession(
             case "user":
                 foreach (var block in ContentBlocks(root).Where(b => StringOf(b, "type") == "tool_result"))
                 {
-                    events.Add(new ToolResult(id, StringOf(block, "tool_use_id") ?? string.Empty, ToolResultText(block), BoolOf(block, "is_error")) { ParentToolUseId = parent });
+                    var toolUseId = StringOf(block, "tool_use_id") ?? string.Empty;
+                    events.Add(new ToolResult(id, toolUseId, ToolResultText(block), BoolOf(block, "is_error"))
+                    {
+                        ParentToolUseId = parent,
+                        Background = parent is null && _backgroundCalls.Contains(toolUseId),
+                    });
                 }
 
                 break;
@@ -474,8 +483,23 @@ internal sealed class ClaudeSession(
     // one, for a claude that omits the list. Tasks of subagents and other task types never count (stream-lines decision).
     private void SubagentLine(JsonElement root, List<ChatEvent> events)
     {
+        // task_started comes before the Agent call's result, which it marks as a background launch; the call's
+        // notification ends it (row-shape decision).
+        var subtype = StringOf(root, "subtype");
+        if (StringOf(root, "tool_use_id") is { } call)
+        {
+            if (subtype == "task_started" && IsOwnAgent(root) && BoolOf(root, "is_backgrounded"))
+            {
+                _backgroundCalls.Add(call);
+            }
+            else if (subtype == "task_notification" && !BoolOf(root, "owned_by_subagent") && _backgroundCalls.Remove(call))
+            {
+                events.Add(new SubagentEnded(spec.SessionId, call, StringOf(root, "status") ?? string.Empty));
+            }
+        }
+
         List<RunningSubagent> next;
-        switch (StringOf(root, "subtype"))
+        switch (subtype)
         {
             case "background_tasks_changed":
                 var tasks = PropertyOf(root, "tasks") is { ValueKind: JsonValueKind.Array } array
@@ -532,6 +556,10 @@ internal sealed class ClaudeSession(
         {
             // A turn that finished before the interrupt reached claude ended normally.
             Interrupted = interrupting && subtype == "error_during_execution",
+
+            // claude handled a subagent's notification without a model call (empty-turn decision).
+            Empty = PropertyOf(result, "num_turns") is { ValueKind: JsonValueKind.Number } turns && turns.TryGetInt32(out var count) && count == 0
+                && PropertyOf(result, "origin") is { } origin && StringOf(origin, "kind") == "task-notification",
         };
     }
 
