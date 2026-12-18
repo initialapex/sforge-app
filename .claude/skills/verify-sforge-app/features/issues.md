@@ -113,6 +113,7 @@ error: `IssuesError` (old list kept) / too old: `IssuesTooOld` only / no Claude 
 start buttons disabled / body: none, loading, error with reload, loaded, no body.
 
 ## Gotchas
-- 再試一次 restarts the same chat but does not send its first message again (`AgentSessions.RestartAsync`, as on the
-  workspaces page), so the row shows agent 回覆了，還沒建立工作區 after it, not 建立中….
+- 再試一次 restarts the same chat (`AgentSessions.RestartAsync`, as on the workspaces page); when its claude never
+  answered, the restart sends the first message again (retry-resend) and the row goes back to 建立中…; the transcript
+  still holds the message once. A chat whose claude answered is only restarted.
 - A linked chat counts as 工作中 only while its workspace is in the hub's list.

@@ -46,8 +46,8 @@ the workspaces of its group, newest first, counted in the group and the header. 
 "N 分鐘前送出" (then hours, days), and 「對話」, which shows the chat in the panel. Its state comes from the chat:
 running while a turn runs and nothing waits for an answer (執行中, a spinner and 正在建立工作區…); claude failed to start
 (first in 等你, red border, 已停止（錯誤）, "無法建立工作區：<claude's last stderr line>", 「再試一次」 restarts the same
-session); otherwise 等你 (orange, "agent 回覆了，但還沒有建立工作區。看對話了解原因。"; no inbox item). 「移除」 (failed and
-等你 rows) drops only the row, without asking; the chat stays on the 對話 page. Once the chat is linked and the list has
+session and, since its claude never answered, sends the first message again, which the chat still holds once);
+otherwise 等你 (orange, "agent 回覆了，但還沒有建立工作區。看對話了解原因。"; no inbox item). 「移除」 (failed and 等你 rows) drops only the row, without asking; the chat stays on the 對話 page. Once the chat is linked and the list has
 the workspace, the row is replaced by `WorkspaceRow-<id>` in place. `IsNewTask` and 移除 (`PendingTaskRemoved`) are
 kept in the session history, so the rows survive a restart.
 
@@ -201,9 +201,9 @@ Abandoning without `--reason` archives nothing: such a task never shows in 已�
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (WorkspacesNewTaskTests, NewTaskTests,
   ChatsNewTaskTitleTests, ChatPanelFirstMessageTests).
 
-### workspaces.pending-row / workspaces.pending-to-workspace / workspaces.pending-failed / workspaces.pending-waiting / workspaces.pending-remove / workspaces.pending-kept  [auto]
+### workspaces.pending-row / workspaces.pending-to-workspace / workspaces.pending-failed / workspaces.pending-waiting / workspaces.pending-remove / workspaces.pending-kept / workspaces.pending-retry-resend  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (WorkspacesPendingRowTests, NewTaskTests,
-  NewTaskHistoryTests).
+  NewTaskHistoryTests, RetryResendTests).
 
 ### workspaces.new-task-live  [agent]
 - Preconditions: as chats.page ([chats.md](chats.md)): a throwaway repository with sforge set up, the app on it with a
