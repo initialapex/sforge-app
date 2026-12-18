@@ -64,3 +64,12 @@ public sealed class EnumIndexConverter : IValueConverter
     public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         value is int index && index >= 0 ? Enum.ToObject(targetType, index) : Binding.DoNothing;
 }
+
+/// <summary>A list of lines (the receipt's "header → answer" lines) as one text, a line each.</summary>
+public sealed class LinesConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is IEnumerable<string> lines ? string.Join(Environment.NewLine, lines) : string.Empty;
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+}

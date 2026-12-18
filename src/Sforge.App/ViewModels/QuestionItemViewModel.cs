@@ -199,8 +199,9 @@ public sealed partial class QuestionItemViewModel : InboxItemViewModel
     private void Changed()
     {
         var missing = Cards.Count(c => !c.IsAnswered);
-        MissingText = missing > 0 ? _localizer.Format("ask.missing", missing) : null;
+        // A one-click card needs no count until 其他 brings 送出回答 back.
         ShowsSend = !_oneClick || Cards[0].IsOtherSelected;
+        MissingText = missing > 0 && ShowsSend ? _localizer.Format("ask.missing", missing) : null;
         SendCommand.NotifyCanExecuteChanged();
 
         // The confirm panel belongs to a picked option 1: 其他 or another pick closes it.
