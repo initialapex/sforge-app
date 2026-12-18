@@ -824,6 +824,22 @@ public sealed partial class MockupViewModel : ObservableObject
     [ObservableProperty]
     private string? _path;
 
+    /// <summary>The lead's note of this version from review-stop.json (MockupProposalText); null when it has none.</summary>
+    public string? Summary => throw new NotImplementedException();
+
+    /// <summary>True when 看說明 (MockupProposalToggle) shows: the stop has a summary.</summary>
+    public bool HasSummary => throw new NotImplementedException();
+
+    /// <summary>True while MockupProposalText is open.</summary>
+    public bool IsSummaryOpen => throw new NotImplementedException();
+
+    /// <summary>看說明 › while closed, 收起說明 while open.</summary>
+    public string SummaryToggleText => throw new NotImplementedException();
+
+    /// <summary>MockupProposalToggle: opens or closes MockupProposalText.</summary>
+    [RelayCommand]
+    private void ToggleSummary() => throw new NotImplementedException();
+
     /// <summary>True while an accept or a capture runs.</summary>
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(AcceptCommand), nameof(FeedbackCommand))]

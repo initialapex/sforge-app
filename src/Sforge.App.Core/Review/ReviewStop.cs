@@ -20,9 +20,10 @@ public enum ReviewStopKind
 /// <summary>
 /// One stop of <c>.sforge/review-stop.json</c>, written by the lead (review-files decision). A mockup stop has
 /// <see cref="Version"/> and <see cref="Ref"/> (the mockup file, relative to the worktree); a spec stop has
-/// <see cref="Round"/>.
+/// <see cref="Round"/>. <see cref="Summary"/> is the optional note the lead copies from the ui-ux proposal of a mockup
+/// version (mockup-summary decision).
 /// </summary>
-public sealed record ReviewStop(string Id, ReviewStopKind Kind, int? Version, string? Ref, int? Round, DateTimeOffset RequestedAt);
+public sealed record ReviewStop(string Id, ReviewStopKind Kind, int? Version, string? Ref, int? Round, DateTimeOffset RequestedAt, string? Summary = null);
 
 /// <summary>The developer's answer to a stop.</summary>
 public enum ReviewStopAnswerState
