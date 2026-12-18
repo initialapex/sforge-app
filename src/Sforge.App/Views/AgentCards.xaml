@@ -209,6 +209,10 @@
             </Setter.Value>
         </Setter>
     </Style>
+    <!-- An option's item in UI Automation: named by its label, not by its ViewModel's type. -->
+    <Style x:Key="AgentCard.OptionItem" TargetType="ContentPresenter">
+        <Setter Property="AutomationProperties.Name" Value="{Binding Label}" />
+    </Style>
     <!-- The text of an option tile: the label in bold, the description muted under it; both wrap, never cut. -->
     <DataTemplate x:Key="AgentCard.QuestionOptionText" DataType="{x:Type vm:QuestionOptionViewModel}">
         <StackPanel>
@@ -228,7 +232,8 @@
     <!-- A single-select question: radio tiles, 其他 last. -->
     <DataTemplate x:Key="AgentCard.SingleQuestionOptions" DataType="{x:Type vm:QuestionCardViewModel}">
         <StackPanel>
-            <ItemsControl ItemsSource="{Binding Options}" IsTabStop="False" Focusable="False">
+            <ItemsControl ItemsSource="{Binding Options}" IsTabStop="False" Focusable="False"
+                          ItemContainerStyle="{StaticResource AgentCard.OptionItem}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate DataType="{x:Type vm:QuestionOptionViewModel}">
                         <RadioButton Style="{StaticResource AgentCard.QuestionTile}"
@@ -249,7 +254,8 @@
     <!-- A multiSelect question: check tiles, 其他 last. -->
     <DataTemplate x:Key="AgentCard.MultiQuestionOptions" DataType="{x:Type vm:QuestionCardViewModel}">
         <StackPanel>
-            <ItemsControl ItemsSource="{Binding Options}" IsTabStop="False" Focusable="False">
+            <ItemsControl ItemsSource="{Binding Options}" IsTabStop="False" Focusable="False"
+                          ItemContainerStyle="{StaticResource AgentCard.OptionItem}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate DataType="{x:Type vm:QuestionOptionViewModel}">
                         <CheckBox Style="{StaticResource AgentCard.QuestionTile}" Tag="Box"

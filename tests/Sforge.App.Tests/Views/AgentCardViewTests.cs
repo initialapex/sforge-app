@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
@@ -71,6 +72,37 @@ public sealed class AgentCardViewTests
         var command = Assert.Single(note.Inlines.OfType<Run>(), r => r.Text.StartsWith("git merge", StringComparison.Ordinal));
         Assert.Equal("git merge --no-ff feat/w1", command.Text);
         Assert.Equal(note.TryFindResource("App.Font.Mono"), command.FontFamily);
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheOptionItems_AreNamedByTheirLabels_NotTheViewModelsType(bool multiSelect) => AppResources.Run(() =>
+    {
+        ViewLoadTests.EnsureAppResources();
+        var ask = Card(S, "q1", "範圍", "Which scope?", "小", "大");
+        if (multiSelect)
+        {
+            ask = ask with { Input = System.Text.Json.JsonDocument.Parse(ask.Input.GetRawText().Replace("\"multiSelect\":false", "\"multiSelect\":true", StringComparison.Ordinal)).RootElement.Clone() };
+        }
+
+        var (page, _) = Workshop(ask);
+        var workshop = Layout(new WorkspaceDetailView { DataContext = page });
+        var hub = new InboxHub().Sections();
+        hub.Hub.Apply(new PermissionRequested(ask with { SessionId = InboxHub.S2 }, Now));
+        var inbox = Layout(new InboxView
+        {
+            DataContext = new InboxViewModel(
+                hub.Hub, new FakeAgentSessions(), new FakeWorkspaceCloser(), new FakeClipboard(), new FakeNotifications(), new FakeFolderOpener(),
+                new Localizer(AppLocale.TraditionalChinese), TimeProvider.System, new FakeChatPanel()),
+        });
+
+        foreach (var view in new[] { workshop, inbox })
+        {
+            var options = Descendants(view).OfType<ItemsControl>().Single(i => i.ItemsSource is IReadOnlyList<QuestionOptionViewModel>);
+            var peer = UIElementAutomationPeer.CreatePeerForElement(options);
+            Assert.Equal(["小", "大"], peer.GetChildren().Select(c => c.GetName()));
+        }
     });
 
     [Fact]
