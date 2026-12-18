@@ -15,7 +15,8 @@ page stays.
 Whose state: `WorkspaceStatus.Of` (Sforge.App.Core/Hub) answers it for the row, the detail page's header and its 現在 card.
 The app's agent while it waits for the developer or has failed, then a terminal's agent that waits, then the app's agent
 while it works, then a terminal's that works. When nobody works, the 終端機 chip and the time are of whoever was active
-last. The row follows the app's agent at once, without a new list.
+last. The row follows the app's agent at once, without a new list. A chat linked on entering the worktree is the
+workspace's app agent from that moment, before any hook wrote its session file.
 
 Which agent is a terminal's: the list names each workspace's sessions (`sessions`, CLI after 0.3.0-alpha1). The app leaves
 out its own by claude session id (the id it started, and every id its claude reported: `/clear` gives a new one) and takes
@@ -24,9 +25,31 @@ the most urgent of the rest. Its own id counts as a terminal's only when it is a
 as a terminal's only when it is newer than that session's last activity.
 
 The header shows "工作區" with the count, the lead line, "<relative time>更新" ("正在更新…" while a list runs) and
-「重新整理」. Before the first list the page reads "正在讀取工作區…"; with no workspace it reads "這個 repo 沒有還沒
-結束的工作區。在 Claude Code 裡用 /sforge:forge 開始一個任務。"; a failed list shows "無法讀取工作區：<message>" in
-warning red above the last rows, which stay.
+「重新整理」. Before the first list the page reads "正在讀取工作區…"; with no workspace and no new task's row it reads
+"這個 repo 沒有還沒結束的工作區。在上面寫一句需求，按 Ctrl+Enter 開始一個新工作。" (the new-task box still shows); a
+failed list shows "無法讀取工作區：<message>" in warning red above the last rows, which stay.
+
+New task (進行中 only): `NewTaskPanel`, under the filter and above the groups, holds a box with the placeholder
+"開一個新工作：用一句話說要做什麼，類型和名稱由 agent 判斷" (two lines, growing to six, then it scrolls; Enter is a new line),
+the hint "Ctrl+Enter 開始 · 會開一個新的工作區" and 「開始」 (disabled while the box is blank). The box takes the focus
+whenever it shows. Ctrl+Enter or 「開始」 starts a chat in the repository root marked `IsNewTask`
+(`IConversations.StartNewTaskAsync`) whose first message is `NewTaskPrompt.Compose`: `/sforge:forge`, an English line
+asking for a new task whose type and name the agent picks (an analysis is a study), then the request. The box clears,
+the focus stays in it, and the chat panel opens on the chat without taking the focus ([chat-panel.md](chat-panel.md));
+a start that failed keeps the text. When the environment check (also the re-check on window activation) did not find
+Claude Code, the box and 「開始」 are disabled and the hint gives way to the red
+"找不到 Claude Code，不能從這裡開新工作。到「檢查」頁看原因。".
+
+Until its chat links to a workspace ([chats.md](chats.md)), each new task has a row `PendingRow-<session id>` above
+the workspaces of its group, newest first, counted in the group and the header. It shows the request's first line
+(all of it in the tooltip), a status line, a faded empty phase bar with 還沒有階段, the state dot, "剛剛送出" or
+"N 分鐘前送出" (then hours, days), and 「對話」, which shows the chat in the panel. Its state comes from the chat:
+running while a turn runs and nothing waits for an answer (執行中, a spinner and 正在建立工作區…); claude failed to start
+(first in 等你, red border, 已停止（錯誤）, "無法建立工作區：<claude's last stderr line>", 「再試一次」 restarts the same
+session); otherwise 等你 (orange, "agent 回覆了，但還沒有建立工作區。看對話了解原因。"; no inbox item). 「移除」 (failed and
+等你 rows) drops only the row, without asking; the chat stays on the 對話 page. Once the chat is linked and the list has
+the workspace, the row is replaced by `WorkspaceRow-<id>` in place. `IsNewTask` and 移除 (`PendingTaskRemoved`) are
+kept in the session history, so the rows survive a restart.
 
 已結束 (finished workshops): under the title a 進行中 | 已結束 filter (radio buttons; 進行中 at every start and for
 another repository). 已結束 lists every archived task of `sforge archive list --json` (run in the main checkout with
@@ -75,7 +98,12 @@ overlap and queue one more; there is no periodic re-read. A detail leaves with i
 | `WorkspacesRefreshText`, `WorkspacesRefresh` | "剛剛更新" / "N 分鐘前更新" / "正在更新…", and the 「重新整理」 button |
 | `WorkspacesLoading`, `WorkspacesEmpty`, `WorkspacesError` | The three page states (only the one shown is in the tree) |
 | `WorkspaceGroup-<key>` | A group, key `waiting`, `running` or `idle`; `WorkspaceGroupTitle-<key>`, `WorkspaceGroupCount-<key>` its label and count |
+| `NewTaskPanel`, `NewTaskBox`, `NewTaskStart` | 進行中 only: the new-task area, its box and 「開始」 |
+| `NewTaskHint`, `NewTaskUnavailableText` | The hint, or (without Claude Code) the red reason in its place |
 | `WorkspaceRow-<id>` | A row, `<id>` the workspace id |
+| `PendingRow-<sid>` | A new task's row, `<sid>` its chat's session id |
+| `PendingTitle-<sid>`, `PendingStatus-<sid>`, `PendingState-<sid>`, `PendingTime-<sid>` | Request's first line, status line, state, "剛剛送出" |
+| `PendingChat-<sid>`, `PendingRetry-<sid>`, `PendingRemove-<sid>` | 「對話」; 「再試一次」 (failed only); 「移除」 (not while running) |
 | `WorkspaceBadge-<decide\|permission\|verify\|merged>-<id>` | An inbox badge of a row (named by its text) |
 | `WorkspaceTitle-<id>`, `WorkspaceId-<id>`, `WorkspaceType-<id>` | Title, id, type chip |
 | `WorkspaceTerminal-<id>` | "終端機" chip (only when a terminal's agent was last at work) |
@@ -168,6 +196,38 @@ Abandoning without `--reason` archives nothing: such a task never shows in 已�
 ### workspaces.rows / workspaces.page-states / shell.landing / app.workspace-source  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (WorkspacesViewModelTests, MainViewModelTests,
   AppWindowViewModelTests).
+
+### workspaces.new-task-send / workspaces.new-task-first-message / workspaces.new-task-unavailable / workspaces.empty-text  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (WorkspacesNewTaskTests, NewTaskTests,
+  ChatsNewTaskTitleTests, ChatPanelFirstMessageTests).
+
+### workspaces.pending-row / workspaces.pending-to-workspace / workspaces.pending-failed / workspaces.pending-waiting / workspaces.pending-remove / workspaces.pending-kept  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (WorkspacesPendingRowTests, NewTaskTests,
+  NewTaskHistoryTests).
+
+### workspaces.new-task-live  [agent]
+- Preconditions: as chats.page ([chats.md](chats.md)): a throwaway repository with sforge set up, the app on it with a
+  real, logged-in claude and `--claude-args` of [chat-panel.md](chat-panel.md).
+- Steps:
+  1. Come to the page from another page (`NavInbox`, then `NavWorkspaces`) -> the focused element is `NewTaskBox`
+     (UIA `FocusedElement`).
+  2. Type a small change (`scripts/send-keys.ps1 -ProcessId <app> -Text ...`), then `-Keys Ctrl+Enter` -> at once
+     `PendingRow-<sid>` in `WorkspaceGroup-running` with `PendingStatus-<sid>` 正在建立工作區… and `PendingTime-<sid>`
+     剛剛送出; `ChatWebView` shows the chat; `NewTaskBox` is empty and still focused.
+  3. The agent calls EnterWorktree -> within a second `PendingRow-<sid>` is replaced by `WorkspaceRow-<id>` reading
+     執行中, before the first turn ends; on `NavChat`, `ChatRow-<sid>` is titled with the request and has
+     `ChatWorkspaceChip-<sid>`.
+  4. Clean up: `sforge abandon <id> --yes --reason verify` -> the row is gone.
+- Evidence: trees of `WorkspaceGroup-running` and `NewTaskPanel`, the focus reads, screenshots.
+
+### workspaces.new-task-look  [manual]
+- The developer compares, in light and dark, the box, the three kinds of new task's row and the empty page with
+  `.sforge/scratch/workspaces-new-task-v1.html` of the task that added them; the agent gives the `sforge ui tree` of
+  `NewTaskPanel` and `WorkspaceGroup-<key>` beside it.
+
+### workspaces.state-before-hook  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=workspaces.state-before-hook"` (WorktreeLinkTests). The live check is
+  chats.link-live ([chats.md](chats.md)).
 
 ### workspaces.badges  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=workspaces.badges"` (WorkspaceBadgesTests, InboxBuilderTests). The
@@ -288,8 +348,9 @@ Abandoning without `--reason` archives nothing: such a task never shows in 已�
 
 ## States
 default: grouped rows / loading: "正在讀取工作區…" before the first list / empty: the empty text / error: the
-warning-red line above the kept rows / disabled: n/a. 已結束 has its own loading, empty and error texts (the same
-AutomationIds), the too-old-CLI line, and the no-match box.
+warning-red line above the kept rows / disabled: the new-task box and 「開始」 without Claude Code, with
+`NewTaskUnavailableText`. A new task's row is running, failed or waiting. 已結束 has its own loading, empty and error
+texts (the same AutomationIds), the too-old-CLI line, and the no-match box.
 
 ## Gotchas
 - An interrupted turn and a killed claude leave `running` in the session's state file for good (no Stop hook runs). A CLI
@@ -308,3 +369,8 @@ AutomationIds), the too-old-CLI line, and the no-match box.
   `sforge ui tree` does not reach the rows (even `--depth 8` stops at the groups); use
   `sforge ui tree --id WorkspaceGroup-<key>` for tree.txt.
 - Relative times are recomputed on every hub change (at least every 60 s), so a time can lag up to a minute.
+- `NewTaskBox` takes the focus when it becomes visible: clicking `NavWorkspaces` while the page already shows leaves the
+  focus on the rail item.
+- `send-keys.ps1 -Text` once typed a stray character into `NewTaskBox` ("thedline" for "the line"); read the box before
+  Ctrl+Enter when the exact text matters. The row and the chat keep what was typed.
+- New task's rows are in `sforge ui tree --id WorkspaceGroup-<key>`, in a list before the workspaces' rows.
