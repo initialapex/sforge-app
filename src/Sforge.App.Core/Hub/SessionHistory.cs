@@ -94,6 +94,9 @@ public sealed class SessionHistory : IDisposable
             ChatEventReceived { Event: not (TextDelta or SessionStarted or SubagentsChanged) } received => () =>
             {
                 Append(received.Event.SessionId, received);
+
+                // link-on-enter: a chat linked by entering its worktree restores linked, also before any hook wrote.
+                Link([.. e.Changes.OfType<ChatLinked>()]);
                 if (received.Event is TurnCompleted turn && _records.TryGetValue(turn.SessionId, out var record))
                 {
                     Save(turn.SessionId, record with { LastTotalCostUsd = turn.TotalCostUsd });
@@ -325,6 +328,7 @@ public sealed class SessionHistory : IDisposable
                     new JsonDerivedType(typeof(TurnCompleted), "turn"),
                     new JsonDerivedType(typeof(PermissionModeChanged), "mode"),
                     new JsonDerivedType(typeof(SubagentEnded), "subagentEnded"),
+                    new JsonDerivedType(typeof(WorktreeEntered), "worktree"),
                 },
             };
         }

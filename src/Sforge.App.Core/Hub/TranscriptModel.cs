@@ -291,6 +291,10 @@ public static class TranscriptReducer
                 // The process runs; claude has not said anything yet.
                 return;
 
+            case ChatEventReceived { Event: WorktreeEntered }:
+                // It links a chat (link-on-enter); its tool result is the conversation's entry.
+                return;
+
             case AgentFailureDismissed or ChatHidden:
                 // It is about the session: nothing happened in its conversation, which keeps the failure line.
                 return;

@@ -45,6 +45,12 @@ public sealed record AgentSessionInfo(
 
     /// <summary>The developer removed the new task's row from the workspaces page (pending-remove); the chat stays.</summary>
     public bool HiddenFromPending { get; init; }
+
+    /// <summary>
+    /// The worktree an unlinked chat's lead entered before the list had its workspace (link-on-enter): the next list
+    /// links the chat by it. Not kept in the history.
+    /// </summary>
+    public string? EnteredWorktree { get; init; }
 }
 
 /// <summary>The developer's pick on one decision card: <see cref="Option"/> set picks that option, null picks 其他 with <see cref="Other"/>.</summary>
@@ -145,6 +151,7 @@ public static class InboxReducer
                     IsChat = opened.IsChat || before?.IsChat == true,
                     WorkingDirectory = opened.WorkingDirectory ?? before?.WorkingDirectory,
                     HiddenFromChats = before?.HiddenFromChats == true,
+                    EnteredWorktree = before?.EnteredWorktree,
                 }),
             ChatHidden hidden => SetSession(state, hidden.SessionId, before => before is null ? null : before with { HiddenFromChats = true }),
             AgentSessionEnded ended => EndSession(state, ended),
