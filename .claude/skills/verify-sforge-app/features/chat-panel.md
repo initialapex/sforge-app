@@ -2,7 +2,7 @@
 
 The panel on the right shows the conversation with the lead agent of one workspace: the agent the app itself starts as
 a headless claude session in the workspace's worktree ([chat-session.md](chat-session.md)). It follows the workspace in
-focus: opening a detail page switches it, a row's 「對話」, an inbox item's title, 看記錄, 看對話 and 到對話處理 switch
+focus: opening a detail page switches it, a row's 「對話」, an inbox item's title, 看記錄 and 看對話 switch
 it and expand it; every other page keeps the last one. Before any it reads 打開一個工作區就會在這裡看到它的 agent 對話.
 A workspace that left the list keeps its conversation with a disabled composer until another is picked.
 
@@ -118,7 +118,7 @@ that folder's `events.jsonl`).
 ### chat.live-permission  [agent]
 - Steps:
   1. Ask for `git commit --allow-empty -m probe` -> a card in the page and in the inbox; the now card reads
-     agent 等你允許：Bash; 到對話處理 -> `document.activeElement` is the card's default button.
+     agent 等你允許：Bash; the inbox item's title -> the panel shows the card (到卡片 of the banner goes to 概要's card instead).
   2. 拒絕… with the reason no commits -> 你拒絕了：no commits, the agent's next text knows the reason, the inbox item goes.
   3. Ask again and 允許一次 -> 你允許了這次執行; the tool line ends 完成 and opens to its output.
 - Evidence: DOM dumps, the inbox tree, screenshots.

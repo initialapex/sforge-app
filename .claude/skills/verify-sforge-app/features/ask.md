@@ -17,7 +17,7 @@ array, a question without text or an option without label) keeps the ordinary pe
 - After it: answered -> the grey summary 你回答了 with header → answer, the AskUserQuestion tool line ends 已回答;
   withdrawn (停止, claude cancelled, the process ended) -> the line 這些問題已取消 · time, the tool line 已取消.
 - While it waits: the workspace banner reads agent 等你回答 N 個問題：<headers joined with 、, at most 3 then 等> with
-  到對話處理; the chat header and the 對話 row read 等你回答 (a permission keeps 等你允許).
+  到卡片, and the card also waits on the workshop's 概要 ([detail.md](detail.md), Agent cards); the chat header and the 對話 row read 等你回答 (a permission keeps 等你允許).
 - The picks are per place: a pick in the inbox does not show on the panel's card before it is sent.
 
 ## The page's `data-id`s (chat)
