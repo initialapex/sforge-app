@@ -22,16 +22,35 @@ public interface IIssueSource
 /// <summary>Runs <c>sforge issue list|show|create</c> in the main checkout.</summary>
 public sealed class IssueSource(IProcessRunner runner) : IIssueSource
 {
-    private readonly IProcessRunner _runner = runner;
+    private const string NoRepository = "No repository is open to read the issues of.";
 
-    public void Use(string repository, string exePath) => throw new NotImplementedException();
+    // The CLI asks the tracker over the network (gh or glab); the limit only stops a hung exe.
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(60);
+
+    private readonly IProcessRunner _runner = runner;
+    private (string Repository, string ExePath)? _target;
+
+    public void Use(string repository, string exePath)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(repository);
+        ArgumentException.ThrowIfNullOrEmpty(exePath);
+        _target = (repository, exePath);
+    }
 
     public Task<CliResult<IssueList>> ListAsync(bool assignedToMe, CancellationToken cancellationToken = default) =>
-        throw new NotImplementedException();
+        _target is { } target
+            ? Cli(target.ExePath).IssueListAsync(target.Repository, assignedToMe, cancellationToken)
+            : Task.FromResult(CliResult<IssueList>.Failed(NoRepository));
 
     public Task<CliResult<IssueDetail>> ShowAsync(int number, CancellationToken cancellationToken = default) =>
-        throw new NotImplementedException();
+        _target is { } target
+            ? Cli(target.ExePath).IssueShowAsync(target.Repository, number, cancellationToken)
+            : Task.FromResult(CliResult<IssueDetail>.Failed(NoRepository));
 
     public Task<CliResult<CreatedIssue>> CreateAsync(string title, string? body, CancellationToken cancellationToken = default) =>
-        throw new NotImplementedException();
+        _target is { } target
+            ? Cli(target.ExePath).IssueCreateAsync(target.Repository, title, body, cancellationToken)
+            : Task.FromResult(CliResult<CreatedIssue>.Failed(NoRepository));
+
+    private SforgeCli Cli(string exePath) => new(exePath, _runner, Timeout);
 }

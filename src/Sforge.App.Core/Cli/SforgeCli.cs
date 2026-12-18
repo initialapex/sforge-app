@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Sforge.App.Core.Processes;
@@ -206,18 +207,32 @@ public sealed class SforgeCli(string exePath, IProcessRunner runner, TimeSpan ti
     /// tracker's open issues; TooOld when the exe has no issue command, Failed with the CLI's message on exit code 1.
     /// </summary>
     public Task<CliResult<IssueList>> IssueListAsync(string repository, bool assignedToMe, CancellationToken cancellationToken = default) =>
-        throw new NotImplementedException();
+        ReadWorkshopAsync<IssueList>(
+            repository,
+            assignedToMe ? ["issue", "list", "--assignee", "@me"] : ["issue", "list"],
+            list => list with { Issues = [.. (list.Issues ?? []).Select(Normalize)] },
+            cancellationToken);
 
     /// <summary><c>sforge issue show &lt;n&gt; --json</c>, run inside the main checkout <paramref name="repository"/>.</summary>
     public Task<CliResult<IssueDetail>> IssueShowAsync(string repository, int number, CancellationToken cancellationToken = default) =>
-        throw new NotImplementedException();
+        ReadWorkshopAsync<IssueDetail>(
+            repository,
+            ["issue", "show", number.ToString(CultureInfo.InvariantCulture)],
+            issue => issue with { Labels = issue.Labels ?? [], Assignees = issue.Assignees ?? [], Body = issue.Body ?? string.Empty },
+            cancellationToken);
 
     /// <summary>
     /// <c>sforge issue create --title &lt;title&gt; [--body &lt;body&gt;] --json</c>, run inside the main checkout
     /// <paramref name="repository"/>; <c>--body</c> only when <paramref name="body"/> is not blank.
     /// </summary>
-    public Task<CliResult<CreatedIssue>> IssueCreateAsync(string repository, string title, string? body, CancellationToken cancellationToken = default) =>
-        throw new NotImplementedException();
+    public Task<CliResult<CreatedIssue>> IssueCreateAsync(string repository, string title, string? body, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(title);
+        string[] arguments = string.IsNullOrWhiteSpace(body)
+            ? ["issue", "create", "--title", title]
+            : ["issue", "create", "--title", title, "--body", body];
+        return ReadWorkshopAsync<CreatedIssue>(repository, arguments, created => created, cancellationToken);
+    }
 
     // A view read in the worktree (or the main checkout for archive); an exe that does not know the command is too old.
     private async Task<CliResult<T>> ReadWorkshopAsync<T>(string worktree, string[] arguments, Func<T, T> normalize, CancellationToken cancellationToken)
@@ -323,6 +338,9 @@ public sealed class SforgeCli(string exePath, IProcessRunner runner, TimeSpan ti
         Open = [.. (req.Open ?? []).Select(o => o with { Options = o.Options ?? [], Fields = o.Fields ?? new Dictionary<string, string>() })],
         Progress = req.Progress is null ? new ProgressView([], null, 0, 0) : req.Progress with { Steps = req.Progress.Steps ?? [] },
     };
+
+    // An issue without labels or assignees may leave its lists out.
+    private static IssueSummary Normalize(IssueSummary issue) => issue with { Labels = issue.Labels ?? [], Assignees = issue.Assignees ?? [] };
 
     private static VerifyList Normalize(VerifyList list) => list with
     {
