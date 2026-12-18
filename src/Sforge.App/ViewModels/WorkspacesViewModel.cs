@@ -121,7 +121,7 @@ public partial class WorkspacesViewModel : ObservableObject
         // becomes the workspace's.
         hub.Changed += (_, e) =>
         {
-            if (!e.IsConversationOnly || e.Changes.Any(c => c is AgentSessionChanged))
+            if (!e.IsConversationOnly)
             {
                 Build(e.State);
             }
