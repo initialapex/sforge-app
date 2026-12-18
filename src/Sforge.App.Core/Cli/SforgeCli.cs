@@ -201,6 +201,24 @@ public sealed class SforgeCli(string exePath, IProcessRunner runner, TimeSpan ti
             reason is null ? ["abandon", workspaceId, "--yes"] : ["abandon", workspaceId, "--yes", "--reason", reason],
             cancellationToken);
 
+    /// <summary>
+    /// <c>sforge issue list [--assignee @me] --json</c>, run inside the main checkout <paramref name="repository"/>: the
+    /// tracker's open issues; TooOld when the exe has no issue command, Failed with the CLI's message on exit code 1.
+    /// </summary>
+    public Task<CliResult<IssueList>> IssueListAsync(string repository, bool assignedToMe, CancellationToken cancellationToken = default) =>
+        throw new NotImplementedException();
+
+    /// <summary><c>sforge issue show &lt;n&gt; --json</c>, run inside the main checkout <paramref name="repository"/>.</summary>
+    public Task<CliResult<IssueDetail>> IssueShowAsync(string repository, int number, CancellationToken cancellationToken = default) =>
+        throw new NotImplementedException();
+
+    /// <summary>
+    /// <c>sforge issue create --title &lt;title&gt; [--body &lt;body&gt;] --json</c>, run inside the main checkout
+    /// <paramref name="repository"/>; <c>--body</c> only when <paramref name="body"/> is not blank.
+    /// </summary>
+    public Task<CliResult<CreatedIssue>> IssueCreateAsync(string repository, string title, string? body, CancellationToken cancellationToken = default) =>
+        throw new NotImplementedException();
+
     // A view read in the worktree (or the main checkout for archive); an exe that does not know the command is too old.
     private async Task<CliResult<T>> ReadWorkshopAsync<T>(string worktree, string[] arguments, Func<T, T> normalize, CancellationToken cancellationToken)
         where T : class

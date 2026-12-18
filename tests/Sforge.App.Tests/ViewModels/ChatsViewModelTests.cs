@@ -196,7 +196,7 @@ public sealed class ChatsViewModelTests : IDisposable
         shell.NewChatCommand.Execute(null);
 
         Assert.Equal(typeof(ChatsViewModel), navigation.Requested[^1]);
-        Assert.Same(shell.NavigationItems[2], shell.SelectedNavigationItem);
+        Assert.Same(shell.NavigationItems.Single(i => i.AutomationId == "NavChat"), shell.SelectedNavigationItem);
         var draft = page.Rows[0];
         Assert.Equal(("ChatRow-draft", true, "新對話", "尚未送出", false), (draft.AutomationId, draft.IsDraft, draft.Title, draft.StateText, draft.CanDelete));
         Assert.Same(draft, page.Selected);

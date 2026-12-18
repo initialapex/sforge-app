@@ -140,6 +140,9 @@ public sealed class AgentSessions : IAgentSessions, IConversations
             ? Task.FromResult<Guid?>(null)
             : StartChatAsync(NewTaskPrompt.Compose(request), newTask: true, cancellationToken);
 
+    public Task<Guid?> StartIssueTaskAsync(int number, string title, CancellationToken cancellationToken = default) =>
+        throw new NotImplementedException();
+
     // A chat in the repository's root; a new task's chat is marked so the workspaces page shows it until it links.
     private async Task<Guid?> StartChatAsync(string text, bool newTask, CancellationToken cancellationToken)
     {

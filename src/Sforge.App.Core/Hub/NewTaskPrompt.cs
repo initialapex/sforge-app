@@ -19,6 +19,16 @@ public static class NewTaskPrompt
         return Header + request;
     }
 
+    /// <summary>
+    /// The message that starts a new task for issue <paramref name="number"/> of the tracker (start-from-issue): the
+    /// same start as <see cref="Compose"/>, an instruction to read the issue with <c>sforge issue show</c> and to start
+    /// the task with <c>sforge start --issue</c>, then the request "#&lt;number&gt; &lt;title&gt;".
+    /// </summary>
+    public static string ComposeForIssue(int number, string title) => throw new NotImplementedException();
+
+    /// <summary>The issue number a message <see cref="ComposeForIssue"/> made is for; null for any other message.</summary>
+    public static int? IssueOf(string message) => throw new NotImplementedException();
+
     /// <summary>The developer's request inside a message <see cref="Compose"/> made; the text itself for any other.</summary>
     public static string RequestOf(string message)
     {

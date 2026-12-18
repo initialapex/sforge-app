@@ -1,0 +1,18 @@
+{
+  "exitCode": 0,
+  "message": "#12 Crash on reconnect (open)",
+  "data": {
+    "number": 12,
+    "title": "Crash on reconnect",
+    "url": "https://github.com/o/r/issues/12",
+    "labels": ["bug"],
+    "assignees": [],
+    "milestone": null,
+    "author": "initialapex",
+    "updatedAt": "2026-12-18T13:39:09+00:00",
+    "workshop": null,
+    "body": "## Steps\n1. Unplug\n2. Plug in",
+    "state": "open",
+    "createdAt": "2026-12-18T11:28:51+00:00"
+  }
+}
