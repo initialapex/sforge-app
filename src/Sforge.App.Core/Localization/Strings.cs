@@ -186,7 +186,7 @@ public static class Strings
         ("workspaces.refreshed", "{0}更新",                            "Updated {0}"),
         ("workspaces.refreshing", "正在更新…",                         "Updating…"),
         ("workspaces.loading",   "正在讀取工作區…",                    "Reading the workspaces…"),
-        ("workspaces.empty",     "這個 repo 沒有還沒結束的工作區。在 Claude Code 裡用 /sforge:forge 開始一個任務。", "This repository has no unfinished workspace. Start a task with /sforge:forge in Claude Code."),
+        ("workspaces.empty",     "這個 repo 沒有還沒結束的工作區。在上面寫一句需求，按 Ctrl+Enter 開始一個新工作。", "This repository has no unfinished workspace. Write a request above and press Ctrl+Enter to start a new task."),
         ("workspaces.error",     "無法讀取工作區：{0}",                "The workspaces could not be read: {0}"),
         ("workspaces.terminal",  "終端機",                             "Terminal"),
         ("workspaces.updated",   "最後更新 {0}",                       "Last update {0}"),
@@ -198,6 +198,22 @@ public static class Strings
         ("workspaces.badge.permission", "{0} 權限確認",                "{0} permission request|{0} permission requests"),
         ("workspaces.badge.verify", "{0} 要驗收",                      "{0} to check"),
         ("workspaces.badge.merged", "已合併",                          "Merged"),
+
+        // Workspace list: the new-task box and the rows of new tasks without a workspace yet (mockup-v1)
+        ("workspaces.newTask.placeholder", "開一個新工作：用一句話說要做什麼，類型和名稱由 agent 判斷", "Start a new task: say what to do in one sentence; the agent picks the type and name"),
+        ("workspaces.newTask.hint", "Ctrl+Enter 開始 · 會開一個新的工作區", "Ctrl+Enter starts · opens a new workspace"),
+        ("workspaces.newTask.start", "開始",                           "Start"),
+        ("workspaces.newTask.unavailable", "找不到 Claude Code，不能從這裡開新工作。到「檢查」頁看原因。", "Claude Code was not found, so no task can be started here. See the Check page for the reason."),
+        ("workspaces.pending.creating", "正在建立工作區…",             "Creating the workspace…"),
+        ("workspaces.pending.failed", "無法建立工作區：{0}",           "Could not create the workspace: {0}"),
+        ("workspaces.pending.noWorkspace", "agent 回覆了，但還沒有建立工作區。看對話了解原因。", "The agent answered but has not created a workspace yet. Open the chat to see why."),
+        ("workspaces.pending.noPhase", "還沒有階段",                   "No phase yet"),
+        ("workspaces.pending.retry", "再試一次",                       "Retry"),
+        ("workspaces.pending.remove", "移除",                          "Remove"),
+        ("workspaces.pending.sentJustNow", "剛剛送出",                 "sent just now"),
+        ("workspaces.pending.sentMinutes", "{0} 分鐘前送出",           "sent {0} min ago"),
+        ("workspaces.pending.sentHours", "{0} 小時前送出",             "sent {0} hour ago|sent {0} hours ago"),
+        ("workspaces.pending.sentDays", "{0} 天前送出",                "sent {0} day ago|sent {0} days ago"),
 
         // Inbox (screen C) and its rail count
         ("nav.inboxPending",     "收件匣，{0} 件待處理",               "Inbox, {0} item waiting|Inbox, {0} items waiting"),

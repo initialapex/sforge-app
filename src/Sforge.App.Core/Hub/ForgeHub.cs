@@ -20,8 +20,9 @@ public static class HubReducer
             DetailsFailed failed => SetDetail(state, failed.WorkspaceId, before => new WorkspaceDetail(
                 failed.WorkspaceId, before?.Req, before?.Verify, failed.At, failed.Message)),
             PermissionRequested or PermissionResolved or AgentSessionOpened or AgentSessionEnded => ApplyToBoth(state, input),
+            ChatEventReceived { Event: WorktreeEntered entered } => EnterWorktree(state, entered),
             MessageSent or ChatEventReceived or SessionRestored => TranscriptReducer.Apply(state, input),
-            AgentFailureDismissed or ChatHidden or DraftAnswerSet or DraftAnswerCleared or DraftSent or MergesChecked or MergeCheckFailed => InboxReducer.Apply(state, input),
+            AgentFailureDismissed or ChatHidden or PendingTaskRemoved or DraftAnswerSet or DraftAnswerCleared or DraftSent or MergesChecked or MergeCheckFailed => InboxReducer.Apply(state, input),
             ChatDeleted deleted => DeleteChat(state, deleted.SessionId),
             TerminalSubagentsRead read => SetTerminalSubagents(state, read),
             _ => throw new ArgumentException($"The hub does not know the input {input.GetType().Name}.", nameof(input)),
@@ -83,7 +84,7 @@ public static class HubReducer
     }
 
     // chat-link: a chat without a workspace that the list names under a workspace, by its own id or one its claude
-    // reported, is that workspace's conversation from now on.
+    // reported, or whose lead entered the workspace's worktree (link-on-enter), is that workspace's conversation from now on.
     private static (HubState, IReadOnlyList<HubChange>) LinkChats((HubState State, IReadOnlyList<HubChange> Changes) listed)
     {
         var state = listed.State;
@@ -93,7 +94,8 @@ public static class HubReducer
         {
             var chat = sessions[i];
             if (chat is not { IsChat: true, WorkspaceId: null }
-                || state.Workspaces.FirstOrDefault(w => w.Sessions?.Any(s => s.Id is { } id && WorkspaceSessions.IsIdOf(state, chat, id)) == true) is not { } workspace)
+                || (state.Workspaces.FirstOrDefault(w => w.Sessions?.Any(s => s.Id is { } id && WorkspaceSessions.IsIdOf(state, chat, id)) == true)
+                    ?? WorkspaceIn(state, chat.EnteredWorktree)) is not { } workspace)
             {
                 continue;
             }
@@ -104,6 +106,59 @@ public static class HubReducer
         }
 
         return changes.Count == 0 ? listed : (state with { Sessions = sessions }, [.. listed.Changes, .. changes]);
+    }
+
+    // link-on-enter, chats-only: an unlinked chat whose lead entered a listed workspace's worktree links to it at once;
+    // one the list does not have yet keeps the path for the next list. Any other session stays where it is.
+    private static (HubState, IReadOnlyList<HubChange>) EnterWorktree(HubState state, WorktreeEntered entered)
+    {
+        var index = state.Sessions.ToList().FindIndex(s => s.SessionId == entered.SessionId);
+        if (index < 0 || state.Sessions[index] is not { IsChat: true, WorkspaceId: null } chat)
+        {
+            return (state, []);
+        }
+
+        var after = WorkspaceIn(state, entered.Path) is { } workspace
+            ? chat with { WorkspaceId = workspace.Id }
+            : chat with { EnteredWorktree = entered.Path };
+        if (after == chat)
+        {
+            return (state, []);
+        }
+
+        var sessions = state.Sessions.ToList();
+        sessions[index] = after;
+        List<HubChange> changes = [new AgentSessionChanged(chat, after)];
+        if (after.WorkspaceId is { } linked)
+        {
+            changes.Add(new ChatLinked(chat.SessionId, linked));
+        }
+
+        return (state with { Sessions = sessions }, changes);
+    }
+
+    // The listed workspace whose worktree is the path: full paths, either separator, no trailing one, any case.
+    private static WorkspaceInfo? WorkspaceIn(HubState state, string? path) =>
+        FullPathOf(path) is { } full
+            ? state.Workspaces.FirstOrDefault(w => string.Equals(FullPathOf(w.Path), full, StringComparison.OrdinalIgnoreCase))
+            : null;
+
+    private static string? FullPathOf(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return null;
+        }
+
+        try
+        {
+            return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path.Replace('\\', '/'))).Replace('\\', '/');
+        }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            // A path that is no path names no workspace.
+            return null;
+        }
     }
 
     // A deleted chat leaves with its conversation and its prompts, which nobody answers any more.

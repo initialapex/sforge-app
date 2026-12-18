@@ -582,9 +582,12 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
         return exists;
     }
 
-    /// <summary>A chat's title: the first line of its first sent message, else its session's name.</summary>
+    /// <summary>
+    /// A chat's title: the first line of its first sent message (of the request, for a new task's chat), else its
+    /// session's name.
+    /// </summary>
     internal static string TitleOf(HubState state, AgentSessionInfo chat) =>
-        FirstLine(state.Transcripts.GetValueOrDefault(chat.SessionId)?.Entries.OfType<DeveloperMessage>().FirstOrDefault()?.Text) ?? chat.Name;
+        FirstLine(state.Transcripts.GetValueOrDefault(chat.SessionId)?.Entries.OfType<DeveloperMessage>().FirstOrDefault()?.Text is { } first ? NewTaskPrompt.RequestOf(first) : null) ?? chat.Name;
 
     private static string? ChatKey(Guid? sessionId) => sessionId is { } id ? "ChatRow-" + id.ToString("D") : null;
 

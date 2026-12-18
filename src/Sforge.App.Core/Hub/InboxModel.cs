@@ -39,6 +39,18 @@ public sealed record AgentSessionInfo(
 
     /// <summary>A linked chat the developer deleted: it left the chat list, its workspace keeps the conversation.</summary>
     public bool HiddenFromChats { get; init; }
+
+    /// <summary>A chat started from the workspaces page to open a new task (pending-model): its row shows until it links.</summary>
+    public bool IsNewTask { get; init; }
+
+    /// <summary>The developer removed the new task's row from the workspaces page (pending-remove); the chat stays.</summary>
+    public bool HiddenFromPending { get; init; }
+
+    /// <summary>
+    /// The worktree an unlinked chat's lead entered before the list had its workspace (link-on-enter): the next list
+    /// links the chat by it. Not kept in the history.
+    /// </summary>
+    public string? EnteredWorktree { get; init; }
 }
 
 /// <summary>The developer's pick on one decision card: <see cref="Option"/> set picks that option, null picks 其他 with <see cref="Other"/>.</summary>
@@ -71,7 +83,13 @@ public sealed record AgentSessionOpened(Guid SessionId, string? WorkspaceId, str
 
     /// <summary>The folder claude runs in; null for the workspace's path.</summary>
     public string? WorkingDirectory { get; init; }
+
+    /// <summary>True when the chat was started from the workspaces page to open a new task (pending-model).</summary>
+    public bool IsNewTask { get; init; }
 }
+
+/// <summary>The developer removed a new task's row from the workspaces page (pending-remove); the chat stays.</summary>
+public sealed record PendingTaskRemoved(Guid SessionId, DateTimeOffset At) : HubInput(At);
 
 /// <summary>The developer deleted a chat that has no workspace: it leaves the hub, and its history with it.</summary>
 public sealed record ChatDeleted(Guid SessionId, DateTimeOffset At) : HubInput(At);
@@ -129,12 +147,17 @@ public static class InboxReducer
             AgentSessionOpened opened => SetSession(state, opened.SessionId, before =>
                 new AgentSessionInfo(opened.SessionId, opened.WorkspaceId ?? before?.WorkspaceId, opened.Name, AgentSessionState.Running, null, null, opened.At)
                 {
-                    // A resumed chat stays what it was: a chat in its own folder, linked once linked, hidden once deleted.
+                    // A resumed chat stays what it was: a chat in its own folder, linked once linked, hidden once deleted, a
+                    // new task's chat with its row removed or not.
                     IsChat = opened.IsChat || before?.IsChat == true,
                     WorkingDirectory = opened.WorkingDirectory ?? before?.WorkingDirectory,
                     HiddenFromChats = before?.HiddenFromChats == true,
+                    IsNewTask = opened.IsNewTask || before?.IsNewTask == true,
+                    HiddenFromPending = before?.HiddenFromPending == true,
+                    EnteredWorktree = before?.EnteredWorktree,
                 }),
             ChatHidden hidden => SetSession(state, hidden.SessionId, before => before is null ? null : before with { HiddenFromChats = true }),
+            PendingTaskRemoved removed => SetSession(state, removed.SessionId, before => before is null ? null : before with { HiddenFromPending = true }),
             AgentSessionEnded ended => EndSession(state, ended),
             AgentFailureDismissed dismissed => SetSession(state, dismissed.SessionId, before =>
                 before is { State: AgentSessionState.Failed } ? before with { State = AgentSessionState.Stopped, ExitCode = null, StdErrTail = null } : before),

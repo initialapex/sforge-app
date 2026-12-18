@@ -14,7 +14,8 @@ internal static class ConversationText
 
     public static EntryView Entry(TranscriptEntry entry, Localizer localizer) => entry switch
     {
-        DeveloperMessage message => new(entry.Id, EntryKind.Me, message.Text),
+        // first-message-request-only: the forge command and instruction ahead of a new task's request are for the agent.
+        DeveloperMessage message => new(entry.Id, EntryKind.Me, NewTaskPrompt.RequestOf(message.Text)),
         AgentMessage message => new(entry.Id, EntryKind.Agent, message.Text),
         ToolCallEntry tool => Tool(tool, localizer),
         PermissionEntry { Ask.Questions: { } questions } asked => Asked(asked, questions, localizer),

@@ -132,7 +132,16 @@ public sealed class AgentSessions : IAgentSessions, IConversations
     public Task StopAllTurnsAsync(CancellationToken cancellationToken = default) =>
         StopTurnsAsync([.. _sessions.Values.Where(s => IsTurnRunning(_hub.State, s.Session.SessionId)).Select(s => s.Session)], cancellationToken);
 
-    public async Task<Guid?> StartChatAsync(string text, CancellationToken cancellationToken = default)
+    public Task<Guid?> StartChatAsync(string text, CancellationToken cancellationToken = default) =>
+        StartChatAsync(text, newTask: false, cancellationToken);
+
+    public Task<Guid?> StartNewTaskAsync(string request, CancellationToken cancellationToken = default) =>
+        string.IsNullOrWhiteSpace(request)
+            ? Task.FromResult<Guid?>(null)
+            : StartChatAsync(NewTaskPrompt.Compose(request), newTask: true, cancellationToken);
+
+    // A chat in the repository's root; a new task's chat is marked so the workspaces page shows it until it links.
+    private async Task<Guid?> StartChatAsync(string text, bool newTask, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(text) || _hub.State.RepositoryPath is not { } repository)
         {
@@ -143,7 +152,7 @@ public sealed class AgentSessions : IAgentSessions, IConversations
         var spec = ClaudeSessionSpec.New(Guid.NewGuid(), name, repository, _sforgeExe, _extraArguments) with { PermissionMode = _defaultMode };
         try
         {
-            var session = await LaunchAsync(null, spec, cancellationToken, chat: true, firstMessage: text).ConfigureAwait(true);
+            var session = await LaunchAsync(null, spec, cancellationToken, chat: true, firstMessage: text, newTask: newTask).ConfigureAwait(true);
             await session.SendAsync(text, cancellationToken).ConfigureAwait(true);
             _hub.Apply(new MessageSent(spec.SessionId, text, _time.GetUtcNow()));
             return spec.SessionId;
@@ -402,7 +411,7 @@ public sealed class AgentSessions : IAgentSessions, IConversations
     // still a chat, and still linked, from what the hub knows of it. A new chat whose claude does not start still gets
     // its first message before the failure, so its row is titled with the prompt instead of the session's name.
     private async Task<IClaudeSession> LaunchAsync(
-        string? workspaceId, ClaudeSessionSpec spec, CancellationToken cancellationToken, bool chat = false, string? firstMessage = null)
+        string? workspaceId, ClaudeSessionSpec spec, CancellationToken cancellationToken, bool chat = false, string? firstMessage = null, bool newTask = false)
     {
         var session = _create(spec);
         _sessions[spec.SessionId] = new Started(workspaceId, spec, session);
@@ -412,6 +421,7 @@ public sealed class AgentSessions : IAgentSessions, IConversations
         {
             IsChat = chat,
             WorkingDirectory = chat ? spec.WorkingDirectory : null,
+            IsNewTask = newTask,
         });
         try
         {

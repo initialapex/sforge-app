@@ -177,10 +177,11 @@ public sealed class HubChangedEventArgs(HubState state, IReadOnlyList<HubChange>
     /// <summary>
     /// True when the input touched one conversation only, and not whether its agent works. These come many times a
     /// second while an agent works, so screens that show nothing of a conversation skip them. A change of the running
-    /// subagents changes whether the workspace works.
+    /// subagents changes whether the workspace works, and a chat that links to its workspace on entering the worktree
+    /// (link-on-enter) changes what every workspace screen shows.
     /// </summary>
     public bool IsConversationOnly =>
-        Input is ChatEventReceived { Event: not SubagentsChanged } or MessageSent && !Changes.Any(c => c is TurnChanged);
+        Input is ChatEventReceived { Event: not SubagentsChanged } or MessageSent && !Changes.Any(c => c is TurnChanged or AgentSessionChanged);
 
     public HubState State { get; } = state;
 
