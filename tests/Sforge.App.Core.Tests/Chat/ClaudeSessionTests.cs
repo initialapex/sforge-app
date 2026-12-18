@@ -31,6 +31,8 @@ public sealed class ClaudeSessionTests : IDisposable
 
     private string McpConfigPath(Guid id) => Path.Combine(_dataRoot, "sessions", id.ToString(), "mcp.json");
 
+    private string GuardSettingsPath(Guid id) => Path.Combine(_dataRoot, "sessions", id.ToString(), "settings.json");
+
     private ClaudeSessionLauncher Launcher(FakeInteractiveProcessStarter starter, TimeProvider? time = null) =>
         new(new ClaudeLaunchSettings(Claude, AppExe, _dataRoot), starter, _environment, _permissions, time ?? TimeProvider.System);
 
@@ -43,11 +45,11 @@ public sealed class ClaudeSessionTests : IDisposable
     }
 
     // The agreed list (chat-session.start-args): the permission mode follows the permission prompt tool; a spec that
-    // names no mode starts in auto (default-mode).
+    // names no mode starts in auto (default-mode); the guard settings follow the MCP config (guard-mechanism).
     private string[] StandardArguments(string sessionOption, Guid id, string mode = "auto") =>
     [
         "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-        sessionOption, id.ToString(), "--name", Name, "--mcp-config", McpConfigPath(id),
+        sessionOption, id.ToString(), "--name", Name, "--mcp-config", McpConfigPath(id), "--settings", GuardSettingsPath(id),
         "--permission-prompt-tool", "mcp__sforge_app__approve", "--permission-mode", mode,
     ];
 
@@ -79,6 +81,7 @@ public sealed class ClaudeSessionTests : IDisposable
             [
                 "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
                 "--session-id", U.ToString(), "--name", "20261210-demo-lead", "--mcp-config", McpConfigPath(U),
+                "--settings", GuardSettingsPath(U),
                 "--permission-prompt-tool", "mcp__sforge_app__approve", "--permission-mode", "acceptEdits",
             ],
             request.Arguments);
@@ -180,6 +183,74 @@ public sealed class ClaudeSessionTests : IDisposable
         var servers = config["mcpServers"]!.AsObject();
         Assert.Equal(["sforge_app"], servers.Select(p => p.Key));
         Assert.Equal(AppExe, (string?)servers["sforge_app"]!["command"]);
+    }
+
+    // The sforge guard as a PreToolUse hook (guard-settings.json of the guard-mechanism decision): one entry for Bash
+    // and PowerShell that runs the session's sforge exe, quoted, with forward slashes so Claude Code's hook shell on
+    // Windows runs it as the proven file did.
+    private static JsonNode GuardSettings(string sforgeExe) => new JsonObject
+    {
+        ["hooks"] = new JsonObject
+        {
+            ["PreToolUse"] = new JsonArray(new JsonObject
+            {
+                ["matcher"] = "Bash|PowerShell",
+                ["hooks"] = new JsonArray(new JsonObject
+                {
+                    ["type"] = "command",
+                    ["command"] = $"\"{sforgeExe.Replace('\\', '/')}\" hook claude pre-tool-use",
+                    ["timeout"] = 15,
+                }),
+            }),
+        },
+    };
+
+    // The file that follows --settings in the arguments claude was started with.
+    private static string SettingsFileOf(FakeInteractiveProcessStarter starter)
+    {
+        var arguments = Assert.Single(starter.Requests).Arguments.ToList();
+        var at = arguments.IndexOf("--settings");
+        Assert.True(at >= 0 && at + 1 < arguments.Count, "claude was started without --settings <file>: " + string.Join(' ', arguments));
+        return arguments[at + 1];
+    }
+
+    [Theory]
+    [Trait("AC", "guard.settings-hook")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Start_PassesTheGuardHookOfTheSessionsSforgeExe(bool resume)
+    {
+        const string sforgeExe = @"C:\Program Files\sforge tools\sforge.exe";
+        var starter = new FakeInteractiveProcessStarter();
+        var spec = resume
+            ? ClaudeSessionSpec.ResumeOf(U, Name, Worktree, sforgeExe, 0.5m, ["--setting-sources", "project"])
+            : ClaudeSessionSpec.New(U, Name, Worktree, sforgeExe, ["--setting-sources", "project"]);
+        var (session, _) = Create(Launcher(starter), spec);
+
+        await session.StartAsync();
+
+        var file = SettingsFileOf(starter);
+        Assert.True(File.Exists(file), file);
+        var text = File.ReadAllText(file);
+        Assert.True(JsonNode.DeepEquals(GuardSettings(sforgeExe), JsonNode.Parse(text)), text);
+    }
+
+    [Fact]
+    [Trait("AC", "guard.settings-hook")]
+    public async Task Start_PassesTheGuardHookInEveryPermissionMode()
+    {
+        foreach (var mode in Enum.GetValues<PermissionMode>())
+        {
+            var id = Guid.NewGuid();
+            var starter = new FakeInteractiveProcessStarter();
+            var (session, _) = Create(Launcher(starter), ClaudeSessionSpec.New(id, Name, Worktree, Sforge) with { PermissionMode = mode });
+
+            await session.StartAsync();
+
+            var text = File.ReadAllText(SettingsFileOf(starter));
+            Assert.True(JsonNode.DeepEquals(GuardSettings(Sforge), JsonNode.Parse(text)), mode + ": " + text);
+            await session.StopAsync();
+        }
     }
 
     [Fact]
