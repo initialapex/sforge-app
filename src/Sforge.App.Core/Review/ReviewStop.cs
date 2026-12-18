@@ -103,7 +103,8 @@ public sealed class ReviewStopStore : IReviewStopStore
 
         // An entry without an id or with an unknown kind is the lead's mistake: it is skipped, the others still show.
         return [.. (file?.Stops ?? []).Where(s => !string.IsNullOrEmpty(s?.Id) && KindOf(s.Kind) is not null)
-            .Select(s => new ReviewStop(s!.Id!, KindOf(s.Kind)!.Value, s.Version, s.Ref, s.Round, s.RequestedAt ?? DateTimeOffset.MinValue))];
+            .Select(s => new ReviewStop(s!.Id!, KindOf(s.Kind)!.Value, s.Version, s.Ref, s.Round, s.RequestedAt ?? DateTimeOffset.MinValue,
+                string.IsNullOrWhiteSpace(s.Summary) ? null : s.Summary))];
     }
 
     public IReadOnlyList<ReviewStopAnswer> ReadAnswers(string worktree) =>
@@ -158,7 +159,7 @@ public sealed class ReviewStopStore : IReviewStopStore
 
     private sealed record StopsFile(IReadOnlyList<StopEntry?>? Stops);
 
-    private sealed record StopEntry(string? Id, string? Kind, int? Version, string? Ref, int? Round, DateTimeOffset? RequestedAt);
+    private sealed record StopEntry(string? Id, string? Kind, int? Version, string? Ref, int? Round, DateTimeOffset? RequestedAt, string? Summary);
 
     private sealed record AnswersFile(IReadOnlyList<ReviewStopAnswer?>? Answers);
 }
