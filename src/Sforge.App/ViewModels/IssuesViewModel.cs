@@ -24,7 +24,7 @@ public partial class IssuesViewModel : ObservableObject
     // The page state the computed properties read; every change raises them together.
     private static readonly string[] PageProperties =
     [
-        nameof(Lead), nameof(IsCountShown), nameof(CountText), nameof(RefreshText), nameof(IsRefreshing), nameof(IsLoading),
+        nameof(Lead), nameof(IsCountShown), nameof(CountText), nameof(RefreshText), nameof(IsListFaded), nameof(IsLoading),
         nameof(IsEmpty), nameof(ErrorText), nameof(IsTooOld), nameof(IsListShown), nameof(IsLimitNoteShown),
         nameof(IsNoMatch), nameof(NoMatchText), nameof(LabelFilter), nameof(LabelFilterText),
     ];
@@ -184,8 +184,8 @@ public partial class IssuesViewModel : ObservableObject
         : _error is not null ? _localizer.Format("issues.refreshFailed", Ago(at))
         : _localizer.Format("workspaces.refreshed", Ago(at));
 
-    /// <summary>True while a read runs after a list was shown: the old rows fade.</summary>
-    public bool IsRefreshing => _reading && _list is not null;
+    /// <summary>The old rows fade while a read runs and after a read failed.</summary>
+    public bool IsListFaded => _list is not null && (_reading || _error is not null);
 
     /// <summary>IssuesRefresh (F5).</summary>
     [RelayCommand]
@@ -496,6 +496,7 @@ public partial class IssuesViewModel : ObservableObject
 
     /// <summary>True while the create runs: the form is locked.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsFormEditable))]
     [NotifyCanExecuteChangedFor(nameof(CreateIssueCommand))]
     [NotifyCanExecuteChangedFor(nameof(CreateIssueAndStartCommand))]
     [NotifyCanExecuteChangedFor(nameof(CancelNewIssueCommand))]
@@ -503,11 +504,19 @@ public partial class IssuesViewModel : ObservableObject
 
     /// <summary>NewIssueStatus: "正在建立 issue…" while the create runs.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsFormHintShown))]
     private string? _newIssueStatusText;
 
     /// <summary>NewIssueError: "無法建立 issue：&lt;CLI message&gt;"; the typed text stays.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsFormHintShown))]
     private string? _newIssueErrorText;
+
+    /// <summary>The fields can be edited: not while the create runs.</summary>
+    public bool IsFormEditable => !IsCreating;
+
+    /// <summary>The keys hint shows while the form says nothing else.</summary>
+    public bool IsFormHintShown => NewIssueStatusText is null && NewIssueErrorText is null;
 
     /// <summary>The question whether to discard the typed text (NewIssueDiscardConfirm) shows.</summary>
     [ObservableProperty]
