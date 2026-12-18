@@ -37,6 +37,12 @@ public sealed record ToolCallEntry(int Id, DateTimeOffset At, string ToolUseId, 
 {
     /// <summary>What the subagent this Agent call started did, in order (fold-shape decision); empty for other tools.</summary>
     public ImmutableList<SubagentStep> Steps { get; init; } = [];
+
+    /// <summary>
+    /// True for an Agent call that launched a background subagent: it runs until the subagent ends, also across the
+    /// lead's turn end (row-state decision).
+    /// </summary>
+    public bool Background { get; init; }
 }
 
 /// <summary>
@@ -345,12 +351,27 @@ public static class TranscriptReducer
             case ToolResult result:
                 edit.Update<ToolCallEntry>(
                     t => t.ToolUseId == result.ToolUseId,
-                    t => t with { State = result.IsError ? ToolCallState.Failed : ToolCallState.Done, Output = LastLines(result.Content) });
+                    t => result.Background
+                        ? t with { Output = LastLines(result.Content), Background = true }
+                        : t with { State = result.IsError ? ToolCallState.Failed : ToolCallState.Done, Output = LastLines(result.Content) });
+                break;
+
+            case SubagentEnded ended:
+                // Only completed is a finished subagent; stopped or killed did not do its work (row-stopped decision).
+                edit.Update<ToolCallEntry>(
+                    t => t.ToolUseId == ended.ToolUseId,
+                    t => t with { State = ended.Status == "completed" ? ToolCallState.Done : ToolCallState.Failed });
                 break;
 
             case TurnCompleted turn:
                 edit.Settle(processEnded: false);
-                edit.Add(id => new TurnEndEntry(id, at, turn.Interrupted, turn.IsError && !turn.Interrupted ? turn.Result ?? turn.Subtype : null));
+
+                // A turn that only handled a subagent's notification has nothing to show (empty-turn decision).
+                if (!turn.Empty)
+                {
+                    edit.Add(id => new TurnEndEntry(id, at, turn.Interrupted, turn.IsError && !turn.Interrupted ? turn.Result ?? turn.Subtype : null));
+                }
+
                 edit.Transcript = edit.Transcript with { TurnRunning = false, LastTotalCostUsd = turn.TotalCostUsd };
                 break;
         }
@@ -462,8 +483,8 @@ public static class TranscriptReducer
                     case AgentMessage { IsComplete: false } text:
                         Replace(at, text with { IsComplete = true });
                         break;
-                    case ToolCallEntry tool when tool.State == ToolCallState.Running || (processEnded && tool.Steps.Exists(IsRunning)):
-                        // A background subagent outlives the lead's turn: only the end of claude ends its steps.
+                    case ToolCallEntry tool when (tool.State == ToolCallState.Running && (processEnded || !tool.Background)) || (processEnded && tool.Steps.Exists(IsRunning)):
+                        // A background subagent outlives the lead's turn: only the end of claude ends its row and steps.
                         Replace(at, tool with
                         {
                             State = tool.State == ToolCallState.Running ? ToolCallState.Failed : tool.State,
