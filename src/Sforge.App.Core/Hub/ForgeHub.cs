@@ -22,9 +22,8 @@ public static class HubReducer
             PermissionRequested or PermissionResolved or AgentSessionOpened or AgentSessionEnded => ApplyToBoth(state, input),
             ChatEventReceived { Event: WorktreeEntered entered } => EnterWorktree(state, entered),
             MessageSent or ChatEventReceived or SessionRestored => TranscriptReducer.Apply(state, input),
-            AgentFailureDismissed or ChatHidden or DraftAnswerSet or DraftAnswerCleared or DraftSent or MergesChecked or MergeCheckFailed => InboxReducer.Apply(state, input),
+            AgentFailureDismissed or ChatHidden or PendingTaskRemoved or DraftAnswerSet or DraftAnswerCleared or DraftSent or MergesChecked or MergeCheckFailed => InboxReducer.Apply(state, input),
             ChatDeleted deleted => DeleteChat(state, deleted.SessionId),
-            PendingTaskRemoved => throw new NotImplementedException(),
             TerminalSubagentsRead read => SetTerminalSubagents(state, read),
             _ => throw new ArgumentException($"The hub does not know the input {input.GetType().Name}.", nameof(input)),
         };

@@ -147,13 +147,17 @@ public static class InboxReducer
             AgentSessionOpened opened => SetSession(state, opened.SessionId, before =>
                 new AgentSessionInfo(opened.SessionId, opened.WorkspaceId ?? before?.WorkspaceId, opened.Name, AgentSessionState.Running, null, null, opened.At)
                 {
-                    // A resumed chat stays what it was: a chat in its own folder, linked once linked, hidden once deleted.
+                    // A resumed chat stays what it was: a chat in its own folder, linked once linked, hidden once deleted, a
+                    // new task's chat with its row removed or not.
                     IsChat = opened.IsChat || before?.IsChat == true,
                     WorkingDirectory = opened.WorkingDirectory ?? before?.WorkingDirectory,
                     HiddenFromChats = before?.HiddenFromChats == true,
+                    IsNewTask = opened.IsNewTask || before?.IsNewTask == true,
+                    HiddenFromPending = before?.HiddenFromPending == true,
                     EnteredWorktree = before?.EnteredWorktree,
                 }),
             ChatHidden hidden => SetSession(state, hidden.SessionId, before => before is null ? null : before with { HiddenFromChats = true }),
+            PendingTaskRemoved removed => SetSession(state, removed.SessionId, before => before is null ? null : before with { HiddenFromPending = true }),
             AgentSessionEnded ended => EndSession(state, ended),
             AgentFailureDismissed dismissed => SetSession(state, dismissed.SessionId, before =>
                 before is { State: AgentSessionState.Failed } ? before with { State = AgentSessionState.Stopped, ExitCode = null, StdErrTail = null } : before),
