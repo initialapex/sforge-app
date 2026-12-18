@@ -40,6 +40,7 @@ public sealed class SforgeService(string? sforgeOption, SforgeExeLocator locator
 {
     private static readonly TimeSpan DoctorTimeout = TimeSpan.FromSeconds(120);
     private static readonly TimeSpan ListTimeout = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan VersionTimeout = TimeSpan.FromSeconds(10);
 
     public async Task<CheckOutcome> CheckAsync(string folder, CancellationToken cancellationToken = default)
     {
@@ -56,7 +57,10 @@ public sealed class SforgeService(string? sforgeOption, SforgeExeLocator locator
             CliStatus.TooOld => CheckProblem.CliTooOld,
             _ => CheckProblem.CliFailed,
         };
-        return new CheckOutcome(result.Value, problem, location.Path, location.Looked, result.Message);
+        // The version of the exe the app runs, which may differ from the plugin's CLI that doctor checks.
+        var version = result.Value is null ? null
+            : await new SforgeCli(location.Path, runner, VersionTimeout).VersionAsync(cancellationToken).ConfigureAwait(false);
+        return new CheckOutcome(result.Value, problem, location.Path, location.Looked, result.Message, version);
     }
 
     public async Task<FolderBadge> DescribeAsync(string folder, CancellationToken cancellationToken = default)

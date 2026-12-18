@@ -174,7 +174,7 @@ public partial class EnvironmentCheckViewModel(
         else
         {
             CliError = null;
-            Rebuild(report);
+            Rebuild(report, outcome.ExeVersion);
             var blocks = report.Items.Count(i => i.Status == DoctorStatus.Block);
             var open = report.Items.Count(i => i.Status != DoctorStatus.Ok);
             Summary = blocks > 0 ? localizer.Format("check.summaryBlock", blocks)
@@ -189,7 +189,7 @@ public partial class EnvironmentCheckViewModel(
         OnPropertyChanged(nameof(NeedCount));
     }
 
-    private void Rebuild(DoctorReport report)
+    private void Rebuild(DoctorReport report, string? exeVersion)
     {
         // The first row (doctor order) with a given app fix gets the button; later rows with the same commands point to it.
         var firstByCommands = new Dictionary<string, CheckRowViewModel>(StringComparer.Ordinal);
@@ -201,7 +201,7 @@ public partial class EnvironmentCheckViewModel(
                 StatusText = DoctorTexts.Status(localizer, item.Status),
                 Detail = item is { Id: "git-repo", Status: DoctorStatus.Ok } && GitRepoNote is { } note
                     ? note
-                    : DoctorTexts.Detail(localizer, item, report),
+                    : DoctorTexts.Detail(localizer, item, report, ExePath, exeVersion),
                 Why = DoctorTexts.Why(localizer, item),
             };
             AttachFix(row, item, firstByCommands);

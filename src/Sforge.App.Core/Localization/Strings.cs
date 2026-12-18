@@ -148,6 +148,7 @@ public static class Strings
         ("detail.claude.ok",     "{0}（需要 {1} 以上）",               "{0} (needs {1} or later)"),
         ("detail.plugin.ok",     "{0} {1}",                            "{0} {1}"),
         ("detail.cli.ok",        "{0}（plugin 指定 {1}）",             "{0} (the plugin pins {1})"),
+        ("detail.cli.app",       "· app 用 {0}",                       " · the app runs {0}"),
         ("detail.host-login.ok", "已登入 {0}",                         "Logged in to {0}"),
         ("detail.sforge-config.ok", "base 分支上有 .sforge.json",      ".sforge.json is on the base branch"),
         ("detail.git-repo.block", "這個資料夾不在 git repo 裡",        "This folder is not inside a git repository"),
