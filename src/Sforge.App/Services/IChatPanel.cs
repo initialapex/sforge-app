@@ -13,9 +13,12 @@ public interface IChatPanel
 
     /// <summary>
     /// Expands the panel and shows the session's conversation without taking the focus (after-send): a chat without a
-    /// workspace yet; once it links, the panel goes on showing it as its workspace's conversation.
+    /// workspace yet; once it links, the panel goes on showing it as its workspace's conversation. A panel that shows
+    /// workspaces only does nothing.
     /// </summary>
-    void ShowSession(Guid sessionId) => throw new NotImplementedException();
+    void ShowSession(Guid sessionId)
+    {
+    }
 }
 
 /// <summary>Whether the app can start an agent here: Claude Code was found by the environment check.</summary>
