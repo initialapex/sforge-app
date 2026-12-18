@@ -123,7 +123,7 @@ overall comment, and the instruction to reply under "## c<n>" in `.sforge/review
 drafts read 已送出 · 等 agent 回覆, the round and the spec at that moment (the snapshot) are saved, the Open answers count
 as sent (as the inbox's send), and a Snackbar offers 看對話; a failed send keeps every draft and shows `ReviewError`.
 The watcher treats `review-replies.md` like req.md, so a write by the agent refreshes the tab: each "## c<n>" text is a
-reply block under that comment. 解決 (developer only, never sent) folds a thread to one dashed line; replying to it
+reply block under that comment; a reply over 6 lines shows its first 4 with 展開（共 N 行） / 收合 (screen only). 解決 (developer only, never sent) folds a thread to one dashed line; replying to it
 opens it again as a draft follow-up for the next review. Since the last submit, lines are marked against the snapshot:
 新 (green bar), 改 (orange bar, word diff: inserted green, deleted red struck through; Chinese per character), 已刪
 (a ghost line, its threads marked 過時, no new comment; after the next submit unresolved outdated threads move to
@@ -160,13 +160,14 @@ submit clears the marks. Section chips show unresolved threads and changes per s
 | `SpecGoal`, `SpecOpenGroup` | 規格: goal, and the Open group; its cards carry the inbox ids (`InboxCard-<ws>-<slug>`, `InboxCardQuestion-…`, `InboxCardOption-…-<n>` from 0, `InboxCardHint-…`, `InboxCardLocked-…`, `InboxSendAnswers-<ws>`, …: [inbox.md](inbox.md)) |
 | `Decision-<name>`, `Case-<id>`, `CaseGiven-<id>`, `CaseStep-<id>-<n>` | 規格: the commentable lines (Goal is `Goal`); `LineText-<anchor>`, `LineWhy-<anchor>` their texts |
 | `SpecReviewBar`, `SectionNav-<Goal\|Open\|Decisions\|Acceptance>`, `SpecSection_Open` | 規格: the review bar, its section chips, the 待決定 heading |
-| `ChangesOnlyToggle`, `ReviewStatus`, `ReviewDraftCount`, `ReviewSubmit`, `SpecTabDraftCount` | 只看變更 (n), status text, "N 則留言 · N 個回答", 送出 review, the "N 草稿" tab badge |
+| `ChangesOnlyToggle`, `ReviewStatus`, `ReviewDraftCount`, `ReviewSubmit`, `SpecTabDraftCount` | 只看變更 (n), status text, "N 則留言 · N 個回答", 送出 review, the "N 草稿" tab badge (its Name: "N 草稿：N 則留言 · N 個回答") |
 | `ReviewSubmitPanel`, `ReviewOverallComment`, `ReviewSubmitConfirm`, `ReviewSubmitCancel` | The submit panel |
 | `ReviewConfirm`, `ReviewConfirmSend`, `ReviewConfirmCancel` | The confirmation beside a terminal's agent |
 | `ReviewError`, `ReviewRetry`, `ReviewNoSession`, `ReviewStartSession` | Send failed + 重試; no session + 啟動 lead (opens the chat panel) |
 | `CommentAdd-<anchor>`, `CommentBox-<anchor>`, `CommentBoxAdd-<anchor>`, `CommentBoxCancel-<anchor>` | The + of a line and its comment box |
 | `Thread-<c>`, `CommentText-<c>`, `CommentState-<c>`, `CommentEdit-<c>`, `CommentDelete-<c>`, `CommentEditBox-<c>`, `CommentEditSave-<c>`, `CommentEditCancel-<c>` | A thread and its root comment (`<c>` = c1, c2, … of review.json) |
 | `ThreadReplyText-<c>`, `ThreadReplyText-<c>-<n>` | The agent's replies to a comment, one block each (n from 2) |
+| `ThreadReplyToggle-<c>`, `ThreadReplyToggle-<c>-<n>` | 展開（共 N 行） / 收合 under a reply over 6 lines |
 | `ThreadReply-<c>`, `ThreadResolve-<c>`, `ThreadReopen-<c>`, `ThreadExpand-<c>`, `ThreadReplyBox-<c>`, `ThreadReplyAdd-<c>`, `ThreadReplyCancel-<c>` | Thread actions; a resolved thread is one `ThreadExpand-<c>` line |
 | `FollowupText-<c>-<n>`, `FollowupDelete-<c>-<n>`, `CommentOutdated-<c>` | A follow-up draft of root `<c>`; the 過時 mark |
 | `ChangeMark-<anchor>`, `ChangeDiff-<anchor>`, `HiddenCount-<Goal\|Decisions\|Acceptance>` | 新／改／已刪 (right end of the row), the word diff, what 只看變更 hides |
@@ -310,6 +311,18 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
 
 ### spec-review.lines / spec-review.diff / spec-review.store / spec-review.replies / spec-review.draft / spec-review.submit / spec-review.thread / spec-review.changes  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (SpecLinesTests, SpecDiffTests, ReviewStoreTests, ReviewRepliesTests, RepliesWatchTests, SpecReviewTests).
+
+### spec-review.reply-fold / spec-review.tab-count-name  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (SpecReviewDisplayTests).
+
+### spec-review.reply-fold-app / spec-review.tab-count-name-app  [agent]
+- Preconditions: a workspace worktree (this one works) whose `.sforge/review.json` has a sent c1 and whose
+  `.sforge/review-replies.md` has a 30-line "## c1"; for the badge, one draft comment instead.
+- Steps:
+  1. 規格 -> `ThreadReplyText-c1` holds 4 lines, `ThreadReplyToggle-c1` 展開（共 30 行）; click -> 30 lines, 收合;
+     click -> 4 lines.
+  2. With one draft -> `SpecTabDraftCount` Name 「1 草稿：1 則留言」, the badge on screen 「1 草稿」.
+- Evidence: trees and window captures in `.sforge/evidence/<case id>/`.
 
 ### spec-review.app  [agent]
 - Preconditions: a throwaway repository (not a worktree of this repo) with a workspace in phase spec whose req has
