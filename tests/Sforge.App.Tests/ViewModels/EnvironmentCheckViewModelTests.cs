@@ -468,4 +468,49 @@ public class EnvironmentCheckViewModelTests
         Assert.Null(check.CliError);
         Assert.True(check.AllOk);
     }
+
+    // ---- envcheck.app-cli-version ----
+
+    private static DoctorReport PinnedCli() => Doctor.Report(
+    [
+        Doctor.Machine("claude", DoctorStatus.Ok, new() { ["version"] = "2.1.339", ["minimum"] = "2.1.280" }),
+        Doctor.Machine("cli", DoctorStatus.Ok, new() { ["version"] = "0.3.0", ["pinned"] = "0.3.0", ["path"] = @"C:\p\tools\sforge.exe" }),
+        .. Doctor.RepoOk(Root),
+    ]);
+
+    private async Task<string> CliDetail(string? exePath, string? exeVersion)
+    {
+        _sforge.Then(new CheckOutcome(PinnedCli(), CheckProblem.None, exePath, [], string.Empty, exeVersion));
+        var check = Create();
+        await check.CheckAsync();
+        return Row(check, "cli").Detail;
+    }
+
+    [Fact]
+    [Trait("AC", "envcheck.app-cli-version")]
+    public async Task AppCli_AnotherExeAndVersion_IsNamedOnTheCliRow()
+    {
+        Assert.Equal("0.3.0（plugin 指定 0.3.0）· app 用 0.3.0-alpha5-6-gbb5ff57", await CliDetail(@"C:\a\sforge.exe", "0.3.0-alpha5-6-gbb5ff57"));
+    }
+
+    [Fact]
+    [Trait("AC", "envcheck.app-cli-version")]
+    public async Task AppCli_ThePinnedExeItself_LeavesTheRowUnchanged()
+    {
+        Assert.Equal("0.3.0（plugin 指定 0.3.0）", await CliDetail("c:/P/tools/sforge.exe", "0.3.0"));
+    }
+
+    [Fact]
+    [Trait("AC", "envcheck.app-cli-version")]
+    public async Task AppCli_AnotherExeOfTheSameVersion_IsStillNamed()
+    {
+        Assert.Equal("0.3.0（plugin 指定 0.3.0）· app 用 0.3.0", await CliDetail(@"C:\a\sforge.exe", "0.3.0"));
+    }
+
+    [Fact]
+    [Trait("AC", "envcheck.app-cli-version")]
+    public async Task AppCli_VersionNotRead_LeavesTheRowUnchanged()
+    {
+        Assert.Equal("0.3.0（plugin 指定 0.3.0）", await CliDetail(@"C:\a\sforge.exe", null));
+    }
 }

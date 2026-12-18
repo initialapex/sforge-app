@@ -18,9 +18,11 @@ public enum CheckProblem
 /// <summary>
 /// The result of checking a folder: the doctor report, or the problem with the CLI itself. <see cref="ExePath"/> is the
 /// exe that ran (or was too old); <see cref="Looked"/> the places the locator tried; <see cref="Message"/> the CLI's
-/// or the runner's text for a failure.
+/// or the runner's text for a failure. <see cref="ExeVersion"/> is the first line of <c>&lt;exe&gt; --version</c> after a
+/// report, null when it could not be read.
 /// </summary>
-public sealed record CheckOutcome(DoctorReport? Report, CheckProblem Problem, string? ExePath, IReadOnlyList<string> Looked, string Message);
+public sealed record CheckOutcome(
+    DoctorReport? Report, CheckProblem Problem, string? ExePath, IReadOnlyList<string> Looked, string Message, string? ExeVersion = null);
 
 /// <summary>What the start screen says about a recent folder: whether sforge is set up there, and how many workshops.</summary>
 public sealed record FolderBadge(bool SetUp, int? Workshops);
@@ -38,6 +40,7 @@ public sealed class SforgeService(string? sforgeOption, SforgeExeLocator locator
 {
     private static readonly TimeSpan DoctorTimeout = TimeSpan.FromSeconds(120);
     private static readonly TimeSpan ListTimeout = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan VersionTimeout = TimeSpan.FromSeconds(10);
 
     public async Task<CheckOutcome> CheckAsync(string folder, CancellationToken cancellationToken = default)
     {
@@ -54,7 +57,10 @@ public sealed class SforgeService(string? sforgeOption, SforgeExeLocator locator
             CliStatus.TooOld => CheckProblem.CliTooOld,
             _ => CheckProblem.CliFailed,
         };
-        return new CheckOutcome(result.Value, problem, location.Path, location.Looked, result.Message);
+        // The version of the exe the app runs, which may differ from the plugin's CLI that doctor checks.
+        var version = result.Value is null ? null
+            : await new SforgeCli(location.Path, runner, VersionTimeout).VersionAsync(cancellationToken).ConfigureAwait(false);
+        return new CheckOutcome(result.Value, problem, location.Path, location.Looked, result.Message, version);
     }
 
     public async Task<FolderBadge> DescribeAsync(string folder, CancellationToken cancellationToken = default)

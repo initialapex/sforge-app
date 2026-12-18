@@ -82,6 +82,13 @@ public sealed class SforgeCli(string exePath, IProcessRunner runner, TimeSpan ti
         return CliResult<CliResponse>.Failed(FirstLine(result.StdOut, result.StdErr) ?? $"{ExePath} exited with code {result.ExitCode} without output.");
     }
 
+    /// <summary><c>sforge --version</c>: the first non-empty line it prints, or null when it did not answer with exit code 0.</summary>
+    public async Task<string?> VersionAsync(CancellationToken cancellationToken = default)
+    {
+        var result = await runner.RunAsync(new ProcessRequest(ExePath, ["--version"], null, timeout), cancellationToken).ConfigureAwait(false);
+        return result is { Started: true, TimedOut: false, ExitCode: 0 } ? FirstLine(result.StdOut) : null;
+    }
+
     /// <summary><c>sforge doctor --repo &lt;folder&gt; --json</c>: a report even when items are not ok.</summary>
     public async Task<CliResult<DoctorReport>> DoctorAsync(string folder, CancellationToken cancellationToken = default)
     {
