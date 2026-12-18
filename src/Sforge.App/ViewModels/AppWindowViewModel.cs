@@ -34,7 +34,8 @@ public partial class AppWindowViewModel(
     LanguageMenuViewModel? languageMenu = null,
     IAppRelauncher? relauncher = null,
     IWorkspaceAbandoner? abandoner = null,
-    IArchiveReader? archive = null) : ObservableObject
+    IArchiveReader? archive = null,
+    ClaudeAvailability? claude = null) : ObservableObject
 {
     // True from 結束 until 取消; the notice of the first hide, read once from the data folder.
     private bool _exiting;
@@ -260,6 +261,7 @@ public partial class AppWindowViewModel(
         if (IsShellVisible && check == _check)
         {
             UpdateTopBar(check);
+            claude?.Set(check.Report);
             await workspaces.RefreshAsync().ConfigureAwait(true);
 
             // A PR may have been merged while the developer was away (close-section).
@@ -401,6 +403,9 @@ public partial class AppWindowViewModel(
         RepositoryName = check.Name;
         RepositoryPath = check.Folder;
         UpdateTopBar(check);
+
+        // The workspaces page starts new tasks only where the check found Claude Code (new-task-unavailable).
+        claude?.Set(check.Report);
         RepoMenu = CreateRepoMenu(check.Folder);
 
         // The list runs the exe the check used (exe-for-the-list); the source reports its own failures on the page.

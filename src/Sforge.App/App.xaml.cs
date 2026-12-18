@@ -274,8 +274,22 @@ public partial class App : Application
 
         // Pages. The inbox subscribes to the hub once, so it lives as long as the app.
         services.AddSingleton<InboxViewModel>();
-        // The workspace list subscribes to the hub once, so it lives as long as the app.
-        services.AddSingleton<WorkspacesViewModel>();
+        // The workspace list subscribes to the hub once, so it lives as long as the app. Its new-task box starts chats
+        // only where the environment check found Claude Code.
+        services.AddSingleton<ClaudeAvailability>();
+        services.AddSingleton<IClaudeAvailability>(sp => sp.GetRequiredService<ClaudeAvailability>());
+        services.AddSingleton(sp => new WorkspacesViewModel(
+            sp.GetRequiredService<ForgeHub>(),
+            sp.GetRequiredService<IWorkspaceSource>(),
+            sp.GetRequiredService<Localizer>(),
+            sp.GetRequiredService<TimeProvider>(),
+            sp.GetRequiredService<IWorkspaceOpener>(),
+            sp.GetRequiredService<IChatPanel>(),
+            sp.GetRequiredService<IArchiveReader>(),
+            sp.GetRequiredService<ILinkOpener>(),
+            sp.GetRequiredService<IConversations>(),
+            sp.GetRequiredService<IAgentSessions>(),
+            sp.GetRequiredService<IClaudeAvailability>()));
         // The workspace detail (screen D) shows one workspace at a time and subscribes once, like the list. Its 規格
         // tab keeps line comments in the worktree's .sforge/review.json (feature F).
         services.AddSingleton<IReviewStore, ReviewStore>();
