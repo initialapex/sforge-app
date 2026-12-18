@@ -105,6 +105,37 @@
             </Style.Triggers>
         </Style>
 
+        <!-- The second line of a new task's row: muted while it runs, red when claude did not start, attention while it waits. -->
+        <Style x:Key="PendingStatus" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{DynamicResource App.Brush.Muted}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding StateKey}" Value="failed">
+                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.Error}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding StateKey}" Value="waiting">
+                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.AttentionSmallText}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- The small spinner of a new task's row while its workspace is being created. -->
+        <Style x:Key="PendingSpinner" TargetType="ProgressBar" BasedOn="{StaticResource MaterialDesignCircularProgressBar}">
+            <Setter Property="Width" Value="12" />
+            <Setter Property="Height" Value="12" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+            <Setter Property="IsIndeterminate" Value="True" />
+            <Setter Property="IsTabStop" Value="False" />
+            <Setter Property="Visibility" Value="Collapsed" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding StateKey}" Value="running">
+                    <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
         <!-- Loading and empty text: muted, in a dashed box. -->
         <Style x:Key="DashedBox" TargetType="Rectangle">
             <Setter Property="Stroke" Value="{DynamicResource App.Brush.Line}" />
@@ -178,6 +209,63 @@
                 </Grid>
             </StackPanel>
 
+            <!-- The new-task box (new-task-entry, mockup-v1), under 進行中 only: Enter is a new line, Ctrl+Enter starts. The
+                 start button is for the mouse and takes no focus, so the box keeps it after a send. -->
+            <GroupBox Style="{StaticResource AutomationGroup}" Margin="0,0,0,12"
+                      Visibility="{Binding IsNewTaskVisible, Converter={StaticResource BooleanToVisibilityConverter}}"
+                      AutomationProperties.AutomationId="NewTaskPanel"
+                      AutomationProperties.Name="{Binding NewTaskPlaceholder}">
+                <Border CornerRadius="10" BorderThickness="1" Padding="12,8,12,8">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Background" Value="{DynamicResource App.Brush.Surface}" />
+                            <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Line}" />
+                            <Style.Triggers>
+                                <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                    <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Ink}" />
+                                </Trigger>
+                                <DataTrigger Binding="{Binding IsNewTaskAvailable}" Value="False">
+                                    <Setter Property="Background" Value="{DynamicResource App.Brush.Sunken}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <StackPanel>
+                        <!-- Two lines, growing to six, then it scrolls. -->
+                        <TextBox x:Name="NewTaskBox" Style="{StaticResource MaterialDesignTextBox}" FontSize="14"
+                                 MinLines="2" MaxLines="6" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"
+                                 BorderThickness="0"
+                                 materialDesign:HintAssist.Hint="{Binding NewTaskPlaceholder}"
+                                 materialDesign:HintAssist.IsFloating="False"
+                                 materialDesign:TextFieldAssist.DecorationVisibility="Collapsed"
+                                 IsEnabled="{Binding IsNewTaskAvailable}"
+                                 Text="{Binding NewTaskText, UpdateSourceTrigger=PropertyChanged}"
+                                 IsVisibleChanged="OnNewTaskBoxShown"
+                                 AutomationProperties.AutomationId="NewTaskBox"
+                                 AutomationProperties.Name="{Binding NewTaskPlaceholder}">
+                            <TextBox.InputBindings>
+                                <KeyBinding Key="Enter" Modifiers="Control" Command="{Binding StartNewTaskCommand}" />
+                            </TextBox.InputBindings>
+                        </TextBox>
+                        <DockPanel Margin="0,6,0,0">
+                            <Button DockPanel.Dock="Right" Style="{StaticResource MaterialDesignRaisedButton}" Height="32" Padding="16,0"
+                                    Margin="12,0,0,0" Focusable="False"
+                                    Content="{Binding NewTaskStartLabel}" Command="{Binding StartNewTaskCommand}"
+                                    AutomationProperties.AutomationId="NewTaskStart" />
+                            <Grid VerticalAlignment="Center">
+                                <TextBlock Style="{StaticResource App.Muted}" FontSize="12" TextWrapping="Wrap" Text="{Binding NewTaskHint}"
+                                           Visibility="{Binding IsNewTaskAvailable, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                           AutomationProperties.AutomationId="NewTaskHint" />
+                                <TextBlock FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource App.Brush.Error}"
+                                           Text="{Binding NewTaskUnavailableText}"
+                                           Visibility="{Binding NewTaskUnavailableText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                           AutomationProperties.AutomationId="NewTaskUnavailableText" />
+                            </Grid>
+                        </DockPanel>
+                    </StackPanel>
+                </Border>
+            </GroupBox>
+
             <!-- A failed list keeps the last rows below this line. -->
             <TextBlock FontSize="14" TextWrapping="Wrap" Margin="0,0,0,8" Foreground="{DynamicResource App.Brush.Error}"
                        Text="{Binding ErrorText}" AutomationProperties.AutomationId="WorkspacesError"
@@ -210,6 +298,101 @@
                                                VerticalAlignment="Center" Text="{Binding Count}"
                                                AutomationProperties.AutomationId="{Binding Key, StringFormat='WorkspaceGroupCount-{0}'}" />
                                 </StackPanel>
+
+                                <!-- New tasks whose chat has no workspace yet, above the group's workspaces (pending-row). -->
+                                <ItemsControl ItemsSource="{Binding PendingRows}" IsTabStop="False">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="{x:Type vm:PendingRowViewModel}">
+                                            <GroupBox Style="{StaticResource AutomationGroup}" Margin="0,0,0,8"
+                                                      AutomationProperties.AutomationId="{Binding AutomationId}"
+                                                      AutomationProperties.Name="{Binding Title}">
+                                                <Border BorderThickness="1" CornerRadius="10"
+                                                        Background="{DynamicResource App.Brush.Surface}" Padding="14,10">
+                                                    <!-- claude did not start: the red border of a failed workspace. -->
+                                                    <Border.Style>
+                                                        <Style TargetType="Border">
+                                                            <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Line}" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding StateKey}" Value="failed">
+                                                                    <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Error}" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Border.Style>
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="14" />
+                                                            <ColumnDefinition Width="250" />
+                                                            <ColumnDefinition Width="14" />
+                                                            <ColumnDefinition Width="150" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+
+                                                        <!-- The request's first line (all of it in the tooltip), then what happens. -->
+                                                        <StackPanel VerticalAlignment="Center">
+                                                            <TextBlock FontSize="15" FontWeight="Medium" TextTrimming="CharacterEllipsis"
+                                                                       Text="{Binding Title}" ToolTip="{Binding Request}"
+                                                                       AutomationProperties.AutomationId="{Binding SessionId, StringFormat='PendingTitle-{0}'}" />
+                                                            <DockPanel Margin="0,2,0,0">
+                                                                <ProgressBar DockPanel.Dock="Left" Style="{StaticResource PendingSpinner}" />
+                                                                <TextBlock Style="{StaticResource PendingStatus}" Text="{Binding StatusText}"
+                                                                           AutomationProperties.AutomationId="{Binding SessionId, StringFormat='PendingStatus-{0}'}" />
+                                                            </DockPanel>
+                                                        </StackPanel>
+
+                                                        <!-- No phase before the workspace exists: a faded empty bar. -->
+                                                        <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                                            <UniformGrid Rows="1" Columns="6" Margin="0,0,-3,0" Opacity="0.45">
+                                                                <Border Height="6" CornerRadius="3" Margin="0,0,3,0" Background="{DynamicResource App.Brush.Line}" />
+                                                                <Border Height="6" CornerRadius="3" Margin="0,0,3,0" Background="{DynamicResource App.Brush.Line}" />
+                                                                <Border Height="6" CornerRadius="3" Margin="0,0,3,0" Background="{DynamicResource App.Brush.Line}" />
+                                                                <Border Height="6" CornerRadius="3" Margin="0,0,3,0" Background="{DynamicResource App.Brush.Line}" />
+                                                                <Border Height="6" CornerRadius="3" Margin="0,0,3,0" Background="{DynamicResource App.Brush.Line}" />
+                                                                <Border Height="6" CornerRadius="3" Margin="0,0,3,0" Background="{DynamicResource App.Brush.Line}" />
+                                                            </UniformGrid>
+                                                            <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Margin="0,3,0,0"
+                                                                       Text="{Binding DataContext.NoPhaseText, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                                                        </StackPanel>
+
+                                                        <!-- State dot and label, then when the request was sent. -->
+                                                        <StackPanel Grid.Column="4" VerticalAlignment="Center">
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <Ellipse Style="{StaticResource App.StateDot}" Margin="0,0,6,0" />
+                                                                <TextBlock FontSize="13" Text="{Binding StateText}"
+                                                                           AutomationProperties.AutomationId="{Binding SessionId, StringFormat='PendingState-{0}'}" />
+                                                            </StackPanel>
+                                                            <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Margin="0,2,0,0" Text="{Binding TimeText}"
+                                                                       AutomationProperties.AutomationId="{Binding SessionId, StringFormat='PendingTime-{0}'}" />
+                                                        </StackPanel>
+
+                                                        <!-- 再試一次 only when claude did not start; 移除 unless it runs (pending-retry, pending-remove). -->
+                                                        <StackPanel Grid.Column="5" Orientation="Horizontal" VerticalAlignment="Center">
+                                                            <Button Style="{StaticResource MaterialDesignOutlinedButton}" Height="32" Padding="12,0" Margin="8,0,0,0"
+                                                                    Content="{Binding DataContext.RetryLabel, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                    Command="{Binding DataContext.RetryPendingCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                    CommandParameter="{Binding}"
+                                                                    Visibility="{Binding CanRetry, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                                                    AutomationProperties.AutomationId="{Binding SessionId, StringFormat='PendingRetry-{0}'}" />
+                                                            <Button Style="{StaticResource MaterialDesignOutlinedButton}" Height="32" Padding="12,0" Margin="8,0,0,0"
+                                                                    Content="{Binding DataContext.ChatLabel, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                    Command="{Binding DataContext.ChatPendingCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                    CommandParameter="{Binding}"
+                                                                    AutomationProperties.AutomationId="{Binding SessionId, StringFormat='PendingChat-{0}'}" />
+                                                            <Button Style="{StaticResource MaterialDesignOutlinedButton}" Height="32" Padding="12,0" Margin="8,0,0,0"
+                                                                    Content="{Binding DataContext.RemoveLabel, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                    Command="{Binding DataContext.RemovePendingCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                    CommandParameter="{Binding}"
+                                                                    Visibility="{Binding CanRemove, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                                                    AutomationProperties.AutomationId="{Binding SessionId, StringFormat='PendingRemove-{0}'}" />
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </Border>
+                                            </GroupBox>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
                                 <ItemsControl ItemsSource="{Binding Rows}" IsTabStop="False">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate DataType="{x:Type vm:WorkspaceRowViewModel}">
