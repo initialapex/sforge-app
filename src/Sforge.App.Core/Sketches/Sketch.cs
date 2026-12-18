@@ -59,6 +59,17 @@ public interface ISketchStore
     /// <see cref="List"/> returns it as sent, not as a draft.
     /// </summary>
     void WriteSent(string worktree, SketchDocument sketch, byte[] png);
+
+    /// <summary>
+    /// Keeps the captured mockup screen that sketch <paramref name="number"/> is drawn on, so a draft shows it again after
+    /// a restart; a store that keeps no images ignores it.
+    /// </summary>
+    void SaveBaseImage(string worktree, int number, byte[] png)
+    {
+    }
+
+    /// <summary>The base image kept for sketch <paramref name="number"/>; null when there is none.</summary>
+    byte[]? ReadBaseImage(string worktree, int number) => null;
 }
 
 /// <summary>Where the sketches live, relative to the worktree.</summary>
@@ -71,33 +82,4 @@ public static class SketchPaths
 
     /// <summary><c>.sforge/sketches/sketch-&lt;n&gt;.png</c>.</summary>
     public static string PngRelative(int number) => $"{FolderRelative}/sketch-{number}.png";
-}
-
-/// <summary>The geometry rules of the canvas: the 16 px grid and the hierarchy from position (box-features).</summary>
-public static class SketchLayout
-{
-    /// <summary>The grid size in sketch units.</summary>
-    public const double GridSize = 16;
-
-    /// <summary>The value on the nearest grid line.</summary>
-    public static double Snap(double value) => throw new NotImplementedException();
-
-    /// <summary>The boxes with each <see cref="SketchBox.Parent"/> set from position: the smallest box that holds it fully, or null.</summary>
-    public static IReadOnlyList<SketchBox> WithParents(IReadOnlyList<SketchBox> boxes) => throw new NotImplementedException();
-
-    /// <summary>The boxes after moving box <paramref name="id"/> and every box inside it by (dx, dy), parents inferred again.</summary>
-    public static IReadOnlyList<SketchBox> Move(IReadOnlyList<SketchBox> boxes, string id, double dx, double dy) =>
-        throw new NotImplementedException();
-}
-
-/// <summary>The sketches of a worktree on disk.</summary>
-public sealed class SketchStore : ISketchStore
-{
-    public IReadOnlyList<SketchDocument> List(string worktree) => throw new NotImplementedException();
-
-    public void SaveDraft(string worktree, SketchDocument sketch) => throw new NotImplementedException();
-
-    public void DeleteDraft(string worktree, int number) => throw new NotImplementedException();
-
-    public void WriteSent(string worktree, SketchDocument sketch, byte[] png) => throw new NotImplementedException();
 }
