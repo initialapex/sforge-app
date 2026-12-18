@@ -3,8 +3,10 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
              xmlns:vm="clr-namespace:Sforge.App.ViewModels"
              mc:Ignorable="d"
+             PreviewKeyDown="OnPreviewKeyDown"
              d:DataContext="{d:DesignInstance Type=vm:WorkspacesViewModel, IsDesignTimeCreatable=False}">
 
     <UserControl.Resources>
@@ -53,6 +55,56 @@
             </Style.Triggers>
         </Style>
 
+        <!-- A segment of the 進行中 | 已結束 filter: the selected one on the surface, ink and bold. -->
+        <Style x:Key="FilterSegment" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{DynamicResource App.Brush.Muted}" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="GroupName" Value="WorkspacesFilter" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Segment" Background="Transparent" BorderBrush="Transparent" BorderThickness="1"
+                                CornerRadius="7" Padding="14,5" MinHeight="30">
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Segment" Property="Background" Value="{DynamicResource App.Brush.Surface}" />
+                                <Setter TargetName="Segment" Property="BorderBrush" Value="{DynamicResource App.Brush.Line}" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Segment" Property="BorderBrush" Value="{DynamicResource App.Brush.Ink}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsChecked" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
+                    <Setter Property="FontWeight" Value="Bold" />
+                </Trigger>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- The result of a finished row: ok green for merged and released, muted gray for abandoned. -->
+        <Style x:Key="FinishedResult" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{DynamicResource App.Brush.Muted}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsSuccess}" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ok}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
         <!-- Loading and empty text: muted, in a dashed box. -->
         <Style x:Key="DashedBox" TargetType="Rectangle">
             <Setter Property="Stroke" Value="{DynamicResource App.Brush.Line}" />
@@ -64,7 +116,8 @@
     </UserControl.Resources>
 
     <!-- Screen B of the confirmed prototype (APP-15): the unfinished workspaces grouped by state. -->
-    <ScrollViewer VerticalScrollBarVisibility="Auto" Background="{DynamicResource App.Brush.Background}">
+    <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" Background="{DynamicResource App.Brush.Background}"
+                  Loaded="OnScrollerLoaded" ScrollChanged="OnScrollChanged">
         <StackPanel Margin="24,20,24,40">
             <DockPanel Margin="0,0,0,16">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="16,0,0,0">
@@ -80,7 +133,7 @@
                                    AutomationProperties.AutomationId="WorkspacesPageTitle" />
                         <!-- No count before the first list: "0" would be wrong while it loads. -->
                         <Border Style="{StaticResource App.Badge}" Margin="10,0,0,0"
-                                Visibility="{Binding IsLoading, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
+                                Visibility="{Binding IsCountShown, Converter={StaticResource BooleanToVisibilityConverter}}">
                             <TextBlock FontSize="12" FontWeight="Medium" Foreground="{DynamicResource App.Brush.Muted}"
                                        Text="{Binding Count}" AutomationProperties.AutomationId="WorkspacesCount" />
                         </Border>
@@ -89,6 +142,41 @@
                                AutomationProperties.AutomationId="WorkspacesLead" />
                 </StackPanel>
             </DockPanel>
+
+            <!-- 進行中 | 已結束 (finished-design); the search box shows under 已結束 only: Ctrl+F comes here, Esc clears it. -->
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                <Border Background="{DynamicResource App.Brush.Sunken}" CornerRadius="9" Padding="3" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal">
+                        <RadioButton Style="{StaticResource FilterSegment}" IsChecked="{Binding ShowActive}"
+                                     AutomationProperties.AutomationId="WorkspacesFilter-Active"
+                                     AutomationProperties.Name="{Binding ActiveFilterText}">
+                            <TextBlock Text="{Binding ActiveFilterText}" />
+                        </RadioButton>
+                        <RadioButton Style="{StaticResource FilterSegment}" IsChecked="{Binding ShowFinished}"
+                                     AutomationProperties.AutomationId="WorkspacesFilter-Finished"
+                                     AutomationProperties.Name="{Binding FinishedFilterText}">
+                            <TextBlock Text="{Binding FinishedFilterText}" />
+                        </RadioButton>
+                    </StackPanel>
+                </Border>
+                <Grid Width="300" Margin="16,0,0,0" VerticalAlignment="Center"
+                      Visibility="{Binding ShowFinished, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <TextBox x:Name="SearchBox" Style="{StaticResource MaterialDesignOutlinedTextBox}"
+                             Padding="34,7,12,7" FontSize="14"
+                             materialDesign:HintAssist.Hint="{Binding SearchPlaceholder}"
+                             materialDesign:HintAssist.IsFloating="False"
+                             Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                             AutomationProperties.AutomationId="FinishedSearch"
+                             AutomationProperties.Name="{Binding SearchPlaceholder}">
+                        <TextBox.InputBindings>
+                            <KeyBinding Key="Escape" Command="{Binding ClearSearchCommand}" />
+                        </TextBox.InputBindings>
+                    </TextBox>
+                    <materialDesign:PackIcon Kind="Magnify" Width="18" Height="18" Margin="10,0,0,0" IsHitTestVisible="False"
+                                             HorizontalAlignment="Left" VerticalAlignment="Center"
+                                             Foreground="{DynamicResource App.Brush.Muted}" />
+                </Grid>
+            </StackPanel>
 
             <!-- A failed list keeps the last rows below this line. -->
             <TextBlock FontSize="14" TextWrapping="Wrap" Margin="0,0,0,8" Foreground="{DynamicResource App.Brush.Error}"
@@ -107,7 +195,8 @@
                            Text="{Binding EmptyText}" AutomationProperties.AutomationId="WorkspacesEmpty" />
             </Grid>
 
-            <ItemsControl ItemsSource="{Binding Groups}" IsTabStop="False">
+            <ItemsControl ItemsSource="{Binding Groups}" IsTabStop="False"
+                          Visibility="{Binding ShowFinished, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate DataType="{x:Type vm:WorkspaceGroupViewModel}">
                         <GroupBox Style="{StaticResource AutomationGroup}" Margin="0,0,0,6"
@@ -262,6 +351,117 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
+
+            <!-- 已結束: the archived workshops by closing day, newest first; no chat, state, badges or phase bar. -->
+            <StackPanel Visibility="{Binding ShowFinished, Converter={StaticResource BooleanToVisibilityConverter}}">
+                <Grid Margin="0,8,0,0" Visibility="{Binding IsNoMatch, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <Rectangle Style="{StaticResource DashedBox}" />
+                    <StackPanel Orientation="Horizontal" Margin="28" HorizontalAlignment="Center">
+                        <TextBlock Style="{StaticResource App.Muted}" VerticalAlignment="Center" TextWrapping="Wrap"
+                                   Text="{Binding NoMatchText}" AutomationProperties.AutomationId="FinishedNoMatch" />
+                        <Button Style="{StaticResource MaterialDesignOutlinedButton}" Height="32" Padding="12,0" Margin="12,0,0,0"
+                                Content="{Binding ClearSearchText}" Command="{Binding ClearSearchCommand}"
+                                AutomationProperties.AutomationId="FinishedSearchClear" />
+                    </StackPanel>
+                </Grid>
+
+                <ItemsControl ItemsSource="{Binding FinishedGroups}" IsTabStop="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:FinishedGroupViewModel}">
+                            <GroupBox Style="{StaticResource AutomationGroup}" Margin="0,0,0,6"
+                                      AutomationProperties.AutomationId="{Binding AutomationId}"
+                                      AutomationProperties.Name="{Binding Title}">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,14,0,8">
+                                        <TextBlock FontSize="15" FontWeight="Bold" Text="{Binding Title}"
+                                                   AutomationProperties.AutomationId="{Binding Key, StringFormat='WorkspaceGroupTitle-{0}'}" />
+                                        <TextBlock Style="{StaticResource App.Muted}" FontSize="12" FontWeight="Medium" Margin="8,0,0,0"
+                                                   VerticalAlignment="Center" Text="{Binding Count}"
+                                                   AutomationProperties.AutomationId="{Binding Key, StringFormat='WorkspaceGroupCount-{0}'}" />
+                                    </StackPanel>
+                                    <ItemsControl ItemsSource="{Binding Rows}" IsTabStop="False">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate DataType="{x:Type vm:FinishedRowViewModel}">
+                                                <GroupBox Style="{StaticResource AutomationGroup}" Margin="0,0,0,8"
+                                                          AutomationProperties.AutomationId="{Binding Id, StringFormat='FinishedRow-{0}'}"
+                                                          AutomationProperties.Name="{Binding Title}">
+                                                    <Border BorderThickness="1" CornerRadius="10" BorderBrush="{DynamicResource App.Brush.Line}"
+                                                            Background="{DynamicResource App.Brush.Surface}" Padding="14,10">
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="14" />
+                                                                <ColumnDefinition Width="170" />
+                                                                <ColumnDefinition Width="14" />
+                                                                <ColumnDefinition Width="150" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                            </Grid.ColumnDefinitions>
+
+                                                            <!-- Title, id, type, and the reason of an abandoned one. -->
+                                                            <StackPanel VerticalAlignment="Center">
+                                                                <TextBlock FontSize="15" FontWeight="Medium" TextTrimming="CharacterEllipsis"
+                                                                           Text="{Binding Title}"
+                                                                           AutomationProperties.AutomationId="{Binding Id, StringFormat='FinishedTitle-{0}'}" />
+                                                                <TextBlock Style="{StaticResource App.Mono}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                                                           Text="{Binding Id}"
+                                                                           AutomationProperties.AutomationId="{Binding Id, StringFormat='FinishedId-{0}'}" />
+                                                                <WrapPanel Margin="0,4,0,0">
+                                                                    <Border Style="{StaticResource Chip}">
+                                                                        <TextBlock Style="{StaticResource ChipText}" Text="{Binding Type}"
+                                                                                   AutomationProperties.AutomationId="{Binding Id, StringFormat='FinishedType-{0}'}" />
+                                                                    </Border>
+                                                                    <TextBlock Style="{StaticResource App.Muted}" FontSize="12" VerticalAlignment="Center"
+                                                                               TextTrimming="CharacterEllipsis" Text="{Binding ReasonText}"
+                                                                               Visibility="{Binding ReasonText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                                                               AutomationProperties.AutomationId="{Binding Id, StringFormat='FinishedReason-{0}'}" />
+                                                                </WrapPanel>
+                                                            </StackPanel>
+
+                                                            <!-- ✓ 已合併 / ✓ 已發佈 / ✕ 已放棄, and the PR in the browser. -->
+                                                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                                                <TextBlock Style="{StaticResource FinishedResult}"
+                                                                           AutomationProperties.AutomationId="{Binding Id, StringFormat='FinishedResult-{0}'}">
+                                                                    <Run Text="{Binding ResultGlyph, Mode=OneWay}" /><Run Text=" " /><Run Text="{Binding ResultText, Mode=OneWay}" />
+                                                                </TextBlock>
+                                                                <Button Style="{StaticResource MaterialDesignFlatButton}" Height="28" Padding="6,0" Margin="8,0,0,0"
+                                                                        Command="{Binding DataContext.OpenPrCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                        CommandParameter="{Binding}"
+                                                                        ToolTip="{Binding DataContext.OpenPrToolTip, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                        Visibility="{Binding PrText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                                                        AutomationProperties.AutomationId="{Binding Id, StringFormat='FinishedPr-{0}'}"
+                                                                        AutomationProperties.Name="{Binding PrText}">
+                                                                    <TextBlock Text="{Binding PrText, StringFormat='{}{0} ↗'}" />
+                                                                </Button>
+                                                            </StackPanel>
+
+                                                            <!-- Closing time, then how long the workshop ran. -->
+                                                            <StackPanel Grid.Column="4" VerticalAlignment="Center">
+                                                                <TextBlock FontSize="13" Text="{Binding ClosedText}"
+                                                                           AutomationProperties.AutomationId="{Binding Id, StringFormat='FinishedClosed-{0}'}" />
+                                                                <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Margin="0,2,0,0" Text="{Binding DurationText}"
+                                                                           Visibility="{Binding DurationText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                                                           AutomationProperties.AutomationId="{Binding Id, StringFormat='FinishedDuration-{0}'}" />
+                                                            </StackPanel>
+
+                                                            <!-- 開啟: the read-only detail page. -->
+                                                            <Button Grid.Column="5" Style="{StaticResource MaterialDesignOutlinedButton}" Height="32" Padding="12,0" Margin="8,0,0,0"
+                                                                    VerticalAlignment="Center"
+                                                                    Content="{Binding DataContext.OpenLabel, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                    Command="{Binding DataContext.OpenFinishedCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                    CommandParameter="{Binding}"
+                                                                    AutomationProperties.AutomationId="{Binding Id, StringFormat='FinishedOpen-{0}'}" />
+                                                        </Grid>
+                                                    </Border>
+                                                </GroupBox>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </GroupBox>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

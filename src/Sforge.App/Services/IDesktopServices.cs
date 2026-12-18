@@ -20,6 +20,13 @@ public interface IFolderOpener
     void Open(string folder);
 }
 
+/// <summary>A file or folder in its default program (open-archived-files).</summary>
+public interface IFileOpener
+{
+    /// <summary>Opens the file in its default program, or the folder in File Explorer.</summary>
+    void Open(string path);
+}
+
 /// <summary>Short messages at the bottom of the main area (the Snackbar).</summary>
 public interface INotificationService
 {

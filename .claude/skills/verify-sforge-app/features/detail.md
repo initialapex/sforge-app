@@ -86,6 +86,31 @@ does nothing. A failure keeps the dialog and the reason and shows 無法放棄�
 shows the workspace list and the Snackbar 已放棄 <title>. The app must be on the main checkout: from inside a workshop
 folder the CLI refuses abandon, which shows as a read failure.
 
+## Finished workshops (read-only)
+
+「開啟」 of a 已結束 row (`FinishedOpen-<id>`) runs `sforge archive show <id> --json` in the main checkout and shows the
+same page read-only: no 開啟資料夾 / 開終端機 / 放棄 (the worktree and branch are gone), and the chat panel
+(`ChatPanel`) is hidden while it shows (it shows again when a live workspace opens). The status banner is replaced by the result banner (`DetailResultBanner`): ok green with ✓ for 已合併 and
+已發佈, muted gray with ✕ for 已放棄; line 1 the result (`DetailResult`), the closing time "MM/dd（週）HH:mm"
+(`DetailClosed`) and, when abandoned, "原因：…" (`DetailReason`); line 2 "停在 <phase>" when abandoned
+(`DetailStopped`), "開始 MM/dd HH:mm · 歷時 …" (`DetailDuration`) and "已結束，唯讀"; 「開啟 PR #n ↗」
+(`DetailOpenPr`) only with a PR. The phase bar is all done when merged or released and stops at the archived req's
+phase when abandoned. Progress of a merged or released one folds its done and n/a steps into one line
+"N 步已完成" (`ProgressFoldToggle`; "N 步都已完成" when every step is done) with the steps not done (a real archive
+always keeps at least 17 close, and 16.7 under 16) listed below it as plain todo lines, a sub-step under its step as
+heading, no step current (no ▶, no running look); the line shows every top-level step and the sub-steps left on
+click; of an abandoned one it marks the step it stopped at ("停在這裡") with
+the usual folds before and after it. 規格 is the archived spec read-only, without the
+line comments, the review bar and 送出 review of a live workspace: Open entries left at abandon are read-only
+cards (`OpenCard-<name>`, `OpenCardLocked-<name>` "已結束，不能再回答", no options to pick, no submit); a decision with a
+source has 「會議紀錄」 (`DecisionSource-<name>`), which opens `<repo>\.sforge\archive\<id>\meetings\<thread>.md` in
+its default program. 驗收: results as the archive recorded them (no HEAD comparison: PASS is 通過), by
+"<by> · <short commit> · MM/dd HH:mm", and 「開啟證據」 (`CheckEvidenceOpen-<case>`) opening the archived evidence
+(resolved against the archive folder) in its default program; an archive without results shows `ChecksArchiveNote`
+once ("這個工作區的封存裡沒有驗收結果紀錄：…") and "沒有結果紀錄" per case with only its evidence field; an
+abandoned one with results shows `ChecksArchiveNote` "放棄前最後一次驗收的結果；放棄的工作區沒有通過全部驗收。".
+「‹ 工作區」 returns to the list with 已結束 still selected and at the scroll position it had. Opening a live workspace leaves the read-only mode.
+
 ## Line comments (規格)
 
 Feature F (mockup spec-review-v1, layout A). Every Goal, Decision, case Given and case step is a line; hovering or
@@ -107,6 +132,7 @@ submit clears the marks. Section chips show unresolved threads and changes per s
 
 ## Entry points
 - `WorkspaceOpen-<id>` on a row of the workspace list.
+- `FinishedOpen-<id>` on a row of 已結束 (read-only).
 
 ## AutomationIds
 
@@ -144,8 +170,11 @@ submit clears the marks. Section chips show unresolved threads and changes per s
 | `ThreadReply-<c>`, `ThreadResolve-<c>`, `ThreadReopen-<c>`, `ThreadExpand-<c>`, `ThreadReplyBox-<c>`, `ThreadReplyAdd-<c>`, `ThreadReplyCancel-<c>` | Thread actions; a resolved thread is one `ThreadExpand-<c>` line |
 | `FollowupText-<c>-<n>`, `FollowupDelete-<c>-<n>`, `CommentOutdated-<c>` | A follow-up draft of root `<c>`; the 過時 mark |
 | `ChangeMark-<anchor>`, `ChangeDiff-<anchor>`, `HiddenCount-<Goal\|Decisions\|Acceptance>` | 新／改／已刪 (right end of the row), the word diff, what 只看變更 hides |
-| `ChecksManualTitle`, `ChecksAutoTitle`, `ChecksHint` | 驗收 section titles and hint |
+| `ChecksManualTitle`, `ChecksAutoTitle`, `ChecksHint` | 驗收 section titles (hidden when the group has no case) and hint |
 | `Check-<id>`, `CheckResult-<id>`, `CheckBy-<id>`, `CheckNote-<id>`, `CheckEvidence-<id>` | 驗收: a case |
+| `DetailResultBanner`, `DetailResult`, `DetailClosed`, `DetailReason`, `DetailStopped`, `DetailDuration`, `DetailOpenPr` | Finished only: the result banner and its parts |
+| `OpenCard-<name>`, `OpenCardLocked-<name>` | Finished only: a read-only Open card in `SpecOpenGroup` and its "已結束，不能再回答" |
+| `DecisionSource-<name>`, `CheckEvidenceOpen-<case>`, `ChecksArchiveNote` | Finished only: open the archived meeting record or evidence; the note of an archive without results |
 
 ## Fixture repository
 
@@ -225,7 +254,7 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
   2. 概要: the current `ProgressLine-<id>` has a 4 px blue bar, a tint and 進行中; two screenshots 1.2 s apart differ
      in that row's background (the pulse).
   3. `ProgressFoldToggle` and `ProgressTodoToggle` show and hide the folded lines, their text switching to
-     收起較早的步驟 / 收起後面的步驟.
+     收起較早的步驟 / 收起後面的步驟 and their chevron from › to pointing down.
   4. The workspace list shows the workshop's state dot blue.
 - Evidence: tree.txt, the screenshots, the sampled pixel series.
 
@@ -325,6 +354,10 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
   2. `DetailAbandonConfirm` with no reason -> no `DetailAbandonError`, the Snackbar, the worktree folder and branch
      gone, no archive, and no process left whose command line holds the worktree or the session id.
 - Evidence: UI trees, screenshots, the process lists before and after.
+
+### finished.detail / finished.checks  [auto]
+`FinishedDetailTests`: `dotnet test -c Release --filter "AC=finished.detail|AC=finished.checks"`. Driven live by
+finished.live ([workspaces.md](workspaces.md)).
 
 ## States
 default: header, tabs, content / loading: "正在讀取工作區內容…" / error: the error line above the last content /

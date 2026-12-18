@@ -54,11 +54,18 @@ public partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsChatPanelShown))]
+    [NotifyPropertyChangedFor(nameof(IsChatsPageShown))]
     [NotifyPropertyChangedFor(nameof(OtherPage))]
     private object? _currentViewModel;
 
-    /// <summary>False on the 對話 page, whose middle is the same conversation (chat-page-layout).</summary>
-    public bool IsChatPanelShown => CurrentViewModel is not ChatsViewModel;
+    /// <summary>
+    /// False on the 對話 page, whose middle is the same conversation (chat-page-layout), and on the detail page of a
+    /// finished workshop, which has no chat (finished-design).
+    /// </summary>
+    public bool IsChatPanelShown => CurrentViewModel is not ChatsViewModel and not WorkspaceDetailViewModel { IsFinished: true };
+
+    /// <summary>True on the 對話 page: the window shows it in place of <see cref="OtherPage"/>.</summary>
+    public bool IsChatsPageShown => CurrentViewModel is ChatsViewModel;
 
     /// <summary>
     /// The 對話 page. It stays in the window while other pages show, like the chat panel, so its web page keeps the
@@ -122,6 +129,28 @@ public partial class MainViewModel : ObservableObject
         if (!_followingPage)
         {
             value?.Navigate();
+        }
+    }
+
+    // The detail page switches between a live and a finished workshop while it shows: the chat panel follows that.
+    partial void OnCurrentViewModelChanged(object? oldValue, object? newValue)
+    {
+        if (oldValue is WorkspaceDetailViewModel oldDetail)
+        {
+            oldDetail.PropertyChanged -= OnDetailChanged;
+        }
+
+        if (newValue is WorkspaceDetailViewModel newDetail)
+        {
+            newDetail.PropertyChanged += OnDetailChanged;
+        }
+    }
+
+    private void OnDetailChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(WorkspaceDetailViewModel.IsFinished) or null)
+        {
+            OnPropertyChanged(nameof(IsChatPanelShown));
         }
     }
 

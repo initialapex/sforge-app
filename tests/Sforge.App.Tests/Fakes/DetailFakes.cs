@@ -38,7 +38,11 @@ public sealed class FakeWorkspaceOpener : IWorkspaceOpener
 {
     public List<string> Opened { get; } = [];
 
+    public List<string> OpenedFinished { get; } = [];
+
     public void Open(string workspaceId) => Opened.Add(workspaceId);
+
+    public void OpenFinished(string taskId) => OpenedFinished.Add(taskId);
 }
 
 /// <summary>

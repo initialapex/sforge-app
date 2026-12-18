@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using MaterialDesignThemes.Wpf;
@@ -48,6 +49,28 @@ public sealed class LinkOpener : ILinkOpener
         {
             // No browser is registered for the address.
             return false;
+        }
+    }
+}
+
+/// <summary>An archived file in its default program, or a folder in File Explorer, through the shell.</summary>
+public sealed class FileOpener : IFileOpener
+{
+    public void Open(string path)
+    {
+        // Only what exists on disk: the shell would otherwise try to run the text as a program or a scheme.
+        if (!File.Exists(path) && !Directory.Exists(path))
+        {
+            return;
+        }
+
+        try
+        {
+            using var _ = Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+        }
+        catch (Win32Exception)
+        {
+            // No program is registered for the file's type.
         }
     }
 }
