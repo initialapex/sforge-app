@@ -780,7 +780,7 @@ public static class Strings
         ("mockup.captureFailed", "沒能擷取 mockup 目前的畫面，等它載入後再按一次。", "The mockup could not be captured as shown; wait until it has loaded and try again."),
         ("mockup.loadFailed", "mockup 無法顯示：{0}", "The mockup cannot be shown: {0}"),
         ("sketch.saveFailed", "草圖沒存起來：{0}", "The sketch was not saved: {0}"),
-        ("sketch.selection.stroke","筆畫 · Delete 刪除", "Stroke · Delete removes it"),
+        ("sketch.selection.stroke", "筆畫 · Delete 刪除", "Stroke · Delete removes it"),
         ("sketch.canvas", "草圖畫布", "Sketch canvas"),
         ("wsBanner.mockupReview", "等你審查 mockup v{0}", "Mockup v{0} waits for your review"),
         ("wsBanner.showMockup", "看 mockup", "Show the mockup"),

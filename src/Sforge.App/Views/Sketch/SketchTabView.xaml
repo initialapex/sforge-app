@@ -1,0 +1,607 @@
+<UserControl x:Class="Sforge.App.Views.Sketch.SketchTabView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
+             xmlns:vm="clr-namespace:Sforge.App.ViewModels"
+             xmlns:views="clr-namespace:Sforge.App.Views"
+             xmlns:sketch="clr-namespace:Sforge.App.Views.Sketch"
+             xmlns:web="clr-namespace:Sforge.App.Views.Web"
+             KeyDown="OnKeyDown">
+    <!-- The 草圖 tab (mockup sketch-tab-v2): the strip of mockup versions and sketches; under it either the selected
+         mockup with its review bar, or the sketch editor. The view only turns the mouse and the keys into ViewModel
+         calls; what is drawn and kept is in SketchEditorViewModel. -->
+    <UserControl.Resources>
+        <sketch:StrokeGeometryConverter x:Key="StrokeGeometry" />
+        <sketch:PngImageConverter x:Key="PngImage" />
+        <sketch:ToolPressedConverter x:Key="ToolPressed" />
+
+        <!-- A container UI Automation can see (a Grid or a Border has no automation peer), drawing only its content. -->
+        <Style x:Key="Sketch.Group" TargetType="GroupBox">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="GroupBox">
+                        <ContentPresenter />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- A chip of the strip: rounded; the shown one outlined and tinted in the primary color. -->
+        <Style x:Key="Sketch.Pill" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
+            <Setter Property="Background" Value="{DynamicResource App.Brush.Surface}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Line}" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Frame" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="1" CornerRadius="14" Padding="10,3">
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource App.Brush.Ink}" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Frame" Property="Background" Value="{DynamicResource App.Brush.Sunken}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                    <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Primary}" />
+                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.Primary}" />
+                    <Setter Property="FontWeight" Value="SemiBold" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="Sketch.PillTag" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="Normal" />
+            <Setter Property="Margin" Value="5,0,0,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{DynamicResource App.Brush.Muted}" />
+        </Style>
+        <Style x:Key="Sketch.StripLabel" TargetType="TextBlock" BasedOn="{StaticResource App.Muted}">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <!-- A tool of the toolbar: flat; the tool in use outlined and tinted. -->
+        <Style x:Key="Sketch.Tool" TargetType="ButtonBase">
+            <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="MinWidth" Value="34" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="Margin" Value="0,0,2,0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ButtonBase">
+                        <Border x:Name="Frame" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="1" CornerRadius="4" Padding="8,0">
+                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Frame" Property="Background" Value="{DynamicResource App.Brush.Sunken}" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource App.Brush.Ink}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.4" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="ToggleButton.IsChecked" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource App.Brush.Sunken}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Primary}" />
+                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.Primary}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="Sketch.ToolKey" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{StaticResource App.Font.Mono}" />
+            <Setter Property="FontSize" Value="10" />
+            <Setter Property="Margin" Value="4,0,0,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{DynamicResource App.Brush.Muted}" />
+        </Style>
+        <Style x:Key="Sketch.Separator" TargetType="Rectangle">
+            <Setter Property="Width" Value="1" />
+            <Setter Property="Height" Value="20" />
+            <Setter Property="Margin" Value="6,0" />
+            <Setter Property="Fill" Value="{DynamicResource App.Brush.Line}" />
+        </Style>
+
+        <!-- Buttons of the bars. -->
+        <Style x:Key="Sketch.Action" TargetType="Button" BasedOn="{StaticResource MaterialDesignOutlinedButton}">
+            <Setter Property="Height" Value="30" />
+            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="Margin" Value="8,0,0,0" />
+            <Setter Property="FontSize" Value="13" />
+        </Style>
+        <Style x:Key="Sketch.PrimaryAction" TargetType="Button" BasedOn="{StaticResource MaterialDesignRaisedButton}">
+            <Setter Property="Height" Value="30" />
+            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="Margin" Value="8,0,0,0" />
+            <Setter Property="FontSize" Value="13" />
+        </Style>
+        <Style x:Key="Sketch.TextAction" TargetType="Button" BasedOn="{StaticResource MaterialDesignFlatButton}">
+            <Setter Property="Height" Value="30" />
+            <Setter Property="Padding" Value="8,0" />
+            <Setter Property="Margin" Value="8,0,0,0" />
+            <Setter Property="FontSize" Value="13" />
+        </Style>
+        <Style x:Key="Sketch.Bar" TargetType="Border">
+            <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Line}" />
+            <Setter Property="BorderThickness" Value="0,0,0,1" />
+            <Setter Property="Padding" Value="24,6" />
+            <Setter Property="MinHeight" Value="42" />
+            <Setter Property="Background" Value="{DynamicResource App.Brush.Surface}" />
+        </Style>
+    </UserControl.Resources>
+
+    <DockPanel>
+        <!-- SketchStrip: Mockup v1 v2 | 草圖 1 2 ＋ 新草圖 … 放大畫面. -->
+        <GroupBox DockPanel.Dock="Top" Style="{StaticResource Sketch.Group}" AutomationProperties.AutomationId="SketchStrip">
+            <Border Background="{DynamicResource App.Brush.Background}" BorderBrush="{DynamicResource App.Brush.Line}" BorderThickness="0,0,0,1"
+                    Padding="24,6">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource Sketch.Pill}" Margin="6,0,0,0" Content="{Binding FocusText}"
+                            Command="{Binding ToggleFocusCommand}" ToolTip="F" AutomationProperties.AutomationId="SketchFocusToggle" />
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource Sketch.StripLabel}" Text="{Binding MockupLabel}" />
+                            <TextBlock Style="{StaticResource Sketch.StripLabel}" Text="{Binding MockupNoneText}"
+                                       Visibility="{Binding MockupNoneText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                       AutomationProperties.AutomationId="MockupNoneText" />
+                            <views:VisualItemsControl ItemsSource="{Binding Mockups}" Focusable="False">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="vm:MockupViewModel">
+                                        <Button Style="{StaticResource Sketch.Pill}"
+                                                Command="{Binding DataContext.SelectMockupCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}"
+                                                AutomationProperties.AutomationId="{Binding Version, StringFormat='MockupChip-{0}'}">
+                                            <AutomationProperties.Name>
+                                                <MultiBinding StringFormat="{}{0} {1}">
+                                                    <Binding Path="ChipText" />
+                                                    <Binding Path="TagText" />
+                                                </MultiBinding>
+                                            </AutomationProperties.Name>
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="{Binding ChipText}" VerticalAlignment="Center" />
+                                                <TextBlock Text="{Binding TagText}"
+                                                           Visibility="{Binding TagText, Converter={StaticResource PresenceToVisibilityConverter}}">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock" BasedOn="{StaticResource Sketch.PillTag}">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsWaiting}" Value="True">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.AttentionSmallText}" />
+                                                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding IsAccepted}" Value="True">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ok}" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </StackPanel>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </views:VisualItemsControl>
+                            <Rectangle Style="{StaticResource Sketch.Separator}" />
+                            <TextBlock Style="{StaticResource Sketch.StripLabel}" Text="{Binding SketchLabel}" />
+                            <views:VisualItemsControl ItemsSource="{Binding Sketches}" Focusable="False">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="vm:SketchChipViewModel">
+                                        <Button Style="{StaticResource Sketch.Pill}"
+                                                Command="{Binding DataContext.SelectSketchCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}"
+                                                AutomationProperties.AutomationId="{Binding Number, StringFormat='SketchChip-{0}'}">
+                                            <AutomationProperties.Name>
+                                                <MultiBinding StringFormat="{}{0} {1}">
+                                                    <Binding Path="Text" />
+                                                    <Binding Path="TagText" />
+                                                </MultiBinding>
+                                            </AutomationProperties.Name>
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="{Binding Text}" VerticalAlignment="Center" />
+                                                <TextBlock Style="{StaticResource Sketch.PillTag}" Text="{Binding TagText}" />
+                                            </StackPanel>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </views:VisualItemsControl>
+                            <Button Content="{Binding NewText}" Command="{Binding NewSketchCommand}" ToolTip="Ctrl+N"
+                                    Visibility="{Binding ShowsNew, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                    AutomationProperties.AutomationId="SketchNew">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource Sketch.Pill}">
+                                        <Setter Property="Foreground" Value="{DynamicResource App.Brush.Primary}" />
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+        </GroupBox>
+
+        <Grid>
+            <!-- The selected mockup version: its review bar, then the mockup itself, live (mockup-host). -->
+            <DockPanel DataContext="{Binding SelectedMockup}"
+                       Visibility="{Binding Converter={StaticResource PresenceToVisibilityConverter}}">
+                <GroupBox DockPanel.Dock="Top" Style="{StaticResource Sketch.Group}" AutomationProperties.AutomationId="MockupReviewBar">
+                    <Border>
+                        <Border.Style>
+                            <Style TargetType="Border" BasedOn="{StaticResource Sketch.Bar}">
+                                <Setter Property="Background" Value="{DynamicResource App.Brush.Sunken}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsWaiting}" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource App.Brush.AttentionBackground}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding IsAccepted}" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource App.Brush.OkBackground}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Style="{StaticResource Sketch.Action}" Content="{Binding DataContext.Texts.OpenBrowser, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        Command="{Binding OpenBrowserCommand}" ToolTip="{Binding Path}"
+                                        AutomationProperties.AutomationId="MockupOpenBrowser" />
+                                <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Margin="12,0,0,0" VerticalAlignment="Center"
+                                           Text="{Binding DataContext.Texts.MockupNoSession, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                           Visibility="{Binding ShowsNoSession, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                           AutomationProperties.AutomationId="MockupNoSession" />
+                                <Button Style="{StaticResource Sketch.Action}" Command="{Binding StartSessionCommand}"
+                                        Content="{Binding DataContext.Texts.StartSession, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        Visibility="{Binding ShowsNoSession, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                        AutomationProperties.AutomationId="MockupStartSession" />
+                                <Button Style="{StaticResource Sketch.Action}" Content="{Binding FeedbackText}" Command="{Binding FeedbackCommand}"
+                                        Visibility="{Binding ShowsFeedback, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                        AutomationProperties.AutomationId="MockupFeedback" />
+                                <Button Style="{StaticResource Sketch.PrimaryAction}" Content="{Binding AcceptText}" Command="{Binding AcceptCommand}"
+                                        Visibility="{Binding ShowsAccept, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                        AutomationProperties.AutomationId="MockupAccept" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,0"
+                                           Text="{Binding Version, StringFormat='mockup v{0}'}" />
+                                <TextBlock FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding StateText}"
+                                           AutomationProperties.AutomationId="MockupReviewState">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{DynamicResource App.Brush.Muted}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsWaiting}" Value="True">
+                                                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.AttentionSmallText}" />
+                                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding IsAccepted}" Value="True">
+                                                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ok}" />
+                                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                </GroupBox>
+
+                <Grid Background="{DynamicResource App.Brush.Sunken}">
+                    <TextBlock Style="{StaticResource App.Muted}" MaxWidth="520" TextWrapping="Wrap" TextAlignment="Center"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="14" Text="{Binding MissingText}"
+                               Visibility="{Binding MissingText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                               AutomationProperties.AutomationId="MockupMissingText" />
+                    <web:MockupWebView Path="{Binding Path}" AutomationProperties.AutomationId="MockupView"
+                                       Visibility="{Binding Path, Converter={StaticResource PresenceToVisibilityConverter}}" />
+                </Grid>
+            </DockPanel>
+
+            <!-- The selected sketch: toolbar, canvas, and the send row or the bar of a sent sketch. -->
+            <DockPanel DataContext="{Binding SelectedSketch}"
+                       Visibility="{Binding Converter={StaticResource PresenceToVisibilityConverter}}">
+                <GroupBox DockPanel.Dock="Top" Style="{StaticResource Sketch.Group}" AutomationProperties.AutomationId="SketchToolbar">
+                    <Border Style="{StaticResource Sketch.Bar}" Padding="24,4" MinHeight="0">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" IsEnabled="{Binding ShowsSend}">
+                                <RadioButton Style="{StaticResource Sketch.Tool}" GroupName="SketchTools" ToolTip="V"
+                                             IsChecked="{Binding Tool, Mode=TwoWay, Converter={StaticResource ToolPressed}, ConverterParameter={x:Static vm:SketchTool.Select}}"
+                                             Command="{Binding SelectToolCommand}" CommandParameter="{x:Static vm:SketchTool.Select}"
+                                             AutomationProperties.Name="{Binding Texts.Select}" AutomationProperties.AutomationId="SketchToolSelect">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="{Binding Texts.Select, StringFormat='↖ {0}'}" />
+                                        <TextBlock Style="{StaticResource Sketch.ToolKey}" Text="V" />
+                                    </StackPanel>
+                                </RadioButton>
+                                <RadioButton Style="{StaticResource Sketch.Tool}" GroupName="SketchTools" ToolTip="R"
+                                             IsChecked="{Binding Tool, Mode=TwoWay, Converter={StaticResource ToolPressed}, ConverterParameter={x:Static vm:SketchTool.Box}}"
+                                             Command="{Binding SelectToolCommand}" CommandParameter="{x:Static vm:SketchTool.Box}"
+                                             AutomationProperties.Name="{Binding Texts.Box}" AutomationProperties.AutomationId="SketchToolBox">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="{Binding Texts.Box, StringFormat='▭ {0}'}" />
+                                        <TextBlock Style="{StaticResource Sketch.ToolKey}" Text="R" />
+                                    </StackPanel>
+                                </RadioButton>
+                                <RadioButton Style="{StaticResource Sketch.Tool}" GroupName="SketchTools" ToolTip="P"
+                                             IsChecked="{Binding Tool, Mode=TwoWay, Converter={StaticResource ToolPressed}, ConverterParameter={x:Static vm:SketchTool.Pen}}"
+                                             Command="{Binding SelectToolCommand}" CommandParameter="{x:Static vm:SketchTool.Pen}"
+                                             AutomationProperties.Name="{Binding Texts.Pen}" AutomationProperties.AutomationId="SketchToolPen">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="{Binding Texts.Pen, StringFormat='✎ {0}'}" />
+                                        <TextBlock Style="{StaticResource Sketch.ToolKey}" Text="P" />
+                                    </StackPanel>
+                                </RadioButton>
+                                <RadioButton Style="{StaticResource Sketch.Tool}" GroupName="SketchTools" ToolTip="A"
+                                             IsChecked="{Binding Tool, Mode=TwoWay, Converter={StaticResource ToolPressed}, ConverterParameter={x:Static vm:SketchTool.Arrow}}"
+                                             Command="{Binding SelectToolCommand}" CommandParameter="{x:Static vm:SketchTool.Arrow}"
+                                             AutomationProperties.Name="{Binding Texts.Arrow}" AutomationProperties.AutomationId="SketchToolArrow">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="{Binding Texts.Arrow, StringFormat='↗ {0}'}" />
+                                        <TextBlock Style="{StaticResource Sketch.ToolKey}" Text="A" />
+                                    </StackPanel>
+                                </RadioButton>
+                                <Rectangle Style="{StaticResource Sketch.Separator}" />
+                                <ToggleButton Style="{StaticResource Sketch.Tool}" IsChecked="{Binding IsGridOn}" ToolTip="G"
+                                              AutomationProperties.Name="{Binding Texts.Grid}" AutomationProperties.AutomationId="SketchGridToggle">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="{Binding Texts.Grid, StringFormat='▦ {0}'}" />
+                                        <TextBlock Style="{StaticResource Sketch.ToolKey}" Text="G" />
+                                    </StackPanel>
+                                </ToggleButton>
+                                <Rectangle Style="{StaticResource Sketch.Separator}" />
+                                <Button Style="{StaticResource Sketch.Tool}" Content="↶" Command="{Binding UndoCommand}" ToolTip="Ctrl+Z"
+                                        AutomationProperties.Name="{Binding Texts.Undo}" AutomationProperties.AutomationId="SketchUndo" />
+                                <Button Style="{StaticResource Sketch.Tool}" Content="↷" Command="{Binding RedoCommand}" ToolTip="Ctrl+Y"
+                                        AutomationProperties.Name="{Binding Texts.Redo}" AutomationProperties.AutomationId="SketchRedo" />
+                                <Button Style="{StaticResource Sketch.Tool}" Content="{Binding Texts.Delete}" Command="{Binding DeleteCommand}" ToolTip="Delete"
+                                        AutomationProperties.AutomationId="SketchDelete" />
+                                <Button Style="{StaticResource Sketch.Tool}" Content="{Binding Texts.Clear}" Command="{Binding ClearCommand}"
+                                        AutomationProperties.AutomationId="SketchClear" />
+                                <Rectangle Style="{StaticResource Sketch.Separator}" />
+                            </StackPanel>
+                            <TextBlock DockPanel.Dock="Left" Style="{StaticResource App.Muted}" FontSize="12" VerticalAlignment="Center"
+                                       AutomationProperties.AutomationId="SketchBase">
+                                <Run Text="{Binding Texts.Base, Mode=OneWay}" /> <Run Text="{Binding BaseText, Mode=OneWay}" Foreground="{DynamicResource App.Brush.Ink}" />
+                            </TextBlock>
+                            <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Margin="12,0,0,0" VerticalAlignment="Center"
+                                       TextAlignment="Right" TextTrimming="CharacterEllipsis" Text="{Binding SelectionText}"
+                                       AutomationProperties.AutomationId="SketchSelectionText" />
+                        </DockPanel>
+                    </Border>
+                </GroupBox>
+
+                <!-- A draft: the note, the counts, 捨棄草稿 and 送出 (Ctrl+Enter). -->
+                <Border DockPanel.Dock="Bottom" Style="{StaticResource Sketch.Bar}" BorderThickness="0,1,0,0"
+                        Visibility="{Binding ShowsSend, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Style="{StaticResource Sketch.PrimaryAction}" Content="{Binding SendText}"
+                                Command="{Binding SendCommand}" ToolTip="Ctrl+Enter" AutomationProperties.AutomationId="SketchSend" />
+                        <Button DockPanel.Dock="Right" Style="{StaticResource Sketch.TextAction}" Content="{Binding Texts.Discard}"
+                                Command="{Binding DiscardCommand}" AutomationProperties.AutomationId="SketchDiscard" />
+                        <TextBlock DockPanel.Dock="Right" Style="{StaticResource App.Muted}" FontSize="12" Margin="12,0,0,0" VerticalAlignment="Center"
+                                   Text="{Binding CountText}" AutomationProperties.AutomationId="SketchCountText" />
+                        <TextBox Text="{Binding Note, UpdateSourceTrigger=PropertyChanged}" FontSize="13" VerticalAlignment="Center"
+                                 materialDesign:HintAssist.Hint="{Binding Texts.NotePlaceholder}"
+                                 AutomationProperties.Name="{Binding Texts.NotePlaceholder}" AutomationProperties.AutomationId="SketchNote" />
+                    </DockPanel>
+                </Border>
+                <!-- A failed send: the reason and 重試; the draft stays. -->
+                <Border DockPanel.Dock="Bottom" Style="{StaticResource Sketch.Bar}" BorderThickness="0,1,0,0" Background="{DynamicResource App.Brush.ErrorBackground}"
+                        Visibility="{Binding SendErrorText, Converter={StaticResource PresenceToVisibilityConverter}}">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Style="{StaticResource Sketch.Action}" Content="{Binding Texts.Retry}"
+                                Command="{Binding RetryCommand}" AutomationProperties.AutomationId="SketchRetry" />
+                        <TextBlock Foreground="{DynamicResource App.Brush.Error}" FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center"
+                                   Text="{Binding SendErrorText}" AutomationProperties.AutomationId="SketchSendError" />
+                    </DockPanel>
+                </Border>
+                <!-- No app session: the sketch is kept, and 啟動 lead opens the chat panel where one starts. -->
+                <Border DockPanel.Dock="Bottom" Style="{StaticResource Sketch.Bar}" BorderThickness="0,1,0,0" Background="{DynamicResource App.Brush.Sunken}"
+                        Visibility="{Binding ShowsNoSession, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Style="{StaticResource Sketch.Action}" Content="{Binding Texts.StartSession}"
+                                Command="{Binding StartSessionCommand}" AutomationProperties.AutomationId="SketchStartSession" />
+                        <TextBlock FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center" Text="{Binding Texts.NoSession}"
+                                   AutomationProperties.AutomationId="SketchNoSession" />
+                    </DockPanel>
+                </Border>
+                <!-- A sent sketch: when it went, its note, and 複製成新草圖. -->
+                <Border DockPanel.Dock="Bottom" Style="{StaticResource Sketch.Bar}" BorderThickness="0,1,0,0" Background="{DynamicResource App.Brush.Sunken}"
+                        Visibility="{Binding StatusText, Converter={StaticResource PresenceToVisibilityConverter}}">
+                    <DockPanel>
+                        <!-- Not in a finished workshop, where nothing new is drawn. -->
+                        <Button DockPanel.Dock="Right" Content="{Binding Texts.Duplicate}"
+                                Command="{Binding DuplicateCommand}" AutomationProperties.AutomationId="SketchDuplicate">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource Sketch.Action}">
+                                    <Style.Triggers>
+                                        <Trigger Property="IsEnabled" Value="False">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                        <TextBlock DockPanel.Dock="Left" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" Text="{Binding StatusText}"
+                                   AutomationProperties.AutomationId="SketchStatusText" />
+                        <TextBlock Style="{StaticResource App.Muted}" FontSize="13" Margin="16,0,0,0" TextTrimming="CharacterEllipsis"
+                                   VerticalAlignment="Center" Text="{Binding Note}" />
+                    </DockPanel>
+                </Border>
+
+                <!-- The canvas, in sketch units, scaled to fit. The mouse is read in those units (OnCanvas*). -->
+                <Border Background="{DynamicResource App.Brush.Sunken}" ClipToBounds="True">
+                    <Viewbox Margin="16" Stretch="Uniform">
+                        <GroupBox x:Name="Canvas" Style="{StaticResource Sketch.Group}" Focusable="True" FocusVisualStyle="{x:Null}"
+                                  InputMethod.IsInputMethodEnabled="False"
+                                  AutomationProperties.Name="{Binding Texts.Canvas}" AutomationProperties.AutomationId="SketchCanvas"
+                                  MouseLeftButtonDown="OnCanvasDown" MouseMove="OnCanvasMove" MouseLeftButtonUp="OnCanvasUp"
+                                  LostMouseCapture="OnCanvasCaptureLost">
+                            <Grid x:Name="Surface" Width="{Binding CanvasWidth}" Height="{Binding CanvasHeight}"
+                                  Background="{DynamicResource App.Brush.Surface}">
+                                <Image Source="{Binding BaseImage, Converter={StaticResource PngImage}}" Stretch="Fill" Opacity="0.75"
+                                       IsHitTestVisible="False" />
+                                <!-- 格線: a 16-unit grid. -->
+                                <Rectangle IsHitTestVisible="False" Opacity="0.7"
+                                           Visibility="{Binding IsGridOn, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                    <Rectangle.Fill>
+                                        <DrawingBrush TileMode="Tile" Viewport="0,0,16,16" ViewportUnits="Absolute" Viewbox="0,0,16,16" ViewboxUnits="Absolute">
+                                            <DrawingBrush.Drawing>
+                                                <GeometryDrawing Geometry="M0,0 L16,0 M0,0 L0,16">
+                                                    <GeometryDrawing.Pen>
+                                                        <Pen Brush="{DynamicResource App.Brush.Line}" Thickness="0.5" />
+                                                    </GeometryDrawing.Pen>
+                                                </GeometryDrawing>
+                                            </DrawingBrush.Drawing>
+                                        </DrawingBrush>
+                                    </Rectangle.Fill>
+                                </Rectangle>
+                                <Border BorderBrush="{DynamicResource App.Brush.Line}" BorderThickness="1" IsHitTestVisible="False" />
+
+                                <!-- Boxes, larger first so a child lies above its parent. -->
+                                <views:VisualItemsControl ItemsSource="{Binding BoxItems}" IsHitTestVisible="False" Focusable="False">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <Canvas />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemContainerStyle>
+                                        <Style TargetType="ContentPresenter">
+                                            <Setter Property="Canvas.Left" Value="{Binding X}" />
+                                            <Setter Property="Canvas.Top" Value="{Binding Y}" />
+                                        </Style>
+                                    </ItemsControl.ItemContainerStyle>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="vm:SketchBoxItem">
+                                            <GroupBox Style="{StaticResource Sketch.Group}" Width="{Binding W}" Height="{Binding H}"
+                                                      AutomationProperties.Name="{Binding Label}"
+                                                      AutomationProperties.AutomationId="{Binding Id, StringFormat='SketchBox-{0}'}">
+                                                <Grid>
+                                                    <Border x:Name="Frame" BorderBrush="{DynamicResource App.Brush.Primary}" BorderThickness="2" />
+                                                    <TextBlock x:Name="Label" Margin="6,3" FontSize="{x:Static sketch:SketchGeometry.LabelSize}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                                               HorizontalAlignment="Left" VerticalAlignment="Top" Text="{Binding Label}"
+                                                               Foreground="{DynamicResource App.Brush.Primary}" />
+                                                    <Grid x:Name="Handles" Visibility="Collapsed">
+                                                        <Rectangle Width="8" Height="8" Margin="-4,-4,0,0" HorizontalAlignment="Left" VerticalAlignment="Top"
+                                                                   Fill="{DynamicResource App.Brush.Surface}" Stroke="{DynamicResource App.Brush.Attention}" StrokeThickness="1.5" />
+                                                        <Rectangle Width="8" Height="8" Margin="0,-4,-4,0" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                                                   Fill="{DynamicResource App.Brush.Surface}" Stroke="{DynamicResource App.Brush.Attention}" StrokeThickness="1.5" />
+                                                        <Rectangle Width="8" Height="8" Margin="-4,0,0,-4" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                                                                   Fill="{DynamicResource App.Brush.Surface}" Stroke="{DynamicResource App.Brush.Attention}" StrokeThickness="1.5" />
+                                                        <Rectangle Width="8" Height="8" Margin="0,0,-4,-4" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                                                   Fill="{DynamicResource App.Brush.Surface}" Stroke="{DynamicResource App.Brush.Attention}" StrokeThickness="1.5" />
+                                                    </Grid>
+                                                </Grid>
+                                            </GroupBox>
+                                            <DataTemplate.Triggers>
+                                                <DataTrigger Binding="{Binding HasLabel}" Value="False">
+                                                    <Setter TargetName="Label" Property="Foreground" Value="{DynamicResource App.Brush.Muted}" />
+                                                    <Setter TargetName="Label" Property="FontStyle" Value="Italic" />
+                                                    <Setter TargetName="Label" Property="FontWeight" Value="Normal" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding IsParentOfSelected}" Value="True">
+                                                    <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource App.Brush.Agent}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                    <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource App.Brush.Attention}" />
+                                                    <Setter TargetName="Frame" Property="BorderThickness" Value="3" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding ShowsHandles}" Value="True">
+                                                    <Setter TargetName="Handles" Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </DataTemplate.Triggers>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </views:VisualItemsControl>
+
+                                <!-- Pen strokes and arrows, above the boxes. -->
+                                <views:VisualItemsControl ItemsSource="{Binding StrokeItems}" IsHitTestVisible="False" Focusable="False">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <Grid />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="vm:SketchStrokeItem">
+                                            <GroupBox Style="{StaticResource Sketch.Group}" HorizontalAlignment="Left" VerticalAlignment="Top"
+                                                      AutomationProperties.Name="{Binding Kind}"
+                                                      AutomationProperties.AutomationId="{Binding Id, StringFormat='SketchStroke-{0}'}">
+                                                <Path x:Name="Line" Data="{Binding Converter={StaticResource StrokeGeometry}}" Stroke="{DynamicResource App.Brush.Error}"
+                                                      StrokeThickness="3" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                                            </GroupBox>
+                                            <DataTemplate.Triggers>
+                                                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                    <Setter TargetName="Line" Property="Stroke" Value="{DynamicResource App.Brush.Attention}" />
+                                                    <Setter TargetName="Line" Property="StrokeThickness" Value="5" />
+                                                </DataTrigger>
+                                            </DataTemplate.Triggers>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </views:VisualItemsControl>
+
+                                <!-- What is being drawn now. -->
+                                <Canvas IsHitTestVisible="False">
+                                    <Rectangle Canvas.Left="{Binding PreviewBox.X, FallbackValue=0}" Canvas.Top="{Binding PreviewBox.Y, FallbackValue=0}"
+                                               Width="{Binding PreviewBox.W, FallbackValue=0}" Height="{Binding PreviewBox.H, FallbackValue=0}"
+                                               Stroke="{DynamicResource App.Brush.Primary}" StrokeThickness="2" StrokeDashArray="4 3"
+                                               Visibility="{Binding PreviewBox, Converter={StaticResource PresenceToVisibilityConverter}}" />
+                                    <Path Data="{Binding PreviewStroke, Converter={StaticResource StrokeGeometry}}" Stroke="{DynamicResource App.Brush.Error}"
+                                          StrokeThickness="3" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                                </Canvas>
+
+                                <!-- The label box of a new box (or F2): Enter keeps the label, Esc leaves it. -->
+                                <Canvas>
+                                    <!-- The canvas turns the IME off for its letter shortcuts; a label is typed in any language. -->
+                                    <TextBox x:Name="LabelBox" InputMethod.IsInputMethodEnabled="True" Canvas.Left="{Binding LabelBox.X, FallbackValue=0}" Canvas.Top="{Binding LabelBox.Y, FallbackValue=0}"
+                                             MinWidth="240" FontSize="{x:Static sketch:SketchGeometry.LabelSize}" Padding="4,2" Background="{DynamicResource App.Brush.Surface}"
+                                             BorderBrush="{DynamicResource App.Brush.Primary}" BorderThickness="2"
+                                             Text="{Binding LabelText, UpdateSourceTrigger=PropertyChanged}"
+                                             Visibility="{Binding LabelBox, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                             IsVisibleChanged="OnLabelBoxVisibleChanged" LostKeyboardFocus="OnLabelBoxLostFocus"
+                                             AutomationProperties.Name="{Binding Texts.LabelPlaceholder}" AutomationProperties.AutomationId="SketchLabelTextBox"
+                                             ToolTip="{Binding Texts.LabelPlaceholder}">
+                                        <TextBox.InputBindings>
+                                            <KeyBinding Key="Enter" Command="{Binding CommitLabelCommand}" />
+                                            <KeyBinding Key="Escape" Command="{Binding CancelLabelCommand}" />
+                                        </TextBox.InputBindings>
+                                    </TextBox>
+                                </Canvas>
+                            </Grid>
+                        </GroupBox>
+                    </Viewbox>
+                </Border>
+            </DockPanel>
+        </Grid>
+    </DockPanel>
+</UserControl>

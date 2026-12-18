@@ -464,6 +464,10 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     [ObservableProperty]
     private string? _sketchBadge;
 
+    /// <summary>True while <see cref="SketchBadge"/> is 審查 vN (orange); N 草稿 is gray.</summary>
+    [ObservableProperty]
+    private bool _hasSketchReview;
+
     /// <summary>"N 等你檢查" on the 驗收 tab; null when no manual case waits.</summary>
     [ObservableProperty]
     private string? _checksWaitingBadge;
@@ -1064,11 +1068,14 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     }
 
     // DetailBadge-Sketch: "審查 vN" while a mockup stop waits, else "N 草稿" for the drafts with something drawn.
-    private void UpdateSketchBadge() =>
+    private void UpdateSketchBadge()
+    {
+        HasSketchReview = !IsFinished && _waitingMockup is not null;
         SketchBadge = IsFinished ? null
             : _waitingMockup is { } version ? _localizer.Format("sketch.badge.review", version)
             : Sketch.DraftCount > 0 ? _localizer.Format("sketch.badge.drafts", Sketch.DraftCount)
             : null;
+    }
 
     // Leaving 草圖 brings back the header and the chat panel that 放大畫面 folded.
     partial void OnSelectedTabChanged(DetailTab value)
