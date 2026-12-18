@@ -81,6 +81,10 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
         return (key, localizer.Get("chat.state." + key));
     }
 
+    /// <summary>The session's waiting prompt is an AskUserQuestion card, so it waits for answers, not a permission (ask-mockup).</summary>
+    internal static bool AsksQuestions(HubState state, Guid sessionId) =>
+        state.Permissions.FirstOrDefault(p => p.Ask.SessionId == sessionId)?.Ask.Questions is not null;
+
     protected override void Receive(BridgeMessage message)
     {
         switch (message)
@@ -176,7 +180,10 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
     protected override HeaderView Header(HubState state)
     {
         var activity = WorkspaceId is { } shown ? WorkspaceSessions.ActivityOf(state, shown) : SessionActivity.None;
-        (StateKey, StateText) = StateOf(activity, Localizer);
+        (StateKey, StateText) = activity == SessionActivity.Waiting
+            && WorkspaceId is { } asking && WorkspaceSessions.Find(state, asking) is { } session && AsksQuestions(state, session.SessionId)
+                ? ("waiting", Localizer.Get("chat.state.waitingAnswer"))
+                : StateOf(activity, Localizer);
         if (WorkspaceId is not { } id)
         {
             return new HeaderView(null, null, StateKey, StateText, false, Localizer.Get("chat.none"), null);
@@ -185,7 +192,10 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
         _title = state.Workspaces.FirstOrDefault(w => string.Equals(w.Id, id, StringComparison.Ordinal))?.Title ?? _title;
         var gone = IsGone(state);
         var started = activity != SessionActivity.None;
-        var atWork = activity is SessionActivity.Working or SessionActivity.Waiting;
+        // The agent itself, not its background subagents: a message reaches an agent that waits for them.
+        var own = WorkspaceSessions.Find(state, id);
+        var atWork = own is not null
+            && WorkspaceSessions.TurnActivityOf(state, own) is SessionActivity.Working or SessionActivity.Waiting;
         var notice = gone ? "chat.gone" : started ? null : "chat.notStarted";
         var composer = new ComposerView(
             IsEnabled: !gone,
@@ -194,6 +204,6 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
             started ? null : StartText,
             !gone && WorkspaceSessions.IsTerminalAgentActive(state, id) ? Localizer.Get("chat.terminalWarning") : null,
             Mode: ModeView(ShownSessionId(state)));
-        return new HeaderView(id, _title, StateKey, StateText, CanStop: atWork, notice is null ? null : Localizer.Get(notice), composer);
+        return new HeaderView(id, _title, StateKey, StateText, CanStop: atWork, notice is null ? null : Localizer.Get(notice), composer, TypingText: TypingText(state, own));
     }
 }

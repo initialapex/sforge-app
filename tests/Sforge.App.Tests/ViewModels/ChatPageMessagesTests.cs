@@ -181,4 +181,46 @@ public sealed class ChatPageMessagesTests
 
         Assert.Equal(["https://example.com/a"], h.Links.Opened);
     }
+
+    // The lead's Agent call toolu_A ("Child probe") and its result, as in thread.subagent-fold.
+    private static void AgentLaunched(ChatHarness h)
+    {
+        h.Chat(new ToolCalled(SA, "toolu_A", "Agent", Json("""{"description":"Child probe","subagent_type":"general-purpose","prompt":"Run echo x."}""")));
+        h.Chat(new ToolResult(SA, "toolu_A", "Async agent launched successfully.", false));
+    }
+
+    [Fact]
+    [Trait("AC", "thread.subagent-detail")]
+    public void AgentEntry_ListsItsSteps_AboveItsOwnOutput()
+    {
+        using var h = ShowingA();
+        AgentLaunched(h);
+        h.Chat(new ToolCalled(SA, "toolu_B", "Bash", Json("""{"command":"echo x"}""")) { ParentToolUseId = "toolu_A" });
+        h.Chat(new ToolResult(SA, "toolu_B", "x", false) { ParentToolUseId = "toolu_A" });
+        h.Chat(new AssistantText(SA, "done") { ParentToolUseId = "toolu_A" });
+
+        // Only the Agent entry's view is checked here; that the steps add no entries is thread.subagent-fold.
+        var agent = Assert.Single(LastSent(h), e => e.Text.StartsWith("Agent ", StringComparison.Ordinal));
+        Assert.Equal((EntryKind.Tool, "Agent Child probe", "完成", EntryTone.Good), (agent.Kind, agent.Text, agent.Result, agent.Tone));
+        var lines = agent.Detail!.Split('\n');
+        var bash = Array.IndexOf(lines, "Bash echo x · 完成");
+        var text = Array.IndexOf(lines, "done");
+        var output = Array.IndexOf(lines, "Async agent launched successfully.");
+        Assert.True(bash >= 0, $"No step line 'Bash echo x · 完成' in: {agent.Detail}");
+        Assert.True(text > bash, $"The text step 'done' does not follow the Bash step in: {agent.Detail}");
+        Assert.True(output > text, $"The call's own output does not follow the steps in: {agent.Detail}");
+    }
+
+    [Fact]
+    [Trait("AC", "thread.subagent-detail")]
+    public void AgentEntryWithoutSteps_IsAsBefore()
+    {
+        using var h = ShowingA();
+        AgentLaunched(h);
+
+        var agent = Assert.Single(LastSent(h));
+        Assert.Equal(
+            new EntryView(agent.Id, EntryKind.Tool, "Agent Child probe", "Async agent launched successfully.", "完成", EntryTone.Good),
+            agent);
+    }
 }

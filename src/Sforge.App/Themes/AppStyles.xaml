@@ -24,6 +24,7 @@
 
     <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
     <views:PresenceToVisibilityConverter x:Key="PresenceToVisibilityConverter" />
+    <views:NoBreakShortcutConverter x:Key="NoBreakShortcutConverter" />
     <views:InverseBooleanToVisibilityConverter x:Key="InverseBooleanToVisibilityConverter" />
 
     <!-- Paths, versions, and commands. -->
@@ -204,10 +205,10 @@
                 <Setter Property="Fill" Value="{DynamicResource App.Brush.Attention}" />
             </DataTrigger>
             <DataTrigger Binding="{Binding StateKey}" Value="running">
-                <Setter Property="Fill" Value="{DynamicResource App.Brush.Ink}" />
+                <Setter Property="Fill" Value="{DynamicResource App.Brush.Running}" />
             </DataTrigger>
             <DataTrigger Binding="{Binding StateKey}" Value="working">
-                <Setter Property="Fill" Value="{DynamicResource App.Brush.Ink}" />
+                <Setter Property="Fill" Value="{DynamicResource App.Brush.Running}" />
             </DataTrigger>
             <DataTrigger Binding="{Binding StateKey}" Value="failed">
                 <Setter Property="Fill" Value="{DynamicResource App.Brush.Error}" />

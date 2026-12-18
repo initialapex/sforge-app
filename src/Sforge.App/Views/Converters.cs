@@ -37,6 +37,20 @@ public sealed class EqualsParameterConverter : IValueConverter
         value is true ? parameter : Binding.DoNothing;
 }
 
+/// <summary>
+/// Keeps key shortcuts such as "Ctrl+Enter" on one line in wrapped text: WPF may break the line before "+", so a WORD
+/// JOINER (U+2060, invisible) goes on both sides of a "+" that joins two letters. Display only; the text itself is unchanged.
+/// </summary>
+public sealed class NoBreakShortcutConverter : IValueConverter
+{
+    private static readonly System.Text.RegularExpressions.Regex Plus = new(@"(?<=\p{L})\+(?=\p{L})");
+
+    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is string text ? Plus.Replace(text, "\u2060+\u2060") : value;
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
 /// <summary>A zero-based index (ItemsControl.AlternationIndex) as the one-based number people count with.</summary>
 public sealed class OrdinalConverter : IValueConverter
 {
@@ -63,4 +77,13 @@ public sealed class EnumIndexConverter : IValueConverter
 
     public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         value is int index && index >= 0 ? Enum.ToObject(targetType, index) : Binding.DoNothing;
+}
+
+/// <summary>A list of lines (the receipt's "header → answer" lines) as one text, a line each.</summary>
+public sealed class LinesConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is IEnumerable<string> lines ? string.Join(Environment.NewLine, lines) : string.Empty;
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
 }

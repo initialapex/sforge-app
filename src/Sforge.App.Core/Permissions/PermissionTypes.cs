@@ -32,6 +32,13 @@ public sealed record PermissionAsked(
     /// <see cref="SessionRules.For"/>; null when the prompt offers allow once only.
     /// </summary>
     public SessionRule? SessionRule { get; init; }
+
+    /// <summary>
+    /// The questions of an AskUserQuestion call, which the screens show as a question card instead of a permission
+    /// card (ask-data-flow); null for every other tool and for an input without readable questions (ask-fallback).
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<AskQuestion>? Questions => AskUserQuestion.Read(ToolName, Input);
 }
 
 /// <summary>A waiting permission request went away without an answer (claude cancelled the call or ended).</summary>
@@ -45,10 +52,19 @@ public sealed record PermissionAnswer(bool Allow, string? Message)
 {
     public static PermissionAnswer AllowOnce { get; } = new(true, null);
 
+    /// <summary>True when the app answered the prompt itself, not the developer (auto-answer-on-merge).</summary>
+    public bool ByApp { get; init; }
+
     /// <summary>The rule claude keeps for the session with this allow; null for allow once and deny.</summary>
     public SessionRule? Rule { get; init; }
 
     public static PermissionAnswer Deny(string? reason) => new(false, reason);
+
+    /// <summary>The answers of an AskUserQuestion call, question text to answer text; null for every other answer.</summary>
+    public IReadOnlyDictionary<string, string>? Answers { get; init; }
+
+    /// <summary>Answers an AskUserQuestion call: an allow that hands claude <paramref name="answers"/> (ask-answer-wire).</summary>
+    public static PermissionAnswer Answered(IReadOnlyDictionary<string, string> answers) => new(true, null) { Answers = answers };
 
     /// <summary>Allows the call and adds <paramref name="rule"/> for the rest of the session.</summary>
     public static PermissionAnswer AllowForSession(SessionRule rule) => new(true, null) { Rule = rule };

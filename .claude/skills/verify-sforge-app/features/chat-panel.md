@@ -2,7 +2,7 @@
 
 The panel on the right shows the conversation with the lead agent of one workspace: the agent the app itself starts as
 a headless claude session in the workspace's worktree ([chat-session.md](chat-session.md)). It follows the workspace in
-focus: opening a detail page switches it, a row's 「對話」, an inbox item's title, 看記錄, 看對話 and 到對話處理 switch
+focus: opening a detail page switches it, a row's 「對話」, an inbox item's title, 看記錄 and 看對話 switch
 it and expand it; every other page keeps the last one. Before any it reads 打開一個工作區就會在這裡看到它的 agent 對話.
 A workspace that left the list keeps its conversation with a disabled composer until another is picked.
 
@@ -13,13 +13,28 @@ messages from before `/clear`, also after a restart. When `sforge list` says
 that a terminal's agent works or waits in the workspace ([workspaces.md](workspaces.md)), also beside an idle or failed
 agent of the app, the composer warns and starting asks once more; not while the app's agent itself works or waits. 停止 interrupts the
 turn; the process stays. A permission prompt is the same card with the same rules as in the inbox ([inbox.md](inbox.md)),
-and an answer in either place settles both. States: 未啟動, 執行中, 等你, 閒置, 失敗.
+and an answer in either place settles both; an AskUserQuestion call is a question card instead ([ask.md](ask.md)). A
+message of the developer longer than 6 displayed lines or 400 characters shows collapsed: at most 6 lines and its first
+400 characters ending with …, the last line fading, the character count and 顯示全部 (`me-toggle-<n>`, aria-expanded);
+expanded it reads 收合. A width change measures again; an expanded one stays expanded. States: 未啟動, 執行中, 等你, 閒置, 失敗.
 
 The hub keeps each conversation as a `Transcript`; `SessionHistory` writes it to
 `<data folder>\sessions\<session id>\` (`session.json`, `events.jsonl`) and restores it after the first successful list
 of the same repository; a failed agent comes back as failed, any other one as 閒置; the files go when the workspace
 leaves the list. The 對話 page lists the chats and the app's workspace conversations
 ([chats.md](chats.md)); the panel is hidden there. Closing the window while agents work asks once.
+
+A subagent's own messages (claude's stream-json lines with a `parent_tool_use_id`, background or foreground) never
+become entries: they are the steps of the Agent call that started it, and its expanded output lists them above the
+call's own output (a tool as "<name> <argument> · 完成/失敗/執行中", a text as its first line); a step under an unknown
+call is dropped. events.jsonl keeps the parent (`parentToolUseId`), so a restore folds the same way; sessions recorded
+before that show the subagent's steps as entries. A background Agent call reads 執行中 from its launch, also after 這一輪結束, until the
+subagent's task_notification: 完成 when it completed, 失敗 when it failed, was stopped or killed, or claude ended first.
+The turn claude runs for that notification without a model call (`num_turns` 0) adds no 這一輪結束, so the follow-up
+text has one. events.jsonl keeps the launch (`background`), the end (`subagentEnded`) and the empty turn (`empty`);
+sessions recorded before that show the row 完成 at launch and both turn lines. While the agent has no turn of its own but a background subagent
+runs (header 執行中), the typing line reads "subagent 正在工作：<name> - <description>" (oldest one, "（另 N 個）" for
+more; the name as the workspace banner shows it), otherwise "agent 正在工作…". The 對話 page does the same.
 
 The page (`src/Sforge.App.Web/chat`) draws what C# sends. Agent text is markdown without raw HTML or images, cleaned by
 DOMPurify; a link opens in the browser.
@@ -39,7 +54,8 @@ DOMPurify; a link opens in the browser.
 ## The page's `data-id`s
 
 `chat-title`, `chat-role`, `chat-state`, `chat-stop`; `chat-notice`, `chat-stream`, `chat-typing`; `entry-<n>` with
-`data-kind` (me, agent, tool, permission, line, failure), `tool-toggle-<n>`, `tool-output-<n>`; `perm-<request>`,
+`data-kind` (me, agent, tool, permission, ask, answered, line, failure), `me-toggle-<n>` (顯示全部 / 收合 of a long own
+message; in the DOM but hidden on a short one), the question card's ids ([ask.md](ask.md)), `tool-toggle-<n>`, `tool-output-<n>`; `perm-<request>`,
 `perm-allow-<request>`, `perm-deny-<request>`, `perm-reason-<request>`, `perm-deny-confirm-<request>`,
 `perm-deny-cancel-<request>`, `perm-allow-session-<request>` (這段 session 都允許 <rule>), `perm-answer-<request>`
 (the line after the answer); `chat-composer` (the text box), `chat-send`, `chat-warning`, `chat-confirm`,
@@ -76,11 +92,20 @@ that folder's `events.jsonl`).
 
 ## Cases
 
-### transcript.entries, transcript.tool-line, transcript.state, chat.start, chat.send, chat.stop, chat.permission, chat.focus, chat.messages, chat.history, chat.resume-after-clear, app.close-while-running  [auto]
+### transcript.entries, transcript.tool-line, transcript.state, chat.start, chat.send, chat.stop, chat.permission, chat.focus, chat.messages, chat.history, chat.resume-after-clear, app.close-while-running, thread.subagent-parse, thread.subagent-fold, thread.subagent-detail, thread.subagent-history, chat.typing-subagent  [auto]
 - `dotnet test -c Release --filter "AC=<case id>"` (TranscriptReducerTests, ToolLineTests, SessionStateTests,
-  ConversationsTests, ClearResumeTests, SessionHistoryTests, ChatPanel*Tests, ChatPageMessagesTests,
+  ConversationsTests, ClearResumeTests, SessionHistoryTests, ClaudeSessionSubagentTests, ChatPanel*Tests, ChatPageMessagesTests,
   CloseWhileRunningTests).
 - The 對話 page that listed the app's sessions (sessions-page.list) was replaced by [chats.md](chats.md) (chats.list).
+
+### chat.collapse-own  [agent]
+- Steps:
+  1. Send a 3-line message, a 20-line one and a 612-character single line -> the panel shows the short one whole with no
+     visible toggle; the others show 6 lines, the count and 顯示全部.
+  2. 顯示全部 -> the whole text, 收合 with aria-expanded true; 收合 -> 6 lines again.
+  3. 對話 page -> the 612-character line shows its first 400 characters ending with … and 顯示全部.
+  4. Restart with the same data folder -> the restored long messages are collapsed.
+- Evidence: DOM dumps (shown text length, aria-expanded), screenshots.
 
 ### chat.live-turn  [agent]
 - Steps:
@@ -93,7 +118,7 @@ that folder's `events.jsonl`).
 ### chat.live-permission  [agent]
 - Steps:
   1. Ask for `git commit --allow-empty -m probe` -> a card in the page and in the inbox; the now card reads
-     agent 等你允許：Bash; 到對話處理 -> `document.activeElement` is the card's default button.
+     agent 等你允許：Bash; the inbox item's title -> the panel shows the card (到卡片 of the banner goes to 概要's card instead).
   2. 拒絕… with the reason no commits -> 你拒絕了：no commits, the agent's next text knows the reason, the inbox item goes.
   3. Ask again and 允許一次 -> 你允許了這次執行; the tool line ends 完成 and opens to its output.
 - Evidence: DOM dumps, the inbox tree, screenshots.
@@ -166,3 +191,30 @@ empty: no workspace picked, or the agent not started / working: 執行中 with t
   own turn.
 - Inputs that only change a conversation come many times a second: `HubChangedEventArgs.IsConversationOnly`.
 - A permission or session input lists the inbox's change only; the panel finds that entry by comparing transcripts.
+
+### thread.subagent-live  [agent]
+- Preconditions: a fixture workshop in the probe repository, the app on it with haiku claude-args and a DevTools port.
+- Steps:
+  1. In its chat ask for one background Agent ("Child probe") that runs `echo CHILD-BASH-RAN`, `sleep 40` and replies
+     CHILD-TEXT-DONE, and the lead to reply MAIN-LAUNCHED and end its turn -> while it runs: entries me / tool (Agent) /
+     agent / line only, `chat-typing` visible with "subagent 正在工作：general-purpose - Child probe"; `tool-toggle-<n>` of
+     the Agent entry -> `tool-output-<n>` lists "Bash echo CHILD-BASH-RAN · 完成", "Bash sleep 40 · 執行中" above the
+     launch output.
+  2. After the subagent and claude's follow-up turn -> every step 完成 under the Agent entry (haiku hands back through a
+     `SubagentHandback` step), the follow-up text is a top-level entry, 閒置, no typing line.
+  3. Restart with the same data folder -> the same entries and outputs.
+- Evidence: DOM dumps of the entries, the typing line and the expanded output; window captures.
+
+### thread.empty-turn, thread.agent-running, thread.agent-history  [auto]
+- `dotnet test -c Release --filter "AC=<case id>"` (BackgroundAgentThreadTests: claude 2.1.348's stream lines through
+  ClaudeSession into the hub, and a restore through SessionHistory).
+
+### thread.turnend-live  [agent]
+- Preconditions: as thread.subagent-live.
+- Steps:
+  1. Ask for one background Agent ("Child probe", `sleep 30`, replies CHILD-DONE); the lead replies MAIN-LAUNCHED, later
+     MAIN-FINISHED -> after MAIN-LAUNCHED and its 這一輪結束 the Agent entry reads 執行中 while the subagent sleeps.
+  2. The subagent ends -> the entry reads 完成; MAIN-FINISHED is followed by exactly one 這一輪結束, 閒置. events.jsonl has
+     the empty turn (`"empty":true` after an init), `"background":true` on the launch result and `subagentEnded`.
+  3. Restart with the same data folder -> the same thread.
+- Evidence: DOM dumps (entry kinds and text), events.jsonl, window captures.

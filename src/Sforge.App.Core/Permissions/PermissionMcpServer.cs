@@ -55,6 +55,7 @@ public sealed class PermissionTool(string pipeName, Guid sessionId, TimeProvider
             return reply switch
             {
                 null => Deny(UnreachableMessage),
+                { Allow: true, Answers: { } answers } => AllowWithAnswers(input, answers),
                 { Allow: true, Rule: { } rule } => AllowForSession(input, rule),
                 { Allow: true } => JsonSerializer.Serialize(new { behavior = "allow", updatedInput = input }),
                 _ => Deny(string.IsNullOrWhiteSpace(reply.Message) ? DeniedWithoutReason : reply.Message),
@@ -68,6 +69,20 @@ public sealed class PermissionTool(string pipeName, Guid sessionId, TimeProvider
     }
 
     private static string Deny(string message) => JsonSerializer.Serialize(new { behavior = "deny", message });
+
+    // ask-answer-wire: AskUserQuestion reads its answers from updatedInput.answers, question text to answer text.
+    private static string AllowWithAnswers(JsonElement input, IReadOnlyDictionary<string, string> answers)
+    {
+        var updated = JsonSerializer.SerializeToNode(input) as JsonObject ?? [];
+        var answersJson = new JsonObject();
+        foreach (var (question, answer) in answers)
+        {
+            answersJson[question] = answer;
+        }
+
+        updated["answers"] = answersJson;
+        return new JsonObject { ["behavior"] = "allow", ["updatedInput"] = updated }.ToJsonString();
+    }
 
     // session-rule-wire: claude keeps the rule for the session; a rule without content is the whole tool.
     private static string AllowForSession(JsonElement input, SessionRule rule)

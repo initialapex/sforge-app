@@ -17,6 +17,7 @@ internal static class ConversationText
         DeveloperMessage message => new(entry.Id, EntryKind.Me, message.Text),
         AgentMessage message => new(entry.Id, EntryKind.Agent, message.Text),
         ToolCallEntry tool => Tool(tool, localizer),
+        PermissionEntry { Ask.Questions: { } questions } asked => Asked(asked, questions, localizer),
         PermissionEntry { Outcome: PermissionOutcome.Waiting } prompt => Prompt(prompt, localizer),
         PermissionEntry prompt => new(entry.Id, EntryKind.Line, Answer(prompt, localizer), DataId: "perm-answer-" + prompt.Ask.RequestId),
         PermissionModeEntry changed =>
@@ -50,6 +51,9 @@ internal static class ConversationText
             rule);
     }
 
+    /// <summary>A subagent's name without its plugin prefix, as the workspace banner and the typing line show it (subagent-name).</summary>
+    public static string SubagentName(RunningSubagent subagent) => subagent.Name[(subagent.Name.LastIndexOf(':') + 1)..];
+
     /// <summary>The name of a permission mode as the mode button and its menu show it.</summary>
     public static string ModeName(PermissionMode mode, Localizer localizer) => localizer.Get("chat.mode." + mode.ToCliValue());
 
@@ -61,12 +65,63 @@ internal static class ConversationText
         var (result, tone) = tool.State switch
         {
             ToolCallState.Running => ("chat.tool.running", EntryTone.Busy),
-            ToolCallState.Done => ("chat.tool.done", EntryTone.Good),
-            _ => ("chat.tool.failed", EntryTone.Bad),
+            ToolCallState.Done => (tool.Name == AskUserQuestion.ToolName ? "chat.ask.toolAnswered" : "chat.tool.done", EntryTone.Good),
+            _ => (tool.Name == AskUserQuestion.ToolName ? "chat.ask.toolWithdrawn" : "chat.tool.failed", EntryTone.Bad),
         };
-        var text = tool.Argument is { } argument ? $"{tool.Name} {argument}" : tool.Name;
-        return new(tool.Id, EntryKind.Tool, text, tool.Output, localizer.Get(result), tone);
+        return new(tool.Id, EntryKind.Tool, ToolLine(tool.Name, tool.Argument), Detail(tool, localizer), localizer.Get(result), tone);
     }
+
+    // The steps of the subagent an Agent call started, one line each, above the call's own output (fold-shape decision).
+    private static string? Detail(ToolCallEntry tool, Localizer localizer)
+    {
+        if (tool.Steps.IsEmpty)
+        {
+            return tool.Output;
+        }
+
+        var lines = tool.Steps.Select(s => s.Text is { } text ? FirstLine(text) : $"{ToolLine(s.Name, s.Argument)} · {StateText(s.State, localizer)}");
+        return string.Join("\n", tool.Output is { } output ? [.. lines, output] : lines);
+    }
+
+    private static string ToolLine(string? name, string? argument) => argument is null ? name ?? string.Empty : $"{name} {argument}";
+
+    private static string StateText(ToolCallState? state, Localizer localizer) => localizer.Get(state switch
+    {
+        ToolCallState.Done => "chat.tool.done",
+        ToolCallState.Failed => "chat.tool.failed",
+        _ => "chat.tool.running",
+    });
+
+    private static string FirstLine(string text) => text.Split('\n', 2)[0].TrimEnd('\r');
+
+    // An AskUserQuestion prompt (ask-mockup): the question card while it waits, 你回答了 (app 已替你回答 … when the app
+    // answered it) with each answer once answered, and 這些問題已取消 once withdrawn or denied.
+    private static EntryView Asked(PermissionEntry prompt, IReadOnlyList<AskQuestion> questions, Localizer localizer)
+    {
+        var request = prompt.Ask.RequestId;
+        switch (prompt.Outcome)
+        {
+            case PermissionOutcome.Waiting:
+                var title = localizer.Format("ask.title", questions.Count);
+                return new(prompt.Id, EntryKind.Ask, title, Ask: AskCard(request, title, questions, null));
+            case PermissionOutcome.Allowed when prompt.Answers is { } answers:
+                // The app's own answer reads as the workshop's receipt: app 已替你回答 <header> 卡 (receipt).
+                var answered = prompt.ByApp
+                    ? localizer.Format("detailCard.answeredByApp", questions.Count > 0 ? questions[0].Header : string.Empty)
+                    : localizer.Get("chat.ask.answered");
+                return new(prompt.Id, EntryKind.Answered, answered, DataId: "ask-answered-" + request, Ask: AskCard(request, answered, questions, answers));
+            default:
+                return new(prompt.Id, EntryKind.Line, localizer.Get("chat.ask.withdrawn"), At: prompt.At, DataId: "ask-withdrawn-" + request);
+        }
+    }
+
+    private static AskView AskCard(string request, string title, IReadOnlyList<AskQuestion> questions, IReadOnlyDictionary<string, string>? answers) =>
+        new(request, title, [.. questions.Select(q => new AskQuestionView(
+            q.Header,
+            q.Question,
+            q.MultiSelect,
+            [.. q.Options.Select(o => new AskOptionView(o.Label, o.Description))],
+            answers is not null && answers.TryGetValue(q.Question, out var answer) ? answer : null))]);
 
     private static EntryView Prompt(PermissionEntry prompt, Localizer localizer)
     {

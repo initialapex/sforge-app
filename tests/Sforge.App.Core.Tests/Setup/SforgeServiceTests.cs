@@ -59,6 +59,22 @@ public class SforgeServiceTests
     }
 
     [Fact]
+    [Trait("AC", "envcheck.app-cli-version")]
+    public async Task Check_DoctorAnswers_ReadsTheExesVersion()
+    {
+        _files.Files[Exe] = string.Empty;
+        _runner.On(r => IsExe(r) && r.Arguments.SequenceEqual(["--version"]), FakeProcessRunner.Exited(0, "0.3.0-alpha5-6-gbb5ff57\r\n"));
+        _runner.On(IsExe, FakeProcessRunner.Exited(0, """
+            { "exitCode": 0, "message": "", "data": { "minimums": { "claude": "2.1.280" }, "items": [], "summary": { "ok": 0, "need": 0, "block": 0, "wait": 0 } } }
+            """));
+
+        var outcome = await Service().CheckAsync(Folder);
+
+        Assert.Equal(CheckProblem.None, outcome.Problem);
+        Assert.Equal("0.3.0-alpha5-6-gbb5ff57", outcome.ExeVersion);
+    }
+
+    [Fact]
     [Trait("AC", "envcheck.cli-problem")]
     public async Task Check_DoctorPrintsNoise_IsCliFailed_WithTheMessage()
     {

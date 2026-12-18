@@ -5,8 +5,8 @@ first in the rail, and the first full read switches to it when something waits, 
 grouped 等你 (waiting), 執行中 (running), 閒置 (idle) in that order, each group with its count; an empty group is
 left out and rows keep the CLI's order. A row shows the title, the id, a type chip, a "終端機" chip when a
 terminal's agent was the last one at work (not for the app's own), a six-segment phase bar
-spec..pr with "phase · n/6" (a phase outside the six shows its name and no filled segment), the state dot and
-label, "最後更新 <relative time>" when an agent ever ran there, the inbox badges of the workspace (workspaces.badges):
+spec..pr with "phase · n/6" (a phase outside the six shows its name and no filled segment), the state dot (orange
+waiting, blue `App.Brush.Running` running, gray idle) and label, "最後更新 <relative time>" when an agent ever ran there, the inbox badges of the workspace (workspaces.badges):
 "N 待決定", "N 權限確認" (warning red when one is risky), "N 要驗收", "已合併" (green), and 「開啟」
 (`WorkspaceOpen-<id>`), which shows the workspace detail ([detail.md](detail.md)). A workspace whose app session
 failed reads 已停止（錯誤） with a red dot and a red border and sits first in 等你. 「對話」 (`WorkspaceChat-<id>`) shows its conversation in the chat panel ([chat-panel.md](chat-panel.md)); the
@@ -27,6 +27,23 @@ The header shows "工作區" with the count, the lead line, "<relative time>更�
 「重新整理」. Before the first list the page reads "正在讀取工作區…"; with no workspace it reads "這個 repo 沒有還沒
 結束的工作區。在 Claude Code 裡用 /sforge:forge 開始一個任務。"; a failed list shows "無法讀取工作區：<message>" in
 warning red above the last rows, which stay.
+
+已結束 (finished workshops): under the title a 進行中 | 已結束 filter (radio buttons; 進行中 at every start and for
+another repository). 已結束 lists every archived task of `sforge archive list --json` (run in the main checkout with
+the exe of the environment check), newest closed first, grouped 今天 / 昨天 / 本週稍早 (from Monday of this week) / by
+month (`WorkspaceGroup-today|yesterday|week|yyyy-MM`, title "2026 年 11 月"), each with its count. A row shows the
+title, id, type chip, the reason of an abandoned one ("原因：…"), the result (✓ 已合併 / ✓ 已發佈 in ok green, ✕ 已放棄
+muted), "#n ↗" for a PR (the browser), the closing time ("HH:mm" today, else "MM/dd（週）HH:mm"), "歷時 …" and
+「開啟」, which shows the read-only detail ([detail.md](detail.md)); no chat, state, badges or phase bar. The scroll
+position of 已結束 is kept while the app runs: 「‹ 工作區」 from a finished workshop returns to it. The count and
+the lead ("這個 repo 已經結束的工作區，最新結束的在最上面。") follow the filter. The archive is read the first time 已結束
+shows, on 「重新整理」 while 已結束 shows, and on the next showing after a workspace left the live list; the first read
+shows "正在讀取已結束的工作區…". No archived task: "這個 repo 還沒有已結束的工作區。合併、發佈，或附上原因放棄的工作區會出現在
+這裡。"; a failed read: "無法讀取已結束的工作區：<message>"; a CLI without `archive` (usage exit 64): "目前的 sforge CLI 還
+不能列出已結束的工作區。在 Claude Code 裡執行 /sforge:setup --cli 更新。"; with either error and no list read before,
+`WorkspacesCount` is hidden instead of showing 0. A workshop abandoned without a reason is not
+archived. The search box (已結束 only; Ctrl+F focuses it, Esc clears it) keeps the rows whose title or id contains
+the text, any case, and drops empty groups; no match shows "沒有標題或 ID 含「…」的已結束工作區。" with 「清除搜尋」.
 
 Behind the page is the state hub (`ForgeHub`, Sforge.App.Core/Hub): one immutable `HubState` snapshot plus a
 `Changed` event with the list of changes; the page only subscribes. `WorkspaceSource` runs `sforge list` with the
@@ -64,6 +81,12 @@ overlap and queue one more; there is no periodic re-read. A detail leaves with i
 | `WorkspaceTerminal-<id>` | "終端機" chip (only when a terminal's agent was last at work) |
 | `WorkspacePhase-<id>`, `WorkspacePhaseBar-<id>` | "target · 2/6", and the bar |
 | `WorkspaceState-<id>`, `WorkspaceTime-<id>` | 等你 / 執行中 / 閒置 / 已停止（錯誤）, and "最後更新 …" (only when an agent ever ran) |
+| `WorkspacesFilter-Active`, `WorkspacesFilter-Finished` | The 進行中 / 已結束 radio buttons (UIA SelectionItemPattern.IsSelected) |
+| `FinishedSearch`, `FinishedNoMatch`, `FinishedSearchClear` | 已結束 only: the search box, the no-match text and its 「清除搜尋」 |
+| `WorkspaceGroup-<today\|yesterday\|week\|yyyy-MM>` | A closing-day group of 已結束, with `WorkspaceGroupTitle-<key>` and `WorkspaceGroupCount-<key>` |
+| `FinishedRow-<id>`, `FinishedTitle-<id>`, `FinishedId-<id>`, `FinishedType-<id>`, `FinishedReason-<id>` | A finished row (Name = title) and its texts; the reason only when abandoned with one |
+| `FinishedResult-<id>`, `FinishedPr-<id>` | "✓ 已合併" / "✓ 已發佈" / "✕ 已放棄", and the PR link (Name "#n", only with a PR) |
+| `FinishedClosed-<id>`, `FinishedDuration-<id>`, `FinishedOpen-<id>` | Closing time, "歷時 …", and 「開啟」 |
 
 ## Fixture repository
 
@@ -91,7 +114,44 @@ writes your own session's state file. Run `sforge state set <idle|running|waitin
 repository has no red item (git-hooks and repo-cli are orange), so the app shows the environment check:
 `sforge ui click CheckEnter`, then `sforge ui wait WorkspacesCount --match "." --timeout 30`.
 
+### Finished workshops (finished.live)
+
+A real archive needs a sforge CLI that has `archive` (0.5.0 or later; 0.4.2 answers "Unknown command 'archive'.").
+In a fixture repository made as above (with `$cli` that CLI), make one abandoned-with-a-reason and one closed task:
+
+```powershell
+Push-Location $fx
+& $cli start --type feat --name gone --title "Fixture abandoned"
+& $cli start --type feat --name done --title "Fixture merged"
+$gone = (Get-ChildItem "$fx\.claude\worktrees" -Filter '*-gone').Name
+& $cli abandon $gone --yes --reason "verify finished"
+$done = (Get-ChildItem "$fx\.claude\worktrees" -Filter '*-done').Name
+git -C "$fx\.claude\worktrees\$done" commit -q --allow-empty -m "feat: fixture"
+git merge -q --no-ff feat/done -m "Merge feat/done"   # the branch name sforge start printed
+& $cli close $done
+& $cli archive list --json                              # both tasks, newest closed first
+Pop-Location
+```
+
+Abandoning without `--reason` archives nothing: such a task never shows in 已結束.
+
 ## Cases
+
+### cli.archive / finished.filter / finished.list / finished.search / finished.states  [auto]
+`SforgeCliArchiveTests` (Data/archive-*.json) and `WorkspacesFinishedTests`: `dotnet test -c Release --filter "AC=finished.filter|AC=finished.list|AC=finished.search|AC=finished.states"`.
+
+### finished.live  [agent]
+- Preconditions: the fixture of "Finished workshops" above; the app launched on it with that CLI, `CheckEnter`
+  clicked.
+- Steps:
+  1. `NavWorkspaces`, click `WorkspacesFilter-Finished` -> `FinishedRow-<done>` above `FinishedRow-<gone>` (tree of
+     `WorkspaceGroup-today`), `FinishedResult-*` "✓ 已合併" / "✕ 已放棄", `FinishedReason-<gone>` "原因：verify
+     finished", `FinishedClosed-*` "HH:mm".
+  2. Type part of one title into `FinishedSearch` -> only that row; Esc in the box -> both rows.
+  3. `FinishedOpen-<gone>` -> the read-only detail as [detail.md](detail.md) finished.detail says; `DetailBack` ->
+     `WorkspacesFilter-Finished` still selected.
+  4. `FinishedOpen-<done>` -> `DetailResult` "已合併"; 驗收 shows the archived results.
+- Evidence: tree.txt and a screenshot per step.
 
 ### hub.snapshot-changes / hub.list-failure / hub.dispatch / cli.list-fields  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (ForgeHubTests, SforgeCliTests).
@@ -228,7 +288,8 @@ repository has no red item (git-hooks and repo-cli are orange), so the app shows
 
 ## States
 default: grouped rows / loading: "正在讀取工作區…" before the first list / empty: the empty text / error: the
-warning-red line above the kept rows / disabled: n/a
+warning-red line above the kept rows / disabled: n/a. 已結束 has its own loading, empty and error texts (the same
+AutomationIds), the too-old-CLI line, and the no-match box.
 
 ## Gotchas
 - An interrupted turn and a killed claude leave `running` in the session's state file for good (no Stop hook runs). A CLI

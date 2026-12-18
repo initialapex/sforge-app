@@ -6,7 +6,8 @@ with no window (`Program.Main`). It hands the request over the named pipe `sforg
 DACL allows only the current user, to the running app's `PermissionBroker`. For Bash and PowerShell commands the
 broker runs `sforge guard --command <command> --cwd <worktree> --json`: "ask" is Risky with guard's findings,
 "allow" is Normal, a guard that cannot run is Risky with the note "sforge guard could not check: <why>"; other
-tools are Normal without guard. The broker raises `PermissionAsked` with the rule "allow for this session" would add
+tools are Normal without guard. AskUserQuestion carries its parsed questions, has no session rule, and is answered with
+`updatedInput.answers` ([ask.md](ask.md)). The broker raises `PermissionAsked` with the rule "allow for this session" would add
 (`SessionRules.For`: Bash `<first word> *`, or the first two words for git, dotnet, npm and other subcommand tools;
 none for a chained, substituted or assigning command, PowerShell, or a Risky prompt; other tools the whole tool).
 `Answer` returns `{"behavior":"allow","updatedInput":...}`, with `"updatedPermissions":[{"type":"addRules",

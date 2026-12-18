@@ -82,6 +82,13 @@ public sealed class SforgeCli(string exePath, IProcessRunner runner, TimeSpan ti
         return CliResult<CliResponse>.Failed(FirstLine(result.StdOut, result.StdErr) ?? $"{ExePath} exited with code {result.ExitCode} without output.");
     }
 
+    /// <summary><c>sforge --version</c>: the first non-empty line it prints, or null when it did not answer with exit code 0.</summary>
+    public async Task<string?> VersionAsync(CancellationToken cancellationToken = default)
+    {
+        var result = await runner.RunAsync(new ProcessRequest(ExePath, ["--version"], null, timeout), cancellationToken).ConfigureAwait(false);
+        return result is { Started: true, TimedOut: false, ExitCode: 0 } ? FirstLine(result.StdOut) : null;
+    }
+
     /// <summary><c>sforge doctor --repo &lt;folder&gt; --json</c>: a report even when items are not ok.</summary>
     public async Task<CliResult<DoctorReport>> DoctorAsync(string folder, CancellationToken cancellationToken = default)
     {
@@ -134,6 +141,24 @@ public sealed class SforgeCli(string exePath, IProcessRunner runner, TimeSpan ti
         ReadWorkshopAsync<VerifyList>(worktree, ["verify", "list"], Normalize, cancellationToken);
 
     /// <summary>
+    /// <c>sforge archive list --json</c>, run inside the main checkout <paramref name="repository"/>: the finished
+    /// workshops, newest closed first; TooOld when the exe has no archive command.
+    /// </summary>
+    public Task<CliResult<IReadOnlyList<ArchivedTask>>> ArchiveListAsync(string repository, CancellationToken cancellationToken = default) =>
+        ReadWorkshopAsync<IReadOnlyList<ArchivedTask>>(repository, ["archive", "list"], list => list, cancellationToken);
+
+    /// <summary>
+    /// <c>sforge archive show &lt;id&gt; --json</c>, run inside the main checkout <paramref name="repository"/>; TooOld when
+    /// the exe has no archive command.
+    /// </summary>
+    public Task<CliResult<ArchivedTaskDetail>> ArchiveShowAsync(string repository, string taskId, CancellationToken cancellationToken = default) =>
+        ReadWorkshopAsync<ArchivedTaskDetail>(
+            repository,
+            ["archive", "show", taskId],
+            detail => detail with { Req = Normalize(detail.Req), Verify = detail.Verify is null ? null : Normalize(detail.Verify) },
+            cancellationToken);
+
+    /// <summary>
     /// <c>sforge close &lt;id&gt; --json</c>, run inside the main checkout <paramref name="repository"/>: the envelope as the
     /// CLI printed it (its exitCode is 0 when the workshop was closed).
     /// </summary>
@@ -176,7 +201,7 @@ public sealed class SforgeCli(string exePath, IProcessRunner runner, TimeSpan ti
             reason is null ? ["abandon", workspaceId, "--yes"] : ["abandon", workspaceId, "--yes", "--reason", reason],
             cancellationToken);
 
-    // A view of the workshop the worktree belongs to; an exe that does not know the command is too old.
+    // A view read in the worktree (or the main checkout for archive); an exe that does not know the command is too old.
     private async Task<CliResult<T>> ReadWorkshopAsync<T>(string worktree, string[] arguments, Func<T, T> normalize, CancellationToken cancellationToken)
         where T : class
     {

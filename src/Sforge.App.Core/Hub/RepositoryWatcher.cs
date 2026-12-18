@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Sforge.App.Core.Review;
 
 namespace Sforge.App.Core.Hub;
 
@@ -38,7 +39,7 @@ public interface IRepositoryWatcher : IDisposable
 
 /// <summary>
 /// FileSystemWatcher on <c>&lt;repo&gt;/&lt;worktreeRoot&gt;</c> (folders, not recursive) and on each workspace's
-/// <c>.sforge</c> folder, passing on only <c>req.md</c>, <c>verify.json</c> and <c>sessions/*.json</c>.
+/// <c>.sforge</c> folder, passing on only <c>req.md</c> (and <c>review-replies.md</c> as req), <c>verify.json</c> and <c>sessions/*.json</c>.
 /// </summary>
 public sealed class RepositoryWatcher : IRepositoryWatcher
 {
@@ -111,7 +112,9 @@ public sealed class RepositoryWatcher : IRepositoryWatcher
         }
 
         var name = relativeName.Replace('/', Path.DirectorySeparatorChar);
-        if (string.Equals(name, "req.md", StringComparison.OrdinalIgnoreCase))
+        // The agent's review replies show on the 規格 tab, which a full details read refreshes like the req.
+        if (string.Equals(name, "req.md", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, ReviewPaths.RepliesFileName, StringComparison.OrdinalIgnoreCase))
         {
             return WorkspaceFile.Req;
         }

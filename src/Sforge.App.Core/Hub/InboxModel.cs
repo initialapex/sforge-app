@@ -6,6 +6,9 @@ namespace Sforge.App.Core.Hub;
 /// <summary>A permission prompt of an app session that waits for the developer, with the time it arrived.</summary>
 public sealed record PendingPermission(PermissionAsked Ask, DateTimeOffset At);
 
+/// <summary>An AskUserQuestion prompt and its answer (<see cref="PermissionAnswer.Answers"/> set), answered at <see cref="At"/>.</summary>
+public sealed record AnsweredQuestions(PermissionAsked Ask, PermissionAnswer Answer, DateTimeOffset At);
+
 /// <summary>Where an app session is: running, stopped by the app, or ended on its own (failed).</summary>
 public enum AgentSessionState
 {
@@ -206,16 +209,33 @@ public static class InboxReducer
             return (state, []);
         }
 
+        // The session's next prompt replaces the receipt of its last answered question (receipt decision).
         var pending = new PendingPermission(requested.Ask, requested.At);
-        return (state with { Permissions = [.. state.Permissions, pending] }, [new PermissionAdded(pending)]);
+        return (
+            state with
+            {
+                Permissions = [.. state.Permissions, pending],
+                Receipts = [.. state.Receipts.Where(r => r.Ask.SessionId != requested.Ask.SessionId)],
+            },
+            [new PermissionAdded(pending)]);
     }
 
+    // An answered question leaves its session's receipt; a withdrawn question or an answered permission leaves none.
     private static (HubState, IReadOnlyList<HubChange>) ResolvePermission(HubState state, PermissionResolved resolved)
     {
         var pending = state.Permissions.FirstOrDefault(p => p.Ask.RequestId == resolved.RequestId);
-        return pending is null
-            ? (state, [])
-            : (state with { Permissions = [.. state.Permissions.Where(p => p != pending)] }, [new PermissionRemoved(pending)]);
+        if (pending is null)
+        {
+            return (state, []);
+        }
+
+        var receipts = state.Receipts.Where(r => r.Ask.SessionId != pending.Ask.SessionId).ToList();
+        if (resolved.Answer is { Answers: not null } answer && pending.Ask.Questions is not null)
+        {
+            receipts.Add(new AnsweredQuestions(pending.Ask, answer, resolved.At));
+        }
+
+        return (state with { Permissions = [.. state.Permissions.Where(p => p != pending)], Receipts = receipts }, [new PermissionRemoved(pending)]);
     }
 
     // Its prompts go with it: nobody waits for their answer any more.

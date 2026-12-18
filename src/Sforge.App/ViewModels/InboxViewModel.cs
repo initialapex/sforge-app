@@ -164,6 +164,11 @@ public sealed partial class InboxViewModel : ObservableObject
         string? time;
         switch (item)
         {
+            case PermissionItem { Permission.Ask.Questions: not null } question:
+                // ask-no-permission: an AskUserQuestion prompt is a question item, never a permission item.
+                view = Reuse(next, "question:" + question.Permission.Ask.RequestId, () => new QuestionItemViewModel(question, _sessions, _localizer));
+                time = Ago(question.Permission.At);
+                break;
             case PermissionItem permission:
                 view = Reuse(next, "permission:" + permission.Permission.Ask.RequestId, () => new PermissionItemViewModel(permission, _sessions, _localizer));
                 time = Ago(permission.Permission.At);
@@ -579,7 +584,7 @@ public sealed partial class DecisionGroupViewModel : InboxItemViewModel
     private readonly ForgeHub _hub;
     private readonly IConversations? _conversations;
     private readonly IFolderOpener _folders;
-    private readonly INotificationService _notifications;
+    private readonly INotificationService? _notifications;
     private readonly Localizer _localizer;
     private readonly TimeProvider _time;
 
@@ -587,7 +592,7 @@ public sealed partial class DecisionGroupViewModel : InboxItemViewModel
     private SentAnswers? _sent;
     private bool _isSending;
 
-    public DecisionGroupViewModel(string workspaceId, ForgeHub hub, IConversations? conversations, IFolderOpener folders, INotificationService notifications, Localizer localizer, TimeProvider time)
+    public DecisionGroupViewModel(string workspaceId, ForgeHub hub, IConversations? conversations, IFolderOpener folders, INotificationService? notifications, Localizer localizer, TimeProvider time)
     {
         ArgumentNullException.ThrowIfNull(localizer);
         _hub = hub;
@@ -622,7 +627,19 @@ public sealed partial class DecisionGroupViewModel : InboxItemViewModel
     /// <summary>True when the app has a session of its own in the workspace (answerable-rule).</summary>
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SendCommand))]
+    [NotifyPropertyChangedFor(nameof(ShowsActions))]
     private bool _isAnswerable;
+
+    /// <summary>
+    /// False on the 規格 tab: the picked answers go with 送出 review there, so the group shows no send of its own
+    /// (open-cards-in-review). The inbox keeps it.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsActions))]
+    private bool _showsSend = true;
+
+    /// <summary>True when the send row (送出回答, 已送出, the confirmation) shows.</summary>
+    public bool ShowsActions => IsAnswerable && ShowsSend;
 
     /// <summary>"送出回答（n）", or "送出中…" while a send runs.</summary>
     [ObservableProperty]
@@ -657,7 +674,10 @@ public sealed partial class DecisionGroupViewModel : InboxItemViewModel
     /// <summary>開啟工作區資料夾.</summary>
     public string OpenFolderLabel { get; }
 
-    /// <summary>Takes the workspace's cards, draft and app session from a new snapshot; a card whose entry is unchanged stays.</summary>
+    /// <summary>
+    /// Takes the workspace's cards, draft and app session from a new snapshot; a card whose entry is unchanged stays.
+    /// An entry whose after: names another entry of <paramref name="open"/> is a locked card (the inbox passes none).
+    /// </summary>
     internal void Update(HubState state, WorkspaceInfo workspace, IReadOnlyList<OpenView> open)
     {
         _path = workspace.Path;
@@ -666,21 +686,31 @@ public sealed partial class DecisionGroupViewModel : InboxItemViewModel
         IsAnswerable = WorkspaceSessions.Find(state, workspace.Id) is not null;
         ReadOnlyText = IsAnswerable ? null : _localizer.Get("inbox.readOnly.text");
         PhaseText = workspace.Phase;
-        CountText = _localizer.Format("inbox.decide.count", open.Count);
         var cards = open
             .Select(entry => Cards.FirstOrDefault(c => c.Shows(entry)) ?? new DecisionCardViewModel(workspace.Id, entry, _localizer, SetAnswer))
             .ToList();
         Collections.Sync(Cards, cards);
-        foreach (var card in cards)
+        foreach (var (card, entry) in cards.Zip(open))
         {
-            card.IsReadOnly = !IsAnswerable;
+            var waitsFor = WaitsFor(entry, open);
+            card.IsLocked = waitsFor is not null;
+            card.LockedText = waitsFor is null ? null : _localizer.Format("wsSpec.locked", waitsFor);
+            card.IsReadOnly = !IsAnswerable || card.IsLocked;
             card.Sync(draft?.Answers.GetValueOrDefault(card.Slug), _sent?.Answers.GetValueOrDefault(card.Slug));
         }
 
-        AnsweredCount = cards.Count(c => c.IsAnswered);
+        CountText = _localizer.Format("inbox.decide.count", cards.Count(c => !c.IsLocked));
+        AnsweredCount = cards.Count(c => c.IsAnswered && !c.IsLocked);
         SentText = _sent is null ? null : _localizer.Format("inbox.sent", SentTime(_sent.At));
         Refresh();
     }
+
+    // open-card-rule: the name of another Open entry that this entry's after: waits for; null when it waits for none.
+    private static string? WaitsFor(OpenView entry, IReadOnlyList<OpenView> open) =>
+        entry.After?.Trim() is { Length: > 0 } after
+        && open.Any(o => !ReferenceEquals(o, entry) && string.Equals(o.Name, after, StringComparison.Ordinal))
+            ? after
+            : null;
 
     // The draft lives in the hub (draft-store): the card reads its answer back from there.
     private void SetAnswer(string slug, CardAnswer answer) =>
@@ -725,14 +755,8 @@ public sealed partial class DecisionGroupViewModel : InboxItemViewModel
     // message-text, resend-scope: the header, then one line per answered card in card order; the picks stay.
     private async Task DeliverAsync()
     {
-        var answered = Cards.Where(c => c.IsAnswered).ToList();
         var answers = Answered();
-        var text = string.Join(
-            "\n",
-            [
-                _localizer.Format("inbox.copy.header", WorkspaceId!),
-                .. answered.Select(c => _localizer.Format("inbox.send.line", c.Slug, c.Question, c.AnswerText)),
-            ]);
+        var text = string.Join("\n", [_localizer.Format("inbox.copy.header", WorkspaceId!), .. AnswerLines()]);
 
         SendErrorText = null;
         _isSending = true;
@@ -752,25 +776,42 @@ public sealed partial class DecisionGroupViewModel : InboxItemViewModel
         if (isSent)
         {
             _hub.Apply(new DraftSent(WorkspaceId!, answers, _time.GetUtcNow()));
-            _notifications.Show(_localizer.Get("inbox.sent.toast"), _localizer.Get("inbox.sent.openChat"), () => ShowChat(ChatFocus.End));
+            _notifications?.Show(_localizer.Get("inbox.sent.toast"), _localizer.Get("inbox.sent.openChat"), () => ShowChat(ChatFocus.End));
             return;
         }
 
         // send-error-place: the line stays in the group until the next send; the Snackbar says it too.
         SendErrorText = _localizer.Format("inbox.send.error", FailureReason());
-        _notifications.Show(SendErrorText);
+        _notifications?.Show(SendErrorText);
     }
 
-    // The last line of the stderr tail of an app session the send left failed; otherwise the agent just did not get it.
-    private string FailureReason() =>
-        WorkspaceSessions.Find(_hub.State, WorkspaceId!) is { State: AgentSessionState.Failed, StdErrTail: { } tail }
+    private string FailureReason() => FailureReason(_hub.State, WorkspaceId!, _localizer);
+
+    /// <summary>
+    /// Why a send did not reach the agent: the last line of the stderr tail of an app session the send left failed;
+    /// otherwise the agent just did not get it. The 規格 tab's review says it the same way.
+    /// </summary>
+    internal static string FailureReason(HubState state, string workspaceId, Localizer localizer) =>
+        WorkspaceSessions.Find(state, workspaceId) is { State: AgentSessionState.Failed, StdErrTail: { } tail }
         && tail.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.Length > 0) is { } line
             ? line
-            : _localizer.Get("inbox.send.noAnswer");
+            : localizer.Get("inbox.send.noAnswer");
 
-    // The answers that count, by slug: what a send sends.
-    private Dictionary<string, CardAnswer> Answered() =>
-        Cards.Where(c => c.IsAnswered && c.Answer is not null).ToDictionary(c => c.Slug, c => c.Answer!, StringComparer.Ordinal);
+    /// <summary>One line per answered card in card order, as a send writes them (message-text).</summary>
+    internal IReadOnlyList<string> AnswerLines() =>
+    [
+        .. Cards.Where(c => c.IsAnswered && !c.IsLocked).Select(c => c.Question.Length > 0
+            ? _localizer.Format("inbox.send.line", c.Slug, c.Question, c.AnswerText)
+            : _localizer.Format("inbox.send.lineNoQuestion", c.Slug, c.AnswerText)),
+    ];
+
+    /// <summary>The answers that count, by slug: what a send sends.</summary>
+    internal Dictionary<string, CardAnswer> Answered() =>
+        Cards.Where(c => c.IsAnswered && !c.IsLocked && c.Answer is not null).ToDictionary(c => c.Slug, c => c.Answer!, StringComparer.Ordinal);
+
+    /// <summary>The answers that count and differ from the ones last sent: what 送出 review would send anew.</summary>
+    internal int UnsentCount =>
+        Answered().Count(a => _sent is null || !_sent.Answers.TryGetValue(a.Key, out var was) || was != a.Value);
 
     private bool IsSent(Dictionary<string, CardAnswer> answers) =>
         _sent is { } sent
@@ -828,6 +869,7 @@ public sealed partial class DecisionCardViewModel : ObservableObject
         OtherLabel = localizer.Get("inbox.card.other");
         OtherPlaceholder = localizer.Get("inbox.card.otherPlaceholder");
         WhyText = string.IsNullOrWhiteSpace(entry.Why) ? null : localizer.Format("inbox.card.why", entry.Why);
+        HintText = Question.Length == 0 && Options.Count == 0 ? localizer.Get("inbox.card.unformatted") : null;
         _stateText = _waitingText;
     }
 
@@ -843,6 +885,9 @@ public sealed partial class DecisionCardViewModel : ObservableObject
 
     public string Question { get; }
 
+    /// <summary>What a screen reader reads for the card: the question, or the slug of an entry without one.</summary>
+    public string AccessibleName => Question.Length > 0 ? Question : Slug;
+
     public IReadOnlyList<CardOptionViewModel> Options { get; }
 
     /// <summary>其他.</summary>
@@ -853,9 +898,22 @@ public sealed partial class DecisionCardViewModel : ObservableObject
     /// <summary>"理由：…", or null when the entry has no why.</summary>
     public string? WhyText { get; }
 
+    /// <summary>
+    /// The hint of an entry that came without question and options (unformatted-open-entry); null otherwise.
+    /// </summary>
+    public string? HintText { get; }
+
     /// <summary>True when the card only shows the entry: no pick, no 其他 (read-only-card).</summary>
     [ObservableProperty]
     private bool _isReadOnly;
+
+    /// <summary>True while the entry's after: names an entry still in Open; a locked card cannot be answered.</summary>
+    [ObservableProperty]
+    private bool _isLocked;
+
+    /// <summary>"等「&lt;after&gt;」回答後才能決定" while <see cref="IsLocked"/>; null otherwise.</summary>
+    [ObservableProperty]
+    private string? _lockedText;
 
     /// <summary>"已選，待送出" once an answer that counts is picked; null otherwise.</summary>
     [ObservableProperty]
@@ -925,7 +983,7 @@ public sealed partial class DecisionCardViewModel : ObservableObject
 
     partial void OnIsOtherSelectedChanged(bool value)
     {
-        if (value && !_syncing && !IsReadOnly)
+        if (value && !_syncing && CanAnswer)
         {
             _answer(Slug, new CardAnswer(null, OtherText));
         }
@@ -933,7 +991,7 @@ public sealed partial class DecisionCardViewModel : ObservableObject
 
     partial void OnOtherTextChanged(string value)
     {
-        if (IsOtherSelected && !_syncing && !IsReadOnly)
+        if (IsOtherSelected && !_syncing && CanAnswer)
         {
             _answer(Slug, new CardAnswer(null, value));
         }
@@ -941,11 +999,13 @@ public sealed partial class DecisionCardViewModel : ObservableObject
 
     private void Pick(int index)
     {
-        if (!_syncing && !IsReadOnly)
+        if (!_syncing && CanAnswer)
         {
             _answer(Slug, new CardAnswer(index, null));
         }
     }
+
+    private bool CanAnswer => !IsReadOnly && !IsLocked;
 
     // open-card-rule: the options split at "|", in order.
     private static IEnumerable<string> OptionTexts(OpenView entry) =>

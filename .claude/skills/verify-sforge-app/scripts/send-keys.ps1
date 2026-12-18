@@ -9,7 +9,7 @@
 .PARAMETER Keys
     One chord: modifiers and one key joined by '+', for example 'Ctrl+Alt+N', 'Enter', 'Esc', 'Shift+Enter', 'F5'.
     Modifiers: Ctrl, Alt, Shift, Win. Keys: a letter or digit, Enter, Esc, Tab, Space, Backspace, Delete, Up, Down,
-    Left, Right, Home, End, F1-F12.
+    Left, Right, Home, End, PageUp, PageDown, F1-F12.
 
 .PARAMETER Text
     Text to type, as Unicode characters (any language; it does not go through the keyboard layout or the IME).
@@ -55,6 +55,7 @@ public static class SforgeSendKeys
     struct INPUT { public uint Type; public INPUTUNION U; }
 
     const uint INPUT_KEYBOARD = 1;
+    const uint KEYEVENTF_EXTENDEDKEY = 0x0001;
     const uint KEYEVENTF_KEYUP = 0x0002;
     const uint KEYEVENTF_UNICODE = 0x0004;
 
@@ -89,14 +90,21 @@ public static class SforgeSendKeys
         }
     }
 
+    // Navigation keys (arrows, Home, End, Page Up/Down, Delete) are extended keys: without the flag Windows
+    // reports them as the numeric keypad keys.
+    static uint Extended(ushort vk)
+    {
+        return (vk >= 0x21 && vk <= 0x28) || vk == 0x2E ? KEYEVENTF_EXTENDEDKEY : 0u;
+    }
+
     // Presses the modifiers in order, then the key, then releases all in reverse order.
     public static void Chord(ushort[] vks)
     {
         var inputs = new INPUT[vks.Length * 2];
         for (var i = 0; i < vks.Length; i++)
         {
-            inputs[i] = Key(vks[i], 0, 0);
-            inputs[inputs.Length - 1 - i] = Key(vks[i], 0, KEYEVENTF_KEYUP);
+            inputs[i] = Key(vks[i], 0, Extended(vks[i]));
+            inputs[inputs.Length - 1 - i] = Key(vks[i], 0, Extended(vks[i]) | KEYEVENTF_KEYUP);
         }
 
         Send(inputs);
@@ -118,7 +126,7 @@ function Get-VirtualKey([string]$name) {
         'ctrl' = 0x11; 'control' = 0x11; 'alt' = 0x12; 'shift' = 0x10; 'win' = 0x5B
         'enter' = 0x0D; 'return' = 0x0D; 'esc' = 0x1B; 'escape' = 0x1B; 'tab' = 0x09; 'space' = 0x20
         'backspace' = 0x08; 'delete' = 0x2E; 'up' = 0x26; 'down' = 0x28; 'left' = 0x25; 'right' = 0x27
-        'home' = 0x24; 'end' = 0x23
+        'home' = 0x24; 'end' = 0x23; 'pageup' = 0x21; 'pagedown' = 0x22
     }
     $key = $name.Trim().ToLowerInvariant()
     if ($named.ContainsKey($key)) { return [uint16]$named[$key] }

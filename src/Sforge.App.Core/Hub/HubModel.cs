@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Immutable;
+using Sforge.App.Core.Chat;
 using Sforge.App.Core.Cli;
 
 namespace Sforge.App.Core.Hub;
@@ -94,6 +95,8 @@ public sealed record HubState(
     private static readonly IReadOnlyDictionary<string, ReviewDraft> NoDrafts = new Dictionary<string, ReviewDraft>(StringComparer.Ordinal);
 
     private static readonly IReadOnlyDictionary<Guid, Transcript> NoTranscripts = new Dictionary<Guid, Transcript>();
+    private static readonly IReadOnlyDictionary<string, IReadOnlyList<RunningSubagent>> NoTerminalSubagents =
+        new Dictionary<string, IReadOnlyList<RunningSubagent>>(StringComparer.OrdinalIgnoreCase);
 
     public static HubState Empty { get; } = new(null, [], false, false, null, null);
 
@@ -102,6 +105,12 @@ public sealed record HubState(
 
     /// <summary>The permission prompts of app sessions that wait for the developer, in arrival order.</summary>
     public IReadOnlyList<PendingPermission> Permissions { get; init; } = [];
+
+    /// <summary>
+    /// The last answered AskUserQuestion prompt of each app session, until the session's next prompt (receipt decision);
+    /// a withdrawn question or an answered permission leaves none.
+    /// </summary>
+    public IReadOnlyList<AnsweredQuestions> Receipts { get; init; } = [];
 
     /// <summary>The agent sessions the app started, in open order.</summary>
     public IReadOnlyList<AgentSessionInfo> Sessions { get; init; } = [];
@@ -117,7 +126,16 @@ public sealed record HubState(
 
     /// <summary>The message of the last merge check's failed fetch; null when none failed.</summary>
     public string? MergeError { get; init; }
+
+    /// <summary>
+    /// The running background subagents of sessions the app did not start, by their session id as <c>sforge list</c>
+    /// names it; a session without one has no entry (terminal-sessions decision).
+    /// </summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<RunningSubagent>> TerminalSubagents { get; init; } = NoTerminalSubagents;
 }
+
+/// <summary>The running subagents of a session the app did not start were read from its transcript.</summary>
+public sealed record TerminalSubagentsRead(string SessionId, IReadOnlyList<RunningSubagent> Running, DateTimeOffset At) : HubInput(At);
 
 /// <summary>What one input changed, for subscribers that animate or update in place.</summary>
 public abstract record HubChange;
@@ -158,9 +176,11 @@ public sealed class HubChangedEventArgs(HubState state, IReadOnlyList<HubChange>
 
     /// <summary>
     /// True when the input touched one conversation only, and not whether its agent works. These come many times a
-    /// second while an agent works, so screens that show nothing of a conversation skip them.
+    /// second while an agent works, so screens that show nothing of a conversation skip them. A change of the running
+    /// subagents changes whether the workspace works.
     /// </summary>
-    public bool IsConversationOnly => Input is ChatEventReceived or MessageSent && !Changes.Any(c => c is TurnChanged);
+    public bool IsConversationOnly =>
+        Input is ChatEventReceived { Event: not SubagentsChanged } or MessageSent && !Changes.Any(c => c is TurnChanged);
 
     public HubState State { get; } = state;
 

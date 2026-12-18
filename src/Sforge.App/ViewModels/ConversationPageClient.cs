@@ -186,6 +186,12 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
             case AnswerMessage answer:
                 _sessions?.AnswerPermission(answer.RequestId, AnswerOf(answer));
                 break;
+            case AskAnswerMessage ask when AnswersOf(ask) is { } answers:
+                _sessions?.AnswerPermission(ask.RequestId, PermissionAnswer.Answered(answers));
+                break;
+            case AskAnswerMessage:
+                // A question without an answer, or a prompt that is gone: nothing reaches the agent.
+                break;
             case OpenLinkMessage link:
                 _links?.Open(link.Url);
                 break;
@@ -193,6 +199,28 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
                 Receive(message);
                 break;
         }
+    }
+
+    /// <summary>
+    /// The typing line while the session's agent has no turn of its own but background subagents run (typing-subagent
+    /// decision): the oldest one by the name the workspace banner shows, and how many more run. Null otherwise, which
+    /// is the page's default, agent 正在工作….
+    /// </summary>
+    protected string? TypingText(HubState state, AgentSessionInfo? session)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (session is null
+            || WorkspaceSessions.TurnActivityOf(state, session) != SessionActivity.Idle
+            || state.Transcripts.GetValueOrDefault(session.SessionId)?.Subagents is not { Count: > 0 } running)
+        {
+            return null;
+        }
+
+        var oldest = running[0];
+        var name = ConversationText.SubagentName(oldest);
+        return running.Count == 1
+            ? Localizer.Format("chat.typing.subagent", name, oldest.Description)
+            : Localizer.Format("chat.typing.subagentMore", name, oldest.Description, running.Count - 1);
     }
 
     /// <summary>
@@ -328,6 +356,29 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
         {
             SendHeader(Hub.State);
         }
+    }
+
+    // The answers of a question card by question text (ask-answer-wire); null when the prompt is gone or any question has none.
+    private Dictionary<string, string>? AnswersOf(AskAnswerMessage ask)
+    {
+        var questions = Hub?.State.Permissions.FirstOrDefault(p => p.Ask.RequestId == ask.RequestId)?.Ask.Questions;
+        if (questions is null || ask.Answers.Count != questions.Count)
+        {
+            return null;
+        }
+
+        var answers = new Dictionary<string, string>(StringComparer.Ordinal);
+        for (var i = 0; i < questions.Count; i++)
+        {
+            if (AskUserQuestion.AnswerText(ask.Answers[i].Picked, ask.Answers[i].Other) is not { } text)
+            {
+                return null;
+            }
+
+            answers[questions[i].Question] = text;
+        }
+
+        return answers;
     }
 
     // 這段 session 都允許 allows with the rule the request offered; a request without one (or gone) is allowed once.

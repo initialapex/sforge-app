@@ -7,34 +7,89 @@ every other phase opens 概要; a hub change keeps the tab the developer chose. 
 for a fresh read (`IWorkspaceDetailSource.RefreshDetailAsync`); everything on the page comes from the hub: the
 workspace's row of `sforge list` and its details (`sforge req show --json`, `sforge verify list --json`).
 
-Header: the title, the state dot and label (the same as the row in the list, [workspaces.md](workspaces.md)), 「開啟資料夾」 (File Explorer on the
+Header (fixed, above every tab): the title, 「開啟資料夾」 (File Explorer on the
 worktree), 「開終端機」 (Windows Terminal, or PowerShell when wt is missing, in the worktree, no command) and the red-outlined
-「放棄」 (below), the id,
-the branch, a type chip, and the six labelled segments spec..pr (a phase outside the six fills none). Tab badges:
+「放棄」 (below), the id, the branch, a type chip, the status banner (below), and the six labelled segments spec..pr
+(a phase outside the six fills none; the current one in the banner's state color). Tab badges:
 規格 "N 待決定" (Open entries), 驗收 "N 等你檢查" (manual cases without a result at HEAD, phase verify only) and
 "N 未通過" (cases whose latest result at HEAD is FAIL).
 
-- 概要: the 現在 card shows the first that applies: a permission prompt of the app's agent; the app's agent failed ->
-  "agent 意外結束了，等你處理" with its time and 「看記錄」 (the conversation at its end); a terminal's agent waits -> "agent 在終端機等你回覆，請回到終端機"
-  with "最後更新 …", no button; Open entries not locked by `after:` -> "等你決定 N 項" with 「到規格」; phase verify
-  with manual cases without a result at HEAD -> "等你手動檢查 N 個 case" with 「開始驗收」; the app's agent works -> "agent 正在工作"; a terminal's works -> "agent 正在工作
-  （終端機）"; else "agent 閒置中，沒有等你的事". Then 目標 (Goal), three numbers (Decisions, 待決定, 驗收 case 通過
-  "passed at HEAD / all"; Decisions and 待決定 open 規格, the last opens 驗收), and Progress: the top-level steps, the
-  current step's top-level step expanded; current = the first step marked doing, else the req's next step; ☑ done,
-  — n/a, ☐ todo, ▶ current with the step's note in orange.
-- 規格 (read-only in v0.1, native WPF; F replaces it in v0.2): Goal, Open as read-only decision cards (question,
-  options with the recommended one marked 建議, why; a card whose `after:` names an entry still in Open is locked),
-  Decisions (name, decision, why, by), Acceptance (id, level, given, numbered steps, evidence). Req section names
-  stay English in both languages (APP-14).
+Status banner (`DetailBanner`, once the details are read; replaces the old state dot and 現在 card): a 5 px bar, a
+tint and a glyph in the state's color: 執行中 blue ▶, 等你 orange !, 閒置 gray ‖, 已完成 green ✓, 失敗 red ✕. Line 1:
+the state word and the message; line 2: phase · "<id> <text>" of the current step (trimmed, absent when every step is
+done) · the update time (failed, terminal waiting or working, finished, idle). At most one button on the right
+(`DetailBannerAction`); a mouse click anywhere on the banner runs it, the keyboard uses the button. The first rule
+that applies: a prompt of the app's agent -> 等你 "agent 等你允許：<tool>" (a question: "agent 等你回答 N 個問題：<headers>")
+「到卡片」 (its card on 概要, see Agent cards); the app's agent failed -> 失敗 "agent 意外結束了，等你處理" 「看記錄」 (the conversation at its end); a
+terminal's agent waits -> 等你 "agent 在終端機等你回覆，請回到終端機", no button; Open entries not locked by `after:`
+-> 等你 "等你決定 N 項" 「到規格」, even while an agent works; phase verify with manual cases without a result at HEAD
+-> 等你 "等你手動檢查 N 個 case" 「開始驗收」; the app's agent works -> 執行中 "agent 正在工作" 「看對話」 (outlined); a
+terminal's works -> 執行中 "agent 正在工作（終端機）", no button; neither agent runs a turn but a background subagent of
+the app's session, else of a terminal's session, still runs -> 執行中 "subagent 正在工作" (the app's: 「看對話」; a
+terminal's: no button, timed) and line 2 reads phase · "subagent: <name after the last ':'> - <the Agent call's
+description>", plus " (另 N 個)" when more run, the oldest named; the workspace is in the inbox's merged list ->
+已完成 "PR 已合併", no button; else 閒置 "agent 閒置中，沒有等你的事" with 「看對話」 only when the app has a session
+of the workspace. When a rule before the Open rule wins while Open entries wait, the chip "另有 N 項待決定 ›"
+(`DetailBannerOpenCount`) opens 規格.
+
+- 概要: 目標 (Goal, 16 px), three numbers (Decisions, 待決定 — orange while > 0 —, 驗收 case 通過
+  "passed at HEAD / all"; Decisions and 待決定 open 規格, the last opens 驗收), and Progress in a bordered list
+  (`ProgressList`): the top-level steps, the current step's top-level step expanded; current = the first step marked
+  doing, else the req's next step; ☑ done, — n/a, ☐ todo, ▶ current with the step's note in orange. Short Progress:
+  with a current step, its top-level step (heading) always shows, the 3 lines before the current one, the current
+  one and the next 2; earlier lines fold behind "› 前面 N 步已完成" (`ProgressFoldToggle`, expanded: 收起較早的步驟),
+  later ones behind "› 後面還有 N 步" (`ProgressTodoToggle`, expanded: 收起後面的步驟). Without a current step the
+  last 3 lines show and only the fold toggle exists. The folds reset when another workspace opens and stay across
+  refreshes. The current line has a 4 px bar and a tint in the banner's state color and a small state word on the
+  right (進行中, 等你, 暫停, 失敗); while the banner is 執行中 and Windows animation effects are on
+  (`SystemParameters.ClientAreaAnimation`), its background pulses (2.4 s, opacity 0 -> 12 % -> 0).
+- 規格 (native WPF, line comments of feature F, [Line comments](#line-comments-規格)): a review bar under the tab
+  strip, then Goal, 待決定 (Open as the inbox's decision group: the shared card of `Views/DecisionCards.xaml`, the same
+  `DecisionGroupViewModel` and hub draft as the inbox, [inbox.md](inbox.md); answerable with an app session in the
+  workspace, read-only with the hint otherwise; a pick on either page shows on the other; on this tab the group has no
+  send button of its own: its answers go with 送出 review. Unlike the inbox it also shows an entry whose `after:` names
+  an entry still in Open, locked: muted, 等「<after>」回答後才能決定, options as text, no answer), Decisions (name,
+  decision, why, by), Acceptance (id, level, evidence; the given and numbered steps are commentable lines). Req
+  section names stay English in both languages (APP-14), except the Open heading, which reads 待決定 like its chip.
 - 驗收 (read-only in v0.1): 手動 above 自動 (auto and agent cases), in req order. Results: 通過 (PASS or PASS+NOTES
   at HEAD), 未通過 with its note, 無法判定, "舊結果 · <short commit>" for a result of another commit, 還沒執行; a
   manual case reads 驗證階段才檢查 outside phase verify and 等你檢查 (with its given and steps) in phase verify when it
   has no result at HEAD. A shown result carries "<by> · <relative time>". Outside phase verify a hint line says
-  manual cases are checked in phase verify.
+  manual cases are checked in phase verify. A
+  case's note is muted, red only when the result is 未通過.
+
+Markdown (bold, italic, inline code, lists, http/https links that open in the browser; other links, tables, code
+blocks and headings as plain text) renders in Goal, Progress step text and note, Decisions (decision, why), the
+decision cards (question, options, why) and Acceptance (given, steps), through `md:MarkdownText.Text` on a TextBlock
+(`Views/Markdown`, Markdig); UI Automation reads the words without the markdown symbols.
 
 Page states: "正在讀取工作區內容…" before the first read; "無法讀取工作區內容：<message>" above the last content after
 a failed read; when the workspace leaves the list (close, abandon) "這個工作區已經結束（不在 sforge list 裡）" above
 the last content, the two header buttons disabled, and no error line.
+
+## Agent cards (概要)
+
+The prompts the workspace's app session waits on show on 概要 between the tab strip and 目標, oldest first
+(`AgentCardList`, max 820 px wide); only the app's session of this workspace, never a finished workshop. They are the
+inbox's cards (shared templates in `Views/AgentCards.xaml`, ids prefixed `Detail` instead of `Inbox`), kept in place
+across hub changes; an answer here, in the chat or in the inbox settles all three.
+
+- Question card: as the inbox's, except a call with one single-select question sends on the pick (no 送出回答);
+  several questions, multiSelect or 其他 keep 送出回答. A PR / MR card (one question, header exactly `PR` / `MR`, its
+  link in the question; `PrCard.Read`) has the link clickable in the question (`DetailQuestionLink-<r>`), 「開啟 PR #n ↗」
+  (MR: 「開啟 MR !n ↗」) that only opens it, and the line "在 GitHub 合併後不用回來點：app 看到合併，會替你選「<option 1>」。".
+  A `Merge` card's option 1 carries "class A · 兩步": picking it sends nothing and opens the red confirm panel ("會在本機以
+  `git merge --no-ff <branch>` …" in mono, "Esc 返回", 返回, 確定合併到 <base>); 返回 or Esc closes it and puts the focus
+  back on option 1; option 2 sends at once.
+- Permission card: the inbox's, risky form for guard findings (deny is the default, allow once only).
+- 「到卡片」 selects 概要, scrolls the oldest card's top into view, focuses its first option (a permission: 拒絕…) and
+  flashes its border once (a still 3 px border when Windows animations are off).
+- Receipt: after a question is answered the card's place shows a green receipt until the session's next prompt:
+  你回答了 with "header → answer" lines, or "app 已替你回答 <header> 卡" plus "HH:mm 看到 PR #n 已合併進 <base>。agent 會自己再確認一次，然後收尾。".
+  A withdrawn question or an answered permission leaves none. The conversation's summary says the same (app 已替你回答 …).
+- Auto-answer (`MergeAnswerer`): when the merge check ([inbox.md](inbox.md): window activation and every 5 min) lists
+  the workspace merged while its session waits on a PR / MR card, the app answers option 1 once (`PermissionAnswer.ByApp`).
+  A squash merge is not seen as merged (the merge check's rule), so its card waits for a click.
 
 ## 放棄 (abandon)
 
@@ -55,15 +110,60 @@ does nothing. A failure keeps the dialog and the reason and shows 無法放棄�
 shows the workspace list and the Snackbar 已放棄 <title>. The app must be on the main checkout: from inside a workshop
 folder the CLI refuses abandon, which shows as a read failure.
 
+## Finished workshops (read-only)
+
+「開啟」 of a 已結束 row (`FinishedOpen-<id>`) runs `sforge archive show <id> --json` in the main checkout and shows the
+same page read-only: no 開啟資料夾 / 開終端機 / 放棄 (the worktree and branch are gone), and the chat panel
+(`ChatPanel`) is hidden while it shows (it shows again when a live workspace opens). The status banner is replaced by the result banner (`DetailResultBanner`): ok green with ✓ for 已合併 and
+已發佈, muted gray with ✕ for 已放棄; line 1 the result (`DetailResult`), the closing time "MM/dd（週）HH:mm"
+(`DetailClosed`) and, when abandoned, "原因：…" (`DetailReason`); line 2 "停在 <phase>" when abandoned
+(`DetailStopped`), "開始 MM/dd HH:mm · 歷時 …" (`DetailDuration`) and "已結束，唯讀"; 「開啟 PR #n ↗」
+(`DetailOpenPr`) only with a PR. The phase bar is all done when merged or released and stops at the archived req's
+phase when abandoned. Progress of a merged or released one folds its done and n/a steps into one line
+"N 步已完成" (`ProgressFoldToggle`; "N 步都已完成" when every step is done) with the steps not done (a real archive
+always keeps at least 17 close, and 16.7 under 16) listed below it as plain todo lines, a sub-step under its step as
+heading, no step current (no ▶, no running look); the line shows every top-level step and the sub-steps left on
+click; of an abandoned one it marks the step it stopped at ("停在這裡") with
+the usual folds before and after it. 規格 is the archived spec read-only, without the
+line comments, the review bar and 送出 review of a live workspace: Open entries left at abandon are read-only
+cards (`OpenCard-<name>`, `OpenCardLocked-<name>` "已結束，不能再回答", no options to pick, no submit); a decision with a
+source has 「會議紀錄」 (`DecisionSource-<name>`), which opens `<repo>\.sforge\archive\<id>\meetings\<thread>.md` in
+its default program. 驗收: results as the archive recorded them (no HEAD comparison: PASS is 通過), by
+"<by> · <short commit> · MM/dd HH:mm", and 「開啟證據」 (`CheckEvidenceOpen-<case>`) opening the archived evidence
+(resolved against the archive folder) in its default program; an archive without results shows `ChecksArchiveNote`
+once ("這個工作區的封存裡沒有驗收結果紀錄：…") and "沒有結果紀錄" per case with only its evidence field; an
+abandoned one with results shows `ChecksArchiveNote` "放棄前最後一次驗收的結果；放棄的工作區沒有通過全部驗收。".
+「‹ 工作區」 returns to the list with 已結束 still selected and at the scroll position it had. Opening a live workspace leaves the read-only mode.
+
+## Line comments (規格)
+
+Feature F (mockup spec-review-v1, layout A). Every Goal, Decision, case Given and case step is a line; hovering or
+focusing it shows a + in the gutter; the box adds a draft on Ctrl+Enter (Esc cancels). Comments live in the worktree's
+`.sforge/review.json` (not in git): drafts survive a restart and are written without a session (送出 review is then
+disabled and `ReviewNoSession` offers 啟動 lead). 送出 review opens a small panel (counts, optional overall comment;
+Ctrl+Enter sends); one message goes to the workspace's session: a header with the round, one "[c<n>] <anchor>「<line>」:
+<text>" per draft (follow-ups name the comment they answer), the picked Open answers as the inbox sends them, the
+overall comment, and the instruction to reply under "## c<n>" in `.sforge/review-replies.md`. After a sent review the
+drafts read 已送出 · 等 agent 回覆, the round and the spec at that moment (the snapshot) are saved, the Open answers count
+as sent (as the inbox's send), and a Snackbar offers 看對話; a failed send keeps every draft and shows `ReviewError`.
+The watcher treats `review-replies.md` like req.md, so a write by the agent refreshes the tab: each "## c<n>" text is a
+reply block under that comment; a reply over 6 lines shows its first 4 with 展開（共 N 行） / 收合 (screen only). 解決 (developer only, never sent) folds a thread to one dashed line; replying to it
+opens it again as a draft follow-up for the next review. Since the last submit, lines are marked against the snapshot:
+新 (green bar), 改 (orange bar, word diff: inserted green, deleted red struck through; Chinese per character), 已刪
+(a ghost line, its threads marked 過時, no new comment; after the next submit unresolved outdated threads move to
+過時的留言 at the bottom). 只看變更 (n) hides lines without a change or a new reply, with HiddenCount lines; the next
+submit clears the marks. Section chips show unresolved threads and changes per section.
+
 ## Entry points
 - `WorkspaceOpen-<id>` on a row of the workspace list.
+- `FinishedOpen-<id>` on a row of 已結束 (read-only).
 
 ## AutomationIds
 
 | AutomationId | What it is |
 |---|---|
 | `DetailBack` | 「‹ 工作區」 |
-| `DetailTitle`, `DetailState`, `DetailId`, `DetailBranch`, `DetailType` | Header texts |
+| `DetailTitle`, `DetailId`, `DetailBranch`, `DetailType` | Header texts |
 | `DetailOpenFolder`, `DetailOpenTerminal`, `DetailAbandon` | The header buttons |
 | `DetailAbandonDialog`, `DetailAbandonTitle` | The abandon dialog (Name = its title) and its title |
 | `DetailAbandonReading`, `DetailAbandonNoCommits`, `DetailAbandonCommitCount`, `DetailAbandonCommits`, `DetailAbandonCommit-<n>` | What would be lost (`<n>` from 1, Name = sha + subject) |
@@ -74,14 +174,38 @@ folder the CLI refuses abandon, which shows as a read failure.
 | `DetailTab-Summary`, `DetailTab-Spec`, `DetailTab-Checks` | Tab RadioButtons; the selected one: UIA SelectionItemPattern.IsSelected (only the selected tab's content ids are in the tree) |
 | `DetailBadge-Spec`, `DetailBadge-ChecksWaiting`, `DetailBadge-ChecksFailed` | Tab badges (only when shown) |
 | `DetailLoading`, `DetailError`, `DetailGone` | Page state lines |
-| `NowText`, `NowTime`, `NowAction` | The 現在 card |
-| `NowChat` | 看對話: the card has no other button, so it leads to the chat panel |
+| `DetailBanner` | The status banner (Name = "<state>：<message>") |
+| `DetailState`, `NowText`, `NowTime` | The banner's state word, message and update time |
+| `DetailBannerPhase`, `DetailBannerStep` | Line 2: the phase and the current step |
+| `DetailBannerAction`, `DetailBannerOpenCount` | The banner's one button; the "另有 N 項待決定" chip |
+| `AgentCardList`, `DetailQuestion-<r>`, `DetailQuestionKind-<r>`, `DetailQuestionCard-<r>-<q>`, `DetailQuestionState-<r>-<q>`, `DetailQuestionText-<r>-<q>`, `DetailQuestionLink-<r>` | 概要's waiting cards; a question card and its parts (r = request id, q and o from 0) |
+| `DetailQuestionOption-<r>-<q>-<o>`, `DetailQuestionOther-<r>-<q>`, `DetailQuestionOtherText-<r>-<q>`, `DetailQuestionSend-<r>`, `DetailQuestionMissing-<r>`, `DetailQuestionSendError-<r>` | Options (Name = label), 其他, 送出回答 and its texts |
+| `DetailQuestionOpenPrButton-<r>`, `DetailQuestionAutoNote-<r>` | A PR / MR card's 開啟 PR and auto-answer line |
+| `DetailQuestionConfirmPanel-<r>`, `DetailQuestionConfirmNote-<r>`, `DetailQuestionConfirmEsc-<r>`, `DetailQuestionConfirmBack-<r>`, `DetailQuestionConfirm-<r>` | A Merge card's confirm panel |
+| `DetailQuestionAnswered-<r>`, `DetailQuestionAnsweredBy-<r>`, `DetailQuestionAnsweredText-<r>` | The receipt |
+| `DetailPermission-<r>`, `DetailPermissionCommand-<r>`, `DetailPermissionReason-<r>`, `DetailPermissionAllow-<r>`, `DetailPermissionDeny-<r>`, `DetailPermissionDenyReason-<r>`, `DetailPermissionDenyCancel-<r>`, `DetailPermissionDenyConfirm-<r>` | A permission card |
 | `SummaryGoal`, `Number-<key>`, `NumberValue-<key>` | Goal; the number buttons and values, key `decisions`, `open`, `passed` |
+| `ProgressList`, `ProgressFoldToggle`, `ProgressTodoToggle` | The Progress list and its two fold buttons (only when something folds) |
 | `ProgressLine-<id>`, `ProgressMark-<id>`, `ProgressNote-<id>` | A Progress line (Name = step text), its mark and note |
-| `SpecGoal`, `OpenCard-<name>`, `OpenQuestion-<name>`, `OpenOption-<name>-<n>`, `OpenLocked-<name>` | 規格: goal and decision cards (`<n>` from 1) |
-| `Decision-<name>`, `Case-<id>`, `CaseStep-<id>-<n>` | 規格: Decisions and Acceptance |
-| `ChecksManualTitle`, `ChecksAutoTitle`, `ChecksHint` | 驗收 section titles and hint |
+| `SpecGoal`, `SpecOpenGroup` | 規格: goal, and the Open group; its cards carry the inbox ids (`InboxCard-<ws>-<slug>`, `InboxCardQuestion-…`, `InboxCardOption-…-<n>` from 0, `InboxCardHint-…`, `InboxCardLocked-…`, `InboxSendAnswers-<ws>`, …: [inbox.md](inbox.md)) |
+| `Decision-<name>`, `Case-<id>`, `CaseGiven-<id>`, `CaseStep-<id>-<n>` | 規格: the commentable lines (Goal is `Goal`); `LineText-<anchor>`, `LineWhy-<anchor>` their texts |
+| `SpecReviewBar`, `SectionNav-<Goal\|Open\|Decisions\|Acceptance>`, `SpecSection_Open` | 規格: the review bar, its section chips, the 待決定 heading |
+| `ChangesOnlyToggle`, `ReviewStatus`, `ReviewDraftCount`, `ReviewSubmit`, `SpecTabDraftCount` | 只看變更 (n), status text, "N 則留言 · N 個回答", 送出 review, the "N 草稿" tab badge (its Name: "N 草稿：N 則留言 · N 個回答") |
+| `ReviewSubmitPanel`, `ReviewOverallComment`, `ReviewSubmitConfirm`, `ReviewSubmitCancel` | The submit panel |
+| `ReviewConfirm`, `ReviewConfirmSend`, `ReviewConfirmCancel` | The confirmation beside a terminal's agent |
+| `ReviewError`, `ReviewRetry`, `ReviewNoSession`, `ReviewStartSession` | Send failed + 重試; no session + 啟動 lead (opens the chat panel) |
+| `CommentAdd-<anchor>`, `CommentBox-<anchor>`, `CommentBoxAdd-<anchor>`, `CommentBoxCancel-<anchor>` | The + of a line and its comment box |
+| `Thread-<c>`, `CommentText-<c>`, `CommentState-<c>`, `CommentEdit-<c>`, `CommentDelete-<c>`, `CommentEditBox-<c>`, `CommentEditSave-<c>`, `CommentEditCancel-<c>` | A thread and its root comment (`<c>` = c1, c2, … of review.json) |
+| `ThreadReplyText-<c>`, `ThreadReplyText-<c>-<n>` | The agent's replies to a comment, one block each (n from 2) |
+| `ThreadReplyToggle-<c>`, `ThreadReplyToggle-<c>-<n>` | 展開（共 N 行） / 收合 under a reply over 6 lines |
+| `ThreadReply-<c>`, `ThreadResolve-<c>`, `ThreadReopen-<c>`, `ThreadExpand-<c>`, `ThreadReplyBox-<c>`, `ThreadReplyAdd-<c>`, `ThreadReplyCancel-<c>` | Thread actions; a resolved thread is one `ThreadExpand-<c>` line |
+| `FollowupText-<c>-<n>`, `FollowupDelete-<c>-<n>`, `CommentOutdated-<c>` | A follow-up draft of root `<c>`; the 過時 mark |
+| `ChangeMark-<anchor>`, `ChangeDiff-<anchor>`, `HiddenCount-<Goal\|Decisions\|Acceptance>` | 新／改／已刪 (right end of the row), the word diff, what 只看變更 hides |
+| `ChecksManualTitle`, `ChecksAutoTitle`, `ChecksHint` | 驗收 section titles (hidden when the group has no case) and hint |
 | `Check-<id>`, `CheckResult-<id>`, `CheckBy-<id>`, `CheckNote-<id>`, `CheckEvidence-<id>` | 驗收: a case |
+| `DetailResultBanner`, `DetailResult`, `DetailClosed`, `DetailReason`, `DetailStopped`, `DetailDuration`, `DetailOpenPr` | Finished only: the result banner and its parts |
+| `OpenCard-<name>`, `OpenCardLocked-<name>` | Finished only: a read-only Open card in `SpecOpenGroup` and its "已結束，不能再回答" |
+| `DecisionSource-<name>`, `CheckEvidenceOpen-<case>`, `ChecksArchiveNote` | Finished only: open the archived meeting record or evidence; the note of an archive without results |
 
 ## Fixture repository
 
@@ -99,14 +223,32 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
 
 ### summary.now-card / summary.goal-numbers / summary.progress / spec-tab.content / verify-tab.content  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (SummaryTests, SpecTabTests, VerifyTabTests).
+  summary.now-card now tests the banner's rules (the 現在 card was replaced).
+
+### banner.states / banner.content / progress.short / progress.pulse / theme.running-color  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (BannerTests, SummaryTests, RunningColorTests).
+
+### verify-tab.passed-note-muted / spec-tab.open-answerable / spec-tab.open-read-only / spec-tab.open-locked / spec-tab.open-unformatted / markdown.subset / markdown.link-opens  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (VerifyTabViewTests, SpecTabOpenTests, MarkdownTests).
+
+### markdown.sections  [agent]
+- Preconditions: a fixture workspace whose req Goal, Decisions, Open (question, option, why), Acceptance (given,
+  steps), a Progress note (`progress set <id> doing --note`) and a step text hold **bold**, `code`, a list and a link;
+  the app entered.
+- Steps:
+  1. 概要 and 規格 -> each text renders bold, code, list and link; `sforge ui tree` of `SpecGoal`, an
+     `InboxCardQuestion-*`, `ProgressNote-<id>` and `ProgressLine-*` holds the words without ** or backticks.
+  2. The inbox card of the same entry renders the same.
+- Evidence: screenshots and trees per step.
 
 ### detail.app-agent / now-card.failed  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (AppAgentStateTests). Live: agent-state.live-working and
   agent-state.live-failure in [workspaces.md](workspaces.md).
 
 ### now-card.app-session  [auto]
-- With a session the app started: a waiting permission comes before every other rule (agent 等你允許：<tool>, 到對話處理
-  focuses its card in the chat panel); a working one reads agent 正在工作; idle and working cards have 看對話. Evidence:
+- With a session the app started: a waiting permission comes before every other rule (agent 等你允許：<tool>, 到卡片
+  selects 概要 and asks for its card there); a working one reads agent 正在工作 with 看對話; idle has 看對話 only with an app
+  session, a terminal's working agent has no button. Evidence:
   `dotnet test -c Release --filter "AC=now-card.app-session"` (NowCardAppSessionTests).
 
 ### detail.open  [agent]
@@ -115,12 +257,37 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
 - Steps:
   1. Click `WorkspaceOpen-<I>` -> `DetailTitle`, `DetailState` 等你, `DetailId`, `DetailBranch`, `DetailType` feat;
      implement is the current segment; 概要 selected (`SummaryGoal` exists).
-  2. `NowText` is the terminal waiting text with `NowTime`; `NumberValue-decisions/open/passed` and the
+  2. `DetailBanner` is above `DetailPhaseBar`; `NowText` is the terminal waiting text with `NowTime`; `NumberValue-decisions/open/passed` and the
      `ProgressLine-*` marks and note match `sforge req show --json` and `sforge verify list --json` run in I; screenshot.
-  3. Click `Number-open` -> 規格: `SpecGoal`, the `OpenCard-*`, the `Decision-*`, the `Case-*`; screenshot.
+  3. Click `Number-open` -> 規格: `SpecGoal`, the `InboxCard-<I>-*` in `SpecOpenGroup`, the `Decision-*`, the `Case-*`; screenshot.
   4. `DetailBack`, open V -> 驗收 selected; the manual `CheckResult-*` 等你檢查 is above the auto one 通過; screenshot.
   5. `DetailBack`, open S -> 規格 selected.
 - Evidence: tree.txt per step, the JSON of both commands, screenshots.
+
+### detail.banner-ui  [agent]
+- Preconditions: a fixture workshop with 2 Open entries (phase implement, a doing step); the app launched as in
+  detail.open. The app follows the Windows theme: capture the theme Windows has; the light colors are covered by
+  theme.running-color.
+- Steps:
+  1. Open the workshop -> `DetailBanner` above `DetailPhaseBar`, Name "等你：等你決定 2 項"; `DetailState` 等你,
+     `DetailBannerAction` 到規格; no `NowAction`/`NowChat`, no state dot next to the title.
+  2. Select 規格, then 驗收 -> `DetailBanner` stays.
+  3. 概要, click `DetailBannerAction` -> 規格 is selected (`SpecGoal`).
+  4. Delete the Open entries from the req -> within 3 s `DetailState` 閒置; line 2 still shows phase and step.
+  5. Screenshot waiting and idle; bar, tint and the current phase segment match workshop-banner-v1.
+- Evidence: tree.txt per step, screenshots.
+
+### detail.running-row  [agent]
+- Preconditions: a fixture workshop with a doing step and a terminal agent at work (`$env:CLAUDE_CODE_SESSION_ID`
+  set to a fixture name, `state set running` inside it); Windows animation effects on.
+- Steps:
+  1. Open it -> `DetailState` 執行中, the banner and the current phase segment blue (App.Brush.Running).
+  2. 概要: the current `ProgressLine-<id>` has a 4 px blue bar, a tint and 進行中; two screenshots 1.2 s apart differ
+     in that row's background (the pulse).
+  3. `ProgressFoldToggle` and `ProgressTodoToggle` show and hide the folded lines, their text switching to
+     收起較早的步驟 / 收起後面的步驟 and their chevron from › to pointing down.
+  4. The workspace list shows the workshop's state dot blue.
+- Evidence: tree.txt, the screenshots, the sampled pixel series.
 
 ### detail.live  [agent]
 - Preconditions: the app of detail.open on I's 概要; keep `$env:CLAUDE_CODE_SESSION_ID` set to a fixture name; do not
@@ -128,11 +295,40 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
 - Steps:
   1. `progress set 2 done`, `progress set 3 doing --note "測試卡住"` inside I -> within 3 s `ProgressMark-3` ▶ with
      `ProgressNote-3` "測試卡住", `ProgressMark-2` ☑ (`sforge ui wait ... --timeout 3`).
-  2. `state set idle` inside I -> within 3 s `DetailState` 閒置 and `NowText` "等你決定 1 項".
+  2. `state set idle` inside I -> within 3 s `DetailState` 等你 and `NowText` "等你決定 1 項" (open questions win over the agent state).
   3. `abandon <I> --yes --reason verify` in the fixture -> within 3 s `DetailGone` shows, no `DetailError`, and
      `DetailOpenFolder` / `DetailOpenTerminal` are disabled.
   4. Click `DetailBack` -> the list has no `WorkspaceRow-<I>`.
 - Evidence: tree.txt and a screenshot per step.
+
+### subagent.stream-events / subagent.transcript / subagent.app-banner / subagent.several / subagent.terminal-banner / subagent.other-screens  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (ClaudeSessionSubagentTests, ClaudeSubagentsTests,
+  SubagentBannerTests, SubagentScreensTests).
+- Where the subagents come from: an app session's stream-json `system/background_tasks_changed` (the whole list;
+  `task_started` / `task_notification` keep it; task_type local_agent only, owned_by_subagent ignored); a session the
+  app did not start: its transcript under `<claude config dir>\projects\*\<id>.jsonl`, an async_launched Agent result
+  until a task-notification with its tool-use id, read every 5 s and after each list (TerminalSubagentSource); one
+  whose `<id>\subagents\agent-<agentId>.jsonl` has not changed for 15 minutes no longer counts. Every screen counts
+  them as 執行中 (list row, chat header, the close-app count); the chat composer stays as when idle (no stop button).
+
+### subagent.live-app  [agent]
+- Preconditions: a fixture workshop in the probe repository, the app on it with haiku claude-args.
+- Steps:
+  1. In its chat ask for one background Agent (description "Wait a minute") that waits about 75 s, and to end the turn
+     -> after the turn ends: `DetailState` 執行中, `NowText` "subagent 正在工作", `DetailBannerStep` "subagent:
+     general-purpose - Wait a minute"; the list row in `WorkspaceGroup-running`; the chat header 執行中 with the
+     composer enabled and no stop button.
+  2. Wait for the subagent and claude's follow-up turn -> 閒置 everywhere.
+- Evidence: tree dumps and window captures at both moments.
+
+### subagent.live-terminal  [agent]
+- Preconditions: the app of subagent.live-app; `scripts/terminal-claude.ps1` (haiku) in the workshop's worktree.
+- Steps:
+  1. Ask the terminal claude for one background Agent that waits about 80 s, ending its turn -> while `sforge list`
+     says idle, within ~5 s `DetailState` 執行中, `NowText` "subagent 正在工作", `DetailBannerStep` "subagent:
+     general-purpose - <description>"; the list row has the 終端機 chip.
+  2. After it ends -> no longer 執行中 for it within ~10 s.
+- Evidence: tree dumps, window captures, `sforge list --json` while running.
 
 ### detail.buttons  [agent]
 - Preconditions: the app of detail.open on V's detail.
@@ -142,6 +338,38 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
   2. Click `DetailOpenTerminal` -> within 5 s a new WindowsTerminal (or powershell) process whose folder is V's
      worktree; stop only the processes the click created, by id (compare the process list before and after).
 - Evidence: the before/after lists, screenshots.
+
+### spec-review.lines / spec-review.diff / spec-review.store / spec-review.replies / spec-review.draft / spec-review.submit / spec-review.thread / spec-review.changes  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (SpecLinesTests, SpecDiffTests, ReviewStoreTests, ReviewRepliesTests, RepliesWatchTests, SpecReviewTests).
+
+### spec-review.reply-fold / spec-review.tab-count-name  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (SpecReviewDisplayTests).
+
+### spec-review.reply-fold-app / spec-review.tab-count-name-app  [agent]
+- Preconditions: a workspace worktree (this one works) whose `.sforge/review.json` has a sent c1 and whose
+  `.sforge/review-replies.md` has a 30-line "## c1"; for the badge, one draft comment instead.
+- Steps:
+  1. 規格 -> `ThreadReplyText-c1` holds 4 lines, `ThreadReplyToggle-c1` 展開（共 30 行）; click -> 30 lines, 收合;
+     click -> 4 lines.
+  2. With one draft -> `SpecTabDraftCount` Name 「1 草稿：1 則留言」, the badge on screen 「1 草稿」.
+- Evidence: trees and window captures in `.sforge/evidence/<case id>/`.
+
+### spec-review.app  [agent]
+- Preconditions: a throwaway repository (not a worktree of this repo) with a workspace in phase spec whose req has
+  Decisions, a case and an Open entry; the app entered; an app session started from the chat panel (a cheap model).
+- Steps:
+  1. 規格: hover a Decision line, `CommentAdd-Decision-<slug>`, type, Ctrl+Enter -> draft c1 under the line,
+     `ReviewDraftCount` and `SpecTabDraftCount` count it; review.json holds it.
+  2. Pick an Open option, `ReviewSubmit`, `ReviewOverallComment`, `ReviewSubmitConfirm` -> the chat panel shows the
+     message; `CommentState-c1` reads 已送出 · 等 agent 回覆.
+  3. Write review-replies.md ("## c1", twice) and change that Decision in req.md -> `ThreadReplyText-c1` and
+     `-c1-2`, `ChangeMark-Decision-<slug>` 改 with `ChangeDiff`; `ChangesOnlyToggle` hides unchanged lines.
+  4. `ThreadResolve-c1` -> one `ThreadExpand-c1` line, nothing sent; expand, `ThreadReply-c1`, Ctrl+Enter -> reopened,
+     draft c2 with replyTo c1.
+  5. The Open cards on 規格 have no `InboxSendAnswers-*`; the inbox's card keeps it with the same pick.
+- Evidence: screenshots and trees per step; review.json copies.
+- Gotcha: a real agent in 自動 mode may write its own replies and change the req before you do; keep its file as
+  evidence and write yours after it.
 
 ### cli.abandon / abandon.preview / abandon.run / agent-sessions.end-workspace / detail.abandon-button / detail.abandon-dialog / detail.abandon-confirm  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (SforgeCliAbandonTests, WorkspaceAbandonerTests,
@@ -169,6 +397,23 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
   2. `DetailAbandonConfirm` with no reason -> no `DetailAbandonError`, the Snackbar, the worktree folder and branch
      gone, no archive, and no process left whose command line holds the worktree or the session id.
 - Evidence: UI trees, screenshots, the process lists before and after.
+
+### answer.pr-card-read / answer.auto-answer / answer.detail-cards / answer.one-click / answer.merge-two-step / answer.pr-extra / answer.banner-to-card / answer.receipt  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (PrCardTests, MergeAnswererTests, DetailAgentCardsTests,
+  DetailMergeConfirmTests, ChatPanelAskByAppTests, AgentCardViewTests, DetailFocusCardViewTests).
+
+### answer.live-question / answer.live-permission / answer.live-pr-auto / answer.live-merge  [agent]
+- Preconditions: Live cases in [chat-panel.md](chat-panel.md) (probe repository, haiku). The permission card needs the
+  session in 手動確認: in 自動 claude runs the command without asking.
+- Steps: ask the agent for AskUserQuestion (one single-select question; a Merge card 合併 / 先不要; a PR card exactly as
+  forge's phases/pr.md step 6) or a guarded command (`git push origin --delete feat/does-not-exist`), then drive the
+  card by the ids above. live-pr-auto: a phase-pr workshop whose branch is merged into develop (e.g. reset the branch
+  to develop), then re-activate the window: within ~5 s `DetailQuestionAnswered-<r>` reads app 已替你回答.
+- Evidence: UI trees, screenshots, the session's events.jsonl (one answer, `byApp`).
+
+### finished.detail / finished.checks  [auto]
+`FinishedDetailTests`: `dotnet test -c Release --filter "AC=finished.detail|AC=finished.checks"`. Driven live by
+finished.live ([workspaces.md](workspaces.md)).
 
 ## States
 default: header, tabs, content / loading: "正在讀取工作區內容…" / error: the error line above the last content /

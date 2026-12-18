@@ -14,6 +14,7 @@ using Sforge.App.Core.Localization;
 using Sforge.App.Core.Notes;
 using Sforge.App.Core.Permissions;
 using Sforge.App.Core.Processes;
+using Sforge.App.Core.Review;
 using Sforge.App.Core.Setup;
 using Sforge.App.Core.Theming;
 using Sforge.App.Services;
@@ -21,6 +22,7 @@ using Sforge.App.Services.Ui;
 using Sforge.App.Services.Web;
 using Sforge.App.ViewModels;
 using Sforge.App.Views;
+using Sforge.App.Views.Markdown;
 using Sforge.App.Views.QuickNotes;
 
 namespace Sforge.App;
@@ -63,11 +65,21 @@ public partial class App : Application
         _host.Services.GetRequiredService<IAgentSessions>();
         _host.Services.GetRequiredService<PermissionBroker>().Start();
 
+        // Answers a PR card once the merge check sees the merge (auto-answer-on-merge). Created here, on the UI
+        // thread, so its answers are posted there after the hub change that triggered them.
+        _host.Services.GetRequiredService<MergeAnswerer>();
+
         // Restores a repository's conversations after its first list, so it must see that list.
         _host.Services.GetRequiredService<SessionHistory>();
 
+        // Reads the transcripts of the terminal's sessions after every list and every few seconds (terminal-sessions).
+        _host.Services.GetRequiredService<TerminalSubagentSource>();
+
         // Apply the Windows theme before the window shows, so it does not flash in the wrong one.
         _host.Services.GetRequiredService<ThemeService>().Start();
+
+        // The links of rendered markdown open through the app's link opener; templates cannot take it any other way.
+        MarkdownText.Links = _host.Services.GetRequiredService<ILinkOpener>();
 
         var window = _host.Services.GetRequiredService<MainWindow>();
         var app = _host.Services.GetRequiredService<AppWindowViewModel>();
@@ -101,6 +113,8 @@ public partial class App : Application
             host.Services.GetRequiredService<WorkspaceSource>().Dispose();
             host.Services.GetRequiredService<WorkspaceDetailSource>().Dispose();
             host.Services.GetRequiredService<MergeSource>().Dispose();
+            host.Services.GetRequiredService<MergeAnswerer>().Dispose();
+            host.Services.GetRequiredService<TerminalSubagentSource>().Dispose();
 
             // The app owns the claude sessions it started: stop them, close the permission pipe, then finish the
             // history. The process ends when OnExit returns (an await would return too early), so wait here, longer
@@ -149,6 +163,7 @@ public partial class App : Application
         services.AddSingleton<IThemeApplier, MaterialThemeApplier>();
         services.AddSingleton<ThemeService>();
         services.AddSingleton<INavigationService, NavigationService>();
+        services.AddSingleton<IMotionPreference, MotionPreference>();
 
         // The sforge CLI and the folder services of the start screen and the environment check (APP-18).
         services.AddSingleton<IProcessRunner, ProcessRunner>();
@@ -166,6 +181,7 @@ public partial class App : Application
         // "path copied" (MainWindow shows this queue; created with the window, on the UI thread).
         services.AddSingleton<IFolderOpener, FolderOpener>();
         services.AddSingleton<ILinkOpener, LinkOpener>();
+        services.AddSingleton<IFileOpener, FileOpener>();
         services.AddSingleton(_ => new SnackbarMessageQueue(TimeSpan.FromSeconds(3)));
         services.AddSingleton<INotificationService, NotificationService>();
         services.AddSingleton<Func<string, RepoMenuViewModel>>(sp => folder =>
@@ -245,17 +261,24 @@ public partial class App : Application
             sp.GetRequiredService<ForgeHub>(), options.DataRoot, sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton<MergeSource>();
         services.AddSingleton<IMergeSource>(sp => sp.GetRequiredService<MergeSource>());
+        services.AddSingleton(sp => new MergeAnswerer(sp.GetRequiredService<ForgeHub>(), sp.GetRequiredService<IAgentSessions>()));
+        services.AddSingleton<IClaudeSubagents>(sp => new ClaudeSubagents(new SystemEnvironmentSource(), sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<TerminalSubagentSource>();
         services.AddSingleton<IWorkspaceCloser, WorkspaceCloser>();
         // 放棄 on the detail page runs sforge abandon like 收尾 runs sforge close (abandon-shapes).
         services.AddSingleton<IWorkspaceAbandoner, WorkspaceAbandoner>();
         services.AddSingleton<Func<string, WorkspaceAbandonDialogViewModel>>(sp => workspaceId =>
             ActivatorUtilities.CreateInstance<WorkspaceAbandonDialogViewModel>(sp, workspaceId));
+        // 已結束 of the workspace list and its read-only detail read the archive with sforge archive (archive-reads).
+        services.AddSingleton<IArchiveReader, ArchiveReader>();
 
         // Pages. The inbox subscribes to the hub once, so it lives as long as the app.
         services.AddSingleton<InboxViewModel>();
         // The workspace list subscribes to the hub once, so it lives as long as the app.
         services.AddSingleton<WorkspacesViewModel>();
-        // The workspace detail (screen D) shows one workspace at a time and subscribes once, like the list.
+        // The workspace detail (screen D) shows one workspace at a time and subscribes once, like the list. Its 規格
+        // tab keeps line comments in the worktree's .sforge/review.json (feature F).
+        services.AddSingleton<IReviewStore, ReviewStore>();
         services.AddSingleton<WorkspaceDetailViewModel>();
         services.AddSingleton<IWorkspaceOpener>(sp => sp.GetRequiredService<WorkspaceDetailViewModel>());
         // The 對話 page subscribes once too; Claude Code's transcripts tell which chats can only be read.

@@ -6,7 +6,7 @@ using static Sforge.App.Tests.Fakes.DetailHarness;
 
 namespace Sforge.App.Tests.ViewModels;
 
-/// <summary>The 概要 tab of the workspace detail: the 現在 card, the goal, the numbers, and Progress.</summary>
+/// <summary>The 概要 tab of the workspace detail and its status banner: the banner's rules, the goal, the numbers, and Progress.</summary>
 public sealed class SummaryTests
 {
     private readonly DetailHarness _h = new();
@@ -30,10 +30,10 @@ public sealed class SummaryTests
     {
         var page = OpenW1("implement", AgentActivity.Waiting, Now.AddMinutes(-5), Req(open: [Open("a")]), Verify());
 
-        var now = Assert.IsType<NowCardViewModel>(page.Now);
+        var now = Assert.IsType<BannerViewModel>(page.Banner);
         Assert.Equal("agent 在終端機等你回覆，請回到終端機", now.Text);
         Assert.Equal("最後更新 5 分鐘前", now.TimeText);
-        Assert.True(now.NeedsYou);
+        Assert.Equal(BannerState.Waiting, now.State);
         Assert.Null(now.ActionText);
         Assert.Null(now.ActionTab);
     }
@@ -44,13 +44,13 @@ public sealed class SummaryTests
     {
         var page = OpenW1("implement", AgentActivity.Idle, null, Req(open: [Open("a"), Open("b", after: "a")]), Verify());
 
-        var now = Assert.IsType<NowCardViewModel>(page.Now);
+        var now = Assert.IsType<BannerViewModel>(page.Banner);
         Assert.Equal("等你決定 1 項", now.Text);
-        Assert.True(now.NeedsYou);
+        Assert.Equal(BannerState.Waiting, now.State);
         Assert.Equal("到規格", now.ActionText);
         Assert.Equal(DetailTab.Spec, now.ActionTab);
 
-        page.RunNowActionCommand.Execute(null);
+        page.RunBannerActionCommand.Execute(null);
         Assert.Equal(DetailTab.Spec, page.SelectedTab);
     }
 
@@ -66,13 +66,13 @@ public sealed class SummaryTests
             Verify(NoResult("m1", "manual"), Result("m2", "FAIL", "manual", "developer"), Result("m3", "PASS", "manual", "developer", commit: Other)));
         page.SelectTabCommand.Execute(DetailTab.Summary);
 
-        var now = Assert.IsType<NowCardViewModel>(page.Now);
+        var now = Assert.IsType<BannerViewModel>(page.Banner);
         Assert.Equal("等你手動檢查 2 個 case", now.Text);
-        Assert.True(now.NeedsYou);
+        Assert.Equal(BannerState.Waiting, now.State);
         Assert.Equal("開始驗收", now.ActionText);
         Assert.Equal(DetailTab.Checks, now.ActionTab);
 
-        page.RunNowActionCommand.Execute(null);
+        page.RunBannerActionCommand.Execute(null);
         Assert.Equal(DetailTab.Checks, page.SelectedTab);
     }
 
@@ -87,9 +87,9 @@ public sealed class SummaryTests
             Req(cases: [Case("m1", "manual"), Case("m2", "manual"), Case("m3", "manual")]),
             Verify(NoResult("m1", "manual"), Result("m2", "FAIL", "manual", "developer"), Result("m3", "PASS", "manual", "developer", commit: Other)));
 
-        var now = Assert.IsType<NowCardViewModel>(page.Now);
+        var now = Assert.IsType<BannerViewModel>(page.Banner);
         Assert.Equal("agent 正在工作（終端機）", now.Text);
-        Assert.False(now.NeedsYou);
+        Assert.Equal(BannerState.Running, now.State);
         Assert.Null(now.ActionText);
     }
 
@@ -99,9 +99,9 @@ public sealed class SummaryTests
     {
         var page = OpenW1("implement", AgentActivity.Idle, null, Req(), Verify());
 
-        var now = Assert.IsType<NowCardViewModel>(page.Now);
+        var now = Assert.IsType<BannerViewModel>(page.Banner);
         Assert.Equal("agent 閒置中，沒有等你的事", now.Text);
-        Assert.False(now.NeedsYou);
+        Assert.Equal(BannerState.Idle, now.State);
         Assert.Null(now.ActionText);
         Assert.Null(now.TimeText);
     }
@@ -204,5 +204,90 @@ public sealed class SummaryTests
 
         Assert.Equal(["1", "2", "3"], page.Progress.Select(l => l.Id));
         Assert.DoesNotContain(page.Progress, l => l.Mark == StepMark.Current);
+    }
+
+    // ---------- progress.short ----------
+
+    // 1-5 done (3 n/a), 6 holds 6.1-6.6 with 6.1-6.3 done and 6.4 doing, 7-10 todo.
+    private static readonly StepView[] LongSteps =
+    [
+        Step("1", "done"),
+        Step("2", "done"),
+        Step("3", "na"),
+        Step("4", "done"),
+        Step("5", "done"),
+        Step("6", "todo"),
+        Step("6.1", "done"),
+        Step("6.2", "done"),
+        Step("6.3", "done"),
+        Step("6.4", "doing"),
+        Step("6.5", "todo"),
+        Step("6.6", "todo"),
+        Step("7", "todo"),
+        Step("8", "todo"),
+        Step("9", "todo"),
+        Step("10", "todo"),
+    ];
+
+    [Fact]
+    [Trait("AC", "progress.short")]
+    public void LatestThreeBefore_TheCurrent_AndTwoAfter_TheRestFolded()
+    {
+        var page = OpenW1("implement", AgentActivity.Idle, null, Req(steps: LongSteps, next: "6.4"), Verify());
+
+        Assert.Equal(["6", "6.1", "6.2", "6.3", "6.4", "6.5", "6.6"], page.Progress.Select(l => l.Id));
+        Assert.Equal("前面 5 步已完成", page.ProgressFoldText);
+        Assert.Equal("後面還有 4 步", page.ProgressTodoText);
+    }
+
+    [Fact]
+    [Trait("AC", "progress.short")]
+    public void FoldToggle_ShowsAndHidesTheEarlierLines()
+    {
+        var page = OpenW1("implement", AgentActivity.Idle, null, Req(steps: LongSteps, next: "6.4"), Verify());
+
+        page.ToggleProgressFoldCommand.Execute(null);
+        Assert.Equal(["1", "2", "3", "4", "5", "6", "6.1", "6.2", "6.3", "6.4", "6.5", "6.6"], page.Progress.Select(l => l.Id));
+        Assert.Equal("收起較早的步驟", page.ProgressFoldText);
+
+        page.ToggleProgressFoldCommand.Execute(null);
+        Assert.Equal(["6", "6.1", "6.2", "6.3", "6.4", "6.5", "6.6"], page.Progress.Select(l => l.Id));
+        Assert.Equal("前面 5 步已完成", page.ProgressFoldText);
+    }
+
+    [Fact]
+    [Trait("AC", "progress.short")]
+    public void TodoToggle_ShowsTheLaterLines()
+    {
+        var page = OpenW1("implement", AgentActivity.Idle, null, Req(steps: LongSteps, next: "6.4"), Verify());
+
+        page.ToggleProgressTodoCommand.Execute(null);
+
+        Assert.Equal(["6", "6.1", "6.2", "6.3", "6.4", "6.5", "6.6", "7", "8", "9", "10"], page.Progress.Select(l => l.Id));
+        Assert.Equal("收起後面的步驟", page.ProgressTodoText);
+    }
+
+    [Fact]
+    [Trait("AC", "progress.short")]
+    public void AllDone_TheLastThreeLines()
+    {
+        StepView[] steps = [.. Enumerable.Range(1, 10).Select(i => Step(i.ToString(System.Globalization.CultureInfo.InvariantCulture), "done"))];
+
+        var page = OpenW1("implement", AgentActivity.Idle, null, Req(steps: steps, next: null), Verify());
+
+        Assert.Equal(["8", "9", "10"], page.Progress.Select(l => l.Id));
+        Assert.Equal("前面 7 步已完成", page.ProgressFoldText);
+        Assert.Null(page.ProgressTodoText);
+    }
+
+    [Fact]
+    [Trait("AC", "progress.short")]
+    public void ShortProgress_NoToggle()
+    {
+        var page = OpenW1("implement", AgentActivity.Idle, null, Req(steps: Steps, next: "3"), Verify());
+
+        Assert.Equal(["1", "2", "3", "3.1", "3.2", "4", "5"], page.Progress.Select(l => l.Id));
+        Assert.Null(page.ProgressFoldText);
+        Assert.Null(page.ProgressTodoText);
     }
 }

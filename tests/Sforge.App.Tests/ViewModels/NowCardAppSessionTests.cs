@@ -8,7 +8,7 @@ using static Sforge.App.Tests.Fakes.DetailHarness;
 
 namespace Sforge.App.Tests.ViewModels;
 
-/// <summary>The 現在 card of a workspace whose agent the app started (entry-points decision).</summary>
+/// <summary>The status banner of a workspace whose agent the app started (entry-points decision).</summary>
 public sealed class NowCardAppSessionTests
 {
     private static readonly Guid S = Guid.Parse("aaaaaaaa-1111-1111-1111-111111111111");
@@ -41,16 +41,17 @@ public sealed class NowCardAppSessionTests
 
         _h.Hub.Apply(new PermissionRequested(InboxHub.Ask(S, "p", "git push", PermissionRisk.Normal), Now));
 
-        Assert.Equal("agent 等你允許：Bash", page.Now!.Text);
-        Assert.True(page.Now.NeedsYou);
-        Assert.Equal("到對話處理", page.Now.ActionText);
-        Assert.Null(page.NowChatText);
+        Assert.Equal("agent 等你允許：Bash", page.Banner!.Text);
+        Assert.Equal(BannerState.Waiting, page.Banner.State);
+        Assert.Equal("到卡片", page.Banner.ActionText);
 
-        page.RunNowActionCommand.Execute(null);
-        Assert.Equal([("w1", ChatFocus.Permission)], _chat.Shown);
+        // workshop-answer-design: the card waits on 概要, not in the chat.
+        page.RunBannerActionCommand.Execute(null);
+        Assert.Equal(DetailTab.Summary, page.SelectedTab);
+        Assert.Empty(_chat.Shown);
 
         _h.Hub.Apply(new PermissionResolved("p", Now) { Answer = PermissionAnswer.AllowOnce });
-        Assert.Equal("等你決定 1 項", page.Now!.Text);
+        Assert.Equal("等你決定 1 項", page.Banner!.Text);
     }
 
     [Fact]
@@ -61,24 +62,25 @@ public sealed class NowCardAppSessionTests
 
         StartTurn();
 
-        Assert.Equal("agent 正在工作", page.Now!.Text);
-        Assert.False(page.Now.NeedsYou);
-        Assert.Equal("看對話", page.NowChatText);
-        page.ShowNowChatCommand.Execute(null);
+        Assert.Equal("agent 正在工作", page.Banner!.Text);
+        Assert.Equal(BannerState.Running, page.Banner.State);
+        Assert.Equal("看對話", page.Banner.ActionText);
+        page.RunBannerActionCommand.Execute(null);
         Assert.Equal([("w1", ChatFocus.None)], _chat.Shown);
     }
 
     [Fact]
     [Trait("AC", "now-card.app-session")]
-    public void Idle_AndATerminalAgentAtWork_AlsoLeadToTheConversation()
+    // Without a session of the app there is no conversation to show (banner-design decision).
+    public void Idle_AndATerminalAgentAtWork_WithoutAnAppSession_HaveNoButton()
     {
         var idle = OpenPage();
-        Assert.Equal("agent 閒置中，沒有等你的事", idle.Now!.Text);
-        Assert.Equal("看對話", idle.NowChatText);
+        Assert.Equal("agent 閒置中，沒有等你的事", idle.Banner!.Text);
+        Assert.Null(idle.Banner.ActionText);
 
         var terminal = OpenPage(AgentActivity.Running);
-        Assert.Equal("agent 正在工作（終端機）", terminal.Now!.Text);
-        Assert.Equal("看對話", terminal.NowChatText);
+        Assert.Equal("agent 正在工作（終端機）", terminal.Banner!.Text);
+        Assert.Null(terminal.Banner.ActionText);
     }
 
     [Fact]
@@ -86,11 +88,11 @@ public sealed class NowCardAppSessionTests
     public void CardsWithTheirOwnAction_HaveNoConversationButton()
     {
         var page = OpenPage(openQuestion: true);
+        _h.Hub.Apply(new AgentSessionOpened(S, "w1", "w1-lead", Now));
 
-        Assert.Equal("到規格", page.Now!.ActionText);
-        Assert.Null(page.NowChatText);
+        Assert.Equal("到規格", page.Banner!.ActionText);
 
         _h.Read("w1", Req(), Verify());
-        Assert.Equal("看對話", page.NowChatText);
+        Assert.Equal("看對話", page.Banner!.ActionText);
     }
 }

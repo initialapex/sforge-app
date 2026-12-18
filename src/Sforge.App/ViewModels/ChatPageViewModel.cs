@@ -15,8 +15,6 @@ namespace Sforge.App.ViewModels;
 /// </summary>
 public sealed class ChatPageViewModel : ConversationPageClient
 {
-    private const string DraftKey = "ChatRow-draft";
-
     private readonly ChatsViewModel _chats;
     private readonly IConversations _conversations;
     private readonly IWorkspaceOpener? _workspaces;
@@ -24,7 +22,7 @@ public sealed class ChatPageViewModel : ConversationPageClient
     // The entry the 已開工作區 card of a linked chat follows: the last one when the link was seen.
     private readonly Dictionary<Guid, int?> _cardAfter = [];
 
-    private string _shownKey = DraftKey;
+    private string _shownKey;
 
     internal ChatPageViewModel(
         ChatsViewModel chats,
@@ -41,7 +39,7 @@ public sealed class ChatPageViewModel : ConversationPageClient
         _chats = chats;
         _conversations = conversations;
         _workspaces = workspaces;
-        _shownKey = KeyOf(chats.Selected);
+        _shownKey = SelectedKey;
         chats.PropertyChanged += OnChatsChanged;
     }
 
@@ -58,10 +56,13 @@ public sealed class ChatPageViewModel : ConversationPageClient
         {
             var repository = state.RepositoryPath is { } path ? Path.GetFileName(Path.TrimEndingDirectorySeparator(path)) : string.Empty;
             var prompt = new ComposerView(true, Localizer.Get("chat.new.placeholder"), Localizer.Get("chat.send"), Hint: Localizer.Format("chat.new.hint", repository), Mode: ModeView(null));
-            return new HeaderView(null, null, "none", Localizer.Get("chat.state.none"), false, null, prompt, DraftKey, new ChatPageView(IsNew: true, IsChat: true));
+            return new HeaderView(null, null, "none", Localizer.Get("chat.state.none"), false, null, prompt, SelectedKey, new ChatPageView(IsNew: true, IsChat: true));
         }
 
-        var atWork = row.StateKey is "working" or "waiting";
+        // The agent itself, not its background subagents: a message reaches an agent that waits for them.
+        var session = state.Sessions.FirstOrDefault(s => s.SessionId == row.SessionId);
+        var atWork = session is not null
+            && WorkspaceSessions.TurnActivityOf(state, session) is SessionActivity.Working or SessionActivity.Waiting;
         var composer = row.IsReadOnly
             ? null
             : new ComposerView(
@@ -72,7 +73,7 @@ public sealed class ChatPageViewModel : ConversationPageClient
                 Hint: Localizer.Get("chat.page.hint"),
                 Mode: ModeView(row.SessionId));
         var page = new ChatPageView(IsChat: row.CanDelete, Workspace: Opened(state, row), CanRetry: row.IsFailed, IsReadOnly: row.IsReadOnly);
-        return new HeaderView(row.WorkspaceId, row.Title, row.StateKey, row.StateText, atWork, null, composer, row.Key, page);
+        return new HeaderView(row.WorkspaceId, row.Title, row.StateKey, row.StateText, atWork, null, composer, row.Key, page, TypingText(state, session));
     }
 
     protected override void OnHubChanged(HubChangedEventArgs e)
@@ -97,7 +98,8 @@ public sealed class ChatPageViewModel : ConversationPageClient
             case StopTurnMessage stop when stop.Conversation == _shownKey && Shown is { SessionId: { } session } row:
                 _ = row.CanDelete ? _conversations.StopSessionTurnAsync(session) : _conversations.StopTurnAsync(row.WorkspaceId!);
                 break;
-            case DraftMessage draft when Shown is null:
+            // Only the shown draft's: a late message of a draft left since changes nothing.
+            case DraftMessage draft when Shown is null && (draft.Conversation ?? _shownKey) == _shownKey:
                 _chats.DraftText = draft.Text;
                 break;
             case RetryMessage retry when retry.Conversation == _shownKey:
@@ -153,12 +155,7 @@ public sealed class ChatPageViewModel : ConversationPageClient
             return;
         }
 
-        // The prompt shows with nothing selected too (no chat yet): it becomes the draft that is sent.
-        if (_chats.Selected is null)
-        {
-            _chats.NewChatCommand.Execute(null);
-        }
-
+        // The prompt shows with nothing selected too (no chat yet): the list makes it the draft that is sent.
         var sent = await _chats.SendAsync(message.Text).ConfigureAwait(true);
         Post(new SendResultMessage(message.WorkspaceId, sent, key));
     }
@@ -172,7 +169,7 @@ public sealed class ChatPageViewModel : ConversationPageClient
         }
 
         // 新對話 while the prompt shows already (nothing was selected): only its focus.
-        var key = KeyOf(_chats.Selected);
+        var key = SelectedKey;
         if (key == _shownKey)
         {
             if (_chats.Selected is { IsDraft: true })
@@ -208,5 +205,6 @@ public sealed class ChatPageViewModel : ConversationPageClient
 
     private static int? LastEntry(HubState state, Guid session) => state.Transcripts.GetValueOrDefault(session)?.Entries.LastOrDefault()?.Id;
 
-    private static string KeyOf(ChatRowViewModel? row) => row is { IsDraft: false } ? row.Key : DraftKey;
+    // Every row, each draft too, is shown under its own key; nothing selected is the prompt of the next draft.
+    private string SelectedKey => _chats.Selected?.Key ?? _chats.NextDraftKey;
 }
