@@ -39,7 +39,7 @@ public interface IRepositoryWatcher : IDisposable
 
 /// <summary>
 /// FileSystemWatcher on <c>&lt;repo&gt;/&lt;worktreeRoot&gt;</c> (folders, not recursive) and on each workspace's
-/// <c>.sforge</c> folder, passing on only <c>req.md</c> (and <c>review-replies.md</c> as req), <c>verify.json</c> and <c>sessions/*.json</c>.
+/// <c>.sforge</c> folder, passing on only <c>req.md</c> (and <c>review-replies.md</c> and <c>review-stop.json</c> as req), <c>verify.json</c> and <c>sessions/*.json</c>.
 /// </summary>
 public sealed class RepositoryWatcher : IRepositoryWatcher
 {
@@ -112,9 +112,11 @@ public sealed class RepositoryWatcher : IRepositoryWatcher
         }
 
         var name = relativeName.Replace('/', Path.DirectorySeparatorChar);
-        // The agent's review replies show on the 規格 tab, which a full details read refreshes like the req.
+        // The agent's review replies and the lead's review stops show on the detail page, which a full details read
+        // refreshes like the req (review-state-source).
         if (string.Equals(name, "req.md", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(name, ReviewPaths.RepliesFileName, StringComparison.OrdinalIgnoreCase))
+            || string.Equals(name, ReviewPaths.RepliesFileName, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, ReviewPaths.StopsFileName, StringComparison.OrdinalIgnoreCase))
         {
             return WorkspaceFile.Req;
         }

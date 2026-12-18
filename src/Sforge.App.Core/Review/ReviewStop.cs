@@ -1,3 +1,7 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
 namespace Sforge.App.Core.Review;
 
 /// <summary>What a review stop asks the developer to review: a mockup version, the spec before the gate, or low-confidence items.</summary>
@@ -62,22 +66,98 @@ public static class ReviewStops
     /// The stops that wait for the developer, in file order: a stop waits while no answer names its id; a spec stop
     /// waits while no answer names its id with its round (a new round of the same stop waits again).
     /// </summary>
-    public static IReadOnlyList<ReviewStop> Waiting(IReadOnlyList<ReviewStop> stops, IReadOnlyList<ReviewStopAnswer> answers) =>
-        throw new NotImplementedException();
+    public static IReadOnlyList<ReviewStop> Waiting(IReadOnlyList<ReviewStop> stops, IReadOnlyList<ReviewStopAnswer> answers)
+    {
+        ArgumentNullException.ThrowIfNull(stops);
+        ArgumentNullException.ThrowIfNull(answers);
+        return [.. stops.Where(s => AnswerOf(s, answers) is null)];
+    }
 
     /// <summary>The newest answer to <paramref name="stop"/> (for a spec stop: of its round); null when there is none.</summary>
-    public static ReviewStopAnswer? AnswerOf(ReviewStop stop, IReadOnlyList<ReviewStopAnswer> answers) =>
-        throw new NotImplementedException();
+    public static ReviewStopAnswer? AnswerOf(ReviewStop stop, IReadOnlyList<ReviewStopAnswer> answers)
+    {
+        ArgumentNullException.ThrowIfNull(stop);
+        ArgumentNullException.ThrowIfNull(answers);
+
+        // The app only appends, so the last matching answer is the newest.
+        return answers.LastOrDefault(a =>
+            string.Equals(a.StopId, stop.Id, StringComparison.Ordinal) && (stop.Kind == ReviewStopKind.Mockup || a.Round == stop.Round));
+    }
 }
 
 /// <summary>The review stops of a worktree on disk: <c>.sforge/review-stop.json</c> and <c>.sforge/review-stop-answers.json</c>.</summary>
 public sealed class ReviewStopStore : IReviewStopStore
 {
-    public IReadOnlyList<ReviewStop> ReadStops(string worktree) => throw new NotImplementedException();
+    // review-files-format: lower-case kebab names ("spec-final", "accepted"); absent fields are left out.
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        WriteIndented = true,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.KebabCaseLower, allowIntegerValues: false) },
+    };
 
-    public IReadOnlyList<ReviewStopAnswer> ReadAnswers(string worktree) => throw new NotImplementedException();
+    public IReadOnlyList<ReviewStop> ReadStops(string worktree)
+    {
+        var file = Read<StopsFile>(FilePath(worktree, ReviewPaths.StopsFileName));
 
-    public void Append(string worktree, ReviewStopAnswer answer) => throw new NotImplementedException();
+        // An entry without an id or with an unknown kind is the lead's mistake: it is skipped, the others still show.
+        return [.. (file?.Stops ?? []).Where(s => !string.IsNullOrEmpty(s?.Id) && KindOf(s.Kind) is not null)
+            .Select(s => new ReviewStop(s!.Id!, KindOf(s.Kind)!.Value, s.Version, s.Ref, s.Round, s.RequestedAt ?? DateTimeOffset.MinValue))];
+    }
 
-    public bool RefExists(string worktree, string reference) => throw new NotImplementedException();
+    public IReadOnlyList<ReviewStopAnswer> ReadAnswers(string worktree) =>
+        [.. (Read<AnswersFile>(FilePath(worktree, ReviewPaths.StopAnswersFileName))?.Answers ?? []).OfType<ReviewStopAnswer>()];
+
+    public void Append(string worktree, ReviewStopAnswer answer)
+    {
+        ArgumentNullException.ThrowIfNull(answer);
+        var path = FilePath(worktree, ReviewPaths.StopAnswersFileName);
+        var answers = new List<ReviewStopAnswer>(ReadAnswers(worktree)) { answer };
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+
+        // Write beside the file, then replace it, so the lead never reads half an answer list.
+        var temp = path + ".tmp";
+        File.WriteAllText(temp, JsonSerializer.Serialize(new AnswersFile(answers), Json), new UTF8Encoding(false));
+        File.Move(temp, path, overwrite: true);
+    }
+
+    public bool RefExists(string worktree, string reference)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(worktree);
+        return !string.IsNullOrWhiteSpace(reference) && File.Exists(Path.Combine(worktree, reference));
+    }
+
+    private static string FilePath(string worktree, string name)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(worktree);
+        return Path.Combine(worktree, ".sforge", name);
+    }
+
+    // The file's content; null when it is missing, being written, or not the expected JSON (no stop rather than a crash).
+    private static T? Read<T>(string path)
+        where T : class
+    {
+        try
+        {
+            return File.Exists(path) ? JsonSerializer.Deserialize<T>(File.ReadAllText(path), Json) : null;
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private static ReviewStopKind? KindOf(string? kind) => kind switch
+    {
+        "mockup" => ReviewStopKind.Mockup,
+        "spec-final" => ReviewStopKind.SpecFinal,
+        "spec-mid" => ReviewStopKind.SpecMid,
+        _ => null,
+    };
+
+    private sealed record StopsFile(IReadOnlyList<StopEntry?>? Stops);
+
+    private sealed record StopEntry(string? Id, string? Kind, int? Version, string? Ref, int? Round, DateTimeOffset? RequestedAt);
+
+    private sealed record AnswersFile(IReadOnlyList<ReviewStopAnswer?>? Answers);
 }
