@@ -25,11 +25,13 @@ public partial class WorkspaceDetailView : UserControl
         if (e.OldValue is WorkspaceDetailViewModel old)
         {
             old.FocusCardRequested -= OnFocusCard;
+            old.Review.ScrollRequested -= OnScrollRequested;
         }
 
         if (e.NewValue is WorkspaceDetailViewModel page)
         {
             page.FocusCardRequested += OnFocusCard;
+            page.Review.ScrollRequested += OnScrollRequested;
         }
     }
 
@@ -58,6 +60,27 @@ public partial class WorkspaceDetailView : UserControl
             c.IsVisible && (c is ToggleButton || (c is Button && AutomationProperties.GetAutomationId(c) == deny)));
         target?.Focus();
         Dispatcher.BeginInvoke(DispatcherPriority.Background, () => ShowTop(card));
+    }
+
+    // 到規格, 下一個要確認, a source link or 也在 待決定 › of the 規格 tab: once the tab is laid out, the element of that
+    // AutomationId (a line, a thread, an Open card) scrolls into view and flashes once.
+    private void OnScrollRequested(object? sender, string automationId) =>
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => ScrollTo(automationId));
+
+    private void ScrollTo(string automationId)
+    {
+        if (Descendants(Scroller).OfType<FrameworkElement>().FirstOrDefault(e =>
+                e.IsVisible && AutomationProperties.GetAutomationId(e) == automationId) is not { } target)
+        {
+            return;
+        }
+
+        if (Descendants(target).OfType<Border>().FirstOrDefault() is { } frame)
+        {
+            Flash(frame);
+        }
+
+        ShowTop(target);
     }
 
     // Scrolls the card's top to the top of the page when any part of the card is out of view; a card taller than the

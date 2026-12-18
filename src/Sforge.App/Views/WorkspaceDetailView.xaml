@@ -856,6 +856,12 @@
                                 <TextBlock Style="{StaticResource TabBadgeText}" Text="{Binding SpecBadge}"
                                            AutomationProperties.AutomationId="DetailBadge-Spec" />
                             </Border>
+                            <!-- The spec stop that waits for the developer: 定稿 or 確認 N (spec-review-stop). -->
+                            <Border Style="{StaticResource TabBadge}"
+                                    Visibility="{Binding SpecReviewBadge, Converter={StaticResource PresenceToVisibilityConverter}}">
+                                <TextBlock Style="{StaticResource TabBadgeText}" Text="{Binding SpecReviewBadge}"
+                                           AutomationProperties.AutomationId="DetailBadge-SpecReview" />
+                            </Border>
                             <!-- The review's drafts and new answers, waiting for 送出 review. -->
                             <Border Style="{StaticResource TabBadge}"
                                     Visibility="{Binding Review.TabCountText, Converter={StaticResource PresenceToVisibilityConverter}}">
@@ -888,12 +894,121 @@
                      chips on the left; 只看變更, the status, the draft count and 送出 review on the right. -->
                 <StackPanel Visibility="{Binding SelectedTab, Converter={StaticResource EqualsParameter}, ConverterParameter={x:Static vm:DetailTab.Spec}}">
                 <StackPanel DataContext="{Binding Review}" Visibility="{Binding GoalLine, Converter={StaticResource PresenceToVisibilityConverter}}">
+                    <!-- The stop row (spec-review-v3): the lead stopped for the developer's review. Orange while it waits,
+                         green once approved, gray once a review went out for the round. 規格 OK，開始 / 這幾項 OK，繼續
+                         on the right, or the one reason it is blocked. -->
+                    <GroupBox Style="{StaticResource AutomationGroup}" Margin="0,8,0,0" AutomationProperties.AutomationId="SpecReviewStop"
+                              Visibility="{Binding ShowsStop, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <Border CornerRadius="10" BorderThickness="5,0,0,0" Padding="12,8">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="Background" Value="{DynamicResource App.Brush.AttentionBackground}" />
+                                    <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Attention}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsReviewed}" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource App.Brush.Sunken}" />
+                                            <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Muted}" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding IsApproved}" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource App.Brush.OkBackground}" />
+                                            <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Ok}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <DockPanel>
+                                <!-- Waiting: 下一個要確認, the blocked reason, SpecApprove. -->
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"
+                                            Visibility="{Binding ApproveStateText, Converter={StaticResource PresenceToVisibilityConverter}, ConverterParameter=Invert}">
+                                    <Button Style="{StaticResource SpecReview.Action}" Height="32" Margin="12,0,0,0"
+                                            Content="{Binding Texts.LowConfidenceNext}" Command="{Binding NextLowConfidenceCommand}"
+                                            Visibility="{Binding LowConfidenceCount, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                            AutomationProperties.AutomationId="LowConfidenceNext" />
+                                    <TextBlock FontSize="13" Margin="12,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="260"
+                                               Foreground="{DynamicResource App.Brush.AttentionSmallText}" Text="{Binding ApproveBlockedText}"
+                                               AutomationProperties.AutomationId="SpecApproveBlocked">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding ApproveBlockedText}" Value="{x:Null}">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding IsApproveBlockedLink}" Value="True">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <!-- 還有 N 項待決定 ›: goes to the first Open entry left. -->
+                                    <Button Style="{StaticResource SpecReview.TextAction}" Height="28" Margin="12,0,0,0"
+                                            Content="{Binding ApproveBlockedText}" ContentStringFormat="{}{0} ›" Command="{Binding GoToBlockingCommand}"
+                                            Foreground="{DynamicResource App.Brush.AttentionSmallText}"
+                                            Visibility="{Binding IsApproveBlockedLink, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                            AutomationProperties.Name="{Binding ApproveBlockedText}"
+                                            AutomationProperties.AutomationId="SpecApproveBlockedLink" />
+                                    <Button Style="{StaticResource MaterialDesignRaisedButton}" Height="32" Margin="12,0,0,0"
+                                            Content="{Binding ApproveText}" Command="{Binding ApproveCommand}"
+                                            ToolTip="{Binding ApproveBlockedText}" ToolTipService.ShowOnDisabled="True"
+                                            AutomationProperties.AutomationId="SpecApprove" />
+                                </StackPanel>
+                                <materialDesign:PackIcon DockPanel.Dock="Left" Width="20" Height="20" Margin="0,2,10,0" VerticalAlignment="Top">
+                                    <materialDesign:PackIcon.Style>
+                                        <Style TargetType="materialDesign:PackIcon">
+                                            <Setter Property="Kind" Value="FileDocumentEditOutline" />
+                                            <Setter Property="Foreground" Value="{DynamicResource App.Brush.Attention}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsReviewed}" Value="True">
+                                                    <Setter Property="Kind" Value="SendOutline" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.Muted}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding IsApproved}" Value="True">
+                                                    <Setter Property="Kind" Value="CheckCircle" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ok}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </materialDesign:PackIcon.Style>
+                                </materialDesign:PackIcon>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock FontSize="14" FontWeight="Bold" TextWrapping="Wrap" Text="{Binding StopPromptText}"
+                                               Visibility="{Binding ApproveStateText, Converter={StaticResource PresenceToVisibilityConverter}, ConverterParameter=Invert}"
+                                               AutomationProperties.AutomationId="SpecReviewPrompt" />
+                                    <TextBlock FontSize="14" FontWeight="Bold" TextWrapping="Wrap" Text="{Binding ApproveStateText}"
+                                               Visibility="{Binding ApproveStateText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                               AutomationProperties.AutomationId="SpecApproveState" />
+                                    <TextBlock Style="{StaticResource App.Muted}" FontSize="13" TextWrapping="Wrap" Margin="0,2,0,0"
+                                               Text="{Binding StopDetailText}"
+                                               Visibility="{Binding StopDetailText, Converter={StaticResource PresenceToVisibilityConverter}}" />
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+                    </GroupBox>
+
                     <GroupBox Style="{StaticResource AutomationGroup}" Margin="0,8,0,0" AutomationProperties.AutomationId="SpecReviewBar">
                         <DockPanel>
-                            <Button DockPanel.Dock="Right" Style="{StaticResource MaterialDesignRaisedButton}" Height="32" Margin="12,0,0,0"
+                            <Button DockPanel.Dock="Right" Height="32" Margin="12,0,0,0"
                                     Content="{Binding Texts.Submit}" Command="{Binding SubmitCommand}"
                                     ToolTip="{Binding SubmitTip}" ToolTipService.ShowOnDisabled="True"
-                                    AutomationProperties.AutomationId="ReviewSubmit" />
+                                    AutomationProperties.AutomationId="ReviewSubmit">
+                                <!-- At a stop SpecApprove is the primary button, unless drafts or answers wait (IsSubmitPrimary). -->
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource MaterialDesignRaisedButton}">
+                                        <Style.Triggers>
+                                            <MultiDataTrigger>
+                                                <MultiDataTrigger.Conditions>
+                                                    <Condition Binding="{Binding ShowsStop}" Value="True" />
+                                                    <Condition Binding="{Binding IsSubmitPrimary}" Value="False" />
+                                                </MultiDataTrigger.Conditions>
+                                                <Setter Property="Background" Value="Transparent" />
+                                                <Setter Property="Foreground" Value="{DynamicResource App.Brush.Primary}" />
+                                                <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Primary}" />
+                                            </MultiDataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
                             <TextBlock DockPanel.Dock="Right" FontSize="13" FontWeight="Medium" Margin="12,0,0,0" VerticalAlignment="Center"
                                        Foreground="{DynamicResource App.Brush.AttentionSmallText}" Text="{Binding DraftCountText}"
                                        AutomationProperties.AutomationId="ReviewDraftCount" />
@@ -915,6 +1030,21 @@
                                 </Grid>
                                 <TextBlock FontSize="13" Margin="6,0,0,0" VerticalAlignment="Center" Text="{Binding ChangesOnlyText}" />
                             </StackPanel>
+                            <!-- 只看要確認（N）: only the low-confidence items; on by default at a spec-mid stop. -->
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0" VerticalAlignment="Center"
+                                        Visibility="{Binding LowConfidenceCount, Converter={StaticResource PresenceToVisibilityConverter}}">
+                                <ToggleButton Style="{StaticResource MaterialDesignSwitchToggleButton}" IsChecked="{Binding LowConfidenceOnly}"
+                                              AutomationProperties.Name="{Binding LowConfidenceOnlyText}"
+                                              AutomationProperties.AutomationId="LowConfidenceOnlyToggle" />
+                                <TextBlock FontSize="13" Margin="6,0,0,0" VerticalAlignment="Center" Text="{Binding LowConfidenceOnlyText}" />
+                            </StackPanel>
+                            <!-- 要確認 N: the orange chip that goes to the next item to check. -->
+                            <Button DockPanel.Dock="Left" Style="{StaticResource SectionChip}" VerticalAlignment="Center"
+                                    Foreground="{DynamicResource App.Brush.AttentionSmallText}" Background="{DynamicResource App.Brush.AttentionBackground}"
+                                    Content="{Binding LowConfidenceNavText}" Command="{Binding NextLowConfidenceCommand}"
+                                    Visibility="{Binding LowConfidenceCount, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                    AutomationProperties.Name="{Binding LowConfidenceNavText}"
+                                    AutomationProperties.AutomationId="SectionNav-LowConfidence" />
                             <views:VisualItemsControl ItemsSource="{Binding Sections}" IsTabStop="False" Focusable="False" VerticalAlignment="Center">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>

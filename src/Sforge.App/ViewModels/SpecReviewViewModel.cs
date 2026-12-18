@@ -1107,6 +1107,9 @@ public sealed class SpecReviewTexts(Localizer localizer)
 {
     public string AddLabel { get; } = localizer.Get("review.addLabel");
 
+    /// <summary>下一個要確認 of the stop row (LowConfidenceNext).</summary>
+    public string LowConfidenceNext { get; } = localizer.Get("lowConfidence.next");
+
     public string BoxPlaceholder { get; } = localizer.Get("review.boxPlaceholder");
 
     public string ReplyPlaceholder { get; } = localizer.Get("review.replyPlaceholder");
