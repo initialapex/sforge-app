@@ -1,0 +1,629 @@
+<UserControl x:Class="Sforge.App.Views.IssuesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
+             xmlns:md="clr-namespace:Sforge.App.Views.Markdown"
+             xmlns:views="clr-namespace:Sforge.App.Views"
+             xmlns:vm="clr-namespace:Sforge.App.ViewModels"
+             mc:Ignorable="d"
+             PreviewKeyDown="OnPreviewKeyDown"
+             Loaded="OnLoaded"
+             d:DataContext="{d:DesignInstance Type=vm:IssuesViewModel, IsDesignTimeCreatable=False}">
+
+    <!-- The Issues page (issues-mockup, .sforge/scratch/issues-v2.html): toolbar, new-issue form, the list (380 wide)
+         and the selected issue's body beside it. F5 reads again, Ctrl+F goes to the search, Esc clears it; on the list
+         Up and Down change the issue and Enter presses its button; in the form Ctrl+Enter creates and Esc cancels. -->
+    <UserControl.InputBindings>
+        <KeyBinding Key="F5" Command="{Binding RefreshCommand}" />
+    </UserControl.InputBindings>
+
+    <UserControl.Resources>
+        <views:EqualsParameterConverter x:Key="EqualsParameter" />
+
+        <!-- A container UI Automation can see (a Grid or StackPanel has no automation peer), drawing only its content. -->
+        <Style x:Key="AutomationGroup" TargetType="GroupBox">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="GroupBox">
+                        <ContentPresenter />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Loading, empty and no-match text: muted, in a dashed box. -->
+        <Style x:Key="DashedBox" TargetType="Rectangle">
+            <Setter Property="Stroke" Value="{DynamicResource App.Brush.Line}" />
+            <Setter Property="StrokeThickness" Value="1" />
+            <Setter Property="StrokeDashArray" Value="4 3" />
+            <Setter Property="RadiusX" Value="12" />
+            <Setter Property="RadiusY" Value="12" />
+        </Style>
+
+        <!-- A message bar: red for a failed read, attention for a CLI that is too old. -->
+        <Style x:Key="ErrorBar" TargetType="Border">
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="12,8" />
+            <Setter Property="Margin" Value="0,0,0,10" />
+            <Setter Property="Background" Value="{DynamicResource App.Brush.ErrorBackground}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Error}" />
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource App.Brush.Error}" />
+        </Style>
+
+        <!-- A label chip: one press filters by it, the next one clears the filter. -->
+        <Style x:Key="LabelChip" TargetType="Button">
+            <Setter Property="Margin" Value="0,2,6,2" />
+            <Setter Property="Padding" Value="8,1" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
+            <Setter Property="Background" Value="{DynamicResource App.Brush.Sunken}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Line}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Chip" CornerRadius="10" BorderThickness="1" Padding="{TemplateBinding Padding}"
+                                Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}">
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chip" Property="BorderBrush" Value="{DynamicResource App.Brush.Muted}" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Chip" Property="BorderBrush" Value="{DynamicResource App.Brush.Ink}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- The task state of an issue: running blue while it works, attention while the agent waits, red when claude
+             did not start. -->
+        <Style x:Key="IssueStatus" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{DynamicResource App.Brush.Running}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding StateKey}" Value="waiting">
+                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.AttentionSmallText}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding StateKey}" Value="failed">
+                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.Error}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- The small spinner of 建立中…. -->
+        <Style x:Key="BusySpinner" TargetType="ProgressBar" BasedOn="{StaticResource MaterialDesignCircularProgressBar}">
+            <Setter Property="Width" Value="12" />
+            <Setter Property="Height" Value="12" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+            <Setter Property="IsIndeterminate" Value="True" />
+            <Setter Property="IsTabStop" Value="False" />
+            <Setter Property="Visibility" Value="{Binding IsBusy, Converter={StaticResource BooleanToVisibilityConverter}}" />
+        </Style>
+
+        <!-- One issue of the list: selected rows have the sunken background and an ink line on the left. -->
+        <Style x:Key="IssueRowItem" TargetType="ListBoxItem">
+            <Setter Property="AutomationProperties.AutomationId" Value="{Binding AutomationId}" />
+            <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
+            <Setter Property="Padding" Value="12,9" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Grid>
+                            <Border x:Name="Card" BorderThickness="0,0,0,1" Padding="{TemplateBinding Padding}"
+                                    Background="{TemplateBinding Background}" BorderBrush="{DynamicResource App.Brush.Line}">
+                                <ContentPresenter />
+                            </Border>
+                            <Border x:Name="Edge" Width="3" HorizontalAlignment="Left" Background="Transparent" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource App.Brush.Sunken}" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource App.Brush.Sunken}" />
+                                <Setter TargetName="Edge" Property="Background" Value="{DynamicResource App.Brush.Ink}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid Background="{DynamicResource App.Brush.Background}" Margin="0">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Title, count and lead; the refresh state and 重新整理 on the right. -->
+        <DockPanel Margin="24,20,24,12">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="16,0,0,0">
+                <TextBlock Style="{StaticResource App.Muted}" FontSize="13" VerticalAlignment="Center" Margin="0,0,12,0"
+                           Text="{Binding RefreshText}" AutomationProperties.AutomationId="IssuesRefreshText" />
+                <Button Style="{StaticResource MaterialDesignOutlinedButton}" Height="32" Padding="10,0"
+                        Content="{Binding RefreshLabel}" Command="{Binding RefreshCommand}" ToolTip="F5"
+                        AutomationProperties.AutomationId="IssuesRefresh" />
+            </StackPanel>
+            <StackPanel>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Style="{StaticResource App.PageTitle}" FontSize="22" Text="{Binding Title}"
+                               AutomationProperties.AutomationId="IssuesPageTitle" />
+                    <!-- No count before the first list: "0" would be wrong while it loads. -->
+                    <Border Style="{StaticResource App.Badge}" Margin="10,0,0,0"
+                            Visibility="{Binding IsCountShown, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <TextBlock FontSize="12" FontWeight="Medium" Foreground="{DynamicResource App.Brush.Muted}"
+                                   Text="{Binding CountText}" AutomationProperties.AutomationId="IssuesCount" />
+                    </Border>
+                </StackPanel>
+                <TextBlock Style="{StaticResource App.Muted}" FontSize="14" Margin="0,4,0,0" Text="{Binding Lead}"
+                           AutomationProperties.AutomationId="IssuesLead" />
+            </StackPanel>
+        </DockPanel>
+
+        <!-- The CLI has no issue command: only this and 重新整理 (cli-too-old). -->
+        <Border Grid.Row="1" Style="{StaticResource ErrorBar}" Margin="24,0,24,10"
+                Background="{DynamicResource App.Brush.AttentionBackground}" BorderBrush="{DynamicResource App.Brush.Attention}"
+                TextElement.Foreground="{DynamicResource App.Brush.Ink}"
+                Visibility="{Binding IsTooOld, Converter={StaticResource BooleanToVisibilityConverter}}">
+            <TextBlock FontSize="13" TextWrapping="Wrap" Text="{Binding TooOldText}" AutomationProperties.AutomationId="IssuesTooOld" />
+        </Border>
+
+        <!-- Toolbar: 新增 issue (the page's one filled button), the search, 只看指派給我, and the label filter. -->
+        <StackPanel Grid.Row="2" Margin="24,0,24,10"
+                    Visibility="{Binding IsTooOld, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
+            <WrapPanel Orientation="Horizontal">
+                <Button Style="{StaticResource MaterialDesignRaisedButton}" Height="32" Padding="14,0" Margin="0,0,12,0"
+                        Command="{Binding NewIssueCommand}" AutomationProperties.AutomationId="IssuesNew"
+                        AutomationProperties.Name="{Binding NewIssueText}">
+                    <StackPanel Orientation="Horizontal">
+                        <materialDesign:PackIcon Kind="Plus" Width="16" Height="16" Margin="0,0,6,0" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding NewIssueText}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Grid Width="280" Margin="0,0,12,0" VerticalAlignment="Center">
+                    <TextBox x:Name="SearchBox" Style="{StaticResource MaterialDesignOutlinedTextBox}"
+                             Padding="34,6,30,6" FontSize="13"
+                             materialDesign:HintAssist.Hint="{Binding SearchPlaceholder}"
+                             materialDesign:HintAssist.IsFloating="False"
+                             Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                             AutomationProperties.AutomationId="IssuesSearch"
+                             AutomationProperties.Name="{Binding SearchPlaceholder}">
+                        <TextBox.InputBindings>
+                            <KeyBinding Key="Escape" Command="{Binding ClearSearchCommand}" />
+                        </TextBox.InputBindings>
+                    </TextBox>
+                    <materialDesign:PackIcon Kind="Magnify" Width="18" Height="18" Margin="10,0,0,0" IsHitTestVisible="False"
+                                             HorizontalAlignment="Left" VerticalAlignment="Center"
+                                             Foreground="{DynamicResource App.Brush.Muted}" />
+                    <Button Style="{StaticResource MaterialDesignToolButton}" Width="26" Height="26" Padding="0" Margin="0,0,4,0"
+                            HorizontalAlignment="Right" VerticalAlignment="Center" Focusable="False"
+                            Command="{Binding ClearSearchCommand}" ToolTip="{Binding ClearSearchText}"
+                            Visibility="{Binding SearchText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                            AutomationProperties.AutomationId="IssuesSearchClear"
+                            AutomationProperties.Name="{Binding ClearSearchText}">
+                        <materialDesign:PackIcon Kind="Close" Width="14" Height="14" />
+                    </Button>
+                </Grid>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
+                    <ToggleButton Style="{StaticResource MaterialDesignSwitchToggleButton}" IsChecked="{Binding MineOnly}"
+                                  AutomationProperties.AutomationId="IssuesMineOnly"
+                                  AutomationProperties.Name="{Binding MineOnlyText}" />
+                    <TextBlock FontSize="13" Margin="8,0,0,0" VerticalAlignment="Center" Text="{Binding MineOnlyText}" />
+                </StackPanel>
+                <Border CornerRadius="13" BorderThickness="1" Padding="10,2,2,2" VerticalAlignment="Center"
+                        Background="{DynamicResource App.Brush.RunningBackground}" BorderBrush="{DynamicResource App.Brush.Running}"
+                        Visibility="{Binding LabelFilterText, Converter={StaticResource PresenceToVisibilityConverter}}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource App.Brush.Running}"
+                                   Text="{Binding LabelFilterText}" AutomationProperties.AutomationId="IssuesLabelFilter" />
+                        <Button Style="{StaticResource MaterialDesignToolButton}" Width="22" Height="22" Padding="0" Margin="4,0,0,0"
+                                Foreground="{DynamicResource App.Brush.Running}"
+                                Command="{Binding ClearLabelFilterCommand}" ToolTip="{Binding ClearLabelFilterText}"
+                                AutomationProperties.AutomationId="IssuesLabelFilterClear"
+                                AutomationProperties.Name="{Binding ClearLabelFilterText}">
+                            <materialDesign:PackIcon Kind="Close" Width="12" Height="12" />
+                        </Button>
+                    </StackPanel>
+                </Border>
+            </WrapPanel>
+            <!-- Without Claude Code no task starts here; reading and creating issues still work. -->
+            <TextBlock FontSize="12" Margin="0,8,0,0" TextWrapping="Wrap" Foreground="{DynamicResource App.Brush.Error}"
+                       Text="{Binding StartUnavailableText}"
+                       Visibility="{Binding StartUnavailableText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                       AutomationProperties.AutomationId="IssuesStartUnavailableText" />
+        </StackPanel>
+
+        <!-- The new-issue form (create-issue): the title is required; Ctrl+Enter creates, Esc cancels (asks first when
+             something was typed: discard-confirm). The whole form is locked while it creates. -->
+        <GroupBox Grid.Row="3" Style="{StaticResource AutomationGroup}" Margin="24,0,24,10"
+                  Visibility="{Binding IsNewIssueOpen, Converter={StaticResource BooleanToVisibilityConverter}}"
+                  AutomationProperties.AutomationId="NewIssuePanel"
+                  AutomationProperties.Name="{Binding NewIssueText}">
+            <GroupBox.InputBindings>
+                <KeyBinding Key="Enter" Modifiers="Control" Command="{Binding CreateIssueCommand}" />
+                <KeyBinding Key="Escape" Command="{Binding CancelNewIssueCommand}" />
+            </GroupBox.InputBindings>
+            <Border CornerRadius="8" BorderThickness="1" Padding="12" Background="{DynamicResource App.Brush.Surface}"
+                    BorderBrush="{DynamicResource App.Brush.Line}">
+                <StackPanel>
+                    <StackPanel IsEnabled="{Binding IsFormEditable}">
+                        <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Margin="0,0,0,3">
+                            <Run Text="{Binding FormTitleLabel, Mode=OneWay}" /><Run Text=" *" Foreground="{DynamicResource App.Brush.Error}" />
+                        </TextBlock>
+                        <TextBox x:Name="NewIssueTitleBox" Style="{StaticResource MaterialDesignOutlinedTextBox}" FontSize="13" Padding="8,6"
+                                 materialDesign:HintAssist.Hint="{Binding FormTitlePlaceholder}"
+                                 materialDesign:HintAssist.IsFloating="False"
+                                 Text="{Binding NewIssueTitle, UpdateSourceTrigger=PropertyChanged}"
+                                 IsVisibleChanged="OnNewIssueTitleShown"
+                                 AutomationProperties.AutomationId="NewIssueTitle"
+                                 AutomationProperties.Name="{Binding FormTitleLabel}">
+                            <TextBox.InputBindings>
+                                <KeyBinding Key="Enter" Modifiers="Control" Command="{Binding CreateIssueCommand}" />
+                                <KeyBinding Key="Escape" Command="{Binding CancelNewIssueCommand}" />
+                            </TextBox.InputBindings>
+                        </TextBox>
+                        <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Margin="0,8,0,3" Text="{Binding FormBodyLabel}" />
+                        <TextBox Style="{StaticResource MaterialDesignOutlinedTextBox}" FontSize="13" Padding="8,6"
+                                 MinLines="3" MaxLines="8" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"
+                                 materialDesign:HintAssist.Hint="{Binding FormBodyPlaceholder}"
+                                 materialDesign:HintAssist.IsFloating="False"
+                                 Text="{Binding NewIssueBody, UpdateSourceTrigger=PropertyChanged}"
+                                 AutomationProperties.AutomationId="NewIssueBody"
+                                 AutomationProperties.Name="{Binding FormBodyLabel}">
+                            <TextBox.InputBindings>
+                                <KeyBinding Key="Enter" Modifiers="Control" Command="{Binding CreateIssueCommand}" />
+                                <KeyBinding Key="Escape" Command="{Binding CancelNewIssueCommand}" />
+                            </TextBox.InputBindings>
+                        </TextBox>
+                    </StackPanel>
+
+                    <!-- The question before typed text is discarded, in the form (discard-confirm). -->
+                    <Border Margin="0,10,0,0" Padding="10,6" CornerRadius="6" BorderThickness="1"
+                            Background="{DynamicResource App.Brush.AttentionBackground}" BorderBrush="{DynamicResource App.Brush.Attention}"
+                            Visibility="{Binding IsDiscardConfirmShown, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button Style="{StaticResource MaterialDesignFlatButton}" Height="30" Padding="10,0"
+                                        Content="{Binding KeepEditingText}" Command="{Binding KeepEditingCommand}"
+                                        AutomationProperties.AutomationId="NewIssueKeepEditing" />
+                                <Button Style="{StaticResource MaterialDesignOutlinedButton}" Height="30" Padding="10,0" Margin="8,0,0,0"
+                                        Content="{Binding DiscardText}" Command="{Binding DiscardNewIssueCommand}"
+                                        AutomationProperties.AutomationId="NewIssueDiscard" />
+                            </StackPanel>
+                            <TextBlock FontSize="13" VerticalAlignment="Center" Text="{Binding DiscardQuestion}"
+                                       AutomationProperties.AutomationId="NewIssueDiscardConfirm" />
+                        </DockPanel>
+                    </Border>
+
+                    <DockPanel Margin="0,10,0,0">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Button Style="{StaticResource MaterialDesignFlatButton}" Height="32" Padding="12,0"
+                                    Content="{Binding CancelText}" Command="{Binding CancelNewIssueCommand}"
+                                    AutomationProperties.AutomationId="NewIssueCancel" />
+                            <Button Style="{StaticResource MaterialDesignOutlinedButton}" Height="32" Padding="12,0" Margin="8,0,0,0"
+                                    Content="{Binding CreateAndStartText}" Command="{Binding CreateIssueAndStartCommand}"
+                                    AutomationProperties.AutomationId="NewIssueCreateAndStart" />
+                            <Button Style="{StaticResource MaterialDesignRaisedButton}" Height="32" Padding="16,0" Margin="8,0,0,0"
+                                    Content="{Binding CreateText}" Command="{Binding CreateIssueCommand}"
+                                    AutomationProperties.AutomationId="NewIssueCreate" />
+                        </StackPanel>
+                        <Grid VerticalAlignment="Center">
+                            <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Text="{Binding FormHint}"
+                                       Visibility="{Binding IsFormHintShown, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                            <StackPanel Orientation="Horizontal"
+                                        Visibility="{Binding NewIssueStatusText, Converter={StaticResource PresenceToVisibilityConverter}}">
+                                <ProgressBar Style="{StaticResource MaterialDesignCircularProgressBar}" Width="12" Height="12" Margin="0,0,6,0"
+                                             IsIndeterminate="True" IsTabStop="False" />
+                                <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Text="{Binding NewIssueStatusText}"
+                                           AutomationProperties.AutomationId="NewIssueStatus" />
+                            </StackPanel>
+                            <TextBlock FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource App.Brush.Error}"
+                                       Text="{Binding NewIssueErrorText}"
+                                       Visibility="{Binding NewIssueErrorText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                       AutomationProperties.AutomationId="NewIssueError" />
+                        </Grid>
+                    </DockPanel>
+                </StackPanel>
+            </Border>
+        </GroupBox>
+
+        <!-- A failed read says why; the old list stays below it, faded. -->
+        <Border Grid.Row="4" Style="{StaticResource ErrorBar}" Margin="24,0,24,10"
+                Visibility="{Binding ErrorText, Converter={StaticResource PresenceToVisibilityConverter}}">
+            <TextBlock FontSize="13" TextWrapping="Wrap" Text="{Binding ErrorText}" AutomationProperties.AutomationId="IssuesError" />
+        </Border>
+
+        <Grid Grid.Row="5" Margin="24,0,24,16">
+            <Grid VerticalAlignment="Top" Visibility="{Binding IsLoading, Converter={StaticResource BooleanToVisibilityConverter}}">
+                <Rectangle Style="{StaticResource DashedBox}" />
+                <!-- The id is on the text: a Grid has no automation peer. -->
+                <TextBlock Style="{StaticResource App.Muted}" Margin="28" HorizontalAlignment="Center" TextAlignment="Center"
+                           Text="{Binding LoadingText}" AutomationProperties.AutomationId="IssuesLoading" />
+            </Grid>
+            <Grid VerticalAlignment="Top" Visibility="{Binding IsEmpty, Converter={StaticResource BooleanToVisibilityConverter}}">
+                <Rectangle Style="{StaticResource DashedBox}" />
+                <TextBlock Style="{StaticResource App.Muted}" Margin="28" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
+                           Text="{Binding EmptyText}" AutomationProperties.AutomationId="IssuesEmpty" />
+            </Grid>
+
+            <!-- The list beside the selected issue's body (split column); the chat panel stays on the window's right. -->
+            <Grid>
+                <Grid.Style>
+                    <Style TargetType="Grid">
+                        <Setter Property="Visibility" Value="Visible" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsListShown}" Value="False">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding IsEmpty}" Value="True">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Grid.Style>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="380" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <Border BorderThickness="1" CornerRadius="6,0,0,6" Background="{DynamicResource App.Brush.Surface}"
+                        BorderBrush="{DynamicResource App.Brush.Line}">
+                    <Grid>
+                        <!-- A search or label that leaves nothing; 清除搜尋 shows them all again. -->
+                        <StackPanel Margin="20" VerticalAlignment="Top"
+                                    Visibility="{Binding IsNoMatch, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <TextBlock Style="{StaticResource App.Muted}" TextWrapping="Wrap" TextAlignment="Center"
+                                       Text="{Binding NoMatchText}" AutomationProperties.AutomationId="IssuesNoMatch" />
+                            <Button Style="{StaticResource MaterialDesignOutlinedButton}" Height="30" Padding="12,0" Margin="0,10,0,0"
+                                    HorizontalAlignment="Center" Content="{Binding ClearSearchText}" Command="{Binding ClearSearchCommand}"
+                                    AutomationProperties.AutomationId="IssuesNoMatchClear" />
+                        </StackPanel>
+
+                        <DockPanel Visibility="{Binding IsNoMatch, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
+                            <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource App.Muted}" FontSize="12" Margin="12,8" TextWrapping="Wrap"
+                                       Text="{Binding LimitNoteText}"
+                                       Visibility="{Binding IsLimitNoteShown, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                       AutomationProperties.AutomationId="IssuesLimitNote" />
+                            <ListBox x:Name="IssueList" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}"
+                                     Background="Transparent" BorderThickness="0"
+                                     ItemContainerStyle="{StaticResource IssueRowItem}"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                     AutomationProperties.AutomationId="IssuesList">
+                                <ListBox.Style>
+                                    <Style TargetType="ListBox" BasedOn="{StaticResource {x:Type ListBox}}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsListFaded}" Value="True">
+                                                <Setter Property="Opacity" Value="0.55" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </ListBox.Style>
+                                <ListBox.InputBindings>
+                                    <KeyBinding Key="Enter" Command="{Binding ActCommand}" CommandParameter="{Binding SelectedRow}" />
+                                </ListBox.InputBindings>
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:IssueRowViewModel}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" MinWidth="36" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+
+                                            <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Margin="0,1,8,0" Text="{Binding NumberText}"
+                                                       AutomationProperties.AutomationId="{Binding Number, StringFormat='IssueNumber-{0}'}" />
+
+                                            <StackPanel Grid.Column="1">
+                                                <!-- At most two lines; all of it in the tooltip. -->
+                                                <TextBlock FontSize="13.5" FontWeight="SemiBold" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                                                           MaxHeight="40" Text="{Binding Title}" ToolTip="{Binding Title}"
+                                                           AutomationProperties.AutomationId="{Binding Number, StringFormat='IssueTitle-{0}'}" />
+                                                <StackPanel Orientation="Horizontal" Margin="0,3,0,0"
+                                                            Visibility="{Binding StatusText, Converter={StaticResource PresenceToVisibilityConverter}}">
+                                                    <ProgressBar Style="{StaticResource BusySpinner}" />
+                                                    <TextBlock Style="{StaticResource IssueStatus}" MaxWidth="200" Text="{Binding StatusText}"
+                                                               AutomationProperties.AutomationId="{Binding Number, StringFormat='IssueStatus-{0}'}" />
+                                                    <Button Style="{StaticResource MaterialDesignFlatButton}" Height="22" Padding="6,0" Margin="4,0,0,0"
+                                                            FontSize="12" VerticalAlignment="Center"
+                                                            Content="{Binding DataContext.ChatLabel, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                            Command="{Binding DataContext.ShowChatCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                            CommandParameter="{Binding}"
+                                                            Visibility="{Binding IsChatShown, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                                            AutomationProperties.AutomationId="{Binding Number, StringFormat='IssueChat-{0}'}" />
+                                                </StackPanel>
+                                                <WrapPanel Margin="0,4,0,0">
+                                                    <ItemsControl ItemsSource="{Binding Labels}" IsTabStop="False" Focusable="False">
+                                                        <ItemsControl.ItemsPanel>
+                                                            <ItemsPanelTemplate>
+                                                                <WrapPanel />
+                                                            </ItemsPanelTemplate>
+                                                        </ItemsControl.ItemsPanel>
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate DataType="{x:Type vm:IssueLabelViewModel}">
+                                                                <Button Style="{StaticResource LabelChip}" Content="{Binding Name}"
+                                                                        Command="{Binding DataContext.FilterByLabelCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                        CommandParameter="{Binding Name}"
+                                                                        AutomationProperties.AutomationId="{Binding AutomationId}"
+                                                                        AutomationProperties.Name="{Binding Name}" />
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                    <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Margin="0,2,8,2" VerticalAlignment="Center"
+                                                               Text="{Binding AssigneesText}"
+                                                               Visibility="{Binding AssigneesText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                                               AutomationProperties.AutomationId="{Binding Number, StringFormat='IssueAssignees-{0}'}" />
+                                                    <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Margin="0,2,0,2" VerticalAlignment="Center"
+                                                               Text="{Binding TimeText}"
+                                                               AutomationProperties.AutomationId="{Binding Number, StringFormat='IssueTime-{0}'}" />
+                                                </WrapPanel>
+                                            </StackPanel>
+
+                                            <!-- One button: 開工作 (建立中… while it starts), 再試一次, or 到工作區. -->
+                                            <StackPanel Grid.Column="2" Margin="8,0,0,0" VerticalAlignment="Top">
+                                                <Button Style="{StaticResource MaterialDesignOutlinedButton}" Height="28" Padding="10,0" FontSize="12"
+                                                        Content="{Binding StartText}"
+                                                        Command="{Binding DataContext.StartCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                        CommandParameter="{Binding}"
+                                                        Visibility="{Binding IsStartShown, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                                        AutomationProperties.AutomationId="{Binding Number, StringFormat='IssueStart-{0}'}" />
+                                                <Button Style="{StaticResource MaterialDesignOutlinedButton}" Height="28" Padding="10,0" FontSize="12"
+                                                        Content="{Binding DataContext.RetryLabel, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                        Command="{Binding DataContext.RetryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                        CommandParameter="{Binding}"
+                                                        Visibility="{Binding IsRetryShown, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                                        AutomationProperties.AutomationId="{Binding Number, StringFormat='IssueRetry-{0}'}" />
+                                                <Button Style="{StaticResource MaterialDesignOutlinedButton}" Height="28" Padding="10,0" FontSize="12"
+                                                        Content="{Binding DataContext.WorkspaceLabel, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                        Command="{Binding DataContext.OpenWorkspaceCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                        CommandParameter="{Binding}"
+                                                        ToolTip="{Binding WorkspaceId}"
+                                                        Visibility="{Binding IsWorkspaceShown, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                                        AutomationProperties.AutomationId="{Binding Number, StringFormat='IssueWorkspace-{0}'}" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </DockPanel>
+                    </Grid>
+                </Border>
+
+                <!-- The selected issue (issue-detail): its state and button as on its row (filled), then its body. -->
+                <GroupBox Grid.Column="1" Style="{StaticResource AutomationGroup}" AutomationProperties.AutomationId="IssueDetail"
+                          AutomationProperties.Name="{Binding DetailTitle}">
+                    <Border BorderThickness="0,1,1,1" CornerRadius="0,6,6,0" Background="{DynamicResource App.Brush.Surface}"
+                            BorderBrush="{DynamicResource App.Brush.Line}">
+                        <Grid>
+                            <TextBlock Style="{StaticResource App.Muted}" FontSize="13" Margin="20" TextWrapping="Wrap" TextAlignment="Center"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" Text="{Binding DetailNoneText}"
+                                       Visibility="{Binding DetailState, Converter={StaticResource EqualsParameter}, ConverterParameter=none}"
+                                       AutomationProperties.AutomationId="IssueDetailNone" />
+
+                            <DockPanel>
+                                <DockPanel.Style>
+                                    <Style TargetType="DockPanel">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding DetailState}" Value="none">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </DockPanel.Style>
+                                <Border DockPanel.Dock="Top" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource App.Brush.Line}" Padding="16,14,16,10">
+                                    <StackPanel>
+                                        <TextBlock Style="{StaticResource App.Muted}" FontSize="13" Text="{Binding DetailNumberText}"
+                                                   AutomationProperties.AutomationId="IssueDetailNumber" />
+                                        <TextBlock FontSize="17" FontWeight="SemiBold" Margin="0,2,0,6" TextWrapping="Wrap" Text="{Binding DetailTitle}"
+                                                   AutomationProperties.AutomationId="IssueDetailTitle" />
+                                        <TextBlock Style="{StaticResource App.Muted}" FontSize="12" TextWrapping="Wrap" Text="{Binding DetailMeta}"
+                                                   AutomationProperties.AutomationId="IssueDetailMeta" />
+                                        <WrapPanel Margin="0,6,0,0">
+                                            <ItemsControl ItemsSource="{Binding DetailLabels}" IsTabStop="False" Focusable="False">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <WrapPanel />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate DataType="{x:Type vm:IssueLabelViewModel}">
+                                                        <Button Style="{StaticResource LabelChip}" Content="{Binding Name}"
+                                                                Command="{Binding DataContext.FilterByLabelCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                CommandParameter="{Binding Name}"
+                                                                AutomationProperties.AutomationId="{Binding AutomationId}"
+                                                                AutomationProperties.Name="{Binding Name}" />
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                            <StackPanel Orientation="Horizontal" DataContext="{Binding SelectedRow}"
+                                                        Visibility="{Binding StatusText, Converter={StaticResource PresenceToVisibilityConverter}}">
+                                                <ProgressBar Style="{StaticResource BusySpinner}" />
+                                                <TextBlock Style="{StaticResource IssueStatus}" Text="{Binding StatusText}"
+                                                           AutomationProperties.AutomationId="{Binding Number, StringFormat='IssueDetailStatus-{0}'}" />
+                                            </StackPanel>
+                                        </WrapPanel>
+                                        <WrapPanel Margin="0,10,0,0">
+                                            <StackPanel Orientation="Horizontal" DataContext="{Binding SelectedRow}">
+                                                <Button Style="{StaticResource MaterialDesignRaisedButton}" Height="32" Padding="14,0" Margin="0,0,8,0"
+                                                        Content="{Binding StartText}"
+                                                        Command="{Binding DataContext.StartCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                        CommandParameter="{Binding}"
+                                                        Visibility="{Binding IsStartShown, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                                        AutomationProperties.AutomationId="{Binding Number, StringFormat='IssueDetailStart-{0}'}" />
+                                                <Button Style="{StaticResource MaterialDesignRaisedButton}" Height="32" Padding="14,0" Margin="0,0,8,0"
+                                                        Content="{Binding DataContext.RetryLabel, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                        Command="{Binding DataContext.RetryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                        CommandParameter="{Binding}"
+                                                        Visibility="{Binding IsRetryShown, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                                        AutomationProperties.AutomationId="{Binding Number, StringFormat='IssueDetailRetry-{0}'}" />
+                                                <Button Style="{StaticResource MaterialDesignRaisedButton}" Height="32" Padding="14,0" Margin="0,0,8,0"
+                                                        Content="{Binding DataContext.WorkspaceLabel, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                        Command="{Binding DataContext.OpenWorkspaceCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                        CommandParameter="{Binding}"
+                                                        Visibility="{Binding IsWorkspaceShown, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                                        AutomationProperties.AutomationId="{Binding Number, StringFormat='IssueDetailWorkspace-{0}'}" />
+                                                <Button Style="{StaticResource MaterialDesignOutlinedButton}" Height="32" Padding="12,0" Margin="0,0,8,0"
+                                                        Content="{Binding DataContext.ChatLabel, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                        Command="{Binding DataContext.ShowChatCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                        CommandParameter="{Binding}"
+                                                        Visibility="{Binding IsChatShown, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                                        AutomationProperties.AutomationId="{Binding Number, StringFormat='IssueDetailChat-{0}'}" />
+                                            </StackPanel>
+                                            <Button Style="{StaticResource MaterialDesignOutlinedButton}" Height="32" Padding="12,0"
+                                                    Content="{Binding OpenInBrowserText}" Command="{Binding OpenInBrowserCommand}"
+                                                    ToolTip="{Binding SelectedRow.Url}"
+                                                    AutomationProperties.AutomationId="IssueDetailOpenBrowser" />
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Border>
+
+                                <Grid>
+                                    <StackPanel Orientation="Horizontal" Margin="16,12" VerticalAlignment="Top"
+                                                Visibility="{Binding DetailState, Converter={StaticResource EqualsParameter}, ConverterParameter=loading}">
+                                        <ProgressBar Style="{StaticResource MaterialDesignCircularProgressBar}" Width="12" Height="12" Margin="0,0,6,0"
+                                                     IsIndeterminate="True" IsTabStop="False" />
+                                        <TextBlock Style="{StaticResource App.Muted}" FontSize="13" Text="{Binding DetailLoadingText}"
+                                                   AutomationProperties.AutomationId="IssueDetailLoading" />
+                                    </StackPanel>
+                                    <Border Style="{StaticResource ErrorBar}" Margin="16,12" VerticalAlignment="Top"
+                                            Visibility="{Binding DetailState, Converter={StaticResource EqualsParameter}, ConverterParameter=error}">
+                                        <DockPanel>
+                                            <Button DockPanel.Dock="Right" Style="{StaticResource MaterialDesignOutlinedButton}" Height="28" Padding="10,0" Margin="10,0,0,0"
+                                                    Content="{Binding DetailReloadText}" Command="{Binding ReloadDetailCommand}"
+                                                    AutomationProperties.AutomationId="IssueDetailReload" />
+                                            <TextBlock FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center" Text="{Binding DetailErrorText}"
+                                                       AutomationProperties.AutomationId="IssueDetailError" />
+                                        </DockPanel>
+                                    </Border>
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                                  Visibility="{Binding DetailState, Converter={StaticResource EqualsParameter}, ConverterParameter=loaded}">
+                                        <TextBlock FontSize="13.5" Margin="16,12,16,20" TextWrapping="Wrap" md:MarkdownText.Text="{Binding DetailBody}"
+                                                   AutomationProperties.AutomationId="IssueDetailBody" />
+                                    </ScrollViewer>
+                                </Grid>
+                            </DockPanel>
+                        </Grid>
+                    </Border>
+                </GroupBox>
+            </Grid>
+        </Grid>
+    </Grid>
+</UserControl>

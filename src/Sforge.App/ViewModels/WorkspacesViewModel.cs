@@ -639,10 +639,12 @@ public partial class WorkspacesViewModel : ObservableObject
             Sent(first?.At ?? session.At));
     }
 
-    // The last line claude wrote before it ended, else its exit code.
-    private string Reason(AgentSessionInfo session) =>
+    private string Reason(AgentSessionInfo session) => Reason(_localizer, session);
+
+    /// <summary>Why a new task's claude did not start: the last line it wrote before it ended, else its exit code.</summary>
+    internal static string Reason(Localizer localizer, AgentSessionInfo session) =>
         session.StdErrTail?.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.Length > 0)
-        ?? _localizer.Format("inbox.failed.detail", session.ExitCode ?? -1);
+        ?? localizer.Format("inbox.failed.detail", session.ExitCode ?? -1);
 
     // 剛剛送出 under a minute, then whole minutes, hours (under a day), and days.
     private string Sent(DateTimeOffset at)

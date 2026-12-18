@@ -5,7 +5,7 @@ description: Drive the real sforge-app WPF desktop app (sforge-app.exe) to prove
 
 # Verify sforge-app
 
-sforge-app is a WPF window: a navigation rail (Inbox, Workspaces, Chat, Notes), the page of the selected item, and a
+sforge-app is a WPF window: a navigation rail (Inbox, Workspaces, Issues, Chat, Notes), the page of the selected item, and a
 collapsible chat panel on the right that hosts a WebView2 page talking to C# through `bridge.js`. Drive it only
 with `sforge ui` and AutomationIds, never with coordinates.
 
@@ -87,7 +87,7 @@ sees only the quick-note windows (`FloatingNoteWindow`): the process still runs.
 |---|---|
 | `TitleBarAppName`, `TopBarRepoButton`, `TopBarLanguage`, `TopBarEnvironment`, `TitleBarMinimize`, `TitleBarMaximize`, `TitleBarClose` | The title bar: see [features/titlebar.md](features/titlebar.md) (the repository menu, window state, hit areas) |
 | `Navigation` | The navigation rail (tab control) |
-| `NavInbox`, `NavWorkspaces`, `NavChat`, `NavNotes` | Navigation items; `click` selects the page |
+| `NavInbox`, `NavWorkspaces`, `NavIssues`, `NavChat`, `NavNotes` | Navigation items; `click` selects the page |
 | `FloatingNoteButton`, `NoteBoxText`, `Notes...`, `Note...-<id>` | Quick notes: see [features/quick-notes.md](features/quick-notes.md); keys with [scripts/send-keys.ps1](scripts/send-keys.ps1) |
 | `InboxPageTitle`, `WorkspacesPageTitle`, `ChatPageTitle` | Title text of each page (the app lands on Workspaces, or on the Inbox when it has items: [features/inbox.md](features/inbox.md)) |
 | `WorkspacesCount`, `WorkspaceGroup-<key>`, `WorkspaceRow-<id>`, ... | The workspace list: see [features/workspaces.md](features/workspaces.md), which also says how to make a fixture repository |

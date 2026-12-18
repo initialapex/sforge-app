@@ -39,6 +39,14 @@ public interface IConversations
     Task<Guid?> StartNewTaskAsync(string request, CancellationToken cancellationToken = default) =>
         Task.FromResult<Guid?>(null);
 
+    /// <summary>
+    /// Starts a chat that opens a new task for issue <paramref name="number"/> (start-from-issue): like
+    /// <see cref="StartNewTaskAsync"/>, with <see cref="NewTaskPrompt.ComposeForIssue"/> as its first message. Returns the
+    /// new session id, or null when it could not start; one that cannot start new tasks always answers null.
+    /// </summary>
+    Task<Guid?> StartIssueTaskAsync(int number, string title, CancellationToken cancellationToken = default) =>
+        Task.FromResult<Guid?>(null);
+
     /// <summary>Sends the text to the session; an ended one is resumed first, in the session's own working directory.</summary>
     Task<bool> SendToSessionAsync(Guid sessionId, string text, CancellationToken cancellationToken = default);
 
