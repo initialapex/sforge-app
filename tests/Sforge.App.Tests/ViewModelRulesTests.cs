@@ -121,7 +121,9 @@ namespace Sforge.App.Tests
         // The operand of an IL switch: a 4-byte count, then count 4-byte branch targets.
         internal static void SkipSwitchOperand(ref BlobReader il)
         {
-            il.Offset += 4 * il.ReadInt32();
+            // Read the count first: 'il.Offset += 4 * il.ReadInt32()' reads Offset before the count, losing the 4 count bytes.
+            var count = il.ReadInt32();
+            il.Offset += 4 * count;
         }
 
         public static IEnumerable<string> Check(string path)
