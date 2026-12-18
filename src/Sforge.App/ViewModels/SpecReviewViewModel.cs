@@ -654,7 +654,7 @@ public sealed partial class SpecReviewViewModel : ObservableObject
 
         DraftCountText = string.Join(" · ", parts);
         TabCountText = waiting > 0 ? _localizer.Format("review.tabCount", waiting) : null;
-        TabCountName = waiting > 0 ? DraftCountText : null;
+        TabCountName = waiting > 0 ? _localizer.Format("review.tabCountName", TabCountText!, DraftCountText) : null;
         StatusText = Status();
         SubmitTip = !HasSession ? _localizer.Get("review.submit.noSession")
             : waiting == 0 ? _localizer.Get("review.submit.nothing")
@@ -1207,7 +1207,15 @@ public sealed partial class CommentViewModel : ObservableObject
         State = comment.State;
         Replies = replies;
         ReplyText = string.Join("\n\n", replies);
-        ReplyItems = [.. replies.Select((text, i) => new ReplyViewModel(text, i == 0 ? $"ThreadReplyText-{Id}" : $"ThreadReplyText-{Id}-{i + 1}"))];
+        // Keep the blocks whose text did not change, so a reply the developer expanded stays expanded on a refresh.
+        var shown = ReplyItems;
+        ReplyItems = [.. replies.Select((text, i) =>
+        {
+            var automationId = i == 0 ? $"ThreadReplyText-{Id}" : $"ThreadReplyText-{Id}-{i + 1}";
+            return i < shown.Count && shown[i].Text == text && shown[i].AutomationId == automationId
+                ? shown[i]
+                : new ReplyViewModel(text, automationId, _localizer);
+        })];
         IsFollowUp = followUp > 0;
         TextAutomationId = IsFollowUp ? $"FollowupText-{rootId}-{followUp}" : $"CommentText-{Id}";
         DeleteAutomationId = IsFollowUp ? $"FollowupDelete-{rootId}-{followUp}" : $"CommentDelete-{Id}";
@@ -1243,5 +1251,44 @@ public sealed partial class CommentViewModel : ObservableObject
     private void Delete() => _owner.DeleteComment(Id);
 }
 
-/// <summary>One reply of the agent to a comment, shown as its own block under the comment.</summary>
-public sealed record ReplyViewModel(string Text, string AutomationId);
+/// <summary>
+/// One reply of the agent to a comment, shown as its own block under the comment. A reply longer than
+/// <see cref="FoldAbove"/> lines folds to its first <see cref="FoldedLines"/> lines (reply-fold decision).
+/// </summary>
+public sealed partial class ReplyViewModel(string text, string automationId, Localizer localizer) : ObservableObject
+{
+    public const int FoldAbove = 6;
+
+    public const int FoldedLines = 4;
+
+    /// <summary>The whole reply.</summary>
+    public string Text { get; } = text;
+
+    /// <summary>ThreadReplyText-{id}, or ThreadReplyText-{id}-{n} from the second reply.</summary>
+    public string AutomationId { get; } = automationId;
+
+    /// <summary>ThreadReplyToggle-{id}, or ThreadReplyToggle-{id}-{n}.</summary>
+    public string ToggleAutomationId { get; } = automationId.Replace("ThreadReplyText-", "ThreadReplyToggle-", StringComparison.Ordinal);
+
+    // The reply's lines; trailing line breaks do not count as lines.
+    private readonly string[] _lines = text.TrimEnd().Split('\n');
+
+    /// <summary>True when the reply is long enough to fold.</summary>
+    public bool CanFold => _lines.Length > FoldAbove;
+
+    /// <summary>The text on screen: the first lines while folded, otherwise the whole reply.</summary>
+    public string ShownText => CanFold && !IsExpanded ? string.Join("\n", _lines.Take(FoldedLines).Select(l => l.TrimEnd('\r'))) : Text;
+
+    /// <summary>展開（共 N 行） while folded, 收合 while expanded; null when the reply does not fold.</summary>
+    public string? ToggleText => !CanFold ? null
+        : IsExpanded ? localizer.Get("review.replyFold")
+        : localizer.Format("review.replyExpand", _lines.Length);
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShownText))]
+    [NotifyPropertyChangedFor(nameof(ToggleText))]
+    private bool _isExpanded;
+
+    [RelayCommand]
+    private void Toggle() => IsExpanded = !IsExpanded;
+}

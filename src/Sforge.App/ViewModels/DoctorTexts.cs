@@ -31,15 +31,27 @@ internal static class DoctorTexts
 
     public static string Status(Localizer localizer, string status) => Text(localizer, "check.status." + status) ?? status;
 
-    public static string Detail(Localizer localizer, DoctorItem item, DoctorReport report)
+    /// <summary>
+    /// The detail of an item. <paramref name="appExePath"/> and <paramref name="appExeVersion"/> are the CLI the app runs:
+    /// the cli row names it when it is another file or another version than the doctor's cli item.
+    /// </summary>
+    public static string Detail(Localizer localizer, DoctorItem item, DoctorReport report, string? appExePath = null, string? appExeVersion = null)
     {
         if (item.Status == DoctorStatus.Wait && item.WaitsFor.Count > 0)
         {
             return localizer.Format("check.waitsFor", TitleOf(localizer, item.WaitsFor[0], report));
         }
 
-        return (item.Status == DoctorStatus.Ok ? OkDetail(localizer, item) : ProblemDetail(localizer, item)) ?? item.Detail;
+        var detail = (item.Status == DoctorStatus.Ok ? OkDetail(localizer, item) : ProblemDetail(localizer, item)) ?? item.Detail;
+        return item.Id == "cli" && appExeVersion is not null && IsOtherCli(item, appExePath, appExeVersion)
+            ? detail + localizer.Format("detail.cli.app", appExeVersion)
+            : detail;
     }
+
+    // True when the CLI the app runs is another file or another version than the one the cli item checked.
+    private static bool IsOtherCli(DoctorItem item, string? appExePath, string appExeVersion) =>
+        !string.Equals(SlashFree(appExePath), SlashFree(Fact(item, "path")), StringComparison.OrdinalIgnoreCase)
+        || !string.Equals(appExeVersion, Fact(item, "version"), StringComparison.Ordinal);
 
     /// <summary>The warning-red text when the CLI gave no report.</summary>
     public static string CliError(Localizer localizer, CheckOutcome outcome) => outcome.Problem switch

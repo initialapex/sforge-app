@@ -176,7 +176,7 @@
                             </Grid.Style>
                             <Rectangle Stroke="{DynamicResource App.Brush.Line}" StrokeThickness="1" StrokeDashArray="4 3" RadiusX="10" RadiusY="10" />
                             <TextBlock Style="{StaticResource App.Muted}" FontSize="13" Margin="14,20" TextWrapping="Wrap" TextAlignment="Center"
-                                       Text="{Binding EmptyText}" AutomationProperties.AutomationId="ChatListEmptyText" />
+                                       Text="{Binding EmptyText, Converter={StaticResource NoBreakShortcutConverter}}" AutomationProperties.AutomationId="ChatListEmptyText" />
                         </Grid>
 
                         <!-- A search without a match: say so, and offer to clear it. -->

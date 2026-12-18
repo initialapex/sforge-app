@@ -52,6 +52,16 @@ message instead of rows.
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (SforgeExeLocatorTests, SforgeCliTests,
   ProcessRunnerTests, AppOptionsRepoTests).
 
+### envcheck.app-cli-version  [auto]
+- When the CLI the app runs is another file or version than the doctor's cli item (the plugin's pinned CLI), the
+  sforge CLI row adds 「· app 用 <its --version>」. Evidence: `dotnet test -c Release --filter "AC=envcheck.app-cli-version"`
+  (EnvironmentCheckViewModelTests, SforgeServiceTests).
+
+### envcheck.app-cli-version-app  [agent]
+- Steps: launch with `--sforge <an alpha CLI>`, `TopBarEnvironment` -> `CheckDetail_cli`
+  「0.3.0（plugin 指定 0.3.0）· app 用 <alpha version>」; launch with the pinned CLI -> 「0.3.0（plugin 指定 0.3.0）」.
+- Evidence: trees in `.sforge/evidence/envcheck.app-cli-version-app/`.
+
 ### envcheck.ready-repo  [agent]
 - Preconditions: this worktree (set up); `--repo <worktree> --sforge <0.3.0 or later> --locale zh-TW`, new
   `--data-dir`.

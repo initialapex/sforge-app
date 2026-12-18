@@ -93,6 +93,12 @@ them with `[System.Windows.Forms.SendKeys]::SendWait('^n')` after `Add-Type -Ass
   3. Clean up: `sforge abandon <id> --yes --reason verify` in the throwaway repository.
 - Evidence: trees, DOM dumps, screenshots in `.sforge/evidence/chats.opens-workspace/`.
 
+### chats.empty-shortcut-app  [agent]
+- Preconditions: a new data folder, no chats, default window (list column 320 px), zh-TW and en.
+- Steps: `NavChat` -> `ChatListEmptyText` shows 「Ctrl+Enter」 on one line (window capture). Its UIA text carries an
+  invisible U+2060 on both sides of the "+" (NoBreakShortcutConverter); the words are unchanged.
+- Evidence: captures and reads in `.sforge/evidence/chats.empty-shortcut-app/`.
+
 ### chats.empty-states  [agent]
 - Preconditions: the app launched with a new data folder and `--claude-args "--no-such-option-xyz"`: claude exits at
   once with `unknown option`, so a chat's row stays (失敗, titled with the prompt) without spending tokens.
