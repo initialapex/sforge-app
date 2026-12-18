@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -50,11 +51,24 @@ public interface IReviewStopStore
     /// <summary>The stops of <c>review-stop.json</c> in file order; empty when the file is missing or unreadable.</summary>
     IReadOnlyList<ReviewStop> ReadStops(string worktree);
 
-    /// <summary>The answers of <c>review-stop-answers.json</c> in file order; empty when the file is missing or unreadable.</summary>
+    /// <summary>
+    /// The answers of <c>review-stop-answers.json</c> in file order; an answer that cannot be read is skipped. Empty when
+    /// the file is missing or not JSON.
+    /// </summary>
     IReadOnlyList<ReviewStopAnswer> ReadAnswers(string worktree);
 
     /// <summary>Adds <paramref name="answer"/> to <c>review-stop-answers.json</c>, keeping the earlier answers; never touches <c>review-stop.json</c>.</summary>
     void Append(string worktree, ReviewStopAnswer answer);
+
+    /// <summary>
+    /// <see cref="Append"/>, and the file name of the backup it made first when the rewrite would drop part of the old
+    /// file (answers-backup decision); null when no backup was needed. A store that never backs up keeps this default.
+    /// </summary>
+    string? AppendWithBackup(string worktree, ReviewStopAnswer answer)
+    {
+        Append(worktree, answer);
+        return null;
+    }
 
     /// <summary>True when the mockup file <paramref name="reference"/> (relative to the worktree) exists.</summary>
     bool RefExists(string worktree, string reference);
@@ -87,7 +101,7 @@ public static class ReviewStops
 }
 
 /// <summary>The review stops of a worktree on disk: <c>.sforge/review-stop.json</c> and <c>.sforge/review-stop-answers.json</c>.</summary>
-public sealed class ReviewStopStore : IReviewStopStore
+public sealed class ReviewStopStore(TimeProvider? time = null) : IReviewStopStore
 {
     // review-files-format: lower-case kebab names ("spec-final", "accepted"); absent fields are left out.
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -96,6 +110,8 @@ public sealed class ReviewStopStore : IReviewStopStore
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.KebabCaseLower, allowIntegerValues: false) },
     };
+
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
 
     public IReadOnlyList<ReviewStop> ReadStops(string worktree)
     {
@@ -107,26 +123,116 @@ public sealed class ReviewStopStore : IReviewStopStore
                 string.IsNullOrWhiteSpace(s.Summary) ? null : s.Summary))];
     }
 
-    public IReadOnlyList<ReviewStopAnswer> ReadAnswers(string worktree) =>
-        [.. (Read<AnswersFile>(FilePath(worktree, ReviewPaths.StopAnswersFileName))?.Answers ?? []).OfType<ReviewStopAnswer>()];
+    public IReadOnlyList<ReviewStopAnswer> ReadAnswers(string worktree)
+    {
+        var path = FilePath(worktree, ReviewPaths.StopAnswersFileName);
+        try
+        {
+            return File.Exists(path) ? ParseAnswers(File.ReadAllText(path)).Answers : [];
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
+    }
 
-    public void Append(string worktree, ReviewStopAnswer answer)
+    public void Append(string worktree, ReviewStopAnswer answer) => AppendWithBackup(worktree, answer);
+
+    public string? AppendWithBackup(string worktree, ReviewStopAnswer answer)
     {
         ArgumentNullException.ThrowIfNull(answer);
         var path = FilePath(worktree, ReviewPaths.StopAnswersFileName);
-        var answers = new List<ReviewStopAnswer>(ReadAnswers(worktree)) { answer };
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+
+        // Read without swallowing errors: a file the app cannot read now must not be replaced by the new answer alone.
+        var (answers, isLossy) = File.Exists(path) ? ParseAnswers(File.ReadAllText(path)) : ([], false);
+        var backup = isLossy ? Backup(path) : null;
 
         // Write beside the file, then replace it, so the lead never reads half an answer list.
         var temp = path + ".tmp";
-        File.WriteAllText(temp, JsonSerializer.Serialize(new AnswersFile(answers), Json), new UTF8Encoding(false));
+        File.WriteAllText(temp, JsonSerializer.Serialize(new AnswersFile([.. answers, answer]), Json), new UTF8Encoding(false));
         File.Move(temp, path, overwrite: true);
+        return backup is null ? null : Path.GetFileName(backup);
     }
 
     public bool RefExists(string worktree, string reference)
     {
         ArgumentException.ThrowIfNullOrEmpty(worktree);
         return !string.IsNullOrWhiteSpace(reference) && File.Exists(Path.Combine(worktree, reference));
+    }
+
+    // The readable answers of the file's text, and whether a rewrite from them would lose part of the file: the text is
+    // not an object with an answers array, or an entry was skipped (answers-backup decision).
+    private static (IReadOnlyList<ReviewStopAnswer> Answers, bool IsLossy) ParseAnswers(string text)
+    {
+        JsonDocument document;
+        try
+        {
+            document = JsonDocument.Parse(text);
+        }
+        catch (JsonException)
+        {
+            return ([], true);
+        }
+
+        using (document)
+        {
+            if (document.RootElement.ValueKind != JsonValueKind.Object
+                || !document.RootElement.TryGetProperty("answers", out var entries)
+                || entries.ValueKind != JsonValueKind.Array)
+            {
+                return ([], true);
+            }
+
+            var answers = new List<ReviewStopAnswer>();
+            foreach (var entry in entries.EnumerateArray())
+            {
+                if (AnswerOf(entry) is { } answer)
+                {
+                    answers.Add(answer);
+                }
+            }
+
+            return (answers, answers.Count != entries.GetArrayLength());
+        }
+    }
+
+    // One entry as an answer; null when it is not an object, has an unknown state or a wrong type, or lacks its stop id.
+    private static ReviewStopAnswer? AnswerOf(JsonElement entry)
+    {
+        try
+        {
+            return entry.ValueKind == JsonValueKind.Object && entry.Deserialize<ReviewStopAnswer>(Json) is { } answer
+                && !string.IsNullOrEmpty(answer.StopId) ? answer : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    // Copies the file byte for byte to <name>.bad-<local yyyyMMddHHmmss>, with -2, -3... when that second has one already.
+    private string Backup(string path)
+    {
+        var stamp = _time.GetLocalNow().ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture);
+        for (var n = 1; ; n++)
+        {
+            var backup = n == 1 ? $"{path}.bad-{stamp}" : FormattableString.Invariant($"{path}.bad-{stamp}-{n}");
+            if (File.Exists(backup))
+            {
+                continue;
+            }
+
+            try
+            {
+                File.Copy(path, backup, overwrite: false);
+                return backup;
+            }
+            catch (IOException) when (File.Exists(backup))
+            {
+                // Another writer took the name between the check and the copy: try the next one.
+            }
+        }
     }
 
     private static string FilePath(string worktree, string name)
@@ -161,5 +267,5 @@ public sealed class ReviewStopStore : IReviewStopStore
 
     private sealed record StopEntry(string? Id, string? Kind, int? Version, string? Ref, int? Round, DateTimeOffset? RequestedAt, string? Summary);
 
-    private sealed record AnswersFile(IReadOnlyList<ReviewStopAnswer?>? Answers);
+    private sealed record AnswersFile(IReadOnlyList<ReviewStopAnswer> Answers);
 }
