@@ -295,7 +295,7 @@ public static class Strings
         ("finished.openPrButton", "開啟 PR {0} ↗",                     "Open PR {0} ↗"),
         ("finished.locked",      "已結束，不能再回答",                 "Finished; it can no longer be answered"),
         ("finished.progress.stopped", "停在這裡",                      "Stopped here"),
-        ("finished.archiveNote", "這個工作區在 sforge 開始封存驗收結果之前就結束了：每個案例只有它的證據欄位，沒有結果。", "This workspace finished before sforge archived verification results: each case has only its evidence field, no result."),
+        ("finished.archiveNote", "這個工作區的封存裡沒有驗收結果紀錄：每個案例只有它的證據欄位。", "This workspace's archive has no verification results: each case has only its evidence field."),
         ("finished.archiveNote.abandoned", "放棄前最後一次驗收的結果；放棄的工作區沒有通過全部驗收。", "The last results before it was abandoned; an abandoned workspace did not pass every check."),
         ("finished.progress.allDone", "{0} 步都已完成",               "{0} step done|All {0} steps done"),
         ("finished.progress.done", "{0} 步已完成",                    "{0} step done|{0} steps done"),

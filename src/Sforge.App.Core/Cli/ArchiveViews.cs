@@ -17,7 +17,7 @@ public sealed record ArchivedTask(
 
 /// <summary>
 /// <c>sforge archive show &lt;id&gt; --json</c>: the finished workshop, its archived req file in the shape of
-/// <c>req show</c>, and its archived verification results in the shape of <c>verify list</c> (null when the archive was
-/// made before results were archived).
+/// <c>req show</c>, and its archived verification results in the shape of <c>verify list</c> (null when the archive
+/// has no results: made before results were archived, or none was ever recorded).
 /// </summary>
 public sealed record ArchivedTaskDetail(ArchivedTask Workspace, ReqView Req, VerifyList? Verify);

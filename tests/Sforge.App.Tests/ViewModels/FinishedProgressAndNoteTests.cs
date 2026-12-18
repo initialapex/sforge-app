@@ -109,7 +109,7 @@ public sealed class FinishedProgressAndNoteTests
     public async Task AbandonedWithoutResults_KeepsTheOldArchiveNote_AndMergedWithResultsHasNone()
     {
         var abandoned = await OpenAsync(Task("20261217-dropped", "abandoned", "r"), Req("verify", Steps(3), [DetailHarness.Case("x.a")]));
-        Assert.Equal("這個工作區在 sforge 開始封存驗收結果之前就結束了：每個案例只有它的證據欄位，沒有結果。", abandoned.ArchiveNoteText);
+        Assert.Equal("這個工作區的封存裡沒有驗收結果紀錄：每個案例只有它的證據欄位。", abandoned.ArchiveNoteText);
 
         var merged = await OpenAsync(Task("20261217-done", "merged"), Req("pr", Steps(3), [DetailHarness.Case("x.a")]), Results("x.a"));
         Assert.Null(merged.ArchiveNoteText);

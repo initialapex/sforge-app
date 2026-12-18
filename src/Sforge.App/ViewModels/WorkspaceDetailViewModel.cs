@@ -632,7 +632,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         var failed = checks.Count(c => c.Result == CaseResult.Fail);
         ChecksFailedBadge = failed > 0 ? _localizer.Format("wsDetail.badge.failed", failed) : null;
         ChecksHint = null;
-        // Without results: the old-archive note; an abandoned one's results are its last before it was dropped.
+        // Without results: the no-results note; an abandoned one's results are its last before it was dropped.
         ArchiveNoteText = archived.Verify is null ? _localizer.Get("finished.archiveNote")
             : abandoned ? _localizer.Get("finished.archiveNote.abandoned")
             : null;

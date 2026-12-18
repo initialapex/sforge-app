@@ -101,7 +101,7 @@ source has 「會議紀錄」 (`DecisionSource-<name>`), which opens `<repo>\.sf
 its default program. 驗收: results as the archive recorded them (no HEAD comparison: PASS is 通過), by
 "<by> · <short commit> · MM/dd HH:mm", and 「開啟證據」 (`CheckEvidenceOpen-<case>`) opening the archived evidence
 (resolved against the archive folder) in its default program; an archive without results shows `ChecksArchiveNote`
-once ("這個工作區在 sforge 開始封存驗收結果之前就結束了：…") and "沒有結果紀錄" per case with only its evidence field; an
+once ("這個工作區的封存裡沒有驗收結果紀錄：…") and "沒有結果紀錄" per case with only its evidence field; an
 abandoned one with results shows `ChecksArchiveNote` "放棄前最後一次驗收的結果；放棄的工作區沒有通過全部驗收。".
 「‹ 工作區」 returns to the list with 已結束 still selected and at the scroll position it had. Opening a live workspace leaves the read-only mode.
 

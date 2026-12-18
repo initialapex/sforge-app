@@ -207,7 +207,7 @@ public sealed class FinishedDetailTests
 
         await page.OpenFinishedAsync(MergedTask.Id);
 
-        Assert.Equal("這個工作區在 sforge 開始封存驗收結果之前就結束了：每個案例只有它的證據欄位，沒有結果。", page.ArchiveNoteText);
+        Assert.Equal("這個工作區的封存裡沒有驗收結果紀錄：每個案例只有它的證據欄位。", page.ArchiveNoteText);
         var all = page.ManualCases.Concat(page.AutoCases).ToArray();
         Assert.Equal(2, all.Length);
         Assert.All(all, c => Assert.Equal("沒有結果紀錄", c.ResultText));
