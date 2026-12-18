@@ -46,16 +46,35 @@ public partial class WorkspaceDetailView : UserControl
             return;
         }
 
-        card.BringIntoView();
         if (Descendants(card).OfType<Border>().FirstOrDefault() is { } frame)
         {
             Flash(frame);
         }
 
+        // The focus first: it brings only its own control into view. Once that scroll is laid out, the card's top goes
+        // to the top of the page, so its kind and question show above the focused option.
         var deny = "DetailPermissionDeny-" + requestId;
         var target = Descendants(card).OfType<Control>().FirstOrDefault(c =>
             c.IsVisible && (c is ToggleButton || (c is Button && AutomationProperties.GetAutomationId(c) == deny)));
         target?.Focus();
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, () => ShowTop(card));
+    }
+
+    // Scrolls the card's top to the top of the page when any part of the card is out of view; a card taller than the
+    // page shows its top first.
+    private void ShowTop(FrameworkElement card)
+    {
+        if (!card.IsVisible || !Scroller.IsAncestorOf(card))
+        {
+            return;
+        }
+
+        Scroller.UpdateLayout();
+        var top = card.TransformToAncestor(Scroller).Transform(new Point(0, 0)).Y;
+        if (top < 0 || top + card.ActualHeight > Scroller.ViewportHeight)
+        {
+            Scroller.ScrollToVerticalOffset(Scroller.VerticalOffset + top);
+        }
     }
 
     // One flash of a thick attention border that fades back; without animations the thick border stays still for the
