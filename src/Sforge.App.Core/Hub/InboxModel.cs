@@ -6,6 +6,9 @@ namespace Sforge.App.Core.Hub;
 /// <summary>A permission prompt of an app session that waits for the developer, with the time it arrived.</summary>
 public sealed record PendingPermission(PermissionAsked Ask, DateTimeOffset At);
 
+/// <summary>An AskUserQuestion prompt and its answer (<see cref="PermissionAnswer.Answers"/> set), answered at <see cref="At"/>.</summary>
+public sealed record AnsweredQuestions(PermissionAsked Ask, PermissionAnswer Answer, DateTimeOffset At);
+
 /// <summary>Where an app session is: running, stopped by the app, or ended on its own (failed).</summary>
 public enum AgentSessionState
 {

@@ -43,10 +43,12 @@ public sealed class NowCardAppSessionTests
 
         Assert.Equal("agent 等你允許：Bash", page.Banner!.Text);
         Assert.Equal(BannerState.Waiting, page.Banner.State);
-        Assert.Equal("到對話處理", page.Banner.ActionText);
+        Assert.Equal("到卡片", page.Banner.ActionText);
 
+        // workshop-answer-design: the card waits on 概要, not in the chat.
         page.RunBannerActionCommand.Execute(null);
-        Assert.Equal([("w1", ChatFocus.Permission)], _chat.Shown);
+        Assert.Equal(DetailTab.Summary, page.SelectedTab);
+        Assert.Empty(_chat.Shown);
 
         _h.Hub.Apply(new PermissionResolved("p", Now) { Answer = PermissionAnswer.AllowOnce });
         Assert.Equal("等你決定 1 項", page.Banner!.Text);

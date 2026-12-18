@@ -3,8 +3,16 @@ using CommunityToolkit.Mvvm.Input;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Localization;
 using Sforge.App.Core.Permissions;
+using Sforge.App.Services;
 
 namespace Sforge.App.ViewModels;
+
+/// <summary>Where a question item shows: the inbox, or the workshop's 概要 (workshop-answer-design).</summary>
+public enum QuestionPlace
+{
+    Inbox,
+    Workshop,
+}
 
 /// <summary>
 /// An AskUserQuestion prompt of an app session in the inbox (ask-where, ask-mockup): agent 問你 N 個問題, one card per
@@ -16,6 +24,16 @@ public sealed partial class QuestionItemViewModel : InboxItemViewModel
     private readonly Localizer _localizer;
 
     public QuestionItemViewModel(PermissionItem item, IAgentSessions sessions, Localizer localizer)
+        : this(item, sessions, localizer, QuestionPlace.Inbox, null, null)
+    {
+    }
+
+    /// <summary>
+    /// A question item at <paramref name="place"/>. On the workshop: one single-select question sends on its pick
+    /// (one-click), a PR / MR card adds 開啟 PR (via <paramref name="links"/>) and the auto-answer line, and a Merge card
+    /// confirms option 1 with 確定合併到 <paramref name="baseBranch"/> (class-a-two-steps).
+    /// </summary>
+    public QuestionItemViewModel(PermissionItem item, IAgentSessions sessions, Localizer localizer, QuestionPlace place, string? baseBranch, ILinkOpener? links)
     {
         ArgumentNullException.ThrowIfNull(item);
         ArgumentNullException.ThrowIfNull(localizer);
@@ -43,6 +61,40 @@ public sealed partial class QuestionItemViewModel : InboxItemViewModel
     public string SendLabel { get; }
 
     public IReadOnlyList<QuestionCardViewModel> Cards { get; }
+
+    /// <summary>The PR, MR or Merge card the prompt is; null for any other question.</summary>
+    public PrCard? PrCard => null;
+
+    /// <summary>"開啟 PR #n ↗" of a PR / MR card on the workshop; null otherwise.</summary>
+    public string? OpenPrText => null;
+
+    /// <summary>"在 GitHub 合併後不用回來點：…" of a PR / MR card on the workshop; null otherwise.</summary>
+    public string? AutoNoteText => null;
+
+    /// <summary>"確定合併到 &lt;base&gt;" of a Merge card on the workshop; null otherwise.</summary>
+    public string? ConfirmText => null;
+
+    /// <summary>The class A confirm panel of a Merge card is open: option 1 is picked, nothing is sent yet.</summary>
+    [ObservableProperty]
+    private bool _isConfirming;
+
+    /// <summary>Opens the PR / MR link; answers nothing.</summary>
+    [RelayCommand]
+    private void OpenPr()
+    {
+    }
+
+    /// <summary>確定合併到 &lt;base&gt;: sends option 1.</summary>
+    [RelayCommand]
+    private void Confirm()
+    {
+    }
+
+    /// <summary>返回: closes the confirm panel and unpicks option 1; sends nothing.</summary>
+    [RelayCommand]
+    private void ConfirmBack()
+    {
+    }
 
     /// <summary>還有 N 題沒回答, or null when every question has an answer.</summary>
     [ObservableProperty]
@@ -200,6 +252,9 @@ public sealed partial class QuestionOptionViewModel : ObservableObject
     public string Label { get; }
 
     public string? Description { get; }
+
+    /// <summary>"class A · 兩步" on option 1 of a Merge card on the workshop; null otherwise.</summary>
+    public string? ClassAText { get; init; }
 
     /// <summary>InboxQuestionOption-{request}-{question}-{option}.</summary>
     public string AutomationId { get; }

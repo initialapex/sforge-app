@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Collections.ObjectModel;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -77,8 +78,17 @@ public sealed record BannerViewModel(BannerState State, string StateText, string
 
     public ChatFocus? ActionFocus { get; init; }
 
+    /// <summary>The request id of the waiting card 到卡片 goes to (workshop-answer-design); null for other actions.</summary>
+    public string? ActionCard { get; init; }
+
     public string? OpenCountText { get; init; }
 }
+
+/// <summary>
+/// The green receipt on 概要 after a question was answered (receipt decision): 你回答了 or app 已替你回答 &lt;header&gt; 卡,
+/// one "header → answer" line per question, and for the app's answer <see cref="MergeText"/>.
+/// </summary>
+public sealed record ReceiptViewModel(string RequestId, string TitleText, IReadOnlyList<string> Lines, string? MergeText, bool ByApp);
 
 /// <summary>One number of the summary; <see cref="Target"/> is the tab it opens. Key: decisions, open, passed.</summary>
 public sealed record NumberViewModel(string Key, string Value, string Label, DetailTab Target)
@@ -245,7 +255,8 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         IArchiveReader? archive,
         IFileOpener? files,
         ILinkOpener? links,
-        IReviewStore? reviews = null)
+        IReviewStore? reviews = null,
+        IAgentSessions? sessions = null)
     {
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(localizer);
@@ -461,6 +472,21 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
 
     /// <summary>True while the later steps are expanded: ProgressTodoToggle's chevron points down.</summary>
     public bool IsProgressLaterShown => _showLater;
+
+    /// <summary>
+    /// The prompts the workspace's app session waits on, oldest first, as the inbox's question and permission items
+    /// (card-place, card-scope, permission-in-workshop); empty for a finished workshop.
+    /// </summary>
+    public ObservableCollection<InboxItemViewModel> AgentCards { get; } = [];
+
+    /// <summary>The receipt of the session's last answered question, until its next prompt; null otherwise.</summary>
+    [ObservableProperty]
+    private ReceiptViewModel? _receipt;
+
+    /// <summary>到卡片 ran: the view scrolls to the card of this request id, flashes it and focuses it.</summary>
+#pragma warning disable CS0067 // Raised once 到卡片 is implemented.
+    public event EventHandler<string>? FocusCardRequested;
+#pragma warning restore CS0067
 
     /// <summary>The banner's button: opens its tab, or the conversation where it needs the developer.</summary>
     [RelayCommand]
