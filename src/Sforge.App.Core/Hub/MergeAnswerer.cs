@@ -9,12 +9,72 @@ namespace Sforge.App.Core.Hub;
 /// </summary>
 public sealed class MergeAnswerer : IDisposable
 {
+    private readonly ForgeHub _hub;
+    private readonly IAgentSessions _sessions;
+    private readonly Action<Action> _post;
+
+    // The requests answered once already: a merged list that arrives again while the answer is out answers nothing.
+    private readonly HashSet<string> _answered = new(StringComparer.Ordinal);
+    private bool _disposed;
+
     public MergeAnswerer(ForgeHub hub, IAgentSessions sessions, Action<Action>? post = null)
     {
-        throw new NotImplementedException();
+        ArgumentNullException.ThrowIfNull(hub);
+        ArgumentNullException.ThrowIfNull(sessions);
+        _hub = hub;
+        _sessions = sessions;
+        _post = post ?? DefaultPost(SynchronizationContext.Current);
+        hub.Changed += OnHubChanged;
+        Observe(hub.State);
     }
 
     public void Dispose()
     {
+        lock (_answered)
+        {
+            _disposed = true;
+        }
+
+        _hub.Changed -= OnHubChanged;
+    }
+
+    // The hub raises Changed under its lock; an answer applied inside it would reorder the changes other handlers see.
+    private static Action<Action> DefaultPost(SynchronizationContext? context) =>
+        context is null
+            ? run => ThreadPool.QueueUserWorkItem(_ => run())
+            : run => context.Post(_ => run(), null);
+
+    private void OnHubChanged(object? sender, HubChangedEventArgs e) => Observe(e.State);
+
+    private void Observe(HubState state)
+    {
+        foreach (var workspaceId in state.Merged)
+        {
+            if (WorkspaceSessions.Find(state, workspaceId) is not { } session)
+            {
+                continue;
+            }
+
+            foreach (var pending in state.Permissions.Where(p => p.Ask.SessionId == session.SessionId))
+            {
+                if (pending.Ask.Questions is not { } questions
+                    || PrCard.Read(questions) is not { Kind: PrCardKind.PullRequest or PrCardKind.MergeRequest } card)
+                {
+                    continue;
+                }
+
+                lock (_answered)
+                {
+                    if (_disposed || !_answered.Add(pending.Ask.RequestId))
+                    {
+                        continue;
+                    }
+                }
+
+                var requestId = pending.Ask.RequestId;
+                var answer = PermissionAnswer.Answered(new Dictionary<string, string>(StringComparer.Ordinal) { [card.Question] = card.MergedLabel }) with { ByApp = true };
+                _post(() => _sessions.AnswerPermission(requestId, answer));
+            }
+        }
     }
 }
