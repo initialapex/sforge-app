@@ -74,6 +74,28 @@ namespace Sforge.App.Tests
         }
     }
 
+    // The walker must step over the variable-length operand of the IL switch (a 4-byte count, then count 4-byte targets).
+    public class ViewModelRulesIlWalkerTests
+    {
+        [Fact]
+        public void SkipSwitchOperand_StopsAfterTheLastTarget()
+        {
+            // Count 2, targets 0x00000028 and 0x00000028, then a ret (0x2A) that must be the next opcode.
+            var il = new byte[] { 2, 0, 0, 0, 0x28, 0, 0, 0, 0x28, 0, 0, 0, 0x2A };
+            unsafe
+            {
+                fixed (byte* start = il)
+                {
+                    var reader = new BlobReader(start, il.Length);
+                    ViewModelRules.SkipSwitchOperand(ref reader);
+
+                    Assert.Equal(12, reader.Offset);
+                    Assert.Equal(0x2A, reader.ReadByte());
+                }
+            }
+        }
+    }
+
     internal static class ViewModelRules
     {
         private static readonly HashSet<string> UiAssemblies = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -95,6 +117,12 @@ namespace Sforge.App.Tests
             .Select(f => (OpCode)f.GetValue(null))
             .GroupBy(o => o.Value)
             .ToDictionary(g => g.Key, g => g.First().OperandType);
+
+        // The operand of an IL switch: a 4-byte count, then count 4-byte branch targets.
+        internal static void SkipSwitchOperand(ref BlobReader il)
+        {
+            il.Offset += 4 * il.ReadInt32();
+        }
 
         public static IEnumerable<string> Check(string path)
         {
@@ -245,7 +273,7 @@ namespace Sforge.App.Tests
                         il.Offset += 8;
                         break;
                     case OperandType.InlineSwitch:
-                        il.Offset += 4 * il.ReadInt32();
+                        SkipSwitchOperand(ref il);
                         break;
                     case OperandType.InlineMethod:
                     case OperandType.InlineField:
