@@ -313,10 +313,23 @@
                                         </Style>
                                     </TextBlock.Style>
                                 </TextBlock>
+                                <Button Style="{StaticResource Sketch.TextAction}" Content="{Binding SummaryToggleText}" Command="{Binding ToggleSummaryCommand}"
+                                        Visibility="{Binding HasSummary, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                        AutomationProperties.AutomationId="MockupProposalToggle" />
                             </StackPanel>
                         </DockPanel>
                     </Border>
                 </GroupBox>
+
+                <!-- MockupProposalText: the lead's note of this version under the review bar (mockup-summary). -->
+                <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource App.Brush.Line}" BorderThickness="0,0,0,1"
+                        Background="{DynamicResource App.Brush.Background}" Padding="24,8"
+                        Visibility="{Binding IsSummaryOpen, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <ScrollViewer MaxHeight="120" VerticalScrollBarVisibility="Auto">
+                        <TextBlock FontSize="13" TextWrapping="Wrap" Text="{Binding Summary}"
+                                   AutomationProperties.AutomationId="MockupProposalText" />
+                    </ScrollViewer>
+                </Border>
 
                 <Grid Background="{DynamicResource App.Brush.Sunken}">
                     <TextBlock Style="{StaticResource App.Muted}" MaxWidth="520" TextWrapping="Wrap" TextAlignment="Center"

@@ -314,6 +314,8 @@ public sealed partial class SketchTabViewModel : ObservableObject
         var latest = mockupStops.LastOrDefault()?.Version ?? 0;
         foreach (var (mockup, stop) in Mockups.Zip(mockupStops))
         {
+            // The lead may add or change the summary of a stop it keeps (mockup-summary).
+            mockup.Summary = stop.Summary;
             RefreshMockup(mockup, ReviewStops.AnswerOf(stop, answers), latest);
         }
 
@@ -825,20 +827,33 @@ public sealed partial class MockupViewModel : ObservableObject
     private string? _path;
 
     /// <summary>The lead's note of this version from review-stop.json (MockupProposalText); null when it has none.</summary>
-    public string? Summary => throw new NotImplementedException();
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSummary))]
+    private string? _summary;
 
     /// <summary>True when 看說明 (MockupProposalToggle) shows: the stop has a summary.</summary>
-    public bool HasSummary => throw new NotImplementedException();
+    public bool HasSummary => Summary is not null;
 
     /// <summary>True while MockupProposalText is open.</summary>
-    public bool IsSummaryOpen => throw new NotImplementedException();
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SummaryToggleText))]
+    private bool _isSummaryOpen;
 
     /// <summary>看說明 › while closed, 收起說明 while open.</summary>
-    public string SummaryToggleText => throw new NotImplementedException();
+    public string SummaryToggleText => Tab?.Localizer.Get(IsSummaryOpen ? "mockup.proposalHide" : "mockup.proposalShow") ?? string.Empty;
 
     /// <summary>MockupProposalToggle: opens or closes MockupProposalText.</summary>
     [RelayCommand]
-    private void ToggleSummary() => throw new NotImplementedException();
+    private void ToggleSummary() => IsSummaryOpen = !IsSummaryOpen;
+
+    // A stop rewritten without a summary leaves nothing to show.
+    partial void OnSummaryChanged(string? value)
+    {
+        if (value is null)
+        {
+            IsSummaryOpen = false;
+        }
+    }
 
     /// <summary>True while an accept or a capture runs.</summary>
     [ObservableProperty]
