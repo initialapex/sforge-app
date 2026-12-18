@@ -884,7 +884,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         ChecksFailedBadge = failed > 0 ? _localizer.Format("wsDetail.badge.failed", failed) : null;
 
         Banner = BannerOf(state, workspace, status, req, waiting);
-        BuildAgentCards(state, workspace.Id, req);
+        BuildAgentCards(state, workspace.Id, workspace.Branch, req);
         Goal = req.Goal;
         Numbers =
         [
@@ -1055,7 +1055,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
 
     // The prompts the workspace's app session waits on, oldest first (card-place, card-scope, permission-in-workshop),
     // each kept while it waits so its picks and reason box stay; then the receipt of its last answered question.
-    private void BuildAgentCards(HubState state, string workspaceId, ReqView req)
+    private void BuildAgentCards(HubState state, string workspaceId, string branch, ReqView req)
     {
         var session = _sessions is null ? null : WorkspaceSessions.Find(state, workspaceId);
         if (session is null)
@@ -1073,7 +1073,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             var item = new PermissionItem(pending, workspaceId);
             var card = shown.GetValueOrDefault(pending.Ask.RequestId) ?? (pending.Ask.Questions is null
                 ? new PermissionItemViewModel(item, _sessions!, _localizer)
-                : new QuestionItemViewModel(item, _sessions!, _localizer, QuestionPlace.Workshop, baseBranch, _links));
+                : new QuestionItemViewModel(item, _sessions!, _localizer, QuestionPlace.Workshop, new MergeTarget(branch, baseBranch), _links));
             card.TimeText = WorkspacesViewModel.Ago(_localizer, _time, pending.At);
             cards.Add(card);
         }

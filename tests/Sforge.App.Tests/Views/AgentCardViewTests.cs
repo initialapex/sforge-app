@@ -1,5 +1,7 @@
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Media;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Localization;
@@ -54,6 +56,24 @@ public sealed class AgentCardViewTests
     });
 
     [Fact]
+    public void TheMergeConfirm_ShowsTheCommandInTheMonoFont_AndTheEscHint() => AppResources.Run(() =>
+    {
+        ViewLoadTests.EnsureAppResources();
+        var (page, _) = Workshop(Card(S, "m1", "Merge", "Merge it now?", "合併", "先不要"));
+        var card = Assert.IsType<QuestionItemViewModel>(Assert.Single(page.AgentCards));
+        card.Cards[0].Options[0].IsSelected = true;
+
+        var view = Layout(new WorkspaceDetailView { DataContext = page });
+
+        Assert.True(Shown(view, "DetailQuestionConfirmPanel-m1"));
+        Assert.Equal("Esc 返回", Assert.IsType<TextBlock>(Element(view, "DetailQuestionConfirmEsc-m1")).Text);
+        var note = Assert.IsType<TextBlock>(Element(view, "DetailQuestionConfirmNote-m1"));
+        var command = Assert.Single(note.Inlines.OfType<Run>(), r => r.Text.StartsWith("git merge", StringComparison.Ordinal));
+        Assert.Equal("git merge --no-ff feat/w1", command.Text);
+        Assert.Equal(note.TryFindResource("App.Font.Mono"), command.FontFamily);
+    });
+
+    [Fact]
     public void TheInbox_KeepsItsIds() => AppResources.Run(() =>
     {
         ViewLoadTests.EnsureAppResources();
@@ -72,6 +92,30 @@ public sealed class AgentCardViewTests
 
         Assert.DoesNotContain(Ids(view), id => id.StartsWith("Detail", StringComparison.Ordinal));
     });
+
+    // A pr-phase workshop whose app session waits on the prompts, opened on its 概要.
+    private static (WorkspaceDetailViewModel Page, FakeLinkOpener Links) Workshop(params PermissionAsked[] prompts)
+    {
+        var h = new DetailHarness();
+        h.List(Ws("w1", "pr"));
+        h.Read("w1", Req(), Verify());
+        h.Hub.Apply(new AgentSessionOpened(S, "w1", "w1-lead", Now));
+        foreach (var prompt in prompts)
+        {
+            h.Hub.Apply(new PermissionRequested(prompt, Now));
+        }
+
+        var links = new FakeLinkOpener();
+        var page = new WorkspaceDetailViewModel(
+            h.Hub, h.Details, h.Navigation, h.Folders, h.Terminal, new Localizer(AppLocale.TraditionalChinese), h.Time, null,
+            null, null, h.Notifications, h.Motion, null, null, links, null, h.Sessions);
+        page.Open("w1");
+        return (page, links);
+    }
+
+    private static FrameworkElement Element(DependencyObject root, string automationId) =>
+        Descendants(root).OfType<FrameworkElement>().FirstOrDefault(e => AutomationProperties.GetAutomationId(e) == automationId)
+        ?? throw new Xunit.Sdk.XunitException(automationId + " is not among " + string.Join(", ", Ids(root)));
 
     private static FrameworkElement Layout(FrameworkElement view)
     {

@@ -14,6 +14,9 @@ public enum QuestionPlace
     Workshop,
 }
 
+/// <summary>The task branch and the base a Merge card merges it into (class-a-two-steps); either may be unknown.</summary>
+public sealed record MergeTarget(string? Branch, string? Base);
+
 /// <summary>
 /// An AskUserQuestion prompt of an app session in the inbox (ask-where, ask-mockup) or on the workshop's 概要
 /// (workshop-answer-design): agent 問你 N 個問題, one card per question with option tiles and 其他, and 送出回答, which
@@ -36,9 +39,9 @@ public sealed partial class QuestionItemViewModel : InboxItemViewModel
     /// <summary>
     /// A question item at <paramref name="place"/>. On the workshop: one single-select question sends on its pick
     /// (one-click), a PR / MR card adds 開啟 PR (via <paramref name="links"/>) and the auto-answer line, and a Merge card
-    /// confirms option 1 with 確定合併到 <paramref name="baseBranch"/> (class-a-two-steps).
+    /// confirms option 1 with 確定合併到 the base of <paramref name="merge"/>, naming the merge of its branch (class-a-two-steps).
     /// </summary>
-    public QuestionItemViewModel(PermissionItem item, IAgentSessions sessions, Localizer localizer, QuestionPlace place, string? baseBranch, ILinkOpener? links)
+    public QuestionItemViewModel(PermissionItem item, IAgentSessions sessions, Localizer localizer, QuestionPlace place, MergeTarget? merge, ILinkOpener? links)
     {
         ArgumentNullException.ThrowIfNull(item);
         ArgumentNullException.ThrowIfNull(localizer);
@@ -66,10 +69,14 @@ public sealed partial class QuestionItemViewModel : InboxItemViewModel
         if (isMerge)
         {
             // sforge's default base when the req names none.
-            var target = string.IsNullOrWhiteSpace(baseBranch) ? "develop" : baseBranch;
+            var target = string.IsNullOrWhiteSpace(merge?.Base) ? "develop" : merge.Base;
             ConfirmText = localizer.Format("detailCard.confirm", target);
-            ConfirmNoteText = localizer.Format("detailCard.confirmNote", target);
+            ConfirmNoteBefore = localizer.Get("detailCard.confirmNote.before");
+            ConfirmCommandText = string.IsNullOrWhiteSpace(merge?.Branch) ? "git merge --no-ff" : "git merge --no-ff " + merge.Branch;
+            ConfirmNoteAfter = localizer.Format("detailCard.confirmNote.after", target);
+            ConfirmNoteText = ConfirmNoteBefore + ConfirmCommandText + ConfirmNoteAfter;
             ConfirmBackText = localizer.Get("detailCard.confirmBack");
+            ConfirmEscText = localizer.Get("detailCard.confirmEsc");
         }
 
         var prefix = workshop ? "Detail" : "Inbox";
@@ -106,8 +113,20 @@ public sealed partial class QuestionItemViewModel : InboxItemViewModel
     /// <summary>What the confirmed merge does, in the confirm panel of a Merge card on the workshop; null otherwise.</summary>
     public string? ConfirmNoteText { get; }
 
+    /// <summary>The part of <see cref="ConfirmNoteText"/> before <see cref="ConfirmCommandText"/>.</summary>
+    public string? ConfirmNoteBefore { get; }
+
+    /// <summary>"git merge --no-ff &lt;branch&gt;", shown in the mono font; null without a confirm panel.</summary>
+    public string? ConfirmCommandText { get; }
+
+    /// <summary>The part of <see cref="ConfirmNoteText"/> after <see cref="ConfirmCommandText"/>.</summary>
+    public string? ConfirmNoteAfter { get; }
+
     /// <summary>返回 of the confirm panel; null without one.</summary>
     public string? ConfirmBackText { get; }
+
+    /// <summary>The muted "Esc 返回" hint of the confirm panel; null without one.</summary>
+    public string? ConfirmEscText { get; }
 
     /// <summary>True when the card sends on its pick: one single-select question on the workshop (one-click).</summary>
     public bool IsOneClick => _oneClick;
