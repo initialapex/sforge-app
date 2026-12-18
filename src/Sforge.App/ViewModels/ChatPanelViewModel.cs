@@ -9,8 +9,9 @@ using Sforge.App.Services;
 namespace Sforge.App.ViewModels;
 
 /// <summary>
-/// The collapsible chat panel on the right: the conversation of one workspace's agent, drawn by the chat web page
-/// (the protocol is <see cref="ConversationPageClient"/>'s).
+/// The collapsible chat panel on the right: the conversation of one workspace's agent, or of a chat that has no
+/// workspace yet (a new task's, after-send), drawn by the chat web page (the protocol is
+/// <see cref="ConversationPageClient"/>'s).
 /// </summary>
 public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
 {
@@ -22,6 +23,10 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
     // What the page shows; the title stays when the workspace leaves the list (panel-gone).
     private string? _repository;
     private string? _title;
+
+    // The shown chat while it has no workspace; null when the panel shows a workspace or nothing. Once the chat links,
+    // the panel shows it as its workspace's conversation.
+    private Guid? _sessionId;
 
     public ChatPanelViewModel(ThemeService theme, Localizer localizer)
         : base(theme, localizer, null, null, null, null)
@@ -66,6 +71,25 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
         ShowWorkspace(workspaceId, focus);
     }
 
+    /// <summary>Expands the panel and shows the session's conversation; the focus stays where it is (after-send).</summary>
+    public void ShowSession(Guid sessionId)
+    {
+        IsExpanded = true;
+        if (Hub?.State.Sessions.FirstOrDefault(s => s.SessionId == sessionId) is { WorkspaceId: { } linked })
+        {
+            ShowWorkspace(linked, ChatFocus.None);
+            return;
+        }
+
+        if (_sessionId != sessionId)
+        {
+            _sessionId = sessionId;
+            WorkspaceId = null;
+            _title = null;
+            SendConversation();
+        }
+    }
+
     public string ToggleText { get; }
 
     [ObservableProperty]
@@ -89,6 +113,19 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
     {
         switch (message)
         {
+            case SendMessage send when _sessionId is { } session && send.Conversation == SessionKey(session):
+                // Never throws: SendToSessionAsync of the conversations answers false instead.
+                _ = SendToSessionAsync(session, send);
+                break;
+            case StopTurnMessage stop when _sessionId is { } session && stop.Conversation == SessionKey(session):
+                _ = _conversations?.StopSessionTurnAsync(session);
+                break;
+            case PermissionModeMessage pick when _sessionId is { } session && pick.Conversation == SessionKey(session):
+                PickMode(session, pick.Mode);
+                break;
+            case PermissionModeRetryMessage retry when _sessionId is { } session && retry.Conversation == SessionKey(session):
+                RetryMode(session);
+                break;
             case SendMessage send:
                 // Never throws: SendAsync of the conversations answers false instead.
                 _ = SendAsync(send);
@@ -144,10 +181,23 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
         Post(new SendResultMessage(id, sent));
     }
 
+    // The send of a chat without a workspace gets its answer under the chat's key.
+    private async Task SendToSessionAsync(Guid session, SendMessage message)
+    {
+        var sent = _conversations is not null
+            && !string.IsNullOrWhiteSpace(message.Text)
+            && await _conversations.SendToSessionAsync(session, message.Text).ConfigureAwait(true);
+        Post(new SendResultMessage(null, sent, message.Conversation));
+    }
+
+    // The key the page writes a chat's drafts and sends under: a chat without a workspace has no workspace id.
+    private static string SessionKey(Guid sessionId) => "session-" + sessionId.ToString("D");
+
     private void ShowWorkspace(string? workspaceId, ChatFocus focus)
     {
-        if (!string.Equals(workspaceId, WorkspaceId, StringComparison.Ordinal))
+        if (!string.Equals(workspaceId, WorkspaceId, StringComparison.Ordinal) || _sessionId is not null)
         {
+            _sessionId = null;
             WorkspaceId = workspaceId;
             _title = workspaceId;
             SendConversation();
@@ -166,19 +216,33 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
             return;
         }
 
-        if (WorkspaceId is not null)
+        // The shown chat linked (ChatLinked): from now on it is its workspace's conversation.
+        if (_sessionId is { } shown && state.Sessions.FirstOrDefault(s => s.SessionId == shown) is { WorkspaceId: { } linked })
+        {
+            ShowWorkspace(linked, ChatFocus.None);
+            return;
+        }
+
+        if (WorkspaceId is not null || _sessionId is not null)
         {
             base.OnHubChanged(e);
         }
     }
 
     protected override Transcript? TranscriptOf(HubState state) =>
-        WorkspaceId is { } id && WorkspaceSessions.Find(state, id) is { } session ? state.Transcripts.GetValueOrDefault(session.SessionId) : null;
+        _sessionId is { } shown ? state.Transcripts.GetValueOrDefault(shown)
+        : WorkspaceId is { } id && WorkspaceSessions.Find(state, id) is { } session ? state.Transcripts.GetValueOrDefault(session.SessionId)
+        : null;
 
     private bool IsGone(HubState state) => state.Loaded && !state.Workspaces.Any(w => string.Equals(w.Id, WorkspaceId, StringComparison.Ordinal));
 
     protected override HeaderView Header(HubState state)
     {
+        if (_sessionId is { } chat)
+        {
+            return SessionHeader(state, chat);
+        }
+
         var activity = WorkspaceId is { } shown ? WorkspaceSessions.ActivityOf(state, shown) : SessionActivity.None;
         (StateKey, StateText) = activity == SessionActivity.Waiting
             && WorkspaceId is { } asking && WorkspaceSessions.Find(state, asking) is { } session && AsksQuestions(state, session.SessionId)
@@ -205,5 +269,36 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
             !gone && WorkspaceSessions.IsTerminalAgentActive(state, id) ? Localizer.Get("chat.terminalWarning") : null,
             Mode: ModeView(ShownSessionId(state)));
         return new HeaderView(id, _title, StateKey, StateText, CanStop: atWork, notice is null ? null : Localizer.Get(notice), composer, TypingText: TypingText(state, own));
+    }
+
+    // The head of a chat without a workspace: its request as the title, its state, 停止 while it works, and a composer
+    // that continues it. A chat deleted meanwhile shows nothing.
+    private HeaderView SessionHeader(HubState state, Guid shown)
+    {
+        if (state.Sessions.FirstOrDefault(s => s.SessionId == shown) is not { } chat)
+        {
+            (StateKey, StateText) = StateOf(SessionActivity.None, Localizer);
+            return new HeaderView(null, null, StateKey, StateText, false, Localizer.Get("chat.none"), null);
+        }
+
+        var activity = WorkspaceSessions.ActivityOf(state, chat);
+        (StateKey, StateText) = activity == SessionActivity.Waiting && AsksQuestions(state, shown)
+            ? ("waiting", Localizer.Get("chat.state.waitingAnswer"))
+            : StateOf(activity, Localizer);
+        var atWork = WorkspaceSessions.TurnActivityOf(state, chat) is SessionActivity.Working or SessionActivity.Waiting;
+        var composer = new ComposerView(
+            IsEnabled: true,
+            Localizer.Get(atWork ? "chat.composer.working" : "chat.composer.placeholder"),
+            Localizer.Get("chat.send"),
+            Mode: ModeView(shown));
+        return new HeaderView(null, ChatTitle(state, chat), StateKey, StateText, CanStop: atWork, null, composer, SessionKey(shown), TypingText: TypingText(state, chat));
+    }
+
+    // The first line of the developer's request; a new task's chat without its /sforge:forge preamble.
+    private static string ChatTitle(HubState state, AgentSessionInfo chat)
+    {
+        var first = state.Transcripts.GetValueOrDefault(chat.SessionId)?.Entries.OfType<DeveloperMessage>().FirstOrDefault()?.Text;
+        var line = first is null ? null : NewTaskPrompt.RequestOf(first).Split('\n', 2)[0].Trim();
+        return string.IsNullOrEmpty(line) ? chat.Name : line;
     }
 }
