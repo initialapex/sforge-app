@@ -40,6 +40,17 @@ public sealed partial class SpecReviewViewModel : ObservableObject
     private ReviewFile _review = ReviewFile.Empty;
     private IReadOnlyDictionary<string, IReadOnlyList<string>> _replies = NoReplies;
 
+    // The spec stop shown in the stop row and the developer's answer to it (review-files); null without one.
+    private ReviewStop? _stop;
+    private ReviewStopAnswer? _stopAnswer;
+    private bool _isApproving;
+
+    // The low-confidence items in spec order: the anchor to scroll to and the name the approve names; LowConfidenceNext
+    // goes to _lowAt next. _lowCases holds the cases among them, whose every line 只看要確認 shows.
+    private List<(string Anchor, string Name)> _low = [];
+    private HashSet<string> _lowCases = new(StringComparer.Ordinal);
+    private int _lowAt;
+
     // The view models stay by key across rebuilds, so an open comment box or edit keeps its text and focus.
     private Dictionary<string, SpecLineViewModel> _lines = new(StringComparer.Ordinal);
     private Dictionary<string, CommentThreadViewModel> _threads = new(StringComparer.Ordinal);
@@ -263,21 +274,193 @@ public sealed partial class SpecReviewViewModel : ObservableObject
     [ObservableProperty]
     private bool _lowConfidenceOnly;
 
+    /// <summary>"只看要確認（N）", the toggle's text.</summary>
+    [ObservableProperty]
+    private string _lowConfidenceOnlyText = string.Empty;
+
+    /// <summary>"要確認 N", the review bar's chip (SectionNav-LowConfidence) that goes to the next item to check.</summary>
+    [ObservableProperty]
+    private string _lowConfidenceNavText = string.Empty;
+
+    /// <summary>The developer answered the shown stop (approved or reviewed): the page reads the answers again.</summary>
+    internal event EventHandler? StopAnswered;
+
     /// <summary>SpecApprove: records approved in review-stop-answers.json and tells the agent.</summary>
     [RelayCommand(CanExecute = nameof(CanApprove))]
-    private Task ApproveAsync() => throw new NotImplementedException();
+    private async Task ApproveAsync()
+    {
+        if (_stop is not { } stop || _workspaceId is not { } id || _worktree is not { } worktree)
+        {
+            return;
+        }
 
-    private bool CanApprove() => throw new NotImplementedException();
+        // approve-scope: one click checks every item; at a spec-mid stop the message names them.
+        var text = stop.Kind == ReviewStopKind.SpecMid
+            ? _localizer.Format("specStop.approve.midMessage", string.Join(_localizer.Get("ask.headerSep"), _low.Select(l => l.Name)))
+            : _localizer.Get("specStop.approve.final");
+        _isApproving = true;
+        UpdateBar();
+        bool isSent;
+        try
+        {
+            isSent = _conversations is not null && await _conversations.SendAsync(id, text).ConfigureAwait(true);
+        }
+        finally
+        {
+            _isApproving = false;
+        }
+
+        // The answer is recorded only once the agent has the message, so the two never disagree.
+        if (!isSent)
+        {
+            _notifications?.Show(_localizer.Format("inbox.send.error", DecisionGroupViewModel.FailureReason(_hub.State, id, _localizer)));
+            UpdateBar();
+            return;
+        }
+
+        Record(worktree, stop, ReviewStopAnswerState.Approved);
+        _notifications?.Show(_localizer.Get("specStop.approved.toast"), _localizer.Get("inbox.sent.openChat"), () => _chat?.Show(id, ChatFocus.End));
+    }
+
+    private bool CanApprove() =>
+        _stop is not null && _stopAnswer is null && ApproveBlockedText is null && !IsSending && !_isApproving;
 
     /// <summary>SpecApproveBlockedLink: scrolls to the first unanswered Open card (its thread's card when it has one).</summary>
     [RelayCommand]
-    private void GoToBlocking() => throw new NotImplementedException();
+    private void GoToBlocking()
+    {
+        var cards = _group?.Cards ?? [];
+        if ((cards.FirstOrDefault(c => !c.IsAnswered && !c.IsLocked) ?? cards.FirstOrDefault(c => !c.IsAnswered)) is not { } card)
+        {
+            return;
+        }
+
+        RequestScroll(card.CommentId is { } comment && _threads.ContainsKey(comment) ? "ThreadDecision-" + card.Slug : "InboxCard-" + card.Key);
+    }
 
     /// <summary>LowConfidenceNext: scrolls to the next low-confidence item, in spec order.</summary>
     [RelayCommand]
-    private void NextLowConfidence() => throw new NotImplementedException();
+    private void NextLowConfidence()
+    {
+        if (_low.Count == 0)
+        {
+            return;
+        }
 
-    private void RequestScroll(string automationId) => ScrollRequested?.Invoke(this, automationId);
+        var at = _lowAt % _low.Count;
+        _lowAt = at + 1;
+        RequestScroll(_low[at].Anchor);
+    }
+
+    internal void RequestScroll(string automationId) => ScrollRequested?.Invoke(this, automationId);
+
+    /// <summary>到規格 of the stop's banner: the first item to check, when there is one.</summary>
+    internal void GoToStop()
+    {
+        _lowAt = 0;
+        NextLowConfidence();
+    }
+
+    /// <summary>The thread of <paramref name="commentId"/> (Thread-c&lt;n&gt;), shown first when a filter hides its line.</summary>
+    internal void ScrollToThread(string commentId)
+    {
+        if (_threads.GetValueOrDefault(commentId) is { } thread && _lines.GetValueOrDefault(thread.Anchor) is { IsShown: false })
+        {
+            ChangesOnly = false;
+            LowConfidenceOnly = false;
+        }
+
+        RequestScroll("Thread-" + commentId);
+    }
+
+    partial void OnLowConfidenceOnlyChanged(bool value) => Filter();
+
+    // Appends the developer's answer to the shown stop; the page reads the answers again for its banner and badges.
+    private void Record(string worktree, ReviewStop stop, ReviewStopAnswerState state)
+    {
+        var answer = new ReviewStopAnswer(stop.Id, state, null, stop.Round, _time.GetUtcNow());
+        _stops?.Append(worktree, answer);
+        if (ReferenceEquals(_stop, stop))
+        {
+            _stopAnswer = answer;
+            SetStop();
+            Rebuild();
+        }
+
+        StopAnswered?.Invoke(this, EventArgs.Empty);
+    }
+
+    // The parts of the stop row that follow from the stop and its answer alone.
+    private void SetStop()
+    {
+        var stop = _stop;
+        ShowsStop = stop is not null;
+        IsMidStop = stop?.Kind == ReviewStopKind.SpecMid;
+        StopRound = stop?.Round ?? 0;
+        IsApproved = _stopAnswer?.State == ReviewStopAnswerState.Approved;
+        IsReviewed = _stopAnswer?.State == ReviewStopAnswerState.Reviewed;
+        ApproveText = stop is null ? string.Empty : _localizer.Get(IsMidStop ? "specStop.approve.mid" : "specStop.approve.final");
+        StopDetailText = stop is null ? null : _localizer.Get(IsMidStop ? "specStop.mid.detail" : "specStop.final.detail");
+        ApproveStateText = IsApproved
+            ? _localizer.Format("specStop.approved", TimeZoneInfo.ConvertTime(_stopAnswer!.At, _time.LocalTimeZone).ToString("HH:mm", CultureInfo.InvariantCulture))
+            : IsReviewed ? _localizer.Format("specStop.reviewed", StopRound)
+            : null;
+    }
+
+    // The parts of the stop row that follow from the drafts, the Open cards and the session: one reason at a time.
+    private void UpdateStopBar()
+    {
+        StopPromptText = _stop is null ? null
+            : IsMidStop ? _localizer.Format("specStop.mid.prompt", _low.Count)
+            : _localizer.Format("specStop.final.prompt", StopRound);
+
+        var cards = _group?.Cards ?? [];
+        var unanswered = cards.Count(c => !c.IsAnswered);
+        string? blocked = null;
+        var isLink = false;
+        if (_stop is null || _stopAnswer is not null)
+        {
+            blocked = null;
+        }
+        else if (DraftCount > 0)
+        {
+            blocked = _localizer.Format("specStop.blocked.drafts", DraftCount);
+        }
+        else if (AnswerCount > 0)
+        {
+            blocked = _localizer.Format("specStop.blocked.answers", AnswerCount);
+        }
+        else if (!IsMidStop && unanswered > 0)
+        {
+            blocked = _localizer.Format("specStop.blocked.open", unanswered);
+            isLink = true;
+        }
+        else if (!IsMidStop && cards.Count > 0)
+        {
+            // Answered and sent: the stop waits until the agent moves them into Decisions.
+            blocked = _localizer.Get("specStop.blocked.sentAnswers");
+        }
+        else if (!HasSession)
+        {
+            blocked = _localizer.Get("specStop.blocked.noSession");
+        }
+
+        ApproveBlockedText = blocked;
+        IsApproveBlockedLink = isLink;
+        IsSubmitPrimary = _stop is not null && _stopAnswer is null && HasSession && DraftCount + AnswerCount > 0;
+        ApproveCommand.NotifyCanExecuteChanged();
+    }
+
+    /// <summary>The name of the line of <paramref name="anchor"/>: a Decision's slug, a case's id, or the anchor itself.</summary>
+    internal static string LineName(string anchor) =>
+        anchor.StartsWith("Decision-", StringComparison.Ordinal) ? anchor["Decision-".Length..]
+        : SpecLineViewModel.CaseOf(anchor) ?? anchor;
+
+    /// <summary>"來自（規格）留言 c&lt;n&gt; · &lt;line&gt;" of an Open card from a comment; without the comment's line, its id only.</summary>
+    internal static string SourceText(Localizer localizer, string key, string commentId, string? anchor) =>
+        anchor is null
+            ? localizer.Format(key, commentId, string.Empty).TrimEnd(' ', '·')
+            : localizer.Format(key, commentId, LineName(anchor));
 
     /// <summary>The line of <paramref name="anchor"/>; throws when there is none.</summary>
     public SpecLineViewModel Line(string anchor) => Lines.Single(l => l.Anchor == anchor);
@@ -286,7 +469,14 @@ public sealed partial class SpecReviewViewModel : ObservableObject
     /// Takes the workspace, its req and the shared Open group from a new snapshot. The review file and the agent's
     /// replies are read again when another workspace opens or its details were read again.
     /// </summary>
-    internal void Update(HubState state, WorkspaceInfo workspace, WorkspaceDetail detail, ReqView req, DecisionGroupViewModel? group)
+    internal void Update(
+        HubState state,
+        WorkspaceInfo workspace,
+        WorkspaceDetail detail,
+        ReqView req,
+        DecisionGroupViewModel? group,
+        ReviewStop? stop = null,
+        ReviewStopAnswer? stopAnswer = null)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(workspace);
@@ -294,6 +484,7 @@ public sealed partial class SpecReviewViewModel : ObservableObject
         if (another)
         {
             ChangesOnly = false;
+            LowConfidenceOnly = false;
             IsSubmitPanelOpen = IsConfirming = false;
             ErrorText = null;
             OverallComment = string.Empty;
@@ -310,8 +501,19 @@ public sealed partial class SpecReviewViewModel : ObservableObject
             _replies = _store?.ReadReplies(workspace.Path) ?? NoReplies;
         }
 
+        // A new stop or round starts over: a spec-mid stop asks about its items only, so they show alone at first.
+        var isNewStop = stop is not null && (_stop is null || _stop.Id != stop.Id || _stop.Round != stop.Round);
+        _stop = stop;
+        _stopAnswer = stopAnswer;
+        SetStop();
         HasSession = WorkspaceSessions.Find(state, workspace.Id) is not null;
         AnswerCount = group?.UnsentCount ?? 0;
+        if (isNewStop)
+        {
+            _lowAt = 0;
+            LowConfidenceOnly = stop!.Kind == ReviewStopKind.SpecMid && stopAnswer is null;
+        }
+
         Rebuild();
     }
 
@@ -324,6 +526,9 @@ public sealed partial class SpecReviewViewModel : ObservableObject
         _group = null;
         _review = ReviewFile.Empty;
         _replies = NoReplies;
+        _stop = null;
+        _stopAnswer = null;
+        SetStop();
         HasSession = false;
         AnswerCount = 0;
         IsSubmitPanelOpen = IsConfirming = false;
@@ -445,6 +650,12 @@ public sealed partial class SpecReviewViewModel : ObservableObject
             // The marks of this round are cleared, so there is nothing left for 只看變更 to show.
             ChangesOnly = false;
             Rebuild();
+
+            // A review at a waiting spec stop answers its round; the lead writes the next round after its changes.
+            if (_stop is { } stop && _stopAnswer is null)
+            {
+                Record(worktree, stop, ReviewStopAnswerState.Reviewed);
+            }
         }
 
         // The answers count as sent, as the inbox's send records them (open-cards-in-review: one shared draft).
@@ -575,6 +786,9 @@ public sealed partial class SpecReviewViewModel : ObservableObject
             OutdatedThreads.Clear();
             GoalLine = null;
             ChangeCount = DraftCount = 0;
+            _low = [];
+            _lowCases = new(StringComparer.Ordinal);
+            LowConfidenceCount = 0;
             UpdateBar();
             return;
         }
@@ -599,9 +813,78 @@ public sealed partial class SpecReviewViewModel : ObservableObject
         Collections.Sync(DecisionLines, [.. lines.Values.Where(l => l.Kind == SpecLineKind.Decision)]);
         BuildCases(req);
         BuildThreads();
+        MarkLowConfidence(req);
+        ShowSources();
         ChangeCount = lines.Values.Count(l => l.Change != ChangeKind.Unchanged);
         DraftCount = _review.Comments.Count(c => c.State == CommentState.Draft);
         Filter();
+    }
+
+    // decision-review-field: a Decision or case with review: needed is marked 要確認 on its first line, the Decision
+    // with its review-why; after the approve the marks read ✓ 已確認 and nothing is left to check.
+    private void MarkLowConfidence(ReqView req)
+    {
+        var low = new List<(string Anchor, string Name)>();
+        var why = new Dictionary<string, string?>(StringComparer.Ordinal);
+        var cases = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var decision in req.Decisions.Where(d => IsNeeded(d.Fields?.GetValueOrDefault("review"))))
+        {
+            var anchor = "Decision-" + decision.Name;
+            if (_lines.GetValueOrDefault(anchor) is { IsRemoved: false })
+            {
+                low.Add((anchor, decision.Name));
+                why[anchor] = decision.Fields.GetValueOrDefault("review-why");
+            }
+        }
+
+        foreach (var item in req.Acceptance.Where(c => IsNeeded(c.Review) || IsNeeded(c.Fields?.GetValueOrDefault("review"))))
+        {
+            if (_lines.Values.FirstOrDefault(l => l.CaseId == item.Id && !l.IsRemoved) is { } first)
+            {
+                low.Add((first.Anchor, item.Id));
+                cases.Add(item.Id);
+            }
+        }
+
+        _low = low;
+        _lowCases = cases;
+        var marked = low.Select(l => l.Anchor).ToHashSet(StringComparer.Ordinal);
+        foreach (var line in _lines.Values)
+        {
+            var isLow = marked.Contains(line.Anchor);
+            line.IsLowConfidence = isLow;
+            line.IsLowConfidenceChecked = isLow && IsApproved;
+            line.LowConfidenceText = !isLow ? null : _localizer.Get(IsApproved ? "lowConfidence.done" : "lowConfidence.mark");
+            line.LowConfidenceWhy = isLow && !IsApproved && why.GetValueOrDefault(line.Anchor) is { Length: > 0 } reason
+                ? _localizer.Format("lowConfidence.why", reason)
+                : null;
+        }
+
+        LowConfidenceCount = IsApproved ? 0 : low.Count;
+        LowConfidenceOnlyText = _localizer.Format("lowConfidence.only", LowConfidenceCount);
+        LowConfidenceNavText = _localizer.Format("lowConfidence.nav", LowConfidenceCount);
+        if (LowConfidenceCount == 0)
+        {
+            LowConfidenceOnly = false;
+        }
+    }
+
+    private static bool IsNeeded(string? review) => string.Equals(review?.Trim(), "needed", StringComparison.OrdinalIgnoreCase);
+
+    // line-question: an Open card from a line comment names it and links to its thread (OpenCardSource-<slug>).
+    private void ShowSources()
+    {
+        foreach (var card in _group?.Cards ?? [])
+        {
+            if (card.CommentId is not { } comment)
+            {
+                card.SetSource(null, null, null);
+                continue;
+            }
+
+            var anchor = Find(comment)?.Anchor;
+            card.SetSource(SourceText(_localizer, "openCard.source", comment, anchor), "OpenCardSource-" + card.Slug, () => ScrollToThread(comment));
+        }
     }
 
     // The case lines grouped by case, in line order; a case the agent removed keeps its ghost lines.
@@ -664,6 +947,11 @@ public sealed partial class SpecReviewViewModel : ObservableObject
 
             var thread = _threads.GetValueOrDefault(root.Id) ?? new CommentThreadViewModel(this, root.Id, _localizer);
             thread.Set(root, members, line is null || line.Change == ChangeKind.Removed);
+
+            // line-question: the Open entries of the comment as cards under the reply, the decided ones as receipts.
+            thread.SetDecisions(
+                [.. (_group?.Cards ?? []).Where(c => c.CommentId == root.Id)],
+                [.. (_req?.Decisions ?? []).Where(d => string.Equals(d.Fields?.GetValueOrDefault("comment")?.Trim(), root.Id, StringComparison.Ordinal))]);
             threads[root.Id] = thread;
             if (line is null)
             {
@@ -693,11 +981,13 @@ public sealed partial class SpecReviewViewModel : ObservableObject
     }
 
     // 只看變更: a line shows when it changed, or has an unresolved thread whose latest comment was sent and answered.
+    // 只看要確認: a low-confidence Decision line shows, and every line of a low-confidence case.
     private void Filter()
     {
         foreach (var line in _lines.Values)
         {
-            line.IsShown = !ChangesOnly || line.Change != ChangeKind.Unchanged || line.Threads.Any(t => t.HasNewReply);
+            line.IsShown = (!ChangesOnly || line.Change != ChangeKind.Unchanged || line.Threads.Any(t => t.HasNewReply))
+                && (!LowConfidenceOnly || line.IsLowConfidence || (line.CaseId is { } id && _lowCases.Contains(id)));
         }
 
         foreach (var group in Cases)
@@ -709,7 +999,7 @@ public sealed partial class SpecReviewViewModel : ObservableObject
         var hiddenDecisions = ChangesOnly ? DecisionLines.Count(l => !l.IsShown) : 0;
         var hiddenCases = ChangesOnly ? Cases.Count(c => !c.IsShown) : 0;
         var hiddenCaseLines = ChangesOnly ? Cases.Where(c => c.IsShown).Sum(c => c.Lines.Count(l => !l.IsShown)) : 0;
-        HiddenGoalText = GoalLine is { IsShown: false } ? _localizer.Get("review.hidden.goal") : null;
+        HiddenGoalText = ChangesOnly && GoalLine is { IsShown: false } ? _localizer.Get("review.hidden.goal") : null;
         HiddenDecisionsText = hiddenDecisions > 0 ? _localizer.Format("review.hidden.decisions", hiddenDecisions) : null;
         HiddenAcceptanceText = hiddenCases > 0 && hiddenCaseLines > 0 ? _localizer.Format("review.hidden.casesAndLines", hiddenCases, hiddenCaseLines)
             : hiddenCases > 0 ? _localizer.Format("review.hidden.acceptance", hiddenCases)
@@ -762,6 +1052,7 @@ public sealed partial class SpecReviewViewModel : ObservableObject
 
         PanelLines = panel;
         Sections = Chips();
+        UpdateStopBar();
     }
 
     private string? Status()
@@ -1011,6 +1302,10 @@ public sealed partial class SpecLineViewModel : ObservableObject
     [ObservableProperty]
     private string? _lowConfidenceWhy;
 
+    /// <summary>True on a low-confidence line once the developer approved the stop: ✓ 已確認, no longer highlighted.</summary>
+    [ObservableProperty]
+    private bool _isLowConfidenceChecked;
+
     public bool IsChanged => Change == ChangeKind.Changed;
 
     public bool IsAdded => Change == ChangeKind.Added;
@@ -1080,7 +1375,7 @@ public sealed partial class SpecLineViewModel : ObservableObject
         : "review.mark.changed";
 
     // CaseGiven-{id} or CaseStep-{id}-{n}: a case id may hold dashes, the step number is the last part.
-    private static string? CaseOf(string anchor)
+    internal static string? CaseOf(string anchor)
     {
         if (anchor.StartsWith("CaseGiven-", StringComparison.Ordinal))
         {
@@ -1170,7 +1465,35 @@ public sealed partial class CommentThreadViewModel : ObservableObject
 
     /// <summary>還有待決定沒有回答，先回答再解決 while a card of the thread is unanswered (ThreadResolve is disabled); null otherwise.</summary>
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ResolveCommand))]
     private string? _resolveBlockedText;
+
+    /// <summary>
+    /// Shows <paramref name="cards"/>, the Open group's cards of entries with this thread's <c>comment:</c>, and
+    /// <paramref name="decided"/>, the Decisions with it; each view stays by its slug or name across rebuilds.
+    /// </summary>
+    internal void SetDecisions(IReadOnlyList<DecisionCardViewModel> cards, IReadOnlyList<DecisionView> decided)
+    {
+        var shown = Decisions.ToDictionary(d => d.Slug, StringComparer.Ordinal);
+        var views = cards.Select(card =>
+        {
+            var view = shown.GetValueOrDefault(card.Slug) ?? new ThreadDecisionViewModel(card.Slug);
+            view.Show(card, _owner, _localizer);
+            return view;
+        }).ToList();
+        Collections.Sync(Decisions, views);
+
+        var receipts = DoneDecisions.ToDictionary(d => d.Name, StringComparer.Ordinal);
+        Collections.Sync(DoneDecisions, [.. decided.Select(decision =>
+        {
+            var view = receipts.GetValueOrDefault(decision.Name) ?? new ThreadDecisionDoneViewModel(decision.Name);
+            view.Show(_localizer.Format("threadDecision.done", decision.Decision ?? string.Empty), _owner);
+            return view;
+        })]);
+
+        // Resolving folds the thread away: not while a decision in it still waits for an answer.
+        ResolveBlockedText = cards.Any(c => !c.IsAnswered) ? _localizer.Get("threadDecision.resolveBlocked") : null;
+    }
 
     internal void Set(ReviewComment root, IReadOnlyList<CommentViewModel> comments, bool outdated)
     {
@@ -1206,7 +1529,7 @@ public sealed partial class CommentThreadViewModel : ObservableObject
         _owner.SetResolved(RootId, true);
     }
 
-    private bool CanResolve() => !IsResolved;
+    private bool CanResolve() => !IsResolved && ResolveBlockedText is null;
 
     [RelayCommand(CanExecute = nameof(IsResolved))]
     private void Reopen() => _owner.SetResolved(RootId, false);
@@ -1407,7 +1730,17 @@ public sealed partial class ReplyViewModel(string text, string automationId, Loc
 /// </summary>
 public sealed partial class ThreadDecisionViewModel(string slug) : ObservableObject
 {
+    // The card of the same entry in 待決定: a pick here picks there, and this card shows its state.
+    private DecisionCardViewModel? _card;
+    private SpecReviewViewModel? _owner;
+
+    // True while the options show the card's answer: those changes are not new picks.
+    private bool _syncing;
+
     public string Slug { get; } = slug;
+
+    /// <summary>The radio group of the options, apart from the same card's group in 待決定.</summary>
+    public string GroupName => $"ThreadDecision|{_card?.WorkspaceId}|{Slug}";
 
     /// <summary>決定 · &lt;slug&gt;.</summary>
     [ObservableProperty]
@@ -1424,6 +1757,14 @@ public sealed partial class ThreadDecisionViewModel(string slug) : ObservableObj
     [ObservableProperty]
     private string _stateText = string.Empty;
 
+    /// <summary>True once an answer that counts is picked and not sent yet (blue).</summary>
+    [ObservableProperty]
+    private bool _isPicked;
+
+    /// <summary>True while the picked answer is the one last sent (gray).</summary>
+    [ObservableProperty]
+    private bool _isSent;
+
     /// <summary>理由：… ; null without a why.</summary>
     [ObservableProperty]
     private string? _whyText;
@@ -1432,9 +1773,72 @@ public sealed partial class ThreadDecisionViewModel(string slug) : ObservableObj
     [ObservableProperty]
     private bool _isReadOnly;
 
+    /// <summary>沒有 session，現在不能回答。 while <see cref="IsReadOnly"/>; null otherwise.</summary>
+    [ObservableProperty]
+    private string? _readOnlyText;
+
+    /// <summary>也在 待決定 ›.</summary>
+    [ObservableProperty]
+    private string _openLinkText = string.Empty;
+
     /// <summary>ThreadDecisionOpenLink (也在 待決定): scrolls to the same card in 待決定.</summary>
     [RelayCommand]
-    private void OpenLink() => throw new NotImplementedException();
+    private void OpenLink()
+    {
+        if (_card is { } card)
+        {
+            _owner?.RequestScroll("InboxCard-" + card.Key);
+        }
+    }
+
+    /// <summary>Shows the state of <paramref name="card"/>, the same entry's card in 待決定.</summary>
+    internal void Show(DecisionCardViewModel card, SpecReviewViewModel owner, Localizer localizer)
+    {
+        _owner = owner;
+        if (!ReferenceEquals(_card, card))
+        {
+            // A new card is a changed entry: its options may differ.
+            _card = card;
+            OnPropertyChanged(nameof(GroupName));
+            Options =
+            [
+                .. card.Options.Select(o => new CardOptionViewModel(o.Index, o.Text, o.IsRecommended, o.RecommendText, $"ThreadDecisionOption-{Slug}-{o.Index}", Pick)),
+            ];
+        }
+
+        TitleText = localizer.Format("threadDecision.title", Slug);
+        OpenLinkText = localizer.Get("threadDecision.openLink");
+        Question = card.Question;
+        WhyText = card.WhyText;
+        IsReadOnly = card.IsReadOnly;
+        ReadOnlyText = card.IsReadOnly && !card.IsLocked ? localizer.Get("threadDecision.readOnly") : card.LockedText;
+        IsSent = card.IsSent;
+        IsPicked = card.IsAnswered && !card.IsSent;
+        StateText = card.IsSent ? localizer.Get("inbox.card.sent")
+            : card.IsAnswered ? localizer.Get("inbox.card.picked")
+            : localizer.Get("threadDecision.waiting");
+        _syncing = true;
+        try
+        {
+            for (var i = 0; i < Options.Count && i < card.Options.Count; i++)
+            {
+                Options[i].IsSelected = card.Options[i].IsSelected;
+            }
+        }
+        finally
+        {
+            _syncing = false;
+        }
+    }
+
+    // A pick here is the pick of the card in 待決定, which sets the hub's draft; the rebuild then shows it here.
+    private void Pick(int index)
+    {
+        if (!_syncing && !IsReadOnly && _card is { } card && index < card.Options.Count)
+        {
+            card.Options[index].IsSelected = true;
+        }
+    }
 }
 
 /// <summary>
@@ -1443,6 +1847,8 @@ public sealed partial class ThreadDecisionViewModel(string slug) : ObservableObj
 /// </summary>
 public sealed partial class ThreadDecisionDoneViewModel(string name) : ObservableObject
 {
+    private SpecReviewViewModel? _owner;
+
     /// <summary>The Decision's name.</summary>
     public string Name { get; } = name;
 
@@ -1452,5 +1858,11 @@ public sealed partial class ThreadDecisionDoneViewModel(string name) : Observabl
 
     /// <summary>ThreadDecisionDoneLink: scrolls to the Decision's line.</summary>
     [RelayCommand]
-    private void DoneLink() => throw new NotImplementedException();
+    private void DoneLink() => _owner?.RequestScroll("Decision-" + Name);
+
+    internal void Show(string text, SpecReviewViewModel owner)
+    {
+        Text = text;
+        _owner = owner;
+    }
 }

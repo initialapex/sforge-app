@@ -192,6 +192,7 @@ public sealed partial class InboxViewModel : ObservableObject
             case DecisionGroupItem group:
                 var cards = (DecisionGroupViewModel)Reuse(next, "decide:" + group.Workspace.Id, () => new DecisionGroupViewModel(group.Workspace.Id, _hub, _conversations, _folders, _notifications, _localizer, _time));
                 cards.Update(state, group.Workspace, group.Cards);
+                ShowSources(cards, group.Workspace);
                 view = cards;
                 time = null;
                 break;
@@ -213,6 +214,28 @@ public sealed partial class InboxViewModel : ObservableObject
         view.WorkspaceTitle = chat is not null ? ChatsViewModel.TitleOf(state, chat) : workspace?.Title;
         view.TimeText = time;
         return view;
+    }
+
+    // inbox-source: a card from a line comment names the comment and its line, and opens its thread on the 規格 tab.
+    // The review file is read only when a card has a comment.
+    private void ShowSources(DecisionGroupViewModel group, WorkspaceInfo workspace)
+    {
+        ReviewFile? review = null;
+        foreach (var card in group.Cards)
+        {
+            if (card.CommentId is not { } comment)
+            {
+                card.SetSource(null, null, null);
+                continue;
+            }
+
+            review ??= _reviews?.Load(workspace.Path) ?? ReviewFile.Empty;
+            var anchor = review.Comments.FirstOrDefault(c => string.Equals(c.Id, comment, StringComparison.Ordinal))?.Anchor;
+            card.SetSource(
+                SpecReviewViewModel.SourceText(_localizer, "inbox.card.source", comment, anchor),
+                "InboxCardSource-" + card.Key,
+                () => _threads?.OpenThread(workspace.Id, comment));
+        }
     }
 
     private InboxItemViewModel Reuse(Dictionary<string, InboxItemViewModel> next, string key, Func<InboxItemViewModel> create)
@@ -945,9 +968,26 @@ public sealed partial class DecisionCardViewModel : ObservableObject
     [ObservableProperty]
     private string? _sourceText;
 
+    /// <summary>The source link's AutomationId: OpenCardSource-&lt;slug&gt; on the 規格 tab, InboxCardSource-&lt;key&gt; in the inbox.</summary>
+    [ObservableProperty]
+    private string? _sourceAutomationId;
+
+    private Action? _openSource;
+
     /// <summary>The source link: the thread of the comment on the 規格 tab (opened from the inbox).</summary>
     [RelayCommand]
-    private void OpenSource() => throw new NotImplementedException();
+    private void OpenSource() => _openSource?.Invoke();
+
+    /// <summary>The line comment the entry came from (<c>comment: c&lt;n&gt;</c>, line-question); null for any other entry.</summary>
+    internal string? CommentId => _entry.Fields?.GetValueOrDefault("comment")?.Trim() is { Length: > 0 } comment ? comment : null;
+
+    /// <summary>Sets the source line and what its link opens; null text for an entry without a comment.</summary>
+    internal void SetSource(string? text, string? automationId, Action? open)
+    {
+        SourceText = text;
+        SourceAutomationId = automationId;
+        _openSource = open;
+    }
 
     /// <summary>Picking 其他 shows its text box; picking it sets the card's draft answer.</summary>
     [ObservableProperty]
