@@ -563,7 +563,7 @@ public sealed partial class SketchTabViewModel : ObservableObject
         RefreshChips();
         if (waiting is not null && _stops is not null)
         {
-            _stops.Append(worktree, new ReviewStopAnswer(waiting.StopId, ReviewStopAnswerState.Feedback, n, null, now));
+            _stops.AppendAnswer(worktree, new ReviewStopAnswer(waiting.StopId, ReviewStopAnswerState.Feedback, n, null, now), _notifications, _localizer);
             StopAnswered?.Invoke(this, EventArgs.Empty);
         }
 
@@ -699,7 +699,7 @@ public sealed partial class SketchTabViewModel : ObservableObject
             return;
         }
 
-        _stops?.Append(worktree, new ReviewStopAnswer(mockup.StopId, ReviewStopAnswerState.Accepted, null, null, _time.GetUtcNow()));
+        _stops?.AppendAnswer(worktree, new ReviewStopAnswer(mockup.StopId, ReviewStopAnswerState.Accepted, null, null, _time.GetUtcNow()), _notifications, _localizer);
         _notifications?.Show(_localizer.Format("mockup.accept.toast", mockup.Version), _localizer.Get("inbox.sent.openChat"), () => _chat?.Show(id, ChatFocus.End));
         StopAnswered?.Invoke(this, EventArgs.Empty);
     }

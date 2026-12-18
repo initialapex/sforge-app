@@ -779,6 +779,7 @@ public static class Strings
         ("mockup.feedback.toast", "已用 mockup v{0} 目前的畫面當底圖，直接拖曳畫方塊", "Mockup v{0} as shown now is the base; drag to draw a box"),
         ("mockup.captureFailed", "沒能擷取 mockup 目前的畫面，等它載入後再按一次。", "The mockup could not be captured as shown; wait until it has loaded and try again."),
         ("sketch.saveFailed", "草圖沒存起來：{0}", "The sketch was not saved: {0}"),
+        ("reviewStop.answersBackup", "回覆檔有讀不懂的內容，原檔已備份成 {0}", "The answers file had parts the app could not read; the original is kept as {0}"),
         ("sketch.selection.stroke", "筆畫 · Delete 刪除", "Stroke · Delete removes it"),
         ("sketch.canvas", "草圖畫布", "Sketch canvas"),
         ("wsBanner.mockupReview", "等你審查 mockup v{0}", "Mockup v{0} waits for your review"),

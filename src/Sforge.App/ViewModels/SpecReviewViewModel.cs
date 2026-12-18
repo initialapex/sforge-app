@@ -379,7 +379,7 @@ public sealed partial class SpecReviewViewModel : ObservableObject
     private void Record(string worktree, ReviewStop stop, ReviewStopAnswerState state)
     {
         var answer = new ReviewStopAnswer(stop.Id, state, null, stop.Round, _time.GetUtcNow());
-        _stops?.Append(worktree, answer);
+        _stops?.AppendAnswer(worktree, answer, _notifications, _localizer);
         if (ReferenceEquals(_stop, stop))
         {
             _stopAnswer = answer;
