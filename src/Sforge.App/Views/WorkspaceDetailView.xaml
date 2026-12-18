@@ -18,9 +18,12 @@
             <views:DecisionCards />
             <!-- The line comments of the 規格 tab (feature F). -->
             <views:SpecReview />
+            <!-- The inbox's question and permission items: the agent's waiting cards on 概要 (workshop-answer-design). -->
+            <views:AgentCards />
         </ResourceDictionary.MergedDictionaries>
         <views:EqualsParameterConverter x:Key="EqualsParameter" />
         <views:OrdinalConverter x:Key="Ordinal" />
+        <views:LinesConverter x:Key="Lines" />
 
         <!-- A container UI Automation can see (a Grid or StackPanel has no automation peer), drawing only its content. -->
         <Style x:Key="AutomationGroup" TargetType="GroupBox">
@@ -1047,6 +1050,44 @@
 
                 <!-- 概要: the goal, the numbers, Progress. Nothing before the details are read. -->
                 <StackPanel Visibility="{Binding SelectedTab, Converter={StaticResource EqualsParameter}, ConverterParameter={x:Static vm:DetailTab.Summary}}">
+                    <!-- The agent's waiting cards, oldest first, then the receipt of its last answer, above the goal
+                         (workshop-answer-design, receipt); the inbox's items with Detail ids. 到卡片 focuses a card. -->
+                    <Grid views:AgentCards.IdPrefix="Detail">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" MaxWidth="820" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <ItemsControl x:Name="AgentCardList" ItemsSource="{Binding AgentCards}" IsTabStop="False" Focusable="False">
+                                <ItemsControl.ItemContainerStyle>
+                                    <Style TargetType="ContentPresenter">
+                                        <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+                                    </Style>
+                                </ItemsControl.ItemContainerStyle>
+                            </ItemsControl>
+                            <GroupBox Style="{StaticResource AutomationGroup}"
+                                      Visibility="{Binding Receipt, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                      AutomationProperties.AutomationId="{Binding Receipt.RequestId, StringFormat='DetailQuestionAnswered-{0}'}"
+                                      AutomationProperties.Name="{Binding Receipt.TitleText}">
+                                <Border CornerRadius="12" BorderThickness="1" Padding="14,10" Margin="0,0,0,10"
+                                        BorderBrush="{DynamicResource App.Brush.Ok}" Background="{DynamicResource App.Brush.OkBackground}">
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Left" FontSize="16" FontWeight="Bold" Margin="0,0,10,0"
+                                                   Foreground="{DynamicResource App.Brush.Ok}" Text="✓" />
+                                        <StackPanel>
+                                            <TextBlock FontSize="14" FontWeight="Bold" TextWrapping="Wrap" Text="{Binding Receipt.TitleText}"
+                                                       AutomationProperties.AutomationId="{Binding Receipt.RequestId, StringFormat='DetailQuestionAnsweredBy-{0}'}" />
+                                            <TextBlock FontSize="14" TextWrapping="Wrap" Margin="0,4,0,0"
+                                                       Text="{Binding Receipt.Lines, Converter={StaticResource Lines}}"
+                                                       AutomationProperties.AutomationId="{Binding Receipt.RequestId, StringFormat='DetailQuestionAnsweredText-{0}'}" />
+                                            <TextBlock Style="{StaticResource App.Muted}" FontSize="13" TextWrapping="Wrap" Margin="0,4,0,0"
+                                                       Text="{Binding Receipt.MergeText}"
+                                                       Visibility="{Binding Receipt.MergeText, Converter={StaticResource PresenceToVisibilityConverter}}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                            </GroupBox>
+                        </StackPanel>
+                    </Grid>
                     <StackPanel Visibility="{Binding HasSummary, Converter={StaticResource BooleanToVisibilityConverter}}">
                         <TextBlock Style="{StaticResource H2}" Margin="0,0,0,8" Text="{Binding GoalTitle}" />
                         <TextBlock Style="{StaticResource Body}" FontSize="16" MaxWidth="820" HorizontalAlignment="Left" md:MarkdownText.Text="{Binding Goal}"

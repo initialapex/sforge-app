@@ -19,8 +19,8 @@ tint and a glyph in the state's color: 執行中 blue ▶, 等你 orange !, 閒�
 the state word and the message; line 2: phase · "<id> <text>" of the current step (trimmed, absent when every step is
 done) · the update time (failed, terminal waiting or working, finished, idle). At most one button on the right
 (`DetailBannerAction`); a mouse click anywhere on the banner runs it, the keyboard uses the button. The first rule
-that applies: a permission prompt of the app's agent -> 等你 "agent 等你允許：<tool>" 「到對話處理」 (its card in the
-chat panel); the app's agent failed -> 失敗 "agent 意外結束了，等你處理" 「看記錄」 (the conversation at its end); a
+that applies: a prompt of the app's agent -> 等你 "agent 等你允許：<tool>" (a question: "agent 等你回答 N 個問題：<headers>")
+「到卡片」 (its card on 概要, see Agent cards); the app's agent failed -> 失敗 "agent 意外結束了，等你處理" 「看記錄」 (the conversation at its end); a
 terminal's agent waits -> 等你 "agent 在終端機等你回覆，請回到終端機", no button; Open entries not locked by `after:`
 -> 等你 "等你決定 N 項" 「到規格」, even while an agent works; phase verify with manual cases without a result at HEAD
 -> 等你 "等你手動檢查 N 個 case" 「開始驗收」; the app's agent works -> 執行中 "agent 正在工作" 「看對話」 (outlined); a
@@ -66,6 +66,30 @@ decision cards (question, options, why) and Acceptance (given, steps), through `
 Page states: "正在讀取工作區內容…" before the first read; "無法讀取工作區內容：<message>" above the last content after
 a failed read; when the workspace leaves the list (close, abandon) "這個工作區已經結束（不在 sforge list 裡）" above
 the last content, the two header buttons disabled, and no error line.
+
+## Agent cards (概要)
+
+The prompts the workspace's app session waits on show on 概要 between the tab strip and 目標, oldest first
+(`AgentCardList`, max 820 px wide); only the app's session of this workspace, never a finished workshop. They are the
+inbox's cards (shared templates in `Views/AgentCards.xaml`, ids prefixed `Detail` instead of `Inbox`), kept in place
+across hub changes; an answer here, in the chat or in the inbox settles all three.
+
+- Question card: as the inbox's, except a call with one single-select question sends on the pick (no 送出回答);
+  several questions, multiSelect or 其他 keep 送出回答. A PR / MR card (one question, header exactly `PR` / `MR`, its
+  link in the question; `PrCard.Read`) has the link clickable in the question (`DetailQuestionLink-<r>`), 「開啟 PR #n ↗」
+  (MR: 「開啟 MR !n ↗」) that only opens it, and the line "在 GitHub 合併後不用回來點：app 看到合併，會替你選「<option 1>」。".
+  A `Merge` card's option 1 carries "class A · 兩步": picking it sends nothing and opens the red confirm panel ("會在本機以
+  `git merge --no-ff <branch>` …" in mono, "Esc 返回", 返回, 確定合併到 <base>); 返回 or Esc closes it and puts the focus
+  back on option 1; option 2 sends at once.
+- Permission card: the inbox's, risky form for guard findings (deny is the default, allow once only).
+- 「到卡片」 selects 概要, scrolls the oldest card's top into view, focuses its first option (a permission: 拒絕…) and
+  flashes its border once (a still 3 px border when Windows animations are off).
+- Receipt: after a question is answered the card's place shows a green receipt until the session's next prompt:
+  你回答了 with "header → answer" lines, or "app 已替你回答 <header> 卡" plus "HH:mm 看到 PR #n 已合併進 <base>。agent 會自己再確認一次，然後收尾。".
+  A withdrawn question or an answered permission leaves none. The conversation's summary says the same (app 已替你回答 …).
+- Auto-answer (`MergeAnswerer`): when the merge check ([inbox.md](inbox.md): window activation and every 5 min) lists
+  the workspace merged while its session waits on a PR / MR card, the app answers option 1 once (`PermissionAnswer.ByApp`).
+  A squash merge is not seen as merged (the merge check's rule), so its card waits for a click.
 
 ## 放棄 (abandon)
 
@@ -154,6 +178,12 @@ submit clears the marks. Section chips show unresolved threads and changes per s
 | `DetailState`, `NowText`, `NowTime` | The banner's state word, message and update time |
 | `DetailBannerPhase`, `DetailBannerStep` | Line 2: the phase and the current step |
 | `DetailBannerAction`, `DetailBannerOpenCount` | The banner's one button; the "另有 N 項待決定" chip |
+| `AgentCardList`, `DetailQuestion-<r>`, `DetailQuestionKind-<r>`, `DetailQuestionCard-<r>-<q>`, `DetailQuestionState-<r>-<q>`, `DetailQuestionText-<r>-<q>`, `DetailQuestionLink-<r>` | 概要's waiting cards; a question card and its parts (r = request id, q and o from 0) |
+| `DetailQuestionOption-<r>-<q>-<o>`, `DetailQuestionOther-<r>-<q>`, `DetailQuestionOtherText-<r>-<q>`, `DetailQuestionSend-<r>`, `DetailQuestionMissing-<r>`, `DetailQuestionSendError-<r>` | Options (Name = label), 其他, 送出回答 and its texts |
+| `DetailQuestionOpenPrButton-<r>`, `DetailQuestionAutoNote-<r>` | A PR / MR card's 開啟 PR and auto-answer line |
+| `DetailQuestionConfirmPanel-<r>`, `DetailQuestionConfirmNote-<r>`, `DetailQuestionConfirmEsc-<r>`, `DetailQuestionConfirmBack-<r>`, `DetailQuestionConfirm-<r>` | A Merge card's confirm panel |
+| `DetailQuestionAnswered-<r>`, `DetailQuestionAnsweredBy-<r>`, `DetailQuestionAnsweredText-<r>` | The receipt |
+| `DetailPermission-<r>`, `DetailPermissionCommand-<r>`, `DetailPermissionReason-<r>`, `DetailPermissionAllow-<r>`, `DetailPermissionDeny-<r>`, `DetailPermissionDenyReason-<r>`, `DetailPermissionDenyCancel-<r>`, `DetailPermissionDenyConfirm-<r>` | A permission card |
 | `SummaryGoal`, `Number-<key>`, `NumberValue-<key>` | Goal; the number buttons and values, key `decisions`, `open`, `passed` |
 | `ProgressList`, `ProgressFoldToggle`, `ProgressTodoToggle` | The Progress list and its two fold buttons (only when something folds) |
 | `ProgressLine-<id>`, `ProgressMark-<id>`, `ProgressNote-<id>` | A Progress line (Name = step text), its mark and note |
@@ -216,8 +246,8 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
   agent-state.live-failure in [workspaces.md](workspaces.md).
 
 ### now-card.app-session  [auto]
-- With a session the app started: a waiting permission comes before every other rule (agent 等你允許：<tool>, 到對話處理
-  focuses its card in the chat panel); a working one reads agent 正在工作 with 看對話; idle has 看對話 only with an app
+- With a session the app started: a waiting permission comes before every other rule (agent 等你允許：<tool>, 到卡片
+  selects 概要 and asks for its card there); a working one reads agent 正在工作 with 看對話; idle has 看對話 only with an app
   session, a terminal's working agent has no button. Evidence:
   `dotnet test -c Release --filter "AC=now-card.app-session"` (NowCardAppSessionTests).
 
@@ -367,6 +397,19 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
   2. `DetailAbandonConfirm` with no reason -> no `DetailAbandonError`, the Snackbar, the worktree folder and branch
      gone, no archive, and no process left whose command line holds the worktree or the session id.
 - Evidence: UI trees, screenshots, the process lists before and after.
+
+### answer.pr-card-read / answer.auto-answer / answer.detail-cards / answer.one-click / answer.merge-two-step / answer.pr-extra / answer.banner-to-card / answer.receipt  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (PrCardTests, MergeAnswererTests, DetailAgentCardsTests,
+  DetailMergeConfirmTests, ChatPanelAskByAppTests, AgentCardViewTests, DetailFocusCardViewTests).
+
+### answer.live-question / answer.live-permission / answer.live-pr-auto / answer.live-merge  [agent]
+- Preconditions: Live cases in [chat-panel.md](chat-panel.md) (probe repository, haiku). The permission card needs the
+  session in 手動確認: in 自動 claude runs the command without asking.
+- Steps: ask the agent for AskUserQuestion (one single-select question; a Merge card 合併 / 先不要; a PR card exactly as
+  forge's phases/pr.md step 6) or a guarded command (`git push origin --delete feat/does-not-exist`), then drive the
+  card by the ids above. live-pr-auto: a phase-pr workshop whose branch is merged into develop (e.g. reset the branch
+  to develop), then re-activate the window: within ~5 s `DetailQuestionAnswered-<r>` reads app 已替你回答.
+- Evidence: UI trees, screenshots, the session's events.jsonl (one answer, `byApp`).
 
 ### finished.detail / finished.checks  [auto]
 `FinishedDetailTests`: `dotnet test -c Release --filter "AC=finished.detail|AC=finished.checks"`. Driven live by

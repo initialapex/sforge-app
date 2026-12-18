@@ -106,6 +106,12 @@ public sealed record HubState(
     /// <summary>The permission prompts of app sessions that wait for the developer, in arrival order.</summary>
     public IReadOnlyList<PendingPermission> Permissions { get; init; } = [];
 
+    /// <summary>
+    /// The last answered AskUserQuestion prompt of each app session, until the session's next prompt (receipt decision);
+    /// a withdrawn question or an answered permission leaves none.
+    /// </summary>
+    public IReadOnlyList<AnsweredQuestions> Receipts { get; init; } = [];
+
     /// <summary>The agent sessions the app started, in open order.</summary>
     public IReadOnlyList<AgentSessionInfo> Sessions { get; init; } = [];
 

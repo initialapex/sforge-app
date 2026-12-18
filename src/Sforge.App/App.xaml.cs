@@ -65,6 +65,10 @@ public partial class App : Application
         _host.Services.GetRequiredService<IAgentSessions>();
         _host.Services.GetRequiredService<PermissionBroker>().Start();
 
+        // Answers a PR card once the merge check sees the merge (auto-answer-on-merge). Created here, on the UI
+        // thread, so its answers are posted there after the hub change that triggered them.
+        _host.Services.GetRequiredService<MergeAnswerer>();
+
         // Restores a repository's conversations after its first list, so it must see that list.
         _host.Services.GetRequiredService<SessionHistory>();
 
@@ -109,6 +113,7 @@ public partial class App : Application
             host.Services.GetRequiredService<WorkspaceSource>().Dispose();
             host.Services.GetRequiredService<WorkspaceDetailSource>().Dispose();
             host.Services.GetRequiredService<MergeSource>().Dispose();
+            host.Services.GetRequiredService<MergeAnswerer>().Dispose();
             host.Services.GetRequiredService<TerminalSubagentSource>().Dispose();
 
             // The app owns the claude sessions it started: stop them, close the permission pipe, then finish the
@@ -256,6 +261,7 @@ public partial class App : Application
             sp.GetRequiredService<ForgeHub>(), options.DataRoot, sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton<MergeSource>();
         services.AddSingleton<IMergeSource>(sp => sp.GetRequiredService<MergeSource>());
+        services.AddSingleton(sp => new MergeAnswerer(sp.GetRequiredService<ForgeHub>(), sp.GetRequiredService<IAgentSessions>()));
         services.AddSingleton<IClaudeSubagents>(sp => new ClaudeSubagents(new SystemEnvironmentSource(), sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton<TerminalSubagentSource>();
         services.AddSingleton<IWorkspaceCloser, WorkspaceCloser>();

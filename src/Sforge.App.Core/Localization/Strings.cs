@@ -357,7 +357,7 @@ public static class Strings
         ("wsSummary.now.idle",   "agent 閒置中，沒有等你的事",         "The agent is idle; nothing waits for you"),
         ("wsSummary.now.permission", "agent 等你允許：{0}",                "The agent waits for your permission: {0}"),
         ("wsSummary.now.question", "agent 等你回答 {0} 個問題：{1}",       "The agent waits for your answer to {0} question: {1}|The agent waits for your answers to {0} questions: {1}"),
-        ("wsSummary.now.goToChat", "到對話處理",                         "Go to the chat"),
+        ("wsSummary.now.goToCard", "到卡片",                             "Go to the card"),
         ("wsSummary.now.working", "agent 正在工作",                     "The agent is working"),
         ("wsSummary.now.subagent", "subagent 正在工作",                 "A subagent is working"),
         ("wsSummary.now.subagentStep", "subagent: {0} - {1}",           "subagent: {0} - {1}"),
@@ -534,6 +534,22 @@ public static class Strings
         ("chat.ask.toolAnswered", "已回答",                            "Answered"),
         ("chat.ask.toolWithdrawn", "已取消",                           "Withdrawn"),
         ("chat.state.waitingAnswer", "等你回答",                       "Waiting for your answer"),
+
+        // The agent's waiting cards on the workshop's 概要 (workshop-answer-design, pr-card-extra, receipt).
+        ("detailCard.openPr",    "開啟 PR #{0} ↗",                     "Open PR #{0} ↗"),
+        ("detailCard.openMr",    "開啟 MR !{0} ↗",                     "Open MR !{0} ↗"),
+        ("detailCard.autoNote.github", "在 GitHub 合併後不用回來點：app 看到合併，會替你選「{0}」。", "No need to come back after you merge on GitHub: once the app sees the merge, it picks \"{0}\" for you."),
+        ("detailCard.autoNote.gitlab", "在 GitLab 合併後不用回來點：app 看到合併，會替你選「{0}」。", "No need to come back after you merge on GitLab: once the app sees the merge, it picks \"{0}\" for you."),
+        ("detailCard.classA",    "class A · 兩步",                      "class A · two steps"),
+        ("detailCard.confirmNote.before", "會在本機執行 ", "Runs "),
+        ("detailCard.confirmNote.after", " 到 {0}，merge commit 的訊息是 PR 內容。之後 agent 推送 {0} 並收尾。", " into {0} on this computer, with the PR body as the merge commit's message. The agent then pushes {0} and closes the task."),
+        ("detailCard.confirmEsc", "Esc 返回",                           "Esc to go back"),
+        ("detailCard.confirm",   "確定合併到 {0}",                      "Merge into {0}"),
+        ("detailCard.confirmBack", "返回",                              "Back"),
+        ("detailCard.answered",  "你回答了",                            "You answered"),
+        ("detailCard.answeredByApp", "app 已替你回答 {0} 卡",           "The app answered the {0} card for you"),
+        ("detailCard.answerLine", "{0} → {1}",                         "{0} → {1}"),
+        ("detailCard.merged",    "{0} 看到 {1} 已合併進 {2}。agent 會自己再確認一次，然後收尾。", "{0}: saw {1} merged into {2}. The agent checks it once more itself, then closes the task."),
 
         // The developer's own long message, collapsed (collapse-when, ask-mockup's own-collapse-v1).
         ("chat.me.showAll",      "顯示全部",                           "Show all"),

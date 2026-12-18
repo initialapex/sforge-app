@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Collections.ObjectModel;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -77,8 +78,17 @@ public sealed record BannerViewModel(BannerState State, string StateText, string
 
     public ChatFocus? ActionFocus { get; init; }
 
+    /// <summary>The request id of the waiting card 到卡片 goes to (workshop-answer-design); null for other actions.</summary>
+    public string? ActionCard { get; init; }
+
     public string? OpenCountText { get; init; }
 }
+
+/// <summary>
+/// The green receipt on 概要 after a question was answered (receipt decision): 你回答了 or app 已替你回答 &lt;header&gt; 卡,
+/// one "header → answer" line per question, and for the app's answer <see cref="MergeText"/>.
+/// </summary>
+public sealed record ReceiptViewModel(string RequestId, string TitleText, IReadOnlyList<string> Lines, string? MergeText, bool ByApp);
 
 /// <summary>One number of the summary; <see cref="Target"/> is the tab it opens. Key: decisions, open, passed.</summary>
 public sealed record NumberViewModel(string Key, string Value, string Label, DetailTab Target)
@@ -171,6 +181,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     private readonly IArchiveReader? _archive;
     private readonly IFileOpener? _files;
     private readonly ILinkOpener? _links;
+    private readonly IAgentSessions? _sessions;
 
     /// <summary>The line comments of the 規格 tab (feature F).</summary>
     public SpecReviewViewModel Review { get; }
@@ -245,7 +256,8 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         IArchiveReader? archive,
         IFileOpener? files,
         ILinkOpener? links,
-        IReviewStore? reviews = null)
+        IReviewStore? reviews = null,
+        IAgentSessions? sessions = null)
     {
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(localizer);
@@ -264,6 +276,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         _archive = archive;
         _files = files;
         _links = links;
+        _sessions = sessions;
         Review = new SpecReviewViewModel(hub, reviews, conversations, notifications, chat, localizer, time);
 
         BackText = localizer.Get("wsDetail.back");
@@ -462,11 +475,29 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     /// <summary>True while the later steps are expanded: ProgressTodoToggle's chevron points down.</summary>
     public bool IsProgressLaterShown => _showLater;
 
-    /// <summary>The banner's button: opens its tab, or the conversation where it needs the developer.</summary>
+    /// <summary>
+    /// The prompts the workspace's app session waits on, oldest first, as the inbox's question and permission items
+    /// (card-place, card-scope, permission-in-workshop); empty for a finished workshop.
+    /// </summary>
+    public ObservableCollection<InboxItemViewModel> AgentCards { get; } = [];
+
+    /// <summary>The receipt of the session's last answered question, until its next prompt; null otherwise.</summary>
+    [ObservableProperty]
+    private ReceiptViewModel? _receipt;
+
+    /// <summary>到卡片 ran: the view scrolls to the card of this request id, flashes it and focuses it.</summary>
+    public event EventHandler<string>? FocusCardRequested;
+
+    /// <summary>The banner's button: opens its tab, the waiting card on 概要, or the conversation.</summary>
     [RelayCommand]
     private void RunBannerAction()
     {
-        if (Banner?.ActionTab is { } tab)
+        if (Banner?.ActionCard is { } card)
+        {
+            SelectedTab = DetailTab.Summary;
+            FocusCardRequested?.Invoke(this, card);
+        }
+        else if (Banner?.ActionTab is { } tab)
         {
             SelectedTab = tab;
         }
@@ -853,6 +884,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         ChecksFailedBadge = failed > 0 ? _localizer.Format("wsDetail.badge.failed", failed) : null;
 
         Banner = BannerOf(state, workspace, status, req, waiting);
+        BuildAgentCards(state, workspace.Id, workspace.Branch, req);
         Goal = req.Goal;
         Numbers =
         [
@@ -893,6 +925,8 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     {
         SpecBadge = ChecksWaitingBadge = ChecksFailedBadge = ChecksHint = null;
         Banner = null;
+        AgentCards.Clear();
+        Receipt = null;
         Goal = string.Empty;
         Numbers = [];
         _allProgress = Progress = [];
@@ -947,6 +981,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         {
             ActionTab = action?.Tab,
             ActionFocus = action?.Focus,
+            ActionCard = action?.Card,
             OpenCountText = !isOpenRule && unlocked > 0 ? _localizer.Format("wsBanner.openCount", unlocked) : null,
         };
     }
@@ -963,7 +998,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     }
 
     // (state, message, whether line 2 shows the update time, the button) of the first rule that applies.
-    private (BannerState State, string Text, bool Timed, (string TextKey, DetailTab? Tab, ChatFocus? Focus)? Action) Rule(
+    private (BannerState State, string Text, bool Timed, (string TextKey, DetailTab? Tab, ChatFocus? Focus, string? Card)? Action) Rule(
         HubState state, string workspaceId, WorkspaceStatus status, int unlockedOpen, int waitingManual)
     {
         var session = WorkspaceSessions.Find(state, workspaceId);
@@ -972,12 +1007,13 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             var waits = permission.Ask.Questions is { } questions
                 ? _localizer.Format("wsSummary.now.question", questions.Count, Headers(questions))
                 : _localizer.Format("wsSummary.now.permission", permission.Ask.ToolName);
-            return (BannerState.Waiting, waits, false, ("wsSummary.now.goToChat", null, ChatFocus.Permission));
+            // The card waits on 概要 (workshop-answer-design): 到卡片 goes to the oldest, the first card shown.
+            return (BannerState.Waiting, waits, false, ("wsSummary.now.goToCard", null, null, permission.Ask.RequestId));
         }
 
         if (status.Activity == SessionActivity.Failed)
         {
-            return (BannerState.Failed, _localizer.Get("wsSummary.now.failed"), true, ("inbox.failed.log", null, ChatFocus.End));
+            return (BannerState.Failed, _localizer.Get("wsSummary.now.failed"), true, ("inbox.failed.log", null, ChatFocus.End, null));
         }
 
         // The app's own wait is the permission prompt above.
@@ -989,13 +1025,13 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         // What waits for the developer wins over a working agent (color-priority decision).
         if (unlockedOpen > 0)
         {
-            return (BannerState.Waiting, _localizer.Format("wsSummary.now.open", unlockedOpen), false, ("wsSummary.now.goToSpec", DetailTab.Spec, null));
+            return (BannerState.Waiting, _localizer.Format("wsSummary.now.open", unlockedOpen), false, ("wsSummary.now.goToSpec", DetailTab.Spec, null, null));
         }
 
         // WaitingForYou exists in phase verify only; a manual case that failed at HEAD waits for the agent.
         if (waitingManual > 0)
         {
-            return (BannerState.Waiting, _localizer.Format("wsSummary.now.manual", waitingManual), false, ("wsSummary.now.startChecks", DetailTab.Checks, null));
+            return (BannerState.Waiting, _localizer.Format("wsSummary.now.manual", waitingManual), false, ("wsSummary.now.startChecks", DetailTab.Checks, null, null));
         }
 
         if (status.Activity == SessionActivity.Working)
@@ -1004,7 +1040,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             var text = status.Subagents.Count > 0 ? _localizer.Get("wsSummary.now.subagent") : null;
             return status.IsTerminal
                 ? (BannerState.Running, text ?? _localizer.Get("wsSummary.now.running"), true, null)
-                : (BannerState.Running, text ?? _localizer.Get("wsSummary.now.working"), false, ("wsSummary.now.showChat", null, ChatFocus.None));
+                : (BannerState.Running, text ?? _localizer.Get("wsSummary.now.working"), false, ("wsSummary.now.showChat", null, ChatFocus.None, null));
         }
 
         // Finished: the PR is merged, as the inbox's merge check reports (finished-source decision); no button.
@@ -1014,7 +1050,72 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         }
 
         return (BannerState.Idle, _localizer.Get("wsSummary.now.idle"), true,
-            session is null ? null : ("wsSummary.now.showChat", null, ChatFocus.None));
+            session is null ? null : ("wsSummary.now.showChat", null, ChatFocus.None, null));
+    }
+
+    // The prompts the workspace's app session waits on, oldest first (card-place, card-scope, permission-in-workshop),
+    // each kept while it waits so its picks and reason box stay; then the receipt of its last answered question.
+    private void BuildAgentCards(HubState state, string workspaceId, string branch, ReqView req)
+    {
+        var session = _sessions is null ? null : WorkspaceSessions.Find(state, workspaceId);
+        if (session is null)
+        {
+            AgentCards.Clear();
+            Receipt = null;
+            return;
+        }
+
+        var baseBranch = req.Frontmatter.GetValueOrDefault("base");
+        var shown = AgentCards.ToDictionary(RequestIdOf, StringComparer.Ordinal);
+        List<InboxItemViewModel> cards = [];
+        foreach (var pending in state.Permissions.Where(p => p.Ask.SessionId == session.SessionId))
+        {
+            var item = new PermissionItem(pending, workspaceId);
+            var card = shown.GetValueOrDefault(pending.Ask.RequestId) ?? (pending.Ask.Questions is null
+                ? new PermissionItemViewModel(item, _sessions!, _localizer)
+                : new QuestionItemViewModel(item, _sessions!, _localizer, QuestionPlace.Workshop, new MergeTarget(branch, baseBranch), _links));
+            card.TimeText = WorkspacesViewModel.Ago(_localizer, _time, pending.At);
+            cards.Add(card);
+        }
+
+        Collections.Sync(AgentCards, cards);
+        var answered = state.Receipts.FirstOrDefault(r => r.Ask.SessionId == session.SessionId);
+        Receipt = answered is null ? null
+            : Receipt is { } same && same.RequestId == answered.Ask.RequestId ? same
+            : ReceiptOf(answered, baseBranch);
+    }
+
+    private static string RequestIdOf(InboxItemViewModel card) => card switch
+    {
+        QuestionItemViewModel question => question.RequestId,
+        PermissionItemViewModel permission => permission.RequestId,
+        _ => string.Empty,
+    };
+
+    // 你回答了, or app 已替你回答 <header> 卡 with when it saw the merge (receipt decision); one "header → answer" per question.
+    private ReceiptViewModel ReceiptOf(AnsweredQuestions answered, string? baseBranch)
+    {
+        var questions = answered.Ask.Questions ?? [];
+        var answers = answered.Answer.Answers ?? new Dictionary<string, string>();
+        var lines = questions
+            .Where(q => answers.ContainsKey(q.Question))
+            .Select(q => _localizer.Format("detailCard.answerLine", q.Header, answers[q.Question]))
+            .ToList();
+        if (!answered.Answer.ByApp)
+        {
+            return new ReceiptViewModel(answered.Ask.RequestId, _localizer.Get("detailCard.answered"), lines, null, false);
+        }
+
+        var card = PrCard.Read(questions);
+        var title = _localizer.Format("detailCard.answeredByApp", questions.Count > 0 ? questions[0].Header : string.Empty);
+        var merged = card is { Number: { } number }
+            ? _localizer.Format(
+                "detailCard.merged",
+                WorkspacesViewModel.Local(_time, answered.At).ToString("HH:mm", CultureInfo.InvariantCulture),
+                card.Kind == PrCardKind.MergeRequest ? $"MR !{number}" : $"PR #{number}",
+                baseBranch ?? string.Empty)
+            : null;
+        return new ReceiptViewModel(answered.Ask.RequestId, title, lines, merged, true);
     }
 
     // The small state word on the current Progress row (workshop-banner-v1).

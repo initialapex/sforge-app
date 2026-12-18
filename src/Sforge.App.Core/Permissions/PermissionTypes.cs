@@ -52,6 +52,9 @@ public sealed record PermissionAnswer(bool Allow, string? Message)
 {
     public static PermissionAnswer AllowOnce { get; } = new(true, null);
 
+    /// <summary>True when the app answered the prompt itself, not the developer (auto-answer-on-merge).</summary>
+    public bool ByApp { get; init; }
+
     /// <summary>The rule claude keeps for the session with this allow; null for allow once and deny.</summary>
     public SessionRule? Rule { get; init; }
 
