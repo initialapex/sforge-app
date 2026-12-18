@@ -205,8 +205,8 @@ in 待決定 (one hub draft) and goes with 送出 review. Its card in 待決定 
 | `DetailAbandonReason`, `DetailAbandonReasonHelp`, `DetailAbandonReadError`, `DetailAbandonError`, `DetailAbandonBusy` | Reason box and help, read failure, abandon failure, progress line |
 | `DetailAbandonCancel`, `DetailAbandonRetry`, `DetailAbandonConfirm` | 取消, 重試 (after a failed read only), 放棄工作區 |
 | `DetailPhaseBar`, `DetailPhase-<name>` | The bar (Name = phase; control type Custom) and each segment's label |
-| `DetailTab-Summary`, `DetailTab-Spec`, `DetailTab-Checks` | Tab RadioButtons; the selected one: UIA SelectionItemPattern.IsSelected (only the selected tab's content ids are in the tree) |
-| `DetailBadge-Spec`, `DetailBadge-SpecReview`, `DetailBadge-ChecksWaiting`, `DetailBadge-ChecksFailed` | Tab badges (only when shown) |
+| `DetailTab-Summary`, `DetailTab-Spec`, `DetailTab-Checks`, `DetailTab-Sketch` | Tab RadioButtons; the selected one: UIA SelectionItemPattern.IsSelected (only the selected tab's content ids are in the tree) |
+| `DetailBadge-Spec`, `DetailBadge-SpecReview`, `DetailBadge-ChecksWaiting`, `DetailBadge-ChecksFailed`, `DetailBadge-Sketch` | Tab badges (only when shown); the 草圖 tab and its ids are in [sketch.md](sketch.md) |
 | `DetailLoading`, `DetailError`, `DetailGone` | Page state lines |
 | `DetailBanner` | The status banner (Name = "<state>：<message>") |
 | `DetailState`, `NowText`, `NowTime` | The banner's state word, message and update time |
