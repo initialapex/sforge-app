@@ -30,6 +30,14 @@ public interface IConversations
     /// </summary>
     Task<Guid?> StartChatAsync(string text, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Starts a chat that opens a new task (force-task, pending-model): <see cref="StartChatAsync"/> with
+    /// <see cref="NewTaskPrompt.Compose"/> of <paramref name="request"/> as its first message, marked
+    /// <see cref="AgentSessionInfo.IsNewTask"/>. Returns the new session id, or null when it could not start.
+    /// </summary>
+    Task<Guid?> StartNewTaskAsync(string request, CancellationToken cancellationToken = default) =>
+        throw new NotImplementedException();
+
     /// <summary>Sends the text to the session; an ended one is resumed first, in the session's own working directory.</summary>
     Task<bool> SendToSessionAsync(Guid sessionId, string text, CancellationToken cancellationToken = default);
 

@@ -39,6 +39,12 @@ public sealed record AgentSessionInfo(
 
     /// <summary>A linked chat the developer deleted: it left the chat list, its workspace keeps the conversation.</summary>
     public bool HiddenFromChats { get; init; }
+
+    /// <summary>A chat started from the workspaces page to open a new task (pending-model): its row shows until it links.</summary>
+    public bool IsNewTask { get; init; }
+
+    /// <summary>The developer removed the new task's row from the workspaces page (pending-remove); the chat stays.</summary>
+    public bool HiddenFromPending { get; init; }
 }
 
 /// <summary>The developer's pick on one decision card: <see cref="Option"/> set picks that option, null picks 其他 with <see cref="Other"/>.</summary>
@@ -71,7 +77,13 @@ public sealed record AgentSessionOpened(Guid SessionId, string? WorkspaceId, str
 
     /// <summary>The folder claude runs in; null for the workspace's path.</summary>
     public string? WorkingDirectory { get; init; }
+
+    /// <summary>True when the chat was started from the workspaces page to open a new task (pending-model).</summary>
+    public bool IsNewTask { get; init; }
 }
+
+/// <summary>The developer removed a new task's row from the workspaces page (pending-remove); the chat stays.</summary>
+public sealed record PendingTaskRemoved(Guid SessionId, DateTimeOffset At) : HubInput(At);
 
 /// <summary>The developer deleted a chat that has no workspace: it leaves the hub, and its history with it.</summary>
 public sealed record ChatDeleted(Guid SessionId, DateTimeOffset At) : HubInput(At);

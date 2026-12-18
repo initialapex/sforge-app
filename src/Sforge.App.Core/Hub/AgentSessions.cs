@@ -155,6 +155,9 @@ public sealed class AgentSessions : IAgentSessions, IConversations
         }
     }
 
+    public Task<Guid?> StartNewTaskAsync(string request, CancellationToken cancellationToken = default) =>
+        throw new NotImplementedException();
+
     public Task<bool> SendToSessionAsync(Guid sessionId, string text, CancellationToken cancellationToken = default)
     {
         if (SessionOf(sessionId) is not { } known)

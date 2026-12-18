@@ -120,6 +120,27 @@ public partial class WorkspacesViewModel : ObservableObject
         Build(hub.State);
     }
 
+    /// <summary>
+    /// The container's constructor with the new-task box (new-task-entry): <paramref name="conversations"/> starts the
+    /// chat, <paramref name="sessions"/> restarts a failed one, <paramref name="claude"/> says whether Claude Code was found.
+    /// </summary>
+    public WorkspacesViewModel(
+        ForgeHub hub,
+        IWorkspaceSource source,
+        Localizer localizer,
+        TimeProvider time,
+        IWorkspaceOpener? opener,
+        IChatPanel? chat,
+        IArchiveReader? archive,
+        ILinkOpener? links,
+        IConversations? conversations,
+        IAgentSessions? sessions,
+        IClaudeAvailability? claude)
+        : this(hub, source, localizer, time, opener, chat, archive, links)
+    {
+        throw new NotImplementedException();
+    }
+
     public string Title { get; }
 
     /// <summary>The line under the title; it follows the filter.</summary>
@@ -179,6 +200,47 @@ public partial class WorkspacesViewModel : ObservableObject
 
     [RelayCommand]
     private void Open(WorkspaceRowViewModel row) => _opener?.Open(row.Id);
+
+    /// <summary>The new-task box (NewTaskBox): one sentence of what to do (new-task-entry).</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(StartNewTaskCommand))]
+    private string _newTaskText = string.Empty;
+
+    /// <summary>True while 進行中 is selected: the new-task box shows only there (NewTaskPanel).</summary>
+    public bool IsNewTaskVisible => throw new NotImplementedException();
+
+    /// <summary>False when Claude Code was not found: the box and 開始 are disabled and the reason shows.</summary>
+    public bool IsNewTaskAvailable => throw new NotImplementedException();
+
+    /// <summary>The reason the box is disabled (NewTaskUnavailableText); null while it is available.</summary>
+    public string? NewTaskUnavailableText => throw new NotImplementedException();
+
+    /// <summary>The box's placeholder.</summary>
+    public string NewTaskPlaceholder => throw new NotImplementedException();
+
+    /// <summary>The hint under the box (NewTaskHint).</summary>
+    public string NewTaskHint => throw new NotImplementedException();
+
+    /// <summary>The 開始 button (NewTaskStart).</summary>
+    public string NewTaskStartLabel => throw new NotImplementedException();
+
+    /// <summary>Ctrl+Enter and 開始: starts a chat that opens a new task, clears the box, shows the chat in the panel.</summary>
+    [RelayCommand(CanExecute = nameof(CanStartNewTask))]
+    private Task StartNewTaskAsync() => throw new NotImplementedException();
+
+    private bool CanStartNewTask() => false;
+
+    /// <summary>對話 of a new task's row (PendingChat-&lt;sid&gt;): the panel shows its chat.</summary>
+    [RelayCommand]
+    private void ChatPending(PendingRowViewModel row) => throw new NotImplementedException();
+
+    /// <summary>再試一次 of a failed new task (PendingRetry-&lt;sid&gt;): the same session starts again.</summary>
+    [RelayCommand]
+    private Task RetryPendingAsync(PendingRowViewModel row) => throw new NotImplementedException();
+
+    /// <summary>移除 of a new task's row (PendingRemove-&lt;sid&gt;): only the row goes, the chat stays (pending-remove).</summary>
+    [RelayCommand]
+    private void RemovePending(PendingRowViewModel row) => throw new NotImplementedException();
 
     /// <summary>進行中 (WorkspacesFilter-Active).</summary>
     public string ActiveFilterText { get; }
@@ -563,6 +625,9 @@ public sealed record WorkspaceGroupViewModel(string Key, string Title, int Count
 {
     public string AutomationId => $"WorkspaceGroup-{Key}";
 
+    /// <summary>The new tasks shown above <see cref="Rows"/>, newest first (pending-row); <see cref="Count"/> counts them.</summary>
+    public IReadOnlyList<PendingRowViewModel> PendingRows { get; init; } = [];
+
     // UI Automation names the list item after it.
     public override string ToString() => Title;
 }
@@ -588,6 +653,32 @@ public sealed record WorkspaceRowViewModel(
 
     /// <summary>True when the workspace's app session ended on its own: state 已停止（錯誤）, red dot and border, first in 等你.</summary>
     public bool IsFailed { get; init; }
+
+    // UI Automation names the list item after it.
+    public override string ToString() => Title;
+}
+
+/// <summary>
+/// A new task started from the workspaces page whose chat has not linked to a workspace yet (pending-row):
+/// <see cref="StateKey"/> is running (正在建立工作區…), failed (claude did not start; 再試一次) or waiting (the turn
+/// ended without a workspace). <see cref="Title"/> is the first line of the request, <see cref="Request"/> all of it.
+/// </summary>
+public sealed record PendingRowViewModel(
+    Guid SessionId,
+    string Title,
+    string Request,
+    string StatusText,
+    string StateKey,
+    string StateText,
+    string TimeText)
+{
+    /// <summary>True when claude did not start: 再試一次 shows.</summary>
+    public bool CanRetry => StateKey == "failed";
+
+    /// <summary>True when the row can be removed (failed or waiting); a running one cannot.</summary>
+    public bool CanRemove => StateKey != "running";
+
+    public string AutomationId => $"PendingRow-{SessionId}";
 
     // UI Automation names the list item after it.
     public override string ToString() => Title;

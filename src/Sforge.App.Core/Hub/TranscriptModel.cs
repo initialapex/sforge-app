@@ -115,6 +115,9 @@ public sealed record SessionRestored(Guid SessionId, string? WorkspaceId, string
 
     /// <summary>The folder claude runs in; null for the workspace's path.</summary>
     public string? WorkingDirectory { get; init; }
+
+    /// <summary>True when the chat was started from the workspaces page to open a new task (pending-model).</summary>
+    public bool IsNewTask { get; init; }
 }
 
 /// <summary>One entry of a conversation was added or updated; no other entry changed.</summary>
