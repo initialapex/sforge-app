@@ -186,7 +186,7 @@ public static class Strings
         ("workspaces.refreshed", "{0}更新",                            "Updated {0}"),
         ("workspaces.refreshing", "正在更新…",                         "Updating…"),
         ("workspaces.loading",   "正在讀取工作區…",                    "Reading the workspaces…"),
-        ("workspaces.empty",     "這個 repo 沒有還沒結束的工作區。在 Claude Code 裡用 /sforge:forge 開始一個任務。", "This repository has no unfinished workspace. Start a task with /sforge:forge in Claude Code."),
+        ("workspaces.empty",     "這個 repo 沒有還沒結束的工作區。在上面寫一句需求，按 Ctrl+Enter 開始一個新工作。", "This repository has no unfinished workspace. Write a request above and press Ctrl+Enter to start a new task."),
         ("workspaces.error",     "無法讀取工作區：{0}",                "The workspaces could not be read: {0}"),
         ("workspaces.terminal",  "終端機",                             "Terminal"),
         ("workspaces.updated",   "最後更新 {0}",                       "Last update {0}"),
