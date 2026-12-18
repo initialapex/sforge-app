@@ -18,7 +18,9 @@ message "[mockup vN] 開發者接受 mockup vN（ref）" goes to the session, th
 review-stop-answers.json; without a session 接受 is disabled with 沒有 session，不能接受 and 啟動 lead). On any other
 version: 在這版上畫. Both capture what MockupView shows now (CapturePreviewAsync, physical pixels) as the faded base of
 a new sketch, kept at once as `sketch-<n>.base.png` and a draft. A missing file shows 找不到 mockup 檔案… with 接受 and
-畫圖回饋 disabled.
+畫圖回饋 disabled. A stop with a `summary` (the lead's note of that version) adds 看說明 › to the review bar; it
+opens the note in a strip under the bar (up to 120 px, scrolls) and reads 收起說明 while open; without a summary there
+is no 看說明.
 
 Editor: tools 選取 V, 方塊 R, 筆 P, 箭頭 A; 格線 G (16-unit grid, on by default); ↶ Ctrl+Z, ↷ Ctrl+Y; 刪除 Delete; 清除
 (復原 in the Snackbar); F2 or a double click edits the selected box's label; the arrows move it by a grid step
@@ -44,6 +46,7 @@ the draft with the reason and 重試. 捨棄草稿 deletes the draft (復原 in 
 | `DetailTab-Sketch`, `DetailBadge-Sketch` | The tab and its badge (審查 vN / N 草稿) |
 | `SketchStrip`, `MockupChip-<v>`, `SketchChip-<n>`, `SketchNew`, `SketchFocusToggle`, `MockupNoneText` | The strip; a chip's Name is "<v> <tag>" or "草圖 n <tag>" |
 | `MockupReviewBar`, `MockupReviewState`, `MockupOpenBrowser`, `MockupFeedback`, `MockupAccept`, `MockupNoSession`, `MockupStartSession` | The review bar of the shown version |
+| `MockupProposalToggle`, `MockupProposalText` | 看說明 › / 收起說明 (only when the stop has a `summary`), the note under the review bar (shown while open) |
 | `MockupView`, `MockupMissingText` | The live mockup (its page's elements appear under the main window in the UIA tree, by their HTML ids), the missing-file text |
 | `SketchToolbar`, `SketchToolSelect`, `SketchToolBox`, `SketchToolPen`, `SketchToolArrow` | Tools: radio buttons (SelectionItem; a UIA select picks the tool) |
 | `SketchGridToggle`, `SketchUndo`, `SketchRedo`, `SketchDelete`, `SketchClear` | Grid (TogglePattern), undo, redo, delete, clear |
@@ -53,8 +56,6 @@ the draft with the reason and 重試. 捨棄草稿 deletes the draft (復原 in 
 | `SketchStatusText`, `SketchDuplicate` | A sent sketch |
 | `SketchNoSession`, `SketchStartSession`, `SketchSendError`, `SketchRetry` | No session; a failed send |
 | `MainSnackbar`, `MainSnackbarAction` | The Snackbar (復原 of 清除 and 捨棄草稿) |
-
-Not built: `MockupProposalToggle` / `MockupProposalText` (review-stop.json carries no proposal text).
 
 ## Fixture
 
@@ -71,7 +72,8 @@ Push-Location $ws; & $cli phase set spec; Pop-Location
 # Two mockup files with a button that counts clicks: .sforge\scratch\programs-v1.html and -v2.html, then
 # .sforge\review-stop.json:
 #   { "stops": [ { "id": "mockup-v1", "kind": "mockup", "version": 1, "ref": ".sforge/scratch/programs-v1.html" },
-#                { "id": "mockup-v2", "kind": "mockup", "version": 2, "ref": ".sforge/scratch/programs-v2.html" } ] }
+#                { "id": "mockup-v2", "kind": "mockup", "version": 2, "ref": ".sforge/scratch/programs-v2.html",
+#                  "summary": "篩選列移到清單上方" } ] }
 # and .sforge\review-stop-answers.json: { "answers": [ { "stopId": "mockup-v1", "state": "feedback", "sketch": 1 } ] }
 ```
 
@@ -85,8 +87,10 @@ and do nothing else.") and send it with `scripts/chat-page.ps1` (chat-panel.md s
 ### sketch.empty-tab / sketch.nesting / sketch.pen-arrow-undo / sketch.send / sketch.draft-persist / sketch.no-session / sketch.finished-readonly  [auto]
 - `dotnet test -c Release --filter "AC=<case id>"` (SketchTabTests; SketchLayoutTests, SketchStoreTests).
 
-### mockup-review.waiting / mockup-review.accept / mockup-review.missing / mockup-review.banner-order  [auto]
-- `dotnet test -c Release --filter "AC=<case id>"` (MockupReviewTests, ReviewStops*Tests).
+### mockup-review.waiting / mockup-review.accept / mockup-review.missing / mockup-review.banner-order / mockup-review.summary  [auto]
+- `dotnet test -c Release --filter "AC=<case id>"` (MockupReviewTests, MockupSummaryTests, ReviewStop*Tests).
+- To see the summary in the app: on the fixture select `MockupChip-2`, click `MockupProposalToggle` -> its Name is
+  收起說明 and `MockupProposalText` reads the summary; click again -> it is gone. `MockupChip-1` has no toggle.
 
 ### mockup-review.show  [agent]
 - Preconditions: the fixture; the app on it (no session needed).
