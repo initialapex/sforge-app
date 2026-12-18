@@ -18,9 +18,11 @@ public enum CheckProblem
 /// <summary>
 /// The result of checking a folder: the doctor report, or the problem with the CLI itself. <see cref="ExePath"/> is the
 /// exe that ran (or was too old); <see cref="Looked"/> the places the locator tried; <see cref="Message"/> the CLI's
-/// or the runner's text for a failure.
+/// or the runner's text for a failure. <see cref="ExeVersion"/> is the first line of <c>&lt;exe&gt; --version</c> after a
+/// report, null when it could not be read.
 /// </summary>
-public sealed record CheckOutcome(DoctorReport? Report, CheckProblem Problem, string? ExePath, IReadOnlyList<string> Looked, string Message);
+public sealed record CheckOutcome(
+    DoctorReport? Report, CheckProblem Problem, string? ExePath, IReadOnlyList<string> Looked, string Message, string? ExeVersion = null);
 
 /// <summary>What the start screen says about a recent folder: whether sforge is set up there, and how many workshops.</summary>
 public sealed record FolderBadge(bool SetUp, int? Workshops);
