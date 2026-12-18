@@ -324,6 +324,7 @@ public sealed class SessionHistory : IDisposable
                     new JsonDerivedType(typeof(ToolResult), "result"),
                     new JsonDerivedType(typeof(TurnCompleted), "turn"),
                     new JsonDerivedType(typeof(PermissionModeChanged), "mode"),
+                    new JsonDerivedType(typeof(SubagentEnded), "subagentEnded"),
                 },
             };
         }

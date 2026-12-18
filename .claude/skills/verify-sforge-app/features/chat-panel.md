@@ -28,7 +28,11 @@ A subagent's own messages (claude's stream-json lines with a `parent_tool_use_id
 become entries: they are the steps of the Agent call that started it, and its expanded output lists them above the
 call's own output (a tool as "<name> <argument> · 完成/失敗/執行中", a text as its first line); a step under an unknown
 call is dropped. events.jsonl keeps the parent (`parentToolUseId`), so a restore folds the same way; sessions recorded
-before that show the subagent's steps as entries. While the agent has no turn of its own but a background subagent
+before that show the subagent's steps as entries. A background Agent call reads 執行中 from its launch, also after 這一輪結束, until the
+subagent's task_notification: 完成 when it completed, 失敗 when it failed, was stopped or killed, or claude ended first.
+The turn claude runs for that notification without a model call (`num_turns` 0) adds no 這一輪結束, so the follow-up
+text has one. events.jsonl keeps the launch (`background`), the end (`subagentEnded`) and the empty turn (`empty`);
+sessions recorded before that show the row 完成 at launch and both turn lines. While the agent has no turn of its own but a background subagent
 runs (header 執行中), the typing line reads "subagent 正在工作：<name> - <description>" (oldest one, "（另 N 個）" for
 more; the name as the workspace banner shows it), otherwise "agent 正在工作…". The 對話 page does the same.
 
@@ -199,5 +203,18 @@ empty: no workspace picked, or the agent not started / working: 執行中 with t
   2. After the subagent and claude's follow-up turn -> every step 完成 under the Agent entry (haiku hands back through a
      `SubagentHandback` step), the follow-up text is a top-level entry, 閒置, no typing line.
   3. Restart with the same data folder -> the same entries and outputs.
-- Evidence: DOM dumps of the entries, the typing line and the expanded output; window captures. A second empty 這一輪結束
-  after the follow-up turn is a known separate issue (claude's empty turn).
+- Evidence: DOM dumps of the entries, the typing line and the expanded output; window captures.
+
+### thread.empty-turn, thread.agent-running, thread.agent-history  [auto]
+- `dotnet test -c Release --filter "AC=<case id>"` (BackgroundAgentThreadTests: claude 2.1.348's stream lines through
+  ClaudeSession into the hub, and a restore through SessionHistory).
+
+### thread.turnend-live  [agent]
+- Preconditions: as thread.subagent-live.
+- Steps:
+  1. Ask for one background Agent ("Child probe", `sleep 30`, replies CHILD-DONE); the lead replies MAIN-LAUNCHED, later
+     MAIN-FINISHED -> after MAIN-LAUNCHED and its 這一輪結束 the Agent entry reads 執行中 while the subagent sleeps.
+  2. The subagent ends -> the entry reads 完成; MAIN-FINISHED is followed by exactly one 這一輪結束, 閒置. events.jsonl has
+     the empty turn (`"empty":true` after an init), `"background":true` on the launch result and `subagentEnded`.
+  3. Restart with the same data folder -> the same thread.
+- Evidence: DOM dumps (entry kinds and text), events.jsonl, window captures.
