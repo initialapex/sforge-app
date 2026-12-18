@@ -15,13 +15,18 @@ public enum QuestionPlace
 }
 
 /// <summary>
-/// An AskUserQuestion prompt of an app session in the inbox (ask-where, ask-mockup): agent 問你 N 個問題, one card per
-/// question with option tiles and 其他, and 送出回答, which is enabled once every question has an answer.
+/// An AskUserQuestion prompt of an app session in the inbox (ask-where, ask-mockup) or on the workshop's 概要
+/// (workshop-answer-design): agent 問你 N 個問題, one card per question with option tiles and 其他, and 送出回答, which
+/// is enabled once every question has an answer.
 /// </summary>
 public sealed partial class QuestionItemViewModel : InboxItemViewModel
 {
     private readonly IAgentSessions _sessions;
     private readonly Localizer _localizer;
+    private readonly ILinkOpener? _links;
+
+    // On the workshop, one single-select question sends on its pick (one-click).
+    private readonly bool _oneClick;
 
     public QuestionItemViewModel(PermissionItem item, IAgentSessions sessions, Localizer localizer)
         : this(item, sessions, localizer, QuestionPlace.Inbox, null, null)
@@ -39,13 +44,37 @@ public sealed partial class QuestionItemViewModel : InboxItemViewModel
         ArgumentNullException.ThrowIfNull(localizer);
         _sessions = sessions;
         _localizer = localizer;
+        _links = links;
         var ask = item.Permission.Ask;
         var questions = ask.Questions ?? throw new ArgumentException("The prompt has no questions.", nameof(item));
         WorkspaceId = item.WorkspaceId;
         RequestId = ask.RequestId;
         KindText = localizer.Format("ask.title", questions.Count);
         SendLabel = localizer.Get("ask.send");
-        Cards = [.. questions.Select((q, index) => new QuestionCardViewModel(q, $"{RequestId}-{index}", localizer, Changed))];
+        PrCard = PrCard.Read(questions);
+
+        var workshop = place == QuestionPlace.Workshop;
+        _oneClick = workshop && questions.Count == 1 && !questions[0].MultiSelect;
+        var isMerge = workshop && PrCard?.Kind == PrCardKind.LocalMerge;
+        if (workshop && PrCard is { Url: not null, Number: { } number } link)
+        {
+            var gitLab = link.Kind == PrCardKind.MergeRequest;
+            OpenPrText = localizer.Format(gitLab ? "detailCard.openMr" : "detailCard.openPr", number);
+            AutoNoteText = localizer.Format(gitLab ? "detailCard.autoNote.gitlab" : "detailCard.autoNote.github", link.MergedLabel);
+        }
+
+        if (isMerge)
+        {
+            // sforge's default base when the req names none.
+            var target = string.IsNullOrWhiteSpace(baseBranch) ? "develop" : baseBranch;
+            ConfirmText = localizer.Format("detailCard.confirm", target);
+            ConfirmNoteText = localizer.Format("detailCard.confirmNote", target);
+            ConfirmBackText = localizer.Get("detailCard.confirmBack");
+        }
+
+        var prefix = workshop ? "Detail" : "Inbox";
+        Cards = [.. questions.Select((q, index) => new QuestionCardViewModel(
+            q, $"{RequestId}-{index}", localizer, Changed, prefix, isMerge ? localizer.Get("detailCard.classA") : null, OnPicked))];
         Changed();
     }
 
@@ -63,16 +92,25 @@ public sealed partial class QuestionItemViewModel : InboxItemViewModel
     public IReadOnlyList<QuestionCardViewModel> Cards { get; }
 
     /// <summary>The PR, MR or Merge card the prompt is; null for any other question.</summary>
-    public PrCard? PrCard => null;
+    public PrCard? PrCard { get; }
 
     /// <summary>"開啟 PR #n ↗" of a PR / MR card on the workshop; null otherwise.</summary>
-    public string? OpenPrText => null;
+    public string? OpenPrText { get; }
 
     /// <summary>"在 GitHub 合併後不用回來點：…" of a PR / MR card on the workshop; null otherwise.</summary>
-    public string? AutoNoteText => null;
+    public string? AutoNoteText { get; }
 
     /// <summary>"確定合併到 &lt;base&gt;" of a Merge card on the workshop; null otherwise.</summary>
-    public string? ConfirmText => null;
+    public string? ConfirmText { get; }
+
+    /// <summary>What the confirmed merge does, in the confirm panel of a Merge card on the workshop; null otherwise.</summary>
+    public string? ConfirmNoteText { get; }
+
+    /// <summary>返回 of the confirm panel; null without one.</summary>
+    public string? ConfirmBackText { get; }
+
+    /// <summary>True when the card sends on its pick: one single-select question on the workshop (one-click).</summary>
+    public bool IsOneClick => _oneClick;
 
     /// <summary>The class A confirm panel of a Merge card is open: option 1 is picked, nothing is sent yet.</summary>
     [ObservableProperty]
@@ -82,23 +120,46 @@ public sealed partial class QuestionItemViewModel : InboxItemViewModel
     [RelayCommand]
     private void OpenPr()
     {
+        if (OpenPrText is not null && PrCard?.Url is { } url)
+        {
+            _links?.Open(url);
+        }
     }
 
     /// <summary>確定合併到 &lt;base&gt;: sends option 1.</summary>
     [RelayCommand]
     private void Confirm()
     {
+        if (!IsConfirming)
+        {
+            return;
+        }
+
+        IsConfirming = false;
+        Send();
     }
 
     /// <summary>返回: closes the confirm panel and unpicks option 1; sends nothing.</summary>
     [RelayCommand]
     private void ConfirmBack()
     {
+        // Esc reaches here on any question card: only an open confirm panel has something to take back.
+        if (!IsConfirming)
+        {
+            return;
+        }
+
+        IsConfirming = false;
+        Cards[0].Options[0].IsSelected = false;
     }
 
     /// <summary>還有 N 題沒回答, or null when every question has an answer.</summary>
     [ObservableProperty]
     private string? _missingText;
+
+    /// <summary>送出回答 shows: always, except on a one-click card until 其他 is picked (one-click).</summary>
+    [ObservableProperty]
+    private bool _showsSend = true;
 
     /// <summary>無法送出：{0} after a send that did not reach the agent; null otherwise.</summary>
     [ObservableProperty]
@@ -116,11 +177,37 @@ public sealed partial class QuestionItemViewModel : InboxItemViewModel
             : _localizer.Format("ask.sendError", _localizer.Get("chat.ask.withdrawn"));
     }
 
+    // One-click: an option picked on a one-question workshop card sends it, except option 1 of a Merge card, which
+    // opens the class A confirm instead (class-a-two-steps). 其他 keeps 送出回答.
+    private void OnPicked(QuestionOptionViewModel option)
+    {
+        if (!_oneClick)
+        {
+            return;
+        }
+
+        if (ConfirmText is not null && ReferenceEquals(option, Cards[0].Options[0]))
+        {
+            IsConfirming = true;
+            return;
+        }
+
+        IsConfirming = false;
+        Send();
+    }
+
     private void Changed()
     {
         var missing = Cards.Count(c => !c.IsAnswered);
         MissingText = missing > 0 ? _localizer.Format("ask.missing", missing) : null;
+        ShowsSend = !_oneClick || Cards[0].IsOtherSelected;
         SendCommand.NotifyCanExecuteChanged();
+
+        // The confirm panel belongs to a picked option 1: 其他 or another pick closes it.
+        if (IsConfirming && !Cards[0].Options[0].IsSelected)
+        {
+            IsConfirming = false;
+        }
     }
 }
 
@@ -131,12 +218,24 @@ public sealed partial class QuestionItemViewModel : InboxItemViewModel
 public sealed partial class QuestionCardViewModel : ObservableObject
 {
     private readonly Action _changed;
+    private readonly Action<QuestionOptionViewModel>? _onPicked;
     private readonly string _waitingText;
     private readonly string _pickedText;
 
     internal QuestionCardViewModel(AskQuestion question, string key, Localizer localizer, Action changed)
+        : this(question, key, localizer, changed, "Inbox", null, null)
+    {
+    }
+
+    /// <summary>
+    /// A card whose AutomationIds start with <paramref name="prefix"/> (Inbox or Detail); <paramref name="classAText"/> marks
+    /// option 1, and <paramref name="picked"/> hears every option the developer picks.
+    /// </summary>
+    internal QuestionCardViewModel(AskQuestion question, string key, Localizer localizer, Action changed, string prefix, string? classAText, Action<QuestionOptionViewModel>? picked)
     {
         _changed = changed;
+        _onPicked = picked;
+        GroupName = prefix + "Question|" + key;
         _waitingText = localizer.Get("inbox.card.waiting");
         _pickedText = localizer.Get("inbox.card.picked");
         Key = key;
@@ -146,15 +245,18 @@ public sealed partial class QuestionCardViewModel : ObservableObject
         MultiText = question.MultiSelect ? localizer.Get("ask.multi") : null;
         OtherLabel = localizer.Get("inbox.card.other");
         OtherPlaceholder = localizer.Get("inbox.card.otherPlaceholder");
-        Options = [.. question.Options.Select((o, index) => new QuestionOptionViewModel(o.Label, o.Description, $"InboxQuestionOption-{key}-{index}", Picked))];
+        Options = [.. question.Options.Select((o, index) => new QuestionOptionViewModel(o.Label, o.Description, $"{prefix}QuestionOption-{key}-{index}", Picked)
+        {
+            ClassAText = index == 0 ? classAText : null,
+        })];
         _stateText = _waitingText;
     }
 
     /// <summary>"{request}-{question index}": the suffix of the card's AutomationIds.</summary>
     public string Key { get; }
 
-    /// <summary>The radio group of a single-select card's options and 其他.</summary>
-    public string GroupName => "InboxQuestion|" + Key;
+    /// <summary>The radio group of a single-select card's options and 其他; the workshop's differs from the inbox's.</summary>
+    public string GroupName { get; }
 
     public string Header { get; }
 
@@ -217,6 +319,10 @@ public sealed partial class QuestionCardViewModel : ObservableObject
         }
 
         Update();
+        if (selected)
+        {
+            _onPicked?.Invoke(option);
+        }
     }
 
     // Unselects every option but keep.
@@ -256,7 +362,7 @@ public sealed partial class QuestionOptionViewModel : ObservableObject
     /// <summary>"class A · 兩步" on option 1 of a Merge card on the workshop; null otherwise.</summary>
     public string? ClassAText { get; init; }
 
-    /// <summary>InboxQuestionOption-{request}-{question}-{option}.</summary>
+    /// <summary>InboxQuestionOption-{request}-{question}-{option}, or DetailQuestionOption-… on the workshop.</summary>
     public string AutomationId { get; }
 
     [ObservableProperty]
