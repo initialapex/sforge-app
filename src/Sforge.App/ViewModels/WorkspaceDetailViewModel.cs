@@ -224,6 +224,9 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     private IReadOnlyList<ReviewStopAnswer> _answerList = [];
     private readonly IReviewStopStore? _stops;
 
+    // The version of the mockup stop that waits, which the 草圖 badge names; null when none waits.
+    private int? _waitingMockup;
+
     public WorkspaceDetailViewModel(
         ForgeHub hub,
         IWorkspaceDetailSource details,
@@ -266,7 +269,8 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     /// its archived files, <paramref name="links"/> its PR (finished-design, open-archived-files); <paramref name="reviews"/>
     /// keeps the 規格 review drafts of a live workshop; <paramref name="stops"/> reads the lead's review stops and keeps the
     /// developer's answers, <paramref name="sketches"/> the 草圖 tab's sketches, which <paramref name="renderer"/> draws into
-    /// PNGs (review-files, handoff-format).
+    /// PNGs (review-files, handoff-format), and <paramref name="capture"/> takes what MockupView shows as a sketch's base
+    /// (mockup-host).
     /// </summary>
     public WorkspaceDetailViewModel(
         ForgeHub hub,
@@ -288,7 +292,8 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         IAgentSessions? sessions = null,
         IReviewStopStore? stops = null,
         ISketchStore? sketches = null,
-        ISketchRenderer? renderer = null)
+        ISketchRenderer? renderer = null,
+        IMockupCapture? capture = null)
     {
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(localizer);
@@ -315,7 +320,19 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             _stopsFrom = null;
             Build(_hub.State);
         };
-        Sketch = new SketchTabViewModel(hub, stops, sketches, renderer, conversations, notifications, chat, files, localizer, time);
+        Sketch = new SketchTabViewModel(hub, stops, sketches, renderer, conversations, notifications, chat, files, localizer, time, capture);
+        Sketch.StopAnswered += (_, _) =>
+        {
+            _stopsFrom = null;
+            Build(_hub.State);
+        };
+        Sketch.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(SketchTabViewModel.DraftCount))
+            {
+                UpdateSketchBadge();
+            }
+        };
 
         BackText = localizer.Get("wsDetail.back");
         OpenFolderText = localizer.Get("wsDetail.openFolder");
@@ -553,6 +570,12 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             SelectedTab = DetailTab.Summary;
             FocusCardRequested?.Invoke(this, card);
         }
+        else if (Banner?.ActionStop is ReviewStopKind.Mockup)
+        {
+            // 看 mockup: the waiting version on 草圖, with the focus on 接受.
+            SelectedTab = DetailTab.Sketch;
+            Sketch.ShowWaiting();
+        }
         else if (Banner?.ActionStop is ReviewStopKind.SpecFinal or ReviewStopKind.SpecMid)
         {
             // 到規格 of a spec stop: the first item to check comes into view.
@@ -732,6 +755,12 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         // Nothing waits for the developer: Open entries left at abandon can no longer be answered.
         SpecBadge = ChecksWaitingBadge = null;
         SpecReviewBadge = SketchBadge = null;
+        _waitingMockup = null;
+        Sketch.ShowFinished(
+            task.Id,
+            folder,
+            folder is null ? [] : _stops?.ReadStops(folder) ?? [],
+            folder is null ? [] : _stops?.ReadAnswers(folder) ?? []);
         var failed = checks.Count(c => c.Result == CaseResult.Fail);
         ChecksFailedBadge = failed > 0 ? _localizer.Format("wsDetail.badge.failed", failed) : null;
         ChecksHint = null;
@@ -976,7 +1005,9 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         SpecReviewBadge = specStop is null ? null
             : specStop.Kind == ReviewStopKind.SpecFinal ? _localizer.Get("specStop.badge.final")
             : _localizer.Format("specStop.badge.mid", lowCount);
-        SketchBadge = mockupStop is null ? null : _localizer.Format("sketch.badge.review", mockupStop.Version ?? 0);
+        Sketch.Update(state, workspace, _stopList, _answerList);
+        _waitingMockup = mockupStop is null ? null : mockupStop.Version ?? 0;
+        UpdateSketchBadge();
 
         Banner = BannerOf(state, workspace, status, req, waiting, mockupStop, specStop, lowCount);
         BuildAgentCards(state, workspace.Id, workspace.Branch, req);
@@ -1032,6 +1063,22 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         _answerList = _stops.ReadAnswers(workspace.Path);
     }
 
+    // DetailBadge-Sketch: "審查 vN" while a mockup stop waits, else "N 草稿" for the drafts with something drawn.
+    private void UpdateSketchBadge() =>
+        SketchBadge = IsFinished ? null
+            : _waitingMockup is { } version ? _localizer.Format("sketch.badge.review", version)
+            : Sketch.DraftCount > 0 ? _localizer.Format("sketch.badge.drafts", Sketch.DraftCount)
+            : null;
+
+    // Leaving 草圖 brings back the header and the chat panel that 放大畫面 folded.
+    partial void OnSelectedTabChanged(DetailTab value)
+    {
+        if (value != DetailTab.Sketch && Sketch.IsFocusMode)
+        {
+            Sketch.ToggleFocusCommand.Execute(null);
+        }
+    }
+
     // The Decisions and cases marked review: needed (decision-review-field).
     private static int LowConfidenceCount(ReqView req) =>
         req.Decisions.Count(d => IsNeeded(d.Fields?.GetValueOrDefault("review")))
@@ -1043,6 +1090,8 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     {
         SpecBadge = ChecksWaitingBadge = ChecksFailedBadge = ChecksHint = null;
         SpecReviewBadge = SketchBadge = null;
+        _waitingMockup = null;
+        Sketch.Clear();
         _stopsFrom = null;
         _stopList = [];
         _answerList = [];

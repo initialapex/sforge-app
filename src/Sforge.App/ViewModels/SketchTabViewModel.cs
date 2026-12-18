@@ -1,6 +1,9 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
+using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Sforge.App.Core.Bridge;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Localization;
 using Sforge.App.Core.Review;
@@ -21,7 +24,8 @@ public enum SketchTool
 /// <summary>
 /// The 草圖 tab of the detail page (placement, mockup-design; mockup sketch-tab-v2): the strip of mockup versions and
 /// sketches (SketchStrip), the mockup review of the selected version, and the editor of the selected sketch.
-/// Exactly one of <see cref="SelectedMockup"/> and <see cref="SelectedSketch"/> is set while a workspace is shown.
+/// At most one of <see cref="SelectedMockup"/> and <see cref="SelectedSketch"/> is set; a live workspace always shows
+/// one of them.
 /// </summary>
 public sealed partial class SketchTabViewModel : ObservableObject
 {
@@ -33,8 +37,24 @@ public sealed partial class SketchTabViewModel : ObservableObject
     private readonly INotificationService? _notifications;
     private readonly IChatPanel? _chat;
     private readonly IFileOpener? _files;
+    private readonly IMockupCapture? _capture;
     private readonly Localizer _localizer;
     private readonly TimeProvider _time;
+
+    // The workspace (or finished task) shown and its worktree (or archive folder); null while nothing is shown.
+    private string? _workspaceId;
+    private string? _worktree;
+    private bool _hasSession;
+
+    // Every sketch of the workspace by number, the new blank one not saved yet included.
+    private readonly SortedDictionary<int, SketchEditorViewModel> _editors = [];
+
+    // The highest number given out while this workspace is shown: a discarded number comes back with 復原, so it is never
+    // given to another sketch.
+    private int _lastNumber;
+
+    // Whether the chat panel was expanded before 放大畫面 folded it.
+    private bool _chatWasExpanded;
 
     public SketchTabViewModel(
         ForgeHub hub,
@@ -46,7 +66,8 @@ public sealed partial class SketchTabViewModel : ObservableObject
         IChatPanel? chat,
         IFileOpener? files,
         Localizer localizer,
-        TimeProvider time)
+        TimeProvider time,
+        IMockupCapture? capture = null)
     {
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(localizer);
@@ -59,15 +80,26 @@ public sealed partial class SketchTabViewModel : ObservableObject
         _notifications = notifications;
         _chat = chat;
         _files = files;
+        _capture = capture;
         _localizer = localizer;
         _time = time;
+        Texts = new SketchTexts(localizer);
         NewText = localizer.Get("sketch.new");
         MockupLabel = localizer.Get("sketch.strip.mockup");
         SketchLabel = localizer.Get("sketch.strip.sketch");
+        _focusText = localizer.Get("sketch.focus");
     }
 
     /// <summary>The view moves the keyboard focus to the element of this AutomationId (看 mockup focuses MockupAccept).</summary>
     public event EventHandler<string>? FocusRequested;
+
+    /// <summary>The developer answered a mockup stop (accepted, or sent a sketch on it): the page reads the answers again.</summary>
+    internal event EventHandler? StopAnswered;
+
+    /// <summary>The fixed labels of the tab.</summary>
+    public SketchTexts Texts { get; }
+
+    internal Localizer Localizer => _localizer;
 
     /// <summary>＋ 新草圖 (SketchNew).</summary>
     public string NewText { get; }
@@ -108,24 +140,608 @@ public sealed partial class SketchTabViewModel : ObservableObject
     [ObservableProperty]
     private bool _isFocusMode;
 
+    /// <summary>⤢ 放大畫面, or 還原 while the screen is enlarged.</summary>
+    [ObservableProperty]
+    private string _focusText;
+
+    /// <summary>The drafts with something drawn on them: "N 草稿" on the tab while no mockup waits (DetailBadge-Sketch).</summary>
+    [ObservableProperty]
+    private int _draftCount;
+
     /// <summary>Shows the mockup version with its review bar (MockupChip-&lt;v&gt;).</summary>
     [RelayCommand]
-    private void SelectMockup(MockupViewModel mockup) => throw new NotImplementedException();
+    private void SelectMockup(MockupViewModel mockup) => Show(mockup);
 
     /// <summary>Shows the sketch in the editor (SketchChip-&lt;n&gt;).</summary>
     [RelayCommand]
-    private void SelectSketch(SketchChipViewModel sketch) => throw new NotImplementedException();
+    private void SelectSketch(SketchChipViewModel sketch)
+    {
+        if (sketch is not null && _editors.TryGetValue(sketch.Number, out var editor))
+        {
+            Show(editor);
+        }
+    }
 
-    /// <summary>＋ 新草圖: a new blank draft (on the waiting mockup version when one waits).</summary>
+    /// <summary>＋ 新草圖 (Ctrl+N): a new blank sketch with the box tool; 畫圖回饋 starts one on a mockup's screen.</summary>
     [RelayCommand(CanExecute = nameof(CanNewSketch))]
-    private void NewSketch() => throw new NotImplementedException();
+    private void NewSketch() => Show(NewEditor(SketchBase.Blank, null));
 
-    private bool CanNewSketch() => throw new NotImplementedException();
+    private bool CanNewSketch() => _workspaceId is not null && !IsReadOnly;
 
+    /// <summary>放大畫面 (F): folds the header and the chat panel, or brings them back.</summary>
     [RelayCommand]
-    private void ToggleFocus() => throw new NotImplementedException();
+    private void ToggleFocus()
+    {
+        IsFocusMode = !IsFocusMode;
+        FocusText = _localizer.Get(IsFocusMode ? "sketch.unfocus" : "sketch.focus");
+        if (_chat is null)
+        {
+            return;
+        }
+
+        if (IsFocusMode)
+        {
+            _chatWasExpanded = _chat.IsExpanded;
+            _chat.IsExpanded = false;
+        }
+        else if (_chatWasExpanded)
+        {
+            _chat.IsExpanded = true;
+        }
+    }
 
     private void RequestFocus(string automationId) => FocusRequested?.Invoke(this, automationId);
+
+    // ---------- what the page shows ----------
+
+    /// <summary>The live workspace's mockup stops, answers and session; reads its sketches when another workspace opens.</summary>
+    internal void Update(HubState state, WorkspaceInfo workspace, IReadOnlyList<ReviewStop> stops, IReadOnlyList<ReviewStopAnswer> answers)
+    {
+        var isNew = IsReadOnly
+            || !string.Equals(_workspaceId, workspace.Id, StringComparison.Ordinal)
+            || !string.Equals(_worktree, workspace.Path, StringComparison.OrdinalIgnoreCase);
+        _hasSession = WorkspaceSessions.Find(state, workspace.Id) is not null;
+        if (isNew)
+        {
+            Load(workspace.Id, workspace.Path, readOnly: false);
+        }
+
+        Refresh(stops, answers);
+        if (isNew || (SelectedMockup is null && SelectedSketch is null))
+        {
+            SelectDefault();
+        }
+    }
+
+    /// <summary>A finished workshop from its archive folder: its mockups and sent sketches, read-only.</summary>
+    internal void ShowFinished(string taskId, string? folder, IReadOnlyList<ReviewStop> stops, IReadOnlyList<ReviewStopAnswer> answers)
+    {
+        _hasSession = false;
+        Load(taskId, folder, readOnly: true);
+        Refresh(stops, answers);
+        SelectDefault();
+    }
+
+    /// <summary>Nothing is shown: the details are not read yet, or another page opens.</summary>
+    internal void Clear()
+    {
+        _workspaceId = _worktree = null;
+        _editors.Clear();
+        _lastNumber = 0;
+        SelectedMockup = null;
+        SelectedSketch = null;
+        Mockups.Clear();
+        Sketches.Clear();
+        MockupNoneText = null;
+        DraftCount = 0;
+        IsReadOnly = ShowsNew = false;
+        NewSketchCommand.NotifyCanExecuteChanged();
+    }
+
+    /// <summary>看 mockup of the banner: the waiting version, with the focus on 接受.</summary>
+    internal void ShowWaiting()
+    {
+        if (Mockups.LastOrDefault(m => m.IsWaiting) is { } waiting)
+        {
+            Show(waiting);
+            RequestFocus("MockupAccept");
+        }
+    }
+
+    private void Load(string id, string? folder, bool readOnly)
+    {
+        _workspaceId = id;
+        _worktree = folder;
+        IsReadOnly = readOnly;
+        ShowsNew = !readOnly;
+        _editors.Clear();
+        _lastNumber = 0;
+        SelectedMockup = null;
+        SelectedSketch = null;
+        Mockups.Clear();
+        foreach (var sketch in folder is null || _sketches is null ? [] : _sketches.List(folder))
+        {
+            _lastNumber = Math.Max(_lastNumber, sketch.Number);
+
+            // A finished workshop shows only what reached the agent.
+            if (!readOnly || sketch.SentAt is not null)
+            {
+                _editors[sketch.Number] = new SketchEditorViewModel(this, sketch);
+            }
+        }
+
+        NewSketchCommand.NotifyCanExecuteChanged();
+    }
+
+    private void Refresh(IReadOnlyList<ReviewStop> stops, IReadOnlyList<ReviewStopAnswer> answers)
+    {
+        UpdateMockups(stops, answers);
+        foreach (var editor in _editors.Values)
+        {
+            RefreshEditor(editor);
+        }
+
+        RefreshChips();
+    }
+
+    // The newest stop of each mockup version, oldest version first; an unchanged stop keeps its chip.
+    private void UpdateMockups(IReadOnlyList<ReviewStop> stops, IReadOnlyList<ReviewStopAnswer> answers)
+    {
+        var mockupStops = stops
+            .Where(s => s.Kind == ReviewStopKind.Mockup && s.Version is not null && !string.IsNullOrWhiteSpace(s.Ref))
+            .GroupBy(s => s.Version!.Value)
+            .Select(g => g.Last())
+            .OrderBy(s => s.Version)
+            .ToList();
+        if (!Mockups.Select(m => m.StopId).SequenceEqual(mockupStops.Select(s => s.Id), StringComparer.Ordinal)
+            || Mockups.Zip(mockupStops).Any(p => p.First.Version != p.Second.Version || p.First.Ref != p.Second.Ref))
+        {
+            var kept = Mockups.ToDictionary(m => m.StopId, StringComparer.Ordinal);
+            Mockups.Clear();
+            foreach (var stop in mockupStops)
+            {
+                Mockups.Add(kept.TryGetValue(stop.Id, out var old) && old.Version == stop.Version && old.Ref == stop.Ref
+                    ? old
+                    : new MockupViewModel(stop.Id, stop.Version!.Value, stop.Ref!) { Tab = this });
+            }
+
+            if (SelectedMockup is { } shown && !Mockups.Contains(shown))
+            {
+                SelectedMockup = null;
+            }
+        }
+
+        var latest = mockupStops.LastOrDefault()?.Version ?? 0;
+        foreach (var (mockup, stop) in Mockups.Zip(mockupStops))
+        {
+            RefreshMockup(mockup, ReviewStops.AnswerOf(stop, answers), latest);
+        }
+
+        MockupNoneText = Mockups.Count == 0 ? _localizer.Get("sketch.mockupNone") : null;
+    }
+
+    // review-stop: only the newest version waits and can be accepted; any version can be drawn on in a live workshop.
+    private void RefreshMockup(MockupViewModel mockup, ReviewStopAnswer? answer, int latest)
+    {
+        var v = mockup.Version;
+        mockup.Tab = this;
+        mockup.IsLatest = v == latest;
+        mockup.IsWaiting = answer is null && mockup.IsLatest && !IsReadOnly;
+        mockup.IsAccepted = answer?.State == ReviewStopAnswerState.Accepted;
+        mockup.ChipText = _localizer.Format("mockup.chip", v);
+        mockup.TagText = mockup.IsWaiting ? _localizer.Get("mockup.tag.waiting")
+            : answer?.State switch
+            {
+                ReviewStopAnswerState.Accepted => _localizer.Get("mockup.tag.accepted"),
+                ReviewStopAnswerState.Feedback => _localizer.Get("mockup.tag.feedback"),
+                _ => null,
+            };
+        var newer = mockup.IsLatest ? null : _localizer.Format("mockup.state.newer", latest);
+        mockup.StateText = mockup.IsWaiting ? _localizer.Get("mockup.state.waiting")
+            : answer?.State == ReviewStopAnswerState.Accepted ? _localizer.Format("mockup.state.accepted", Clock(answer.At))
+            : answer?.State == ReviewStopAnswerState.Feedback ? Joined(_localizer.Format("mockup.state.feedback", answer.Sketch ?? 0), newer)
+            : newer ?? string.Empty;
+        mockup.ShowsAccept = mockup.IsWaiting;
+        mockup.ShowsFeedback = !IsReadOnly;
+        mockup.AcceptText = _localizer.Format("mockup.accept", v);
+        mockup.FeedbackText = _localizer.Get(mockup.IsWaiting ? "mockup.feedback" : "mockup.drawOn");
+        var exists = _worktree is not null && _stops is not null && _stops.RefExists(_worktree, mockup.Ref);
+        mockup.MissingText = exists ? null : _localizer.Format("mockup.missing", mockup.Ref);
+        mockup.Path = exists ? System.IO.Path.GetFullPath(System.IO.Path.Combine(_worktree!, mockup.Ref.Replace('/', System.IO.Path.DirectorySeparatorChar))) : null;
+        mockup.HasSession = _hasSession;
+        mockup.ShowsNoSession = mockup.IsWaiting && !_hasSession;
+        mockup.NotifyCommands();
+    }
+
+    private static string Joined(string text, string? more) => more is null ? text : text + " · " + more;
+
+    private string Clock(DateTimeOffset at) => WorkspacesViewModel.Local(_time, at).ToString("HH:mm", CultureInfo.InvariantCulture);
+
+    private void RefreshEditor(SketchEditorViewModel editor)
+    {
+        editor.IsReadOnly = IsReadOnly || editor.SentAt is not null;
+        editor.ShowsSend = !editor.IsReadOnly;
+        editor.HasSession = _hasSession;
+        editor.ShowsNoSession = !editor.IsReadOnly && !_hasSession;
+        editor.SendText = _localizer.Get(WaitingMockupOf(editor) is not null ? "sketch.sendFeedback" : "sketch.send");
+        editor.BaseText = editor.Base.Kind == SketchBase.MockupKind
+            ? _localizer.Format("sketch.base.mockup", editor.Base.Version ?? 0)
+            : _localizer.Get("sketch.base.blank");
+        editor.StatusText = editor.SentAt is { } at ? _localizer.Format("sketch.sent", Clock(at)) : null;
+        editor.Refresh();
+    }
+
+    // The waiting mockup stop the sketch is drawn on; null when it is drawn on nothing that waits.
+    private MockupViewModel? WaitingMockupOf(SketchEditorViewModel editor) =>
+        editor.Base.Kind == SketchBase.MockupKind ? Mockups.FirstOrDefault(m => m.IsWaiting && m.Version == editor.Base.Version) : null;
+
+    // The chips follow the editors; an unchanged chip stays, so the strip does not flicker.
+    private void RefreshChips()
+    {
+        if (!Sketches.Select(c => c.Number).SequenceEqual(_editors.Keys))
+        {
+            var kept = Sketches.ToDictionary(c => c.Number);
+            Sketches.Clear();
+            foreach (var number in _editors.Keys)
+            {
+                Sketches.Add(kept.GetValueOrDefault(number) ?? new SketchChipViewModel(number));
+            }
+        }
+
+        foreach (var chip in Sketches)
+        {
+            var editor = _editors[chip.Number];
+            chip.Text = _localizer.Format("sketch.chip", chip.Number);
+            chip.IsDraft = editor.SentAt is null;
+            chip.TagText = _localizer.Get(chip.IsDraft ? "sketch.chip.draft" : "sketch.chip.sent");
+            chip.IsSelected = ReferenceEquals(editor, SelectedSketch);
+        }
+
+        foreach (var mockup in Mockups)
+        {
+            mockup.IsSelected = ReferenceEquals(mockup, SelectedMockup);
+        }
+
+        DraftCount = _editors.Values.Count(e => e.SentAt is null && e.HasContent);
+    }
+
+    // On entering the tab: the version that waits; else the last draft; else the newest mockup; else a new blank sketch
+    // (0 steps to draw), or in a finished workshop the last sent sketch.
+    private void SelectDefault()
+    {
+        var lastDraft = _editors.Values.LastOrDefault(e => e.SentAt is null && (e.HasContent || e.Base.Kind == SketchBase.MockupKind));
+        if (Mockups.LastOrDefault(m => m.IsWaiting) is { } waiting)
+        {
+            Show(waiting);
+        }
+        else if (lastDraft is not null)
+        {
+            Show(lastDraft);
+        }
+        else if (Mockups.LastOrDefault() is { } newest)
+        {
+            Show(newest);
+        }
+        else if (!IsReadOnly && _workspaceId is not null)
+        {
+            Show(NewEditor(SketchBase.Blank, null));
+        }
+        else if (_editors.Values.LastOrDefault() is { } last)
+        {
+            Show(last);
+        }
+    }
+
+    private void Show(MockupViewModel? mockup)
+    {
+        if (mockup is null)
+        {
+            return;
+        }
+
+        SelectedSketch = null;
+        SelectedMockup = mockup;
+        RefreshChips();
+    }
+
+    private void Show(SketchEditorViewModel editor)
+    {
+        // A mockup base is read the first time the sketch shows.
+        if (editor.BaseImage is null && editor.Base.Kind == SketchBase.MockupKind && _worktree is not null)
+        {
+            editor.BaseImage = _sketches?.ReadBaseImage(_worktree, editor.Number);
+        }
+
+        SelectedMockup = null;
+        SelectedSketch = editor;
+        RefreshChips();
+    }
+
+    private SketchEditorViewModel NewEditor(SketchBase sketchBase, byte[]? baseImage)
+    {
+        var number = Math.Max(_lastNumber, _editors.Keys.LastOrDefault()) + 1;
+        _lastNumber = number;
+        var editor = new SketchEditorViewModel(this, new SketchDocument(number, sketchBase, string.Empty, [], [], null))
+        {
+            BaseImage = baseImage,
+            Tool = SketchTool.Box,
+        };
+        _editors[number] = editor;
+        RefreshEditor(editor);
+        return editor;
+    }
+
+    // ---------- what the editors and the mockups ask for ----------
+
+    /// <summary>The draft as it is now, kept at once (sketch.draft-persist).</summary>
+    internal void Save(SketchEditorViewModel editor)
+    {
+        if (_worktree is not { } worktree || IsReadOnly || editor.SentAt is not null || !_editors.ContainsKey(editor.Number))
+        {
+            return;
+        }
+
+        try
+        {
+            _sketches?.SaveDraft(worktree, editor.ToDocument());
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _notifications?.Show(_localizer.Format("sketch.saveFailed", ex.Message));
+        }
+
+        DraftCount = _editors.Values.Count(e => e.SentAt is null && e.HasContent);
+    }
+
+    /// <summary>A Snackbar message, with 復原 when <paramref name="undo"/> is given.</summary>
+    internal void Notify(string message, Action? undo)
+    {
+        if (undo is null)
+        {
+            _notifications?.Show(message);
+        }
+        else
+        {
+            _notifications?.Show(message, _localizer.Get("sketch.restore"), undo);
+        }
+    }
+
+    /// <summary>
+    /// SketchSend: tells the agent "[草圖 n] note" with the paths, then writes the JSON and the PNG; a sketch on the
+    /// waiting mockup version answers its stop as feedback.
+    /// </summary>
+    internal async Task SendAsync(SketchEditorViewModel editor)
+    {
+        if (_workspaceId is not { } id || _worktree is not { } worktree || !editor.CanSendNow)
+        {
+            return;
+        }
+
+        var now = _time.GetUtcNow();
+        var note = editor.Note.Trim();
+        var sketch = editor.ToDocument() with { Note = note, Boxes = SketchLayout.WithParents(editor.Boxes), SentAt = now };
+        var n = sketch.Number;
+        var waiting = WaitingMockupOf(editor);
+        editor.IsSending = true;
+        editor.SendErrorText = null;
+        byte[] png;
+        bool isSent;
+        try
+        {
+            // Drawn first: a sketch that cannot be drawn is not announced.
+            png = _renderer?.Render(sketch, editor.BaseImage) ?? [];
+            var text = _localizer.Format(
+                "sketch.message", n, note.Length > 0 ? note : _localizer.Get("sketch.noNote"), SketchPaths.PngRelative(n), SketchPaths.JsonRelative(n));
+            isSent = _conversations is not null && await _conversations.SendAsync(id, text).ConfigureAwait(true);
+        }
+        finally
+        {
+            editor.IsSending = false;
+        }
+
+        // The files are written once the agent has the message, so a sketch on disk is always one the agent was sent; the
+        // agent reads them seconds later, while this write takes milliseconds.
+        if (!isSent)
+        {
+            editor.SendErrorText = _localizer.Format("sketch.sendError", DecisionGroupViewModel.FailureReason(_hub.State, id, _localizer));
+            return;
+        }
+
+        try
+        {
+            _sketches?.WriteSent(worktree, sketch, png);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _notifications?.Show(_localizer.Format("sketch.saveFailed", ex.Message));
+        }
+
+        editor.MarkSent(now);
+        RefreshEditor(editor);
+        RefreshChips();
+        if (waiting is not null && _stops is not null)
+        {
+            _stops.Append(worktree, new ReviewStopAnswer(waiting.StopId, ReviewStopAnswerState.Feedback, n, null, now));
+            StopAnswered?.Invoke(this, EventArgs.Empty);
+        }
+
+        _notifications?.Show(_localizer.Format("sketch.sentToast", n), _localizer.Get("inbox.sent.openChat"), () => _chat?.Show(id, ChatFocus.End));
+    }
+
+    /// <summary>SketchDiscard: deletes the draft; 復原 of the Snackbar brings it back as it was.</summary>
+    internal void Discard(SketchEditorViewModel editor)
+    {
+        if (_worktree is not { } worktree || IsReadOnly || editor.SentAt is not null || !_editors.Remove(editor.Number))
+        {
+            return;
+        }
+
+        try
+        {
+            _sketches?.DeleteDraft(worktree, editor.Number);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _notifications?.Show(_localizer.Format("sketch.saveFailed", ex.Message));
+        }
+
+        // As the mockup: the version that waits; else the last sketch; else the newest mockup; else a new blank one.
+        if (Mockups.LastOrDefault(m => m.IsWaiting) is { } waiting)
+        {
+            Show(waiting);
+        }
+        else if (_editors.Values.LastOrDefault() is { } last)
+        {
+            Show(last);
+        }
+        else if (Mockups.LastOrDefault() is { } newest)
+        {
+            Show(newest);
+        }
+        else
+        {
+            Show(NewEditor(SketchBase.Blank, null));
+        }
+
+        Notify(_localizer.Format("sketch.discarded", editor.Number), () => Restore(worktree, editor));
+    }
+
+    // 復原 of a discard: the draft goes back to disk, and to the strip while its workspace is still shown.
+    private void Restore(string worktree, SketchEditorViewModel editor)
+    {
+        try
+        {
+            if (editor.BaseImage is { } image)
+            {
+                _sketches?.SaveBaseImage(worktree, editor.Number, image);
+            }
+
+            _sketches?.SaveDraft(worktree, editor.ToDocument());
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _notifications?.Show(_localizer.Format("sketch.saveFailed", ex.Message));
+            return;
+        }
+
+        if (string.Equals(_worktree, worktree, StringComparison.OrdinalIgnoreCase) && !IsReadOnly)
+        {
+            _editors[editor.Number] = editor;
+            Show(editor);
+        }
+    }
+
+    /// <summary>SketchDuplicate: a new draft with the same base, boxes and strokes.</summary>
+    internal void Duplicate(SketchEditorViewModel editor)
+    {
+        if (_worktree is not { } worktree || IsReadOnly)
+        {
+            return;
+        }
+
+        var copy = NewEditor(editor.Base, editor.BaseImage);
+        copy.Tool = SketchTool.Select;
+        copy.Fill(editor.Boxes, editor.Strokes);
+        if (editor.BaseImage is { } image)
+        {
+            _sketches?.SaveBaseImage(worktree, copy.Number, image);
+        }
+
+        Save(copy);
+        Show(copy);
+        Notify(_localizer.Format("sketch.duplicated", copy.Number), null);
+    }
+
+    /// <summary>SketchStartSession, MockupStartSession: the chat panel of the workspace, where a session starts.</summary>
+    internal void StartSession()
+    {
+        if (_workspaceId is { } id)
+        {
+            _chat?.Show(id);
+        }
+    }
+
+    /// <summary>MockupOpenBrowser: the mockup file in its default program, the browser.</summary>
+    internal void OpenInBrowser(MockupViewModel mockup)
+    {
+        if (mockup.Path is { } path)
+        {
+            _files?.Open(path);
+        }
+    }
+
+    /// <summary>MockupAccept: tells the agent, then records accepted (accept-note: one click, no text).</summary>
+    internal async Task AcceptAsync(MockupViewModel mockup)
+    {
+        if (_workspaceId is not { } id || _worktree is not { } worktree || !mockup.CanAcceptNow)
+        {
+            return;
+        }
+
+        var text = _localizer.Format("mockup.accept.message", mockup.Version, mockup.Ref);
+        mockup.IsBusy = true;
+        bool isSent;
+        try
+        {
+            isSent = _conversations is not null && await _conversations.SendAsync(id, text).ConfigureAwait(true);
+        }
+        finally
+        {
+            mockup.IsBusy = false;
+        }
+
+        // Recorded only once the agent has the message, so the two never disagree.
+        if (!isSent)
+        {
+            _notifications?.Show(_localizer.Format("inbox.send.error", DecisionGroupViewModel.FailureReason(_hub.State, id, _localizer)));
+            return;
+        }
+
+        _stops?.Append(worktree, new ReviewStopAnswer(mockup.StopId, ReviewStopAnswerState.Accepted, null, null, _time.GetUtcNow()));
+        _notifications?.Show(_localizer.Format("mockup.accept.toast", mockup.Version), _localizer.Get("inbox.sent.openChat"), () => _chat?.Show(id, ChatFocus.End));
+        StopAnswered?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>MockupFeedback: a new sketch on what MockupView shows now, faded (mockup-host, capture-scale).</summary>
+    internal async Task FeedbackAsync(MockupViewModel mockup)
+    {
+        if (_worktree is not { } worktree || IsReadOnly || !mockup.CanFeedbackNow)
+        {
+            return;
+        }
+
+        MockupShot? shot;
+        mockup.IsBusy = true;
+        try
+        {
+            shot = _capture is null ? null : await _capture.CaptureAsync().ConfigureAwait(true);
+        }
+        finally
+        {
+            mockup.IsBusy = false;
+        }
+
+        if (shot is null || !string.Equals(_worktree, worktree, StringComparison.OrdinalIgnoreCase))
+        {
+            _notifications?.Show(_localizer.Get("mockup.captureFailed"));
+            return;
+        }
+
+        var editor = NewEditor(new SketchBase(SketchBase.MockupKind, mockup.Version, mockup.Ref, shot.PixelWidth, shot.PixelHeight, shot.Scale), shot.Png);
+        try
+        {
+            _sketches?.SaveBaseImage(worktree, editor.Number, shot.Png);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _notifications?.Show(_localizer.Format("sketch.saveFailed", ex.Message));
+        }
+
+        // Kept at once: the captured screen is the start of the feedback, even before anything is drawn.
+        Save(editor);
+        Show(editor);
+        _notifications?.Show(_localizer.Format("mockup.feedback.toast", mockup.Version));
+    }
 }
 
 /// <summary>
@@ -140,6 +756,9 @@ public sealed partial class MockupViewModel : ObservableObject
         Version = version;
         Ref = reference;
     }
+
+    /// <summary>The tab that sends, records and captures for this version.</summary>
+    internal SketchTabViewModel? Tab { get; set; }
 
     /// <summary>The id of the mockup stop in review-stop.json.</summary>
     public string StopId { get; }
@@ -168,6 +787,10 @@ public sealed partial class MockupViewModel : ObservableObject
     /// <summary>True for the newest version.</summary>
     [ObservableProperty]
     private bool _isLatest;
+
+    /// <summary>True while this chip is the one shown.</summary>
+    [ObservableProperty]
+    private bool _isSelected;
 
     /// <summary>The review bar's state (MockupReviewState): 等你審查, ✓ 你已接受 · …, or 已回饋（草圖 n）….</summary>
     [ObservableProperty]
@@ -201,25 +824,46 @@ public sealed partial class MockupViewModel : ObservableObject
     [ObservableProperty]
     private string? _path;
 
+    /// <summary>True while an accept or a capture runs.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(AcceptCommand), nameof(FeedbackCommand))]
+    private bool _isBusy;
+
+    /// <summary>True while the workspace has an app session the accept can go to.</summary>
+    internal bool HasSession { get; set; }
+
+    internal bool CanAcceptNow => CanAccept();
+
+    internal bool CanFeedbackNow => CanFeedback();
+
     /// <summary>MockupAccept: records accepted in review-stop-answers.json and tells the agent (accept-note: one click).</summary>
     [RelayCommand(CanExecute = nameof(CanAccept))]
-    private Task AcceptAsync() => throw new NotImplementedException();
+    private Task AcceptAsync() => Tab?.AcceptAsync(this) ?? Task.CompletedTask;
 
-    private bool CanAccept() => throw new NotImplementedException();
+    private bool CanAccept() => Tab is not null && ShowsAccept && Path is not null && HasSession && !IsBusy;
 
     /// <summary>MockupFeedback: a new sketch on this version's current screen (mockup-host, capture-scale).</summary>
     [RelayCommand(CanExecute = nameof(CanFeedback))]
-    private void Feedback() => throw new NotImplementedException();
+    private Task FeedbackAsync() => Tab?.FeedbackAsync(this) ?? Task.CompletedTask;
 
-    private bool CanFeedback() => throw new NotImplementedException();
+    private bool CanFeedback() => Tab is not null && ShowsFeedback && Path is not null && !IsBusy;
 
     /// <summary>MockupOpenBrowser: the same file in the default browser.</summary>
-    [RelayCommand]
-    private void OpenBrowser() => throw new NotImplementedException();
+    [RelayCommand(CanExecute = nameof(CanOpenBrowser))]
+    private void OpenBrowser() => Tab?.OpenInBrowser(this);
+
+    private bool CanOpenBrowser() => Path is not null;
 
     /// <summary>MockupStartSession: the chat panel of the workspace, where a session starts.</summary>
     [RelayCommand]
-    private void StartSession() => throw new NotImplementedException();
+    private void StartSession() => Tab?.StartSession();
+
+    internal void NotifyCommands()
+    {
+        AcceptCommand.NotifyCanExecuteChanged();
+        FeedbackCommand.NotifyCanExecuteChanged();
+        OpenBrowserCommand.NotifyCanExecuteChanged();
+    }
 }
 
 /// <summary>One sketch of the strip (SketchChip-&lt;n&gt;): 草圖 n with 草稿 or 已送出.</summary>
@@ -238,160 +882,52 @@ public sealed partial class SketchChipViewModel(int number) : ObservableObject
     /// <summary>True while the sketch is a draft.</summary>
     [ObservableProperty]
     private bool _isDraft;
+
+    /// <summary>True while this sketch is the one shown.</summary>
+    [ObservableProperty]
+    private bool _isSelected;
 }
 
-/// <summary>
-/// The editor of one sketch (SketchToolbar, SketchCanvas, the send row). Boxes and strokes are in sketch units
-/// (capture-scale); the view turns mouse drags into <see cref="AddBox"/>, <see cref="MoveBox"/>, <see cref="AddPen"/>
-/// and <see cref="AddArrow"/>. Every change is saved as a draft at once; a sent sketch is read-only.
-/// </summary>
-public sealed partial class SketchEditorViewModel : ObservableObject
+/// <summary>The fixed labels of the 草圖 tab.</summary>
+public sealed class SketchTexts(Localizer localizer)
 {
-    public SketchEditorViewModel(int number) => Number = number;
+    public string Select { get; } = localizer.Get("sketch.tool.select");
 
-    public int Number { get; }
+    public string Box { get; } = localizer.Get("sketch.tool.box");
 
-    /// <summary>The tool in use; a new box returns to <see cref="SketchTool.Select"/>.</summary>
-    [ObservableProperty]
-    private SketchTool _tool = SketchTool.Select;
+    public string Pen { get; } = localizer.Get("sketch.tool.pen");
 
-    /// <summary>格線 (SketchGridToggle): boxes snap to the 16 px grid while on.</summary>
-    [ObservableProperty]
-    private bool _isGridOn = true;
+    public string Arrow { get; } = localizer.Get("sketch.tool.arrow");
 
-    /// <summary>The boxes (SketchBox-&lt;id&gt;), each with its parent inferred from position.</summary>
-    [ObservableProperty]
-    private IReadOnlyList<SketchBox> _boxes = [];
+    public string Grid { get; } = localizer.Get("sketch.grid");
 
-    /// <summary>The pen strokes and arrows (SketchStroke-&lt;id&gt;).</summary>
-    [ObservableProperty]
-    private IReadOnlyList<SketchStroke> _strokes = [];
+    public string Undo { get; } = localizer.Get("sketch.undo");
 
-    /// <summary>The selected box or stroke; null for none.</summary>
-    [ObservableProperty]
-    private string? _selectedId;
+    public string Redo { get; } = localizer.Get("sketch.redo");
 
-    /// <summary>SketchSelectionText: 「label」 w×h · 在「parent」裡 · n 個子方塊, or the tool's hint.</summary>
-    [ObservableProperty]
-    private string? _selectionText;
+    public string Delete { get; } = localizer.Get("sketch.delete");
 
-    /// <summary>The box whose label box (SketchLabelTextBox) is open; null when none is.</summary>
-    [ObservableProperty]
-    private string? _labelEditId;
+    public string Clear { get; } = localizer.Get("sketch.clear");
 
-    /// <summary>The one-line note (SketchNote).</summary>
-    [ObservableProperty]
-    private string _note = string.Empty;
+    public string Base { get; } = localizer.Get("sketch.base");
 
-    /// <summary>SketchCountText: n 個方塊 · m 筆 (· k 個沒有標籤).</summary>
-    [ObservableProperty]
-    private string _countText = string.Empty;
+    public string LabelPlaceholder { get; } = localizer.Get("sketch.labelPlaceholder");
 
-    /// <summary>What the sketch is drawn on.</summary>
-    [ObservableProperty]
-    private SketchBase _base = SketchBase.Blank;
+    public string NotePlaceholder { get; } = localizer.Get("sketch.notePlaceholder");
 
-    /// <summary>SketchBase: 空白 or mockup vN.</summary>
-    [ObservableProperty]
-    private string _baseText = string.Empty;
+    public string Discard { get; } = localizer.Get("sketch.discard");
 
-    /// <summary>True for a sent sketch or in a finished workshop.</summary>
-    [ObservableProperty]
-    private bool _isReadOnly;
+    public string Duplicate { get; } = localizer.Get("sketch.duplicate");
 
-    /// <summary>True when the send row (SketchNote, SketchDiscard, SketchSend) shows.</summary>
-    [ObservableProperty]
-    private bool _showsSend;
+    public string NoSession { get; } = localizer.Get("sketch.noSession");
 
-    /// <summary>送出給 agent, or 送出回饋給 agent on the waiting mockup version.</summary>
-    [ObservableProperty]
-    private string _sendText = string.Empty;
+    public string StartSession { get; } = localizer.Get("sketch.startSession");
 
-    /// <summary>SketchStatusText of a sent sketch: 已送出 · HH:mm · 等 agent 回覆; null for a draft.</summary>
-    [ObservableProperty]
-    private string? _statusText;
+    public string Retry { get; } = localizer.Get("sketch.retry");
 
-    /// <summary>SketchSendError after a failed send; null otherwise. The draft stays.</summary>
-    [ObservableProperty]
-    private string? _sendErrorText;
+    public string OpenBrowser { get; } = localizer.Get("mockup.openBrowser");
 
-    /// <summary>SketchNoSession with SketchStartSession, while the workspace has no app session.</summary>
-    [ObservableProperty]
-    private bool _showsNoSession;
+    public string MockupNoSession { get; } = localizer.Get("mockup.noSession");
 
-    /// <summary>Adds the box dragged from (x, y) with size (w, h), snapped while the grid is on; returns its id and opens its label box.</summary>
-    public string AddBox(double x, double y, double w, double h) => throw new NotImplementedException();
-
-    /// <summary>Moves the box and the boxes inside it by (dx, dy); one undo step.</summary>
-    public void MoveBox(string id, double dx, double dy) => throw new NotImplementedException();
-
-    /// <summary>Sets the box's position and size (a corner drag), snapped while the grid is on.</summary>
-    public void ResizeBox(string id, double x, double y, double w, double h) => throw new NotImplementedException();
-
-    /// <summary>Sets the box's label (Enter in SketchLabelTextBox) and returns to the select tool.</summary>
-    public void SetLabel(string id, string label) => throw new NotImplementedException();
-
-    /// <summary>Adds a free-hand stroke through <paramref name="points"/>.</summary>
-    public void AddPen(IReadOnlyList<SketchPoint> points) => throw new NotImplementedException();
-
-    /// <summary>Adds a straight arrow from <paramref name="from"/> to <paramref name="to"/>.</summary>
-    public void AddArrow(SketchPoint from, SketchPoint to) => throw new NotImplementedException();
-
-    /// <summary>Selects the box or stroke <paramref name="id"/>; null selects nothing.</summary>
-    public void Select(string? id) => throw new NotImplementedException();
-
-    [RelayCommand]
-    private void SelectTool(SketchTool tool) => throw new NotImplementedException();
-
-    [RelayCommand]
-    private void ToggleGrid() => throw new NotImplementedException();
-
-    /// <summary>SketchUndo (Ctrl+Z).</summary>
-    [RelayCommand(CanExecute = nameof(CanUndo))]
-    private void Undo() => throw new NotImplementedException();
-
-    private bool CanUndo() => throw new NotImplementedException();
-
-    /// <summary>SketchRedo (Ctrl+Y).</summary>
-    [RelayCommand(CanExecute = nameof(CanRedo))]
-    private void Redo() => throw new NotImplementedException();
-
-    private bool CanRedo() => throw new NotImplementedException();
-
-    /// <summary>SketchDelete: removes the selected box or stroke.</summary>
-    [RelayCommand]
-    private void Delete() => throw new NotImplementedException();
-
-    /// <summary>SketchClear: removes everything; the Snackbar's 復原 brings it back.</summary>
-    [RelayCommand]
-    private void Clear() => throw new NotImplementedException();
-
-    /// <summary>
-    /// SketchSend: writes sketch-&lt;n&gt;.json and .png and sends "[草圖 n] note" with both paths to the workspace's
-    /// session; afterwards the sketch is read-only.
-    /// </summary>
-    [RelayCommand(CanExecute = nameof(CanSend))]
-    private Task SendAsync() => throw new NotImplementedException();
-
-    private bool CanSend() => throw new NotImplementedException();
-
-    /// <summary>SketchRetry after a failed send.</summary>
-    [RelayCommand(CanExecute = nameof(CanRetry))]
-    private Task RetryAsync() => throw new NotImplementedException();
-
-    private bool CanRetry() => throw new NotImplementedException();
-
-    /// <summary>SketchDiscard: deletes the draft; the Snackbar's 復原 brings it back.</summary>
-    [RelayCommand]
-    private void Discard() => throw new NotImplementedException();
-
-    /// <summary>SketchDuplicate: a new draft with the same base, boxes and strokes.</summary>
-    [RelayCommand(CanExecute = nameof(CanDuplicate))]
-    private void Duplicate() => throw new NotImplementedException();
-
-    private bool CanDuplicate() => throw new NotImplementedException();
-
-    /// <summary>SketchStartSession: the chat panel of the workspace, where a session starts.</summary>
-    [RelayCommand]
-    private void StartSession() => throw new NotImplementedException();
+    public string Canvas { get; } = localizer.Get("sketch.canvas");
 }
