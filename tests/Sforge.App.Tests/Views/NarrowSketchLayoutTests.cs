@@ -1,0 +1,146 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using Sforge.App.Core.Localization;
+using Sforge.App.Core.Review;
+using Sforge.App.Tests.Brand;
+using Sforge.App.Tests.Fakes;
+using Sforge.App.ViewModels;
+using Sforge.App.Views;
+using static Sforge.App.Tests.Fakes.DetailHarness;
+using static Sforge.App.Tests.Fakes.StopHarness;
+using static Sforge.App.Tests.Views.DetailLayout;
+
+namespace Sforge.App.Tests.Views;
+
+/// <summary>The tab strip and the 草圖 tab in a narrow window (narrow-window), at the widths of <see cref="DetailLayout"/>.</summary>
+public sealed class NarrowSketchLayoutTests
+{
+    // The height below the title bar of the default window (800 high).
+    private const double Height = 754;
+
+    // The padding of the bars at the left and right.
+    private const double Side = 24;
+
+    public enum Bar
+    {
+        Waiting,
+        NoSession,
+        Accepted,
+        Answered,
+        Older,
+    }
+
+    public static TheoryData<AppLocale, double> Windows()
+    {
+        var windows = new TheoryData<AppLocale, double>();
+        foreach (var (locale, width) in Sizes())
+        {
+            windows.Add(locale, width);
+        }
+
+        return windows;
+    }
+
+    [Theory]
+    [MemberData(nameof(Windows))]
+    public void TheSelectedTab_IsWholeInTheStrip(AppLocale locale, double width) => AppResources.Run(() =>
+    {
+        var page = Page(Bar.Waiting, locale);
+        page.SelectTabCommand.Execute(DetailTab.Summary);
+        var view = Show(page, width, Height);
+        Settle(view);
+
+        // 看 mockup of the banner.
+        page.RunBannerActionCommand.Execute(null);
+        AssertInStrip(view, DetailTab.Sketch);
+
+        foreach (var tab in new[] { DetailTab.Summary, DetailTab.Checks, DetailTab.Spec, DetailTab.Sketch })
+        {
+            page.SelectTabCommand.Execute(tab);
+            AssertInStrip(view, tab);
+        }
+
+        // The window gets narrower while the last tab is selected.
+        Place(view, Default, Height);
+        Settle(view);
+        Place(view, width, Height);
+        AssertInStrip(view, DetailTab.Sketch);
+    });
+
+    [Theory]
+    [MemberData(nameof(Windows))]
+    public void TheSketchStrip_StaysOneRow_AndShowsTheSelectedPill(AppLocale locale, double width) => AppResources.Run(() =>
+    {
+        // One sketch fits at the default window size.
+        var row = Element(Show(Page(Bar.Waiting, locale, sketches: 1), Default, Height), "SketchStrip").ActualHeight;
+        var page = Page(Bar.Waiting, locale);
+        var view = Show(page, width, Height);
+        var ids = page.Sketch.Mockups.Select(m => "MockupChip-" + m.Version).Concat(page.Sketch.Sketches.Select(c => "SketchChip-" + c.Number)).ToList();
+
+        foreach (var id in ids.Append(ids[0]))
+        {
+            var chip = Assert.IsType<Button>(Element(view, id));
+            chip.Command.Execute(chip.CommandParameter);
+            Settle(view);
+
+            Assert.Equal(row, Element(view, "SketchStrip").ActualHeight, 1);
+            var (enlarge, pills, box) = (Bounds(Element(view, "SketchFocusToggle"), view), Bounds(Element(view, "SketchPills"), view), Bounds(chip, view));
+            Assert.Equal(box.Height, enlarge.Height, 1);
+            Assert.True(enlarge.Right <= width - Side + 0.5, "放大畫面 is cut.");
+            Assert.True(Holds(pills, box), $"{id} {box} is cut by {pills}.");
+        }
+    });
+
+    private static void AssertInStrip(WorkspaceDetailView view, DetailTab tab)
+    {
+        Settle(view);
+        var (strip, label) = (Bounds(Element(view, "DetailTabs"), view), Bounds(Element(view, "DetailTab-" + tab), view));
+        Assert.True(Holds(strip, label), $"{tab} {label} is cut by the strip {strip}.");
+    }
+
+    private static bool Holds(Rect outer, Rect inner) => inner.Left >= outer.Left - 0.5 && inner.Right <= outer.Right + 0.5;
+
+    // Runs what the view put off until after layout.
+    private static void Settle(WorkspaceDetailView view)
+    {
+        view.UpdateLayout();
+        view.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
+        view.UpdateLayout();
+    }
+
+    // The 草圖 tab of a workshop with an open question and a waiting spec: mockup v3 in the given state (or v2 shown), and drafts.
+    private static WorkspaceDetailViewModel Page(Bar state, AppLocale locale, int sketches = 4)
+    {
+        const string summary = "The filter bar is above the list now, and the bulk actions are on its right.";
+        var s = new StopHarness();
+        s.Stops.Write(Worktree, MockupStop(1), MockupStop(2) with { Summary = summary }, MockupStop(3) with { Summary = summary }, SpecFinal());
+        if (state is Bar.Accepted or Bar.Answered)
+        {
+            var answer = state == Bar.Accepted ? ReviewStopAnswerState.Accepted : ReviewStopAnswerState.Feedback;
+            s.Stops.Append(Worktree, new ReviewStopAnswer("mockup-v3", answer, state == Bar.Answered ? 1 : null, null, Now));
+        }
+
+        s.Workspace(
+            Req("The goal", [NeededDecision("render-tech", "stay WPF", "why")], [NeededCase("a.needed")], [Open("a", "Which one?")]),
+            session: state != Bar.NoSession);
+        var page = Create(s, locale);
+        page.Open(Id);
+        page.SelectTabCommand.Execute(DetailTab.Sketch);
+        for (var i = 0; i < sketches; i++)
+        {
+            page.Sketch.NewSketchCommand.Execute(null);
+            var editor = Assert.IsType<SketchEditorViewModel>(page.Sketch.SelectedSketch);
+            editor.AddBox(0, 0, 1280, 720);
+            editor.AddBox(32, 32, 320, 192);
+        }
+
+        page.Sketch.SelectMockupCommand.Execute(page.Sketch.Mockups[state == Bar.Older ? 1 : 2]);
+        return page;
+    }
+
+    private static IEnumerable<(AppLocale Locale, double Width)> Sizes() =>
+        from locale in new[] { AppLocale.TraditionalChinese, AppLocale.English }
+        from width in new[] { Smallest, Narrow, Default }
+        select (locale, width);
+}

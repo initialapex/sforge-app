@@ -79,6 +79,7 @@
                     <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Primary}" />
                     <Setter Property="Foreground" Value="{DynamicResource App.Brush.Primary}" />
                     <Setter Property="FontWeight" Value="SemiBold" />
+                    <Setter Property="views:SidewaysScrollViewer.IsCurrent" Value="True" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -180,12 +181,13 @@
         <!-- SketchStrip: Mockup v1 v2 | 草圖 1 2 ＋ 新草圖 … 放大畫面. -->
         <GroupBox DockPanel.Dock="Top" Style="{StaticResource Sketch.Group}" AutomationProperties.AutomationId="SketchStrip">
             <Border Background="{DynamicResource App.Brush.Background}" BorderBrush="{DynamicResource App.Brush.Line}" BorderThickness="0,0,0,1"
-                    Padding="24,6">
-                <DockPanel>
-                    <Button DockPanel.Dock="Right" Style="{StaticResource Sketch.Pill}" Margin="6,0,0,0" Content="{Binding FocusText}"
+                    Padding="24,6,24,0">
+                <!-- Always one row: the pills scroll sideways, with the thin scroll bar in the 6 px kept free under them. -->
+                <DockPanel Height="29.6">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource Sketch.Pill}" Margin="6,0,0,0" VerticalAlignment="Top" Content="{Binding FocusText}"
                             Command="{Binding ToggleFocusCommand}" ToolTip="F" AutomationProperties.AutomationId="SketchFocusToggle" />
-                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-                        <StackPanel Orientation="Horizontal">
+                    <views:SidewaysScrollViewer AutomationProperties.AutomationId="SketchPills">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Top">
                             <TextBlock Style="{StaticResource Sketch.StripLabel}" Text="{Binding MockupLabel}" />
                             <TextBlock Style="{StaticResource Sketch.StripLabel}" Text="{Binding MockupNoneText}"
                                        Visibility="{Binding MockupNoneText, Converter={StaticResource PresenceToVisibilityConverter}}"
@@ -269,7 +271,7 @@
                                 </Button.Style>
                             </Button>
                         </StackPanel>
-                    </ScrollViewer>
+                    </views:SidewaysScrollViewer>
                 </DockPanel>
             </Border>
         </GroupBox>

@@ -149,6 +149,7 @@
                 <Trigger Property="IsChecked" Value="True">
                     <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
                     <Setter Property="FontWeight" Value="Bold" />
+                    <Setter Property="views:SidewaysScrollViewer.IsCurrent" Value="True" />
                 </Trigger>
                 <Trigger Property="IsMouseOver" Value="True">
                     <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
@@ -850,8 +851,10 @@
 
                 </StackPanel>
 
-                <!-- The tab strip. Radio buttons expose the selected tab to UI Automation (SelectionItem). -->
-                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                <!-- The tab strip. Radio buttons expose the selected tab to UI Automation (SelectionItem).
+                     In a narrow window the strip scrolls sideways and keeps the selected tab in view (narrow-window). -->
+                <views:SidewaysScrollViewer Margin="0,6,0,0" AutomationProperties.AutomationId="DetailTabs">
+                <StackPanel Orientation="Horizontal">
                     <RadioButton Style="{StaticResource DetailTab}" AutomationProperties.AutomationId="DetailTab-Summary"
                                  AutomationProperties.Name="{Binding SummaryTabText}"
                                  IsChecked="{Binding SelectedTab, Converter={StaticResource EqualsParameter}, ConverterParameter={x:Static vm:DetailTab.Summary}}">
@@ -930,6 +933,7 @@
                         </StackPanel>
                     </RadioButton>
                 </StackPanel>
+                </views:SidewaysScrollViewer>
 
                 <!-- The review bar of 規格 (mockup-v1): fixed under the tab strip, above the scrolling spec. Section
                      chips on the left; 只看變更, the status, the draft count and 送出 review on the right. -->
