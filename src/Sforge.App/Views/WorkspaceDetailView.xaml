@@ -1035,20 +1035,7 @@
                                         AutomationProperties.AutomationId="SectionNav-LowConfidence" />
                                 <!-- The section chips fit at the default window size; a narrower row scrolls sideways under the wheel. Its thin
                                      scroll bar shows only then, in the 6 px kept free under the chips, so neither row moves. -->
-                                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Focusable="False"
-                                              PreviewMouseWheel="OnSectionChipsWheel" AutomationProperties.AutomationId="SpecSectionChips">
-                                    <ScrollViewer.Resources>
-                                        <!-- The toolkit sets a horizontal bar's height in a trigger, so only a trigger overrides it. -->
-                                        <Style TargetType="ScrollBar" BasedOn="{StaticResource MaterialDesignScrollBarMinimal}">
-                                            <Setter Property="materialDesign:ScrollBarAssist.ThumbHeight" Value="4" />
-                                            <Style.Triggers>
-                                                <Trigger Property="Orientation" Value="Horizontal">
-                                                    <Setter Property="MinHeight" Value="0" />
-                                                    <Setter Property="Height" Value="6" />
-                                                </Trigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </ScrollViewer.Resources>
+                                <views:SidewaysScrollViewer AutomationProperties.AutomationId="SpecSectionChips">
                                     <views:VisualItemsControl ItemsSource="{Binding Sections}" IsTabStop="False" Focusable="False" Height="26" VerticalAlignment="Top">
                                         <ItemsControl.ItemsPanel>
                                             <ItemsPanelTemplate>
@@ -1079,7 +1066,7 @@
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </views:VisualItemsControl>
-                                </ScrollViewer>
+                                </views:SidewaysScrollViewer>
                             </DockPanel>
                             <DockPanel Height="32">
                                 <Button DockPanel.Dock="Right" Height="32" Margin="12,0,0,0"

@@ -163,16 +163,6 @@ public partial class WorkspaceDetailView : UserControl
         }
     }
 
-    // The section chips scroll sideways under the mouse wheel: the row has no vertical scroll to use it for.
-    private void OnSectionChipsWheel(object sender, MouseWheelEventArgs e)
-    {
-        if (sender is ScrollViewer { ScrollableWidth: > 0 } row)
-        {
-            row.ScrollToHorizontalOffset(row.HorizontalOffset - e.Delta);
-            e.Handled = true;
-        }
-    }
-
     private FrameworkElement? Shown(string name) => FindName(name) is FrameworkElement { IsVisible: true } element ? element : null;
 
     // The submit panel's overall comment takes the focus when the panel opens.
