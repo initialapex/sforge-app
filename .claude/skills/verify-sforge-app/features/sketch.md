@@ -192,5 +192,11 @@ and do nothing else.") and send it with `scripts/chat-page.ps1` (chat-panel.md s
   outside it lands on other controls (the send row's 捨棄草稿 sits right under it).
 - With a running session the app's exe also runs as the permission tool (`--mcp-permission` in its command line): pick your
   instance by the process that has a main window.
+- Every version gets a web view of its own: after a switch `MockupView` is empty until the new page paints (about 0.3 s; as long
+  as a blocking script in the mockup's head takes), and never shows the old version. 畫圖回饋 before the page has loaded
+  makes no sketch (沒能擷取 mockup…). Back from a sketch to the same version keeps the page's state, unless its file was
+  written meanwhile; leaving the tab reloads it. To check a switch, give every version its own background colour, sample
+  pixels of a PrintWindow capture, and read the title from `http://127.0.0.1:<DevTools port>/json/list`, which lists one
+  `sforge-mockup.invalid` page.
 - The page inside `MockupView` is under the main window in the UIA tree, not under `MockupView` (the composition
   control draws an image).
