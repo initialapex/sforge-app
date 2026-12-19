@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using Sforge.App.Core.Chat;
+using Sforge.App.Core.Cli;
 using Sforge.App.Core.Permissions;
 
 namespace Sforge.App.Core.Hub;
@@ -56,13 +57,15 @@ public sealed class AgentSessions : IAgentSessions, IConversations
     /// <param name="create">Creates a session that is not started yet (<see cref="ClaudeSessionLauncher.Create"/>).</param>
     /// <param name="extraArguments">Added to every session that a conversation starts or resumes (live-claude-args).</param>
     /// <param name="modes">Where the default permission mode of new sessions is kept; null: always auto, nothing saved.</param>
+    /// <param name="sforge">Checks the sforge.exe before each start; null: the known one is taken as it is.</param>
     public AgentSessions(
         ForgeHub hub,
         Func<ClaudeSessionSpec, IClaudeSession> create,
         IPermissionEvents permissions,
         TimeProvider time,
         IReadOnlyList<string>? extraArguments = null,
-        IPermissionModeStore? modes = null)
+        IPermissionModeStore? modes = null,
+        ISforgeFinder? sforge = null)
     {
         ArgumentNullException.ThrowIfNull(permissions);
         _hub = hub;
