@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
@@ -13,6 +14,12 @@ public partial class WorkspaceDetailView : UserControl
 {
     // How long 到卡片's flash, or its still thick border without animations, stays on the card (workshop-answer-v1).
     private static readonly TimeSpan FlashTime = TimeSpan.FromSeconds(1.2);
+
+    // Room a jump leaves above its target, so a card's border and a thread's first line show whole.
+    private const double TopRoom = 24;
+
+    // Room a jump keeps clear at the bottom of the page for the Snackbar, which lies over it.
+    private const double SnackbarRoom = 72;
 
     public WorkspaceDetailView()
     {
@@ -80,12 +87,13 @@ public partial class WorkspaceDetailView : UserControl
             Flash(frame);
         }
 
-        ShowTop(target);
+        ShowTop(target, always: true);
     }
 
-    // Scrolls the card's top to the top of the page when any part of the card is out of view; a card taller than the
-    // page shows its top first.
-    private void ShowTop(FrameworkElement card)
+    // Scrolls the card's top to TopRoom below the top of the page: always for a jump of the 規格 tab (spec-review-layout),
+    // else only when part of the card is out of view or within SnackbarRoom of the bottom. A card taller than the page
+    // shows its top first.
+    private void ShowTop(FrameworkElement card, bool always = false)
     {
         if (!card.IsVisible || !Scroller.IsAncestorOf(card))
         {
@@ -94,9 +102,9 @@ public partial class WorkspaceDetailView : UserControl
 
         Scroller.UpdateLayout();
         var top = card.TransformToAncestor(Scroller).Transform(new Point(0, 0)).Y;
-        if (top < 0 || top + card.ActualHeight > Scroller.ViewportHeight)
+        if (always || top < TopRoom || top + card.ActualHeight > Scroller.ViewportHeight - SnackbarRoom)
         {
-            Scroller.ScrollToVerticalOffset(Scroller.VerticalOffset + top);
+            Scroller.ScrollToVerticalOffset(Scroller.VerticalOffset + top - TopRoom);
         }
     }
 
@@ -152,6 +160,16 @@ public partial class WorkspaceDetailView : UserControl
         {
             var top = section.TransformToAncestor(Scroller).Transform(new Point(0, 0)).Y;
             Scroller.ScrollToVerticalOffset(Scroller.VerticalOffset + top);
+        }
+    }
+
+    // The section chips scroll sideways under the mouse wheel: the row has no vertical scroll to use it for.
+    private void OnSectionChipsWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (sender is ScrollViewer { ScrollableWidth: > 0 } row)
+        {
+            row.ScrollToHorizontalOffset(row.HorizontalOffset - e.Delta);
+            e.Handled = true;
         }
     }
 

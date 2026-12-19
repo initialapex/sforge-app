@@ -1080,10 +1080,29 @@
                                     Visibility="{Binding LowConfidenceCount, Converter={StaticResource PresenceToVisibilityConverter}}"
                                     AutomationProperties.Name="{Binding LowConfidenceNavText}"
                                     AutomationProperties.AutomationId="SectionNav-LowConfidence" />
+                            <!-- The section chips stay on one row, so the bar keeps its height as texts on the right come and go
+                                 (spec-review-layout). A row that does not fit scrolls sideways under the wheel. Its thin scroll
+                                 bar always takes its room, under the chips and level with the bottom margin above them, so the
+                                 chips stay centered in the 32 px bar whether the row overflows or not. -->
+                            <ScrollViewer HorizontalScrollBarVisibility="Visible" VerticalScrollBarVisibility="Disabled" Focusable="False"
+                                          Margin="0,6,0,0" PreviewMouseWheel="OnSectionChipsWheel"
+                                          AutomationProperties.AutomationId="SpecSectionChips">
+                                <ScrollViewer.Resources>
+                                    <!-- The toolkit sets a horizontal bar's height in a trigger, so only a trigger overrides it. -->
+                                    <Style TargetType="ScrollBar" BasedOn="{StaticResource MaterialDesignScrollBarMinimal}">
+                                        <Setter Property="materialDesign:ScrollBarAssist.ThumbHeight" Value="4" />
+                                        <Style.Triggers>
+                                            <Trigger Property="Orientation" Value="Horizontal">
+                                                <Setter Property="MinHeight" Value="0" />
+                                                <Setter Property="Height" Value="6" />
+                                            </Trigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </ScrollViewer.Resources>
                             <views:VisualItemsControl ItemsSource="{Binding Sections}" IsTabStop="False" Focusable="False" VerticalAlignment="Center">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
-                                        <WrapPanel />
+                                        <StackPanel Orientation="Horizontal" />
                                     </ItemsPanelTemplate>
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
@@ -1110,6 +1129,7 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </views:VisualItemsControl>
+                            </ScrollViewer>
                         </DockPanel>
                     </GroupBox>
 
@@ -1207,7 +1227,8 @@
                     </Style.Triggers>
                 </Style>
             </ScrollViewer.Style>
-            <StackPanel Margin="24,18,24,40">
+            <!-- The bottom room lets a jump to the last item lift it above the Snackbar. -->
+            <StackPanel Margin="24,18,24,80">
                 <!-- The workspace left the list: the last content stays below this line. -->
                 <Border CornerRadius="10" Padding="12,8" Margin="0,0,0,12" Background="{DynamicResource App.Brush.Sunken}"
                         BorderBrush="{DynamicResource App.Brush.Line}" BorderThickness="1"
