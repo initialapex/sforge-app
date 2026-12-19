@@ -7,6 +7,9 @@ the Windows display language (Traditional Chinese cultures show zh-TW, every oth
 at the next launch; the Snackbar offers "restart now". All texts come from
 `src/Sforge.App.Core/Localization/Strings.cs`; English plurals are chosen by the number.
 
+The Snackbar's bar has the other theme's colors (dark in the light theme, light in the dark one), so its action text has
+a color of its own, `App.Brush.SnackbarAction` in `Themes/Palette.*.xaml`: at least 4.5:1 on the bar and under the pointer.
+
 ## Entry points
 - Windows Settings > Personalization > Colors (light/dark).
 - Windows display language, the `--locale zh-TW|en` start-up option, or `TopBarLanguage` on the title bar.
@@ -20,6 +23,11 @@ at the next launch; the Snackbar offers "restart now". All texts come from
   1. Windows light -> app light; dark -> dark.
   2. Windows changes while running -> the app switches and attached pages get a `theme` message.
 - Evidence: `dotnet test -c Release --filter "AC=theme.follow-windows"` (ThemeServiceTests, ChatPanelViewModelTests).
+
+### snackbar.action-contrast  [auto]
+- Steps:
+  1. The main window in light and in dark -> the action text is at least 4.5:1 on the Snackbar and on its hover color.
+- Evidence: `dotnet test -c Release --filter "AC=snackbar.action-contrast"` (SnackbarActionColorTests).
 
 ### strings.plural  [auto]
 - Steps:

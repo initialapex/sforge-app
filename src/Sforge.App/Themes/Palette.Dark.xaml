@@ -25,6 +25,8 @@
     <!-- Attention text of 12 px and smaller: at least 4.5:1 on AttentionBackground (Attention already is here). -->
     <Color x:Key="App.Color.AttentionSmallText">#D9A06C</Color>
     <Color x:Key="App.Color.AttentionBackground">#352718</Color>
+    <!-- The Snackbar's action text. The toolkit's bar is light in this theme: 6.9:1 and 5.0:1 on the bar (#D8D8D8) and under the pointer (#B9B9B9). -->
+    <Color x:Key="App.Color.SnackbarAction">#663810</Color>
     <Color x:Key="App.Color.Ok">#9FC7A8</Color>
     <Color x:Key="App.Color.OkBackground">#1B2A1F</Color>
     <Color x:Key="App.Color.Failed">#DC9F98</Color>
@@ -55,6 +57,7 @@
     <SolidColorBrush x:Key="App.Brush.Attention" Color="{StaticResource App.Color.Attention}" />
     <SolidColorBrush x:Key="App.Brush.AttentionSmallText" Color="{StaticResource App.Color.AttentionSmallText}" />
     <SolidColorBrush x:Key="App.Brush.AttentionBackground" Color="{StaticResource App.Color.AttentionBackground}" />
+    <SolidColorBrush x:Key="App.Brush.SnackbarAction" Color="{StaticResource App.Color.SnackbarAction}" />
     <SolidColorBrush x:Key="App.Brush.Ok" Color="{StaticResource App.Color.Ok}" />
     <SolidColorBrush x:Key="App.Brush.OkBackground" Color="{StaticResource App.Color.OkBackground}" />
     <SolidColorBrush x:Key="App.Brush.Failed" Color="{StaticResource App.Color.Failed}" />
