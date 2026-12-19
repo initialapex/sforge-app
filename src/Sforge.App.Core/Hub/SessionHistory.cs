@@ -75,6 +75,7 @@ public sealed class SessionHistory : IDisposable
             },
             AgentSessionOpened opened => () => Open(opened, state),
             ChatHidden hidden => () => Append(hidden.SessionId, hidden),
+            PendingTaskRemoved removed => () => Append(removed.SessionId, removed),
             ChatDeleted deleted => () => Forget(deleted.SessionId),
             AgentSessionEnded ended => () => Append(ended.SessionId, ended),
             AgentFailureDismissed dismissed => () => Append(dismissed.SessionId, dismissed),
@@ -94,6 +95,9 @@ public sealed class SessionHistory : IDisposable
             ChatEventReceived { Event: not (TextDelta or SessionStarted or SubagentsChanged) } received => () =>
             {
                 Append(received.Event.SessionId, received);
+
+                // link-on-enter: a chat linked by entering its worktree restores linked, also before any hook wrote.
+                Link([.. e.Changes.OfType<ChatLinked>()]);
                 if (received.Event is TurnCompleted turn && _records.TryGetValue(turn.SessionId, out var record))
                 {
                     Save(turn.SessionId, record with { LastTotalCostUsd = turn.TotalCostUsd });
@@ -138,7 +142,11 @@ public sealed class SessionHistory : IDisposable
             }
 
             var path = opened.WorkingDirectory ?? state.Workspaces.FirstOrDefault(w => w.Id == opened.WorkspaceId)?.Path ?? string.Empty;
-            Save(opened.SessionId, new Record(Normalize(repository), opened.WorkspaceId ?? string.Empty, "lead", opened.Name, path, null) { IsChat = opened.IsChat });
+            Save(opened.SessionId, new Record(Normalize(repository), opened.WorkspaceId ?? string.Empty, "lead", opened.Name, path, null)
+            {
+                IsChat = opened.IsChat,
+                IsNewTask = opened.IsNewTask,
+            });
         }
 
         Append(opened.SessionId, opened);
@@ -266,6 +274,7 @@ public sealed class SessionHistory : IDisposable
         {
             IsChat = record.IsChat,
             WorkingDirectory = record.IsChat ? record.WorkingDirectory : null,
+            IsNewTask = record.IsNewTask,
         });
     }
 
@@ -308,6 +317,7 @@ public sealed class SessionHistory : IDisposable
                     new JsonDerivedType(typeof(PermissionRequested), "permission"),
                     new JsonDerivedType(typeof(PermissionResolved), "answer"),
                     new JsonDerivedType(typeof(ChatHidden), "hidden"),
+                    new JsonDerivedType(typeof(PendingTaskRemoved), "pendingRemoved"),
                 },
             };
         }
@@ -325,6 +335,7 @@ public sealed class SessionHistory : IDisposable
                     new JsonDerivedType(typeof(TurnCompleted), "turn"),
                     new JsonDerivedType(typeof(PermissionModeChanged), "mode"),
                     new JsonDerivedType(typeof(SubagentEnded), "subagentEnded"),
+                    new JsonDerivedType(typeof(WorktreeEntered), "worktree"),
                 },
             };
         }
@@ -337,5 +348,8 @@ public sealed class SessionHistory : IDisposable
     private sealed record Record(string Repository, string WorkspaceId, string Role, string Name, string WorkingDirectory, decimal? LastTotalCostUsd)
     {
         public bool IsChat { get; init; }
+
+        /// <summary>A chat started from the workspaces page to open a new task (pending-model); false in older records.</summary>
+        public bool IsNewTask { get; init; }
     }
 }

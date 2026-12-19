@@ -10,6 +10,7 @@ using Sforge.App.Core.Chat;
 using Sforge.App.Core.Cli;
 using Sforge.App.Core.Clone;
 using Sforge.App.Core.Hub;
+using Sforge.App.Core.Issues;
 using Sforge.App.Core.Localization;
 using Sforge.App.Core.Notes;
 using Sforge.App.Core.Permissions;
@@ -273,11 +274,28 @@ public partial class App : Application
             ActivatorUtilities.CreateInstance<WorkspaceAbandonDialogViewModel>(sp, workspaceId));
         // 已結束 of the workspace list and its read-only detail read the archive with sforge archive (archive-reads).
         services.AddSingleton<IArchiveReader, ArchiveReader>();
+        // The Issues page reads and creates the tracker's issues with sforge issue; issues.json keeps 只看指派給我.
+        services.AddSingleton<IIssueSource, IssueSource>();
+        services.AddSingleton(sp => new IssueSettings(options.DataRoot, sp.GetRequiredService<IFileSystem>()));
 
         // Pages. The inbox subscribes to the hub once, so it lives as long as the app.
         services.AddSingleton<InboxViewModel>();
-        // The workspace list subscribes to the hub once, so it lives as long as the app.
-        services.AddSingleton<WorkspacesViewModel>();
+        // The workspace list subscribes to the hub once, so it lives as long as the app. Its new-task box starts chats
+        // only where the environment check found Claude Code.
+        services.AddSingleton<ClaudeAvailability>();
+        services.AddSingleton<IClaudeAvailability>(sp => sp.GetRequiredService<ClaudeAvailability>());
+        services.AddSingleton(sp => new WorkspacesViewModel(
+            sp.GetRequiredService<ForgeHub>(),
+            sp.GetRequiredService<IWorkspaceSource>(),
+            sp.GetRequiredService<Localizer>(),
+            sp.GetRequiredService<TimeProvider>(),
+            sp.GetRequiredService<IWorkspaceOpener>(),
+            sp.GetRequiredService<IChatPanel>(),
+            sp.GetRequiredService<IArchiveReader>(),
+            sp.GetRequiredService<ILinkOpener>(),
+            sp.GetRequiredService<IConversations>(),
+            sp.GetRequiredService<IAgentSessions>(),
+            sp.GetRequiredService<IClaudeAvailability>()));
         // The workspace detail (screen D) shows one workspace at a time and subscribes once, like the list. Its 規格
         // tab keeps line comments in the worktree's .sforge/review.json (feature F).
         services.AddSingleton<IReviewStore, ReviewStore>();
@@ -295,6 +313,20 @@ public partial class App : Application
         // The 對話 page subscribes once too; Claude Code's transcripts tell which chats can only be read.
         services.AddSingleton<IClaudeTranscripts>(_ => new ClaudeTranscripts(new SystemEnvironmentSource()));
         services.AddSingleton<ChatsViewModel>();
+        // The Issues page subscribes once too; it reads the list every time it shows.
+        services.AddSingleton(sp => new IssuesViewModel(
+            sp.GetRequiredService<ForgeHub>(),
+            sp.GetRequiredService<IIssueSource>(),
+            sp.GetRequiredService<IssueSettings>(),
+            sp.GetRequiredService<Localizer>(),
+            sp.GetRequiredService<TimeProvider>(),
+            sp.GetRequiredService<IWorkspaceOpener>(),
+            sp.GetRequiredService<IChatPanel>(),
+            sp.GetRequiredService<ILinkOpener>(),
+            sp.GetRequiredService<IConversations>(),
+            sp.GetRequiredService<IAgentSessions>(),
+            sp.GetRequiredService<IClaudeAvailability>(),
+            sp.GetRequiredService<INotificationService>()));
 
         return builder.Build();
     }

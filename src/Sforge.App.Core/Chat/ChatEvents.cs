@@ -14,6 +14,9 @@ public sealed record SessionStarted(Guid SessionId, bool Resumed) : ChatEvent(Se
 /// <summary>claude's <c>system init</c> line: the session id it reports and the model it uses.</summary>
 public sealed record SessionInitialized(Guid SessionId, string ReportedSessionId, string? Model) : ChatEvent(SessionId);
 
+/// <summary>The lead entered a worktree (EnterWorktree's <c>tool_use_result.worktreePath</c>; link-on-enter decision).</summary>
+public sealed record WorktreeEntered(Guid SessionId, string Path) : ChatEvent(SessionId);
+
 /// <summary>A piece of assistant text as it streams (<c>--include-partial-messages</c>).</summary>
 public sealed record TextDelta(Guid SessionId, string Text) : ChatEvent(SessionId);
 

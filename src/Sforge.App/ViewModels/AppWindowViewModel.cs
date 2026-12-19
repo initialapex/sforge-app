@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Sforge.App.Core;
 using Sforge.App.Core.Hub;
+using Sforge.App.Core.Issues;
 using Sforge.App.Core.Localization;
 using Sforge.App.Core.Notes;
 using Sforge.App.Core.Setup;
@@ -34,7 +35,9 @@ public partial class AppWindowViewModel(
     LanguageMenuViewModel? languageMenu = null,
     IAppRelauncher? relauncher = null,
     IWorkspaceAbandoner? abandoner = null,
-    IArchiveReader? archive = null) : ObservableObject
+    IArchiveReader? archive = null,
+    ClaudeAvailability? claude = null,
+    IIssueSource? issues = null) : ObservableObject
 {
     // True from 結束 until 取消; the notice of the first hide, read once from the data folder.
     private bool _exiting;
@@ -260,6 +263,7 @@ public partial class AppWindowViewModel(
         if (IsShellVisible && check == _check)
         {
             UpdateTopBar(check);
+            claude?.Set(check.Report);
             await workspaces.RefreshAsync().ConfigureAwait(true);
 
             // A PR may have been merged while the developer was away (close-section).
@@ -401,6 +405,9 @@ public partial class AppWindowViewModel(
         RepositoryName = check.Name;
         RepositoryPath = check.Folder;
         UpdateTopBar(check);
+
+        // The workspaces page starts new tasks only where the check found Claude Code (new-task-unavailable).
+        claude?.Set(check.Report);
         RepoMenu = CreateRepoMenu(check.Folder);
 
         // The list runs the exe the check used (exe-for-the-list); the source reports its own failures on the page.
@@ -408,10 +415,11 @@ public partial class AppWindowViewModel(
 
         // The inbox's 可以收尾: the merge check fetches the base branch now and then on its triggers, and 收尾 runs
         // sforge close with the same exe in this repository (close-section); 放棄 runs sforge abandon and 已結束 reads
-        // sforge archive the same way.
+        // sforge archive the same way, and the Issues page sforge issue.
         closer?.Use(check.Folder, check.ExePath ?? string.Empty);
         abandoner?.Use(check.Folder, check.ExePath ?? string.Empty);
         archive?.Use(check.Folder, check.ExePath ?? string.Empty);
+        issues?.Use(check.Folder, check.ExePath ?? string.Empty);
         _ = merges?.OpenAsync(check.Folder);
 
         // The sessions the chat panel starts have their commands checked (sforge guard) with the same exe.

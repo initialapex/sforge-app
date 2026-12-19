@@ -29,6 +29,7 @@ public partial class MainViewModel : ObservableObject
         [
             new NavigationItem(localizer.Get("nav.inbox"), "Inbox", "NavInbox", () => navigation.NavigateTo<InboxViewModel>()),
             new NavigationItem(localizer.Get("nav.workspaces"), "FolderOutline", "NavWorkspaces", () => navigation.NavigateTo<WorkspacesViewModel>()),
+            new NavigationItem(localizer.Get("nav.issues"), "RecordCircleOutline", "NavIssues", () => navigation.NavigateTo<IssuesViewModel>()),
             new NavigationItem(localizer.Get("nav.chat"), "MessageOutline", "NavChat", () => navigation.NavigateTo<ChatsViewModel>()),
             new NavigationItem(localizer.Get("nav.notes"), "NoteTextOutline", "NavNotes", () => navigation.NavigateTo<NotesViewModel>()),
         ];
@@ -84,6 +85,8 @@ public partial class MainViewModel : ObservableObject
 
     private NavigationItem Inbox => NavigationItems[0];
 
+    private NavigationItem Chat => NavigationItems.Single(i => i.AutomationId == "NavChat");
+
     /// <summary>A click on a rail item, also the selected one: it shows that item's page again (from the detail page).</summary>
     [RelayCommand]
     private void ShowNavigationItem(NavigationItem item)
@@ -104,7 +107,7 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void NewChat()
     {
-        ShowNavigationItem(NavigationItems[2]);
+        ShowNavigationItem(Chat);
         _chats?.NewChatCommand.Execute(null);
     }
 
@@ -154,15 +157,21 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
-    // The 對話 page opened from another screen (the inbox's link of a chat) selects its rail item.
+    // The 對話 page opened from another screen (the inbox's link of a chat) selects its rail item. The Issues page reads
+    // its list every time it shows (refresh-trigger).
     partial void OnCurrentViewModelChanged(object? value)
     {
+        if (value is IssuesViewModel issues)
+        {
+            _ = issues.ShowAsync();
+        }
+
         if (_chats is not null)
         {
             _chats.IsShown = value is ChatsViewModel;
         }
 
-        var chat = NavigationItems[2];
+        var chat = Chat;
         if (value is ChatsViewModel && !ReferenceEquals(SelectedNavigationItem, chat))
         {
             _followingPage = true;

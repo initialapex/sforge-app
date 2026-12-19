@@ -114,12 +114,12 @@ public sealed class ShellInboxTests : IDisposable
     {
         _fixture.OpenRepository();
         _shell.Start();
-        _shell.SelectedNavigationItem = _shell.NavigationItems[2];
+        _shell.SelectedNavigationItem = _shell.NavigationItems.Single(i => i.AutomationId == "NavChat");
 
         ReadWithItems();
 
         Assert.Equal([typeof(WorkspacesViewModel), typeof(ChatsViewModel)], _navigation.Requested);
-        Assert.Same(_shell.NavigationItems[2], _shell.SelectedNavigationItem);
+        Assert.Same(_shell.NavigationItems.Single(i => i.AutomationId == "NavChat"), _shell.SelectedNavigationItem);
     }
 
     [Fact]

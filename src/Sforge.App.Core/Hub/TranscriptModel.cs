@@ -115,6 +115,9 @@ public sealed record SessionRestored(Guid SessionId, string? WorkspaceId, string
 
     /// <summary>The folder claude runs in; null for the workspace's path.</summary>
     public string? WorkingDirectory { get; init; }
+
+    /// <summary>True when the chat was started from the workspaces page to open a new task (pending-model).</summary>
+    public bool IsNewTask { get; init; }
 }
 
 /// <summary>One entry of a conversation was added or updated; no other entry changed.</summary>
@@ -214,8 +217,8 @@ public static class TranscriptReducer
         return (With(state, edit.Transcript) with { Sessions = [.. state.Sessions, session] }, [new AgentSessionChanged(null, session)]);
     }
 
-    // failure-from-history: its openings, ends, dismissals and a chat's deletion again, by the rules they had when they
-    // happened.
+    // failure-from-history: its openings, ends, dismissals, a chat's deletion and a new task's removed row again, by the
+    // rules they had when they happened.
     private static AgentSessionInfo RestoredSession(SessionRestored restored)
     {
         var state = HubState.Empty with
@@ -226,10 +229,11 @@ public static class TranscriptReducer
                 {
                     IsChat = restored.IsChat,
                     WorkingDirectory = restored.WorkingDirectory,
+                    IsNewTask = restored.IsNewTask,
                 },
             ],
         };
-        foreach (var input in restored.Inputs.Where(i => i is AgentSessionOpened or AgentSessionEnded or AgentFailureDismissed or ChatHidden))
+        foreach (var input in restored.Inputs.Where(i => i is AgentSessionOpened or AgentSessionEnded or AgentFailureDismissed or ChatHidden or PendingTaskRemoved))
         {
             state = InboxReducer.Apply(state, input).State;
         }
@@ -288,7 +292,11 @@ public static class TranscriptReducer
                 // The process runs; claude has not said anything yet.
                 return;
 
-            case AgentFailureDismissed or ChatHidden:
+            case ChatEventReceived { Event: WorktreeEntered }:
+                // It links a chat (link-on-enter); its tool result is the conversation's entry.
+                return;
+
+            case AgentFailureDismissed or ChatHidden or PendingTaskRemoved:
                 // It is about the session: nothing happened in its conversation, which keeps the failure line.
                 return;
 

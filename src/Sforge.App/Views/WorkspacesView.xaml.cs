@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Threading;
 using Sforge.App.ViewModels;
 
 namespace Sforge.App.Views;
@@ -28,6 +29,16 @@ public partial class WorkspacesView : UserControl
             SearchBox.Focus();
             SearchBox.SelectAll();
             e.Handled = true;
+        }
+    }
+
+    // The new-task box takes the focus whenever it shows: the page opened under 進行中, or 進行中 was picked (mockup-v1).
+    private void OnNewTaskBoxShown(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is true)
+        {
+            // After layout: a control that has just become visible cannot take the focus yet.
+            NewTaskBox.Dispatcher.BeginInvoke(DispatcherPriority.Input, () => NewTaskBox.Focus());
         }
     }
 

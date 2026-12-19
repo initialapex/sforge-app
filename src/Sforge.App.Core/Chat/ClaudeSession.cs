@@ -494,6 +494,15 @@ internal sealed class ClaudeSession(
                     });
                 }
 
+                // link-on-enter: the lead's EnterWorktree that succeeded names the worktree it entered.
+                if (parent is null
+                    && !ContentBlocks(root).Any(b => BoolOf(b, "is_error"))
+                    && PropertyOf(root, "tool_use_result") is { ValueKind: JsonValueKind.Object } toolResult
+                    && StringOf(toolResult, "worktreePath") is { Length: > 0 } worktree)
+                {
+                    events.Add(new WorktreeEntered(id, worktree));
+                }
+
                 break;
 
             case "result":
