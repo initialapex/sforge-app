@@ -60,4 +60,10 @@ public static class ReviewPaths
 
     /// <summary>The path the agent is asked to write, relative to the worktree.</summary>
     public const string RepliesRelative = ".sforge/review-replies.md";
+
+    /// <summary>The review stops the lead writes; the app only reads it (review-files decision).</summary>
+    public const string StopsFileName = "review-stop.json";
+
+    /// <summary>The developer's answers to the review stops; the app writes it, the lead only reads it (review-files).</summary>
+    public const string StopAnswersFileName = "review-stop-answers.json";
 }

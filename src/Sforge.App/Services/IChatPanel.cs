@@ -12,6 +12,16 @@ public interface IChatPanel
     void Show(string workspaceId, ChatFocus focus = ChatFocus.None);
 
     /// <summary>
+    /// True while the panel is expanded; 放大畫面 of the 草圖 tab folds it and unfolds it again. A panel that cannot fold
+    /// stays as it is.
+    /// </summary>
+    bool IsExpanded
+    {
+        get => true;
+        set { }
+    }
+
+    /// <summary>
     /// Expands the panel and shows the session's conversation without taking the focus (after-send): a chat without a
     /// workspace yet; once it links, the panel goes on showing it as its workspace's conversation. A panel that shows
     /// workspaces only does nothing.

@@ -17,6 +17,7 @@ using Sforge.App.Core.Permissions;
 using Sforge.App.Core.Processes;
 using Sforge.App.Core.Review;
 using Sforge.App.Core.Setup;
+using Sforge.App.Core.Sketches;
 using Sforge.App.Core.Theming;
 using Sforge.App.Services;
 using Sforge.App.Services.Ui;
@@ -25,6 +26,7 @@ using Sforge.App.ViewModels;
 using Sforge.App.Views;
 using Sforge.App.Views.Markdown;
 using Sforge.App.Views.QuickNotes;
+using Sforge.App.Views.Web;
 
 namespace Sforge.App;
 
@@ -297,8 +299,17 @@ public partial class App : Application
         // The workspace detail (screen D) shows one workspace at a time and subscribes once, like the list. Its 規格
         // tab keeps line comments in the worktree's .sforge/review.json (feature F).
         services.AddSingleton<IReviewStore, ReviewStore>();
+        // The lead's review stops (.sforge/review-stop.json) and the developer's answers (review-files).
+        services.AddSingleton<IReviewStopStore, ReviewStopStore>();
+        // The 草圖 tab's sketches (.sforge/sketches), their PNG, and the capture of the mockup on screen (handoff-format,
+        // mockup-host).
+        services.AddSingleton<ISketchStore, SketchStore>();
+        services.AddSingleton<ISketchRenderer, WpfSketchRenderer>();
+        services.AddSingleton<IMockupCapture, MockupCapture>();
         services.AddSingleton<WorkspaceDetailViewModel>();
         services.AddSingleton<IWorkspaceOpener>(sp => sp.GetRequiredService<WorkspaceDetailViewModel>());
+        // An inbox card from a line comment opens the comment's thread on the 規格 tab (inbox-source).
+        services.AddSingleton<ISpecThreadOpener>(sp => sp.GetRequiredService<WorkspaceDetailViewModel>());
         // The 對話 page subscribes once too; Claude Code's transcripts tell which chats can only be read.
         services.AddSingleton<IClaudeTranscripts>(_ => new ClaudeTranscripts(new SystemEnvironmentSource()));
         services.AddSingleton<ChatsViewModel>();

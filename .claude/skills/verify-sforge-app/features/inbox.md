@@ -67,6 +67,7 @@ minutes while a pr workspace is listed; checks never overlap and queue one more.
 | `InboxDecisionGroup-<ws>`, `InboxDecisionGroupCount-<ws>`, `InboxSendAnswers-<ws>` | A workspace's decisions and its send button |
 | `InboxDecision{Sent,SendError,Confirm,ConfirmSend,ConfirmCancel,ReadOnlyHint,OpenFolder}-<ws>` | 已送出, the send error, the confirmation beside a terminal's agent, the read-only hint and its folder button |
 | `InboxCard-<ws>-<slug>` and `InboxCard{Question,Other,OtherText,Why,State,Hint,Locked}-<ws>-<slug>`, `InboxCardOption-<ws>-<slug>-<n>` (n from 0; a text on a read-only card) | A card; State is its chip |
+| `InboxCardSource-<ws>-<slug>` | An entry from a line comment (`comment: c<n>`): "來自規格留言 c<n> · <line> ›" opens the workspace's 規格 tab at the thread |
 | `MainSnackbarAction` | The action button of a Snackbar message (看對話) |
 | `InboxVerify-<ws>`, `InboxVerifyCases-<ws>` | A check item |
 | `InboxClose-<ws>` and `InboxClose{Button,Confirm,Cancel,Error}-<ws>` | A close item |
@@ -96,6 +97,9 @@ state file. Delete the fixture folder afterwards.
 ### inbox.sections / inbox.permission-card / inbox.failed-card / inbox.terminal-wait / inbox.cards / inbox.verify-item / inbox.close-item / inbox.page-states / inbox.rail-count / inbox.landing  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (InboxBuilderTests, WorkspaceCloserTests,
   InboxViewModelTests, ShellInboxTests).
+
+### inbox.line-source  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=inbox.line-source"` (LineDecisionTests, OpenThreadViewTests).
 
 ### inbox.hub-sent / inbox.card-answerable / inbox.card-send / inbox.card-sent / inbox.card-send-failed / inbox.card-send-confirm  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (HubInboxTests, InboxViewModelTests).

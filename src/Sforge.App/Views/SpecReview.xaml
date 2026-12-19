@@ -233,6 +233,29 @@
                         <views:VisualItemsControl ItemsSource="{Binding Comments}" IsTabStop="False" Focusable="False"
                                       ItemTemplate="{StaticResource SpecReview.Comment}" />
 
+                        <!-- The Open entries the agent raised from this comment, answered in place (line-question); the
+                             template lives with the inbox's cards (DecisionCards.xaml), merged beside this dictionary. -->
+                        <views:VisualItemsControl ItemsSource="{Binding Decisions}" IsTabStop="False" Focusable="False" Margin="0,2,0,0"
+                                                  ItemTemplate="{DynamicResource DecisionCard.Thread}" />
+                        <!-- Their receipts once the agent wrote them into Decisions. -->
+                        <views:VisualItemsControl ItemsSource="{Binding DoneDecisions}" IsTabStop="False" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:ThreadDecisionDoneViewModel}">
+                                    <Border CornerRadius="8" Padding="10,5" Margin="0,2,0,6" Background="{DynamicResource App.Brush.OkBackground}">
+                                        <WrapPanel>
+                                            <TextBlock FontSize="13" VerticalAlignment="Center" Foreground="{DynamicResource App.Brush.Ok}" TextWrapping="Wrap"
+                                                       Text="{Binding Text}"
+                                                       AutomationProperties.AutomationId="{Binding Name, StringFormat='ThreadDecisionDone-{0}'}" />
+                                            <Button Style="{StaticResource SpecReview.TextAction}" Height="22" Padding="4,0" Margin="4,0,0,0"
+                                                    Content="{Binding Name}" ContentStringFormat="{}{0} ›" Command="{Binding DoneLinkCommand}"
+                                                    AutomationProperties.Name="{Binding Name}"
+                                                    AutomationProperties.AutomationId="{Binding Name, StringFormat='ThreadDecisionDoneLink-{0}'}" />
+                                        </WrapPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </views:VisualItemsControl>
+
                         <!-- The reply box: Ctrl+Enter adds a draft follow-up, Esc cancels. -->
                         <StackPanel Visibility="{Binding IsReplying, Converter={StaticResource BooleanToVisibilityConverter}}">
                             <TextBox Style="{StaticResource SpecReview.Field}" Text="{Binding ReplyText, UpdateSourceTrigger=PropertyChanged}"
@@ -275,6 +298,7 @@
                                     AutomationProperties.AutomationId="{Binding RootId, StringFormat='ThreadReply-{0}'}" />
                             <Button Style="{StaticResource SpecReview.Action}" Content="{Binding Texts.Resolve}" Command="{Binding ResolveCommand}"
                                     Visibility="{Binding IsResolved, Converter={StaticResource InverseBooleanToVisibilityConverter}}"
+                                    ToolTip="{Binding ResolveBlockedText}" ToolTipService.ShowOnDisabled="True"
                                     AutomationProperties.AutomationId="{Binding RootId, StringFormat='ThreadResolve-{0}'}" />
                             <Button Style="{StaticResource SpecReview.Action}" Content="{Binding Texts.Reopen}" Command="{Binding ReopenCommand}"
                                     Visibility="{Binding IsResolved, Converter={StaticResource BooleanToVisibilityConverter}}"
@@ -305,6 +329,13 @@
                                 AutomationProperties.AutomationId="{Binding Anchor, StringFormat='CommentAdd-{0}'}" />
                         <!-- The mark sits at the right end of the row: before the text it would push the text of one
                              changed step out of line with the other steps of its case. -->
+                        <!-- 要確認 on a Decision or case marked review: needed (decision-review-field); ✓ 已確認 once the
+                             developer approved the stop. -->
+                        <Border x:Name="LowMark" DockPanel.Dock="Right" Style="{StaticResource SpecReview.Mark}" Margin="8,1,0,0"
+                                Visibility="{Binding LowConfidenceText, Converter={StaticResource PresenceToVisibilityConverter}}">
+                            <TextBlock Text="{Binding LowConfidenceText}" FontWeight="Medium"
+                                       AutomationProperties.AutomationId="{Binding Anchor, StringFormat='LowConfidenceMark-{0}'}" />
+                        </Border>
                         <Border DockPanel.Dock="Right" Style="{StaticResource SpecReview.Mark}" Margin="8,1,0,0"
                                 Visibility="{Binding MarkText, Converter={StaticResource PresenceToVisibilityConverter}}">
                             <TextBlock Text="{Binding MarkText}" AutomationProperties.AutomationId="{Binding Anchor, StringFormat='ChangeMark-{0}'}" />
@@ -336,6 +367,11 @@
                                                Visibility="{Binding DetailDiff.Count, Converter={StaticResource PresenceToVisibilityConverter}}" />
                                 </StackPanel>
                             </DockPanel>
+                            <!-- 為什麼：the lead's review-why of a low-confidence line. -->
+                            <TextBlock FontSize="13" Margin="0,2,0,0" TextWrapping="Wrap" Foreground="{DynamicResource App.Brush.AttentionSmallText}"
+                                       Text="{Binding LowConfidenceWhy}"
+                                       Visibility="{Binding LowConfidenceWhy, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                       AutomationProperties.AutomationId="{Binding Anchor, StringFormat='LowConfidenceWhy-{0}'}" />
                         </StackPanel>
                     </DockPanel>
                 </Border>
@@ -385,6 +421,18 @@
             </DataTrigger>
             <DataTrigger Binding="{Binding IsRemoved}" Value="True">
                 <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource App.Brush.Failed}" />
+            </DataTrigger>
+            <!-- A low-confidence line waits in an orange tint; once approved its mark turns green. -->
+            <MultiDataTrigger>
+                <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding IsLowConfidence}" Value="True" />
+                    <Condition Binding="{Binding IsLowConfidenceChecked}" Value="False" />
+                </MultiDataTrigger.Conditions>
+                <Setter TargetName="Row" Property="Background" Value="{DynamicResource App.Brush.AttentionBackground}" />
+            </MultiDataTrigger>
+            <DataTrigger Binding="{Binding IsLowConfidenceChecked}" Value="True">
+                <Setter TargetName="LowMark" Property="Background" Value="{DynamicResource App.Brush.OkBackground}" />
+                <Setter TargetName="LowMark" Property="TextElement.Foreground" Value="{DynamicResource App.Brush.Ok}" />
             </DataTrigger>
         </DataTemplate.Triggers>
     </DataTemplate>

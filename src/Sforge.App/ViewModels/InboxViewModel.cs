@@ -7,6 +7,7 @@ using Sforge.App.Core.Cli;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Localization;
 using Sforge.App.Core.Permissions;
+using Sforge.App.Core.Review;
 using Sforge.App.Services;
 
 namespace Sforge.App.ViewModels;
@@ -33,6 +34,8 @@ public sealed partial class InboxViewModel : ObservableObject
     private readonly IChatPanel? _chat;
     private readonly IConversations? _conversations;
     private readonly IChatsPage? _chats;
+    private readonly IReviewStore? _reviews;
+    private readonly ISpecThreadOpener? _threads;
 
     private readonly Dictionary<InboxSectionKey, InboxSectionViewModel> _sections = [];
     private Dictionary<string, InboxItemViewModel> _items = new(StringComparer.Ordinal);
@@ -51,7 +54,9 @@ public sealed partial class InboxViewModel : ObservableObject
         TimeProvider time,
         IChatPanel? chat = null,
         IConversations? conversations = null,
-        IChatsPage? chats = null)
+        IChatsPage? chats = null,
+        IReviewStore? reviews = null,
+        ISpecThreadOpener? threads = null)
     {
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(localizer);
@@ -65,6 +70,8 @@ public sealed partial class InboxViewModel : ObservableObject
         _chat = chat;
         _conversations = conversations;
         _chats = chats;
+        _reviews = reviews;
+        _threads = threads;
         Title = localizer.Get("nav.inbox");
         Lead = localizer.Get("inbox.lead");
         LoadingText = localizer.Get("inbox.loading");
@@ -185,6 +192,7 @@ public sealed partial class InboxViewModel : ObservableObject
             case DecisionGroupItem group:
                 var cards = (DecisionGroupViewModel)Reuse(next, "decide:" + group.Workspace.Id, () => new DecisionGroupViewModel(group.Workspace.Id, _hub, _conversations, _folders, _notifications, _localizer, _time));
                 cards.Update(state, group.Workspace, group.Cards);
+                ShowSources(cards, group.Workspace);
                 view = cards;
                 time = null;
                 break;
@@ -206,6 +214,28 @@ public sealed partial class InboxViewModel : ObservableObject
         view.WorkspaceTitle = chat is not null ? ChatsViewModel.TitleOf(state, chat) : workspace?.Title;
         view.TimeText = time;
         return view;
+    }
+
+    // inbox-source: a card from a line comment names the comment and its line, and opens its thread on the 規格 tab.
+    // The review file is read only when a card has a comment.
+    private void ShowSources(DecisionGroupViewModel group, WorkspaceInfo workspace)
+    {
+        ReviewFile? review = null;
+        foreach (var card in group.Cards)
+        {
+            if (card.CommentId is not { } comment)
+            {
+                card.SetSource(null, null, null);
+                continue;
+            }
+
+            review ??= _reviews?.Load(workspace.Path) ?? ReviewFile.Empty;
+            var anchor = review.Comments.FirstOrDefault(c => string.Equals(c.Id, comment, StringComparison.Ordinal))?.Anchor;
+            card.SetSource(
+                SpecReviewViewModel.SourceText(_localizer, "inbox.card.source", comment, anchor),
+                "InboxCardSource-" + card.Key,
+                () => _threads?.OpenThread(workspace.Id, comment));
+        }
     }
 
     private InboxItemViewModel Reuse(Dictionary<string, InboxItemViewModel> next, string key, Func<InboxItemViewModel> create)
@@ -930,6 +960,34 @@ public sealed partial class DecisionCardViewModel : ObservableObject
     /// <summary>True while the card's answer is the one last sent (the chip reads 已送出).</summary>
     [ObservableProperty]
     private bool _isSent;
+
+    /// <summary>
+    /// For an entry with <c>comment: c&lt;n&gt;</c> (line-question, inbox-source): "來自留言 c&lt;n&gt; · &lt;line&gt;" on the 規格
+    /// tab (OpenCardSource-&lt;slug&gt;), "來自規格留言 c&lt;n&gt; · &lt;line&gt;" in the inbox; null for any other entry.
+    /// </summary>
+    [ObservableProperty]
+    private string? _sourceText;
+
+    /// <summary>The source link's AutomationId: OpenCardSource-&lt;slug&gt; on the 規格 tab, InboxCardSource-&lt;key&gt; in the inbox.</summary>
+    [ObservableProperty]
+    private string? _sourceAutomationId;
+
+    private Action? _openSource;
+
+    /// <summary>The source link: the thread of the comment on the 規格 tab (opened from the inbox).</summary>
+    [RelayCommand]
+    private void OpenSource() => _openSource?.Invoke();
+
+    /// <summary>The line comment the entry came from (<c>comment: c&lt;n&gt;</c>, line-question); null for any other entry.</summary>
+    internal string? CommentId => _entry.Fields?.GetValueOrDefault("comment")?.Trim() is { Length: > 0 } comment ? comment : null;
+
+    /// <summary>Sets the source line and what its link opens; null text for an entry without a comment.</summary>
+    internal void SetSource(string? text, string? automationId, Action? open)
+    {
+        SourceText = text;
+        SourceAutomationId = automationId;
+        _openSource = open;
+    }
 
     /// <summary>Picking 其他 shows its text box; picking it sets the card's draft answer.</summary>
     [ObservableProperty]

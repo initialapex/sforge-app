@@ -11,6 +11,7 @@ using Sforge.App.Core.Localization;
 using Sforge.App.Core.Permissions;
 using Sforge.App.Core.Review;
 using Sforge.App.Core.Setup;
+using Sforge.App.Core.Sketches;
 using Sforge.App.Services;
 
 namespace Sforge.App.ViewModels;
@@ -24,12 +25,24 @@ public interface IWorkspaceOpener
     void OpenFinished(string taskId);
 }
 
+/// <summary>
+/// Opens a workspace's 規格 tab at the thread of a line comment (inbox-source decision: the inbox card of an Open
+/// entry with <c>comment: c&lt;n&gt;</c>).
+/// </summary>
+public interface ISpecThreadOpener
+{
+    void OpenThread(string workspaceId, string commentId);
+}
+
 /// <summary>The tabs of the detail page, in their order.</summary>
 public enum DetailTab
 {
     Summary,
     Spec,
     Checks,
+
+    /// <summary>草圖 (placement decision): the mockup versions and the developer's sketches.</summary>
+    Sketch,
 }
 
 /// <summary>How a Progress line is marked: ☐, ☑, —, or ▶.</summary>
@@ -80,6 +93,9 @@ public sealed record BannerViewModel(BannerState State, string StateText, string
 
     /// <summary>The request id of the waiting card 到卡片 goes to (workshop-answer-design); null for other actions.</summary>
     public string? ActionCard { get; init; }
+
+    /// <summary>The kind of review stop the button opens (看 mockup, 到規格); null for other actions.</summary>
+    public ReviewStopKind? ActionStop { get; init; }
 
     public string? OpenCountText { get; init; }
 }
@@ -162,7 +178,7 @@ public sealed record FinishedResultViewModel(
 /// list and details slice. A singleton that subscribes to the hub once and shows one workspace at a time
 /// (page-lifetime decision).
 /// </summary>
-public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpener
+public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpener, ISpecThreadOpener
 {
     private const string VerifyPhase = "verify";
 
@@ -186,6 +202,9 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     /// <summary>The line comments of the 規格 tab (feature F).</summary>
     public SpecReviewViewModel Review { get; }
 
+    /// <summary>The 草圖 tab: the mockup versions under review and the developer's sketches.</summary>
+    public SketchTabViewModel Sketch { get; }
+
     // The last list row and details seen for the open workspace: they stay when it leaves the list (workspace-gone).
     private WorkspaceInfo? _workspace;
     private WorkspaceDetail? _detail;
@@ -197,6 +216,16 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
 
     // A merged or released workshop folds every step into one line (finished-design).
     private bool _foldAll;
+
+    // The lead's review stops and the developer's answers (review-files), read again with each details read and after
+    // an answer; _stopsFrom is the details they were read with.
+    private WorkspaceDetail? _stopsFrom;
+    private IReadOnlyList<ReviewStop> _stopList = [];
+    private IReadOnlyList<ReviewStopAnswer> _answerList = [];
+    private readonly IReviewStopStore? _stops;
+
+    // The version of the mockup stop that waits, which the 草圖 badge names; null when none waits.
+    private int? _waitingMockup;
 
     public WorkspaceDetailViewModel(
         ForgeHub hub,
@@ -238,7 +267,10 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     /// <summary>
     /// The container's constructor: <paramref name="archive"/> reads a finished workshop, <paramref name="files"/> opens
     /// its archived files, <paramref name="links"/> its PR (finished-design, open-archived-files); <paramref name="reviews"/>
-    /// keeps the 規格 review drafts of a live workshop.
+    /// keeps the 規格 review drafts of a live workshop; <paramref name="stops"/> reads the lead's review stops and keeps the
+    /// developer's answers, <paramref name="sketches"/> the 草圖 tab's sketches, which <paramref name="renderer"/> draws into
+    /// PNGs (review-files, handoff-format), and <paramref name="capture"/> takes what MockupView shows as a sketch's base
+    /// (mockup-host).
     /// </summary>
     public WorkspaceDetailViewModel(
         ForgeHub hub,
@@ -257,7 +289,11 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         IFileOpener? files,
         ILinkOpener? links,
         IReviewStore? reviews = null,
-        IAgentSessions? sessions = null)
+        IAgentSessions? sessions = null,
+        IReviewStopStore? stops = null,
+        ISketchStore? sketches = null,
+        ISketchRenderer? renderer = null,
+        IMockupCapture? capture = null)
     {
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(localizer);
@@ -277,7 +313,26 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         _files = files;
         _links = links;
         _sessions = sessions;
-        Review = new SpecReviewViewModel(hub, reviews, conversations, notifications, chat, localizer, time);
+        _stops = stops;
+        Review = new SpecReviewViewModel(hub, reviews, conversations, notifications, chat, localizer, time, stops);
+        Review.StopAnswered += (_, _) =>
+        {
+            _stopsFrom = null;
+            Build(_hub.State);
+        };
+        Sketch = new SketchTabViewModel(hub, stops, sketches, renderer, conversations, notifications, chat, files, localizer, time, capture);
+        Sketch.StopAnswered += (_, _) =>
+        {
+            _stopsFrom = null;
+            Build(_hub.State);
+        };
+        Sketch.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(SketchTabViewModel.DraftCount))
+            {
+                UpdateSketchBadge();
+            }
+        };
 
         BackText = localizer.Get("wsDetail.back");
         OpenFolderText = localizer.Get("wsDetail.openFolder");
@@ -286,6 +341,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         SummaryTabText = localizer.Get("wsDetail.tab.summary");
         SpecTabText = localizer.Get("wsDetail.tab.spec");
         ChecksTabText = localizer.Get("wsDetail.tab.checks");
+        SketchTabText = localizer.Get("wsDetail.tab.sketch");
         LoadingText = localizer.Get("wsDetail.loading");
         GoalTitle = localizer.Get("wsSummary.goal");
         NumbersTitle = localizer.Get("wsSummary.numbers");
@@ -328,6 +384,9 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     public string SpecTabText { get; }
 
     public string ChecksTabText { get; }
+
+    /// <summary>草圖 (DetailTab-Sketch).</summary>
+    public string SketchTabText { get; }
 
     public string LoadingText { get; }
 
@@ -390,6 +449,24 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     /// <summary>"N 待決定" on the 規格 tab; null when Open is empty.</summary>
     [ObservableProperty]
     private string? _specBadge;
+
+    /// <summary>
+    /// The 規格 tab's review stop badge (DetailBadge-SpecReview): 定稿 for a waiting spec-final stop, "確認 N" for a waiting
+    /// spec-mid stop; null when no spec stop waits.
+    /// </summary>
+    [ObservableProperty]
+    private string? _specReviewBadge;
+
+    /// <summary>
+    /// The 草圖 tab's badge (DetailBadge-Sketch): "審查 vN" (orange) while a mockup stop waits, else "N 草稿" (gray) for the
+    /// drafts with content; null otherwise.
+    /// </summary>
+    [ObservableProperty]
+    private string? _sketchBadge;
+
+    /// <summary>True while <see cref="SketchBadge"/> is 審查 vN (orange); N 草稿 is gray.</summary>
+    [ObservableProperty]
+    private bool _hasSketchReview;
 
     /// <summary>"N 等你檢查" on the 驗收 tab; null when no manual case waits.</summary>
     [ObservableProperty]
@@ -497,6 +574,18 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             SelectedTab = DetailTab.Summary;
             FocusCardRequested?.Invoke(this, card);
         }
+        else if (Banner?.ActionStop is ReviewStopKind.Mockup)
+        {
+            // 看 mockup: the waiting version on 草圖, with the focus on 接受.
+            SelectedTab = DetailTab.Sketch;
+            Sketch.ShowWaiting();
+        }
+        else if (Banner?.ActionStop is ReviewStopKind.SpecFinal or ReviewStopKind.SpecMid)
+        {
+            // 到規格 of a spec stop: the first item to check comes into view.
+            SelectedTab = DetailTab.Spec;
+            Review.GoToStop();
+        }
         else if (Banner?.ActionTab is { } tab)
         {
             SelectedTab = tab;
@@ -554,6 +643,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     public async Task OpenFinishedAsync(string taskId)
     {
         ArgumentException.ThrowIfNullOrEmpty(taskId);
+        Review.ClearPendingScroll();
         _workspace = null;
         _detail = null;
         _showEarlier = _showLater = false;
@@ -669,6 +759,13 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         var open = req.Open.Count;
         // Nothing waits for the developer: Open entries left at abandon can no longer be answered.
         SpecBadge = ChecksWaitingBadge = null;
+        SpecReviewBadge = SketchBadge = null;
+        _waitingMockup = null;
+        Sketch.ShowFinished(
+            task.Id,
+            folder,
+            folder is null ? [] : _stops?.ReadStops(folder) ?? [],
+            folder is null ? [] : _stops?.ReadAnswers(folder) ?? []);
         var failed = checks.Count(c => c.Result == CaseResult.Fail);
         ChecksFailedBadge = failed > 0 ? _localizer.Format("wsDetail.badge.failed", failed) : null;
         ChecksHint = null;
@@ -764,6 +861,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     public void Open(string workspaceId)
     {
         ArgumentNullException.ThrowIfNull(workspaceId);
+        Review.ClearPendingScroll();
         IsFinished = false;
         Result = null;
         ArchiveNoteText = OpenPrText = null;
@@ -791,6 +889,28 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         _ = _details.RefreshDetailAsync(workspaceId);
         _chat?.Follow(workspaceId);
         _navigation.NavigateTo<WorkspaceDetailViewModel>();
+    }
+
+    /// <summary>
+    /// Shows the workspace on its 規格 tab and asks the view to scroll to the thread of <paramref name="commentId"/>
+    /// (Thread-c&lt;n&gt;) through <see cref="SpecReviewViewModel.ScrollRequested"/>, or
+    /// <see cref="SpecReviewViewModel.PendingScroll"/> when the view is created later.
+    /// </summary>
+    public void OpenThread(string workspaceId, string commentId)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(workspaceId);
+        ArgumentException.ThrowIfNullOrEmpty(commentId);
+        if (IsFinished || !string.Equals(WorkspaceId, workspaceId, StringComparison.Ordinal))
+        {
+            Open(workspaceId);
+        }
+        else
+        {
+            _navigation.NavigateTo<WorkspaceDetailViewModel>();
+        }
+
+        SelectedTab = DetailTab.Spec;
+        Review.ScrollToThread(commentId);
     }
 
     [RelayCommand]
@@ -883,7 +1003,20 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         ChecksWaitingBadge = waiting > 0 ? _localizer.Format("wsDetail.badge.waiting", waiting) : null;
         ChecksFailedBadge = failed > 0 ? _localizer.Format("wsDetail.badge.failed", failed) : null;
 
-        Banner = BannerOf(state, workspace, status, req, waiting);
+        // review-stop, spec-review-stop: at most one mockup version and one spec stop wait (newest-stop-waits).
+        ReadStops(workspace);
+        var waitingStops = ReviewStops.Waiting(_stopList, _answerList);
+        var mockupStop = waitingStops.FirstOrDefault(s => s.Kind == ReviewStopKind.Mockup);
+        var specStop = waitingStops.FirstOrDefault(s => s.Kind != ReviewStopKind.Mockup);
+        var lowCount = LowConfidenceCount(req);
+        SpecReviewBadge = specStop is null ? null
+            : specStop.Kind == ReviewStopKind.SpecFinal ? _localizer.Get("specStop.badge.final")
+            : _localizer.Format("specStop.badge.mid", lowCount);
+        Sketch.Update(state, workspace, _stopList, _answerList);
+        _waitingMockup = mockupStop is null ? null : mockupStop.Version ?? 0;
+        UpdateSketchBadge();
+
+        Banner = BannerOf(state, workspace, status, req, waiting, mockupStop, specStop, lowCount);
         BuildAgentCards(state, workspace.Id, workspace.Branch, req);
         Goal = req.Goal;
         Numbers =
@@ -896,7 +1029,9 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         FoldProgress();
         OpenCards = [.. req.Open.Select(o => OpenCard(o, req.Open))];
         OpenGroup = OpenGroupOf(state, workspace, req.Open);
-        Review.Update(state, workspace, _detail!, req, OpenGroup);
+        // The 規格 tab keeps showing the newest spec stop after its answer (its green or gray state).
+        var shownSpec = ReviewStops.NewestSpec(_stopList);
+        Review.Update(state, workspace, _detail!, req, OpenGroup, shownSpec, shownSpec is null ? null : ReviewStops.AnswerOf(shownSpec, _answerList));
         Decisions = [.. req.Decisions.Select(d => new DecisionItemViewModel(d.Name, d.Decision ?? string.Empty, d.Why, d.By))];
         Cases = [.. req.Acceptance.Select(c => new CaseItemViewModel(c.Id, c.Level, c.Given, Numbered(c.Steps), c.Evidence))];
         ManualCases = [.. checks.Where(c => IsManual(c.Level))];
@@ -921,9 +1056,55 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         Phases = [.. WorkspacesViewModel.Phases.Select((name, k) => new PhaseStepViewModel(name, segments[k]))];
     }
 
+    // The stops of the workspace once per details read (the watcher reads the details again when review-stop.json
+    // changes) and after the developer's answer.
+    private void ReadStops(WorkspaceInfo workspace)
+    {
+        if (_stops is null || (_stopsFrom is not null && ReferenceEquals(_stopsFrom, _detail)))
+        {
+            return;
+        }
+
+        _stopsFrom = _detail;
+        _stopList = _stops.ReadStops(workspace.Path);
+        _answerList = _stops.ReadAnswers(workspace.Path);
+    }
+
+    // DetailBadge-Sketch: "審查 vN" while a mockup stop waits, else "N 草稿" for the drafts with something drawn.
+    private void UpdateSketchBadge()
+    {
+        HasSketchReview = !IsFinished && _waitingMockup is not null;
+        SketchBadge = IsFinished ? null
+            : _waitingMockup is { } version ? _localizer.Format("sketch.badge.review", version)
+            : Sketch.DraftCount > 0 ? _localizer.Format("sketch.badge.drafts", Sketch.DraftCount)
+            : null;
+    }
+
+    // Leaving 草圖 brings back the header and the chat panel that 放大畫面 folded.
+    partial void OnSelectedTabChanged(DetailTab value)
+    {
+        if (value != DetailTab.Sketch && Sketch.IsFocusMode)
+        {
+            Sketch.ToggleFocusCommand.Execute(null);
+        }
+    }
+
+    // The Decisions and cases marked review: needed (decision-review-field).
+    private static int LowConfidenceCount(ReqView req) =>
+        req.Decisions.Count(d => IsNeeded(d.Fields?.GetValueOrDefault("review")))
+        + req.Acceptance.Count(c => IsNeeded(c.Review) || IsNeeded(c.Fields?.GetValueOrDefault("review")));
+
+    private static bool IsNeeded(string? review) => string.Equals(review?.Trim(), "needed", StringComparison.OrdinalIgnoreCase);
+
     private void ClearContent()
     {
         SpecBadge = ChecksWaitingBadge = ChecksFailedBadge = ChecksHint = null;
+        SpecReviewBadge = SketchBadge = null;
+        _waitingMockup = null;
+        Sketch.Clear();
+        _stopsFrom = null;
+        _stopList = [];
+        _answerList = [];
         Banner = null;
         AgentCards.Clear();
         Receipt = null;
@@ -949,10 +1130,11 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     }
 
     // The first rule that applies (banner-design decision; the app's session: entry-points and now-card-failed decisions).
-    private BannerViewModel BannerOf(HubState state, WorkspaceInfo workspace, WorkspaceStatus status, ReqView req, int waitingManual)
+    private BannerViewModel BannerOf(
+        HubState state, WorkspaceInfo workspace, WorkspaceStatus status, ReqView req, int waitingManual, ReviewStop? mockupStop, ReviewStop? specStop, int lowCount)
     {
         var unlocked = req.Open.Count(o => !IsLocked(o, req.Open));
-        var (bannerState, text, timed, action) = Rule(state, workspace.Id, status, unlocked, waitingManual);
+        var (bannerState, text, timed, action) = Rule(state, workspace.Id, status, unlocked, waitingManual, mockupStop, specStop, lowCount);
         var time = timed && status.At is { } at
             ? _localizer.Format("workspaces.updated", WorkspacesViewModel.Ago(_localizer, _time, at))
             : null;
@@ -967,7 +1149,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         };
 
         // The Open rule's own message already counts them; any other rule that wins gets the chip.
-        var isOpenRule = action?.Tab == DetailTab.Spec;
+        var isOpenRule = action?.Tab == DetailTab.Spec && action?.Stop is null;
         return new BannerViewModel(
             bannerState,
             _localizer.Get(stateKey),
@@ -982,6 +1164,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             ActionTab = action?.Tab,
             ActionFocus = action?.Focus,
             ActionCard = action?.Card,
+            ActionStop = action?.Stop,
             OpenCountText = !isOpenRule && unlocked > 0 ? _localizer.Format("wsBanner.openCount", unlocked) : null,
         };
     }
@@ -998,8 +1181,8 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     }
 
     // (state, message, whether line 2 shows the update time, the button) of the first rule that applies.
-    private (BannerState State, string Text, bool Timed, (string TextKey, DetailTab? Tab, ChatFocus? Focus, string? Card)? Action) Rule(
-        HubState state, string workspaceId, WorkspaceStatus status, int unlockedOpen, int waitingManual)
+    private (BannerState State, string Text, bool Timed, (string TextKey, DetailTab? Tab, ChatFocus? Focus, string? Card, ReviewStopKind? Stop)? Action) Rule(
+        HubState state, string workspaceId, WorkspaceStatus status, int unlockedOpen, int waitingManual, ReviewStop? mockupStop, ReviewStop? specStop, int lowCount)
     {
         var session = WorkspaceSessions.Find(state, workspaceId);
         if (session is not null && state.Permissions.FirstOrDefault(p => p.Ask.SessionId == session.SessionId) is { } permission)
@@ -1008,12 +1191,27 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
                 ? _localizer.Format("wsSummary.now.question", questions.Count, Headers(questions))
                 : _localizer.Format("wsSummary.now.permission", permission.Ask.ToolName);
             // The card waits on 概要 (workshop-answer-design): 到卡片 goes to the oldest, the first card shown.
-            return (BannerState.Waiting, waits, false, ("wsSummary.now.goToCard", null, null, permission.Ask.RequestId));
+            return (BannerState.Waiting, waits, false, ("wsSummary.now.goToCard", null, null, permission.Ask.RequestId, null));
         }
 
         if (status.Activity == SessionActivity.Failed)
         {
-            return (BannerState.Failed, _localizer.Get("wsSummary.now.failed"), true, ("inbox.failed.log", null, ChatFocus.End, null));
+            return (BannerState.Failed, _localizer.Get("wsSummary.now.failed"), true, ("inbox.failed.log", null, ChatFocus.End, null, null));
+        }
+
+        // banner-order: the review stop the lead waits on comes after the app agent's prompts and failure, before a
+        // terminal agent that waits; a mockup before the spec.
+        if (mockupStop is not null)
+        {
+            return (BannerState.Waiting, _localizer.Format("wsBanner.mockupReview", mockupStop.Version ?? 0), false,
+                ("wsBanner.showMockup", DetailTab.Sketch, null, null, ReviewStopKind.Mockup));
+        }
+
+        if (specStop is not null)
+        {
+            var isFinal = specStop.Kind == ReviewStopKind.SpecFinal;
+            return (BannerState.Waiting, isFinal ? _localizer.Get("wsBanner.specFinal") : _localizer.Format("wsBanner.specMid", lowCount), false,
+                ("wsSummary.now.goToSpec", DetailTab.Spec, null, null, specStop.Kind));
         }
 
         // The app's own wait is the permission prompt above.
@@ -1025,13 +1223,13 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         // What waits for the developer wins over a working agent (color-priority decision).
         if (unlockedOpen > 0)
         {
-            return (BannerState.Waiting, _localizer.Format("wsSummary.now.open", unlockedOpen), false, ("wsSummary.now.goToSpec", DetailTab.Spec, null, null));
+            return (BannerState.Waiting, _localizer.Format("wsSummary.now.open", unlockedOpen), false, ("wsSummary.now.goToSpec", DetailTab.Spec, null, null, null));
         }
 
         // WaitingForYou exists in phase verify only; a manual case that failed at HEAD waits for the agent.
         if (waitingManual > 0)
         {
-            return (BannerState.Waiting, _localizer.Format("wsSummary.now.manual", waitingManual), false, ("wsSummary.now.startChecks", DetailTab.Checks, null, null));
+            return (BannerState.Waiting, _localizer.Format("wsSummary.now.manual", waitingManual), false, ("wsSummary.now.startChecks", DetailTab.Checks, null, null, null));
         }
 
         if (status.Activity == SessionActivity.Working)
@@ -1040,7 +1238,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             var text = status.Subagents.Count > 0 ? _localizer.Get("wsSummary.now.subagent") : null;
             return status.IsTerminal
                 ? (BannerState.Running, text ?? _localizer.Get("wsSummary.now.running"), true, null)
-                : (BannerState.Running, text ?? _localizer.Get("wsSummary.now.working"), false, ("wsSummary.now.showChat", null, ChatFocus.None, null));
+                : (BannerState.Running, text ?? _localizer.Get("wsSummary.now.working"), false, ("wsSummary.now.showChat", null, ChatFocus.None, null, null));
         }
 
         // Finished: the PR is merged, as the inbox's merge check reports (finished-source decision); no button.
@@ -1050,7 +1248,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         }
 
         return (BannerState.Idle, _localizer.Get("wsSummary.now.idle"), true,
-            session is null ? null : ("wsSummary.now.showChat", null, ChatFocus.None, null));
+            session is null ? null : ("wsSummary.now.showChat", null, ChatFocus.None, null, null));
     }
 
     // The prompts the workspace's app session waits on, oldest first (card-place, card-scope, permission-in-workshop),
