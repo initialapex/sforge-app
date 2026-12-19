@@ -79,6 +79,26 @@ public sealed class NarrowDetailLayoutTests
         Assert.DoesNotContain(boxes, a => boxes.Any(b => a != b && Overlap(a, b)));
     });
 
+    // 754 is the height below the title bar of the default 800 window; 454 that of the smallest one (500).
+    [Theory]
+    [InlineData(AppLocale.TraditionalChinese, Smallest, 754)]
+    [InlineData(AppLocale.English, Smallest, 754)]
+    [InlineData(AppLocale.English, Smallest, 454)]
+    [InlineData(AppLocale.English, Default, 454)]
+    public void TheHeader_LeavesRoomForTheSpec_AndShowsItsButtons(AppLocale locale, double width, double height) => AppResources.Run(() =>
+    {
+        var view = Show(Page(StopState.Draft, locale), width, height);
+
+        var content = Bounds((FrameworkElement)view.FindName("Scroller"), view);
+        Assert.True(content.Height >= 80 && content.Bottom <= height, $"The spec has {content}.");
+        Assert.True(Bounds(Element(view, "DetailTitle"), view).Height < 60, "The title is a narrow column.");
+        Assert.True(Bounds(Element(view, "DetailBanner"), view).Height < 200, "The banner's text is a narrow column.");
+        foreach (var id in new[] { "DetailOpenFolder", "DetailOpenTerminal", "DetailAbandon", "DetailBannerAction" })
+        {
+            Assert.True(Bounds(Element(view, id), view).Right <= width - 24 + 0.5, $"{id} is cut on the right.");
+        }
+    });
+
     private static WorkspaceDetailViewModel Page(StopState state, AppLocale locale)
     {
         var s = new StopHarness();

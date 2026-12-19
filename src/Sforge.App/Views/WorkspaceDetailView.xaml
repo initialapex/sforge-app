@@ -537,8 +537,14 @@
 
     <!-- Screen D of the confirmed prototype (APP-16): header, tabs 概要 | 規格 | 驗收, and the tab's content. -->
     <DockPanel Background="{DynamicResource App.Brush.Surface}">
-        <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource App.Brush.Line}" BorderThickness="0,0,0,1" Padding="24,14,24,0">
-            <StackPanel>
+        <!-- The header leaves the tab's content at least 80 px (the margins that cancel out): in a window too small for both the
+             header scrolls. -->
+        <Border DockPanel.Dock="Top" Margin="0,0,0,80" BorderBrush="{DynamicResource App.Brush.Line}" BorderThickness="0,0,0,1">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" AutomationProperties.AutomationId="DetailHeader">
+            <ScrollViewer.Resources>
+                <Style TargetType="ScrollBar" BasedOn="{StaticResource App.ThinScrollBar}" />
+            </ScrollViewer.Resources>
+            <StackPanel Margin="24,14,24,0">
                 <!-- 放大畫面 of 草圖 folds everything above the tab strip (sketch-tab-v2). -->
                 <StackPanel Visibility="{Binding Sketch.IsFocusMode, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
                 <Button Style="{StaticResource BackButton}" Content="{Binding BackText}" Command="{Binding BackCommand}"
@@ -1206,9 +1212,10 @@
                 </StackPanel>
                 </StackPanel>
             </StackPanel>
+            </ScrollViewer>
         </Border>
 
-        <Grid>
+        <Grid Margin="0,-80,0,0">
         <!-- 草圖 fills the area itself (its canvas scales to fit); every other tab scrolls. -->
         <sketch:SketchTabView DataContext="{Binding Sketch}"
                               Visibility="{Binding DataContext.SelectedTab, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource EqualsParameter}, ConverterParameter={x:Static vm:DetailTab.Sketch}}" />
