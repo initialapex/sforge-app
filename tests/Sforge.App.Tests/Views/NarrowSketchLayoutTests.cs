@@ -1,5 +1,7 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Threading;
 using Sforge.App.Core.Localization;
 using Sforge.App.Core.Review;
@@ -31,6 +33,20 @@ public sealed class NarrowSketchLayoutTests
         Older,
     }
 
+    public static TheoryData<Bar, AppLocale, double> Bars()
+    {
+        var bars = new TheoryData<Bar, AppLocale, double>();
+        foreach (var bar in Enum.GetValues<Bar>())
+        {
+            foreach (var (locale, width) in Sizes())
+            {
+                bars.Add(bar, locale, width);
+            }
+        }
+
+        return bars;
+    }
+
     public static TheoryData<AppLocale, double> Windows()
     {
         var windows = new TheoryData<AppLocale, double>();
@@ -41,6 +57,30 @@ public sealed class NarrowSketchLayoutTests
 
         return windows;
     }
+
+    [Theory]
+    [MemberData(nameof(Bars))]
+    public void TheReviewBar_ShowsAllOfItsTextAndButtons_AndLeavesTheMockupRoom(Bar state, AppLocale locale, double width) => AppResources.Run(() =>
+    {
+        var page = Page(state, locale);
+        var mockup = Assert.IsType<MockupViewModel>(page.Sketch.SelectedMockup);
+        var view = Show(page, width, Height);
+
+        foreach (var isOpen in new[] { false, true })
+        {
+            mockup.IsSummaryOpen = isOpen;
+            view.UpdateLayout();
+
+            var shown = AssertWhole(
+                view, "MockupReviewBar", width,
+                ["MockupReviewState", "MockupProposalToggle", "MockupOpenBrowser", "MockupNoSession", "MockupStartSession", "MockupFeedback", "MockupAccept"]);
+            Assert.Equal(state switch { Bar.Waiting => 5, Bar.NoSession => 7, _ => 4 }, shown);
+            var room = Bounds(Element(view, "MockupView"), view);
+            Assert.True(room.Height >= (isOpen ? 64 : 110) && room.Bottom <= Height + 0.5, $"The mockup has {room}.");
+        }
+
+        Assert.True(Bounds(Element(view, "MockupProposalText"), view).Height > 10, "The note does not show.");
+    });
 
     [Theory]
     [MemberData(nameof(Windows))]
@@ -91,6 +131,22 @@ public sealed class NarrowSketchLayoutTests
             Assert.True(Holds(pills, box), $"{id} {box} is cut by {pills}.");
         }
     });
+
+    // Every shown part of the bar lies whole inside its padding, is not trimmed, and covers no other part. The number of them.
+    private static int AssertWhole(WorkspaceDetailView view, string barId, double width, string[] ids)
+    {
+        var bar = Bounds(Element(view, barId), view);
+        var parts = ids.Select(id => Find(view, id)).OfType<FrameworkElement>().ToList();
+        Assert.All(parts, part =>
+        {
+            var (id, box) = (AutomationProperties.GetAutomationId(part), Bounds(part, view));
+            Assert.True(box.Left >= Side - 0.5 && box.Right <= width - Side + 0.5 && box.Top >= bar.Top && box.Bottom <= bar.Bottom, $"{id} {box} lies outside the bar {bar}.");
+            Assert.True(LayoutInformation.GetLayoutClip(part) is null, $"{id} is cut.");
+        });
+        var boxes = parts.Select(p => Bounds(p, view)).ToList();
+        Assert.DoesNotContain(boxes, a => boxes.Any(b => a != b && Overlap(a, b)));
+        return parts.Count;
+    }
 
     private static void AssertInStrip(WorkspaceDetailView view, DetailTab tab)
     {

@@ -295,30 +295,12 @@
                                 </Style.Triggers>
                             </Style>
                         </Border.Style>
-                        <DockPanel>
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                <Button Style="{StaticResource Sketch.Action}" Content="{Binding DataContext.Texts.OpenBrowser, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                        Command="{Binding OpenBrowserCommand}" ToolTip="{Binding Path}"
-                                        AutomationProperties.AutomationId="MockupOpenBrowser" />
-                                <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Margin="12,0,0,0" VerticalAlignment="Center"
-                                           Text="{Binding DataContext.Texts.MockupNoSession, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                           Visibility="{Binding ShowsNoSession, Converter={StaticResource BooleanToVisibilityConverter}}"
-                                           AutomationProperties.AutomationId="MockupNoSession" />
-                                <Button Style="{StaticResource Sketch.Action}" Command="{Binding StartSessionCommand}"
-                                        Content="{Binding DataContext.Texts.StartSession, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                        Visibility="{Binding ShowsNoSession, Converter={StaticResource BooleanToVisibilityConverter}}"
-                                        AutomationProperties.AutomationId="MockupStartSession" />
-                                <Button Style="{StaticResource Sketch.Action}" Content="{Binding FeedbackText}" Command="{Binding FeedbackCommand}"
-                                        Visibility="{Binding ShowsFeedback, Converter={StaticResource BooleanToVisibilityConverter}}"
-                                        AutomationProperties.AutomationId="MockupFeedback" />
-                                <Button Style="{StaticResource Sketch.PrimaryAction}" Content="{Binding AcceptText}" Command="{Binding AcceptCommand}"
-                                        Visibility="{Binding ShowsAccept, Converter={StaticResource BooleanToVisibilityConverter}}"
-                                        AutomationProperties.AutomationId="MockupAccept" />
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <!-- The buttons go below the text unless all of it fits beside them on one line (narrow-window). -->
+                        <views:TextAndActionsPanel>
+                            <WrapPanel VerticalAlignment="Center">
                                 <TextBlock FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,0"
                                            Text="{Binding Version, StringFormat='mockup v{0}'}" />
-                                <TextBlock FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding StateText}"
+                                <TextBlock FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0" TextWrapping="Wrap" Text="{Binding StateText}"
                                            AutomationProperties.AutomationId="MockupReviewState">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock">
@@ -336,16 +318,36 @@
                                         </Style>
                                     </TextBlock.Style>
                                 </TextBlock>
-                                <Button Style="{StaticResource Sketch.TextAction}" Content="{Binding SummaryToggleText}" Command="{Binding ToggleSummaryCommand}"
+                                <Button Style="{StaticResource Sketch.TextAction}" Margin="0" Content="{Binding SummaryToggleText}" Command="{Binding ToggleSummaryCommand}"
                                         Visibility="{Binding HasSummary, Converter={StaticResource BooleanToVisibilityConverter}}"
                                         AutomationProperties.AutomationId="MockupProposalToggle" />
-                            </StackPanel>
-                        </DockPanel>
+                            </WrapPanel>
+                            <WrapPanel VerticalAlignment="Center" Margin="-8,-6,0,0">
+                                <Button Margin="8,6,0,0" Style="{StaticResource Sketch.Action}" Content="{Binding DataContext.Texts.OpenBrowser, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        Command="{Binding OpenBrowserCommand}" ToolTip="{Binding Path}"
+                                        AutomationProperties.AutomationId="MockupOpenBrowser" />
+                                <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Margin="12,6,0,0" VerticalAlignment="Center"
+                                           Text="{Binding DataContext.Texts.MockupNoSession, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                           Visibility="{Binding ShowsNoSession, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                           AutomationProperties.AutomationId="MockupNoSession" />
+                                <Button Margin="8,6,0,0" Style="{StaticResource Sketch.Action}" Command="{Binding StartSessionCommand}"
+                                        Content="{Binding DataContext.Texts.StartSession, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        Visibility="{Binding ShowsNoSession, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                        AutomationProperties.AutomationId="MockupStartSession" />
+                                <Button Margin="8,6,0,0" Style="{StaticResource Sketch.Action}" Content="{Binding FeedbackText}" Command="{Binding FeedbackCommand}"
+                                        Visibility="{Binding ShowsFeedback, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                        AutomationProperties.AutomationId="MockupFeedback" />
+                                <Button Margin="8,6,0,0" Style="{StaticResource Sketch.PrimaryAction}" Content="{Binding AcceptText}" Command="{Binding AcceptCommand}"
+                                        Visibility="{Binding ShowsAccept, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                        AutomationProperties.AutomationId="MockupAccept" />
+                            </WrapPanel>
+                        </views:TextAndActionsPanel>
                     </Border>
                 </GroupBox>
 
-                <!-- MockupProposalText: the lead's note of this version under the review bar (mockup-summary). -->
-                <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource App.Brush.Line}" BorderThickness="0,0,0,1"
+                <!-- MockupProposalText: the lead's note of this version under the review bar (mockup-summary). The margins that
+                     cancel out leave the mockup 64 px of a low window: the note scrolls in the rest. -->
+                <Border DockPanel.Dock="Top" Margin="0,0,0,64" BorderBrush="{DynamicResource App.Brush.Line}" BorderThickness="0,0,0,1"
                         Background="{DynamicResource App.Brush.Background}" Padding="24,8"
                         Visibility="{Binding IsSummaryOpen, Converter={StaticResource BooleanToVisibilityConverter}}">
                     <ScrollViewer MaxHeight="120" VerticalScrollBarVisibility="Auto">
@@ -355,6 +357,15 @@
                 </Border>
 
                 <Grid Background="{DynamicResource App.Brush.Sunken}">
+                    <Grid.Style>
+                        <Style TargetType="Grid">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsSummaryOpen}" Value="True">
+                                    <Setter Property="Margin" Value="0,-64,0,0" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Grid.Style>
                     <TextBlock Style="{StaticResource App.Muted}" MaxWidth="520" TextWrapping="Wrap" TextAlignment="Center"
                                HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="14" Text="{Binding MissingText}"
                                Visibility="{Binding MissingText, Converter={StaticResource PresenceToVisibilityConverter}}"

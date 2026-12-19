@@ -15,15 +15,18 @@ public sealed class TextAndActionsPanel : Panel
 
     private bool _isBelow;
 
-    /// <summary>The least width of the text beside the buttons.</summary>
-    public double MinTextWidth { get; set; }
+    /// <summary>
+    /// The least width of the text beside the buttons. When it is not set, the whole text on one line; its own right margin
+    /// then is the gap to the buttons.
+    /// </summary>
+    public double MinTextWidth { get; set; } = double.PositiveInfinity;
 
     protected override Size MeasureOverride(Size availableSize)
     {
         var (text, actions) = (InternalChildren[0], InternalChildren[1]);
         actions.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         var taken = Taken(actions);
-        _isBelow = taken > 0 && availableSize.Width - taken < MinTextWidth;
+        _isBelow = taken > 0 && availableSize.Width - taken < LeastTextWidth(text);
         if (_isBelow)
         {
             actions.Measure(new Size(availableSize.Width, double.PositiveInfinity));
@@ -56,6 +59,18 @@ public sealed class TextAndActionsPanel : Panel
         return finalSize;
     }
 
+    private double LeastTextWidth(UIElement text)
+    {
+        if (double.IsFinite(MinTextWidth))
+        {
+            return MinTextWidth;
+        }
+
+        text.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        return text.DesiredSize.Width;
+    }
+
     // The width the buttons take beside the text; nothing when there are none.
-    private static double Taken(UIElement actions) => actions.DesiredSize.Width > 0 ? actions.DesiredSize.Width + ColumnGap : 0;
+    private double Taken(UIElement actions) =>
+        actions.DesiredSize.Width > 0 ? actions.DesiredSize.Width + (double.IsFinite(MinTextWidth) ? ColumnGap : 0) : 0;
 }
