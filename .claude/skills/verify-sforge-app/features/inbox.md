@@ -99,7 +99,7 @@ state file. Delete the fixture folder afterwards.
   InboxViewModelTests, ShellInboxTests).
 
 ### inbox.line-source  [auto]
-- Evidence: `dotnet test -c Release --filter "AC=inbox.line-source"` (LineDecisionTests).
+- Evidence: `dotnet test -c Release --filter "AC=inbox.line-source"` (LineDecisionTests, OpenThreadViewTests).
 
 ### inbox.hub-sent / inbox.card-answerable / inbox.card-send / inbox.card-sent / inbox.card-send-failed / inbox.card-send-confirm  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (HubInboxTests, InboxViewModelTests).

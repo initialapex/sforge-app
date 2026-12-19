@@ -218,6 +218,18 @@ public sealed partial class SpecReviewViewModel : ObservableObject
     /// </summary>
     public event EventHandler<string>? ScrollRequested;
 
+    // The comment whose thread the developer asked to see, until a view scrolled to it.
+    private string? _pendingThread;
+
+    /// <summary>
+    /// The thread a view still has to scroll to (Thread-c&lt;n&gt;), for a view created after <see cref="ScrollRequested"/>
+    /// was raised, as from the inbox; null when there is none or the req is not read yet.
+    /// </summary>
+    public string? PendingScroll => _req is not null && _pendingThread is { } id ? "Thread-" + id : null;
+
+    /// <summary>The view scrolled, or the developer left: <see cref="PendingScroll"/> is over.</summary>
+    internal void ClearPendingScroll() => _pendingThread = null;
+
     /// <summary>True while review-stop.json has a spec stop for this workspace (SpecReviewStop); false without one.</summary>
     [ObservableProperty]
     private bool _showsStop;
@@ -364,16 +376,36 @@ public sealed partial class SpecReviewViewModel : ObservableObject
         NextLowConfidence();
     }
 
-    /// <summary>The thread of <paramref name="commentId"/> (Thread-c&lt;n&gt;), shown first when a filter hides its line.</summary>
+    /// <summary>
+    /// The thread of <paramref name="commentId"/> (Thread-c&lt;n&gt;), shown first when a filter hides its line; once the
+    /// req is read when it is not yet.
+    /// </summary>
     internal void ScrollToThread(string commentId)
     {
-        if (_threads.GetValueOrDefault(commentId) is { } thread && _lines.GetValueOrDefault(thread.Anchor) is { IsShown: false })
+        _pendingThread = commentId;
+        RequestPendingScroll();
+    }
+
+    private void RequestPendingScroll()
+    {
+        if (PendingScroll is not { } target)
+        {
+            return;
+        }
+
+        if (_threads.GetValueOrDefault(_pendingThread!) is not { } thread)
+        {
+            ClearPendingScroll();
+            return;
+        }
+
+        if (_lines.GetValueOrDefault(thread.Anchor) is { IsShown: false })
         {
             ChangesOnly = false;
             LowConfidenceOnly = false;
         }
 
-        RequestScroll("Thread-" + commentId);
+        RequestScroll(target);
     }
 
     partial void OnLowConfidenceOnlyChanged(bool value) => Filter();
@@ -524,6 +556,7 @@ public sealed partial class SpecReviewViewModel : ObservableObject
         }
 
         Rebuild();
+        RequestPendingScroll();
     }
 
     /// <summary>Nothing to show: the workspace is gone or its details are not read.</summary>

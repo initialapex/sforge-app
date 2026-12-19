@@ -643,6 +643,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     public async Task OpenFinishedAsync(string taskId)
     {
         ArgumentException.ThrowIfNullOrEmpty(taskId);
+        Review.ClearPendingScroll();
         _workspace = null;
         _detail = null;
         _showEarlier = _showLater = false;
@@ -860,6 +861,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     public void Open(string workspaceId)
     {
         ArgumentNullException.ThrowIfNull(workspaceId);
+        Review.ClearPendingScroll();
         IsFinished = false;
         Result = null;
         ArchiveNoteText = OpenPrText = null;
@@ -891,7 +893,8 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
 
     /// <summary>
     /// Shows the workspace on its 規格 tab and asks the view to scroll to the thread of <paramref name="commentId"/>
-    /// (Thread-c&lt;n&gt;) through <see cref="SpecReviewViewModel.ScrollRequested"/>.
+    /// (Thread-c&lt;n&gt;) through <see cref="SpecReviewViewModel.ScrollRequested"/>, or
+    /// <see cref="SpecReviewViewModel.PendingScroll"/> when the view is created later.
     /// </summary>
     public void OpenThread(string workspaceId, string commentId)
     {
