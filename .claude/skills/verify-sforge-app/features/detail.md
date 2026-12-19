@@ -190,6 +190,9 @@ banner, the stop row), the buttons go below the text and wrap. With the chat pan
 the default window size and stacked at 985 px; zh-TW / English heights: 51-82 / 51-114 px at 1280, 51-106 / 51-162 at 985,
 66-218 / 82-250 at 800 (the window's least width). The content below the header (`Scroller`, or the 草圖 tab) keeps at
 least 80 px: a header that does not fit above it scrolls (`DetailHeader`, a thin bar on its right), as at 800 x 800.
+The tab strip (`DetailTabs`) scrolls sideways under the wheel or the Tab key when the four tabs do not fit (zh-TW at 800,
+English at 985 and 800 with the badges of two stops), with a thin bar under it only then. The selected tab comes whole into
+view when it is selected (the banner's button too) and when the window gets narrower.
 
 Low confidence: a Decision with `review: needed` (its `review-why` under it) and a case with `review: needed` (its
 first line) are marked 要確認 (`LowConfidenceMark-<anchor>`, `LowConfidenceWhy-<anchor>` "為什麼：…") on an orange
@@ -231,6 +234,7 @@ in 待決定 (one hub draft) and goes with 送出 review. Its card in 待決定 
 | `DetailAbandonReason`, `DetailAbandonReasonHelp`, `DetailAbandonReadError`, `DetailAbandonError`, `DetailAbandonBusy` | Reason box and help, read failure, abandon failure, progress line |
 | `DetailAbandonCancel`, `DetailAbandonRetry`, `DetailAbandonConfirm` | 取消, 重試 (after a failed read only), 放棄工作區 |
 | `DetailPhaseBar`, `DetailPhase-<name>` | The bar (Name = phase; control type Custom) and each segment's label |
+| `DetailTabs` | The tab strip; a tab outside its rectangle is scrolled out (its IsOffscreen stays false) |
 | `DetailTab-Summary`, `DetailTab-Spec`, `DetailTab-Checks`, `DetailTab-Sketch` | Tab RadioButtons; the selected one: UIA SelectionItemPattern.IsSelected (only the selected tab's content ids are in the tree) |
 | `DetailBadge-Spec`, `DetailBadge-SpecReview`, `DetailBadge-ChecksWaiting`, `DetailBadge-ChecksFailed`, `DetailBadge-Sketch` | Tab badges (only when shown); the 草圖 tab and its ids are in [sketch.md](sketch.md) |
 | `DetailLoading`, `DetailError`, `DetailGone` | Page state lines |

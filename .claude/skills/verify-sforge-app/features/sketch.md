@@ -4,7 +4,9 @@ The fourth tab of the workspace detail ([detail.md](detail.md)), `DetailTab-Sket
 versions (the `mockup` stops of `.sforge/review-stop.json`) and the developer's sketches (`.sforge/sketches/`), and
 fills the area under the tab strip itself (no page scroll; the canvas scales to fit).
 
-Strip (`SketchStrip`): Mockup v1 v2 … | 草圖 1 2 … ＋ 新草圖 … 放大畫面. A mockup chip's tag: 等你審查 (orange, only the
+Strip (`SketchStrip`): Mockup v1 v2 … | 草圖 1 2 … ＋ 新草圖 … 放大畫面. Always one row, 37 px: pills that do not fit
+(`SketchPills`) scroll sideways under the wheel with a thin bar in the 6 px kept free under them, and the selected pill
+comes whole into view. A mockup chip's tag: 等你審查 (orange, only the
 newest version while no answer names its stop: an older one never waits), ✓ 已接受 (green) or 已回饋; a sketch chip's: 草稿 or 已送出. Entering
 the tab shows the version that waits, else the last draft, else the newest mockup, else a new blank sketch with the
 box tool (a finished workshop: the last sent sketch). The tab badge (`DetailBadge-Sketch`) is 審查 v<N> (orange) while
@@ -21,6 +23,10 @@ a new sketch, kept at once as `sketch-<n>.base.png` and a draft. A missing file 
 畫圖回饋 disabled. A stop with a `summary` (the lead's note of that version) adds 看說明 › to the review bar; it
 opens the note in a strip under the bar (up to 120 px, scrolls) and reads 收起說明 while open; without a summary there
 is no 看說明.
+
+Review bar layout: the text and the buttons on one line when all of it fits, else the buttons below the text, both wrapping,
+so nothing is cut. zh-TW fits at 1280 in every state; at 1280 English folds without a session and once accepted. At 800 px
+(English, waiting, no session) the bar is 170 px. An open note leaves the mockup at least 64 px and scrolls in the rest.
 
 Editor: tools 選取 V, 方塊 R, 筆 P, 箭頭 A; 格線 G (16-unit grid, on by default); ↶ Ctrl+Z, ↷ Ctrl+Y; 刪除 Delete; 清除
 (復原 in the Snackbar); F2 or a double click edits the selected box's label; the arrows move it by a grid step
@@ -46,6 +52,11 @@ Send (`SketchSend`, 送出給 agent / on the waiting version 送出回饋給 age
 with the sketch number. A sent sketch is read-only (已送出 · HH:mm · 等 agent 回覆, 複製成新草圖). A failed send keeps
 the draft with the reason and 重試. 捨棄草稿 deletes the draft (復原 in the Snackbar).
 
+Send row layout: one line while the note keeps 160 px (1280), else two: the note with 捨棄草稿, and the counts (cut with …, whole
+in the tooltip) with 送出. The bar of a sent sketch folds the same way: the state, and below it the note (at most two lines,
+whole in the tooltip) with 複製成新草圖. At 800 x 800 in English without a session the canvas is only about 70 px high:
+放大畫面 gives it the window.
+
 ## Entry points
 - `DetailTab-Sketch`; `DetailBannerAction` 看 mockup while a mockup stop waits.
 
@@ -54,7 +65,7 @@ the draft with the reason and 重試. 捨棄草稿 deletes the draft (復原 in 
 | AutomationId | What it is |
 |---|---|
 | `DetailTab-Sketch`, `DetailBadge-Sketch` | The tab and its badge (審查 vN / N 草稿) |
-| `SketchStrip`, `MockupChip-<v>`, `SketchChip-<n>`, `SketchNew`, `SketchFocusToggle`, `MockupNoneText` | The strip; a chip's Name is "<v> <tag>" or "草圖 n <tag>" |
+| `SketchStrip`, `SketchPills` (its scrolling part), `MockupChip-<v>`, `SketchChip-<n>`, `SketchNew`, `SketchFocusToggle`, `MockupNoneText` | The strip; a chip's Name is "<v> <tag>" or "草圖 n <tag>" |
 | `MockupReviewBar`, `MockupReviewState`, `MockupOpenBrowser`, `MockupFeedback`, `MockupAccept`, `MockupNoSession`, `MockupStartSession` | The review bar of the shown version |
 | `MockupProposalToggle`, `MockupProposalText` | 看說明 › / 收起說明 (only when the stop has a `summary`), the note under the review bar (shown while open) |
 | `MockupView`, `MockupMissingText` | The live mockup (its page's elements appear under the main window in the UIA tree, by their HTML ids), the missing-file text |
@@ -64,7 +75,7 @@ the draft with the reason and 重試. 捨棄草稿 deletes the draft (復原 in 
 | `SketchBase`, `SketchSelectionText` | 底圖 空白 / mockup vN; the selection ("「label」 w×h · 在「parent」裡 · n 個子方塊") or the tool's hint. The Name of `SketchSelectionText` (a group) is the whole text; on screen it may be cut |
 | `SketchCanvas`, `SketchBox-<id>`, `SketchStroke-<id>`, `SketchLabelTextBox` | The canvas (scaled); a box (Name = label or 沒有標籤), a stroke (Name = pen / arrow), the label box. Ids count up per sketch from 1, boxes and strokes together |
 | `SketchNote`, `SketchCountText`, `SketchDiscard`, `SketchSend` | The send row of a draft |
-| `SketchStatusText`, `SketchDuplicate` | A sent sketch |
+| `SketchStatusText`, `SketchSentNote`, `SketchDuplicate` | A sent sketch |
 | `SketchNoSession`, `SketchStartSession`, `SketchSendError`, `SketchRetry` | No session; a failed send |
 | `MainSnackbar`, `MainSnackbarAction` | The Snackbar (復原 of 清除 and 捨棄草稿; the backup name when 接受 or 畫圖回饋 had to back up an unreadable review-stop-answers.json, see [detail.md](detail.md)) |
 
@@ -155,14 +166,31 @@ and do nothing else.") and send it with `scripts/chat-page.ps1` (chat-panel.md s
      `SketchTools` brings `SketchClear` into view and a click works.
 - Evidence: the PNGs, the captures, a side-by-side crop.
 
+### sketch.narrow-window  [agent]
+- Preconditions: the fixture with a waiting mockup v3 (give it a `summary`), a spec-final stop and an open question (the
+  badges make the tab strip widest), and a draft; the chat panel open. Window 1280, 985 and 800 px wide (800 high), zh-TW and en.
+- Steps:
+  1. `DetailBannerAction` -> `DetailTab-Sketch` lies whole inside `DetailTabs`. The wheel over the strip brings
+     `DetailTab-Summary` into view and a click selects it; Tab three times, then Space -> `DetailTab-Sketch` is in view and
+     selected.
+  2. Mockup v3 -> every part of `MockupReviewBar` lies whole inside it, 看說明 closed and open, without a session (with
+     `MockupStartSession`) and with one; at 800 a mouse click on `MockupAccept` -> 已接受 and the answer in
+     review-stop-answers.json.
+  3. The draft -> `SketchNote` is at least 150 px wide and takes text, `SketchDiscard` and `SketchSend` lie inside the
+     window; `SketchStrip` is 37 px high for every pill, the selected one whole inside `SketchPills`.
+- Layout tests of every width, language and state: NarrowSketchLayoutTests.
+- Evidence: rectangles (UI Automation bounding rectangles), window captures.
+
 ## Gotchas
 - A selection does not move the canvas, but a new window size, the no-session row and a failed send do: read the rectangle of
   `SketchCanvas` again after one of them. In a narrow window a tool outside `SketchTools` is in the UIA tree with a
-  rectangle beyond the toolbar (IsOffscreen stays false): scroll before a mouse click. Rectangles are in screen pixels, a
+  rectangle beyond the toolbar (IsOffscreen stays false), and so has a pill outside `SketchPills`: scroll before a mouse click. Rectangles are in screen pixels, a
   window capture starts at the window's corner.
 - Run `window.ps1 -Action front` and `mouse-drag.ps1` / `send-keys.ps1` in one `powershell -Command`: a separate
   process lets another program take the foreground between them, and the scripts then send nothing.
 - Points of `mouse-drag.ps1` are element DIPs of `SketchCanvas` (the scaled canvas), not sketch units; a point
   outside it lands on other controls (the send row's 捨棄草稿 sits right under it).
+- With a running session the app's exe also runs as the permission tool (`--mcp-permission` in its command line): pick your
+  instance by the process that has a main window.
 - The page inside `MockupView` is under the main window in the UIA tree, not under `MockupView` (the composition
   control draws an image).
