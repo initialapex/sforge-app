@@ -13,20 +13,16 @@ using Sforge.App.ViewModels;
 using Sforge.App.Views;
 using static Sforge.App.Tests.Fakes.DetailHarness;
 using static Sforge.App.Tests.Fakes.StopHarness;
+using static Sforge.App.Tests.Views.DetailLayout;
 
 namespace Sforge.App.Tests.Views;
 
 /// <summary>
 /// The header, the stop row of the 規格 tab and the toolbar of the 草圖 tab in a narrow window (spec-review-layout, canvas-matches-png).
-/// The widths are what the detail view gets beside the rail and the open chat panel: 304 in the smallest window (800),
-/// 489 at 985, 784 at the default 1280.
+/// The widths are those of <see cref="DetailLayout"/>.
 /// </summary>
 public sealed class NarrowDetailLayoutTests
 {
-    private const double Smallest = 304;
-    private const double Narrow = 489;
-    private const double Default = 784;
-
     private static readonly string[] StopRowParts =
         ["SpecReviewPrompt", "SpecApproveState", "LowConfidenceNext", "SpecApproveBlocked", "SpecApproveBlockedLink", "SpecApprove"];
 
@@ -158,10 +154,7 @@ public sealed class NarrowDetailLayoutTests
         s.Workspace(
             Req("The goal", [NeededDecision("render-tech", "stay WPF", "why")], [NeededCase("a.needed")], open),
             session: state != StopState.NoSession);
-        var h = s.H;
-        var page = new WorkspaceDetailViewModel(
-            s.Hub, h.Details, h.Navigation, h.Folders, h.Terminal, new Localizer(locale), h.Time, s.Chat, null, s.Conversations, h.Notifications, null,
-            s.Archive, s.Files, new FakeLinkOpener(), s.Reviews, h.Sessions, stops: s.Stops, sketches: s.Sketches, renderer: s.Renderer);
+        var page = Create(s, locale);
         page.Open(Id);
         page.SelectTabCommand.Execute(DetailTab.Spec);
         if (state == StopState.SentAnswer)
@@ -177,57 +170,5 @@ public sealed class NarrowDetailLayoutTests
         }
 
         return page;
-    }
-
-    private static WorkspaceDetailView Show(WorkspaceDetailViewModel page, double width, double height = 1400)
-    {
-        ViewLoadTests.EnsureAppResources();
-        var view = new WorkspaceDetailView { DataContext = page, FontFamily = (FontFamily)Application.Current.FindResource("App.Font") };
-        view.Measure(new Size(width, height));
-        view.Arrange(new Rect(0, 0, width, height));
-        view.UpdateLayout();
-        return view;
-    }
-
-    private static bool Overlap(Rect a, Rect b)
-    {
-        a.Intersect(b);
-        return !a.IsEmpty && a.Width > 0.5 && a.Height > 0.5;
-    }
-
-    private static FrameworkElement Element(DependencyObject root, string automationId) =>
-        Find(root, automationId) ?? throw new Xunit.Sdk.XunitException($"{automationId} is not shown.");
-
-    private static FrameworkElement? Find(DependencyObject root, string automationId) =>
-        Descendants(root).OfType<FrameworkElement>().SingleOrDefault(e => AutomationProperties.GetAutomationId(e) == automationId && IsShown(e));
-
-    // IsVisible is false without a window, so the Visibility of the element and its parents says it.
-    private static bool IsShown(FrameworkElement element)
-    {
-        for (DependencyObject? e = element; e is not null; e = VisualTreeHelper.GetParent(e))
-        {
-            if (e is UIElement { Visibility: not Visibility.Visible })
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    private static Rect Bounds(FrameworkElement element, Visual root) =>
-        element.TransformToAncestor(root).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
-
-    private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
-    {
-        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
-        {
-            var child = VisualTreeHelper.GetChild(root, i);
-            yield return child;
-            foreach (var below in Descendants(child))
-            {
-                yield return below;
-            }
-        }
     }
 }
