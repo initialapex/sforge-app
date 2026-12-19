@@ -25,8 +25,9 @@ public sealed class MockupWebView : ContentControl
     public static readonly DependencyProperty PathProperty =
         DependencyProperty.Register(nameof(Path), typeof(string), typeof(MockupWebView), new PropertyMetadata(null, (d, _) => ((MockupWebView)d).Show()));
 
-    private bool _starting;
-    private string? _folder;
+    // The page the content was made for (its file and last write), its control once the browser runs, and whether it has loaded.
+    private (string Path, DateTime Written)? _page;
+    private WebView2CompositionControl? _started;
     private bool _loaded;
 
     public MockupWebView()
@@ -69,70 +70,79 @@ public sealed class MockupWebView : ContentControl
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
         MockupCapture.Forget(this);
-        _loaded = false;
-        _folder = null;
-        var view = Content as IDisposable;
-        Content = null;
-        view?.Dispose();
+        Replace(null);
+        _page = null;
     }
 
+    // Every page gets a control of its own: one that navigates keeps the last frame of the old page on screen until the new
+    // page paints, so the review bar could name a version that is not the one shown. While a sketch is open the path is
+    // null and the page stays, hidden: coming back to the same version finds it as it was left.
     private async void Show()
     {
-        if (!IsLoaded || _starting || Path is not { } path)
+        if (!IsLoaded || Path is not { } path)
         {
             return;
         }
 
         MockupCapture.Remember(this);
+        var page = (path, File.GetLastWriteTimeUtc(path));
+        if (_page == page)
+        {
+            return;
+        }
+
+        // The composition control, unlike the HWND one, lets the main window's Snackbar show over the mockup.
+        var element = new WebView2CompositionControl();
+        AutomationProperties.SetAutomationId(element, AutomationProperties.GetAutomationId(this));
+        Replace(element);
+        _page = page;
         try
         {
-            if (Content is not IWebView2 { CoreWebView2: { } core })
+            await element.EnsureCoreWebView2Async(await WebViewEnvironment.GetAsync());
+            if (!ReferenceEquals(Content, element))
             {
-                _starting = true;
-
-                // The composition control, unlike the HWND one, lets the main window's Snackbar show over the mockup.
-                var element = new WebView2CompositionControl();
-                AutomationProperties.SetAutomationId(element, AutomationProperties.GetAutomationId(this));
-                Content = element;
-                await element.EnsureCoreWebView2Async(await WebViewEnvironment.GetAsync());
-                _starting = false;
-                if (!ReferenceEquals(Content, element))
-                {
-                    return;
-                }
-
-                core = element.CoreWebView2;
-                core.Settings.AreHostObjectsAllowed = false;
-                core.Settings.IsStatusBarEnabled = false;
-                core.Settings.AreDevToolsEnabled = false;
-                core.NavigationStarting += (_, args) => args.Cancel = !IsMockupOrigin(args.Uri);
-                core.NewWindowRequested += (_, args) => args.Handled = true;
-                core.NavigationCompleted += (_, args) => _loaded = args.IsSuccess;
-
-                // The path may have changed while the browser started.
-                path = Path ?? path;
+                // Another page took its place while the browser started.
+                element.Dispose();
+                return;
             }
 
-            var folder = System.IO.Path.GetDirectoryName(path)!;
-            if (!string.Equals(folder, _folder, StringComparison.OrdinalIgnoreCase))
+            _started = element;
+            var core = element.CoreWebView2;
+            core.Settings.AreHostObjectsAllowed = false;
+            core.Settings.IsStatusBarEnabled = false;
+            core.Settings.AreDevToolsEnabled = false;
+            core.NavigationStarting += (_, args) => args.Cancel = !IsMockupOrigin(args.Uri);
+            core.NewWindowRequested += (_, args) => args.Handled = true;
+            core.NavigationCompleted += (_, args) =>
             {
-                if (_folder is not null)
+                if (ReferenceEquals(Content, element))
                 {
-                    core.ClearVirtualHostNameToFolderMapping(Host);
+                    _loaded = args.IsSuccess;
                 }
-
-                core.SetVirtualHostNameToFolderMapping(Host, folder, CoreWebView2HostResourceAccessKind.Allow);
-                _folder = folder;
-            }
-
-            _loaded = false;
+            };
+            core.SetVirtualHostNameToFolderMapping(Host, System.IO.Path.GetDirectoryName(path)!, CoreWebView2HostResourceAccessKind.Allow);
             core.Navigate("https://" + Host + "/" + Uri.EscapeDataString(System.IO.Path.GetFileName(path)));
         }
-        catch (Exception ex) when (ex is WebView2RuntimeNotFoundException or COMException or IOException or UnauthorizedAccessException or ArgumentException)
+        catch (Exception ex) when (ex is WebView2RuntimeNotFoundException or COMException or IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         {
-            _starting = false;
-            Content = new TextBlock { Text = ex.Message, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(24) };
+            if (ReferenceEquals(Content, element))
+            {
+                Replace(new TextBlock { Text = ex.Message, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(24) });
+                _page = null;
+            }
+
+            element.Dispose();
         }
+    }
+
+    // A control whose browser still starts is disposed by Show once it has started.
+    private void Replace(FrameworkElement? content)
+    {
+        var old = _started;
+        _started = null;
+        _loaded = false;
+        Content = content;
+        old?.Dispose();
     }
 
     // The host itself has no automation peer; this one gives UI tools MockupView with the page under it.
