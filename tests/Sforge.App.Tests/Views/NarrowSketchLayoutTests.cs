@@ -132,6 +132,46 @@ public sealed class NarrowSketchLayoutTests
         }
     });
 
+    [Theory]
+    [MemberData(nameof(Windows))]
+    public void TheSendRow_LeavesTheNoteAUsableWidth_AndShowsItsButtons(AppLocale locale, double width) => AppResources.Run(() =>
+    {
+        foreach (var state in new[] { Bar.Waiting, Bar.NoSession })
+        {
+            var page = Page(state, locale);
+            Draft(page);
+            var view = Show(page, width, Height);
+
+            var (note, count, discard, send) = (At("SketchNote"), At("SketchCountText"), At("SketchDiscard"), At("SketchSend"));
+            Assert.True(note.Width >= 155, $"The note is {note.Width} wide.");
+            Assert.All(new[] { note, count, discard, send }, b => Assert.True(b.Left >= Side - 0.5 && b.Right <= width - Side + 0.5 && b.Bottom <= Height, $"{b} is cut."));
+            Assert.False(Overlap(note, discard) || Overlap(count, send) || Overlap(discard, send) || Overlap(note, count));
+            Assert.Equal(width == Default, Math.Abs(note.Top - send.Top) < 10);
+            Assert.True(At("SketchCanvas").Height >= 64, $"The canvas is {At("SketchCanvas")}.");
+
+            Rect At(string id) => Bounds(Element(view, id), view);
+        }
+    });
+
+    [Theory]
+    [MemberData(nameof(Windows))]
+    public void TheBarOfASentSketch_ShowsTheState_AndTheCopyButton(AppLocale locale, double width) => AppResources.Run(() =>
+    {
+        var page = Page(Bar.Waiting, locale);
+        var editor = Draft(page);
+        editor.Note = string.Concat(Enumerable.Repeat("filters above the list, bulk actions on the right ", 6));
+        editor.SendCommand.Execute(null);
+        var view = Show(page, width, Height);
+
+        var (state, note, copy) = (At("SketchStatusText"), At("SketchSentNote"), At("SketchDuplicate"));
+        Assert.True(((TextBlock)Element(view, "SketchStatusText")).ActualHeight < 20, "The state wraps.");
+        Assert.All(new[] { state, note, copy }, b => Assert.True(b.Left >= Side - 0.5 && b.Right <= width - Side + 0.5 && b.Bottom <= Height, $"{b} is cut."));
+        Assert.False(Overlap(state, copy) || Overlap(state, note) || Overlap(note, copy));
+        Assert.True(At("SketchCanvas").Height >= 120, $"The canvas is {At("SketchCanvas")}.");
+
+        Rect At(string id) => Bounds(Element(view, id), view);
+    });
+
     // Every shown part of the bar lies whole inside its padding, is not trimmed, and covers no other part. The number of them.
     private static int AssertWhole(WorkspaceDetailView view, string barId, double width, string[] ids)
     {
@@ -163,6 +203,12 @@ public sealed class NarrowSketchLayoutTests
         view.UpdateLayout();
         view.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
         view.UpdateLayout();
+    }
+
+    private static SketchEditorViewModel Draft(WorkspaceDetailViewModel page)
+    {
+        page.Sketch.SelectSketchCommand.Execute(page.Sketch.Sketches[^1]);
+        return Assert.IsType<SketchEditorViewModel>(page.Sketch.SelectedSketch);
     }
 
     // The 草圖 tab of a workshop with an open question and a waiting spec: mockup v3 in the given state (or v2 shown), and drafts.

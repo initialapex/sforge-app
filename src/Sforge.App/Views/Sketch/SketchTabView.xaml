@@ -467,17 +467,19 @@
                 <!-- A draft: the note, the counts, 捨棄草稿 and 送出 (Ctrl+Enter). -->
                 <Border DockPanel.Dock="Bottom" Style="{StaticResource Sketch.Bar}" BorderThickness="0,1,0,0"
                         Visibility="{Binding ShowsSend, Converter={StaticResource BooleanToVisibilityConverter}}">
-                    <DockPanel>
-                        <Button DockPanel.Dock="Right" Style="{StaticResource Sketch.PrimaryAction}" Content="{Binding SendText}"
-                                Command="{Binding SendCommand}" ToolTip="Ctrl+Enter" AutomationProperties.AutomationId="SketchSend" />
-                        <Button DockPanel.Dock="Right" Style="{StaticResource Sketch.TextAction}" Content="{Binding Texts.Discard}"
-                                Command="{Binding DiscardCommand}" AutomationProperties.AutomationId="SketchDiscard" />
-                        <TextBlock DockPanel.Dock="Right" Style="{StaticResource App.Muted}" FontSize="12" Margin="12,0,0,0" VerticalAlignment="Center"
-                                   TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Text="{Binding CountText}" AutomationProperties.AutomationId="SketchCountText" />
-                        <TextBox Text="{Binding Note, UpdateSourceTrigger=PropertyChanged}" FontSize="13" VerticalAlignment="Center"
+                    <!-- In a window too narrow for one line: the note with 捨棄草稿, and below them the counts with 送出. -->
+                    <views:FoldingRowPanel>
+                        <TextBox views:FoldingRowPanel.LeastWidth="160" Text="{Binding Note, UpdateSourceTrigger=PropertyChanged}" FontSize="13" VerticalAlignment="Center"
                                  materialDesign:HintAssist.Hint="{Binding Texts.NotePlaceholder}"
                                  AutomationProperties.Name="{Binding Texts.NotePlaceholder}" AutomationProperties.AutomationId="SketchNote" />
-                    </DockPanel>
+                        <TextBlock views:FoldingRowPanel.IsOnSecondLine="True" Style="{StaticResource App.Muted}" FontSize="12" Margin="12,0,0,0" VerticalAlignment="Center"
+                                   TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Text="{Binding CountText}" ToolTip="{Binding CountText}"
+                                   AutomationProperties.AutomationId="SketchCountText" />
+                        <Button Style="{StaticResource Sketch.TextAction}" Content="{Binding Texts.Discard}"
+                                Command="{Binding DiscardCommand}" AutomationProperties.AutomationId="SketchDiscard" />
+                        <Button views:FoldingRowPanel.IsOnSecondLine="True" Style="{StaticResource Sketch.PrimaryAction}" Content="{Binding SendText}"
+                                Command="{Binding SendCommand}" ToolTip="Ctrl+Enter" AutomationProperties.AutomationId="SketchSend" />
+                    </views:FoldingRowPanel>
                 </Border>
                 <!-- A failed send: the reason and 重試; the draft stays. -->
                 <Border DockPanel.Dock="Bottom" Style="{StaticResource Sketch.Bar}" BorderThickness="0,1,0,0" Background="{DynamicResource App.Brush.ErrorBackground}"
@@ -502,9 +504,15 @@
                 <!-- A sent sketch: when it went, its note, and 複製成新草圖. -->
                 <Border DockPanel.Dock="Bottom" Style="{StaticResource Sketch.Bar}" BorderThickness="0,1,0,0" Background="{DynamicResource App.Brush.Sunken}"
                         Visibility="{Binding StatusText, Converter={StaticResource PresenceToVisibilityConverter}}">
-                    <DockPanel>
+                    <!-- In a narrow window the note and the button go below the state. -->
+                    <views:FoldingRowPanel>
+                        <TextBlock FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" Text="{Binding StatusText}"
+                                   AutomationProperties.AutomationId="SketchStatusText" />
+                        <TextBlock views:FoldingRowPanel.LeastWidth="120" views:FoldingRowPanel.IsOnSecondLine="True" Style="{StaticResource App.Muted}" FontSize="13"
+                                   Margin="16,0,0,0" MaxHeight="36" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                   Text="{Binding Note}" ToolTip="{Binding Note}" AutomationProperties.AutomationId="SketchSentNote" />
                         <!-- Not in a finished workshop, where nothing new is drawn. -->
-                        <Button DockPanel.Dock="Right" Content="{Binding Texts.Duplicate}"
+                        <Button views:FoldingRowPanel.IsOnSecondLine="True" Content="{Binding Texts.Duplicate}"
                                 Command="{Binding DuplicateCommand}" AutomationProperties.AutomationId="SketchDuplicate">
                             <Button.Style>
                                 <Style TargetType="Button" BasedOn="{StaticResource Sketch.Action}">
@@ -516,11 +524,7 @@
                                 </Style>
                             </Button.Style>
                         </Button>
-                        <TextBlock DockPanel.Dock="Left" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" Text="{Binding StatusText}"
-                                   AutomationProperties.AutomationId="SketchStatusText" />
-                        <TextBlock Style="{StaticResource App.Muted}" FontSize="13" Margin="16,0,0,0" TextTrimming="CharacterEllipsis"
-                                   VerticalAlignment="Center" Text="{Binding Note}" />
-                    </DockPanel>
+                    </views:FoldingRowPanel>
                 </Border>
 
                 <!-- The canvas, in sketch units, scaled to fit. The mouse is read in those units (OnCanvas*). -->
