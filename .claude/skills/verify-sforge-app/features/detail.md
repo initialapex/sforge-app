@@ -185,6 +185,12 @@ lead writes the next round. The row's second line then says what comes next: "ag
 after the approve of a spec-final stop (none after a spec-mid one), "agent 改完會再停下來，改過的行會標「改」。" after a
 review.
 
+Narrow windows: where a text and its buttons do not fit side by side (`TextAndActionsPanel`: the title row, the status
+banner, the stop row), the buttons go below the text and wrap. With the chat panel open the stop row is side by side at
+the default window size and stacked at 985 px; zh-TW / English heights: 51-82 / 51-114 px at 1280, 51-106 / 51-162 at 985,
+66-218 / 82-250 at 800 (the window's least width). The content below the header (`Scroller`, or the 草圖 tab) keeps at
+least 80 px: a header that does not fit above it scrolls (`DetailHeader`, a thin bar on its right), as at 800 x 800.
+
 Low confidence: a Decision with `review: needed` (its `review-why` under it) and a case with `review: needed` (its
 first line) are marked 要確認 (`LowConfidenceMark-<anchor>`, `LowConfidenceWhy-<anchor>` "為什麼：…") on an orange
 tint; ✓ 已確認 after approve. The review bar's chip "要確認 N" (`SectionNav-LowConfidence`) and 下一個要確認 step
@@ -216,6 +222,7 @@ in 待決定 (one hub draft) and goes with 送出 review. Its card in 待決定 
 | AutomationId | What it is |
 |---|---|
 | `DetailBack` | 「‹ 工作區」 |
+| `DetailHeader` | Everything above the tab's content, review bar included; scrolls only in a window too small for it |
 | `DetailTitle`, `DetailId`, `DetailBranch`, `DetailType` | Header texts |
 | `DetailOpenFolder`, `DetailOpenTerminal`, `DetailAbandon` | The header buttons |
 | `DetailAbandonDialog`, `DetailAbandonTitle` | The abandon dialog (Name = its title) and its title |
@@ -423,7 +430,12 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
      Window about 940 px wide: the chips scroll under the wheel, the thin scroll bar shows, the height is the same.
   2. `LowConfidenceNext` (twice), `OpenCardSource-bulk-flash`, `ThreadDecisionOpenLink-bulk-flash` -> each target's top
      is 24 px below the top of `Scroller`; a thread's first message is whole.
-  3. Light and dark theme (the Windows setting) -> chips and marks are readable.
+  3. Window 985 and 800 px wide (800 high), chat panel open, zh-TW and en -> `SpecReviewPrompt`, `LowConfidenceNext`, the
+     blocked reason and `SpecApprove` lie whole inside `SpecReviewStop`; `Scroller` is at least 80 px high with the first
+     lines of the spec in it; the wheel over the header scrolls to 送出 review. Other states: rewrite review-stop.json,
+     review-stop-answers.json and the req while the app runs; review.json (a draft) only before the launch. Layout tests
+     of every state: NarrowDetailLayoutTests.
+  4. Light and dark theme (the Windows setting) -> chips and marks are readable.
 - Evidence: rectangles before and after, screenshots.
 
 ### spec-review.reply-fold / spec-review.tab-count-name  [auto]

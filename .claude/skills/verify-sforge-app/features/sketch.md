@@ -30,6 +30,11 @@ strip and the chat panel; leaving the tab restores them). A drag with 方塊 dra
 moves with it, and its parent is the smallest box that holds it. Every change is saved at once as
 `sketch-<n>.draft.json`. Units are base pixels ÷ scale: 1280×720 for a blank base.
 
+Toolbar: always 41 px high, one line. The selection text keeps at least 88 px on the right; on screen its label is cut first
+(…), then what follows the size, never the size; the tooltip and the UIA Name have the whole text. The tools fit at the
+default window size (zh-TW and en); in a narrower window they scroll sideways under the wheel or the Tab key, with a thin
+scroll bar under them.
+
 Look: the canvas draws what the PNG has (`SketchInk`, shared with `WpfSketchRenderer`) in both themes: white paper, blue
 boxes, blue labels on a white backing above every box, red strokes. Only on the canvas: the grid (a dark line with a light
 one beside it, so it shows on light, dark and mid-tone mockups), 沒有標籤 in a box without a label, an orange frame with a
@@ -55,7 +60,8 @@ the draft with the reason and 重試. 捨棄草稿 deletes the draft (復原 in 
 | `MockupView`, `MockupMissingText` | The live mockup (its page's elements appear under the main window in the UIA tree, by their HTML ids), the missing-file text |
 | `SketchToolbar`, `SketchToolSelect`, `SketchToolBox`, `SketchToolPen`, `SketchToolArrow` | Tools: radio buttons (SelectionItem; a UIA select picks the tool) |
 | `SketchGridToggle`, `SketchUndo`, `SketchRedo`, `SketchDelete`, `SketchClear` | Grid (TogglePattern), undo, redo, delete, clear |
-| `SketchBase`, `SketchSelectionText` | 底圖 空白 / mockup vN; the selection ("「label」 w×h · 在「parent」裡 · n 個子方塊") or the tool's hint |
+| `SketchTools` | The scrolling part of the toolbar: the tools up to `SketchBase` |
+| `SketchBase`, `SketchSelectionText` | 底圖 空白 / mockup vN; the selection ("「label」 w×h · 在「parent」裡 · n 個子方塊") or the tool's hint. The Name of `SketchSelectionText` (a group) is the whole text; on screen it may be cut |
 | `SketchCanvas`, `SketchBox-<id>`, `SketchStroke-<id>`, `SketchLabelTextBox` | The canvas (scaled); a box (Name = label or 沒有標籤), a stroke (Name = pen / arrow), the label box. Ids count up per sketch from 1, boxes and strokes together |
 | `SketchNote`, `SketchCountText`, `SketchDiscard`, `SketchSend` | The send row of a draft |
 | `SketchStatusText`, `SketchDuplicate` | A sent sketch |
@@ -144,12 +150,16 @@ and do nothing else.") and send it with `scripts/chat-page.ps1` (chat-panel.md s
   2. The grid is visible and fainter than the boxes. Measured in the light theme at 200 % scaling, contrast of the lines:
      1.2-1.6:1 on white, 1.3-1.4:1 on a dark area, about 1.15:1 on a mid blue. Repeat in the dark theme (the Windows
      setting): the canvas looks the same.
+  3. Select a box with a long label on the mockup sketch at 1280, 985 and 800 px window width -> the rectangles of
+     `SketchToolbar` and `SketchCanvas` are the same as with nothing selected; the size is readable. At 800 the wheel over
+     `SketchTools` brings `SketchClear` into view and a click works.
 - Evidence: the PNGs, the captures, a side-by-side crop.
 
 ## Gotchas
-- The canvas moves: a long `SketchSelectionText` wraps, makes the toolbar higher and the canvas smaller. Read the
-  rectangle of `SketchCanvas` again after a selection changes. Rectangles are in screen pixels, a window capture starts at
-  the window's corner.
+- A selection does not move the canvas, but a new window size, the no-session row and a failed send do: read the rectangle of
+  `SketchCanvas` again after one of them. In a narrow window a tool outside `SketchTools` is in the UIA tree with a
+  rectangle beyond the toolbar (IsOffscreen stays false): scroll before a mouse click. Rectangles are in screen pixels, a
+  window capture starts at the window's corner.
 - Run `window.ps1 -Action front` and `mouse-drag.ps1` / `send-keys.ps1` in one `powershell -Command`: a separate
   process lets another program take the foreground between them, and the scripts then send nothing.
 - Points of `mouse-drag.ps1` are element DIPs of `SketchCanvas` (the scaled canvas), not sketch units; a point
