@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using Sforge.App.Core.Chat;
+using Sforge.App.Core.Cli;
 using Sforge.App.Core.Permissions;
 
 namespace Sforge.App.Core.Hub;
@@ -12,8 +13,9 @@ public interface IAgentSessions
     Task StartAsync(string workspaceId, ClaudeSessionSpec spec, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Resumes an ended session with the same name, folder and exe, and its last known total cost; one of an earlier run
-    /// of the app starts as the next message of its workspace would start it.
+    /// Resumes an ended session with the same name and folder, the sforge.exe the app knows now, and its last known total
+    /// cost; one of an earlier run of the app starts as the next message of its workspace would start it. A chat whose
+    /// claude never answered gets its first message again.
     /// </summary>
     Task RestartAsync(Guid sessionId, CancellationToken cancellationToken = default);
 
@@ -42,6 +44,7 @@ public sealed class AgentSessions : IAgentSessions, IConversations
     private readonly TimeProvider _time;
     private readonly IReadOnlyList<string> _extraArguments;
     private readonly IPermissionModeStore? _modes;
+    private readonly ISforgeFinder? _sforge;
     private readonly ConcurrentDictionary<Guid, Started> _sessions = new();
 
     // The mode each started claude runs in: its spec's, then the last one it switched to (PermissionModeChanged).
@@ -56,13 +59,15 @@ public sealed class AgentSessions : IAgentSessions, IConversations
     /// <param name="create">Creates a session that is not started yet (<see cref="ClaudeSessionLauncher.Create"/>).</param>
     /// <param name="extraArguments">Added to every session that a conversation starts or resumes (live-claude-args).</param>
     /// <param name="modes">Where the default permission mode of new sessions is kept; null: always auto, nothing saved.</param>
+    /// <param name="sforge">Checks the sforge.exe before each start; null: the known one is taken as it is.</param>
     public AgentSessions(
         ForgeHub hub,
         Func<ClaudeSessionSpec, IClaudeSession> create,
         IPermissionEvents permissions,
         TimeProvider time,
         IReadOnlyList<string>? extraArguments = null,
-        IPermissionModeStore? modes = null)
+        IPermissionModeStore? modes = null,
+        ISforgeFinder? sforge = null)
     {
         ArgumentNullException.ThrowIfNull(permissions);
         _hub = hub;
@@ -71,6 +76,7 @@ public sealed class AgentSessions : IAgentSessions, IConversations
         _time = time;
         _extraArguments = extraArguments ?? [];
         _modes = modes;
+        _sforge = sforge;
         _defaultMode = modes?.LoadPermissionMode() ?? PermissionMode.Auto;
         permissions.PermissionAsked += (_, asked) => _hub.Apply(new PermissionRequested(asked, _time.GetUtcNow()));
         permissions.PermissionWithdrawn += (_, withdrawn) => _hub.Apply(new PermissionResolved(withdrawn.RequestId, _time.GetUtcNow()));
@@ -127,10 +133,11 @@ public sealed class AgentSessions : IAgentSessions, IConversations
         }
     }
 
-    // retry-resend: a new task's claude that ended before it answered never worked on its first message, so the
-    // restarted claude gets it again; the transcript already holds it once.
+    // retry-resend, chat-retry-resends: the claude of a chat (a new task's too) that did not start or ended before it
+    // answered never worked on the first message, so the restarted claude gets it again; the transcript already holds
+    // it once.
     private string? UnansweredFirstMessage(AgentSessionInfo? session) =>
-        session is { IsNewTask: true } && _hub.State.Transcripts.GetValueOrDefault(session.SessionId) is { HasConversation: false } transcript
+        session is { IsChat: true } && _hub.State.Transcripts.GetValueOrDefault(session.SessionId) is { HasConversation: false } transcript
             ? transcript.Entries.OfType<DeveloperMessage>().FirstOrDefault()?.Text
             : null;
 
@@ -436,6 +443,8 @@ public sealed class AgentSessions : IAgentSessions, IConversations
             ? ClaudeSessionSpec.ResumeOf(spec.SessionId, spec.Name, spec.WorkingDirectory, spec.SforgeExe, transcript.LastTotalCostUsd, spec.ExtraArguments, transcript.CurrentId)
             : ClaudeSessionSpec.New(spec.SessionId, spec.Name, spec.WorkingDirectory, spec.SforgeExe, spec.ExtraArguments)) with { PermissionMode = _defaultMode };
 
+    // The sforge.exe comes first (guard-find-or-refuse): without one no claude is created. The hub does not see the session
+    // open while it is looked for: an open session without its claude in _sessions would let a message start another one.
     // The hub sees the session open before it starts, so an end that follows at once is never lost; a start that
     // throws ends it as failed with the error as its tail. A chat keeps its folder (chat-design); a resumed one is
     // still a chat, and still linked, from what the hub knows of it. A new chat whose claude does not start still gets
@@ -443,16 +452,22 @@ public sealed class AgentSessions : IAgentSessions, IConversations
     private async Task<IClaudeSession> LaunchAsync(
         string? workspaceId, ClaudeSessionSpec spec, CancellationToken cancellationToken, bool chat = false, string? firstMessage = null, bool newTask = false)
     {
+        try
+        {
+            spec = await WithSforgeAsync(spec, cancellationToken).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            Open();
+            Fail(ex);
+            throw;
+        }
+
         var session = _create(spec);
         _sessions[spec.SessionId] = new Started(workspaceId, spec, session);
         _runningModes[spec.SessionId] = spec.PermissionMode;
         session.EventReceived += OnEvent;
-        _hub.Apply(new AgentSessionOpened(spec.SessionId, workspaceId, spec.Name, _time.GetUtcNow())
-        {
-            IsChat = chat,
-            WorkingDirectory = chat ? spec.WorkingDirectory : null,
-            IsNewTask = newTask,
-        });
+        Open();
         try
         {
             await session.StartAsync(cancellationToken).ConfigureAwait(false);
@@ -461,13 +476,25 @@ public sealed class AgentSessions : IAgentSessions, IConversations
         catch (Exception ex)
         {
             session.EventReceived -= OnEvent;
+            Fail(ex);
+            throw;
+        }
+
+        void Open() => _hub.Apply(new AgentSessionOpened(spec.SessionId, workspaceId, spec.Name, _time.GetUtcNow())
+        {
+            IsChat = chat,
+            WorkingDirectory = chat ? spec.WorkingDirectory : null,
+            IsNewTask = newTask,
+        });
+
+        void Fail(Exception ex)
+        {
             if (firstMessage is not null)
             {
                 _hub.Apply(new MessageSent(spec.SessionId, firstMessage, _time.GetUtcNow()));
             }
 
             _hub.Apply(new AgentSessionEnded(spec.SessionId, false, -1, ex.Message, _time.GetUtcNow()));
-            throw;
         }
 
         void OnEvent(object? sender, ChatEvent e)
@@ -487,6 +514,23 @@ public sealed class AgentSessions : IAgentSessions, IConversations
                 _hub.Apply(new ChatEventReceived(e, _time.GetUtcNow()));
             }
         }
+    }
+
+    // The spec with the sforge.exe whose guard this start runs: the one the app knows now, not the one an earlier start of
+    // the session had, or the one found again when that file is gone; throws when there is none.
+    private async Task<ClaudeSessionSpec> WithSforgeAsync(ClaudeSessionSpec spec, CancellationToken cancellationToken)
+    {
+        var current = _sforgeExe;
+        var exe = current.Length > 0 ? current : spec.SforgeExe;
+        if (_sforge is not null)
+        {
+            exe = await _sforge.FindAsync(exe, _hub.State.RepositoryPath ?? spec.WorkingDirectory, cancellationToken).ConfigureAwait(true);
+
+            // Only when no Use gave the app another one while this looked.
+            Interlocked.CompareExchange(ref _sforgeExe, exe, current);
+        }
+
+        return exe == spec.SforgeExe ? spec : spec with { SforgeExe = exe };
     }
 
     // A session as it was last started: its workspace (null for a chat started without one), its claude, and the

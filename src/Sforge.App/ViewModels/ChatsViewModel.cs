@@ -227,12 +227,15 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
 
         if (row.IsDraft)
         {
-            if (await _conversations.StartChatAsync(text).ConfigureAwait(true) is not { } id)
+            var before = _hub.State.Sessions.Select(s => s.SessionId).ToHashSet();
+            var started = await _conversations.StartChatAsync(text).ConfigureAwait(true) ?? FailedStart(before, text);
+            if (started is not { } id)
             {
                 return false;
             }
 
-            // The new chat's row takes this draft's place as soon as the hub has it; other drafts stay.
+            // The new chat's row takes this draft's place as soon as the hub has it; other drafts stay. One whose claude did
+            // not start holds the message, the reason and 再試一次, so it is shown too.
             _drafts.RemoveAll(d => d.Key == row.Key);
             _selectWhenListed = id;
             Build(_hub.State);
@@ -244,6 +247,13 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
             ? await _conversations.SendToSessionAsync(session, text).ConfigureAwait(true)
             : row.WorkspaceId is { } workspace && await _conversations.SendAsync(workspace, text).ConfigureAwait(true);
     }
+
+    // The chat that StartChatAsync could not start: the hub keeps it as failed, with its first message.
+    private Guid? FailedStart(HashSet<Guid> before, string text) =>
+        _hub.State.Sessions.LastOrDefault(s =>
+            s is { IsChat: true, State: AgentSessionState.Failed }
+            && !before.Contains(s.SessionId)
+            && _hub.State.Transcripts.GetValueOrDefault(s.SessionId)?.Entries.OfType<DeveloperMessage>().FirstOrDefault()?.Text == text)?.SessionId;
 
     /// <summary>
     /// 新對話: an empty draft row on top, selected, and the new-chat prompt (Ctrl+N goes through the shell). Drafts

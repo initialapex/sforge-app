@@ -38,14 +38,20 @@ public partial class MainWindow : Window
     }
 
     // A message's action button (看對話 after answers were sent, 立即重新啟動 after a language change) carries an
-    // AutomationId. The toolkit's style comes
-    // from the Snackbar's theme style, whose resources are not reachable by key, so it is extended once it is applied.
+    // AutomationId and the text color for the bar, which is dark in the light theme and light in the dark one: the
+    // toolkit's own choice, the theme's secondary color, is not readable there. The resource reference follows a theme
+    // switch. The toolkit's style comes from the Snackbar's theme style, whose resources are not reachable by key, so it
+    // is extended once it is applied.
     private void OnSnackbarLoaded(object sender, RoutedEventArgs e)
     {
         MainSnackbar.Loaded -= OnSnackbarLoaded;
         MainSnackbar.ActionButtonStyle = new Style(typeof(Button), MainSnackbar.ActionButtonStyle)
         {
-            Setters = { new Setter(AutomationProperties.AutomationIdProperty, "MainSnackbarAction") },
+            Setters =
+            {
+                new Setter(AutomationProperties.AutomationIdProperty, "MainSnackbarAction"),
+                new Setter(ForegroundProperty, new DynamicResourceExtension("App.Brush.SnackbarAction")),
+            },
         };
     }
 

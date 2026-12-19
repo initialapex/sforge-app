@@ -11,7 +11,7 @@ selection, a composer's unsent text, opened tool outputs and the draft's prompt 
 - New chat (`NewChatButton`, or Ctrl+N anywhere in the app): the 對話 page with a selected draft row 新對話 · 尚未送出
   on top and the prompt 要做什麼? in the middle, its box focused. Ctrl+Enter starts a headless claude in the
   repository root with no workspace (`AgentSessions.StartChatAsync`); the row is titled with the prompt's first line,
-  also when claude fails to start. Several chats run at once. Selecting another row without typing drops the draft.
+  also when claude fails to start: the draft is gone and the chat shows the message, the reason and 再試一次. Several chats run at once. Selecting another row without typing drops the draft.
 - Several unsent drafts: Ctrl+N or 新對話 while a draft holds text keeps it as its own row (titled with its first
   line, 尚未送出, with delete) and selects a new empty draft; a selected empty draft is reused. Drafts are on top,
   newest first, and live only while the app runs. Each has its own key: `ChatRow-draft`, then `ChatRow-draft-2`, ...
@@ -34,7 +34,8 @@ selection, a composer's unsent text, opened tool outputs and the draft's prompt 
 - Search (Ctrl+F on this page) matches titles and last replies, case-insensitive; no match shows
   沒有符合「…」的對話 and 清除搜尋. With no conversation at all the page shows only the empty text, whatever the search
   box holds (no-chats-wins); the two never show together.
-- A failed chat shows 失敗 and 再試一次 (resumes the same session); a chat whose Claude Code transcript is gone is
+- A failed chat shows 失敗 and 再試一次 (resumes the same session; when its claude did not start or ended before it
+  answered, it sends the first message again, which the chat still holds once); a chat whose Claude Code transcript is gone is
   read-only: the composer is replaced by a note and 開新對話.
 - The inbox's permission or failure of a chat without a workspace carries the chat's title; that title opens the chat
   here (`InboxItemChat-<session id>`). Chats are kept across restarts (`<data folder>\sessions\<session id>\`).

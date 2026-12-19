@@ -174,6 +174,9 @@ public partial class App : Application
         services.AddSingleton(sp => new SforgeExeLocator(sp.GetRequiredService<IProcessRunner>(), File.Exists));
         services.AddSingleton<ISforgeService>(sp => new SforgeService(
             options.Sforge, sp.GetRequiredService<SforgeExeLocator>(), sp.GetRequiredService<IProcessRunner>(), sp.GetRequiredService<IFileSystem>()));
+        // Every agent start checks the known sforge.exe and looks for it again (guard-find-or-refuse).
+        services.AddSingleton<ISforgeFinder>(sp => new SforgeFinder(
+            options.Sforge, sp.GetRequiredService<SforgeExeLocator>(), File.Exists, sp.GetRequiredService<Localizer>()));
         services.AddSingleton<ICommandRunner>(sp => new PowerShellCommandRunner(sp.GetRequiredService<IProcessRunner>(), TimeSpan.FromMinutes(10)));
         services.AddSingleton<ITerminalLauncher>(new TerminalLauncher(IsOnPath));
         services.AddSingleton(sp => new RecentFolders(options.DataRoot, sp.GetRequiredService<IFileSystem>()));
@@ -257,7 +260,8 @@ public partial class App : Application
             sp.GetRequiredService<PermissionBroker>(),
             sp.GetRequiredService<TimeProvider>(),
             options.ClaudeArguments,
-            settings));
+            settings,
+            sp.GetRequiredService<ISforgeFinder>()));
         services.AddSingleton<IAgentSessions>(sp => sp.GetRequiredService<AgentSessions>());
         services.AddSingleton<IConversations>(sp => sp.GetRequiredService<AgentSessions>());
         services.AddSingleton(sp => new SessionHistory(
