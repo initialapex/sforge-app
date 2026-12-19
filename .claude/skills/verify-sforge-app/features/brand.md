@@ -4,15 +4,15 @@ The sforge brand comes from the sforge repository's generator: `assets/brand/` h
 copied unchanged ([assets/brand/README.md](../../../../assets/brand/README.md)). WPF has no SVG, so
 `src/Sforge.App/Themes/Brand.xaml` (the mark) and the two palettes (`Brand.Image.Logo`) redraw them as
 `DrawingImage`s: ink and ember in one group under the SVG's mask outline as its clip, so no cut between colors.
-`sforge.ico` is the exe icon and the window icon. The README starts with the logo in a `<picture>` that follows
-GitHub's theme. The wordmark is Sora outlines: `THIRD_PARTY_NOTICES.md` (root, and next to the exe).
+`sforge.ico` is the exe icon and the window icon: a dark tile whose corner radius is a quarter of
+its side. The README starts with the logo in a `<picture>` that follows GitHub's theme. The wordmark is Sora outlines: `THIRD_PARTY_NOTICES.md` (root, and next to the exe).
 Where the mark and logo appear: [titlebar.md](titlebar.md) (`TitleBarLogo`), [start.md](start.md) (`StartLogo`).
 
 ## Cases
 
-### brand.drawings-match-svg / brand.render-no-seams / readme.logo / brand.notices  [auto]
+### brand.drawings-match-svg / brand.render-no-seams / brand.icon-corners / readme.logo / brand.notices  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (BrandDrawingTests, BrandRenderTests at 96/120/144
-  DPI on both bars and both cards, ReadmeLogoTests, ThirdPartyNoticesTests).
+  DPI on both bars and both cards, AppIconTests, ReadmeLogoTests, ThirdPartyNoticesTests).
 
 ### brand.exe-icon  [agent]
 - Steps:

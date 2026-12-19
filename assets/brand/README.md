@@ -1,6 +1,6 @@
 # Brand files
 
-Copies from the sforge repository (develop 38d886e, `assets/brand/`), written by its generator. Do not edit
+Copies from the sforge repository (eb0c988, `assets/brand/`), written by its generator. Do not edit
 them: regenerate in sforge and copy them here again.
 
 | File | Used for |
