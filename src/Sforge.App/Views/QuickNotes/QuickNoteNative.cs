@@ -14,6 +14,7 @@ internal static class QuickNoteNative
     public const uint MOD_CONTROL = 0x0002;
     public const uint MOD_NOREPEAT = 0x4000;
 
+    private const int SM_CXSMICON = 49;
     private const int GWL_EXSTYLE = -20;
     private const int WS_EX_TOOLWINDOW = 0x00000080;
     private const int WS_EX_NOACTIVATE = 0x08000000;
@@ -142,6 +143,9 @@ internal static class QuickNoteNative
         }
     }
 
+    /// <summary>The side of a small icon, such as a tray icon, in physical pixels: 16 at 100 %, 32 at 200 %.</summary>
+    public static int SmallIconPixels => GetSystemMetrics(SM_CXSMICON);
+
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool RegisterHotKey(IntPtr hwnd, int id, uint modifiers, uint key);
@@ -192,6 +196,9 @@ internal static class QuickNoteNative
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetCursorPos(out POINT point);
+
+    [DllImport("user32.dll")]
+    private static extern int GetSystemMetrics(int index);
 
     [DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(IntPtr hwnd);
