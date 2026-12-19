@@ -7,9 +7,6 @@ namespace Sforge.App.Views.Sketch;
 /// <summary>The shape of a pen stroke or an arrow, in sketch units, for the canvas and for the sent PNG alike.</summary>
 public static class SketchGeometry
 {
-    /// <summary>The font size of a box's label, in sketch units: readable when a 1280-unit canvas is scaled to the tab.</summary>
-    public const double LabelSize = 20;
-
     /// <summary>The length of an arrow's head, in sketch units.</summary>
     public const double HeadLength = 14;
 
