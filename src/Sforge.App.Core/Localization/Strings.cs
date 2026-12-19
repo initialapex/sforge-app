@@ -731,7 +731,7 @@ public static class Strings
         ("sketch.base.mockup", "mockup v{0}", "mockup v{0}"),
         ("sketch.labelPlaceholder", "方塊是什麼？Enter 確定", "What is this box? Enter confirms"),
         ("sketch.label.none", "沒有標籤", "no label"),
-        ("sketch.selection.box", "「{0}」 {1}×{2}", "\"{0}\" {1}×{2}"),
+        ("sketch.selection.label", "「{0}」", "\"{0}\""),
         ("sketch.selection.parent", " · 在「{0}」裡", " · inside \"{0}\""),
         ("sketch.selection.children", " · {0} 個子方塊", " · {0} child box| · {0} child boxes"),
         ("sketch.hint.select", "點選方塊或筆畫", "Click a box or a stroke"),

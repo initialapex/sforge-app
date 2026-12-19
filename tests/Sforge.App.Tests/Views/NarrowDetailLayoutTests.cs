@@ -99,6 +99,51 @@ public sealed class NarrowDetailLayoutTests
         }
     });
 
+    [Theory]
+    [InlineData(AppLocale.TraditionalChinese, Smallest)]
+    [InlineData(AppLocale.English, Smallest)]
+    [InlineData(AppLocale.TraditionalChinese, Narrow)]
+    [InlineData(AppLocale.English, Narrow)]
+    [InlineData(AppLocale.TraditionalChinese, Default)]
+    [InlineData(AppLocale.English, Default)]
+    public void SelectingABox_KeepsTheToolbarAndTheCanvas_AndShowsTheSize(AppLocale locale, double width) => AppResources.Run(() =>
+    {
+        var page = Page(StopState.Free, locale);
+        page.SelectTabCommand.Execute(DetailTab.Sketch);
+        var editor = Assert.IsType<SketchEditorViewModel>(page.Sketch.SelectedSketch);
+        editor.IsGridOn = false;
+        var parent = editor.AddBox(0, 0, 1280, 720);
+        editor.SetLabel(parent, "the whole window of the program");
+        var box = editor.AddBox(32, 32, 320, 192);
+        editor.SetLabel(box, "a list with a rather long label");
+        editor.Select(null);
+        var view = Show(page, width);
+        var (toolbar, canvas) = (Bounds(Element(view, "SketchToolbar"), view), Bounds(Element(view, "SketchCanvas"), view));
+
+        foreach (var (id, size) in new[] { (parent, "1280×720"), (box, "320×192") })
+        {
+            editor.Select(id);
+            view.UpdateLayout();
+
+            Assert.Equal(toolbar, Bounds(Element(view, "SketchToolbar"), view));
+            Assert.Equal(canvas, Bounds(Element(view, "SketchCanvas"), view));
+            var selection = Element(view, "SketchSelectionText");
+            Assert.Equal(editor.SelectionText, AutomationProperties.GetName(selection));
+            var detail = Assert.Single(Descendants(selection).OfType<TextBlock>(), t => t.Text.StartsWith(size, StringComparison.Ordinal));
+            var room = new FormattedText(
+                size + "…", System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+                new Typeface(detail.FontFamily, detail.FontStyle, detail.FontWeight, detail.FontStretch), detail.FontSize, Brushes.Black, 1).Width;
+            Assert.True(detail.ActualWidth >= room, $"{size} needs {room}, it has {detail.ActualWidth}.");
+            Assert.True(Bounds(detail, view).Right <= width - 24 + 0.5, "The size lies outside the toolbar.");
+        }
+
+        // What does not fit is reached by scrolling, not cut off for good.
+        var tools = Assert.IsType<SidewaysScrollViewer>(Element(view, "SketchTools"));
+        tools.ScrollToRightEnd();
+        view.UpdateLayout();
+        Assert.True(Bounds(tools, view).Contains(Bounds(Element(view, "SketchClear"), view)), "清除 cannot be reached.");
+    });
+
     private static WorkspaceDetailViewModel Page(StopState state, AppLocale locale)
     {
         var s = new StopHarness();

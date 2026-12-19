@@ -109,7 +109,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="ButtonBase">
                         <Border x:Name="Frame" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="1" CornerRadius="4" Padding="8,0">
+                                BorderThickness="1" CornerRadius="4" Padding="6,0">
                             <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -144,7 +144,7 @@
         <Style x:Key="Sketch.Separator" TargetType="Rectangle">
             <Setter Property="Width" Value="1" />
             <Setter Property="Height" Value="20" />
-            <Setter Property="Margin" Value="6,0" />
+            <Setter Property="Margin" Value="4,0" />
             <Setter Property="Fill" Value="{DynamicResource App.Brush.Line}" />
         </Style>
 
@@ -366,71 +366,87 @@
             <DockPanel DataContext="{Binding SelectedSketch}"
                        Visibility="{Binding Converter={StaticResource PresenceToVisibilityConverter}}">
                 <GroupBox DockPanel.Dock="Top" Style="{StaticResource Sketch.Group}" AutomationProperties.AutomationId="SketchToolbar">
-                    <Border Style="{StaticResource Sketch.Bar}" Padding="24,4" MinHeight="0">
+                    <Border Style="{StaticResource Sketch.Bar}" Padding="24,4,24,0" MinHeight="0">
                         <DockPanel>
-                            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" IsEnabled="{Binding ShowsSend}">
-                                <RadioButton Style="{StaticResource Sketch.Tool}" GroupName="SketchTools" ToolTip="V"
-                                             IsChecked="{Binding Tool, Mode=TwoWay, Converter={StaticResource ToolPressed}, ConverterParameter={x:Static vm:SketchTool.Select}}"
-                                             Command="{Binding SelectToolCommand}" CommandParameter="{x:Static vm:SketchTool.Select}"
-                                             AutomationProperties.Name="{Binding Texts.Select}" AutomationProperties.AutomationId="SketchToolSelect">
-                                    <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="{Binding Texts.Select, StringFormat='↖ {0}'}" />
-                                        <TextBlock Style="{StaticResource Sketch.ToolKey}" Text="V" />
+                            <!-- The margins that cancel out keep the last 100 px for the selection, whatever it says. The tools fit beside it at
+                                 the default window size; in a narrower window they scroll sideways, with the thin scroll bar in the 6 px kept
+                                 free under them. -->
+                            <views:SidewaysScrollViewer DockPanel.Dock="Left" Height="36" Margin="0,0,100,0" AutomationProperties.AutomationId="SketchTools">
+                                <StackPanel Orientation="Horizontal" Height="30" VerticalAlignment="Top">
+                                    <StackPanel Orientation="Horizontal" IsEnabled="{Binding ShowsSend}">
+                                        <RadioButton Style="{StaticResource Sketch.Tool}" GroupName="SketchTools" ToolTip="V"
+                                                     IsChecked="{Binding Tool, Mode=TwoWay, Converter={StaticResource ToolPressed}, ConverterParameter={x:Static vm:SketchTool.Select}}"
+                                                     Command="{Binding SelectToolCommand}" CommandParameter="{x:Static vm:SketchTool.Select}"
+                                                     AutomationProperties.Name="{Binding Texts.Select}" AutomationProperties.AutomationId="SketchToolSelect">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="{Binding Texts.Select, StringFormat='↖ {0}'}" />
+                                                <TextBlock Style="{StaticResource Sketch.ToolKey}" Text="V" />
+                                            </StackPanel>
+                                        </RadioButton>
+                                        <RadioButton Style="{StaticResource Sketch.Tool}" GroupName="SketchTools" ToolTip="R"
+                                                     IsChecked="{Binding Tool, Mode=TwoWay, Converter={StaticResource ToolPressed}, ConverterParameter={x:Static vm:SketchTool.Box}}"
+                                                     Command="{Binding SelectToolCommand}" CommandParameter="{x:Static vm:SketchTool.Box}"
+                                                     AutomationProperties.Name="{Binding Texts.Box}" AutomationProperties.AutomationId="SketchToolBox">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="{Binding Texts.Box, StringFormat='▭ {0}'}" />
+                                                <TextBlock Style="{StaticResource Sketch.ToolKey}" Text="R" />
+                                            </StackPanel>
+                                        </RadioButton>
+                                        <RadioButton Style="{StaticResource Sketch.Tool}" GroupName="SketchTools" ToolTip="P"
+                                                     IsChecked="{Binding Tool, Mode=TwoWay, Converter={StaticResource ToolPressed}, ConverterParameter={x:Static vm:SketchTool.Pen}}"
+                                                     Command="{Binding SelectToolCommand}" CommandParameter="{x:Static vm:SketchTool.Pen}"
+                                                     AutomationProperties.Name="{Binding Texts.Pen}" AutomationProperties.AutomationId="SketchToolPen">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="{Binding Texts.Pen, StringFormat='✎ {0}'}" />
+                                                <TextBlock Style="{StaticResource Sketch.ToolKey}" Text="P" />
+                                            </StackPanel>
+                                        </RadioButton>
+                                        <RadioButton Style="{StaticResource Sketch.Tool}" GroupName="SketchTools" ToolTip="A"
+                                                     IsChecked="{Binding Tool, Mode=TwoWay, Converter={StaticResource ToolPressed}, ConverterParameter={x:Static vm:SketchTool.Arrow}}"
+                                                     Command="{Binding SelectToolCommand}" CommandParameter="{x:Static vm:SketchTool.Arrow}"
+                                                     AutomationProperties.Name="{Binding Texts.Arrow}" AutomationProperties.AutomationId="SketchToolArrow">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="{Binding Texts.Arrow, StringFormat='↗ {0}'}" />
+                                                <TextBlock Style="{StaticResource Sketch.ToolKey}" Text="A" />
+                                            </StackPanel>
+                                        </RadioButton>
+                                        <Rectangle Style="{StaticResource Sketch.Separator}" />
+                                        <ToggleButton Style="{StaticResource Sketch.Tool}" IsChecked="{Binding IsGridOn}" ToolTip="G"
+                                                      AutomationProperties.Name="{Binding Texts.Grid}" AutomationProperties.AutomationId="SketchGridToggle">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="{Binding Texts.Grid, StringFormat='▦ {0}'}" />
+                                                <TextBlock Style="{StaticResource Sketch.ToolKey}" Text="G" />
+                                            </StackPanel>
+                                        </ToggleButton>
+                                        <Rectangle Style="{StaticResource Sketch.Separator}" />
+                                        <Button Style="{StaticResource Sketch.Tool}" Content="↶" Command="{Binding UndoCommand}" ToolTip="Ctrl+Z"
+                                                AutomationProperties.Name="{Binding Texts.Undo}" AutomationProperties.AutomationId="SketchUndo" />
+                                        <Button Style="{StaticResource Sketch.Tool}" Content="↷" Command="{Binding RedoCommand}" ToolTip="Ctrl+Y"
+                                                AutomationProperties.Name="{Binding Texts.Redo}" AutomationProperties.AutomationId="SketchRedo" />
+                                        <Button Style="{StaticResource Sketch.Tool}" Content="{Binding Texts.Delete}" Command="{Binding DeleteCommand}" ToolTip="Delete"
+                                                AutomationProperties.AutomationId="SketchDelete" />
+                                        <Button Style="{StaticResource Sketch.Tool}" Content="{Binding Texts.Clear}" Command="{Binding ClearCommand}"
+                                                AutomationProperties.AutomationId="SketchClear" />
+                                        <Rectangle Style="{StaticResource Sketch.Separator}" />
                                     </StackPanel>
-                                </RadioButton>
-                                <RadioButton Style="{StaticResource Sketch.Tool}" GroupName="SketchTools" ToolTip="R"
-                                             IsChecked="{Binding Tool, Mode=TwoWay, Converter={StaticResource ToolPressed}, ConverterParameter={x:Static vm:SketchTool.Box}}"
-                                             Command="{Binding SelectToolCommand}" CommandParameter="{x:Static vm:SketchTool.Box}"
-                                             AutomationProperties.Name="{Binding Texts.Box}" AutomationProperties.AutomationId="SketchToolBox">
-                                    <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="{Binding Texts.Box, StringFormat='▭ {0}'}" />
-                                        <TextBlock Style="{StaticResource Sketch.ToolKey}" Text="R" />
-                                    </StackPanel>
-                                </RadioButton>
-                                <RadioButton Style="{StaticResource Sketch.Tool}" GroupName="SketchTools" ToolTip="P"
-                                             IsChecked="{Binding Tool, Mode=TwoWay, Converter={StaticResource ToolPressed}, ConverterParameter={x:Static vm:SketchTool.Pen}}"
-                                             Command="{Binding SelectToolCommand}" CommandParameter="{x:Static vm:SketchTool.Pen}"
-                                             AutomationProperties.Name="{Binding Texts.Pen}" AutomationProperties.AutomationId="SketchToolPen">
-                                    <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="{Binding Texts.Pen, StringFormat='✎ {0}'}" />
-                                        <TextBlock Style="{StaticResource Sketch.ToolKey}" Text="P" />
-                                    </StackPanel>
-                                </RadioButton>
-                                <RadioButton Style="{StaticResource Sketch.Tool}" GroupName="SketchTools" ToolTip="A"
-                                             IsChecked="{Binding Tool, Mode=TwoWay, Converter={StaticResource ToolPressed}, ConverterParameter={x:Static vm:SketchTool.Arrow}}"
-                                             Command="{Binding SelectToolCommand}" CommandParameter="{x:Static vm:SketchTool.Arrow}"
-                                             AutomationProperties.Name="{Binding Texts.Arrow}" AutomationProperties.AutomationId="SketchToolArrow">
-                                    <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="{Binding Texts.Arrow, StringFormat='↗ {0}'}" />
-                                        <TextBlock Style="{StaticResource Sketch.ToolKey}" Text="A" />
-                                    </StackPanel>
-                                </RadioButton>
-                                <Rectangle Style="{StaticResource Sketch.Separator}" />
-                                <ToggleButton Style="{StaticResource Sketch.Tool}" IsChecked="{Binding IsGridOn}" ToolTip="G"
-                                              AutomationProperties.Name="{Binding Texts.Grid}" AutomationProperties.AutomationId="SketchGridToggle">
-                                    <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="{Binding Texts.Grid, StringFormat='▦ {0}'}" />
-                                        <TextBlock Style="{StaticResource Sketch.ToolKey}" Text="G" />
-                                    </StackPanel>
-                                </ToggleButton>
-                                <Rectangle Style="{StaticResource Sketch.Separator}" />
-                                <Button Style="{StaticResource Sketch.Tool}" Content="↶" Command="{Binding UndoCommand}" ToolTip="Ctrl+Z"
-                                        AutomationProperties.Name="{Binding Texts.Undo}" AutomationProperties.AutomationId="SketchUndo" />
-                                <Button Style="{StaticResource Sketch.Tool}" Content="↷" Command="{Binding RedoCommand}" ToolTip="Ctrl+Y"
-                                        AutomationProperties.Name="{Binding Texts.Redo}" AutomationProperties.AutomationId="SketchRedo" />
-                                <Button Style="{StaticResource Sketch.Tool}" Content="{Binding Texts.Delete}" Command="{Binding DeleteCommand}" ToolTip="Delete"
-                                        AutomationProperties.AutomationId="SketchDelete" />
-                                <Button Style="{StaticResource Sketch.Tool}" Content="{Binding Texts.Clear}" Command="{Binding ClearCommand}"
-                                        AutomationProperties.AutomationId="SketchClear" />
-                                <Rectangle Style="{StaticResource Sketch.Separator}" />
-                            </StackPanel>
-                            <TextBlock DockPanel.Dock="Left" Style="{StaticResource App.Muted}" FontSize="12" VerticalAlignment="Center"
-                                       AutomationProperties.AutomationId="SketchBase">
-                                <Run Text="{Binding Texts.Base, Mode=OneWay}" /> <Run Text="{Binding BaseText, Mode=OneWay}" Foreground="{DynamicResource App.Brush.Ink}" />
-                            </TextBlock>
-                            <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Margin="12,0,0,0" VerticalAlignment="Center"
-                                       TextAlignment="Right" TextTrimming="CharacterEllipsis" Text="{Binding SelectionText}"
-                                       AutomationProperties.AutomationId="SketchSelectionText" />
+                                    <TextBlock Style="{StaticResource App.Muted}" FontSize="12" VerticalAlignment="Center"
+                                               AutomationProperties.AutomationId="SketchBase">
+                                        <Run Text="{Binding Texts.Base, Mode=OneWay}" /> <Run Text="{Binding BaseText, Mode=OneWay}" Foreground="{DynamicResource App.Brush.Ink}" />
+                                    </TextBlock>
+                                </StackPanel>
+                            </views:SidewaysScrollViewer>
+                            <!-- SketchSelectionText: always one line. A long label is cut first and the rest at its end, so the size stays in view (its
+                                 64 px, with margins that cancel out too). UI Automation and the tooltip have the whole text. -->
+                            <GroupBox Style="{StaticResource Sketch.Group}" Height="30" VerticalAlignment="Top" Margin="-88,0,0,0"
+                                      ToolTip="{Binding SelectionText}" AutomationProperties.Name="{Binding SelectionText}"
+                                      AutomationProperties.AutomationId="SketchSelectionText">
+                                <DockPanel HorizontalAlignment="Right" Background="Transparent">
+                                    <TextBlock DockPanel.Dock="Left" Style="{StaticResource App.Muted}" FontSize="12" Margin="0,0,64,0" VerticalAlignment="Center"
+                                               TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Text="{Binding SelectionLabel}" />
+                                    <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Margin="-64,0,0,0" VerticalAlignment="Center"
+                                               TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Text="{Binding SelectionDetail}" />
+                                </DockPanel>
+                            </GroupBox>
                         </DockPanel>
                     </Border>
                 </GroupBox>
@@ -444,7 +460,7 @@
                         <Button DockPanel.Dock="Right" Style="{StaticResource Sketch.TextAction}" Content="{Binding Texts.Discard}"
                                 Command="{Binding DiscardCommand}" AutomationProperties.AutomationId="SketchDiscard" />
                         <TextBlock DockPanel.Dock="Right" Style="{StaticResource App.Muted}" FontSize="12" Margin="12,0,0,0" VerticalAlignment="Center"
-                                   Text="{Binding CountText}" AutomationProperties.AutomationId="SketchCountText" />
+                                   TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Text="{Binding CountText}" AutomationProperties.AutomationId="SketchCountText" />
                         <TextBox Text="{Binding Note, UpdateSourceTrigger=PropertyChanged}" FontSize="13" VerticalAlignment="Center"
                                  materialDesign:HintAssist.Hint="{Binding Texts.NotePlaceholder}"
                                  AutomationProperties.Name="{Binding Texts.NotePlaceholder}" AutomationProperties.AutomationId="SketchNote" />

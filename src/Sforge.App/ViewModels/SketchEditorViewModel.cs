@@ -91,8 +91,17 @@ public sealed partial class SketchEditorViewModel : ObservableObject
     private string? _selectedId;
 
     /// <summary>SketchSelectionText: 「label」 w×h · 在「parent」裡 · n 個子方塊, or the tool's hint.</summary>
+    public string? SelectionText => SelectionDetail is null ? null : SelectionLabel + SelectionDetail;
+
+    /// <summary>The 「label」 of SelectionText with the space after it, empty when no box is selected: the part the toolbar cuts first.</summary>
     [ObservableProperty]
-    private string? _selectionText;
+    [NotifyPropertyChangedFor(nameof(SelectionText))]
+    private string _selectionLabel = string.Empty;
+
+    /// <summary>The rest of SelectionText, from the size on.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SelectionText))]
+    private string? _selectionDetail;
 
     /// <summary>The box whose label box (SketchLabelTextBox) is open; null when none is.</summary>
     [ObservableProperty]
@@ -764,7 +773,7 @@ public sealed partial class SketchEditorViewModel : ObservableObject
             var l = tab.Localizer;
             var unlabeled = Boxes.Count(b => b.Label.Length == 0);
             CountText = l.Format("sketch.count", Boxes.Count, Strokes.Count) + (unlabeled > 0 ? l.Format("sketch.count.unlabeled", unlabeled) : string.Empty);
-            SelectionText = Selection(l, selected, none);
+            (SelectionLabel, SelectionDetail) = Selection(l, selected, none);
         }
 
         OnPropertyChanged(nameof(HasContent));
@@ -772,29 +781,30 @@ public sealed partial class SketchEditorViewModel : ObservableObject
         NotifyCommands();
     }
 
-    private string? Selection(Localizer l, SketchBox? box, string none)
+    private (string Label, string? Detail) Selection(Localizer l, SketchBox? box, string none)
     {
         if (box is not null)
         {
             var parent = Boxes.FirstOrDefault(b => b.Id == box.Parent);
             var children = Boxes.Count(b => b.Parent == box.Id);
-            return l.Format("sketch.selection.box", box.Label.Length > 0 ? box.Label : none, Math.Round(box.W), Math.Round(box.H))
+            return (l.Format("sketch.selection.label", box.Label.Length > 0 ? box.Label : none) + " ",
+                $"{Math.Round(box.W)}×{Math.Round(box.H)}"
                 + (parent is null ? string.Empty : l.Format("sketch.selection.parent", parent.Label.Length > 0 ? parent.Label : none))
-                + (children > 0 ? l.Format("sketch.selection.children", children) : string.Empty);
+                + (children > 0 ? l.Format("sketch.selection.children", children) : string.Empty));
         }
 
         if (Strokes.Any(s => s.Id == SelectedId))
         {
-            return l.Get("sketch.selection.stroke");
+            return (string.Empty, l.Get("sketch.selection.stroke"));
         }
 
-        return IsReadOnly ? null : l.Get(Tool switch
+        return (string.Empty, IsReadOnly ? null : l.Get(Tool switch
         {
             SketchTool.Box => "sketch.hint.box",
             SketchTool.Pen => "sketch.hint.pen",
             SketchTool.Arrow => "sketch.hint.arrow",
             _ => "sketch.hint.select",
-        });
+        }));
     }
 
     private void NotifyCommands()
