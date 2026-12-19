@@ -234,7 +234,10 @@ public sealed partial class SpecReviewViewModel : ObservableObject
     [ObservableProperty]
     private string? _stopPromptText;
 
-    /// <summary>Line 2 of the stop row.</summary>
+    /// <summary>
+    /// Line 2 of the stop row: what to do while the stop waits, what the agent does next once it is answered; null when
+    /// there is nothing to say (an approved spec-mid stop).
+    /// </summary>
     [ObservableProperty]
     private string? _stopDetailText;
 
@@ -400,12 +403,18 @@ public sealed partial class SpecReviewViewModel : ObservableObject
         IsApproved = _stopAnswer?.State == ReviewStopAnswerState.Approved;
         IsReviewed = _stopAnswer?.State == ReviewStopAnswerState.Reviewed;
         ApproveText = stop is null ? string.Empty : _localizer.Get(IsMidStop ? "specStop.approve.mid" : "specStop.approve.final");
-        StopDetailText = stop is null ? null : _localizer.Get(IsMidStop ? "specStop.mid.detail" : "specStop.final.detail");
+        StopDetailText = stop is null ? null : StopDetail();
         ApproveStateText = IsApproved
             ? _localizer.Format("specStop.approved", TimeZoneInfo.ConvertTime(_stopAnswer!.At, _time.LocalTimeZone).ToString("HH:mm", CultureInfo.InvariantCulture))
             : IsReviewed ? _localizer.Format("specStop.reviewed", StopRound)
             : null;
     }
+
+    // The spec gate follows an approved spec-final stop only; after a spec-mid stop the discussion just goes on.
+    private string? StopDetail() =>
+        IsReviewed ? _localizer.Get("specStop.reviewed.detail")
+        : IsApproved ? (IsMidStop ? null : _localizer.Get("specStop.approved.detail"))
+        : _localizer.Get(IsMidStop ? "specStop.mid.detail" : "specStop.final.detail");
 
     // The parts of the stop row that follow from the drafts, the Open cards and the session: one reason at a time.
     private void UpdateStopBar()
