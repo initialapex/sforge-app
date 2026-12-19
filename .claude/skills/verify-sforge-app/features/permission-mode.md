@@ -13,9 +13,9 @@ answer in 10 s, or a claude that ended shows `chat-mode-error` (role=alert) with
 the actual mode and the default stays the pick. Without a running claude a pick only saves the default.
 
 Every session also gets `--settings <data folder>\sessions\<id>\settings.json`, a PreToolUse `Bash|PowerShell` hook
-that runs `"<the session's sforge.exe>" hook claude pre-tool-use || exit 2` (`ClaudeSession.WriteGuardSettingsAsync`). In
+that runs `/usr/bin/timeout 10 "<the session's sforge.exe>" hook claude pre-tool-use || exit 2` (`ClaudeSession.WriteGuardSettingsAsync`). In
 auto mode claude asks the permission tool only when a hook asks, so this keeps the class A card even when the sforge
-plugin is not loaded. `|| exit 2` blocks every Bash and PowerShell command while the guard cannot run; any other failing
+plugin is not loaded. `|| exit 2` blocks every Bash and PowerShell command while the guard cannot run or takes longer than 10 s; any other failing
 exit code of a hook lets the command run.
 
 Every start and restart checks the sforge.exe the app knows (`SforgeFinder`, called by `AgentSessions`). When it is
@@ -59,6 +59,19 @@ A Normal permission prompt with a rule (see [permission.md](permission.md), `Ses
      "有風險的指令，等你允許" with "sforge guard：Deleting a remote branch or tag is outward-facing (W-07a)." on the
      stream and in the inbox, before anything runs.
   2. 拒絕… -> the tool result is the refusal, with no git output; the inbox item is gone.
+
+### guard.app-start  [agent]
+- Preconditions: a throwaway repository with a local bare repository as `origin`, a branch `tmp-probe` pushed to it, and
+  no `sforge.exe` in its git config; a copy of sforge.exe given as `--sforge`; the app started from a folder whose
+  `.claude/settings.json` is `{"enabledPlugins":{"sforge@sforge":false}}`, so `claude plugin list` gives no other one;
+  claude arguments as for guard.auto-mode-asks.
+- Steps:
+  1. Enter the app, rename the copy, start a chat -> no claude process; the stream keeps the message and shows
+     "無法啟動 agent：找不到 sforge.exe…" with 再試一次.
+  2. Put the copy back, 再試一次 -> claude starts and answers the message, which the stream holds once.
+  3. Ask it to run Bash `git push origin --delete tmp-probe` -> the class A card; deny; the branch is still in the bare
+     repository.
+- Evidence: screenshots, the process list, `sessions/<id>/settings.json`, `git branch --list` of the bare repository.
 
 ### permission-mode.live  [agent]
 - Preconditions: the Release build launched as [chat-panel.md](chat-panel.md) says, with a fresh data folder and

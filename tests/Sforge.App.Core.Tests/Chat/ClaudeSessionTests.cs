@@ -187,7 +187,8 @@ public sealed class ClaudeSessionTests : IDisposable
 
     // The sforge guard as a PreToolUse hook (guard-settings.json of the guard-mechanism decision): one entry for Bash
     // and PowerShell that runs the session's sforge exe, quoted, with forward slashes so Claude Code's hook shell on
-    // Windows runs it as the proven file did. Exit code 2 blocks the command when the guard itself cannot run.
+    // Windows runs it as the proven file did. Exit code 2 blocks the command when the guard itself cannot run, or does not end
+    // within 10 s.
     private static JsonNode GuardSettings(string sforgeExe) => new JsonObject
     {
         ["hooks"] = new JsonObject
@@ -198,7 +199,7 @@ public sealed class ClaudeSessionTests : IDisposable
                 ["hooks"] = new JsonArray(new JsonObject
                 {
                     ["type"] = "command",
-                    ["command"] = $"\"{sforgeExe.Replace('\\', '/')}\" hook claude pre-tool-use || exit 2",
+                    ["command"] = $"/usr/bin/timeout 10 \"{sforgeExe.Replace('\\', '/')}\" hook claude pre-tool-use || exit 2",
                     ["timeout"] = 15,
                 }),
             }),

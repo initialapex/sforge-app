@@ -29,6 +29,14 @@ a color of its own, `App.Brush.SnackbarAction` in `Themes/Palette.*.xaml`: at le
   1. The main window in light and in dark -> the action text is at least 4.5:1 on the Snackbar and on its hover color.
 - Evidence: `dotnet test -c Release --filter "AC=snackbar.action-contrast"` (SnackbarActionColorTests).
 
+### snackbar.action-look  [agent]
+- Steps, in light and in dark (the developer switches Windows):
+  1. Pick the other language in `TopBarLanguage` -> `MainSnackbar` with `MainSnackbarAction`: the text is readable, also
+     under the pointer.
+  2. The same on the 對話 page -> the narrow bar over the list pane, the action below the text, as readable.
+  3. Click the action -> it runs (here the app restarts).
+- Evidence: screenshots of both bars in both themes.
+
 ### strings.plural  [auto]
 - Steps:
   1. English `{0} comment|{0} comments` with 1 and 3 -> "1 comment", "3 comments"; zh-TW -> one form.
