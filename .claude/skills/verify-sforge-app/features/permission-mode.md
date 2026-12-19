@@ -66,7 +66,7 @@ A Normal permission prompt with a rule (see [permission.md](permission.md), `Ses
   `.claude/settings.json` is `{"enabledPlugins":{"sforge@sforge":false}}`, so `claude plugin list` gives no other one;
   claude arguments as for guard.auto-mode-asks.
 - Steps:
-  1. Enter the app, rename the copy, start a chat -> no claude process; the stream keeps the message and shows
+  1. Enter the app, rename the copy, start a chat -> no claude process; the draft becomes the chat, whose stream keeps the message and shows
      "無法啟動 agent：找不到 sforge.exe…" with 再試一次.
   2. Put the copy back, 再試一次 -> claude starts and answers the message, which the stream holds once.
   3. Ask it to run Bash `git push origin --delete tmp-probe` -> the class A card; deny; the branch is still in the bare

@@ -11,7 +11,7 @@ selection, a composer's unsent text, opened tool outputs and the draft's prompt 
 - New chat (`NewChatButton`, or Ctrl+N anywhere in the app): the 對話 page with a selected draft row 新對話 · 尚未送出
   on top and the prompt 要做什麼? in the middle, its box focused. Ctrl+Enter starts a headless claude in the
   repository root with no workspace (`AgentSessions.StartChatAsync`); the row is titled with the prompt's first line,
-  also when claude fails to start. Several chats run at once. Selecting another row without typing drops the draft.
+  also when claude fails to start: the draft is gone and the chat shows the message, the reason and 再試一次. Several chats run at once. Selecting another row without typing drops the draft.
 - Several unsent drafts: Ctrl+N or 新對話 while a draft holds text keeps it as its own row (titled with its first
   line, 尚未送出, with delete) and selects a new empty draft; a selected empty draft is reused. Drafts are on top,
   newest first, and live only while the app runs. Each has its own key: `ChatRow-draft`, then `ChatRow-draft-2`, ...
