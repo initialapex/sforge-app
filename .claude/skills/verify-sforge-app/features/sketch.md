@@ -5,7 +5,7 @@ versions (the `mockup` stops of `.sforge/review-stop.json`) and the developer's 
 fills the area under the tab strip itself (no page scroll; the canvas scales to fit).
 
 Strip (`SketchStrip`): Mockup v1 v2 … | 草圖 1 2 … ＋ 新草圖 … 放大畫面. A mockup chip's tag: 等你審查 (orange, only the
-newest version while no answer names its stop), ✓ 已接受 (green) or 已回饋; a sketch chip's: 草稿 or 已送出. Entering
+newest version while no answer names its stop: an older one never waits), ✓ 已接受 (green) or 已回饋; a sketch chip's: 草稿 or 已送出. Entering
 the tab shows the version that waits, else the last draft, else the newest mockup, else a new blank sketch with the
 box tool (a finished workshop: the last sent sketch). The tab badge (`DetailBadge-Sketch`) is 審查 v<N> (orange) while
 a mockup stop waits, else "N 草稿" (gray) for the drafts with something drawn. The banner's 看 mockup selects the tab
@@ -29,6 +29,11 @@ strip and the chat panel; leaving the tab restores them). A drag with 方塊 dra
 (Enter keeps, Esc leaves it) and returns to 選取; a corner of the selected box resizes it; a box inside another
 moves with it, and its parent is the smallest box that holds it. Every change is saved at once as
 `sketch-<n>.draft.json`. Units are base pixels ÷ scale: 1280×720 for a blank base.
+
+Look: the canvas draws what the PNG has (`SketchInk`, shared with `WpfSketchRenderer`) in both themes: white paper, blue
+boxes, blue labels on a white backing above every box, red strokes. Only on the canvas: the grid (a dark line with a light
+one beside it, so it shows on light, dark and mid-tone mockups), 沒有標籤 in a box without a label, an orange frame with a
+handle at each corner around the selected box, orange dashes on its parent, an orange halo behind the selected stroke.
 
 Send (`SketchSend`, 送出給 agent / on the waiting version 送出回饋給 agent): the PNG is drawn, "[草圖 n] <note>\n圖：
 .sforge/sketches/sketch-n.png\n資料：.sforge/sketches/sketch-n.json" goes to the app session, and only then
@@ -87,8 +92,9 @@ and do nothing else.") and send it with `scripts/chat-page.ps1` (chat-panel.md s
 ### sketch.empty-tab / sketch.nesting / sketch.pen-arrow-undo / sketch.send / sketch.draft-persist / sketch.no-session / sketch.finished-readonly  [auto]
 - `dotnet test -c Release --filter "AC=<case id>"` (SketchTabTests; SketchLayoutTests, SketchStoreTests).
 
-### mockup-review.waiting / mockup-review.accept / mockup-review.missing / mockup-review.banner-order / mockup-review.summary  [auto]
-- `dotnet test -c Release --filter "AC=<case id>"` (MockupReviewTests, MockupSummaryTests, ReviewStop*Tests).
+### mockup-review.waiting / mockup-review.accept / mockup-review.missing / mockup-review.banner-order / mockup-review.summary / mockup-review.superseded  [auto]
+- `dotnet test -c Release --filter "AC=<case id>"` (MockupReviewTests, MockupSummaryTests, ReviewStop*Tests,
+  SupersededStopsTests, SupersededStopTests, NewestStopTests).
 - To see the summary in the app: on the fixture select `MockupChip-2`, click `MockupProposalToggle` -> its Name is
   收起說明 and `MockupProposalText` reads the summary; click again -> it is gone. `MockupChip-1` has no toggle.
 
@@ -129,7 +135,21 @@ and do nothing else.") and send it with `scripts/chat-page.ps1` (chat-panel.md s
   mockup, the base's pixel size; boxes with labels, pen strokes and arrows drawn; the JSON beside it.
 - Evidence: the PNGs and JSONs.
 
+### sketch.canvas-matches-png  [agent]
+- Preconditions: an app session; a blank sketch, and a sketch on a mockup with light, dark and mid-tone areas whose box
+  label lies on the mockup's text.
+- Steps:
+  1. Send both, then select each sent chip (read-only, nothing selected) and capture the window -> next to the PNG scaled
+     to the canvas, the same blue (#1565C0) frames and labels, the same white backing; the label reads over the text.
+  2. The grid is visible and fainter than the boxes. Measured in the light theme at 200 % scaling, contrast of the lines:
+     1.2-1.6:1 on white, 1.3-1.4:1 on a dark area, about 1.15:1 on a mid blue. Repeat in the dark theme (the Windows
+     setting): the canvas looks the same.
+- Evidence: the PNGs, the captures, a side-by-side crop.
+
 ## Gotchas
+- The canvas moves: a long `SketchSelectionText` wraps, makes the toolbar higher and the canvas smaller. Read the
+  rectangle of `SketchCanvas` again after a selection changes. Rectangles are in screen pixels, a window capture starts at
+  the window's corner.
 - Run `window.ps1 -Action front` and `mouse-drag.ps1` / `send-keys.ps1` in one `powershell -Command`: a separate
   process lets another program take the foreground between them, and the scripts then send nothing.
 - Points of `mouse-drag.ps1` are element DIPs of `SketchCanvas` (the scaled canvas), not sketch units; a point

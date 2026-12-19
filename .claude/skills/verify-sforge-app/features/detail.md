@@ -161,7 +161,10 @@ submit clears the marks. Section chips show unresolved threads and changes per s
 The lead stops for the developer by writing `.sforge/review-stop.json` (`stops`: id, kind `mockup` | `spec-final` |
 `spec-mid`, version, ref, round, requestedAt); the app only reads it and appends the developer's answers to
 `.sforge/review-stop-answers.json` (`answers`: stopId, state `accepted` | `feedback` | `reviewed` | `approved`,
-sketch, round, at). A stop waits while no answer names it; a spec stop only takes answers of its round. The watcher
+sketch, round, at). Only the newest stop waits, while no answer names it: the highest mockup
+version, and of the spec stops (`spec-final` and `spec-mid` together) the latest requestedAt, at the same time the later
+one in the file; an older unanswered stop is superseded. A spec stop only takes answers of its round, and the newest one
+stays in the stop row once it is answered. The watcher
 treats review-stop.json like req.md. The app never edits req.md. An answer the app cannot read (an unknown state, no
 stopId) is skipped and the others still count; when an answer is appended and the rewrite would drop anything (a file
 that is not JSON, or a skipped answer), the old file is first copied byte for byte to
@@ -178,7 +181,9 @@ it), or answers sent but not yet in Decisions ("等 agent 把回答寫進 Decisi
 "規格 OK，開始" (or "這幾項 OK，繼續（<names>）") to the session first and records `approved` only after the send; the
 row turns green (`SpecApproveState` "你已核可規格 · HH:mm"), the banner and the badge drop the stop. 送出 review at a
 waiting stop records `reviewed` for its round: the row turns gray ("已送出 review（第 N 輪）· 等 agent 回覆") until the
-lead writes the next round.
+lead writes the next round. The row's second line then says what comes next: "agent 接著跑 spec gate，然後寫測試（target）。"
+after the approve of a spec-final stop (none after a spec-mid one), "agent 改完會再停下來，改過的行會標「改」。" after a
+review.
 
 Low confidence: a Decision with `review: needed` (its `review-why` under it) and a case with `review: needed` (its
 first line) are marked 要確認 (`LowConfidenceMark-<anchor>`, `LowConfidenceWhy-<anchor>` "為什麼：…") on an orange
@@ -186,9 +191,10 @@ tint; ✓ 已確認 after approve. The review bar's chip "要確認 N" (`Section
 through them; 只看要確認（N） (`LowConfidenceOnlyToggle`, on by default at a spec-mid stop) shows only those lines
 (a case with all its lines).
 
-Review bar layout: the section chips (`SpecSectionChips`) stay on one row; a row that does not fit scrolls sideways
-under the mouse wheel, with a thin scroll bar under the chips that always keeps its room, so the bar stays 32 px high
-whatever the texts on the right ("N 則留言 · N 個回答", agent 已回覆) take. Every jump of the tab (到規格, 下一個要確認,
+Review bar layout: always two rows, 64 px together, whatever the counts and texts are. Row 1: 要確認 N and the section
+chips (`SpecSectionChips`), all whole at the default window size with the chat panel open; in a narrower window the chips
+scroll sideways under the mouse wheel, with a thin scroll bar under them only then. Row 2: the toggles, the status (cut
+with … when there is no room), "N 則留言 · N 個回答" and 送出 review. Every jump of the tab (到規格, 下一個要確認,
 要確認 N, `OpenCardSource-<slug>`, `ThreadDecisionOpenLink-<slug>`, `SpecApproveBlockedLink`, `ThreadDecisionDoneLink`,
 the inbox's 來自規格留言) puts its target's top 24 px below the top of the scrolled area, even when it was already in
 view; the page keeps 80 px of room at the bottom so the last item can rise above the Snackbar. 概要's 到卡片 uses the
@@ -236,7 +242,7 @@ in 待決定 (one hub draft) and goes with 送出 review. Its card in 待決定 
 | `ProgressLine-<id>`, `ProgressMark-<id>`, `ProgressNote-<id>` | A Progress line (Name = step text), its mark and note |
 | `SpecGoal`, `SpecOpenGroup` | 規格: goal, and the Open group; its cards carry the inbox ids (`InboxCard-<ws>-<slug>`, `InboxCardQuestion-…`, `InboxCardOption-…-<n>` from 0, `InboxCardHint-…`, `InboxCardLocked-…`, `InboxSendAnswers-<ws>`, …: [inbox.md](inbox.md)) |
 | `Decision-<name>`, `Case-<id>`, `CaseGiven-<id>`, `CaseStep-<id>-<n>` | 規格: the commentable lines (Goal is `Goal`); `LineText-<anchor>`, `LineWhy-<anchor>` their texts |
-| `SpecReviewBar`, `SpecSectionChips`, `SectionNav-<Goal\|Open\|Decisions\|Acceptance>`, `SpecSection_Open` | 規格: the review bar, the one-row scrolling chip strip, its section chips, the 待決定 heading |
+| `SpecReviewBar`, `SpecSectionChips`, `SectionNav-<Goal\|Open\|Decisions\|Acceptance>`, `SpecSection_Open` | 規格: the two-row review bar, the chip strip of its first row, its section chips, the 待決定 heading |
 | `ChangesOnlyToggle`, `ReviewStatus`, `ReviewDraftCount`, `ReviewSubmit`, `SpecTabDraftCount` | 只看變更 (n), status text, "N 則留言 · N 個回答", 送出 review, the "N 草稿" tab badge (its Name: "N 草稿：N 則留言 · N 個回答") |
 | `ReviewSubmitPanel`, `ReviewOverallComment`, `ReviewSubmitConfirm`, `ReviewSubmitCancel` | The submit panel |
 | `ReviewConfirm`, `ReviewConfirmSend`, `ReviewConfirmCancel` | The confirmation beside a terminal's agent |
@@ -397,6 +403,9 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (SpecReviewStopTests, LineDecisionTests,
   MockupReviewTests, ReviewStopsTests, ReviewStopStoreTests, ReviewStopWatchTests).
 
+### spec-review.answered-hint  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=spec-review.answered-hint"` (SupersededStopTests, StopDetailTests).
+
 ### spec-review.answers-backup  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=spec-review.answers-backup"` (ReviewStopAnswersBackupTests); the
   Snackbar text in ReviewStopNoticeTests.
@@ -407,12 +416,14 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
   `review: needed`, and `.sforge/review.json` with a sent c1 answered in `review-replies.md` (the files under the
   task's `.sforge/scratch/verifier-notes/probe-workspace-files/` work, with the req's front matter of the new workspace).
 - Steps:
-  1. 規格 -> the `SectionNav-*` chips are on one row in `SpecSectionChips`; add a draft or pick an answer ->
-     `ReviewDraftCount` appears, `SpecReviewBar` keeps its height (read bounding rectangles with UI Automation;
-     `sforge ui` has none), `SpecSection_Goal` does not move. The mouse wheel over the chips scrolls them sideways.
+  1. 規格 -> `SpecReviewBar` has two rows, the first with all four `SectionNav-*` chips whole (the right edge of
+     `SectionNav-Acceptance` inside `SpecSectionChips`) and no scroll bar; pick an answer -> `ReviewDraftCount` appears,
+     the bar keeps its height (read bounding rectangles with UI Automation; `sforge ui` has none), `SpecSection_Goal`
+     does not move; the chips stay whole with a draft comment too.
+     Window about 940 px wide: the chips scroll under the wheel, the thin scroll bar shows, the height is the same.
   2. `LowConfidenceNext` (twice), `OpenCardSource-bulk-flash`, `ThreadDecisionOpenLink-bulk-flash` -> each target's top
      is 24 px below the top of `Scroller`; a thread's first message is whole.
-  3. Light and dark theme (the Windows setting) -> chips, the thin scroll bar and the marks are readable.
+  3. Light and dark theme (the Windows setting) -> chips and marks are readable.
 - Evidence: rectangles before and after, screenshots.
 
 ### spec-review.reply-fold / spec-review.tab-count-name  [auto]
