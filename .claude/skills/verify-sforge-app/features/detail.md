@@ -162,7 +162,12 @@ The lead stops for the developer by writing `.sforge/review-stop.json` (`stops`:
 `spec-mid`, version, ref, round, requestedAt); the app only reads it and appends the developer's answers to
 `.sforge/review-stop-answers.json` (`answers`: stopId, state `accepted` | `feedback` | `reviewed` | `approved`,
 sketch, round, at). A stop waits while no answer names it; a spec stop only takes answers of its round. The watcher
-treats review-stop.json like req.md. The app never edits req.md.
+treats review-stop.json like req.md. The app never edits req.md. An answer the app cannot read (an unknown state, no
+stopId) is skipped and the others still count; when an answer is appended and the rewrite would drop anything (a file
+that is not JSON, or a skipped answer), the old file is first copied byte for byte to
+`review-stop-answers.json.bad-<yyyyMMddHHmmss>` (`-2`, `-3`… within the same second) and a Snackbar says
+"回覆檔有讀不懂的內容，原檔已備份成 <name>". Every path that answers a stop does this (接受, 畫圖回饋, 規格 OK, 送出 review
+at a stop).
 
 A spec stop shows the stop row (`SpecReviewStop`) above the review bar: orange while it waits, the prompt
 (`SpecReviewPrompt`: "規格討論完了，等你定稿（第 N 輪）" or "agent 對 N 項沒把握，先請你看這幾項"), 下一個要確認 (`LowConfidenceNext`) and the
@@ -180,6 +185,14 @@ first line) are marked 要確認 (`LowConfidenceMark-<anchor>`, `LowConfidenceWh
 tint; ✓ 已確認 after approve. The review bar's chip "要確認 N" (`SectionNav-LowConfidence`) and 下一個要確認 step
 through them; 只看要確認（N） (`LowConfidenceOnlyToggle`, on by default at a spec-mid stop) shows only those lines
 (a case with all its lines).
+
+Review bar layout: the section chips (`SpecSectionChips`) stay on one row; a row that does not fit scrolls sideways
+under the mouse wheel, with a thin scroll bar under the chips that always keeps its room, so the bar stays 32 px high
+whatever the texts on the right ("N 則留言 · N 個回答", agent 已回覆) take. Every jump of the tab (到規格, 下一個要確認,
+要確認 N, `OpenCardSource-<slug>`, `ThreadDecisionOpenLink-<slug>`, `SpecApproveBlockedLink`, `ThreadDecisionDoneLink`,
+the inbox's 來自規格留言) puts its target's top 24 px below the top of the scrolled area, even when it was already in
+view; the page keeps 80 px of room at the bottom so the last item can rise above the Snackbar. 概要's 到卡片 uses the
+same 24 px but scrolls only when the card is cut off or within 72 px of the bottom (the Snackbar).
 
 Line questions: an Open entry with `comment: c<n>` also shows as a decision card in that thread
 (`ThreadDecision-<slug>`, chip 待決定 / 已選，待送出 / 已送出, "也在 待決定 ›"); a pick there is the pick of its card
@@ -223,7 +236,7 @@ in 待決定 (one hub draft) and goes with 送出 review. Its card in 待決定 
 | `ProgressLine-<id>`, `ProgressMark-<id>`, `ProgressNote-<id>` | A Progress line (Name = step text), its mark and note |
 | `SpecGoal`, `SpecOpenGroup` | 規格: goal, and the Open group; its cards carry the inbox ids (`InboxCard-<ws>-<slug>`, `InboxCardQuestion-…`, `InboxCardOption-…-<n>` from 0, `InboxCardHint-…`, `InboxCardLocked-…`, `InboxSendAnswers-<ws>`, …: [inbox.md](inbox.md)) |
 | `Decision-<name>`, `Case-<id>`, `CaseGiven-<id>`, `CaseStep-<id>-<n>` | 規格: the commentable lines (Goal is `Goal`); `LineText-<anchor>`, `LineWhy-<anchor>` their texts |
-| `SpecReviewBar`, `SectionNav-<Goal\|Open\|Decisions\|Acceptance>`, `SpecSection_Open` | 規格: the review bar, its section chips, the 待決定 heading |
+| `SpecReviewBar`, `SpecSectionChips`, `SectionNav-<Goal\|Open\|Decisions\|Acceptance>`, `SpecSection_Open` | 規格: the review bar, the one-row scrolling chip strip, its section chips, the 待決定 heading |
 | `ChangesOnlyToggle`, `ReviewStatus`, `ReviewDraftCount`, `ReviewSubmit`, `SpecTabDraftCount` | 只看變更 (n), status text, "N 則留言 · N 個回答", 送出 review, the "N 草稿" tab badge (its Name: "N 草稿：N 則留言 · N 個回答") |
 | `ReviewSubmitPanel`, `ReviewOverallComment`, `ReviewSubmitConfirm`, `ReviewSubmitCancel` | The submit panel |
 | `ReviewConfirm`, `ReviewConfirmSend`, `ReviewConfirmCancel` | The confirmation beside a terminal's agent |
@@ -383,6 +396,24 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
 ### spec-review.final-stop / spec-review.low-confidence / spec-review.approve-blocked / spec-review.approve / spec-review.mid-stop / spec-review.submit-round / line-decision.card / line-decision.sync-send / line-decision.resolve-blocked / line-decision.done / mockup-review.banner-order  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (SpecReviewStopTests, LineDecisionTests,
   MockupReviewTests, ReviewStopsTests, ReviewStopStoreTests, ReviewStopWatchTests).
+
+### spec-review.answers-backup  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=spec-review.answers-backup"` (ReviewStopAnswersBackupTests); the
+  Snackbar text in ReviewStopNoticeTests.
+
+### spec-review.layout  [agent]
+- Preconditions: the default window size with the chat panel open; a workspace (in the probe repository) whose req
+  has a spec-final stop in `.sforge/review-stop.json`, an Open entry with `comment: c1`, a Decision and a case with
+  `review: needed`, and `.sforge/review.json` with a sent c1 answered in `review-replies.md` (the files under the
+  task's `.sforge/scratch/verifier-notes/probe-workspace-files/` work, with the req's front matter of the new workspace).
+- Steps:
+  1. 規格 -> the `SectionNav-*` chips are on one row in `SpecSectionChips`; add a draft or pick an answer ->
+     `ReviewDraftCount` appears, `SpecReviewBar` keeps its height (read bounding rectangles with UI Automation;
+     `sforge ui` has none), `SpecSection_Goal` does not move. The mouse wheel over the chips scrolls them sideways.
+  2. `LowConfidenceNext` (twice), `OpenCardSource-bulk-flash`, `ThreadDecisionOpenLink-bulk-flash` -> each target's top
+     is 24 px below the top of `Scroller`; a thread's first message is whole.
+  3. Light and dark theme (the Windows setting) -> chips, the thin scroll bar and the marks are readable.
+- Evidence: rectangles before and after, screenshots.
 
 ### spec-review.reply-fold / spec-review.tab-count-name  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (SpecReviewDisplayTests).

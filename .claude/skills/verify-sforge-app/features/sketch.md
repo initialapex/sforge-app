@@ -55,7 +55,7 @@ the draft with the reason and 重試. 捨棄草稿 deletes the draft (復原 in 
 | `SketchNote`, `SketchCountText`, `SketchDiscard`, `SketchSend` | The send row of a draft |
 | `SketchStatusText`, `SketchDuplicate` | A sent sketch |
 | `SketchNoSession`, `SketchStartSession`, `SketchSendError`, `SketchRetry` | No session; a failed send |
-| `MainSnackbar`, `MainSnackbarAction` | The Snackbar (復原 of 清除 and 捨棄草稿) |
+| `MainSnackbar`, `MainSnackbarAction` | The Snackbar (復原 of 清除 and 捨棄草稿; the backup name when 接受 or 畫圖回饋 had to back up an unreadable review-stop-answers.json, see [detail.md](detail.md)) |
 
 ## Fixture
 
