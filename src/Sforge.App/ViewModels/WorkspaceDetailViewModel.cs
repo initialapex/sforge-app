@@ -1000,11 +1000,11 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         ChecksWaitingBadge = waiting > 0 ? _localizer.Format("wsDetail.badge.waiting", waiting) : null;
         ChecksFailedBadge = failed > 0 ? _localizer.Format("wsDetail.badge.failed", failed) : null;
 
-        // review-stop, spec-review-stop: the newest mockup version that waits, and the spec stop that waits.
+        // review-stop, spec-review-stop: at most one mockup version and one spec stop wait (newest-stop-waits).
         ReadStops(workspace);
         var waitingStops = ReviewStops.Waiting(_stopList, _answerList);
-        var mockupStop = waitingStops.Where(s => s.Kind == ReviewStopKind.Mockup).MaxBy(s => s.Version ?? 0);
-        var specStop = waitingStops.LastOrDefault(s => s.Kind != ReviewStopKind.Mockup);
+        var mockupStop = waitingStops.FirstOrDefault(s => s.Kind == ReviewStopKind.Mockup);
+        var specStop = waitingStops.FirstOrDefault(s => s.Kind != ReviewStopKind.Mockup);
         var lowCount = LowConfidenceCount(req);
         SpecReviewBadge = specStop is null ? null
             : specStop.Kind == ReviewStopKind.SpecFinal ? _localizer.Get("specStop.badge.final")
@@ -1026,8 +1026,8 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         FoldProgress();
         OpenCards = [.. req.Open.Select(o => OpenCard(o, req.Open))];
         OpenGroup = OpenGroupOf(state, workspace, req.Open);
-        // The 規格 tab shows the spec stop that waits, else the last one answered (its green or gray state).
-        var shownSpec = specStop ?? _stopList.LastOrDefault(s => s.Kind != ReviewStopKind.Mockup);
+        // The 規格 tab keeps showing the newest spec stop after its answer (its green or gray state).
+        var shownSpec = ReviewStops.NewestSpec(_stopList);
         Review.Update(state, workspace, _detail!, req, OpenGroup, shownSpec, shownSpec is null ? null : ReviewStops.AnswerOf(shownSpec, _answerList));
         Decisions = [.. req.Decisions.Select(d => new DecisionItemViewModel(d.Name, d.Decision ?? string.Empty, d.Why, d.By))];
         Cases = [.. req.Acceptance.Select(c => new CaseItemViewModel(c.Id, c.Level, c.Given, Numbered(c.Steps), c.Evidence))];

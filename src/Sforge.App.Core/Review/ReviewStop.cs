@@ -78,14 +78,36 @@ public interface IReviewStopStore
 public static class ReviewStops
 {
     /// <summary>
-    /// The stops that wait for the developer, in file order: a stop waits while no answer names its id; a spec stop
-    /// waits while no answer names its id with its round (a new round of the same stop waits again).
+    /// The stops that wait for the developer, in file order: at most the newest mockup stop and the newest spec stop,
+    /// each while <see cref="AnswerOf"/> finds no answer to it. An older stop that was never answered is superseded and
+    /// waits no more (newest-stop-waits decision).
     /// </summary>
     public static IReadOnlyList<ReviewStop> Waiting(IReadOnlyList<ReviewStop> stops, IReadOnlyList<ReviewStopAnswer> answers)
     {
         ArgumentNullException.ThrowIfNull(stops);
         ArgumentNullException.ThrowIfNull(answers);
-        return [.. stops.Where(s => AnswerOf(s, answers) is null)];
+        var mockup = NewestMockup(stops);
+        var spec = NewestSpec(stops);
+        return [.. stops.Where(s => (ReferenceEquals(s, mockup) || ReferenceEquals(s, spec)) && AnswerOf(s, answers) is null)];
+    }
+
+    /// <summary>The mockup stop of the highest version, the later one in the file when two have it; null without one.</summary>
+    public static ReviewStop? NewestMockup(IReadOnlyList<ReviewStop> stops)
+    {
+        ArgumentNullException.ThrowIfNull(stops);
+
+        // MaxBy keeps the first of equal keys, so the file is read backwards.
+        return stops.Where(s => s.Kind == ReviewStopKind.Mockup).Reverse().MaxBy(s => s.Version ?? 0);
+    }
+
+    /// <summary>
+    /// The spec stop, spec-final or spec-mid, that was requested last, the later one in the file when two were requested
+    /// at the same time; null without one.
+    /// </summary>
+    public static ReviewStop? NewestSpec(IReadOnlyList<ReviewStop> stops)
+    {
+        ArgumentNullException.ThrowIfNull(stops);
+        return stops.Where(s => s.Kind != ReviewStopKind.Mockup).Reverse().MaxBy(s => s.RequestedAt);
     }
 
     /// <summary>The newest answer to <paramref name="stop"/> (for a spec stop: of its round); null when there is none.</summary>
