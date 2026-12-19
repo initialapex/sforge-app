@@ -18,6 +18,14 @@ public interface ISforgeFinder
 /// <summary>Finds it again in the order of the environment check (<see cref="SforgeExeLocator"/>).</summary>
 public sealed class SforgeFinder(string? sforgeOption, SforgeExeLocator locator, Func<string, bool> fileExists, Localizer localizer) : ISforgeFinder
 {
-    public Task<string> FindAsync(string known, string folder, CancellationToken cancellationToken = default) =>
-        throw new NotImplementedException($"{sforgeOption} {locator} {fileExists} {localizer}");
+    public async Task<string> FindAsync(string known, string folder, CancellationToken cancellationToken = default)
+    {
+        if (known.Length > 0 && fileExists(known))
+        {
+            return known;
+        }
+
+        var found = await locator.LocateAsync(sforgeOption, folder, cancellationToken).ConfigureAwait(false);
+        return found.Path ?? throw new SforgeNotFoundException(localizer.Get("chat.sforgeNotFound"));
+    }
 }

@@ -312,11 +312,13 @@ internal sealed class ClaudeSession(
     // The sforge guard as a PreToolUse hook (guard-mechanism decision): in auto mode claude asks the permission tool
     // only when a hook asks, so without this hook a session that runs without the sforge plugin is not guarded.
     // Forward slashes keep the quoted path intact in Claude Code's hook shell on Windows.
+    // "|| exit 2" blocks the command when the guard itself cannot run (guard-fail-closed): Claude Code takes every other
+    // failing exit code of a hook as a non-blocking error and runs the command unguarded (tried with claude 2.1.353).
     // It lives next to mcp.json, in the folder WriteMcpConfigAsync made, and goes with it.
     private async Task<string> WriteGuardSettingsAsync(CancellationToken cancellationToken)
     {
         var path = Path.Combine(settings.DataRoot, "sessions", spec.SessionId.ToString(), "settings.json");
-        var command = $"\"{spec.SforgeExe.Replace('\\', '/')}\" hook claude pre-tool-use";
+        var command = $"\"{spec.SforgeExe.Replace('\\', '/')}\" hook claude pre-tool-use || exit 2";
         var guard = new JsonObject
         {
             ["hooks"] = new JsonObject

@@ -641,6 +641,8 @@ public static class Strings
         ("chat.mode.noAnswer",   "claude 10 秒內沒有回應",             "claude did not answer within 10 s"),
         ("chat.mode.changed",   "權限模式改為「{0}」",                "Permission mode set to \"{0}\""),
         ("chat.startFailed",     "無法啟動 agent：{0}",                "The agent could not start: {0}"),
+        // Shown as {0} of chat.startFailed, workspaces.pending.failed and inbox.failed.restartError.
+        ("chat.sforgeNotFound",  "找不到 sforge.exe，沒有它就沒有 sforge 的防護。請到環境檢查處理，再試一次。", "sforge.exe was not found, and without it the sforge guard cannot run. Fix it in the environment check, then try again."),
 
         // The sessions page under 對話.
         ("sessions.empty",       "app 還沒有啟動過 agent。從工作區列的「對話」啟動。", "The app has not started an agent yet. Start one with Chat on a workspace row."),

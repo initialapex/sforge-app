@@ -8,7 +8,10 @@ namespace Sforge.App.Core.Hub;
 /// </summary>
 public interface IConversations
 {
-    /// <summary>The sforge exe that judges the commands of the sessions started from now on.</summary>
+    /// <summary>
+    /// The sforge exe that judges the commands of the sessions started from now on; one that is gone at a start is
+    /// looked for again, and without any no session starts (guard-find-or-refuse).
+    /// </summary>
     void Use(string sforgeExe);
 
     /// <summary>

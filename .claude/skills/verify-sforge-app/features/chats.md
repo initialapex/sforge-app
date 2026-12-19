@@ -34,7 +34,8 @@ selection, a composer's unsent text, opened tool outputs and the draft's prompt 
 - Search (Ctrl+F on this page) matches titles and last replies, case-insensitive; no match shows
   沒有符合「…」的對話 and 清除搜尋. With no conversation at all the page shows only the empty text, whatever the search
   box holds (no-chats-wins); the two never show together.
-- A failed chat shows 失敗 and 再試一次 (resumes the same session); a chat whose Claude Code transcript is gone is
+- A failed chat shows 失敗 and 再試一次 (resumes the same session; when its claude did not start or ended before it
+  answered, it sends the first message again, which the chat still holds once); a chat whose Claude Code transcript is gone is
   read-only: the composer is replaced by a note and 開新對話.
 - The inbox's permission or failure of a chat without a workspace carries the chat's title; that title opens the chat
   here (`InboxItemChat-<session id>`). Chats are kept across restarts (`<data folder>\sessions\<session id>\`).

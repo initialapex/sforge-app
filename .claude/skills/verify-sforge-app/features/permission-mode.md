@@ -13,9 +13,17 @@ answer in 10 s, or a claude that ended shows `chat-mode-error` (role=alert) with
 the actual mode and the default stays the pick. Without a running claude a pick only saves the default.
 
 Every session also gets `--settings <data folder>\sessions\<id>\settings.json`, a PreToolUse `Bash|PowerShell` hook
-that runs the session's sforge.exe `hook claude pre-tool-use` (`ClaudeSession.WriteGuardSettingsAsync`). In auto mode
-claude asks the permission tool only when a hook asks, so this keeps the class A card even when the sforge plugin is
-not loaded.
+that runs `"<the session's sforge.exe>" hook claude pre-tool-use || exit 2` (`ClaudeSession.WriteGuardSettingsAsync`). In
+auto mode claude asks the permission tool only when a hook asks, so this keeps the class A card even when the sforge
+plugin is not loaded. `|| exit 2` blocks every Bash and PowerShell command while the guard cannot run; any other failing
+exit code of a hook lets the command run.
+
+Every start and restart checks the sforge.exe the app knows (`SforgeFinder`, called by `AgentSessions`). When it is
+unknown or its file is gone, for example after a plugin update, the app looks again in the order of the environment
+check: `--sforge`, the repository's git config `sforge.exe`, the plugin. Without any, no claude starts: the session is
+失敗 and the conversation shows "無法啟動 agent：找不到 sforge.exe，沒有它就沒有 sforge 的防護。請到環境檢查處理，再試一次。"
+A new chat keeps its message and 再試一次 sends it ([chats.md](chats.md)). Only the note sorter starts claude without this
+check: it has no tools ([quick-notes.md](quick-notes.md)).
 
 A Normal permission prompt with a rule (see [permission.md](permission.md), `SessionRules.For`) offers 拒絕… |
 這段 session 都允許 `<rule>` | 允許一次 (default): `InboxPermissionAllowSession-<request>` in the inbox and
@@ -37,6 +45,10 @@ A Normal permission prompt with a rule (see [permission.md](permission.md), `Ses
 
 ### guard.settings-hook  [auto]
 - `dotnet test tests/Sforge.App.Core.Tests -c Release --filter "AC=guard.settings-hook"` (`ClaudeSessionTests`).
+
+### guard.fail-closed / guard.find-again / guard.refuse-without  [auto]
+- `dotnet test tests/Sforge.App.Core.Tests -c Release --filter "AC=<case id>"` (ClaudeSessionTests, SforgeFinderTests,
+  GuardedStartTests, SforgeSearchTests).
 
 ### guard.auto-mode-asks  [agent]
 - Preconditions: the Release build launched as [chat-panel.md](chat-panel.md) says, but with
