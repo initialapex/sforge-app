@@ -84,41 +84,46 @@
         <!-- The buttons stay in sight however long the lists are. -->
         <Border DockPanel.Dock="Bottom" Background="{DynamicResource App.Brush.Surface}" BorderBrush="{DynamicResource App.Brush.Line}"
                 BorderThickness="0,1,0,0" Padding="24,10">
-            <StackPanel MaxWidth="720">
-                <TextBlock Style="{StaticResource FieldError}" Margin="0,0,0,8" Foreground="{DynamicResource App.Brush.Error}" Text="{Binding SaveError}"
-                           Visibility="{Binding SaveError, Converter={StaticResource PresenceToVisibilityConverter}}"
-                           AutomationProperties.AutomationId="GroupEditorSaveError" />
-                <DockPanel MinHeight="40" Visibility="{Binding DeleteQuestion, Converter={StaticResource PresenceToVisibilityConverter}}">
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button Style="{StaticResource MaterialDesignOutlinedButton}" Height="36" Margin="16,0,0,0"
-                                Content="{Binding CancelText}" Command="{Binding CancelDeleteCommand}"
-                                AutomationProperties.AutomationId="GroupEditorDeleteCancel" />
-                        <Button Style="{StaticResource MaterialDesignOutlinedButton}" Height="36" Margin="8,0,0,0"
-                                Foreground="{DynamicResource App.Brush.Error}" BorderBrush="{DynamicResource App.Brush.Error}"
-                                Content="{Binding DeleteText}" Command="{Binding ConfirmDeleteCommand}"
-                                AutomationProperties.AutomationId="GroupEditorDeleteConfirm" />
-                    </StackPanel>
-                    <TextBlock FontSize="14" TextWrapping="Wrap" VerticalAlignment="Center" Text="{Binding DeleteQuestion}"
-                               AutomationProperties.AutomationId="GroupEditorDeleteText" AutomationProperties.LiveSetting="Assertive" />
-                </DockPanel>
-                <DockPanel MinHeight="40" LastChildFill="False"
-                           Visibility="{Binding DeleteQuestion, Converter={StaticResource PresenceToVisibilityConverter}, ConverterParameter=Invert}">
-                    <Button DockPanel.Dock="Right" Style="{StaticResource MaterialDesignRaisedButton}" Height="36" Margin="8,0,0,0"
-                            Content="{Binding SaveText}" Command="{Binding SaveCommand}" ToolTip="Ctrl+Enter"
-                            AutomationProperties.AutomationId="GroupEditorSave" />
-                    <Button DockPanel.Dock="Right" Style="{StaticResource MaterialDesignOutlinedButton}" Height="36"
-                            Content="{Binding CancelText}" Command="{Binding CancelCommand}"
-                            AutomationProperties.AutomationId="GroupEditorCancel" />
-                    <Button DockPanel.Dock="Left" Style="{StaticResource MaterialDesignFlatButton}" Height="36" Margin="-16,0,0,0"
-                            Foreground="{DynamicResource App.Brush.Error}"
-                            Content="{Binding DeleteText}" Command="{Binding DeleteCommand}"
-                            Visibility="{Binding IsNew, Converter={StaticResource InverseBooleanToVisibilityConverter}}"
-                            AutomationProperties.AutomationId="GroupEditorDelete" />
-                </DockPanel>
-            </StackPanel>
+            <DockPanel>
+                <!-- As wide as the page's scroll bar while that shows, so the buttons line up with the page. -->
+                <Border DockPanel.Dock="Right" Width="{DynamicResource {x:Static SystemParameters.VerticalScrollBarWidthKey}}"
+                        Visibility="{Binding ComputedVerticalScrollBarVisibility, ElementName=PageScroller}" />
+                <StackPanel MaxWidth="720">
+                    <TextBlock Style="{StaticResource FieldError}" Margin="0,0,0,8" Foreground="{DynamicResource App.Brush.Error}" Text="{Binding SaveError}"
+                               Visibility="{Binding SaveError, Converter={StaticResource PresenceToVisibilityConverter}}"
+                               AutomationProperties.AutomationId="GroupEditorSaveError" />
+                    <DockPanel MinHeight="40" Visibility="{Binding DeleteQuestion, Converter={StaticResource PresenceToVisibilityConverter}}">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Style="{StaticResource MaterialDesignOutlinedButton}" Height="36" Margin="16,0,0,0"
+                                    Content="{Binding CancelText}" Command="{Binding CancelDeleteCommand}"
+                                    AutomationProperties.AutomationId="GroupEditorDeleteCancel" />
+                            <Button Style="{StaticResource MaterialDesignOutlinedButton}" Height="36" Margin="8,0,0,0"
+                                    Foreground="{DynamicResource App.Brush.Error}" BorderBrush="{DynamicResource App.Brush.Error}"
+                                    Content="{Binding DeleteText}" Command="{Binding ConfirmDeleteCommand}"
+                                    AutomationProperties.AutomationId="GroupEditorDeleteConfirm" />
+                        </StackPanel>
+                        <TextBlock FontSize="14" TextWrapping="Wrap" VerticalAlignment="Center" Text="{Binding DeleteQuestion}"
+                                   AutomationProperties.AutomationId="GroupEditorDeleteText" AutomationProperties.LiveSetting="Assertive" />
+                    </DockPanel>
+                    <DockPanel MinHeight="40" LastChildFill="False"
+                               Visibility="{Binding DeleteQuestion, Converter={StaticResource PresenceToVisibilityConverter}, ConverterParameter=Invert}">
+                        <Button DockPanel.Dock="Right" Style="{StaticResource MaterialDesignRaisedButton}" Height="36" Margin="8,0,0,0"
+                                Content="{Binding SaveText}" Command="{Binding SaveCommand}" ToolTip="Ctrl+Enter"
+                                AutomationProperties.AutomationId="GroupEditorSave" />
+                        <Button DockPanel.Dock="Right" Style="{StaticResource MaterialDesignOutlinedButton}" Height="36"
+                                Content="{Binding CancelText}" Command="{Binding CancelCommand}"
+                                AutomationProperties.AutomationId="GroupEditorCancel" />
+                        <Button DockPanel.Dock="Left" Style="{StaticResource MaterialDesignFlatButton}" Height="36" Margin="-16,0,0,0"
+                                Foreground="{DynamicResource App.Brush.Error}"
+                                Content="{Binding DeleteText}" Command="{Binding DeleteCommand}"
+                                Visibility="{Binding IsNew, Converter={StaticResource InverseBooleanToVisibilityConverter}}"
+                                AutomationProperties.AutomationId="GroupEditorDelete" />
+                    </DockPanel>
+                </StackPanel>
+            </DockPanel>
         </Border>
 
-        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+        <ScrollViewer x:Name="PageScroller" VerticalScrollBarVisibility="Auto" Focusable="False">
             <StackPanel MaxWidth="720" Margin="24,32,24,20">
                 <Button HorizontalAlignment="Left" Style="{StaticResource MaterialDesignOutlinedButton}" Height="32" Padding="12,0"
                         Content="{Binding BackText}" Command="{Binding CancelCommand}"
