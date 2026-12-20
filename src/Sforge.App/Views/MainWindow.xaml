@@ -6,6 +6,7 @@
         xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
         xmlns:vm="clr-namespace:Sforge.App.ViewModels"
         xmlns:views="clr-namespace:Sforge.App.Views"
+        xmlns:system="clr-namespace:System;assembly=System.Runtime"
         mc:Ignorable="d"
         d:DataContext="{d:DesignInstance Type=vm:AppWindowViewModel, IsDesignTimeCreatable=False}"
         Style="{StaticResource AppWindowStyle}"
@@ -22,9 +23,39 @@
                       ResizeBorderThickness="{x:Static SystemParameters.WindowResizeBorderThickness}" />
     </WindowChrome.WindowChrome>
 
-    <!-- Ctrl+N anywhere in the app: the 對話 page with a new chat (chat-place). -->
+    <!-- Ctrl+N anywhere in the app: the 對話 page with a new chat (chat-place). While a repository group is open, Ctrl+1 to
+         9 switch to its repository at that place and Ctrl+0 shows 總覽 (repo-switch), which F5 refreshes. -->
     <Window.InputBindings>
         <KeyBinding Gesture="Ctrl+N" Command="{Binding Shell.NewChatCommand}" />
+        <KeyBinding Gesture="Ctrl+0" Command="{Binding ShowOverviewCommand}" />
+        <KeyBinding Gesture="F5" Command="{Binding RefreshOverviewCommand}" />
+        <KeyBinding Gesture="Ctrl+1" Command="{Binding SwitchToPlaceCommand}">
+            <KeyBinding.CommandParameter><system:Int32>1</system:Int32></KeyBinding.CommandParameter>
+        </KeyBinding>
+        <KeyBinding Gesture="Ctrl+2" Command="{Binding SwitchToPlaceCommand}">
+            <KeyBinding.CommandParameter><system:Int32>2</system:Int32></KeyBinding.CommandParameter>
+        </KeyBinding>
+        <KeyBinding Gesture="Ctrl+3" Command="{Binding SwitchToPlaceCommand}">
+            <KeyBinding.CommandParameter><system:Int32>3</system:Int32></KeyBinding.CommandParameter>
+        </KeyBinding>
+        <KeyBinding Gesture="Ctrl+4" Command="{Binding SwitchToPlaceCommand}">
+            <KeyBinding.CommandParameter><system:Int32>4</system:Int32></KeyBinding.CommandParameter>
+        </KeyBinding>
+        <KeyBinding Gesture="Ctrl+5" Command="{Binding SwitchToPlaceCommand}">
+            <KeyBinding.CommandParameter><system:Int32>5</system:Int32></KeyBinding.CommandParameter>
+        </KeyBinding>
+        <KeyBinding Gesture="Ctrl+6" Command="{Binding SwitchToPlaceCommand}">
+            <KeyBinding.CommandParameter><system:Int32>6</system:Int32></KeyBinding.CommandParameter>
+        </KeyBinding>
+        <KeyBinding Gesture="Ctrl+7" Command="{Binding SwitchToPlaceCommand}">
+            <KeyBinding.CommandParameter><system:Int32>7</system:Int32></KeyBinding.CommandParameter>
+        </KeyBinding>
+        <KeyBinding Gesture="Ctrl+8" Command="{Binding SwitchToPlaceCommand}">
+            <KeyBinding.CommandParameter><system:Int32>8</system:Int32></KeyBinding.CommandParameter>
+        </KeyBinding>
+        <KeyBinding Gesture="Ctrl+9" Command="{Binding SwitchToPlaceCommand}">
+            <KeyBinding.CommandParameter><system:Int32>9</system:Int32></KeyBinding.CommandParameter>
+        </KeyBinding>
     </Window.InputBindings>
 
     <DockPanel x:Name="Root">
@@ -68,42 +99,140 @@
                          chat panel's WebView2. The header shows the path and takes no clicks. -->
                     <Button.ContextMenu>
                         <!-- No top margin above the items: the header's own padding is the gap to the menu's edge. -->
-                        <ContextMenu materialDesign:MenuAssist.MenuItemsPresenterMargin="0,0,0,16">
-                            <MenuItem Style="{StaticResource App.MenuHeader}" AutomationProperties.AutomationId="RepoMenuHeader">
-                                <MenuItem.Header>
-                                    <StackPanel>
-                                        <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Text="{Binding RepoMenu.HeaderText}" />
-                                        <TextBlock FontFamily="{StaticResource App.Font.Mono}" FontSize="12" Margin="0,2,0,0"
-                                                   Text="{Binding RepoMenu.Path}" AutomationProperties.AutomationId="TopBarRepoPath" />
-                                    </StackPanel>
-                                </MenuItem.Header>
-                            </MenuItem>
-                            <Separator />
-                            <MenuItem Header="{Binding RepoMenu.CopyPathText}" Command="{Binding RepoMenu.CopyPathCommand}"
-                                      AutomationProperties.AutomationId="RepoMenuCopyPath">
-                                <MenuItem.Icon>
-                                    <materialDesign:PackIcon Kind="ContentCopy" />
-                                </MenuItem.Icon>
-                            </MenuItem>
-                            <MenuItem Header="{Binding RepoMenu.OpenExplorerText}" Command="{Binding RepoMenu.OpenExplorerCommand}"
-                                      AutomationProperties.AutomationId="RepoMenuOpenExplorer">
-                                <MenuItem.Icon>
-                                    <materialDesign:PackIcon Kind="FolderOpenOutline" />
-                                </MenuItem.Icon>
-                            </MenuItem>
-                            <MenuItem Header="{Binding RepoMenu.OpenTerminalText}" Command="{Binding RepoMenu.OpenTerminalCommand}"
-                                      AutomationProperties.AutomationId="RepoMenuOpenTerminal">
-                                <MenuItem.Icon>
-                                    <materialDesign:PackIcon Kind="Console" />
-                                </MenuItem.Icon>
-                            </MenuItem>
-                            <Separator />
-                            <MenuItem Header="{Binding RepoMenu.ChangeFolderText}" Command="{Binding RepoMenu.ChangeFolderCommand}"
-                                      AutomationProperties.AutomationId="RepoMenuChangeFolder">
-                                <MenuItem.Icon>
-                                    <materialDesign:PackIcon Kind="FolderSwapOutline" />
-                                </MenuItem.Icon>
-                            </MenuItem>
+                        <ContextMenu materialDesign:MenuAssist.MenuItemsPresenterMargin="0,0,0,16" Opened="OnRepoMenuOpened">
+                            <ContextMenu.Style>
+                                <Style TargetType="ContextMenu" BasedOn="{StaticResource {x:Type ContextMenu}}">
+                                    <Style.Triggers>
+                                        <!-- The repositories of a group need a fixed width: the counts and the keys stand in columns. -->
+                                        <DataTrigger Binding="{Binding RepoMenu.GroupText, Converter={StaticResource PresenceToVisibilityConverter}}" Value="Visible">
+                                            <Setter Property="Width" Value="340" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ContextMenu.Style>
+                            <ContextMenu.Resources>
+                                <CollectionViewSource x:Key="GroupRepositories" Source="{Binding RepoMenu.Repositories}" />
+                            </ContextMenu.Resources>
+                            <ContextMenu.ItemContainerStyleSelector>
+                                <views:RepoMenuItemStyleSelector>
+                                    <views:RepoMenuItemStyleSelector.Repository>
+                                        <Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+                                            <Setter Property="Command" Value="{Binding OpenCommand}" />
+                                            <Setter Property="IsChecked" Value="{Binding IsCurrent, Mode=OneWay}" />
+                                            <Setter Property="ToolTip" Value="{Binding Path}" />
+                                            <!-- The menu opens with the focus on the current one: its tooltip would cover the items below. -->
+                                            <Setter Property="ToolTipService.ShowsToolTipOnKeyboardFocus" Value="False" />
+                                            <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+                                            <Setter Property="AutomationProperties.AutomationId" Value="{Binding Key, StringFormat='RepoMenuRepo-{0}'}" />
+                                            <Setter Property="HeaderTemplate">
+                                                <Setter.Value>
+                                                    <DataTemplate DataType="{x:Type vm:RepoMenuRepository}">
+                                                        <!-- It starts in the column of the other items' icons, where the check stands. -->
+                                                        <DockPanel Width="292" Margin="-40,0,0,0">
+                                                            <!-- The check: hidden, not collapsed, so the names line up. -->
+                                                            <materialDesign:PackIcon x:Name="CurrentCheck" DockPanel.Dock="Left" Kind="Check" Width="16" Height="16"
+                                                                                     Margin="0,0,24,0" VerticalAlignment="Center" Visibility="Hidden" />
+                                                            <TextBlock DockPanel.Dock="Right" Style="{StaticResource App.Muted}" FontSize="12" Margin="16,0,0,0"
+                                                                       VerticalAlignment="Center" Text="{Binding Shortcut}" />
+                                                            <materialDesign:PackIcon DockPanel.Dock="Right" Kind="AlertCircleOutline" Width="16" Height="16" Margin="8,0,0,0"
+                                                                                     VerticalAlignment="Center" Foreground="{DynamicResource App.Brush.Error}"
+                                                                                     Visibility="{Binding IsUnreadable, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                                            <Border DockPanel.Dock="Right" MinWidth="18" Height="18" CornerRadius="9" Padding="5,0" Margin="8,0,0,0"
+                                                                    VerticalAlignment="Center" Background="{DynamicResource App.Brush.Attention}"
+                                                                    Visibility="{Binding WaitingCount, Converter={StaticResource PresenceToVisibilityConverter}}">
+                                                                <TextBlock FontSize="11" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                           Foreground="{DynamicResource App.Brush.Surface}" Text="{Binding WaitingCount}" />
+                                                            </Border>
+                                                            <TextBlock x:Name="RepositoryKey" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Key}" />
+                                                        </DockPanel>
+                                                        <DataTemplate.Triggers>
+                                                            <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                                                                <Setter TargetName="CurrentCheck" Property="Visibility" Value="Visible" />
+                                                                <Setter TargetName="RepositoryKey" Property="FontWeight" Value="SemiBold" />
+                                                            </DataTrigger>
+                                                        </DataTemplate.Triggers>
+                                                    </DataTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Style>
+                                    </views:RepoMenuItemStyleSelector.Repository>
+                                </views:RepoMenuItemStyleSelector>
+                            </ContextMenu.ItemContainerStyleSelector>
+                            <ContextMenu.ItemsSource>
+                                <CompositeCollection>
+                                    <!-- The repositories of the open group (repo-switch); without a group the menu starts at the path. -->
+                                    <MenuItem Style="{StaticResource App.MenuHeader}" Padding="24,12,24,8" Visibility="{Binding RepoMenu.GroupText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                              AutomationProperties.AutomationId="RepoMenuGroupName" AutomationProperties.Name="{Binding RepoMenu.GroupText}">
+                                        <MenuItem.Header>
+                                            <TextBlock Style="{StaticResource App.Muted}" FontSize="12" MaxWidth="292" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                                       Text="{Binding RepoMenu.GroupText}" ToolTip="{Binding RepoMenu.GroupText}" />
+                                        </MenuItem.Header>
+                                    </MenuItem>
+                                    <CollectionContainer Collection="{Binding Source={StaticResource GroupRepositories}}" />
+                                    <MenuItem Style="{StaticResource App.MenuHeader}" Padding="24,6,24,4" Visibility="{Binding RepoMenu.GroupText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                              AutomationProperties.AutomationId="RepoMenuAgentReads" AutomationProperties.Name="{Binding RepoMenu.AgentsReadText}">
+                                        <MenuItem.Header>
+                                            <DockPanel MaxWidth="292">
+                                                <materialDesign:PackIcon DockPanel.Dock="Left" Kind="EyeOutline" Width="14" Height="14" Margin="0,1,8,0" VerticalAlignment="Top"
+                                                                         Foreground="{DynamicResource App.Brush.Muted}" />
+                                                <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Text="{Binding RepoMenu.AgentsReadText}" />
+                                            </DockPanel>
+                                        </MenuItem.Header>
+                                    </MenuItem>
+                                    <MenuItem Header="{Binding RepoMenu.EditGroupText}" Command="{Binding RepoMenu.EditGroupCommand}" Visibility="{Binding RepoMenu.GroupText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                              AutomationProperties.AutomationId="RepoMenuEditGroup">
+                                        <MenuItem.Icon>
+                                            <materialDesign:PackIcon Kind="PencilOutline" />
+                                        </MenuItem.Icon>
+                                    </MenuItem>
+                                    <Separator Visibility="{Binding RepoMenu.GroupText, Converter={StaticResource PresenceToVisibilityConverter}}" />
+                                    <MenuItem Style="{StaticResource App.MenuHeader}" AutomationProperties.AutomationId="RepoMenuHeader">
+                                        <MenuItem.Header>
+                                            <StackPanel>
+                                                <StackPanel.Style>
+                                                    <Style TargetType="StackPanel">
+                                                        <Style.Triggers>
+                                                            <!-- The path wraps in the fixed width; without a group the menu is as wide as the path. -->
+                                                            <DataTrigger Binding="{Binding RepoMenu.GroupText, Converter={StaticResource PresenceToVisibilityConverter}}" Value="Visible">
+                                                                <Setter Property="MaxWidth" Value="292" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </StackPanel.Style>
+                                                <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Text="{Binding RepoMenu.HeaderText}" />
+                                                <TextBlock FontFamily="{StaticResource App.Font.Mono}" FontSize="12" Margin="0,2,0,0"
+                                                           TextWrapping="Wrap" Text="{Binding RepoMenu.Path}" AutomationProperties.AutomationId="TopBarRepoPath" />
+                                            </StackPanel>
+                                        </MenuItem.Header>
+                                    </MenuItem>
+                                    <Separator />
+                                    <MenuItem Header="{Binding RepoMenu.CopyPathText}" Command="{Binding RepoMenu.CopyPathCommand}"
+                                              AutomationProperties.AutomationId="RepoMenuCopyPath">
+                                        <MenuItem.Icon>
+                                            <materialDesign:PackIcon Kind="ContentCopy" />
+                                        </MenuItem.Icon>
+                                    </MenuItem>
+                                    <MenuItem Header="{Binding RepoMenu.OpenExplorerText}" Command="{Binding RepoMenu.OpenExplorerCommand}"
+                                              AutomationProperties.AutomationId="RepoMenuOpenExplorer">
+                                        <MenuItem.Icon>
+                                            <materialDesign:PackIcon Kind="FolderOpenOutline" />
+                                        </MenuItem.Icon>
+                                    </MenuItem>
+                                    <MenuItem Header="{Binding RepoMenu.OpenTerminalText}" Command="{Binding RepoMenu.OpenTerminalCommand}"
+                                              AutomationProperties.AutomationId="RepoMenuOpenTerminal">
+                                        <MenuItem.Icon>
+                                            <materialDesign:PackIcon Kind="Console" />
+                                        </MenuItem.Icon>
+                                    </MenuItem>
+                                    <Separator />
+                                    <MenuItem Header="{Binding RepoMenu.ChangeFolderText}" Command="{Binding RepoMenu.ChangeFolderCommand}"
+                                              AutomationProperties.AutomationId="RepoMenuChangeFolder">
+                                        <MenuItem.Icon>
+                                            <materialDesign:PackIcon Kind="FolderSwapOutline" />
+                                        </MenuItem.Icon>
+                                    </MenuItem>
+                                </CompositeCollection>
+                            </ContextMenu.ItemsSource>
                         </ContextMenu>
                     </Button.ContextMenu>
                 </Button>

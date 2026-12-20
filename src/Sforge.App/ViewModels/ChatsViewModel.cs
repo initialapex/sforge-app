@@ -39,18 +39,15 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
     private readonly IWorkspaceOpener? _workspaces;
     private readonly INavigationService? _navigation;
 
-    // The unsent new-chat drafts, newest first; they live only while the app runs.
-    private readonly List<DraftSlot> _drafts = [];
+    // The unsent texts of the shown repository, and those of the group's other ones; they live only while the app runs.
+    private readonly KeptByRepository<UnsentChats> _keptUnsent;
+    private UnsentChats _unsent;
 
     // Draft keys handed out in this run: a key is never given twice, or the page would bring back a deleted draft's
     // text that it still keeps under that key.
     private int _draftCount;
 
-    // What the prompt holds while nothing is selected: the text of the draft the next key belongs to.
-    private string _pendingText = string.Empty;
-
     private string? _confirmingKey;
-    private Guid? _selectWhenListed;
     private bool _building;
 
     public ChatsViewModel(
@@ -68,6 +65,8 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
         ArgumentNullException.ThrowIfNull(localizer);
         ArgumentNullException.ThrowIfNull(time);
         _hub = hub;
+        _keptUnsent = new(hub.State.RepositoryPath);
+        _unsent = new(NewDraftKey());
         _conversations = conversations;
         _sessions = sessions;
         _transcripts = transcripts;
@@ -161,7 +160,7 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
     /// </summary>
     public string DraftText
     {
-        get => SelectedDraft?.Text ?? _pendingText;
+        get => SelectedDraft?.Text ?? _unsent.PendingText;
         set
         {
             if (value == DraftText)
@@ -177,7 +176,7 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
             }
             else
             {
-                _pendingText = value;
+                _unsent.PendingText = value;
             }
 
             OnPropertyChanged();
@@ -185,9 +184,11 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
     }
 
     /// <summary>The key the next draft gets: the prompt's key while nothing is selected.</summary>
-    internal string NextDraftKey => _draftCount == 0 ? DraftKey : DraftKey + "-" + (_draftCount + 1);
+    internal string NextDraftKey => _unsent.NextKey;
 
-    private DraftSlot? SelectedDraft => Selected is { IsDraft: true } row ? _drafts.Find(d => d.Key == row.Key) : null;
+    private string NewDraftKey() => ++_draftCount == 1 ? DraftKey : DraftKey + "-" + _draftCount;
+
+    private DraftSlot? SelectedDraft => Selected is { IsDraft: true } row ? _unsent.Drafts.Find(d => d.Key == row.Key) : null;
 
     /// <summary>True when the repository has no chat and no workspace conversation (還沒有對話。…).</summary>
     [ObservableProperty]
@@ -215,8 +216,8 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
         // The prompt with nothing selected (no chat yet) becomes the draft that is sent, under the key it showed.
         if (Selected is null)
         {
-            var next = AddDraft(_pendingText);
-            _pendingText = string.Empty;
+            var next = AddDraft(_unsent.PendingText);
+            _unsent.PendingText = string.Empty;
             Select(next);
         }
 
@@ -227,8 +228,10 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
 
         if (row.IsDraft)
         {
+            // Its draft is one of these also when the developer is in another repository once the chat has started.
+            var (home, unsent) = (RepositoryHome.Of(_hub), _unsent);
             var before = _hub.State.Sessions.Select(s => s.SessionId).ToHashSet();
-            var started = await _conversations.StartChatAsync(text).ConfigureAwait(true) ?? FailedStart(before, text);
+            var started = await _conversations.StartChatAsync(text).ConfigureAwait(true) ?? FailedStart(home, before, text);
             if (started is not { } id)
             {
                 return false;
@@ -236,8 +239,8 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
 
             // The new chat's row takes this draft's place as soon as the hub has it; other drafts stay. One whose claude did
             // not start holds the message, the reason and 再試一次, so it is shown too.
-            _drafts.RemoveAll(d => d.Key == row.Key);
-            _selectWhenListed = id;
+            unsent.Drafts.RemoveAll(d => d.Key == row.Key);
+            unsent.SelectWhenListed = id;
             Build(_hub.State);
             OnPropertyChanged(nameof(DraftText));
             return true;
@@ -249,10 +252,11 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
     }
 
     // The chat that StartChatAsync could not start: the hub keeps it as failed, with its first message.
-    private Guid? FailedStart(HashSet<Guid> before, string text) =>
+    private Guid? FailedStart(RepositoryHome home, HashSet<Guid> before, string text) =>
         _hub.State.Sessions.LastOrDefault(s =>
             s is { IsChat: true, State: AgentSessionState.Failed }
             && !before.Contains(s.SessionId)
+            && (s.Repository is null || home.Repository is null || RepositoryPaths.Same(s.Repository, home.Repository))
             && _hub.State.Transcripts.GetValueOrDefault(s.SessionId)?.Entries.OfType<DeveloperMessage>().FirstOrDefault()?.Text == text)?.SessionId;
 
     /// <summary>
@@ -263,20 +267,20 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
     private void NewChat()
     {
         // Text typed with nothing selected is the next draft's: it keeps that draft as a row.
-        if (Selected is null && !string.IsNullOrWhiteSpace(_pendingText))
+        if (Selected is null && !string.IsNullOrWhiteSpace(_unsent.PendingText))
         {
-            AddDraft(_pendingText);
-            _pendingText = string.Empty;
+            AddDraft(_unsent.PendingText);
+            _unsent.PendingText = string.Empty;
         }
 
-        Select(_drafts.Find(d => string.IsNullOrWhiteSpace(d.Text)) ?? AddDraft(string.Empty));
+        Select(_unsent.Drafts.Find(d => string.IsNullOrWhiteSpace(d.Text)) ?? AddDraft(string.Empty));
     }
 
     private DraftSlot AddDraft(string text)
     {
-        var draft = new DraftSlot(NextDraftKey) { Text = text };
-        _draftCount++;
-        _drafts.Insert(0, draft);
+        var draft = new DraftSlot(_unsent.NextKey) { Text = text };
+        _unsent.NextKey = NewDraftKey();
+        _unsent.Drafts.Insert(0, draft);
         return draft;
     }
 
@@ -361,7 +365,7 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
         CancelDelete(row);
         if (row is { CanDelete: true, IsDraft: true })
         {
-            _drafts.RemoveAll(d => d.Key == row.Key);
+            _unsent.Drafts.RemoveAll(d => d.Key == row.Key);
             Build(_hub.State);
             OnPropertyChanged(nameof(DraftText));
         }
@@ -418,18 +422,48 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
         }
 
         if (oldValue is { IsDraft: true } && newValue?.Key != oldValue.Key
-            && _drafts.Find(d => d.Key == oldValue.Key) is { } left && string.IsNullOrWhiteSpace(left.Text))
+            && _unsent.Drafts.Find(d => d.Key == oldValue.Key) is { } left && string.IsNullOrWhiteSpace(left.Text))
         {
-            _drafts.Remove(left);
+            _unsent.Drafts.Remove(left);
             Build(_hub.State);
         }
     }
 
+    // Another repository of the group: its own drafts and selection. Without a group another folder changes neither.
+    // Returns the row that was selected there.
+    private string? SwitchRepository(HubState state)
+    {
+        var selected = Selected?.Key;
+        if (!_keptUnsent.HasSwitched(state, () => _unsent, out var unsent, out var isLeftKept) || (unsent is null && !isLeftKept))
+        {
+            return null;
+        }
+
+        _unsent.SelectedKey = selected;
+        _unsent = unsent ?? new(NewDraftKey());
+
+        // A workspace's row has the key of the same id elsewhere: it must not be taken for the same conversation.
+        _built.Clear();
+        _building = true;
+        try
+        {
+            Selected = null;
+        }
+        finally
+        {
+            _building = false;
+        }
+
+        OnPropertyChanged(nameof(DraftText));
+        return _unsent.SelectedKey;
+    }
+
     private void Build(HubState state)
     {
+        var switchedTo = SwitchRepository(state);
         var looks = Looks(state).OrderByDescending(l => l.At).Select(l => l.Look).ToList();
         IsEmpty = looks.Count == 0;
-        looks.InsertRange(0, _drafts.Select(DraftLook));
+        looks.InsertRange(0, _unsent.Drafts.Select(DraftLook));
 
         var rows = looks.Select(RowOf).ToList();
         foreach (var gone in _built.Keys.Except(rows.Select(r => r.Key), StringComparer.Ordinal).ToList())
@@ -445,12 +479,12 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
 
         // The selection stays on its key; a new chat is selected once the hub lists it. Read before the list changes:
         // a list box clears its selection when the selected row leaves it.
-        var selectedKey = _selectWhenListed is { } pending && rows.Any(r => r.SessionId == pending && r.CanDelete)
+        var selectedKey = _unsent.SelectWhenListed is { } pending && rows.Any(r => r.SessionId == pending && r.CanDelete)
             ? ChatKey(pending)
-            : Selected?.Key;
-        if (selectedKey == ChatKey(_selectWhenListed))
+            : Selected?.Key ?? switchedTo;
+        if (selectedKey == ChatKey(_unsent.SelectWhenListed))
         {
-            _selectWhenListed = null;
+            _unsent.SelectWhenListed = null;
         }
 
         _building = true;
@@ -485,7 +519,7 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
     // The chats not deleted, and every listed workspace whose conversation is not one of them (chat-page-layout).
     private IEnumerable<(ChatRowLook Look, DateTimeOffset At)> Looks(HubState state)
     {
-        var chats = state.Sessions.Where(s => s is { IsChat: true, HiddenFromChats: false }).ToList();
+        var chats = state.ShownSessions.Where(s => s is { IsChat: true, HiddenFromChats: false }).ToList();
         foreach (var chat in chats)
         {
             yield return (ChatLook(state, chat), ActivityAt(state, chat));
@@ -619,6 +653,23 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
         workspaceId.Length > 9 && workspaceId[8] == '-' && workspaceId[..8].All(char.IsAsciiDigit) ? workspaceId[9..] : workspaceId;
 
     private static bool Matches(string? text, string search) => text?.Contains(search, StringComparison.OrdinalIgnoreCase) == true;
+
+    // What is unsent in one repository; the drafts newest first.
+    private sealed class UnsentChats(string nextKey)
+    {
+        public List<DraftSlot> Drafts { get; } = [];
+
+        // The key the next draft gets, and what the prompt holds under it while nothing is selected.
+        public string NextKey { get; set; } = nextKey;
+
+        public string PendingText { get; set; } = string.Empty;
+
+        // The chat that starts from a draft: selected once the hub lists it.
+        public Guid? SelectWhenListed { get; set; }
+
+        // The selected row when the developer left the repository.
+        public string? SelectedKey { get; set; }
+    }
 
     // One unsent new-chat draft: its row's key and what its prompt holds.
     private sealed class DraftSlot(string key)

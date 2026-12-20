@@ -42,6 +42,7 @@ public sealed partial class SketchTabViewModel : ObservableObject
     private readonly TimeProvider _time;
 
     // The workspace (or finished task) shown and its worktree (or archive folder); null while nothing is shown.
+    private RepositoryHome _home;
     private string? _workspaceId;
     private string? _worktree;
     private bool _hasSession;
@@ -73,6 +74,7 @@ public sealed partial class SketchTabViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(localizer);
         ArgumentNullException.ThrowIfNull(time);
         _hub = hub;
+        _home = RepositoryHome.Of(hub);
         _stops = stops;
         _sketches = sketches;
         _renderer = renderer;
@@ -200,6 +202,7 @@ public sealed partial class SketchTabViewModel : ObservableObject
         var isNew = IsReadOnly
             || !string.Equals(_workspaceId, workspace.Id, StringComparison.Ordinal)
             || !string.Equals(_worktree, workspace.Path, StringComparison.OrdinalIgnoreCase);
+        _home = new RepositoryHome(_hub, state.RepositoryPath);
         _hasSession = WorkspaceSessions.Find(state, workspace.Id) is not null;
         if (isNew)
         {
@@ -519,6 +522,7 @@ public sealed partial class SketchTabViewModel : ObservableObject
             return;
         }
 
+        var home = _home;
         var now = _time.GetUtcNow();
         var note = editor.Note.Trim();
         var sketch = editor.ToDocument() with { Note = note, Boxes = SketchLayout.WithParents(editor.Boxes), SentAt = now };
@@ -534,7 +538,7 @@ public sealed partial class SketchTabViewModel : ObservableObject
             png = _renderer?.Render(sketch, editor.BaseImage) ?? [];
             var text = _localizer.Format(
                 "sketch.message", n, note.Length > 0 ? note : _localizer.Get("sketch.noNote"), SketchPaths.PngRelative(n), SketchPaths.JsonRelative(n));
-            isSent = _conversations is not null && await _conversations.SendAsync(id, text).ConfigureAwait(true);
+            isSent = _conversations is not null && await _conversations.SendAsync(home.Repository, id, text).ConfigureAwait(true);
         }
         finally
         {
@@ -545,7 +549,7 @@ public sealed partial class SketchTabViewModel : ObservableObject
         // agent reads them seconds later, while this write takes milliseconds.
         if (!isSent)
         {
-            editor.SendErrorText = _localizer.Format("sketch.sendError", DecisionGroupViewModel.FailureReason(_hub.State, id, _localizer));
+            editor.SendErrorText = _localizer.Format("sketch.sendError", DecisionGroupViewModel.FailureReason(home, id, _localizer));
             return;
         }
 
@@ -567,7 +571,7 @@ public sealed partial class SketchTabViewModel : ObservableObject
             StopAnswered?.Invoke(this, EventArgs.Empty);
         }
 
-        _notifications?.Show(_localizer.Format("sketch.sentToast", n), _localizer.Get("inbox.sent.openChat"), () => _chat?.Show(id, ChatFocus.End));
+        DecisionGroupViewModel.ShowSent(_notifications, _localizer, _localizer.Format("sketch.sentToast", n), home, () => _chat?.Show(id, ChatFocus.End));
     }
 
     /// <summary>SketchDiscard: deletes the draft; 復原 of the Snackbar brings it back as it was.</summary>
@@ -681,11 +685,12 @@ public sealed partial class SketchTabViewModel : ObservableObject
         }
 
         var text = _localizer.Format("mockup.accept.message", mockup.Version, mockup.Ref);
+        var home = _home;
         mockup.IsBusy = true;
         bool isSent;
         try
         {
-            isSent = _conversations is not null && await _conversations.SendAsync(id, text).ConfigureAwait(true);
+            isSent = _conversations is not null && await _conversations.SendAsync(home.Repository, id, text).ConfigureAwait(true);
         }
         finally
         {
@@ -695,12 +700,12 @@ public sealed partial class SketchTabViewModel : ObservableObject
         // Recorded only once the agent has the message, so the two never disagree.
         if (!isSent)
         {
-            _notifications?.Show(_localizer.Format("inbox.send.error", DecisionGroupViewModel.FailureReason(_hub.State, id, _localizer)));
+            _notifications?.Show(_localizer.Format("inbox.send.error", DecisionGroupViewModel.FailureReason(home, id, _localizer)));
             return;
         }
 
         _stops?.AppendAnswer(worktree, new ReviewStopAnswer(mockup.StopId, ReviewStopAnswerState.Accepted, null, null, _time.GetUtcNow()), _notifications, _localizer);
-        _notifications?.Show(_localizer.Format("mockup.accept.toast", mockup.Version), _localizer.Get("inbox.sent.openChat"), () => _chat?.Show(id, ChatFocus.End));
+        DecisionGroupViewModel.ShowSent(_notifications, _localizer, _localizer.Format("mockup.accept.toast", mockup.Version), home, () => _chat?.Show(id, ChatFocus.End));
         StopAnswered?.Invoke(this, EventArgs.Empty);
     }
 

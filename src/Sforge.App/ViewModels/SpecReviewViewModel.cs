@@ -32,6 +32,8 @@ public sealed partial class SpecReviewViewModel : ObservableObject
     private readonly TimeProvider _time;
     private readonly IReviewStopStore? _stops;
 
+    // The shown workspace and its repository: an id alone may name a workspace in each repository of a group.
+    private RepositoryHome _home;
     private string? _workspaceId;
     private string? _worktree;
     private ReqView? _req;
@@ -43,7 +45,10 @@ public sealed partial class SpecReviewViewModel : ObservableObject
     // The spec stop shown in the stop row and the developer's answer to it (review-files); null without one.
     private ReviewStop? _stop;
     private ReviewStopAnswer? _stopAnswer;
-    private bool _isApproving;
+
+    // The worktrees whose review or approval is on its way; the page may show another one until it has arrived.
+    private readonly HashSet<string> _sending = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _approving = new(StringComparer.OrdinalIgnoreCase);
 
     // The low-confidence items in spec order: the anchor to scroll to and the name the approve names; LowConfidenceNext
     // goes to _lowAt next. _lowCases holds the cases among them, whose every line 只看要確認 shows.
@@ -71,6 +76,7 @@ public sealed partial class SpecReviewViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(localizer);
         ArgumentNullException.ThrowIfNull(time);
         _hub = hub;
+        _home = RepositoryHome.Of(hub);
         _store = store;
         _conversations = conversations;
         _notifications = notifications;
@@ -313,32 +319,33 @@ public sealed partial class SpecReviewViewModel : ObservableObject
         var text = stop.Kind == ReviewStopKind.SpecMid
             ? _localizer.Format("specStop.approve.midMessage", string.Join(_localizer.Get("ask.headerSep"), _low.Select(l => l.Name)))
             : _localizer.Get("specStop.approve.final");
-        _isApproving = true;
+        var home = _home;
+        _approving.Add(worktree);
         UpdateBar();
         bool isSent;
         try
         {
-            isSent = _conversations is not null && await _conversations.SendAsync(id, text).ConfigureAwait(true);
+            isSent = _conversations is not null && await _conversations.SendAsync(home.Repository, id, text).ConfigureAwait(true);
         }
         finally
         {
-            _isApproving = false;
+            _approving.Remove(worktree);
         }
 
         // The answer is recorded only once the agent has the message, so the two never disagree.
         if (!isSent)
         {
-            _notifications?.Show(_localizer.Format("inbox.send.error", DecisionGroupViewModel.FailureReason(_hub.State, id, _localizer)));
+            _notifications?.Show(_localizer.Format("inbox.send.error", DecisionGroupViewModel.FailureReason(home, id, _localizer)));
             UpdateBar();
             return;
         }
 
         Record(worktree, stop, ReviewStopAnswerState.Approved);
-        _notifications?.Show(_localizer.Get("specStop.approved.toast"), _localizer.Get("inbox.sent.openChat"), () => _chat?.Show(id, ChatFocus.End));
+        DecisionGroupViewModel.ShowSent(_notifications, _localizer, _localizer.Get("specStop.approved.toast"), home, () => _chat?.Show(id, ChatFocus.End));
     }
 
     private bool CanApprove() =>
-        _stop is not null && _stopAnswer is null && ApproveBlockedText is null && !IsSending && !_isApproving;
+        _stop is not null && _stopAnswer is null && ApproveBlockedText is null && !IsSending && !_approving.Contains(_worktree ?? string.Empty);
 
     /// <summary>SpecApproveBlockedLink: scrolls to the first unanswered Open card (its thread's card when it has one).</summary>
     [RelayCommand]
@@ -521,7 +528,7 @@ public sealed partial class SpecReviewViewModel : ObservableObject
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(workspace);
-        var another = !string.Equals(_workspaceId, workspace.Id, StringComparison.Ordinal);
+        var another = !IsShown(workspace.Id, workspace.Path);
         if (another)
         {
             ChangesOnly = false;
@@ -529,8 +536,16 @@ public sealed partial class SpecReviewViewModel : ObservableObject
             IsSubmitPanelOpen = IsConfirming = false;
             ErrorText = null;
             OverallComment = string.Empty;
+            IsSending = _sending.Contains(workspace.Path);
+
+            // Both specs have a Goal line: a comment being written stays with its own.
+            _lines = [];
+            _threads = [];
+            _comments = [];
+            _cases = [];
         }
 
+        _home = new RepositoryHome(_hub, state.RepositoryPath);
         _workspaceId = workspace.Id;
         _worktree = workspace.Path;
         _req = req;
@@ -558,6 +573,9 @@ public sealed partial class SpecReviewViewModel : ObservableObject
         Rebuild();
         RequestPendingScroll();
     }
+
+    private bool IsShown(string id, string worktree) =>
+        string.Equals(_workspaceId, id, StringComparison.Ordinal) && RepositoryPaths.Same(_worktree, worktree);
 
     /// <summary>Nothing to show: the workspace is gone or its details are not read.</summary>
     internal void Clear()
@@ -596,7 +614,7 @@ public sealed partial class SpecReviewViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanSend))]
     private async Task ConfirmSubmitAsync()
     {
-        if (_workspaceId is { } id && WorkspaceSessions.IsTerminalAgentActive(_hub.State, id))
+        if (_workspaceId is { } id && _home.IsTerminalAgentActive(id))
         {
             IsConfirming = true;
             return;
@@ -645,35 +663,50 @@ public sealed partial class SpecReviewViewModel : ObservableObject
             return;
         }
 
+        var home = _home;
         var round = _review.Rounds.Count + 1;
         var drafts = _review.Comments.Where(c => c.State == CommentState.Draft).ToList();
         var answers = AnswerCount > 0 ? _group?.Answered() : null;
         var overall = string.IsNullOrWhiteSpace(OverallComment) ? null : OverallComment.Trim();
+        var waiting = _stopAnswer is null ? _stop : null;
         var text = Message(id, round, drafts, answers is null ? [] : _group!.AnswerLines(), overall);
 
         ErrorText = null;
         IsSubmitPanelOpen = false;
+        _sending.Add(worktree);
         IsSending = true;
         UpdateBar();
         bool isSent;
         try
         {
-            isSent = _conversations is not null && await _conversations.SendAsync(id, text).ConfigureAwait(true);
+            isSent = _conversations is not null && await _conversations.SendAsync(home.Repository, id, text).ConfigureAwait(true);
         }
         finally
         {
-            IsSending = false;
+            _sending.Remove(worktree);
+            IsSending = _worktree is { } shown && _sending.Contains(shown);
         }
+
+        // The page may show another workspace by now, of another repository even one with the same id.
+        var same = IsShown(id, worktree);
 
         if (!isSent)
         {
-            ErrorText = _localizer.Format("review.error", DecisionGroupViewModel.FailureReason(_hub.State, id, _localizer));
-            UpdateBar();
+            var error = _localizer.Format("review.error", DecisionGroupViewModel.FailureReason(home, id, _localizer));
+            if (same)
+            {
+                ErrorText = error;
+                UpdateBar();
+            }
+            else
+            {
+                _notifications?.Show(error);
+            }
+
             return;
         }
 
-        // The page may show another workspace by now: the review of the one sent to is changed on disk.
-        var same = string.Equals(_workspaceId, id, StringComparison.Ordinal);
+        // The review of a workspace that is not shown any more is changed on disk.
         var current = same ? _review : _store?.Load(worktree) ?? ReviewFile.Empty;
         var sentIds = drafts.Select(d => d.Id).ToHashSet(StringComparer.Ordinal);
         var now = _time.GetUtcNow();
@@ -692,21 +725,22 @@ public sealed partial class SpecReviewViewModel : ObservableObject
             // The marks of this round are cleared, so there is nothing left for 只看變更 to show.
             ChangesOnly = false;
             Rebuild();
+            waiting = _stopAnswer is null ? _stop : null;
+        }
 
-            // A review at a waiting spec stop answers its round; the lead writes the next round after its changes.
-            if (_stop is { } stop && _stopAnswer is null)
-            {
-                Record(worktree, stop, ReviewStopAnswerState.Reviewed);
-            }
+        // A review at a waiting spec stop answers its round; the lead writes the next round after its changes.
+        if (waiting is not null)
+        {
+            Record(worktree, waiting, ReviewStopAnswerState.Reviewed);
         }
 
         // The answers count as sent, as the inbox's send records them (open-cards-in-review: one shared draft).
         if (answers is { Count: > 0 })
         {
-            _hub.Apply(new DraftSent(id, answers, now));
+            _hub.Apply(new DraftSent(id, answers, now) { Repository = home.Repository });
         }
 
-        _notifications?.Show(_localizer.Get("review.sent.toast"), _localizer.Get("inbox.sent.openChat"), () => _chat?.Show(id, ChatFocus.End));
+        DecisionGroupViewModel.ShowSent(_notifications, _localizer, _localizer.Get("review.sent.toast"), home, () => _chat?.Show(id, ChatFocus.End));
     }
 
     private string Message(string id, int round, IReadOnlyList<ReviewComment> drafts, IReadOnlyList<string> answers, string? overall)

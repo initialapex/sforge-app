@@ -4,7 +4,7 @@ Without `--repo` the app opens on the start screen. Its top is one card (Surface
 below the bar) holding the sforge logo (`StartLogo`, 192 x 43.25 DIP, the light or dark version of the app theme),
 24 DIP below it the title ("開啟一個 repo"), the lead text and the actions: "開啟資料夾…" opens the Windows folder dialog,
 "從 remote clone…" (`StartClone`) opens the clone page ([clone.md](clone.md)), a
-folder (or a file, whose folder counts) can be dropped anywhere on the page, and "最近開過的" lists up to 10 folders
+folder (or a file, whose folder counts) can be dropped anywhere on the page, "專案組" lists the repository groups ([groups.md](groups.md)), and "最近開過的" lists up to 10 folders
 opened before (newest first, from `<data-dir>\recent.json`; folders that no longer exist are left out). Each recent
 entry shows the folder name, the full path and a badge: "N 個工作區" / "沒有工作區" from `sforge list --json`, or
 "還沒啟用 sforge" when the folder has no `.sforge.json`. The bottom line tells how this computer looks, from

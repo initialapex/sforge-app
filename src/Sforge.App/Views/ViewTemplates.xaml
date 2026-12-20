@@ -6,6 +6,9 @@
     <DataTemplate DataType="{x:Type vm:InboxViewModel}">
         <views:InboxView />
     </DataTemplate>
+    <DataTemplate DataType="{x:Type vm:OverviewViewModel}">
+        <views:OverviewView />
+    </DataTemplate>
     <DataTemplate DataType="{x:Type vm:WorkspacesViewModel}">
         <views:WorkspacesView />
     </DataTemplate>
@@ -23,6 +26,9 @@
     </DataTemplate>
     <DataTemplate DataType="{x:Type vm:CloneViewModel}">
         <views:CloneView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type vm:GroupEditorViewModel}">
+        <views:GroupEditorView />
     </DataTemplate>
     <DataTemplate DataType="{x:Type vm:EnvironmentCheckViewModel}">
         <views:EnvironmentCheckView />

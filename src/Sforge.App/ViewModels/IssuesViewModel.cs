@@ -66,10 +66,16 @@ public partial class IssuesViewModel : ObservableObject
     private int? _detailNumber;
     private int _detailReads;
 
+    // The issue to select once a list is read (ShowIssue).
+    private int? _wantedNumber;
+
     // The tasks this page started: the issues whose start runs, and the chats they got (issue-session-link reads the
-    // rest from each chat's first message).
-    private readonly HashSet<int> _starting = [];
-    private readonly Dictionary<Guid, int> _startedChats = [];
+    // rest from each chat's first message). Two repositories may both have an issue of that number.
+    private readonly List<(RepositoryHome Home, int Number)> _starting = [];
+    private readonly Dictionary<Guid, (RepositoryHome Home, int Number)> _startedChats = [];
+
+    // The new-issue forms of the group's repositories that are not shown.
+    private readonly KeptByRepository<NewIssueForm> _forms;
 
     // True while the saved 只看指派給我 is put back: that is no change of the developer's.
     private bool _loadingSettings;
@@ -117,14 +123,15 @@ public partial class IssuesViewModel : ObservableObject
         LimitNoteText = localizer.Format("issues.limit", ListLimit);
         DetailNoneText = localizer.Get("issues.detail.none");
         UseRepository(hub.State.RepositoryPath);
+        _forms = new(_repository);
 
         // A chat's state reaches the rows at once (row-link-timing): its sending, its turns, its end and its link.
         // The many other inputs of a conversation change nothing here.
         hub.Changed += (_, e) =>
         {
-            if (!string.Equals(e.State.RepositoryPath, _repository, StringComparison.OrdinalIgnoreCase))
+            if (!RepositoryPaths.Same(e.State.RepositoryPath, _repository))
             {
-                StartOver(e.State.RepositoryPath);
+                StartOver(e.State);
             }
 
             if (e.IsConversationOnly && e.Input is not MessageSent)
@@ -160,6 +167,12 @@ public partial class IssuesViewModel : ObservableObject
         _shown = true;
         return ReadAsync();
     }
+
+    /// <summary>The View brings this row into view and focuses it.</summary>
+    public event EventHandler<IssueRowViewModel>? RowFocusRequested;
+
+    /// <summary>Selects the issue once the next list has it: the page shows right after this (a row of 總覽).</summary>
+    public void ShowIssue(int number) => _wantedNumber = number;
 
     /// <summary>IssuesPageTitle.</summary>
     public string Title { get; }
@@ -293,7 +306,7 @@ public partial class IssuesViewModel : ObservableObject
 
     /// <summary>IssueStart-&lt;n&gt; and IssueDetailStart-&lt;n&gt;: starts the issue's task (start-from-issue).</summary>
     [RelayCommand(CanExecute = nameof(CanStartRow), AllowConcurrentExecutions = true)]
-    private Task StartAsync(IssueRowViewModel row) => StartIssueAsync(row.Number, row.Title);
+    private Task StartAsync(IssueRowViewModel row) => StartIssueAsync(Shown, row.Number, row.Title);
 
     private bool CanStartRow(IssueRowViewModel? row) => row is { CanStart: true } && _conversations is not null;
 
@@ -606,6 +619,32 @@ public partial class IssuesViewModel : ObservableObject
         }
 
         NotifyPage();
+        ShowWanted();
+    }
+
+    private void ShowWanted()
+    {
+        if (_wantedNumber is not { } number || _list is null || _error is not null)
+        {
+            return;
+        }
+
+        if (MineOnly && _all.All(r => r.Number != number))
+        {
+            // The overview lists everyone's issues: read them here too. The developer's own choice stays saved.
+            _loadingSettings = true;
+            MineOnly = false;
+            _loadingSettings = false;
+            _ = ReadAsync();
+            return;
+        }
+
+        _wantedNumber = null;
+        Select(number);
+        if (SelectedRow is { } row && row.Number == number)
+        {
+            RowFocusRequested?.Invoke(this, row);
+        }
     }
 
     // New rows for a new list; the selected issue stays selected when the list still has it.
@@ -735,6 +774,7 @@ public partial class IssuesViewModel : ObservableObject
 
     private async Task CreateAsync(bool start)
     {
+        var home = Shown;
         var title = NewIssueTitle.Trim();
         var body = NewIssueBody;
         IsDiscardConfirmShown = false;
@@ -748,38 +788,64 @@ public partial class IssuesViewModel : ObservableObject
         }
         finally
         {
-            IsCreating = false;
-            NewIssueStatusText = null;
+            ChangeForm(home, form => form with { IsCreating = false, StatusText = null });
         }
 
         if (result.Status != CliStatus.Ok)
         {
-            NewIssueErrorText = _localizer.Format("issues.form.failed", result.Message);
+            ChangeForm(home, form => form with { ErrorText = _localizer.Format("issues.form.failed", result.Message) });
             return;
         }
 
         var created = result.Value!;
-        CloseForm();
-        await ReadAsync().ConfigureAwait(true);
-        Select(created.Number);
+        ChangeForm(home, _ => NewIssueForm.Closed);
+        if (IsShown(home))
+        {
+            await ReadAsync().ConfigureAwait(true);
+        }
+
+        if (IsShown(home))
+        {
+            Select(created.Number);
+        }
+
         _notifications?.Show(
             _localizer.Format("issues.created", created.Number),
             _localizer.Get("issues.created.open"),
             () => _links?.Open(created.Url));
         if (start)
         {
-            await StartIssueAsync(created.Number, title).ConfigureAwait(true);
+            await StartIssueAsync(home, created.Number, title).ConfigureAwait(true);
         }
     }
 
-    private void CloseForm()
+    private void CloseForm() => Form = NewIssueForm.Closed;
+
+    /// <summary>The form as it is now; setting it shows another one.</summary>
+    private NewIssueForm Form
     {
-        IsDiscardConfirmShown = false;
-        NewIssueErrorText = null;
-        NewIssueTitle = string.Empty;
-        NewIssueBody = string.Empty;
-        IsNewIssueOpen = false;
+        get => new(IsNewIssueOpen, NewIssueTitle, NewIssueBody, IsCreating, NewIssueStatusText, NewIssueErrorText, IsDiscardConfirmShown);
+        set => (IsDiscardConfirmShown, NewIssueErrorText, NewIssueStatusText, NewIssueTitle, NewIssueBody, IsCreating, IsNewIssueOpen) =
+            (value.IsDiscardConfirmShown, value.ErrorText, value.StatusText, value.Title, value.Body, value.IsCreating, value.IsOpen);
     }
+
+    // The form a create came from: the shown one, or the one put away when the developer left its repository.
+    private void ChangeForm(RepositoryHome home, Func<NewIssueForm, NewIssueForm> change)
+    {
+        if (IsShown(home))
+        {
+            Form = change(Form);
+        }
+        else if (_forms.Of(home.Repository) is { } kept)
+        {
+            _forms.Put(home.Repository, change(kept));
+        }
+    }
+
+    // The repository the page shows, which an action of the page belongs to.
+    private RepositoryHome Shown => new(_hub, _repository);
+
+    private bool IsShown(RepositoryHome home) => RepositoryPaths.Same(home.Repository, _repository);
 
     // Selects the issue's row; a search or label that hides it is cleared first.
     private void Select(int number)
@@ -795,32 +861,32 @@ public partial class IssuesViewModel : ObservableObject
     }
 
     // The row shows 建立中… at once; the chat shows in the panel, the page and its selection stay (start-from-issue).
-    private async Task StartIssueAsync(int number, string title)
+    private async Task StartIssueAsync(RepositoryHome home, int number, string title)
     {
         if (_conversations is null)
         {
             return;
         }
 
-        _starting.Add(number);
+        _starting.Add((home, number));
         UpdateRowStates(_hub.State);
         Guid? started;
         try
         {
-            started = await _conversations.StartIssueTaskAsync(number, title).ConfigureAwait(true);
+            started = await _conversations.StartIssueTaskAsync(home.Repository, number, title).ConfigureAwait(true);
         }
         finally
         {
-            _starting.Remove(number);
+            _starting.Remove((home, number));
         }
 
         if (started is { } session)
         {
-            _startedChats[session] = number;
+            _startedChats[session] = (home, number);
         }
 
         UpdateRowStates(_hub.State);
-        if (started is { } shown)
+        if (started is { } shown && IsShown(home))
         {
             _chat?.ShowSession(shown);
         }
@@ -843,9 +909,8 @@ public partial class IssuesViewModel : ObservableObject
     private Dictionary<int, List<AgentSessionInfo>> IssueChats(HubState state)
     {
         var chats = new Dictionary<int, List<AgentSessionInfo>>();
-        for (var i = state.Sessions.Count - 1; i >= 0; i--)
+        foreach (var session in state.ShownSessions.Reverse())
         {
-            var session = state.Sessions[i];
             if (IssueOfChat(state, session.SessionId) is { } number)
             {
                 if (!chats.TryGetValue(number, out var list))
@@ -861,7 +926,7 @@ public partial class IssuesViewModel : ObservableObject
     }
 
     private int? IssueOfChat(HubState state, Guid sessionId) =>
-        _startedChats.TryGetValue(sessionId, out var number) ? number
+        _startedChats.TryGetValue(sessionId, out var started) && IsShown(started.Home) ? started.Number
         : FirstMessage(state, sessionId) is { } text ? NewTaskPrompt.IssueOf(text)
         : null;
 
@@ -895,15 +960,15 @@ public partial class IssuesViewModel : ObservableObject
             };
         }
 
-        if (_starting.Contains(row.Number))
+        if (_starting.Any(s => s.Number == row.Number && IsShown(s.Home)))
         {
             return new("creating", _localizer.Get("workspaces.pending.creating"), null, null);
         }
 
         // Started here, and the hub has not seen its chat yet.
-        foreach (var (session, number) in _startedChats)
+        foreach (var (session, (home, number)) in _startedChats)
         {
-            if (number == row.Number && state.Sessions.All(s => s.SessionId != session))
+            if (number == row.Number && IsShown(home) && state.Sessions.All(s => s.SessionId != session))
             {
                 return new("creating", _localizer.Get("workspaces.pending.creating"), null, session);
             }
@@ -913,8 +978,9 @@ public partial class IssuesViewModel : ObservableObject
     }
 
     // Another repository: its own list, filters, form and switch.
-    private void StartOver(string? repository)
+    private void StartOver(HubState state)
     {
+        _forms.HasSwitched(state, () => Form, out var form, out _);
         _reads++;
         _detailReads++;
         _list = null;
@@ -926,13 +992,12 @@ public partial class IssuesViewModel : ObservableObject
         _error = null;
         _all = [];
         _labelFilter = null;
-        _starting.Clear();
-        _startedChats.Clear();
         _detailNumber = null;
+        _wantedNumber = null;
         DetailState = "none";
-        CloseForm();
+        Form = form ?? NewIssueForm.Closed;
         SearchText = string.Empty;
-        UseRepository(repository);
+        UseRepository(state.RepositoryPath);
         ShowRows();
     }
 
@@ -969,6 +1034,13 @@ public partial class IssuesViewModel : ObservableObject
         "gitlab" => "GitLab",
         _ => platform,
     };
+}
+
+/// <summary>What the new-issue form holds (NewIssuePanel).</summary>
+internal sealed record NewIssueForm(
+    bool IsOpen, string Title, string Body, bool IsCreating, string? StatusText, string? ErrorText, bool IsDiscardConfirmShown)
+{
+    public static NewIssueForm Closed { get; } = new(false, string.Empty, string.Empty, false, null, null, false);
 }
 
 /// <summary>What a row shows of its task: <see cref="Key"/> none, creating, waiting, failed or working.</summary>

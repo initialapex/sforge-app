@@ -2,6 +2,7 @@ using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Sforge.App.Core;
+using Sforge.App.Core.Groups;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Issues;
 using Sforge.App.Core.Localization;
@@ -13,7 +14,8 @@ namespace Sforge.App.ViewModels;
 
 /// <summary>
 /// The main window: the start screen, the environment check of a folder, or the app (<see cref="Shell"/>) for the
-/// opened repository with its top bar. Flow: start -> check -> app; all ok skips the check (APP-18).
+/// opened repository with its top bar. Flow: start -> check -> app; all ok skips the check (APP-18). A repository group
+/// takes the same way for each of its repositories; that part is in AppWindowViewModel.Groups.cs.
 /// </summary>
 public partial class AppWindowViewModel(
     MainViewModel shell,
@@ -37,7 +39,9 @@ public partial class AppWindowViewModel(
     IWorkspaceAbandoner? abandoner = null,
     IArchiveReader? archive = null,
     ClaudeAvailability? claude = null,
-    IIssueSource? issues = null) : ObservableObject
+    IIssueSource? issues = null,
+    GroupServices? groups = null,
+    INotificationService? notifications = null) : ObservableObject
 {
     // True from 結束 until 取消; the notice of the first hide, read once from the data folder.
     private bool _exiting;
@@ -147,12 +151,14 @@ public partial class AppWindowViewModel(
     // The same repository after the restart (restart-target): the app's, the check's, or none on the start screen.
     private void Relaunch()
     {
-        var folder = IsShellVisible ? RepositoryPath : (Page as EnvironmentCheckViewModel)?.Folder;
+        var folder = IsShellVisible || (_isInGroup && Page is GroupEditorViewModel)
+            ? RepositoryPath
+            : (Page as EnvironmentCheckViewModel)?.Folder;
 
         // Nothing is at work, or the developer has confirmed: the window's close must neither ask again nor hide it.
         _closeConfirmed = true;
         _exiting = true;
-        _relauncher?.Relaunch(RestartArguments.For(options, folder));
+        _relauncher?.Relaunch(RestartArguments.For(options, folder, Group?.Id));
     }
 
     // The workspaces whose app-started session works or waits for the developer.
@@ -175,7 +181,8 @@ public partial class AppWindowViewModel(
 
     /// <summary>
     /// The full-window page: a <see cref="StartViewModel"/>, a <see cref="CloneViewModel"/>, an
-    /// <see cref="EnvironmentCheckViewModel"/> or the <see cref="NotesViewModel"/>; null shows the app.
+    /// <see cref="EnvironmentCheckViewModel"/>, a <see cref="GroupEditorViewModel"/> or the <see cref="NotesViewModel"/>;
+    /// null shows the app.
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsShellVisible))]
@@ -207,7 +214,10 @@ public partial class AppWindowViewModel(
     [ObservableProperty]
     private bool _environmentNeedsAttention;
 
-    /// <summary>Called once after the window is shown: <c>--repo</c> opens that folder, otherwise the start screen shows.</summary>
+    /// <summary>
+    /// Called once after the window is shown: <c>--group</c> opens that group at <c>--repo</c>, <c>--repo</c> alone opens
+    /// that folder, otherwise the start screen shows.
+    /// </summary>
     public Task StartAsync()
     {
         // The Snackbar's "restart now" after a language change (locale-setting). Subscribed here, not in a field
@@ -217,7 +227,10 @@ public partial class AppWindowViewModel(
             LanguageMenu.RestartRequested += (_, _) => _ = RequestRestartAsync();
         }
 
-        return options.Repo is { } repo ? OpenFolderAsync(repo) : ShowStartAsync();
+        // A group deleted meanwhile leaves the repository it was open at (group-restart).
+        return options.Group is { } id && groups?.Store.Load().FirstOrDefault(g => g.Id == id) is { } group ? OpenGroupAsync(group, options.Repo)
+            : options.Repo is { } repo ? OpenFolderAsync(repo)
+            : ShowStartAsync();
     }
 
     /// <summary>Checks the folder; all ok enters the app at once, anything else shows the check.</summary>
@@ -235,13 +248,16 @@ public partial class AppWindowViewModel(
 
     private async Task OpenAsync(string folder, string? gitRepoNote)
     {
+        // A repository opened on its own leaves the group; a check that still runs for the group is late.
+        CloseGroup();
+        var opening = _opening;
         var check = createCheck(folder);
         check.GitRepoNote = gitRepoNote;
         check.EnterRequested += (_, _) => Enter(check);
         check.BackRequested += (_, _) => _ = ShowStartAsync();
         Page = check;
         await check.CheckAsync().ConfigureAwait(true);
-        if (check.AllOk)
+        if (check.AllOk && opening == _opening)
         {
             Enter(check);
         }
@@ -299,15 +315,15 @@ public partial class AppWindowViewModel(
         return atWork == 0;
     }
 
-    // One per workspace whose agent works or waits, and one per such chat that has not opened a workspace.
+    // One per workspace whose agent works or waits, and one per such chat that has not opened a workspace, in every
+    // repository: two of them may have a workspace of the same id.
     private static int AgentsAtWork(HubState state)
     {
         static bool IsAtWork(SessionActivity activity) => activity is SessionActivity.Working or SessionActivity.Waiting;
         var workspaces = state.Sessions
-            .Select(s => s.WorkspaceId)
-            .OfType<string>()
-            .Distinct(StringComparer.Ordinal)
-            .Count(id => IsAtWork(WorkspaceSessions.ActivityOf(state, id)));
+            .Where(s => s.WorkspaceId is not null)
+            .GroupBy(s => ((s.Repository ?? state.RepositoryPath)?.ToUpperInvariant(), s.WorkspaceId))
+            .Count(g => IsAtWork(WorkspaceSessions.ActivityOf(state, g.OrderBy(s => s.At).Last())));
         return workspaces + state.Sessions.Count(s => s.WorkspaceId is null && IsAtWork(WorkspaceSessions.ActivityOf(state, s)));
     }
 
@@ -345,11 +361,14 @@ public partial class AppWindowViewModel(
 
     private async Task ShowStartAsync()
     {
+        CloseGroup();
         var start = createStart();
         // An event cannot await: the open runs on its own, and its check turns any failure into text on the page.
         start.FolderChosen += (_, folder) => _ = OpenFolderAsync(folder);
         start.CloneRequested += (_, _) => ShowClone();
         start.NotesRequested += (_, _) => ShowNotes();
+        start.GroupChosen += (_, group) => _ = OpenGroupAsync(group);
+        start.GroupEditRequested += (_, group) => ShowGroupEditor(group);
         Page = start;
         await start.LoadAsync().ConfigureAwait(true);
     }
@@ -402,13 +421,17 @@ public partial class AppWindowViewModel(
             // Same as above.
         }
 
-        RepositoryName = check.Name;
+        RepositoryName = KeyInGroup(check.Folder) ?? check.Name;
         RepositoryPath = check.Folder;
         UpdateTopBar(check);
 
         // The workspaces page starts new tasks only where the check found Claude Code (new-task-unavailable).
         claude?.Set(check.Report);
         RepoMenu = CreateRepoMenu(check.Folder);
+        if (Group is not null)
+        {
+            groups!.Open.Enter(check.Folder);
+        }
 
         // The list runs the exe the check used (exe-for-the-list); the source reports its own failures on the page.
         _ = workspaces.OpenAsync(check.Folder, check.ExePath ?? string.Empty);
@@ -423,7 +446,7 @@ public partial class AppWindowViewModel(
         _ = merges?.OpenAsync(check.Folder);
 
         // The sessions the chat panel starts have their commands checked (sforge guard) with the same exe.
-        conversations?.Use(check.ExePath ?? string.Empty);
+        conversations?.Use(check.ExePath ?? string.Empty, check.Folder);
         Page = null;
         if (!_shellStarted)
         {
@@ -432,7 +455,7 @@ public partial class AppWindowViewModel(
         }
     }
 
-    // "Change folder" leaves the repository the same way the check page's Back does.
+    // "Change folder" leaves the repository, and its group, the same way the check page's Back does.
     private RepoMenuViewModel? CreateRepoMenu(string folder)
     {
         if (createRepoMenu is null)
@@ -442,6 +465,8 @@ public partial class AppWindowViewModel(
 
         var menu = createRepoMenu(folder);
         menu.ChangeFolderRequested += (_, _) => _ = ShowStartAsync();
+        menu.EditGroupRequested += (_, _) => ShowGroupEditor(Group);
+        FillGroupMenu(menu);
         return menu;
     }
 

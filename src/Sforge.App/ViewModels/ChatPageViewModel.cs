@@ -39,7 +39,7 @@ public sealed class ChatPageViewModel : ConversationPageClient
         _chats = chats;
         _conversations = conversations;
         _workspaces = workspaces;
-        _shownKey = SelectedKey;
+        _shownKey = SelectedKey(hub.State);
         chats.PropertyChanged += OnChatsChanged;
     }
 
@@ -56,7 +56,7 @@ public sealed class ChatPageViewModel : ConversationPageClient
         {
             var repository = state.RepositoryPath is { } path ? Path.GetFileName(Path.TrimEndingDirectorySeparator(path)) : string.Empty;
             var prompt = new ComposerView(true, Localizer.Get("chat.new.placeholder"), Localizer.Get("chat.send"), Hint: Localizer.Format("chat.new.hint", repository), Mode: ModeView(null));
-            return new HeaderView(null, null, "none", Localizer.Get("chat.state.none"), false, null, prompt, SelectedKey, new ChatPageView(IsNew: true, IsChat: true));
+            return new HeaderView(null, null, "none", Localizer.Get("chat.state.none"), false, null, prompt, SelectedKey(state), new ChatPageView(IsNew: true, IsChat: true));
         }
 
         // The agent itself, not its background subagents: a message reaches an agent that waits for them.
@@ -73,7 +73,7 @@ public sealed class ChatPageViewModel : ConversationPageClient
                 Hint: Localizer.Get("chat.page.hint"),
                 Mode: ModeView(row.SessionId));
         var page = new ChatPageView(IsChat: row.CanDelete, Workspace: Opened(state, row), CanRetry: row.IsFailed, IsReadOnly: row.IsReadOnly);
-        return new HeaderView(row.WorkspaceId, row.Title, row.StateKey, row.StateText, atWork, null, composer, row.Key, page, TypingText(state, session));
+        return new HeaderView(row.WorkspaceId, row.Title, row.StateKey, row.StateText, atWork, null, composer, KeyOf(state, row), page, TypingText(state, session));
     }
 
     protected override void OnHubChanged(HubChangedEventArgs e)
@@ -82,6 +82,14 @@ public sealed class ChatPageViewModel : ConversationPageClient
         foreach (var linked in e.Changes.OfType<ChatLinked>())
         {
             _cardAfter[linked.SessionId] = LastEntry(e.State, linked.SessionId);
+        }
+
+        // Another repository, or a group that opened or closed around this one: the conversation has another key.
+        if (SelectedKey(e.State) is var key && key != _shownKey)
+        {
+            _shownKey = key;
+            SendConversation();
+            return;
         }
 
         base.OnHubChanged(e);
@@ -169,7 +177,7 @@ public sealed class ChatPageViewModel : ConversationPageClient
         }
 
         // 新對話 while the prompt shows already (nothing was selected): only its focus.
-        var key = SelectedKey;
+        var key = SelectedKey(Hub!.State);
         if (key == _shownKey)
         {
             if (_chats.Selected is { IsDraft: true })
@@ -206,5 +214,9 @@ public sealed class ChatPageViewModel : ConversationPageClient
     private static int? LastEntry(HubState state, Guid session) => state.Transcripts.GetValueOrDefault(session)?.Entries.LastOrDefault()?.Id;
 
     // Every row, each draft too, is shown under its own key; nothing selected is the prompt of the next draft.
-    private string SelectedKey => _chats.Selected?.Key ?? _chats.NextDraftKey;
+    private string SelectedKey(HubState state) => _chats.Selected is { } row ? KeyOf(state, row) : _chats.NextDraftKey;
+
+    // Only the key of a workspace's row can name a row of another repository too.
+    private static string KeyOf(HubState state, ChatRowViewModel row) =>
+        row is { IsDraft: false, CanDelete: false } ? InGroup(state, row.Key) ?? row.Key : row.Key;
 }

@@ -31,6 +31,12 @@ public sealed record AgentSessionInfo(
     string? StdErrTail,
     DateTimeOffset At)
 {
+    /// <summary>
+    /// The repository the session was opened in: two repositories may have a workspace of the same id (session-repository).
+    /// Null means the current one; the hub names it when the app switches to another repository.
+    /// </summary>
+    public string? Repository { get; init; }
+
     /// <summary>True when the session was started as a chat from the 對話 page, not from a workspace.</summary>
     public bool IsChat { get; init; }
 
@@ -78,6 +84,9 @@ public sealed record PermissionResolved(string RequestId, DateTimeOffset At) : H
 /// <summary>An app session started or was restarted; <see cref="WorkspaceId"/> is null for a chat without a workspace.</summary>
 public sealed record AgentSessionOpened(Guid SessionId, string? WorkspaceId, string Name, DateTimeOffset At) : HubInput(At)
 {
+    /// <summary>The repository the session belongs to (session-repository); null for the current one.</summary>
+    public string? Repository { get; init; }
+
     /// <summary>True when the session is a chat (chat-design).</summary>
     public bool IsChat { get; init; }
 
@@ -106,20 +115,30 @@ public sealed record AgentSessionEnded(Guid SessionId, bool Stopped, int ExitCod
 /// <summary>The developer does not want to continue a failed session (不用處理): it is stopped from now on, its conversation stays.</summary>
 public sealed record AgentFailureDismissed(Guid SessionId, DateTimeOffset At) : HubInput(At);
 
+/// <summary>What the developer did with the decision cards of a workspace.</summary>
+public abstract record DraftInput(DateTimeOffset At) : HubInput(At)
+{
+    /// <summary>
+    /// The repository of the workspace; null for the current one. The developer may be in another repository of the group
+    /// when a send ends, and that one may have a workspace of the same id.
+    /// </summary>
+    public string? Repository { get; init; }
+}
+
 /// <summary>The developer picked an answer on a decision card.</summary>
-public sealed record DraftAnswerSet(string WorkspaceId, string Slug, CardAnswer Answer, DateTimeOffset At) : HubInput(At);
+public sealed record DraftAnswerSet(string WorkspaceId, string Slug, CardAnswer Answer, DateTimeOffset At) : DraftInput(At);
 
 /// <summary>The developer took back the answer of a decision card.</summary>
-public sealed record DraftAnswerCleared(string WorkspaceId, string Slug, DateTimeOffset At) : HubInput(At);
+public sealed record DraftAnswerCleared(string WorkspaceId, string Slug, DateTimeOffset At) : DraftInput(At);
 
 /// <summary>The developer's answers of a workspace reached its app agent (send-to-app-agent).</summary>
-public sealed record DraftSent(string WorkspaceId, IReadOnlyDictionary<string, CardAnswer> Answers, DateTimeOffset At) : HubInput(At);
+public sealed record DraftSent(string WorkspaceId, IReadOnlyDictionary<string, CardAnswer> Answers, DateTimeOffset At) : DraftInput(At);
 
 /// <summary>A merge check ended: the workspaces in phase pr whose branch has no commit outside the base branch.</summary>
-public sealed record MergesChecked(IReadOnlyList<string> MergedIds, DateTimeOffset At) : HubInput(At);
+public sealed record MergesChecked(IReadOnlyList<string> MergedIds, DateTimeOffset At) : SourceInput(At);
 
 /// <summary>The fetch of a merge check failed; the local refs are still checked.</summary>
-public sealed record MergeCheckFailed(string Message, DateTimeOffset At) : HubInput(At);
+public sealed record MergeCheckFailed(string Message, DateTimeOffset At) : SourceInput(At);
 
 public sealed record PermissionAdded(PendingPermission Permission) : HubChange;
 
@@ -147,6 +166,8 @@ public static class InboxReducer
             AgentSessionOpened opened => SetSession(state, opened.SessionId, before =>
                 new AgentSessionInfo(opened.SessionId, opened.WorkspaceId ?? before?.WorkspaceId, opened.Name, AgentSessionState.Running, null, null, opened.At)
                 {
+                    Repository = opened.Repository ?? before?.Repository,
+
                     // A resumed chat stays what it was: a chat in its own folder, linked once linked, hidden once deleted, a
                     // new task's chat with its row removed or not.
                     IsChat = opened.IsChat || before?.IsChat == true,
@@ -426,10 +447,13 @@ public static class InboxBuilder
     {
         ArgumentNullException.ThrowIfNull(state);
         var sessions = state.Sessions.ToDictionary(s => s.SessionId);
+        var shown = state.ShownSessions.ToList();
+        var elsewhere = state.Sessions.Except(shown).Select(s => s.SessionId).ToHashSet();
         var permissions = state.Permissions
+            .Where(p => !elsewhere.Contains(p.Ask.SessionId))
             .Select(p => new PermissionItem(p, sessions.GetValueOrDefault(p.Ask.SessionId)?.WorkspaceId))
             .ToList();
-        var failed = state.Sessions.Where(s => s.State == AgentSessionState.Failed).Select(s => new FailedSessionItem(s)).ToList();
+        var failed = shown.Where(s => s.State == AgentSessionState.Failed).Select(s => new FailedSessionItem(s)).ToList();
         var merged = state.Merged.ToHashSet(StringComparer.Ordinal);
 
         var decide = new List<DecisionGroupItem>();
@@ -464,14 +488,15 @@ public static class InboxBuilder
                 waits.Add(new TerminalWaitItem(workspace, wait.At));
             }
 
-            var own = permissions.Where(p => p.WorkspaceId == workspace.Id).ToList();
+            // Two repositories may have a workspace of this id (session-repository).
+            var own = permissions.Where(p => sessions.GetValueOrDefault(p.Permission.Ask.SessionId) is { } asking && WorkspaceSessions.IsOf(state, asking, workspace.Id)).ToList();
             byWorkspace[workspace.Id] = new WorkspaceInboxCounts(
                 cards.Count,
                 own.Count,
                 own.Any(p => p.Permission.Ask.Risk == PermissionRisk.Risky),
                 manual.Count,
                 isMerged,
-                failed.Any(f => f.Session.WorkspaceId == workspace.Id));
+                failed.Any(f => WorkspaceSessions.IsOf(state, f.Session, workspace.Id)));
         }
 
         // rail-count: each card counts, every other item once.

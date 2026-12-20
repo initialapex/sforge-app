@@ -2,8 +2,8 @@
 
 The main window (title "<repository> - sforge"; its title bar is in [titlebar.md](titlebar.md)): a navigation rail on the left with Inbox, Workspaces, Issues, Chat and Notes (quick-notes.md), the selected page in
 the middle (the workspace list, see workspaces.md; the inbox, see inbox.md; Issues, see issues.md; Chat, the chats and the app's workspace conversations,
-see chats.md), and the chat panel on the right, hidden on the Chat page. Ctrl+N anywhere opens a new chat on the Chat page. Entering a repository selects Workspaces (shell.landing); the first full read switches
-to the inbox when something waits (inbox.landing). The Inbox item shows the inbox count (`NavInboxCount`). The chat panel collapses
+see chats.md), and the chat panel on the right, hidden on the Chat page and on 總覽. Ctrl+N anywhere opens a new chat on the Chat page. Opening a group lands on 總覽. Entering a single repository selects Workspaces (shell.landing); the first full read switches
+to the inbox when something waits (inbox.landing). With a repository group open, 總覽 (`NavOverview`) is the first item ([groups.md](groups.md)). The Inbox item shows the inbox count (`NavInboxCount`). The chat panel collapses
 to a thin edge with a toggle button and the shown agent's state dot. DialogHost and Snackbar live in the main area only and never cover the chat
 panel (the standard WebView2 control would hide them).
 

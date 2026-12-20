@@ -41,6 +41,9 @@ public partial class WorkspacesViewModel : ObservableObject
     private readonly IAgentSessions? _sessions;
     private readonly IClaudeAvailability? _claude;
 
+    // The new-task texts of the group's repositories that are not shown.
+    private readonly KeptByRepository<string> _newTaskTexts;
+
     private readonly IWorkspaceOpener? _opener;
     private readonly IChatPanel? _chat;
     private readonly IArchiveReader? _archive;
@@ -99,6 +102,7 @@ public partial class WorkspacesViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(localizer);
         _hub = hub;
+        _newTaskTexts = new(hub.State.RepositoryPath);
         _source = source;
         _localizer = localizer;
         _time = time;
@@ -260,10 +264,22 @@ public partial class WorkspacesViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanStartNewTask))]
     private async Task StartNewTaskAsync()
     {
+        var home = RepositoryHome.Of(_hub);
         var text = NewTaskText;
         var id = await _conversations!.StartNewTaskAsync(text.Trim()).ConfigureAwait(true);
         if (id is not { } session)
         {
+            return;
+        }
+
+        // The box shows the text of another repository by now; its panel has no such chat either.
+        if (!home.IsCurrent)
+        {
+            if (_newTaskTexts.Of(home.Repository) == text)
+            {
+                _newTaskTexts.Put(home.Repository, string.Empty);
+            }
+
             return;
         }
 
@@ -551,6 +567,10 @@ public partial class WorkspacesViewModel : ObservableObject
         return [.. Phases.Select((_, k) => at < 0 || k > at ? PhaseSegment.Todo : k < at ? PhaseSegment.Done : PhaseSegment.Current)];
     }
 
+    /// <summary>"verify · 4/6"; an unknown phase alone.</summary>
+    internal static string PhaseText(string phase) =>
+        Array.IndexOf(Phases, phase) is >= 0 and var at ? $"{phase} · {at + 1}/{Phases.Length}" : phase;
+
     /// <summary>The key of a <see cref="WorkspaceStatus"/> in the list and on the detail page: waiting, running, idle, or failed.</summary>
     internal static string StateKey(SessionActivity activity) => activity switch
     {
@@ -572,6 +592,11 @@ public partial class WorkspacesViewModel : ObservableObject
 
     private void Build(HubState state)
     {
+        if (_newTaskTexts.HasSwitched(state, () => NewTaskText, out var typed, out var isLeftKept) && (typed is not null || isLeftKept))
+        {
+            NewTaskText = typed ?? string.Empty;
+        }
+
         var pending = PendingRows(state);
         _liveCount = state.Workspaces.Count + pending.Count;
         _liveLoading = state.RepositoryPath is not null && !state.Loaded;
@@ -606,7 +631,7 @@ public partial class WorkspacesViewModel : ObservableObject
 
     // The new tasks whose chat has not linked to a workspace and whose row was not removed, newest first (pending-row).
     private List<PendingRowViewModel> PendingRows(HubState state) =>
-        [.. state.Sessions
+        [.. state.ShownSessions
             .Where(s => s.IsNewTask && s.WorkspaceId is null && !s.HiddenFromPending)
             .Select(s => (Session: s, First: state.Transcripts.GetValueOrDefault(s.SessionId)?.Entries.OfType<DeveloperMessage>().FirstOrDefault()))
             .OrderByDescending(p => p.First?.At ?? p.Session.At)
@@ -666,7 +691,7 @@ public partial class WorkspacesViewModel : ObservableObject
     // left the live list makes the archive stale (archive-reads).
     private void TrackArchive(HubState state)
     {
-        if (!string.Equals(state.RepositoryPath, _repository, StringComparison.OrdinalIgnoreCase))
+        if (!RepositoryPaths.Same(state.RepositoryPath, _repository))
         {
             _repository = state.RepositoryPath;
             _archiveReads++;
@@ -696,7 +721,6 @@ public partial class WorkspacesViewModel : ObservableObject
 
     private WorkspaceRowViewModel Row(WorkspaceInfo workspace, WorkspaceStatus status, WorkspaceInboxCounts? counts)
     {
-        var at = Array.IndexOf(Phases, workspace.Phase);
         var key = StateKey(status.Activity);
         return new WorkspaceRowViewModel(
             workspace.Id,
@@ -704,7 +728,7 @@ public partial class WorkspacesViewModel : ObservableObject
             workspace.Type,
             ShowTerminal: status.IsTerminal,
             _localizer.Get("workspaces.terminal"),
-            at < 0 ? workspace.Phase : $"{workspace.Phase} · {at + 1}/{Phases.Length}",
+            PhaseText(workspace.Phase),
             Segments(workspace.Phase),
             key,
             _localizer.Get("workspaces.state." + key),

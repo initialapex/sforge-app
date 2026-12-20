@@ -25,6 +25,7 @@ bar stays on the screen.
 | `TitleBarLogo` | The sforge mark (Image, `Brand.Image.MarkOnDark`); caption area: drag and the system menu, no click of its own |
 | `TitleBarAppName` | "sforge" |
 | `TopBarRepoButton` | Repository button; contains `TopBarRepoName` (folder name); tooltip = full path |
+| `RepoMenuGroupName`, `RepoMenuRepo-<r>`, `RepoMenuAgentReads`, `RepoMenuEditGroup` | With a repository group open, above the header: [groups.md](groups.md) |
 | `RepoMenuHeader` | Menu header (not clickable): 完整路徑 and `TopBarRepoPath`, the full path in mono; a separator below it |
 | `RepoMenuCopyPath` | 複製路徑: clipboard, then the Snackbar text 已複製路徑 (a refused write: [clipboard.md](clipboard.md)) |
 | `RepoMenuOpenExplorer` | 在檔案總管開啟 |

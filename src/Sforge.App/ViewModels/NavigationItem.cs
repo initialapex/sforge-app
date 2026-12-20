@@ -23,5 +23,8 @@ public sealed partial class NavigationItem(string title, string icon, string aut
 
     public bool HasCount => Count > 0;
 
+    /// <summary>The shortcut that shows the page; null when it has none.</summary>
+    public string? ToolTipText { get; init; }
+
     public void Navigate() => navigate();
 }

@@ -11,6 +11,7 @@ public static class HubReducer
         ArgumentNullException.ThrowIfNull(input);
         return input switch
         {
+            SourceInput source when source.IsLate(state) => (state, []),
             RepositoryOpened opened => WithPrune(OpenRepository(state, opened)),
             ListStarted => (state with { Refreshing = true }, []),
             WorkspacesListed listed => WithPrune(LinkChats(List(state, listed))),
@@ -22,9 +23,13 @@ public static class HubReducer
             PermissionRequested or PermissionResolved or AgentSessionOpened or AgentSessionEnded => ApplyToBoth(state, input),
             ChatEventReceived { Event: WorktreeEntered entered } => EnterWorktree(state, entered),
             MessageSent or ChatEventReceived or SessionRestored => TranscriptReducer.Apply(state, input),
-            AgentFailureDismissed or ChatHidden or PendingTaskRemoved or DraftAnswerSet or DraftAnswerCleared or DraftSent or MergesChecked or MergeCheckFailed => InboxReducer.Apply(state, input),
+            AgentFailureDismissed or ChatHidden or PendingTaskRemoved or MergesChecked or MergeCheckFailed => InboxReducer.Apply(state, input),
+            DraftInput draft => ApplyDraft(state, draft),
             ChatDeleted deleted => DeleteChat(state, deleted.SessionId),
             TerminalSubagentsRead read => SetTerminalSubagents(state, read),
+            GroupOpened opened => OpenGroup(state, opened),
+            GroupClosed => (state with { Others = HubState.Empty.Others, InGroup = false }, []),
+            RepositoryRead read => ReadRepository(state, read),
             _ => throw new ArgumentException($"The hub does not know the input {input.GetType().Name}.", nameof(input)),
         };
     }
@@ -34,6 +39,23 @@ public static class HubReducer
     private static (HubState, IReadOnlyList<HubChange>) ApplyToBoth(HubState state, HubInput input) =>
         InboxReducer.Apply(TranscriptReducer.Apply(state, input).State, input);
 
+    // The answers of another repository of the group go to its slice: the developer switched while they were sent. A
+    // repository that the hub no longer holds keeps no drafts.
+    private static (HubState, IReadOnlyList<HubChange>) ApplyDraft(HubState state, DraftInput draft)
+    {
+        if (draft.Repository is not { } repository || RepositoryPaths.Same(repository, state.RepositoryPath))
+        {
+            return InboxReducer.Apply(state, draft);
+        }
+
+        if (state.In(repository) is not { } home || InboxReducer.Apply(home, draft) is not { Changes.Count: > 0 } applied)
+        {
+            return (state, []);
+        }
+
+        return (state.WithSlice(repository, applied.State.Slice), [new SliceChanged(home.RepositoryPath!)]);
+    }
+
     // A new list or new details may take drafts and merges with them; their changes follow the list's and details'.
     private static (HubState, IReadOnlyList<HubChange>) WithPrune((HubState State, IReadOnlyList<HubChange> Changes) applied)
     {
@@ -41,10 +63,52 @@ public static class HubReducer
         return changes.Count == 0 ? (state, applied.Changes) : (state, [.. applied.Changes, .. changes]);
     }
 
-    // Paths on Windows compare without case; the same repository again changes nothing.
+    // The slices of the repositories that stay in the group stay.
+    private static (HubState, IReadOnlyList<HubChange>) OpenGroup(HubState state, GroupOpened opened)
+    {
+        var others = new Dictionary<string, RepositorySlice>(RepositoryPaths.Comparer);
+        foreach (var repository in opened.Repositories.Where(r => !RepositoryPaths.Same(r, state.RepositoryPath)))
+        {
+            others[repository] = state.Others.GetValueOrDefault(repository) ?? RepositorySlice.Empty;
+        }
+
+        return (state with { Others = others, InGroup = opened.Repositories.Any(r => RepositoryPaths.Same(r, state.RepositoryPath)) }, []);
+    }
+
+    // A feed that has not listed its repository yet, or cannot, says nothing about what the slice holds from before. A
+    // workspace whose details it has not read again keeps the old ones, so that its cards do not go away and come back.
+    private static (HubState, IReadOnlyList<HubChange>) ReadRepository(HubState state, RepositoryRead read)
+    {
+        if (!state.Others.TryGetValue(read.Repository, out var slice))
+        {
+            return (state, []);
+        }
+
+        slice = !read.Loaded ? slice with { Error = read.Error } : slice with
+        {
+            Workspaces = read.Workspaces,
+            Loaded = true,
+            RefreshedAt = read.RefreshedAt,
+            Error = read.Error,
+            Details = read.Workspaces.Select(w => w.Id).Distinct(StringComparer.Ordinal)
+                .Select(id => (Id: id, Detail: read.Details.GetValueOrDefault(id) ?? slice.Details.GetValueOrDefault(id)))
+                .Where(d => d.Detail is not null)
+                .ToDictionary(d => d.Id, d => d.Detail!, StringComparer.Ordinal),
+            Merged = read.Merged ?? [.. read.Workspaces.Where(MergeSource.IsPr).Select(w => w.Id).Where(slice.Merged.Contains)],
+            MergeError = read.Merged is null ? slice.MergeError : null,
+        };
+        state = state.WithSlice(read.Repository, slice);
+        var pruned = InboxReducer.Prune(state.In(read.Repository)!).State;
+        state = state.WithSlice(read.Repository, pruned.Slice);
+        return LinkChats((state, [new SliceChanged(pruned.RepositoryPath!)]), read.Repository);
+    }
+
+    // Paths on Windows compare without case; the same repository again changes nothing. One of the open group shows what
+    // its slice holds at once, and the one that was current becomes a slice; any other starts empty. Its drafts and merges
+    // are still those of the old one here: the prune that follows drops them and says so.
     private static (HubState, IReadOnlyList<HubChange>) OpenRepository(HubState state, RepositoryOpened opened)
     {
-        if (string.Equals(state.RepositoryPath, opened.Path, StringComparison.OrdinalIgnoreCase))
+        if (RepositoryPaths.Same(state.RepositoryPath, opened.Path))
         {
             return (state, []);
         }
@@ -52,17 +116,11 @@ public static class HubReducer
         List<HubChange> changes = [new RepositoryChanged(opened.Path)];
         changes.AddRange(state.Workspaces.Select(w => new WorkspaceRemoved(w)));
         changes.AddRange(state.Details.Values.Select(d => new DetailChanged(d.WorkspaceId, d, null)));
-        return (
-            state with
-            {
-                RepositoryPath = opened.Path,
-                Workspaces = [],
-                Loaded = false,
-                RefreshedAt = null,
-                Error = null,
-                Details = new Dictionary<string, WorkspaceDetail>(StringComparer.Ordinal),
-            },
-            changes);
+        var slice = state.Others.GetValueOrDefault(opened.Path)
+            ?? RepositorySlice.Empty with { Drafts = state.Drafts, Merged = state.Merged, MergeError = state.MergeError };
+        changes.AddRange(slice.Workspaces.Select(w => new WorkspaceAdded(w)));
+        changes.AddRange(slice.Details.Values.Select(d => new DetailChanged(d.WorkspaceId, null, d)));
+        return (state.SwitchTo(opened.Path, slice), changes);
     }
 
     // The details of workspaces the list no longer has go with them, after the workspace changes.
@@ -85,23 +143,24 @@ public static class HubReducer
 
     // chat-link: a chat without a workspace that the list names under a workspace, by its own id or one its claude
     // reported, or whose lead entered the workspace's worktree (link-on-enter), is that workspace's conversation from now on.
-    private static (HubState, IReadOnlyList<HubChange>) LinkChats((HubState State, IReadOnlyList<HubChange> Changes) listed)
+    // The list is that of the given repository (null: the current one), and only its own chats link by it.
+    private static (HubState, IReadOnlyList<HubChange>) LinkChats((HubState State, IReadOnlyList<HubChange> Changes) listed, string? repository = null)
     {
         var state = listed.State;
+        var home = repository is null ? state : state.In(repository)!;
         var sessions = state.Sessions.ToList();
         var changes = new List<HubChange>();
-        for (var i = 0; i < sessions.Count; i++)
+        foreach (var chat in home.Sessions.Where(s => s is { IsChat: true, WorkspaceId: null } && home.Owns(s)))
         {
-            var chat = sessions[i];
-            if (chat is not { IsChat: true, WorkspaceId: null }
-                || (state.Workspaces.FirstOrDefault(w => w.Sessions?.Any(s => s.Id is { } id && WorkspaceSessions.IsIdOf(state, chat, id)) == true)
-                    ?? WorkspaceIn(state, chat.EnteredWorktree)) is not { } workspace)
+            if ((home.Workspaces.FirstOrDefault(w => w.Sessions?.Any(s => s.Id is { } id && WorkspaceSessions.IsIdOf(state, chat, id)) == true)
+                    ?? WorkspaceIn(home, chat.EnteredWorktree)) is not { } workspace)
             {
                 continue;
             }
 
-            sessions[i] = chat with { WorkspaceId = workspace.Id };
-            changes.Add(new AgentSessionChanged(chat, sessions[i]));
+            var linked = chat with { WorkspaceId = workspace.Id };
+            sessions[sessions.IndexOf(chat)] = linked;
+            changes.Add(new AgentSessionChanged(chat, linked));
             changes.Add(new ChatLinked(chat.SessionId, workspace.Id));
         }
 
@@ -118,7 +177,8 @@ public static class HubReducer
             return (state, []);
         }
 
-        var after = WorkspaceIn(state, entered.Path) is { } workspace
+        var home = state.Owns(chat) ? state : state.In(chat.Repository!);
+        var after = home is not null && WorkspaceIn(home, entered.Path) is { } workspace
             ? chat with { WorkspaceId = workspace.Id }
             : chat with { EnteredWorktree = entered.Path };
         if (after == chat)
@@ -139,27 +199,9 @@ public static class HubReducer
 
     // The listed workspace whose worktree is the path: full paths, either separator, no trailing one, any case.
     private static WorkspaceInfo? WorkspaceIn(HubState state, string? path) =>
-        FullPathOf(path) is { } full
-            ? state.Workspaces.FirstOrDefault(w => string.Equals(FullPathOf(w.Path), full, StringComparison.OrdinalIgnoreCase))
+        RepositoryPaths.FullPathOf(path) is { } full
+            ? state.Workspaces.FirstOrDefault(w => string.Equals(RepositoryPaths.FullPathOf(w.Path), full, StringComparison.OrdinalIgnoreCase))
             : null;
-
-    private static string? FullPathOf(string? path)
-    {
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            return null;
-        }
-
-        try
-        {
-            return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path.Replace('\\', '/'))).Replace('\\', '/');
-        }
-        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
-        {
-            // A path that is no path names no workspace.
-            return null;
-        }
-    }
 
     // A deleted chat leaves with its conversation and its prompts, which nobody answers any more.
     private static (HubState, IReadOnlyList<HubChange>) DeleteChat(HubState state, Guid sessionId)
