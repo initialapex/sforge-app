@@ -405,7 +405,6 @@ public sealed partial class OverviewViewModel : ObservableObject
     {
         var inbox = GroupInbox.Build(state, group.Folders);
         WaitingCount = inbox.Count;
-        var ids = new Dictionary<string, int>(StringComparer.Ordinal);
         var rows = new List<OverviewWaiting>();
         foreach (var item in inbox.Items)
         {
@@ -414,13 +413,31 @@ public sealed partial class OverviewViewModel : ObservableObject
                 continue;
             }
 
-            // Several prompts of one workspace: each row still needs a name of its own.
-            var row = WaitingRow(part, slice, item);
-            var count = ids[row.AutomationId] = ids.GetValueOrDefault(row.AutomationId) + 1;
-            rows.Add(count == 1 ? row : row with { AutomationId = row.AutomationId + "-" + count });
+            rows.Add(WaitingRow(part, slice, item));
         }
 
-        Waiting = rows;
+        Waiting = Named(rows, (row, id) => row with { AutomationId = id });
+    }
+
+    // Several prompts of one workspace, or a workspace that is listed twice: each row still needs a name of its own,
+    // which the list keeps its control and the focus by.
+    private static List<T> Named<T>(IEnumerable<T> rows, Func<T, string, T> rename)
+        where T : IOverviewRow
+    {
+        var used = new HashSet<string>(StringComparer.Ordinal);
+        var named = new List<T>();
+        foreach (var row in rows)
+        {
+            var id = row.AutomationId;
+            for (var n = 2; !used.Add(id); n++)
+            {
+                id = row.AutomationId + "-" + n;
+            }
+
+            named.Add(id == row.AutomationId ? row : rename(row, id));
+        }
+
+        return named;
     }
 
     private OverviewWaiting WaitingRow(Part part, HubState state, GroupInboxItem item)
@@ -469,14 +486,14 @@ public sealed partial class OverviewViewModel : ObservableObject
 
     private void BuildWorkspaces(List<Part> parts)
     {
-        var all = parts
+        var all = Named(parts
             .Where(p => p is { State: not null, IsUnreadable: false })
             .SelectMany(p => p.State!.Workspaces.Select(w => (Part: p, Workspace: w, Status: WorkspaceStatus.Of(p.State, w))))
             .Select(x => (x.Part, x.Workspace, x.Status.Activity, At: x.Status.At ?? x.Workspace.ActivityUpdatedAt))
             .OrderBy(x => Rank(x.Activity))
             .ThenByDescending(x => x.At ?? DateTimeOffset.MinValue)
-            .Select(x => WorkspaceRow(x.Part, x.Workspace, x.Activity, x.At))
-            .ToList();
+            .Select(x => WorkspaceRow(x.Part, x.Workspace, x.Activity, x.At)),
+            (row, id) => row with { AutomationId = id });
         WorkspaceCount = all.Count;
         Workspaces = _showsAllWorkspaces ? all : [.. all.Take(WorkspacesShown)];
         MoreWorkspacesText = MoreText(all.Count, WorkspacesShown, _showsAllWorkspaces);
@@ -511,7 +528,7 @@ public sealed partial class OverviewViewModel : ObservableObject
 
     private void BuildIssues(List<Part> parts)
     {
-        var all = parts
+        var all = Named(parts
             .Where(p => !p.IsUnreadable)
             .SelectMany(p => (_issueResults.GetValueOrDefault(p.Path)?.Value?.Issues ?? []).Select(i => (Part: p, Issue: i)))
             .OrderByDescending(x => x.Issue.UpdatedAt ?? DateTimeOffset.MinValue)
@@ -521,8 +538,8 @@ public sealed partial class OverviewViewModel : ObservableObject
                 $"OverviewIssue-{x.Part.Key}-{x.Issue.Number}",
                 x.Issue.Title,
                 x.Issue.UpdatedAt is { } at ? _localizer.Format("issues.updated", Ago(at)) : string.Empty,
-                Open(new IssueTarget(x.Part.Path, x.Issue.Number))))
-            .ToList();
+                Open(new IssueTarget(x.Part.Path, x.Issue.Number)))),
+            (row, id) => row with { AutomationId = id });
         IssueCount = all.Count;
         Issues = _showsAllIssues ? all : [.. all.Take(IssuesShown)];
         MoreIssuesText = MoreText(all.Count, IssuesShown, _showsAllIssues);

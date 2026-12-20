@@ -90,7 +90,14 @@ public sealed class RowList : ItemsControl
     {
         var at = FocusedIndex();
         var focused = at >= 0 ? _holders[at] : null;
-        var known = _holders.ToDictionary(h => h.Row.AutomationId, StringComparer.Ordinal);
+
+        // Two rows of one name are a mistake of the page, but not one to end the app for: the second gets a new control.
+        var known = new Dictionary<string, RowHolder>(StringComparer.Ordinal);
+        foreach (var shown in _holders)
+        {
+            known.TryAdd(shown.Row.AutomationId, shown);
+        }
+
         var holders = new List<RowHolder>();
         foreach (var row in Rows ?? [])
         {
