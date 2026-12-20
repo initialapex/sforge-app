@@ -11,8 +11,9 @@ using Sforge.App.Services;
 namespace Sforge.App.ViewModels;
 
 /// <summary>
-/// The start screen (APP-18): open a folder with the button or by dropping it, or pick a recent one; a line at the
-/// bottom tells how this computer looks. Choosing a folder raises <see cref="FolderChosen"/>.
+/// The start screen (APP-18): open a folder with the button or by dropping it, open a repository group, or pick a recent
+/// folder; a line at the bottom tells how this computer looks. Choosing a folder raises <see cref="FolderChosen"/>,
+/// choosing a group <see cref="GroupChosen"/>.
 /// </summary>
 public partial class StartViewModel : ObservableObject
 {
@@ -22,6 +23,7 @@ public partial class StartViewModel : ObservableObject
     private readonly IFileSystem _files;
     private readonly Localizer _localizer;
     private readonly string _machineFolder;
+    private readonly IGroupStore? _groups;
 
     public StartViewModel(
         RecentFolders recent,
@@ -32,13 +34,13 @@ public partial class StartViewModel : ObservableObject
         string machineFolder,
         IGroupStore? groups = null)
     {
-        _groups = groups;
         _recent = recent;
         _sforge = sforge;
         _picker = picker;
         _files = files;
         _localizer = localizer;
         _machineFolder = machineFolder;
+        _groups = groups;
         TitleText = localizer.Get("start.title");
         LeadText = localizer.Get("start.lead");
         OpenFolderText = localizer.Get("start.openFolder");
@@ -46,15 +48,20 @@ public partial class StartViewModel : ObservableObject
         RecentTitle = localizer.Get("start.recent");
         RecentEmptyText = localizer.Get("start.recentEmpty");
         MachineStatus = localizer.Get("start.machineChecking");
+        GroupsTitle = localizer.Get("start.groups");
+        NewGroupText = localizer.Get("start.groupNew");
+        GroupsEmptyText = localizer.Get("start.groupsEmpty");
     }
-
-    private readonly IGroupStore? _groups;
 
     /// <summary>The stored repository groups, in order.</summary>
     public ObservableCollection<StartGroupItem> Groups { get; } = [];
 
     /// <summary>What a group is for; shown while there is none.</summary>
-    public string GroupsEmptyText => _localizer.Get("start.groupsEmpty");
+    public string GroupsEmptyText { get; }
+
+    public string GroupsTitle { get; }
+
+    public string NewGroupText { get; }
 
     /// <summary>A group was chosen to open.</summary>
     public event EventHandler<RepositoryGroup>? GroupChosen;
@@ -63,7 +70,7 @@ public partial class StartViewModel : ObservableObject
     public event EventHandler<RepositoryGroup?>? GroupEditRequested;
 
     [RelayCommand]
-    private void NewGroup() => throw new NotImplementedException($"{_groups} {GroupChosen} {GroupEditRequested}");
+    private void NewGroup() => GroupEditRequested?.Invoke(this, null);
 
     public event EventHandler<string>? FolderChosen;
 
@@ -97,15 +104,16 @@ public partial class StartViewModel : ObservableObject
     [ObservableProperty]
     private bool _machineStatusIsWarning;
 
-    /// <summary>Fills the recent list and the machine line; the badges and the line arrive as their CLI calls end.</summary>
+    /// <summary>Fills the lists and the machine line; the badges and the line arrive as their CLI calls end.</summary>
     public async Task LoadAsync()
     {
+        LoadGroups();
         Recent.Clear();
         var folders = _recent.Load();
         for (var i = 0; i < folders.Count; i++)
         {
             var folder = folders[i];
-            Recent.Add(new RecentFolderItem(FolderName(folder), folder, "StartRecent" + i, new RelayCommand(() => Choose(folder))));
+            Recent.Add(new RecentFolderItem(RepositoryNames.Of(folder), folder, "StartRecent" + i, new RelayCommand(() => Choose(folder))));
         }
 
         await Task.WhenAll([LoadMachineAsync(), .. Recent.Select(LoadBadgeAsync)]).ConfigureAwait(true);
@@ -145,6 +153,26 @@ public partial class StartViewModel : ObservableObject
 
     [RelayCommand]
     private void ShowNotes() => NotesRequested?.Invoke(this, EventArgs.Empty);
+
+    private void LoadGroups()
+    {
+        Groups.Clear();
+        foreach (var group in _groups?.Load() ?? [])
+        {
+            var missing = group.Folders.Count(f => !_files.DirectoryExists(f));
+            Groups.Add(new StartGroupItem(
+                group.Name,
+                string.Join(" · ", RepositoryNames.Keys(group.Folders)),
+                _localizer.Format("start.groupRepos", group.Folders.Count),
+                missing > 0 ? _localizer.Format("start.groupMissing", missing) : null,
+                new RelayCommand(() => GroupChosen?.Invoke(this, group)),
+                new RelayCommand(() => GroupEditRequested?.Invoke(this, group)))
+            {
+                Index = Groups.Count,
+                EditText = _localizer.Format("start.groupEdit", group.Name),
+            });
+        }
+    }
 
     private void Choose(string folder) => FolderChosen?.Invoke(this, folder);
 
@@ -208,13 +236,20 @@ public partial class StartViewModel : ObservableObject
 
     private static string Version(IEnumerable<DoctorItem> items, string id) =>
         items.FirstOrDefault(i => i.Id == id) is { } item ? DoctorTexts.Fact(item, "version") ?? "?" : "?";
-
-    private static string FolderName(string folder) =>
-        Path.GetFileName(folder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)) is { Length: > 0 } name ? name : folder;
 }
 
 /// <summary>One repository group of the start screen; <see cref="MissingText"/> is null when every folder exists.</summary>
-public sealed record StartGroupItem(string Name, string RepositoriesText, string CountText, string? MissingText, IRelayCommand OpenCommand, IRelayCommand EditCommand);
+public sealed record StartGroupItem(string Name, string RepositoriesText, string CountText, string? MissingText, IRelayCommand OpenCommand, IRelayCommand EditCommand)
+{
+    /// <summary>The place in the list, for the AutomationIds.</summary>
+    public int Index { get; init; }
+
+    /// <summary>The tooltip and name of the edit button: 編輯「X」.</summary>
+    public string EditText { get; init; } = string.Empty;
+
+    /// <summary>What a screen reader says of the row.</summary>
+    public string AccessibleName => Name + ", " + RepositoriesText;
+}
 
 /// <summary>One recent folder of the start screen.</summary>
 public partial class RecentFolderItem(string name, string path, string automationId, IRelayCommand open) : ObservableObject
