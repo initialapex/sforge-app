@@ -386,13 +386,13 @@
                     <DockPanel Margin="0,18,0,8" MinHeight="22">
                         <TextBlock Style="{StaticResource SectionTitle}" Text="{Binding WaitingTitle}" AutomationProperties.AutomationId="OverviewWaitingTitle" />
                         <TextBlock Style="{StaticResource SectionCount}" Text="{Binding WaitingCount}"
-                                   Visibility="{Binding LoadingText, Converter={StaticResource PresenceToVisibilityConverter}, ConverterParameter=Invert}"
+                                   Visibility="{Binding WaitingLoadingText, Converter={StaticResource PresenceToVisibilityConverter}, ConverterParameter=Invert}"
                                    AutomationProperties.AutomationId="OverviewWaitingCount" />
                         <TextBlock Style="{StaticResource SectionNote}" Text="{Binding Note}" AutomationProperties.AutomationId="OverviewWaitingNote" />
                     </DockPanel>
-                    <Grid Visibility="{Binding LoadingText, Converter={StaticResource PresenceToVisibilityConverter}}">
+                    <Grid Visibility="{Binding WaitingLoadingText, Converter={StaticResource PresenceToVisibilityConverter}}">
                         <Rectangle Style="{StaticResource DashedBox}" />
-                        <TextBlock Style="{StaticResource DashedText}" Text="{Binding LoadingText}" AutomationProperties.AutomationId="OverviewWaitingLoading" />
+                        <TextBlock Style="{StaticResource DashedText}" Text="{Binding WaitingLoadingText}" AutomationProperties.AutomationId="OverviewWaitingLoading" />
                     </Grid>
                     <Grid Visibility="{Binding WaitingEmptyText, Converter={StaticResource PresenceToVisibilityConverter}}">
                         <Rectangle Style="{StaticResource DashedBox}" />

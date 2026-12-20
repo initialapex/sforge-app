@@ -27,6 +27,30 @@ public sealed class OverviewItemTargetsTests
     }
 
     [Fact]
+    [Trait("AC", "overview.waiting")]
+    public void AListWithoutItsWorkspacesRead_IsNotYetNothingToDo()
+    {
+        using var group = new GroupHarness();
+        group.Open.Open(GroupHarness.Group with { Folders = [GroupHarness.A, GroupHarness.B] });
+        group.Open.Enter(GroupHarness.A);
+        group.Hub.Apply(new RepositoryOpened(GroupHarness.A, GroupHarness.Now));
+        group.Hub.Apply(new WorkspacesListed([], GroupHarness.Now));
+
+        group.Read(GroupHarness.B, [GroupHarness.Ws(GroupHarness.B, "b1")]);
+
+        var overview = group.Overview;
+        Assert.Equal("讀取中…", overview.Repositories.Single(r => r.Path == GroupHarness.B).StateText);
+        Assert.Null(overview.WaitingEmptyText);
+        Assert.NotNull(overview.WaitingLoadingText);
+        Assert.Equal(1, overview.WorkspaceCount);
+
+        group.Read(GroupHarness.B, [GroupHarness.Ws(GroupHarness.B, "b1")], [GroupHarness.Asks("b1", 1)]);
+
+        Assert.Equal("1 件待處理", overview.Repositories.Single(r => r.Path == GroupHarness.B).StateText);
+        Assert.Null(overview.WaitingLoadingText);
+    }
+
+    [Fact]
     [Trait("AC", "overview.open-item")]
     public async Task AnIssue_IsSelectedOnceTheListIsRead()
     {

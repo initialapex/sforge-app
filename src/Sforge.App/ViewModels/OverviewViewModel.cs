@@ -128,6 +128,10 @@ public sealed partial class OverviewViewModel : ObservableObject
     [ObservableProperty]
     private string? _loadingText;
 
+    /// <summary>The same for 等你處理, which also needs what each workspace says: a list alone would read as "nothing waits".</summary>
+    [ObservableProperty]
+    private string? _waitingLoadingText;
+
     /// <summary>沒有要你處理的事 when no repository has anything; null otherwise.</summary>
     [ObservableProperty]
     private string? _waitingEmptyText;
@@ -346,7 +350,9 @@ public sealed partial class OverviewViewModel : ObservableObject
         Repositories = [.. parts.Select(Card)];
         Note = NoteOf(parts, p => p.IsReading, p => p.IsUnreadable);
         LoadingText = LoadingOf(parts, p => p.IsReading, p => p.IsUnreadable);
-        WaitingEmptyText = LoadingText is null && Waiting.Count == 0 ? _localizer.Get("inbox.empty") : null;
+        var unsettled = parts.Count(p => p.IsUnsettled);
+        WaitingLoadingText = LoadingText ?? (Waiting.Count == 0 && unsettled > 0 ? _localizer.Format("overview.loading", unsettled) : null);
+        WaitingEmptyText = WaitingLoadingText is null && Waiting.Count == 0 ? _localizer.Get("inbox.empty") : null;
         WorkspacesEmptyText = LoadingText is null && WorkspaceCount == 0 ? _localizer.Get("overview.workspacesEmpty") : null;
         RefreshText = RefreshTextOf(state, parts);
         BuildAgentsRead(group, parts);
@@ -361,6 +367,7 @@ public sealed partial class OverviewViewModel : ObservableObject
         WorkspaceCount = 0;
         Issues = [];
         IssueCount = 0;
+        WaitingLoadingText = null;
         (Note, LoadingText, WaitingEmptyText, WorkspacesEmptyText, MoreWorkspacesText) = (null, null, null, null, null);
         (IssuesNote, IssuesLoadingText, IssuesEmptyText, MoreIssuesText, IssuesError) = (null, null, null, null, null);
         (Lead, RefreshText, AgentsReadText, AgentsReadTip) = (string.Empty, string.Empty, string.Empty, null);
@@ -372,6 +379,7 @@ public sealed partial class OverviewViewModel : ObservableObject
         return [.. group.Folders.Select((folder, i) =>
         {
             var slice = state.In(folder);
+            var inbox = slice is null ? null : InboxBuilder.Build(slice);
 
             // A list that fails later keeps the rows it had; only what makes every later read fail too takes them away.
             var isMissing = slice?.Error is not null && !_files.DirectoryExists(folder);
@@ -388,7 +396,8 @@ public sealed partial class OverviewViewModel : ObservableObject
                 IsUnreadable: isMissing || slice is { Loaded: true } && !isSetUp || slice is { Loaded: false, Error: not null },
                 isMissing,
                 isSetUp,
-                slice is null ? 0 : InboxBuilder.Build(slice).Count);
+                inbox?.Count ?? 0,
+                IsUnsettled: slice is { Loaded: true } && !isMissing && isSetUp && inbox is { IsReady: false, Count: 0 });
         })];
     }
 
@@ -542,13 +551,13 @@ public sealed partial class OverviewViewModel : ObservableObject
             part.IsMissing,
             part.Count,
             part.IsUnreadable ? UnreadableText(part)
-                : part.IsReading ? _localizer.Get("overview.reading")
+                : part.IsReading || part.IsUnsettled ? _localizer.Get("overview.reading")
                 : isWaiting ? _localizer.Format("overview.waits", part.Count)
                 : _localizer.Get("overview.noWaits"),
             part.IsReading || part.IsUnreadable ? string.Empty : CountsText(part),
             part.IsMissing ? new RelayCommand(Edit) : Open(new RepositoryTarget(part.Path)))
         {
-            IsReading = part.IsReading,
+            IsReading = part.IsReading || part.IsUnsettled,
             IsWaiting = isWaiting,
             GoToText = !part.IsUnreadable ? null : _localizer.Get(part.IsMissing ? "overview.toEdit" : "overview.toCheck"),
             ToolTipText = part.IsUnreadable ? part.Path : switchText,
@@ -634,5 +643,8 @@ public sealed partial class OverviewViewModel : ObservableObject
         bool IsUnreadable,
         bool IsMissing,
         bool IsSetUp,
-        int Count);
+        int Count,
+
+        // Listed, but the workspaces are still being read and nothing has shown up that waits.
+        bool IsUnsettled);
 }
