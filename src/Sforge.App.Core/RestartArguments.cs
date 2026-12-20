@@ -7,7 +7,8 @@ public static class RestartArguments
     /// The arguments of <paramref name="options"/> without <c>--locale</c>, so the saved language applies, and with
     /// <c>--repo <paramref name="folder"/></c> when a folder is open (null: the start screen).
     /// </summary>
-    public static IReadOnlyList<string> For(AppOptions options, string? folder)
+    /// <param name="group">The id of the open repository group: <c>--group</c> (group-restart); null: none.</param>
+    public static IReadOnlyList<string> For(AppOptions options, string? folder, string? group = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         List<string> arguments = ["--data-dir", options.DataRoot];

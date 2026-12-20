@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using Sforge.App.Core.Chat;
 using Sforge.App.Core.Cli;
+using Sforge.App.Core.Groups;
 using Sforge.App.Core.Permissions;
 
 namespace Sforge.App.Core.Hub;
@@ -45,6 +46,7 @@ public sealed class AgentSessions : IAgentSessions, IConversations
     private readonly IReadOnlyList<string> _extraArguments;
     private readonly IPermissionModeStore? _modes;
     private readonly ISforgeFinder? _sforge;
+    private readonly IReferenceSource? _references;
     private readonly ConcurrentDictionary<Guid, Started> _sessions = new();
 
     // The mode each started claude runs in: its spec's, then the last one it switched to (PermissionModeChanged).
@@ -60,6 +62,7 @@ public sealed class AgentSessions : IAgentSessions, IConversations
     /// <param name="extraArguments">Added to every session that a conversation starts or resumes (live-claude-args).</param>
     /// <param name="modes">Where the default permission mode of new sessions is kept; null: always auto, nothing saved.</param>
     /// <param name="sforge">Checks the sforge.exe before each start; null: the known one is taken as it is.</param>
+    /// <param name="references">Gives the copies that the started claude may read (reference-copy); null: none.</param>
     public AgentSessions(
         ForgeHub hub,
         Func<ClaudeSessionSpec, IClaudeSession> create,
@@ -67,7 +70,8 @@ public sealed class AgentSessions : IAgentSessions, IConversations
         TimeProvider time,
         IReadOnlyList<string>? extraArguments = null,
         IPermissionModeStore? modes = null,
-        ISforgeFinder? sforge = null)
+        ISforgeFinder? sforge = null,
+        IReferenceSource? references = null)
     {
         ArgumentNullException.ThrowIfNull(permissions);
         _hub = hub;
@@ -77,6 +81,7 @@ public sealed class AgentSessions : IAgentSessions, IConversations
         _extraArguments = extraArguments ?? [];
         _modes = modes;
         _sforge = sforge;
+        _references = references;
         _defaultMode = modes?.LoadPermissionMode() ?? PermissionMode.Auto;
         permissions.PermissionAsked += (_, asked) => _hub.Apply(new PermissionRequested(asked, _time.GetUtcNow()));
         permissions.PermissionWithdrawn += (_, withdrawn) => _hub.Apply(new PermissionResolved(withdrawn.RequestId, _time.GetUtcNow()));

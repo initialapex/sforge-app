@@ -6,10 +6,13 @@ namespace Sforge.App.Core;
 /// The start-up options of the app. <c>--data-dir &lt;folder&gt;</c> moves every file the app writes (so a test run
 /// never touches the developer's own data); <c>--locale zh-TW|en</c> fixes the UI language instead of following
 /// Windows; <c>--repo &lt;folder&gt;</c> opens that folder at start instead of the start screen; <c>--sforge &lt;exe&gt;</c>
-/// is the sforge CLI to run before any other.
+/// is the sforge CLI to run before any other; <c>--group &lt;id&gt;</c> opens that repository group, at <c>--repo</c>.
 /// </summary>
 public sealed record AppOptions(string DataRoot, AppLocale? Locale, string? Repo = null, string? Sforge = null)
 {
+    /// <summary>The id of the repository group to open at start; null opens none.</summary>
+    public string? Group { get; init; }
+
     /// <summary>
     /// Arguments added to every claude session (<c>--claude-args "&lt;arguments&gt;"</c>, split at spaces): the live checks
     /// keep the developer's Claude settings out with them. Empty in normal use.

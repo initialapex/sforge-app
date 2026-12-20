@@ -31,6 +31,12 @@ public sealed record AgentSessionInfo(
     string? StdErrTail,
     DateTimeOffset At)
 {
+    /// <summary>
+    /// The repository the session was opened in: two repositories may have a workspace of the same id (group-slices).
+    /// Null when nobody knows; the session then counts for the current one.
+    /// </summary>
+    public string? Repository { get; init; }
+
     /// <summary>True when the session was started as a chat from the 對話 page, not from a workspace.</summary>
     public bool IsChat { get; init; }
 
@@ -78,6 +84,9 @@ public sealed record PermissionResolved(string RequestId, DateTimeOffset At) : H
 /// <summary>An app session started or was restarted; <see cref="WorkspaceId"/> is null for a chat without a workspace.</summary>
 public sealed record AgentSessionOpened(Guid SessionId, string? WorkspaceId, string Name, DateTimeOffset At) : HubInput(At)
 {
+    /// <summary>The repository the session belongs to (session-repository); null for the current one.</summary>
+    public string? Repository { get; init; }
+
     /// <summary>True when the session is a chat (chat-design).</summary>
     public bool IsChat { get; init; }
 

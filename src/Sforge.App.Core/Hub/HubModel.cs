@@ -98,7 +98,19 @@ public sealed record HubState(
     private static readonly IReadOnlyDictionary<string, IReadOnlyList<RunningSubagent>> NoTerminalSubagents =
         new Dictionary<string, IReadOnlyList<RunningSubagent>>(StringComparer.OrdinalIgnoreCase);
 
+    private static readonly IReadOnlyDictionary<string, RepositorySlice> NoOthers =
+        new Dictionary<string, RepositorySlice>(StringComparer.OrdinalIgnoreCase);
+
     public static HubState Empty { get; } = new(null, [], false, false, null, null);
+
+    /// <summary>The repositories of the open group except the current one, by path; empty when no group is open.</summary>
+    public IReadOnlyDictionary<string, RepositorySlice> Others { get; init; } = NoOthers;
+
+    /// <summary>
+    /// This snapshot as if <paramref name="repository"/> of the group were the current one, so that every rule that
+    /// reads a snapshot works for it too; null when the hub does not hold it.
+    /// </summary>
+    public HubState? In(string repository) => throw new NotImplementedException();
 
     /// <summary>The details of the listed workspaces that have been read, by workspace id.</summary>
     public IReadOnlyDictionary<string, WorkspaceDetail> Details { get; init; } = NoDetails;

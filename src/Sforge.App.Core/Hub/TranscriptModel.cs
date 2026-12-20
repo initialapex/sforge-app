@@ -110,6 +110,9 @@ public sealed record MessageSent(Guid SessionId, string Text, DateTimeOffset At)
 /// </summary>
 public sealed record SessionRestored(Guid SessionId, string? WorkspaceId, string Name, IReadOnlyList<HubInput> Inputs, DateTimeOffset At) : HubInput(At)
 {
+    /// <summary>The repository the session belongs to; null for the current one.</summary>
+    public string? Repository { get; init; }
+
     /// <summary>True when the session is a chat (chat-design).</summary>
     public bool IsChat { get; init; }
 

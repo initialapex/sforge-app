@@ -3,6 +3,7 @@ using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Sforge.App.Core.Cli;
+using Sforge.App.Core.Groups;
 using Sforge.App.Core.Localization;
 using Sforge.App.Core.Setup;
 using Sforge.App.Services;
@@ -28,8 +29,10 @@ public partial class StartViewModel : ObservableObject
         IFolderPicker picker,
         IFileSystem files,
         Localizer localizer,
-        string machineFolder)
+        string machineFolder,
+        IGroupStore? groups = null)
     {
+        _groups = groups;
         _recent = recent;
         _sforge = sforge;
         _picker = picker;
@@ -44,6 +47,23 @@ public partial class StartViewModel : ObservableObject
         RecentEmptyText = localizer.Get("start.recentEmpty");
         MachineStatus = localizer.Get("start.machineChecking");
     }
+
+    private readonly IGroupStore? _groups;
+
+    /// <summary>The stored repository groups, in order.</summary>
+    public ObservableCollection<StartGroupItem> Groups { get; } = [];
+
+    /// <summary>What a group is for; shown while there is none.</summary>
+    public string GroupsEmptyText => _localizer.Get("start.groupsEmpty");
+
+    /// <summary>A group was chosen to open.</summary>
+    public event EventHandler<RepositoryGroup>? GroupChosen;
+
+    /// <summary>A group is to be changed, or a new one made (null).</summary>
+    public event EventHandler<RepositoryGroup?>? GroupEditRequested;
+
+    [RelayCommand]
+    private void NewGroup() => throw new NotImplementedException($"{_groups} {GroupChosen} {GroupEditRequested}");
 
     public event EventHandler<string>? FolderChosen;
 
@@ -192,6 +212,9 @@ public partial class StartViewModel : ObservableObject
     private static string FolderName(string folder) =>
         Path.GetFileName(folder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)) is { Length: > 0 } name ? name : folder;
 }
+
+/// <summary>One repository group of the start screen; <see cref="MissingText"/> is null when every folder exists.</summary>
+public sealed record StartGroupItem(string Name, string RepositoriesText, string CountText, string? MissingText, IRelayCommand OpenCommand, IRelayCommand EditCommand);
 
 /// <summary>One recent folder of the start screen.</summary>
 public partial class RecentFolderItem(string name, string path, string automationId, IRelayCommand open) : ObservableObject

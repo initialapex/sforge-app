@@ -6,6 +6,9 @@ using Sforge.App.Services;
 
 namespace Sforge.App.ViewModels;
 
+/// <summary>A repository of the open group in the menu; <see cref="Shortcut"/> is "Ctrl+1" to "Ctrl+9", or empty.</summary>
+public sealed record RepoMenuRepository(string Key, string Path, bool IsCurrent, string Shortcut, IRelayCommand OpenCommand);
+
 /// <summary>
 /// The menu of the repository button on the title bar: the full path, and what to do with it (copy, File Explorer,
 /// a terminal there), or change to another folder.
@@ -18,6 +21,20 @@ public sealed partial class RepoMenuViewModel(
     INotificationService notifications,
     Localizer localizer) : ObservableObject
 {
+    /// <summary>The repositories of the open group in order; empty when none is open.</summary>
+    public IReadOnlyList<RepoMenuRepository> Repositories { get; init; } = [];
+
+    /// <summary>"專案組 · X"; null when no group is open.</summary>
+    public string? GroupText { get; init; }
+
+    /// <summary>Raised by "edit group".</summary>
+    public event EventHandler? EditGroupRequested;
+
+    public string EditGroupText => localizer.Get("repoMenu.editGroup");
+
+    [RelayCommand]
+    private void EditGroup() => EditGroupRequested?.Invoke(this, EventArgs.Empty);
+
     /// <summary>Raised by "change folder": the window goes back to the start screen.</summary>
     public event EventHandler? ChangeFolderRequested;
 

@@ -2,6 +2,7 @@ using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Sforge.App.Core;
+using Sforge.App.Core.Groups;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Issues;
 using Sforge.App.Core.Localization;
@@ -37,8 +38,25 @@ public partial class AppWindowViewModel(
     IWorkspaceAbandoner? abandoner = null,
     IArchiveReader? archive = null,
     ClaudeAvailability? claude = null,
-    IIssueSource? issues = null) : ObservableObject
+    IIssueSource? issues = null,
+    GroupServices? groups = null) : ObservableObject
 {
+    /// <summary>The open repository group; null when a single repository is open.</summary>
+    public RepositoryGroup? Group => groups?.Open.Current;
+
+    /// <summary>Opens a group at <paramref name="repository"/>, else at its last one, else at the first whose folder exists.</summary>
+    public Task OpenGroupAsync(RepositoryGroup group, string? repository = null) => throw new NotImplementedException();
+
+    /// <summary>
+    /// Makes another repository of the open group the current one (repo-switch): the page stays, and a repository whose
+    /// check was all ok needs no new check.
+    /// </summary>
+    public Task SwitchRepositoryAsync(string repository) => throw new NotImplementedException();
+
+    /// <summary>Ctrl+1 to 9: the repository at that place of the group (1-based); nothing when there is none.</summary>
+    [RelayCommand]
+    private Task SwitchToPlaceAsync(int place) => throw new NotImplementedException();
+
     // True from 結束 until 取消; the notice of the first hide, read once from the data folder.
     private bool _exiting;
     private bool? _stillRunningShown;
