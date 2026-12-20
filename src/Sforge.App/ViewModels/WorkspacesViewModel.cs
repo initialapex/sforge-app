@@ -41,6 +41,9 @@ public partial class WorkspacesViewModel : ObservableObject
     private readonly IAgentSessions? _sessions;
     private readonly IClaudeAvailability? _claude;
 
+    // The new-task texts of the group's repositories that are not shown.
+    private readonly KeptByRepository<string> _newTaskTexts;
+
     private readonly IWorkspaceOpener? _opener;
     private readonly IChatPanel? _chat;
     private readonly IArchiveReader? _archive;
@@ -99,6 +102,7 @@ public partial class WorkspacesViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(localizer);
         _hub = hub;
+        _newTaskTexts = new(hub.State.RepositoryPath);
         _source = source;
         _localizer = localizer;
         _time = time;
@@ -260,10 +264,22 @@ public partial class WorkspacesViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanStartNewTask))]
     private async Task StartNewTaskAsync()
     {
+        var home = RepositoryHome.Of(_hub);
         var text = NewTaskText;
         var id = await _conversations!.StartNewTaskAsync(text.Trim()).ConfigureAwait(true);
         if (id is not { } session)
         {
+            return;
+        }
+
+        // The box shows the text of another repository by now; its panel has no such chat either.
+        if (!home.IsCurrent)
+        {
+            if (_newTaskTexts.Of(home.Repository) == text)
+            {
+                _newTaskTexts.Put(home.Repository, string.Empty);
+            }
+
             return;
         }
 
@@ -576,6 +592,11 @@ public partial class WorkspacesViewModel : ObservableObject
 
     private void Build(HubState state)
     {
+        if (_newTaskTexts.HasSwitched(state, () => NewTaskText, out var typed, out var isLeftKept) && (typed is not null || isLeftKept))
+        {
+            NewTaskText = typed ?? string.Empty;
+        }
+
         var pending = PendingRows(state);
         _liveCount = state.Workspaces.Count + pending.Count;
         _liveLoading = state.RepositoryPath is not null && !state.Loaded;
