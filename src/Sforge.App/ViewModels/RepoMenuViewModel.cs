@@ -6,17 +6,33 @@ using Sforge.App.Services;
 
 namespace Sforge.App.ViewModels;
 
-/// <summary>A repository of the open group in the menu; <see cref="Shortcut"/> is "Ctrl+1" to "Ctrl+9", or empty.</summary>
-public sealed record RepoMenuRepository(string Key, string Path, bool IsCurrent, string Shortcut, IRelayCommand OpenCommand)
+/// <summary>
+/// A repository of the open group in the menu; <see cref="Shortcut"/> is "Ctrl+1" to "Ctrl+9", or empty. It stays the same
+/// item while its state changes: a new one would take the focus away from the open menu, which closes it.
+/// </summary>
+public sealed partial class RepoMenuRepository(string key, string path, bool isCurrent, string shortcut, IRelayCommand openCommand) : ObservableObject
 {
+    public string Key { get; } = key;
+
+    public string Path { get; } = path;
+
+    public bool IsCurrent { get; } = isCurrent;
+
+    public string Shortcut { get; } = shortcut;
+
+    public IRelayCommand OpenCommand { get; } = openCommand;
+
     /// <summary>The inbox count of the repository; 0 shows none.</summary>
-    public int WaitingCount { get; init; }
+    [ObservableProperty]
+    private int _waitingCount;
 
     /// <summary>True when the repository could not be read: a red mark shows in place of the count.</summary>
-    public bool IsUnreadable { get; init; }
+    [ObservableProperty]
+    private bool _isUnreadable;
 
     /// <summary>What a screen reader says: the name, and what waits or why the repository could not be read.</summary>
-    public string AccessibleName { get; init; } = Key;
+    [ObservableProperty]
+    private string _accessibleName = key;
 }
 
 /// <summary>

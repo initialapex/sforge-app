@@ -187,6 +187,8 @@ public sealed partial class OverviewViewModel : ObservableObject
     /// <summary>Called when the page shows: reads the issues of every repository.</summary>
     public Task ShowAsync()
     {
+        // The page may show at the hub's change, before the group says that it changed.
+        FollowGroup();
         _isShown = _groups.Current is not null;
         ReadBaseBranches();
         return ReadIssuesAsync();
@@ -231,21 +233,27 @@ public sealed partial class OverviewViewModel : ObservableObject
 
     private void OnGroupChanged()
     {
-        var group = _groups.Current;
-        if (group?.Id != _groupId)
-        {
-            // Another group, or none: what still runs belongs to the one before.
-            _groupId = group?.Id;
-            _issueRead++;
-            _issueResults.Clear();
-            _issuesBeingRead.Clear();
-            _isShown = false;
-            _showsAllWorkspaces = false;
-            _showsAllIssues = false;
-        }
-
+        FollowGroup();
         ReadBaseBranches();
         Build(_hub.State);
+    }
+
+    // Another group, or none: what still runs belongs to the one before.
+    private void FollowGroup()
+    {
+        var id = _groups.Current?.Id;
+        if (id == _groupId)
+        {
+            return;
+        }
+
+        _groupId = id;
+        _issueRead++;
+        _issueResults.Clear();
+        _issuesBeingRead.Clear();
+        _isShown = false;
+        _showsAllWorkspaces = false;
+        _showsAllIssues = false;
     }
 
     private Task ReadIssuesAsync()
@@ -351,7 +359,8 @@ public sealed partial class OverviewViewModel : ObservableObject
         Note = NoteOf(parts, p => p.IsReading, p => p.IsUnreadable);
         LoadingText = LoadingOf(parts, p => p.IsReading, p => p.IsUnreadable);
         var unsettled = parts.Count(p => p.IsUnsettled);
-        WaitingLoadingText = LoadingText ?? (Waiting.Count == 0 && unsettled > 0 ? _localizer.Format("overview.loading", unsettled) : null);
+        WaitingLoadingText = LoadingText
+            ?? (Waiting.Count == 0 && unsettled > 0 ? _localizer.Format("overview.loading", unsettled + parts.Count(p => p.IsReading)) : null);
         WaitingEmptyText = WaitingLoadingText is null && Waiting.Count == 0 ? _localizer.Get("inbox.empty") : null;
         WorkspacesEmptyText = LoadingText is null && WorkspaceCount == 0 ? _localizer.Get("overview.workspacesEmpty") : null;
         RefreshText = RefreshTextOf(state, parts);
@@ -454,7 +463,7 @@ public sealed partial class OverviewViewModel : ObservableObject
             _localizer.Get("inbox.section." + section),
             detail,
             isError,
-            Ago(at),
+            Ago(at ?? (workspace is null ? null : WorkspaceStatus.Of(state, workspace).At)),
             Open(new InboxTarget(part.Path, item.Section, item.Item.WorkspaceId, session?.SessionId)));
     }
 

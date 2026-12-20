@@ -14,9 +14,6 @@ public partial class AppWindowViewModel
     // The checks of this run, by repository: the one that runs or ran last.
     private readonly Dictionary<string, GroupCheck> _groupChecks = new(RepositoryPaths.Comparer);
 
-    // One command per repository, so that a menu built again with the same content equals the one it replaces.
-    private readonly Dictionary<string, IRelayCommand> _switchCommands = new(RepositoryPaths.Comparer);
-
     // Counts what the developer asked to open; only the last request may change the window when its check ends.
     private int _opening;
 
@@ -418,41 +415,26 @@ public partial class AppWindowViewModel
         }
 
         var keys = RepositoryNames.Keys(group.Folders);
-        var repositories = group.Folders.Select((folder, i) =>
+        if (!menu.Repositories.Select(r => (r.Key, r.Path)).SequenceEqual(keys.Zip(group.Folders)))
         {
-            var card = groups!.Overview.Repositories.FirstOrDefault(r => IsSame(r.Path, folder));
-            return new RepoMenuRepository(
+            menu.Repositories = [.. group.Folders.Select((folder, i) => new RepoMenuRepository(
                 keys[i],
                 folder,
                 IsSame(folder, menu.Path),
                 i < 9 ? "Ctrl+" + (i + 1) : string.Empty,
-                SwitchCommand(folder))
-            {
-                WaitingCount = card is { IsUnreadable: false } ? card.WaitingCount : 0,
-                IsUnreadable = card?.IsUnreadable == true,
-                AccessibleName = card is { IsWaiting: true } or { IsUnreadable: true } ? keys[i] + ", " + card.StateText : keys[i],
-            };
-        }).ToList();
+                new RelayCommand(() => _ = SwitchRepositoryAsync(folder))))];
+        }
 
-        // A new list makes new menu items, which takes the focus from an open menu: only a change is worth it.
-        if (!menu.Repositories.SequenceEqual(repositories))
+        foreach (var item in menu.Repositories)
         {
-            menu.Repositories = repositories;
+            var card = groups!.Overview.Repositories.FirstOrDefault(r => IsSame(r.Path, item.Path));
+            item.WaitingCount = card is { IsUnreadable: false } ? card.WaitingCount : 0;
+            item.IsUnreadable = card?.IsUnreadable == true;
+            item.AccessibleName = card is { IsWaiting: true } or { IsUnreadable: true } ? item.Key + ", " + card.StateText : item.Key;
         }
 
         menu.GroupText = localizer.Format("repoMenu.group", group.Name);
         menu.AgentsReadText = groups!.Overview.AgentsReadText;
-    }
-
-    private IRelayCommand SwitchCommand(string folder)
-    {
-        if (!_switchCommands.TryGetValue(folder, out var command))
-        {
-            command = new RelayCommand(() => _ = SwitchRepositoryAsync(folder));
-            _switchCommands[folder] = command;
-        }
-
-        return command;
     }
 
     private static bool IsSame(string? a, string? b) => RepositoryPaths.Same(a, b);
