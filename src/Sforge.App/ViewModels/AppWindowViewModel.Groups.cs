@@ -38,17 +38,12 @@ public partial class AppWindowViewModel
 
         HookOverview(groups.Overview);
         _isInGroup = false;
-        if (Group?.Id == group.Id)
-        {
-            // The open group lost its current repository: it opens anew, at another one.
-            groups.Open.Close();
-        }
-
-        groups.Open.Open(group);
         var folder = new[] { repository, group.Last }
             .Where(f => f is not null && group.Folders.Any(g => IsSame(g, f)))
             .Concat(group.Folders)
             .FirstOrDefault(f => groups.Overview.FolderExists(f!));
+        LeaveRemovedRepository(group, folder);
+        groups.Open.Open(group);
         if (folder is null)
         {
             // Every folder is gone: the editor is where they are located again.
@@ -57,6 +52,26 @@ public partial class AppWindowViewModel
         }
 
         await GoToAsync(folder, null).ConfigureAwait(true);
+    }
+
+    // The open group lost its current repository. It stays open at one that stays, so that the hub keeps what the
+    // developer picked in those and has not sent; only a group with nothing in common opens anew.
+    private void LeaveRemovedRepository(RepositoryGroup saved, string? next)
+    {
+        if (Group is not { } open || open.Id != saved.Id)
+        {
+            return;
+        }
+
+        var staying = saved.Folders.Where(f => open.Folders.Any(o => IsSame(o, f))).ToList();
+        if ((staying.Find(f => IsSame(f, next)) ?? staying.FirstOrDefault()) is { } at)
+        {
+            groups!.Open.Enter(at);
+        }
+        else
+        {
+            groups!.Open.Close();
+        }
     }
 
     /// <summary>
@@ -258,7 +273,17 @@ public partial class AppWindowViewModel
 
         var known = new GroupCheck(check);
         check.BackRequested += (_, _) => _ = LeaveCheckAsync();
-        check.EnterRequested += (_, _) => _ = EnterGroupAsync(known, known.Target);
+        check.EnterRequested += (_, _) =>
+        {
+            if (Group is null)
+            {
+                // The group was deleted while its repository stayed open on its own.
+                Enter(check);
+                return;
+            }
+
+            _ = EnterGroupAsync(known, known.Target);
+        };
         return _groupChecks[folder] = known;
     }
 
@@ -290,6 +315,12 @@ public partial class AppWindowViewModel
         if (Group is not null)
         {
             groups!.Open.Close();
+
+            // The check behind the environment button was the group's; there is no 總覽 to go back to any more.
+            if (_check is not null)
+            {
+                _check.BackText = localizer.Get("check.back");
+            }
         }
     }
 
