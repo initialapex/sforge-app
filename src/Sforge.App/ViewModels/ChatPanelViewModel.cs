@@ -74,8 +74,15 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
     /// <summary>Expands the panel and shows the session's conversation; the focus stays where it is (after-send).</summary>
     public void ShowSession(Guid sessionId)
     {
+        var session = Hub?.State.Sessions.FirstOrDefault(s => s.SessionId == sessionId);
+        if (session is not null && !IsOfShownRepository(Hub!.State, session))
+        {
+            // It was started before the developer switched to another repository of the group; it waits in its own.
+            return;
+        }
+
         IsExpanded = true;
-        if (Hub?.State.Sessions.FirstOrDefault(s => s.SessionId == sessionId) is { WorkspaceId: { } linked })
+        if (session is { WorkspaceId: { } linked })
         {
             ShowWorkspace(linked, ChatFocus.None);
             return;
@@ -89,6 +96,10 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
             SendConversation();
         }
     }
+
+    // The id of a linked session's workspace may name another workspace here.
+    private static bool IsOfShownRepository(HubState state, AgentSessionInfo session) =>
+        state.Others.Count == 0 || state.Owns(session);
 
     public string ToggleText { get; }
 
@@ -126,17 +137,21 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
             case PermissionModeRetryMessage retry when _sessionId is { } session && retry.Conversation == SessionKey(session):
                 RetryMode(session);
                 break;
+            case SendMessage send when send.Conversation != WorkspaceKey():
+                // Written for a conversation that is not shown any more.
+                Post(new SendResultMessage(send.WorkspaceId, false, send.Conversation));
+                break;
             case SendMessage send:
                 // Never throws: SendAsync of the conversations answers false instead.
                 _ = SendAsync(send);
                 break;
-            case StopTurnMessage { WorkspaceId: { } stopped } when stopped == WorkspaceId:
+            case StopTurnMessage { WorkspaceId: { } stopped } stop when stopped == WorkspaceId && stop.Conversation == WorkspaceKey():
                 _ = _conversations?.StopTurnAsync(stopped);
                 break;
-            case PermissionModeMessage pick:
+            case PermissionModeMessage pick when pick.Conversation == WorkspaceKey():
                 PickPermissionMode(pick);
                 break;
-            case PermissionModeRetryMessage retry:
+            case PermissionModeRetryMessage retry when retry.Conversation == WorkspaceKey():
                 RetryPermissionMode(retry);
                 break;
         }
@@ -160,6 +175,9 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
         }
     }
 
+    // Null without a group: the page names the conversation by its workspace id alone.
+    private string? WorkspaceKey() => Hub is null ? null : InGroup(Hub.State, WorkspaceId);
+
     private Guid? ShownSessionId(HubState state) => WorkspaceId is { } id ? WorkspaceSessions.Find(state, id)?.SessionId : null;
 
     // Every send gets exactly one answer, with the workspace it named: the page waits for it.
@@ -167,18 +185,18 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
     {
         if (Hub is null || _conversations is null || message.WorkspaceId is not { } id || id != WorkspaceId || IsGone(Hub.State) || string.IsNullOrWhiteSpace(message.Text))
         {
-            Post(new SendResultMessage(message.WorkspaceId, false));
+            Post(new SendResultMessage(message.WorkspaceId, false, message.Conversation));
             return;
         }
 
         if (!message.Confirmed && WorkspaceSessions.IsTerminalAgentActive(Hub.State, id))
         {
-            Post(new ConfirmStartMessage(id, Localizer.Get("chat.confirm.question")));
+            Post(new ConfirmStartMessage(id, Localizer.Get("chat.confirm.question"), message.Conversation));
             return;
         }
 
-        var sent = await _conversations.SendAsync(id, message.Text).ConfigureAwait(true);
-        Post(new SendResultMessage(id, sent));
+        var sent = await _conversations.SendAsync(_repository, id, message.Text).ConfigureAwait(true);
+        Post(new SendResultMessage(id, sent, message.Conversation));
     }
 
     // The send of a chat without a workspace gets its answer under the chat's key.
@@ -268,7 +286,7 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
             started ? null : StartText,
             !gone && WorkspaceSessions.IsTerminalAgentActive(state, id) ? Localizer.Get("chat.terminalWarning") : null,
             Mode: ModeView(ShownSessionId(state)));
-        return new HeaderView(id, _title, StateKey, StateText, CanStop: atWork, notice is null ? null : Localizer.Get(notice), composer, TypingText: TypingText(state, own));
+        return new HeaderView(id, _title, StateKey, StateText, CanStop: atWork, notice is null ? null : Localizer.Get(notice), composer, InGroup(state, id), TypingText: TypingText(state, own));
     }
 
     // The head of a chat without a workspace: its request as the title, its state, 停止 while it works, and a composer

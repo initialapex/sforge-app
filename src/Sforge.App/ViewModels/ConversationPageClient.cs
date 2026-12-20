@@ -105,6 +105,16 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
     /// <summary>A message of the page that is about the shown conversation: a send, 停止, and the like.</summary>
     protected abstract void Receive(BridgeMessage message);
 
+    /// <summary>
+    /// The key of a workspace's conversation while a group is open. Its repositories may have workspaces of one id, and
+    /// the page keeps unsent text and names what it sends by the key, so the repository is part of it.
+    /// </summary>
+    protected static string? InGroup(HubState state, string? key)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        return key is not null && state.Others.Count > 0 ? key + "@" + state.RepositoryPath : null;
+    }
+
     /// <summary>Sends what the page shows from the start: the head and every entry of the shown conversation.</summary>
     protected void SendConversation()
     {

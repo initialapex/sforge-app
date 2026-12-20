@@ -166,9 +166,21 @@ public sealed class HeldClaude(ClaudeSessionSpec spec) : IClaudeSession
         return (NextGate ?? SendGate)?.Task ?? Task.CompletedTask;
     }
 
-    public Task InterruptAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public int Interrupts { get; private set; }
 
-    public Task SetPermissionModeAsync(PermissionMode mode, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public int ModeChanges { get; private set; }
+
+    public Task InterruptAsync(CancellationToken cancellationToken = default)
+    {
+        Interrupts++;
+        return Task.CompletedTask;
+    }
+
+    public Task SetPermissionModeAsync(PermissionMode mode, CancellationToken cancellationToken = default)
+    {
+        ModeChanges++;
+        return Task.CompletedTask;
+    }
 
     public async Task StopAsync()
     {
