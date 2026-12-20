@@ -59,6 +59,7 @@
         <Style x:Key="Row" TargetType="Button">
             <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
             <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FontWeight" Value="Normal" />
             <Setter Property="MinHeight" Value="60" />
             <Setter Property="Padding" Value="12,7" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -134,7 +135,7 @@
 
         <DataTemplate x:Key="RepositoryCard" DataType="{x:Type views:RowHolder}">
             <Button DataContext="{Binding Row}" Command="{Binding OpenCommand}" ToolTip="{Binding ToolTipText}"
-                    Width="272" Height="88" Margin="0,0,8,8" Cursor="Hand" Foreground="{DynamicResource App.Brush.Ink}" FocusVisualStyle="{x:Null}"
+                    Width="272" Height="88" Margin="0,0,8,8" FontWeight="Normal" Cursor="Hand" Foreground="{DynamicResource App.Brush.Ink}" FocusVisualStyle="{x:Null}"
                     AutomationProperties.AutomationId="{Binding AutomationId}" AutomationProperties.Name="{Binding AccessibleName}">
                 <Button.Template>
                     <ControlTemplate TargetType="Button">

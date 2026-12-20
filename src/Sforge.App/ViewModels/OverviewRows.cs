@@ -29,6 +29,9 @@ public interface IOverviewRow
 {
     string AutomationId { get; }
 
+    /// <summary>What a screen reader says of the row.</summary>
+    string AccessibleName { get; }
+
     IRelayCommand OpenCommand { get; }
 }
 

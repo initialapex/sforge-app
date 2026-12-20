@@ -26,6 +26,20 @@ public partial class GroupEditorView : UserControl
 
     private GroupEditorViewModel? Editor => DataContext as GroupEditorViewModel;
 
+    // Ctrl+Enter saves from every control. A key binding would come too late: a focused button takes Enter with Ctrl too.
+    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        base.OnPreviewKeyDown(e);
+        if (!e.Handled && e is { Key: Key.Enter, IsRepeat: false } && Keyboard.Modifiers == ModifierKeys.Control && Editor is { } editor)
+        {
+            e.Handled = true;
+            if (editor.SaveCommand.CanExecute(null))
+            {
+                editor.SaveCommand.Execute(null);
+            }
+        }
+    }
+
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
         if (e.OldValue is GroupEditorViewModel old)

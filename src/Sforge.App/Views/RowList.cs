@@ -182,4 +182,7 @@ public sealed partial class RowHolder(IOverviewRow row) : ObservableObject
     /// <summary>The first row has no line above it.</summary>
     [ObservableProperty]
     private bool _isFirst;
+
+    /// <summary>UI Automation names the row's list item by this.</summary>
+    public override string ToString() => Row.AccessibleName;
 }

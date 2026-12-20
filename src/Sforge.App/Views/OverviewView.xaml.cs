@@ -43,7 +43,8 @@ public partial class OverviewView : UserControl
 
         Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
         {
-            if (!IsVisible || IsKeyboardFocusWithin || Keyboard.FocusedElement is TabItem { IsVisible: true })
+            // Not "is the focus within": WPF may already have moved it from the page before to the first control of this one.
+            if (!IsVisible || Keyboard.FocusedElement is TabItem { IsVisible: true })
             {
                 return;
             }

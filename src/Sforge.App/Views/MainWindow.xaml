@@ -120,15 +120,18 @@
                                             <Setter Property="Command" Value="{Binding OpenCommand}" />
                                             <Setter Property="IsChecked" Value="{Binding IsCurrent, Mode=OneWay}" />
                                             <Setter Property="ToolTip" Value="{Binding Path}" />
+                                            <!-- The menu opens with the focus on the current one: its tooltip would cover the items below. -->
+                                            <Setter Property="ToolTipService.ShowsToolTipOnKeyboardFocus" Value="False" />
                                             <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
                                             <Setter Property="AutomationProperties.AutomationId" Value="{Binding Key, StringFormat='RepoMenuRepo-{0}'}" />
                                             <Setter Property="HeaderTemplate">
                                                 <Setter.Value>
                                                     <DataTemplate DataType="{x:Type vm:RepoMenuRepository}">
-                                                        <DockPanel Width="292">
+                                                        <!-- It starts in the column of the other items' icons, where the check stands. -->
+                                                        <DockPanel Width="292" Margin="-40,0,0,0">
                                                             <!-- The check: hidden, not collapsed, so the names line up. -->
                                                             <materialDesign:PackIcon x:Name="CurrentCheck" DockPanel.Dock="Left" Kind="Check" Width="16" Height="16"
-                                                                                     Margin="0,0,16,0" VerticalAlignment="Center" Visibility="Hidden" />
+                                                                                     Margin="0,0,24,0" VerticalAlignment="Center" Visibility="Hidden" />
                                                             <TextBlock DockPanel.Dock="Right" Style="{StaticResource App.Muted}" FontSize="12" Margin="16,0,0,0"
                                                                        VerticalAlignment="Center" Text="{Binding Shortcut}" />
                                                             <materialDesign:PackIcon DockPanel.Dock="Right" Kind="AlertCircleOutline" Width="16" Height="16" Margin="8,0,0,0"
@@ -161,7 +164,7 @@
                                     <MenuItem Style="{StaticResource App.MenuHeader}" Padding="24,12,24,8" Visibility="{Binding RepoMenu.GroupText, Converter={StaticResource PresenceToVisibilityConverter}}"
                                               AutomationProperties.AutomationId="RepoMenuGroupName" AutomationProperties.Name="{Binding RepoMenu.GroupText}">
                                         <MenuItem.Header>
-                                            <TextBlock Style="{StaticResource App.Muted}" FontSize="12" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                            <TextBlock Style="{StaticResource App.Muted}" FontSize="12" MaxWidth="292" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                                                        Text="{Binding RepoMenu.GroupText}" ToolTip="{Binding RepoMenu.GroupText}" />
                                         </MenuItem.Header>
                                     </MenuItem>
@@ -169,7 +172,7 @@
                                     <MenuItem Style="{StaticResource App.MenuHeader}" Padding="24,6,24,4" Visibility="{Binding RepoMenu.GroupText, Converter={StaticResource PresenceToVisibilityConverter}}"
                                               AutomationProperties.AutomationId="RepoMenuAgentReads" AutomationProperties.Name="{Binding RepoMenu.AgentsReadText}">
                                         <MenuItem.Header>
-                                            <DockPanel>
+                                            <DockPanel MaxWidth="292">
                                                 <materialDesign:PackIcon DockPanel.Dock="Left" Kind="EyeOutline" Width="14" Height="14" Margin="0,1,8,0" VerticalAlignment="Top"
                                                                          Foreground="{DynamicResource App.Brush.Muted}" />
                                                 <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Text="{Binding RepoMenu.AgentsReadText}" />
@@ -186,6 +189,16 @@
                                     <MenuItem Style="{StaticResource App.MenuHeader}" AutomationProperties.AutomationId="RepoMenuHeader">
                                         <MenuItem.Header>
                                             <StackPanel>
+                                                <StackPanel.Style>
+                                                    <Style TargetType="StackPanel">
+                                                        <Style.Triggers>
+                                                            <!-- The path wraps in the fixed width; without a group the menu is as wide as the path. -->
+                                                            <DataTrigger Binding="{Binding RepoMenu.GroupText, Converter={StaticResource PresenceToVisibilityConverter}}" Value="Visible">
+                                                                <Setter Property="MaxWidth" Value="292" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </StackPanel.Style>
                                                 <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Text="{Binding RepoMenu.HeaderText}" />
                                                 <TextBlock FontFamily="{StaticResource App.Font.Mono}" FontSize="12" Margin="0,2,0,0"
                                                            TextWrapping="Wrap" Text="{Binding RepoMenu.Path}" AutomationProperties.AutomationId="TopBarRepoPath" />

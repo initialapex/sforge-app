@@ -241,6 +241,9 @@ public partial class StartViewModel : ObservableObject
 /// <summary>One repository group of the start screen; <see cref="MissingText"/> is null when every folder exists.</summary>
 public sealed record StartGroupItem(string Name, string RepositoriesText, string CountText, string? MissingText, IRelayCommand OpenCommand, IRelayCommand EditCommand)
 {
+    /// <summary>UI Automation names the row's list item by this.</summary>
+    public override string ToString() => Name;
+
     /// <summary>The place in the list, for the AutomationIds.</summary>
     public int Index { get; init; }
 

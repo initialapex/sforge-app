@@ -11,7 +11,6 @@
              AutomationProperties.AutomationId="GroupEditorPage" AutomationProperties.Name="{Binding TitleText}">
 
     <UserControl.InputBindings>
-        <KeyBinding Gesture="Ctrl+Return" Command="{Binding SaveCommand}" />
         <KeyBinding Key="Escape" Command="{Binding LeaveCommand}" />
     </UserControl.InputBindings>
 
@@ -129,7 +128,8 @@
                 <TextBlock Style="{StaticResource App.Muted}" Margin="0,0,0,20" Text="{Binding LeadText}" />
 
                 <TextBlock Style="{StaticResource FieldLabel}" Margin="0,0,0,4" Text="{Binding NameLabel}" />
-                <TextBox x:Name="NameBox" MaxLength="60" FontSize="14" Padding="10,8" Background="{DynamicResource App.Brush.Surface}"
+                <TextBox x:Name="NameBox" MaxLength="60" materialDesign:TextFieldAssist.CharacterCounterVisibility="Collapsed"
+                         FontSize="14" Padding="10,8" Background="{DynamicResource App.Brush.Surface}"
                          Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" LostKeyboardFocus="OnNameLostFocus"
                          materialDesign:HintAssist.Hint="{Binding NameHint}" materialDesign:HintAssist.IsFloating="False"
                          AutomationProperties.Name="{Binding NameLabel}" AutomationProperties.HelpText="{Binding NameError}"
@@ -192,7 +192,7 @@
                                                            Text="{Binding DataContext.MissingText, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                            Visibility="{Binding IsMissing, Converter={StaticResource BooleanToVisibilityConverter}}"
                                                            AutomationProperties.AutomationId="{Binding Index, StringFormat='GroupEditorRepoMissing{0}'}" />
-                                                <TextBlock Style="{StaticResource App.Mono}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Text="{Binding Path}" />
+                                                <TextBlock Style="{StaticResource App.Mono}" FontWeight="Normal" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Text="{Binding Path}" />
                                             </DockPanel>
                                         </StackPanel>
                                     </DockPanel>
@@ -237,7 +237,7 @@
                                             <materialDesign:PackIcon DockPanel.Dock="Left" Kind="Plus" Width="16" Height="16" Margin="0,0,12,0" VerticalAlignment="Center" />
                                             <StackPanel>
                                                 <TextBlock FontWeight="Medium" TextTrimming="CharacterEllipsis" Text="{Binding Name}" />
-                                                <TextBlock Style="{StaticResource App.Mono}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Text="{Binding Path}" />
+                                                <TextBlock Style="{StaticResource App.Mono}" FontWeight="Normal" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Text="{Binding Path}" />
                                             </StackPanel>
                                         </DockPanel>
                                     </Button>

@@ -375,7 +375,9 @@ public sealed partial class OverviewViewModel : ObservableObject
 
             // A list that fails later keeps the rows it had; only what makes every later read fail too takes them away.
             var isMissing = slice?.Error is not null && !_files.DirectoryExists(folder);
-            var isSetUp = slice?.Error is null || IsSetUp(folder);
+
+            // Without sforge, sforge list does not fail: it is empty, which would read as "nothing to do".
+            var isSetUp = IsSetUp(folder);
             return new Part(
                 keys[i],
                 folder,
@@ -383,7 +385,7 @@ public sealed partial class OverviewViewModel : ObservableObject
                 slice,
                 IsCurrent: RepositoryPaths.Same(folder, state.RepositoryPath),
                 IsReading: slice is null or { Loaded: false, Error: null },
-                IsUnreadable: slice?.Error is not null && (!slice.Loaded || isMissing || !isSetUp),
+                IsUnreadable: isMissing || slice is { Loaded: true } && !isSetUp || slice is { Loaded: false, Error: not null },
                 isMissing,
                 isSetUp,
                 slice is null ? 0 : InboxBuilder.Build(slice).Count);

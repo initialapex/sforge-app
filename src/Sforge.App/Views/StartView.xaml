@@ -109,7 +109,7 @@
                                             </Border>
                                             <StackPanel>
                                                 <TextBlock FontWeight="Medium" TextTrimming="CharacterEllipsis" Text="{Binding Name}" ToolTip="{Binding Name}" />
-                                                <TextBlock Style="{StaticResource App.Mono}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                                <TextBlock Style="{StaticResource App.Mono}" FontWeight="Normal" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                                                            Text="{Binding RepositoriesText}" ToolTip="{Binding RepositoriesText}"
                                                            AutomationProperties.AutomationId="{Binding Index, StringFormat='StartGroupRepos{0}'}" />
                                             </StackPanel>

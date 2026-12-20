@@ -397,6 +397,9 @@ public sealed partial class GroupEditorViewModel : ObservableObject
 public sealed record GroupRepositoryItem(
     string Name, string Path, bool IsMissing, IRelayCommand UpCommand, IRelayCommand DownCommand, IRelayCommand RemoveCommand, IRelayCommand LocateCommand)
 {
+    /// <summary>UI Automation names the row's list item by this.</summary>
+    public override string ToString() => Name;
+
     /// <summary>The place in the list, for the AutomationIds.</summary>
     public int Index { get; init; }
 
@@ -412,6 +415,9 @@ public sealed record GroupRepositoryItem(
 /// <summary>A recent folder that can be added.</summary>
 public sealed record GroupRecentItem(string Name, string Path, IRelayCommand AddCommand)
 {
+    /// <summary>UI Automation names the row's list item by this.</summary>
+    public override string ToString() => Name;
+
     public int Index { get; init; }
 
     public string AutomationId { get; init; } = string.Empty;
