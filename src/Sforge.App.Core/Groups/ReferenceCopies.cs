@@ -38,9 +38,16 @@ public sealed class ReferenceCopies(string dataRoot, IProcessRunner runner, Time
     /// <summary>How long a fetched base branch counts as the newest.</summary>
     public static readonly TimeSpan Freshness = TimeSpan.FromMinutes(2);
 
+    /// <summary>How long a repository of which no copy could be made is not tried again: a clone of a large one takes minutes.</summary>
+    public static readonly TimeSpan RetryAfter = TimeSpan.FromMinutes(5);
+
     private const string OriginRemote = "origin";
     private const string NewSuffix = ".new";
     private const string OldSuffix = ".old";
+
+    // Another run of the app on the same data folder may be making or replacing a copy: only what no run can still be
+    // busy with is a leftover.
+    private static readonly TimeSpan LeftoverAge = TimeSpan.FromDays(1);
 
     // Only the network is waited for that briefly: without it the version known here is good enough.
     private static readonly TimeSpan FetchTimeout = TimeSpan.FromSeconds(20);
@@ -69,6 +76,9 @@ public sealed class ReferenceCopies(string dataRoot, IProcessRunner runner, Time
     // When the copy last asked the remote, answered or not: an unreachable one is not waited for at every start.
     private readonly ConcurrentDictionary<string, long> _fetched = new(StringComparer.OrdinalIgnoreCase);
 
+    // When making the copy last failed.
+    private readonly ConcurrentDictionary<string, long> _failed = new(StringComparer.OrdinalIgnoreCase);
+
     public string Folder => Path.Combine(dataRoot, "references");
 
     public async Task<ReferenceCopy?> PrepareAsync(string source, CancellationToken cancellationToken = default)
@@ -96,7 +106,8 @@ public sealed class ReferenceCopies(string dataRoot, IProcessRunner runner, Time
         }
     }
 
-    // Also what a run that was killed left behind. A copy in use now is of a repository that is open: it stays.
+    // Also what a run that was killed left behind, once it is old. A copy in use now is of a repository that is open: it
+    // stays.
     public void Prune(IEnumerable<string> sources)
     {
         ArgumentNullException.ThrowIfNull(sources);
@@ -108,8 +119,17 @@ public sealed class ReferenceCopies(string dataRoot, IProcessRunner runner, Time
         var keep = sources.Select(PathOf).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var folder in Directory.GetDirectories(Folder).Where(f => !keep.Contains(f)))
         {
-            var isLeftover = folder.EndsWith(NewSuffix, StringComparison.Ordinal) || folder.EndsWith(OldSuffix, StringComparison.Ordinal);
-            var gate = LockOf(isLeftover ? folder[..^NewSuffix.Length] : folder);
+            if (folder.EndsWith(NewSuffix, StringComparison.Ordinal) || folder.EndsWith(OldSuffix, StringComparison.Ordinal))
+            {
+                if (time.GetUtcNow().UtcDateTime - Directory.GetLastWriteTimeUtc(folder) > LeftoverAge)
+                {
+                    TryDelete(folder);
+                }
+
+                continue;
+            }
+
+            var gate = LockOf(folder);
             if (!gate.Wait(0))
             {
                 continue;
@@ -117,15 +137,8 @@ public sealed class ReferenceCopies(string dataRoot, IProcessRunner runner, Time
 
             try
             {
-                if (isLeftover)
-                {
-                    Delete(folder);
-                }
-                else
-                {
-                    MoveAside(folder);
-                    Delete(folder + OldSuffix);
-                }
+                MoveAside(folder);
+                Delete(folder + OldSuffix);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
@@ -188,7 +201,7 @@ public sealed class ReferenceCopies(string dataRoot, IProcessRunner runner, Time
         }
 
         if (await FindAsync(source, folder, config.BaseBranch, origin is not null, cancellationToken).ConfigureAwait(false) is not var (name, commit)
-            || await GitAsync(folder, LocalTimeout, cancellationToken, "checkout", "--force", "--detach", "refs/remotes/" + name).ConfigureAwait(false) is null
+            || await GitAsync(folder, LocalTimeout, cancellationToken, "checkout", "--force", "--detach", commit).ConfigureAwait(false) is null
             || await GitAsync(folder, LocalTimeout, cancellationToken, "clean", "-ffdx").ConfigureAwait(false) is null)
         {
             return null;
@@ -200,7 +213,28 @@ public sealed class ReferenceCopies(string dataRoot, IProcessRunner runner, Time
     // Made beside its place and only then put there, so a clone that fails leaves the copy that was there.
     private async Task<ReferenceCopy?> MakeAsync(string source, string path, CancellationToken cancellationToken)
     {
-        var made = path + NewSuffix;
+        if (_failed.TryGetValue(path, out var last) && time.GetElapsedTime(last) < RetryAfter)
+        {
+            return null;
+        }
+
+        var copy = await CloneAsync(source, path, cancellationToken).ConfigureAwait(false);
+        if (copy is null)
+        {
+            _failed[path] = time.GetTimestamp();
+        }
+        else
+        {
+            _failed.TryRemove(path, out _);
+        }
+
+        return copy;
+    }
+
+    private async Task<ReferenceCopy?> CloneAsync(string source, string path, CancellationToken cancellationToken)
+    {
+        // The process in the name: two runs of the app may make the same copy at once.
+        var made = $"{path}.{System.Environment.ProcessId}{NewSuffix}";
         try
         {
             Directory.CreateDirectory(Folder);
@@ -251,7 +285,7 @@ public sealed class ReferenceCopies(string dataRoot, IProcessRunner runner, Time
         return new ReferenceCopy(NameOf(source), source, path, found?.Ref ?? "HEAD", commit);
     }
 
-    // The newest base branch, else the developer's own, else the branch the developer is on.
+    // The newest base branch, else the developer's own, else the branch the developer is on, else (on none) the commit.
     private async Task<(string Ref, string Commit)?> FindAsync(
         string source, string folder, string baseBranch, bool withOrigin, CancellationToken cancellationToken)
     {
@@ -263,9 +297,17 @@ public sealed class ReferenceCopies(string dataRoot, IProcessRunner runner, Time
             }
         }
 
-        return await RunAsync(source, LocalTimeout, cancellationToken, "symbolic-ref", "--quiet", "--short", "HEAD").ConfigureAwait(false) is { Length: > 0 } branch
-            && await CommitAsync(folder, $"refs/remotes/{CheckoutRemote}/{branch}", cancellationToken).ConfigureAwait(false) is { } current
+        if (await RunAsync(source, LocalTimeout, cancellationToken, "symbolic-ref", "--quiet", "--short", "HEAD").ConfigureAwait(false) is { Length: > 0 } branch)
+        {
+            return await CommitAsync(folder, $"refs/remotes/{CheckoutRemote}/{branch}", cancellationToken).ConfigureAwait(false) is { } current
                 ? ($"{CheckoutRemote}/{branch}", current)
+                : null;
+        }
+
+        // No branch leads to it, so the fetch of the branches did not bring it.
+        return await GitAsync(folder, LocalTimeout, cancellationToken, "fetch", CheckoutRemote, "HEAD").ConfigureAwait(false) is not null
+            && await CommitAsync(folder, "FETCH_HEAD", cancellationToken).ConfigureAwait(false) is { } detached
+                ? (CheckoutRemote + " HEAD", detached)
                 : null;
     }
 
@@ -334,7 +376,7 @@ public sealed class ReferenceCopies(string dataRoot, IProcessRunner runner, Time
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            // The next preparation or start of the app deletes it.
+            // The next preparation, or a start of the app when it is old, deletes it.
         }
     }
 
