@@ -243,19 +243,31 @@ public sealed record DetailChanged(string WorkspaceId, WorkspaceDetail? Before, 
 /// <summary>Something a source tells the hub; each carries the time it happened (APP-24 records these later).</summary>
 public abstract record HubInput(DateTimeOffset At);
 
+/// <summary>
+/// What a source read of the current repository. The app may have switched while it read: a result that names another
+/// repository came too late and changes nothing.
+/// </summary>
+public abstract record SourceInput(DateTimeOffset At) : HubInput(At)
+{
+    /// <summary>The repository that was read; null for the current one.</summary>
+    public string? Repository { get; init; }
+
+    internal bool IsLate(HubState state) => Repository is not null && !RepositoryPaths.Same(Repository, state.RepositoryPath);
+}
+
 public sealed record RepositoryOpened(string Path, DateTimeOffset At) : HubInput(At);
 
-public sealed record ListStarted(DateTimeOffset At) : HubInput(At);
+public sealed record ListStarted(DateTimeOffset At) : SourceInput(At);
 
-public sealed record WorkspacesListed(IReadOnlyList<WorkspaceInfo> Workspaces, DateTimeOffset At) : HubInput(At);
+public sealed record WorkspacesListed(IReadOnlyList<WorkspaceInfo> Workspaces, DateTimeOffset At) : SourceInput(At);
 
-public sealed record ListFailed(string Message, DateTimeOffset At) : HubInput(At);
+public sealed record ListFailed(string Message, DateTimeOffset At) : SourceInput(At);
 
 /// <summary>A read of one workspace ended; a null view was not read this time and keeps its previous value.</summary>
-public sealed record DetailsRead(string WorkspaceId, ReqView? Req, VerifyList? Verify, DateTimeOffset At) : HubInput(At);
+public sealed record DetailsRead(string WorkspaceId, ReqView? Req, VerifyList? Verify, DateTimeOffset At) : SourceInput(At);
 
 /// <summary>A read of one workspace failed; its previous views stay.</summary>
-public sealed record DetailsFailed(string WorkspaceId, string Message, DateTimeOffset At) : HubInput(At);
+public sealed record DetailsFailed(string WorkspaceId, string Message, DateTimeOffset At) : SourceInput(At);
 
 /// <summary>The new snapshot and what the input changed in it.</summary>
 public sealed class HubChangedEventArgs(HubState state, IReadOnlyList<HubChange> changes, HubInput? input = null) : EventArgs

@@ -210,10 +210,10 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
     {
         if (!quiet)
         {
-            _hub.Apply(new ListStarted(_time.GetUtcNow()));
+            _hub.Apply(new ListStarted(_time.GetUtcNow()) { Repository = repository });
         }
 
-        HubInput result;
+        SourceInput result;
         IReadOnlyList<string>? paths = null;
         try
         {
@@ -252,7 +252,7 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
             return;
         }
 
-        _hub.Apply(result);
+        _hub.Apply(result with { Repository = repository });
         if (listed is not null)
         {
             _details?.Listed(repository, listed.Workspaces);
@@ -267,7 +267,7 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
             catch (Exception ex)
             {
                 // A watch that cannot start leaves the 60 s refresh; report it and go on.
-                _hub.Apply(new ListFailed(ex.Message, _time.GetUtcNow()));
+                _hub.Apply(new ListFailed(ex.Message, _time.GetUtcNow()) { Repository = repository });
             }
         }
     }

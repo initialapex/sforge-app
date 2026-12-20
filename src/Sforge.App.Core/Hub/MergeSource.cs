@@ -245,10 +245,10 @@ public sealed class MergeSource : IMergeSource, IDisposable
             return;
         }
 
-        _hub.Apply(new MergesChecked(merged, _time.GetUtcNow()));
+        _hub.Apply(new MergesChecked(merged, _time.GetUtcNow()) { Repository = repository.Path });
         if (error is not null)
         {
-            _hub.Apply(new MergeCheckFailed(error, _time.GetUtcNow()));
+            _hub.Apply(new MergeCheckFailed(error, _time.GetUtcNow()) { Repository = repository.Path });
         }
     }
 

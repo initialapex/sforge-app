@@ -11,6 +11,7 @@ public static class HubReducer
         ArgumentNullException.ThrowIfNull(input);
         return input switch
         {
+            SourceInput source when source.IsLate(state) => (state, []),
             RepositoryOpened opened => WithPrune(OpenRepository(state, opened)),
             ListStarted => (state with { Refreshing = true }, []),
             WorkspacesListed listed => WithPrune(LinkChats(List(state, listed))),

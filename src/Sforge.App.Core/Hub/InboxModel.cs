@@ -125,10 +125,10 @@ public sealed record DraftAnswerCleared(string WorkspaceId, string Slug, DateTim
 public sealed record DraftSent(string WorkspaceId, IReadOnlyDictionary<string, CardAnswer> Answers, DateTimeOffset At) : HubInput(At);
 
 /// <summary>A merge check ended: the workspaces in phase pr whose branch has no commit outside the base branch.</summary>
-public sealed record MergesChecked(IReadOnlyList<string> MergedIds, DateTimeOffset At) : HubInput(At);
+public sealed record MergesChecked(IReadOnlyList<string> MergedIds, DateTimeOffset At) : SourceInput(At);
 
 /// <summary>The fetch of a merge check failed; the local refs are still checked.</summary>
-public sealed record MergeCheckFailed(string Message, DateTimeOffset At) : HubInput(At);
+public sealed record MergeCheckFailed(string Message, DateTimeOffset At) : SourceInput(At);
 
 public sealed record PermissionAdded(PendingPermission Permission) : HubChange;
 
