@@ -1,3 +1,4 @@
+using Sforge.App.Core.Hub;
 using Sforge.App.Tests.Fakes;
 using Sforge.App.ViewModels;
 
@@ -36,6 +37,21 @@ public sealed class OverviewLiveTests : IDisposable
         Assert.Null(_h.Overview.IssuesLoadingText);
         Assert.Equal("From b", Assert.Single(_h.Overview.Issues).Title);
         Assert.Equal([A, B, C], _h.Issues.Read.Order());
+    }
+
+    [Fact]
+    public async Task NothingWaits_IsSaidOnlyOnceEveryRepositoryWasRead()
+    {
+        await _h.Window().OpenGroupAsync(GroupHarness.Group);
+
+        _h.Hub.Apply(new WorkspacesListed([], GroupHarness.Now));
+        _h.Read(B, []);
+        Assert.Null(_h.Overview.WaitingEmptyText);
+        Assert.Equal(_h.Localizer.Format("overview.loading", 1), _h.Overview.WaitingLoadingText);
+
+        _h.Read(C, []);
+        Assert.NotNull(_h.Overview.WaitingEmptyText);
+        Assert.Null(_h.Overview.WaitingLoadingText);
     }
 
     // New items in an open menu take the focused one away, which closes the menu.

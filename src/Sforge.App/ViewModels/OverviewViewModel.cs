@@ -358,9 +358,9 @@ public sealed partial class OverviewViewModel : ObservableObject
         Repositories = [.. parts.Select(Card)];
         Note = NoteOf(parts, p => p.IsReading, p => p.IsUnreadable);
         LoadingText = LoadingOf(parts, p => p.IsReading, p => p.IsUnreadable);
-        var unsettled = parts.Count(p => p.IsUnsettled);
+        var unsettled = parts.Count(p => p.IsReading || p.IsUnsettled);
         WaitingLoadingText = LoadingText
-            ?? (Waiting.Count == 0 && unsettled > 0 ? _localizer.Format("overview.loading", unsettled + parts.Count(p => p.IsReading)) : null);
+            ?? (Waiting.Count == 0 && unsettled > 0 ? _localizer.Format("overview.loading", unsettled) : null);
         WaitingEmptyText = WaitingLoadingText is null && Waiting.Count == 0 ? _localizer.Get("inbox.empty") : null;
         WorkspacesEmptyText = LoadingText is null && WorkspaceCount == 0 ? _localizer.Get("overview.workspacesEmpty") : null;
         RefreshText = RefreshTextOf(state, parts);
