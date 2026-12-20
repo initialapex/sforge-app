@@ -11,14 +11,6 @@
                 NoLeftClickDelay="True"
                 LeftClickCommand="{Binding OpenCommand}">
 
-    <!-- The app has no .ico on develop yet (the brand icon comes with another branch): the tray shows a generated
-         icon, a white "s" on the theme's primary color. Replace IconSource with the brand icon when it lands. -->
-    <tb:TaskbarIcon.IconSource>
-        <tb:GeneratedIconSource Text="s" FontWeight="Bold" FontSize="28" Size="32"
-                                Foreground="{DynamicResource App.Brush.OnPrimary}"
-                                Background="{DynamicResource App.Brush.Primary}" />
-    </tb:TaskbarIcon.IconSource>
-
     <!-- The right-click menu (entry-points, extras): 開啟 sforge is the default item, 結束 sits apart. -->
     <tb:TaskbarIcon.ContextMenu>
         <ContextMenu>
