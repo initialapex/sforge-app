@@ -29,6 +29,11 @@ public sealed class ProcessRunner : IProcessRunner
             info.WorkingDirectory = request.WorkingDirectory;
         }
 
+        foreach (var name in request.WithoutEnvironment)
+        {
+            info.Environment.Remove(name);
+        }
+
         foreach (var (name, value) in request.Environment ?? new Dictionary<string, string>())
         {
             info.Environment[name] = value;

@@ -9,7 +9,11 @@ public sealed record ProcessRequest(
     IReadOnlyList<string> Arguments,
     string? WorkingDirectory,
     TimeSpan Timeout,
-    IReadOnlyDictionary<string, string>? Environment = null);
+    IReadOnlyDictionary<string, string>? Environment = null)
+{
+    /// <summary>Variables of the app's own environment that this run does not get.</summary>
+    public IReadOnlyList<string> WithoutEnvironment { get; init; } = [];
+}
 
 /// <summary>
 /// What a run produced. <see cref="Started"/> is false when the program could not be started (not found);
