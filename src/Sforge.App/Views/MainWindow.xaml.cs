@@ -152,6 +152,19 @@ public partial class MainWindow : Window
         menu.IsOpen = true;
     }
 
+    // Focus starts on the repository that is shown, so the arrows move from it to the others of its group.
+    private void OnRepoMenuOpened(object sender, RoutedEventArgs e)
+    {
+        var menu = (ContextMenu)sender;
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+        {
+            if (menu.Items.OfType<RepoMenuRepository>().FirstOrDefault(r => r.IsCurrent) is { } current)
+            {
+                (menu.ItemContainerGenerator.ContainerFromItem(current) as MenuItem)?.Focus();
+            }
+        });
+    }
+
     // The language menu opens below its button with the right edges aligned: the button sits near the window's right
     // edge. IsOpen is bound to the ViewModel, so it is set without replacing the binding.
     private void OnLanguageButtonClick(object sender, RoutedEventArgs e)

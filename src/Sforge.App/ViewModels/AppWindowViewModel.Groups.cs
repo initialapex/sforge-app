@@ -71,6 +71,12 @@ public partial class AppWindowViewModel
 
     private bool CanShowOverview() => IsShellVisible && Group is not null;
 
+    /// <summary>F5 on 總覽.</summary>
+    [RelayCommand(CanExecute = nameof(CanRefreshOverview))]
+    private void RefreshOverview() => groups!.Overview.RefreshCommand.Execute(null);
+
+    private bool CanRefreshOverview() => IsShellVisible && Shell.CurrentViewModel is OverviewViewModel { RefreshCommand.IsRunning: false };
+
     private async Task SwitchAsync(string repository, OverviewTarget? target)
     {
         if (Group is not { } group || group.Folders.FirstOrDefault(f => IsSame(f, repository)) is not { } folder)

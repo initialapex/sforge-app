@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
+using Sforge.App.ViewModels;
 
 namespace Sforge.App.Views;
 
@@ -13,9 +14,33 @@ public partial class IssuesView : UserControl
         InitializeComponent();
     }
 
+    // The ViewModel lives as long as the app, this view only until the next page.
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is IssuesViewModel issues)
+        {
+            issues.RowFocusRequested -= OnRowFocusRequested;
+        }
+    }
+
+    // The issue chosen on 總覽: its row, in place of the search box that the page opens with.
+    private void OnRowFocusRequested(object? sender, IssueRowViewModel row) =>
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+        {
+            IssueList.ScrollIntoView(row);
+            (IssueList.ItemContainerGenerator.ContainerFromItem(row) as ListBoxItem)?.Focus();
+        });
+
     // The page shows with the focus in the search box (issues-mockup).
-    private void OnLoaded(object sender, RoutedEventArgs e) =>
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
         Dispatcher.BeginInvoke(DispatcherPriority.Input, () => SearchBox.Focus());
+        if (DataContext is IssuesViewModel issues)
+        {
+            issues.RowFocusRequested -= OnRowFocusRequested;
+            issues.RowFocusRequested += OnRowFocusRequested;
+        }
+    }
 
     // Ctrl+F moves to the search box.
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)

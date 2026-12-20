@@ -216,6 +216,20 @@ public sealed partial class GroupEditorViewModel : ObservableObject
         FocusRequested?.Invoke(this, "GroupEditorDelete");
     }
 
+    /// <summary>Esc: takes the question before the deletion back, else leaves the page.</summary>
+    [RelayCommand]
+    private void Leave()
+    {
+        if (DeleteQuestion is not null)
+        {
+            CancelDelete();
+        }
+        else
+        {
+            Cancel();
+        }
+    }
+
     partial void OnNameChanged(string value) => NameError = null;
 
     private bool TryStore(Action write)
@@ -372,6 +386,7 @@ public sealed partial class GroupEditorViewModel : ObservableObject
             var (index, folder) = (i, offered[i]);
             Recent.Add(new GroupRecentItem(RepositoryNames.Of(folder), folder, new RelayCommand(() => AddRecent(folder, index)))
             {
+                Index = index,
                 AutomationId = "GroupEditorAdd-" + keys[i],
             });
         }
@@ -397,5 +412,7 @@ public sealed record GroupRepositoryItem(
 /// <summary>A recent folder that can be added.</summary>
 public sealed record GroupRecentItem(string Name, string Path, IRelayCommand AddCommand)
 {
+    public int Index { get; init; }
+
     public string AutomationId { get; init; } = string.Empty;
 }
