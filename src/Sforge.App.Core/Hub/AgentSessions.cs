@@ -28,6 +28,13 @@ public interface IAgentSessions
     /// (abandon-running-agent); nothing when the workspace has no running session.
     /// </summary>
     Task EndWorkspaceSessionAsync(string workspaceId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The same for the workspace of <paramref name="repository"/> (null: the current one): another one of the group may
+    /// have a workspace of the same id. One that knows a single repository ignores it.
+    /// </summary>
+    Task EndWorkspaceSessionAsync(string? repository, string workspaceId, CancellationToken cancellationToken = default) =>
+        EndWorkspaceSessionAsync(workspaceId, cancellationToken);
 }
 
 /// <summary>
@@ -57,6 +64,9 @@ public sealed class AgentSessions : IAgentSessions, IConversations
     // start two claudes for one conversation; chats without a workspace never wait for each other (parallel-chats).
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _turns = new(StringComparer.OrdinalIgnoreCase);
     private volatile string _sforgeExe = string.Empty;
+
+    // The exe of each repository the app opened; a start in one that was left meanwhile still runs its own guard.
+    private readonly RepositoryExes _exes = new();
 
     /// <param name="create">Creates a session that is not started yet (<see cref="ClaudeSessionLauncher.Create"/>).</param>
     /// <param name="extraArguments">Added to every session that a conversation starts or resumes (live-claude-args).</param>
@@ -161,9 +171,24 @@ public sealed class AgentSessions : IAgentSessions, IConversations
 
     public void Use(string sforgeExe) => _sforgeExe = sforgeExe;
 
-    public Task<bool> SendAsync(string workspaceId, string text, CancellationToken cancellationToken = default)
+    public void Use(string sforgeExe, string repository)
     {
-        var repository = _hub.State.RepositoryPath;
+        _sforgeExe = sforgeExe;
+        if (sforgeExe.Length > 0)
+        {
+            _exes.Use(repository, sforgeExe);
+        }
+    }
+
+    private string ExeOf(string? repository) =>
+        repository is not null && _exes.Of(repository) is { } own ? own.ExePath : _sforgeExe;
+
+    public Task<bool> SendAsync(string workspaceId, string text, CancellationToken cancellationToken = default) =>
+        SendAsync(null, workspaceId, text, cancellationToken);
+
+    public Task<bool> SendAsync(string? repository, string workspaceId, string text, CancellationToken cancellationToken = default)
+    {
+        repository ??= _hub.State.RepositoryPath;
         return SendAsync(
             repository,
             workspaceId,
@@ -183,26 +208,29 @@ public sealed class AgentSessions : IAgentSessions, IConversations
         StopTurnsAsync([.. _sessions.Values.Where(s => IsTurnRunning(_hub.State, s.Session.SessionId)).Select(s => s.Session)], cancellationToken);
 
     public Task<Guid?> StartChatAsync(string text, CancellationToken cancellationToken = default) =>
-        StartChatAsync(text, newTask: false, cancellationToken);
+        StartChatAsync(null, text, newTask: false, cancellationToken);
 
     public Task<Guid?> StartNewTaskAsync(string request, CancellationToken cancellationToken = default) =>
         string.IsNullOrWhiteSpace(request)
             ? Task.FromResult<Guid?>(null)
-            : StartChatAsync(NewTaskPrompt.Compose(request), newTask: true, cancellationToken);
+            : StartChatAsync(null, NewTaskPrompt.Compose(request), newTask: true, cancellationToken);
 
     public Task<Guid?> StartIssueTaskAsync(int number, string title, CancellationToken cancellationToken = default) =>
-        StartChatAsync(NewTaskPrompt.ComposeForIssue(number, title), newTask: true, cancellationToken);
+        StartIssueTaskAsync(null, number, title, cancellationToken);
 
-    // A chat in the repository's root; a new task's chat is marked so the workspaces page shows it until it links.
-    private async Task<Guid?> StartChatAsync(string text, bool newTask, CancellationToken cancellationToken)
+    public Task<Guid?> StartIssueTaskAsync(string? repository, int number, string title, CancellationToken cancellationToken = default) =>
+        StartChatAsync(repository, NewTaskPrompt.ComposeForIssue(number, title), newTask: true, cancellationToken);
+
+    // A chat in the root of the repository (null: the current one); a new task's chat is marked so the workspaces page shows it until it links.
+    private async Task<Guid?> StartChatAsync(string? home, string text, bool newTask, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(text) || _hub.State.RepositoryPath is not { } repository)
+        if (string.IsNullOrWhiteSpace(text) || (home ?? _hub.State.RepositoryPath) is not { } repository)
         {
             return null;
         }
 
         var name = "chat-" + _time.GetLocalNow().ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
-        var spec = ClaudeSessionSpec.New(Guid.NewGuid(), name, repository, _sforgeExe, _extraArguments) with { PermissionMode = _defaultMode };
+        var spec = ClaudeSessionSpec.New(Guid.NewGuid(), name, repository, ExeOf(repository), _extraArguments) with { PermissionMode = _defaultMode };
         try
         {
             var session = await LaunchAsync(repository, null, spec, cancellationToken, chat: true, firstMessage: text, newTask: newTask).ConfigureAwait(true);
@@ -304,10 +332,13 @@ public sealed class AgentSessions : IAgentSessions, IConversations
 
     // Inside the workspace's turn, so the stop never meets a launch or a message half done and finds the claude that
     // holds the folder.
-    public async Task EndWorkspaceSessionAsync(string workspaceId, CancellationToken cancellationToken = default)
+    public Task EndWorkspaceSessionAsync(string workspaceId, CancellationToken cancellationToken = default) =>
+        EndWorkspaceSessionAsync(null, workspaceId, cancellationToken);
+
+    public async Task EndWorkspaceSessionAsync(string? repository, string workspaceId, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(workspaceId);
-        var repository = _hub.State.RepositoryPath;
+        repository ??= _hub.State.RepositoryPath;
         var turn = TurnOf(repository, workspaceId);
         await turn.WaitAsync(cancellationToken).ConfigureAwait(true);
         try
@@ -447,8 +478,8 @@ public sealed class AgentSessions : IAgentSessions, IConversations
         }
 
         return WorkspaceSessions.Find(state, workspaceId) is { } session
-            ? Continue(ClaudeSessionSpec.New(session.SessionId, session.Name, session.WorkingDirectory ?? workspace.Path, _sforgeExe, _extraArguments))
-            : ClaudeSessionSpec.New(Guid.NewGuid(), workspaceId + "-lead", workspace.Path, _sforgeExe, _extraArguments) with { PermissionMode = _defaultMode };
+            ? Continue(ClaudeSessionSpec.New(session.SessionId, session.Name, session.WorkingDirectory ?? workspace.Path, ExeOf(repository), _extraArguments))
+            : ClaudeSessionSpec.New(Guid.NewGuid(), workspaceId + "-lead", workspace.Path, ExeOf(repository), _extraArguments) with { PermissionMode = _defaultMode };
     }
 
     // What continues an ended session: the same session in its own folder, else its workspace's; null when neither is known.
@@ -461,7 +492,7 @@ public sealed class AgentSessions : IAgentSessions, IConversations
 
         var folder = session.WorkingDirectory
             ?? StateOf(session.Repository).Workspaces.FirstOrDefault(w => string.Equals(w.Id, session.WorkspaceId, StringComparison.Ordinal))?.Path;
-        return folder is null ? null : Continue(ClaudeSessionSpec.New(session.SessionId, session.Name, folder, _sforgeExe, _extraArguments));
+        return folder is null ? null : Continue(ClaudeSessionSpec.New(session.SessionId, session.Name, folder, ExeOf(session.Repository), _extraArguments));
     }
 
     // retry-without-resume: claude keeps nothing to resume before it has answered once. It resumes the id claude
@@ -552,7 +583,7 @@ public sealed class AgentSessions : IAgentSessions, IConversations
     // the session had, or the one found again when that file is gone; throws when there is none.
     private async Task<ClaudeSessionSpec> WithSforgeAsync(ClaudeSessionSpec spec, string? repository, CancellationToken cancellationToken)
     {
-        var current = _sforgeExe;
+        var current = ExeOf(repository);
         var exe = current.Length > 0 ? current : spec.SforgeExe;
         if (_sforge is not null)
         {
@@ -560,6 +591,10 @@ public sealed class AgentSessions : IAgentSessions, IConversations
 
             // Only when no Use gave the app another one while this looked.
             Interlocked.CompareExchange(ref _sforgeExe, exe, current);
+            if (exe != current && repository is not null && _exes.Of(repository)?.ExePath == current)
+            {
+                _exes.Use(repository, exe);
+            }
         }
 
         return exe == spec.SforgeExe ? spec : spec with { SforgeExe = exe };

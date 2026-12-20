@@ -23,7 +23,8 @@ public static class HubReducer
             PermissionRequested or PermissionResolved or AgentSessionOpened or AgentSessionEnded => ApplyToBoth(state, input),
             ChatEventReceived { Event: WorktreeEntered entered } => EnterWorktree(state, entered),
             MessageSent or ChatEventReceived or SessionRestored => TranscriptReducer.Apply(state, input),
-            AgentFailureDismissed or ChatHidden or PendingTaskRemoved or DraftAnswerSet or DraftAnswerCleared or DraftSent or MergesChecked or MergeCheckFailed => InboxReducer.Apply(state, input),
+            AgentFailureDismissed or ChatHidden or PendingTaskRemoved or MergesChecked or MergeCheckFailed => InboxReducer.Apply(state, input),
+            DraftInput draft => ApplyDraft(state, draft),
             ChatDeleted deleted => DeleteChat(state, deleted.SessionId),
             TerminalSubagentsRead read => SetTerminalSubagents(state, read),
             GroupOpened opened => OpenGroup(state, opened),
@@ -37,6 +38,23 @@ public static class HubReducer
     // what happened (the prompt, the session), so the conversation's entry is not listed a second time.
     private static (HubState, IReadOnlyList<HubChange>) ApplyToBoth(HubState state, HubInput input) =>
         InboxReducer.Apply(TranscriptReducer.Apply(state, input).State, input);
+
+    // The answers of another repository of the group go to its slice: the developer switched while they were sent. A
+    // repository that the hub no longer holds keeps no drafts.
+    private static (HubState, IReadOnlyList<HubChange>) ApplyDraft(HubState state, DraftInput draft)
+    {
+        if (draft.Repository is not { } repository || RepositoryPaths.Same(repository, state.RepositoryPath))
+        {
+            return InboxReducer.Apply(state, draft);
+        }
+
+        if (state.In(repository) is not { } home || InboxReducer.Apply(home, draft) is not { Changes.Count: > 0 } applied)
+        {
+            return (state, []);
+        }
+
+        return (state.WithSlice(repository, applied.State.Slice), [new SliceChanged(home.RepositoryPath!)]);
+    }
 
     // A new list or new details may take drafts and merges with them; their changes follow the list's and details'.
     private static (HubState, IReadOnlyList<HubChange>) WithPrune((HubState State, IReadOnlyList<HubChange> Changes) applied)

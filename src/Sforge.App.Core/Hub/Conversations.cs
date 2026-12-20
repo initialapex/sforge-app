@@ -15,10 +15,23 @@ public interface IConversations
     void Use(string sforgeExe);
 
     /// <summary>
+    /// The same for the sessions of <paramref name="repository"/>, also of those that start after the app switched to
+    /// another one; one that knows a single exe ignores it.
+    /// </summary>
+    void Use(string sforgeExe, string repository) => Use(sforgeExe);
+
+    /// <summary>
     /// Sends the text to the workspace's session. Without one it starts a new session named <c>&lt;workspace&gt;-lead</c> in
     /// the workspace's worktree first; an ended one is resumed first, or started again when claude never answered.
     /// </summary>
     Task<bool> SendAsync(string workspaceId, string text, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The same to the workspace of <paramref name="repository"/> (null: the current one): another one of the group may have
+    /// a workspace of the same id. One that knows a single repository ignores it.
+    /// </summary>
+    Task<bool> SendAsync(string? repository, string workspaceId, string text, CancellationToken cancellationToken = default) =>
+        SendAsync(workspaceId, text, cancellationToken);
 
     /// <summary>Interrupts the running turn of the workspace's session; does nothing when no turn runs.</summary>
     Task StopTurnAsync(string workspaceId, CancellationToken cancellationToken = default);
@@ -49,6 +62,13 @@ public interface IConversations
     /// </summary>
     Task<Guid?> StartIssueTaskAsync(int number, string title, CancellationToken cancellationToken = default) =>
         Task.FromResult<Guid?>(null);
+
+    /// <summary>
+    /// The same in <paramref name="repository"/> (null: the current one), the one whose tracker has the issue. One that
+    /// knows a single repository ignores it.
+    /// </summary>
+    Task<Guid?> StartIssueTaskAsync(string? repository, int number, string title, CancellationToken cancellationToken = default) =>
+        StartIssueTaskAsync(number, title, cancellationToken);
 
     /// <summary>Sends the text to the session; an ended one is resumed first, in the session's own working directory.</summary>
     Task<bool> SendToSessionAsync(Guid sessionId, string text, CancellationToken cancellationToken = default);

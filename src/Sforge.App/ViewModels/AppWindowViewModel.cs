@@ -446,7 +446,7 @@ public partial class AppWindowViewModel(
         _ = merges?.OpenAsync(check.Folder);
 
         // The sessions the chat panel starts have their commands checked (sforge guard) with the same exe.
-        conversations?.Use(check.ExePath ?? string.Empty);
+        conversations?.Use(check.ExePath ?? string.Empty, check.Folder);
         Page = null;
         if (!_shellStarted)
         {

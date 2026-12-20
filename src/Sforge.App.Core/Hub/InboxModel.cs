@@ -115,14 +115,24 @@ public sealed record AgentSessionEnded(Guid SessionId, bool Stopped, int ExitCod
 /// <summary>The developer does not want to continue a failed session (不用處理): it is stopped from now on, its conversation stays.</summary>
 public sealed record AgentFailureDismissed(Guid SessionId, DateTimeOffset At) : HubInput(At);
 
+/// <summary>What the developer did with the decision cards of a workspace.</summary>
+public abstract record DraftInput(DateTimeOffset At) : HubInput(At)
+{
+    /// <summary>
+    /// The repository of the workspace; null for the current one. The developer may be in another repository of the group
+    /// when a send ends, and that one may have a workspace of the same id.
+    /// </summary>
+    public string? Repository { get; init; }
+}
+
 /// <summary>The developer picked an answer on a decision card.</summary>
-public sealed record DraftAnswerSet(string WorkspaceId, string Slug, CardAnswer Answer, DateTimeOffset At) : HubInput(At);
+public sealed record DraftAnswerSet(string WorkspaceId, string Slug, CardAnswer Answer, DateTimeOffset At) : DraftInput(At);
 
 /// <summary>The developer took back the answer of a decision card.</summary>
-public sealed record DraftAnswerCleared(string WorkspaceId, string Slug, DateTimeOffset At) : HubInput(At);
+public sealed record DraftAnswerCleared(string WorkspaceId, string Slug, DateTimeOffset At) : DraftInput(At);
 
 /// <summary>The developer's answers of a workspace reached its app agent (send-to-app-agent).</summary>
-public sealed record DraftSent(string WorkspaceId, IReadOnlyDictionary<string, CardAnswer> Answers, DateTimeOffset At) : HubInput(At);
+public sealed record DraftSent(string WorkspaceId, IReadOnlyDictionary<string, CardAnswer> Answers, DateTimeOffset At) : DraftInput(At);
 
 /// <summary>A merge check ended: the workspaces in phase pr whose branch has no commit outside the base branch.</summary>
 public sealed record MergesChecked(IReadOnlyList<string> MergedIds, DateTimeOffset At) : SourceInput(At);

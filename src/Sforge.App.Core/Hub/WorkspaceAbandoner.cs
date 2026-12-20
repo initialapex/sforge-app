@@ -15,10 +15,13 @@ public sealed record AbandonPreview(IReadOnlyList<string> LostCommits, int Uncom
 /// </summary>
 public sealed record AbandonPreviewResult(AbandonPreview? Preview, string? Error);
 
-/// <summary>Abandons a workspace with <c>sforge abandon</c> (abandon-runs-cli, abandon-shapes).</summary>
+/// <summary>
+/// Abandons a workspace with <c>sforge abandon</c> (abandon-runs-cli, abandon-shapes). Both repositories of a group may
+/// have a workspace of the same id, so an abandon names the repository it was asked for in.
+/// </summary>
 public interface IWorkspaceAbandoner
 {
-    /// <summary>The repository the abandons run in and the exe its environment check used.</summary>
+    /// <summary>The app opened the repository; its abandons run the exe its environment check used.</summary>
     void Use(string repository, string exePath);
 
     /// <summary>
@@ -27,11 +30,19 @@ public interface IWorkspaceAbandoner
     /// </summary>
     Task<AbandonPreviewResult> PreviewAsync(string workspaceId, string worktree, CancellationToken cancellationToken = default);
 
+    /// <summary>The same in <paramref name="repository"/> (null: the one opened last); one that knows a single repository ignores it.</summary>
+    Task<AbandonPreviewResult> PreviewAsync(string? repository, string workspaceId, string worktree, CancellationToken cancellationToken = default) =>
+        PreviewAsync(workspaceId, worktree, cancellationToken);
+
     /// <summary>
     /// Runs <c>sforge abandon &lt;id&gt; --yes [--reason &lt;trimmed reason&gt;] --json</c> in the repository, then refreshes the
     /// list; null when abandoned, else the CLI's message. A blank reason passes no <c>--reason</c>.
     /// </summary>
     Task<string?> AbandonAsync(string workspaceId, string? reason, CancellationToken cancellationToken = default);
+
+    /// <summary>The same in <paramref name="repository"/> (null: the one opened last); one that knows a single repository ignores it.</summary>
+    Task<string?> AbandonAsync(string? repository, string workspaceId, string? reason, CancellationToken cancellationToken = default) =>
+        AbandonAsync(workspaceId, reason, cancellationToken);
 }
 
 /// <summary>Runs <c>sforge abandon</c> in the main checkout and refreshes the workspace list after it.</summary>
@@ -45,7 +56,7 @@ public sealed class WorkspaceAbandoner : IWorkspaceAbandoner
 
     private readonly IProcessRunner _runner;
     private readonly IWorkspaceSource _workspaces;
-    private (string Repository, string ExePath)? _target;
+    private readonly RepositoryExes _exes = new();
 
     public WorkspaceAbandoner(IProcessRunner runner, IWorkspaceSource workspaces)
     {
@@ -53,19 +64,17 @@ public sealed class WorkspaceAbandoner : IWorkspaceAbandoner
         _workspaces = workspaces;
     }
 
-    public void Use(string repository, string exePath)
-    {
-        ArgumentException.ThrowIfNullOrEmpty(repository);
-        ArgumentException.ThrowIfNullOrEmpty(exePath);
-        _target = (repository, exePath);
-    }
+    public void Use(string repository, string exePath) => _exes.Use(repository, exePath);
 
-    public async Task<AbandonPreviewResult> PreviewAsync(string workspaceId, string worktree, CancellationToken cancellationToken = default)
+    public Task<AbandonPreviewResult> PreviewAsync(string workspaceId, string worktree, CancellationToken cancellationToken = default) =>
+        PreviewAsync(null, workspaceId, worktree, cancellationToken);
+
+    public async Task<AbandonPreviewResult> PreviewAsync(string? repository, string workspaceId, string worktree, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(workspaceId);
         ArgumentException.ThrowIfNullOrEmpty(worktree);
-        var (repository, exePath) = Target();
-        var preview = new SforgeCli(exePath, _runner, AbandonTimeout).AbandonPreviewAsync(repository, workspaceId, cancellationToken);
+        var (folder, exePath) = Target(repository);
+        var preview = new SforgeCli(exePath, _runner, AbandonTimeout).AbandonPreviewAsync(folder, workspaceId, cancellationToken);
         var status = _runner.RunAsync(new ProcessRequest("git", ["status", "--porcelain"], worktree, StatusTimeout), cancellationToken);
         await Task.WhenAll(preview, status).ConfigureAwait(false);
 
@@ -89,12 +98,15 @@ public sealed class WorkspaceAbandoner : IWorkspaceAbandoner
         return new AbandonPreviewResult(new AbandonPreview(view.Value!.LostCommits, uncommitted), null);
     }
 
-    public async Task<string?> AbandonAsync(string workspaceId, string? reason, CancellationToken cancellationToken = default)
+    public Task<string?> AbandonAsync(string workspaceId, string? reason, CancellationToken cancellationToken = default) =>
+        AbandonAsync(null, workspaceId, reason, cancellationToken);
+
+    public async Task<string?> AbandonAsync(string? repository, string workspaceId, string? reason, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(workspaceId);
-        var (repository, exePath) = Target();
+        var (folder, exePath) = Target(repository);
         var trimmed = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
-        var run = await new SforgeCli(exePath, _runner, AbandonTimeout).AbandonAsync(repository, workspaceId, trimmed, cancellationToken).ConfigureAwait(false);
+        var run = await new SforgeCli(exePath, _runner, AbandonTimeout).AbandonAsync(folder, workspaceId, trimmed, cancellationToken).ConfigureAwait(false);
         if (run.Status != CliStatus.Ok)
         {
             return run.Message;
@@ -110,8 +122,8 @@ public sealed class WorkspaceAbandoner : IWorkspaceAbandoner
         return null;
     }
 
-    private (string Repository, string ExePath) Target() =>
-        _target ?? throw new InvalidOperationException("No repository is open to abandon a workspace in.");
+    private (string Repository, string ExePath) Target(string? repository) =>
+        _exes.Of(repository) ?? throw new InvalidOperationException("No repository is open to abandon a workspace in.");
 
     private static string Fallback(string message, string fallback) =>
         string.IsNullOrWhiteSpace(message) ? fallback : message;
