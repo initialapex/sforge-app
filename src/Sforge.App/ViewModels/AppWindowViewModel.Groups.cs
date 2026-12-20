@@ -219,10 +219,11 @@ public partial class AppWindowViewModel
         }
     }
 
-    // The hub may apply the switch a moment later, when it runs on another context; the pages must not be asked before.
+    // The hub applies the switch and the opening of the group a moment later; the pages must not be asked before. At the
+    // repository where the app is already, only the opening is still to come.
     private Task HubAtAsync(string repository)
     {
-        if (hub is null || IsSame(hub.State.RepositoryPath, repository))
+        if (hub is null || HasArrived(hub.State))
         {
             return Task.CompletedTask;
         }
@@ -233,12 +234,15 @@ public partial class AppWindowViewModel
 
         void OnChanged(object? sender, HubChangedEventArgs e)
         {
-            if (IsSame(e.State.RepositoryPath, repository) || !IsSame(RepositoryPath, repository))
+            if (HasArrived(e.State) || !IsSame(RepositoryPath, repository))
             {
                 hub.Changed -= OnChanged;
                 arrived.TrySetResult();
             }
         }
+
+        bool HasArrived(HubState state) =>
+            IsSame(state.RepositoryPath, repository) && (Group is not { } group || group.Folders.All(f => state.In(f) is not null));
     }
 
     // After the group opened: the other repositories are checked one after another, so that a switch need not wait.

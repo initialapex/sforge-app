@@ -1,8 +1,8 @@
 # Repository groups: several repositories together
 
 A group is a named list of repositories in `<data-dir>\groups.json` (only this computer; no repository changes). With a
-group open, one repository is the current one (the title bar, the inbox, the workspaces, the issues, the chats and the
-notes are of it) and the others are followed in the background by the same sources (`RepositoryFeed`). Without a group
+group open, one repository is the current one (the title bar, the inbox, the workspaces, the issues and the chats
+are of it) and the others are followed in the background by the same sources (`RepositoryFeed`). Without a group
 the app is as before: no 總覽, no group part in the menu.
 
 - Start screen: 專案組 above 最近開過的; a row opens the group at its last repository (the first whose folder exists when
@@ -31,11 +31,11 @@ the app is as before: no 總覽, no group part in the menu.
 
 | AutomationId | What |
 |---|---|
-| `StartGroupNew`, `StartGroupsEmpty`, `StartGroup<i>`, `StartGroupRepos<i>`, `StartGroupMissing<i>`, `StartGroupEdit<i>` | Start screen |
+| `StartGroupNew`, `StartGroupList`, `StartGroupsEmpty`, `StartGroup<i>`, `StartGroupRepos<i>`, `StartGroupMissing<i>`, `StartGroupEdit<i>` | Start screen |
 | `GroupEditorName`, `GroupEditorNameError`, `GroupEditorRepos`, `GroupEditorUp<i>`, `GroupEditorDown<i>`, `GroupEditorRemove<i>`, `GroupEditorLocate<i>`, `GroupEditorRepoMissing<i>`, `GroupEditorReposError` | Editor: name and list |
 | `GroupEditorAdd-<r>`, `GroupEditorPick`, `GroupEditorPickError`, `GroupEditorAgentRead` | Editor: add, and the switch for the agents |
-| `GroupEditorSave`, `GroupEditorCancel`, `GroupEditorBack`, `GroupEditorDelete`, `GroupEditorDeleteConfirm`, `GroupEditorDeleteCancel` | Editor: end |
-| `NavOverview`, `NavOverviewCount`, `OverviewPage`, `OverviewRefresh`, `OverviewRefreshText`, `OverviewAgentReads`, `OverviewEditGroup` | 總覽 |
+| `GroupEditorSave`, `GroupEditorSaveError`, `GroupEditorCancel`, `GroupEditorBack`, `GroupEditorDelete`, `GroupEditorDeleteConfirm`, `GroupEditorDeleteCancel` | Editor: end |
+| `NavOverview`, `NavOverviewCount`, `OverviewPage`, `OverviewRefresh`, `OverviewRefreshText`, `OverviewAgentReads`, `OverviewEditGroup`, `OverviewLead`, `OverviewRepos` | 總覽 |
 | `OverviewRepo-<r>`, `OverviewRepoState-<r>`, `OverviewCurrent` | Cards |
 | `OverviewWaiting-<r>-<stops\|decide\|verify\|close>-<workspace or session>`, `OverviewWorkspace-<r>-<id>`, `OverviewIssue-<r>-<number>` | Rows |
 | `Overview{Waiting,Workspaces,Issues}{Title,Count,Note,List,Loading,Empty}`, `OverviewWorkspacesMore`, `OverviewIssuesMore`, `OverviewIssuesError` | The three lists |
@@ -61,9 +61,10 @@ the app is as before: no 總覽, no group part in the menu.
   4. Ctrl+1, Ctrl+3, Ctrl+0 -> A, C, 總覽; the same with the focus in the chat page.
   5. Add an Open question to the `req.md` of a workspace in a repository that is not the current one -> it is in
      等你處理 within seconds.
-  6. Close the app and start it with `--group` -> the same group at the last repository.
-  7. Change the language and restart from the Snackbar -> the same group and repository, and the Issues list loads.
-  8. Open the title bar's menu and make a count of another repository change -> the menu stays open, the count is new.
+  6. 換資料夾, then click the same group again -> 總覽 with everything loaded.
+  7. Close the app and start it with `--group` -> the same group at the last repository.
+  8. Change the language and restart from the Snackbar -> the same group and repository, and the Issues list loads.
+  9. Open the title bar's menu and make a count of another repository change -> the menu stays open, the count is new.
 - Evidence: UI trees, screenshots, `groups.json`.
 
 ### references.e2e  [agent]
@@ -72,7 +73,8 @@ the app is as before: no 總覽, no group part in the menu.
   1. In A, ask an agent which other repositories it can read and what a file of B holds -> it names B and gives the
      newest text, with no permission prompt.
   2. Ask it to change that file -> refused; the copy is clean at the next start.
-  3. Compare B's `git status`, HEAD and branches with those before -> the same.
+  3. Compare B's `git status`, HEAD and local branches with those before -> the same (`origin/<base>` may move: the merge
+     check fetches).
   4. Restart the app, continue the chat -> the agent still knows the copies.
 - Evidence: the conversation, the session's `settings.json` and `references.md`, git output.
 

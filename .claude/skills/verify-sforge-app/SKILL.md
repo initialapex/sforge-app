@@ -31,7 +31,8 @@ Always pass `--data-dir` to a new folder of this run, so the developer's own `%U
 earlier runs are never touched. `--locale zh-TW` or `--locale en` fixes the UI language (otherwise it follows
 Windows).
 
-The app opens on the start screen, or with `--repo <folder>` on that folder: it runs `sforge doctor` there and
+The app opens on the start screen, with `--group <id>` in a repository group (features/groups.md), or with
+`--repo <folder>` on that folder: it runs `sforge doctor` there and
 enters the app when every item is ok, otherwise it stays on the environment check
 ([features/envcheck.md](features/envcheck.md)). `--sforge <exe>` picks the sforge CLI. The CLI needs `doctor`
 (0.3.0 or later); the plugin's pinned 0.2.0 does not have it. To reach the app, open this worktree:
@@ -87,7 +88,7 @@ sees only the quick-note windows (`FloatingNoteWindow`): the process still runs.
 |---|---|
 | `TitleBarAppName`, `TopBarRepoButton`, `TopBarLanguage`, `TopBarEnvironment`, `TitleBarMinimize`, `TitleBarMaximize`, `TitleBarClose` | The title bar: see [features/titlebar.md](features/titlebar.md) (the repository menu, window state, hit areas) |
 | `Navigation` | The navigation rail (tab control) |
-| `NavInbox`, `NavWorkspaces`, `NavIssues`, `NavChat`, `NavNotes` | Navigation items; `click` selects the page |
+| `NavInbox`, `NavWorkspaces`, `NavIssues`, `NavChat`, `NavNotes`, and `NavOverview` with a repository group open | Navigation items; `click` selects the page |
 | `FloatingNoteButton`, `NoteBoxText`, `Notes...`, `Note...-<id>` | Quick notes: see [features/quick-notes.md](features/quick-notes.md); keys with [scripts/send-keys.ps1](scripts/send-keys.ps1) |
 | `InboxPageTitle`, `WorkspacesPageTitle`, `ChatPageTitle` | Title text of each page (the app lands on Workspaces, or on the Inbox when it has items: [features/inbox.md](features/inbox.md)) |
 | `WorkspacesCount`, `WorkspaceGroup-<key>`, `WorkspaceRow-<id>`, ... | The workspace list: see [features/workspaces.md](features/workspaces.md), which also says how to make a fixture repository |
