@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Sforge.App.Core.Processes;
 
 namespace Sforge.App.Core.Hub;
@@ -26,9 +25,6 @@ public sealed class MergeSource : IMergeSource, IDisposable
 
     /// <summary>The limit of one fetch.</summary>
     public static readonly TimeSpan FetchTimeout = TimeSpan.FromSeconds(60);
-
-    private const string DefaultRemote = "origin";
-    private const string DefaultBase = "develop";
 
     // rev-parse and log read local refs only; the limit only stops a hung git.
     private static readonly TimeSpan LocalTimeout = TimeSpan.FromSeconds(30);
@@ -62,7 +58,7 @@ public sealed class MergeSource : IMergeSource, IDisposable
     public async Task OpenAsync(string repository, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(repository);
-        var (remote, baseBranch) = await ReadConfigAsync(repository, cancellationToken).ConfigureAwait(false);
+        var (remote, baseBranch) = await RepositoryConfig.ReadAsync(repository, cancellationToken).ConfigureAwait(false);
         lock (_lock)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
@@ -99,30 +95,7 @@ public sealed class MergeSource : IMergeSource, IDisposable
         }
     }
 
-    private static bool IsPr(WorkspaceInfo workspace) => string.Equals(workspace.Phase, "pr", StringComparison.OrdinalIgnoreCase);
-
-    // remote and baseBranch of .sforge.json; the defaults when the file or a value is missing or unreadable.
-    private static async Task<(string Remote, string BaseBranch)> ReadConfigAsync(string repository, CancellationToken cancellationToken)
-    {
-        try
-        {
-            var text = await File.ReadAllTextAsync(Path.Combine(repository, ".sforge.json"), cancellationToken).ConfigureAwait(false);
-            using var document = JsonDocument.Parse(text);
-            return (Value(document.RootElement, "remote") ?? DefaultRemote, Value(document.RootElement, "baseBranch") ?? DefaultBase);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
-        {
-            return (DefaultRemote, DefaultBase);
-        }
-
-        static string? Value(JsonElement root, string name) =>
-            root.ValueKind == JsonValueKind.Object
-            && root.TryGetProperty(name, out var value)
-            && value.ValueKind == JsonValueKind.String
-            && !string.IsNullOrWhiteSpace(value.GetString())
-                ? value.GetString()
-                : null;
-    }
+    internal static bool IsPr(WorkspaceInfo workspace) => string.Equals(workspace.Phase, "pr", StringComparison.OrdinalIgnoreCase);
 
     private static string Message(ProcessResult result, string fallback)
     {
@@ -245,10 +218,10 @@ public sealed class MergeSource : IMergeSource, IDisposable
             return;
         }
 
-        _hub.Apply(new MergesChecked(merged, _time.GetUtcNow()));
+        _hub.Apply(new MergesChecked(merged, _time.GetUtcNow()) { Repository = repository.Path });
         if (error is not null)
         {
-            _hub.Apply(new MergeCheckFailed(error, _time.GetUtcNow()));
+            _hub.Apply(new MergeCheckFailed(error, _time.GetUtcNow()) { Repository = repository.Path });
         }
     }
 

@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Sforge.App.Core.Groups;
 using Sforge.App.Core.Permissions;
 
 namespace Sforge.App.Core.Chat;
@@ -319,7 +320,8 @@ internal sealed class ClaudeSession(
     // It lives next to mcp.json, in the folder WriteMcpConfigAsync made, and goes with it.
     private async Task<string> WriteGuardSettingsAsync(CancellationToken cancellationToken)
     {
-        var path = Path.Combine(settings.DataRoot, "sessions", spec.SessionId.ToString(), "settings.json");
+        var folder = Path.Combine(settings.DataRoot, "sessions", spec.SessionId.ToString());
+        var path = Path.Combine(folder, "settings.json");
         var command = $"/usr/bin/timeout 10 \"{spec.SforgeExe.Replace('\\', '/')}\" hook claude pre-tool-use || exit 2";
         var guard = new JsonObject
         {
@@ -332,8 +334,53 @@ internal sealed class ClaudeSession(
                 }),
             },
         };
+        if (spec.References.Count > 0)
+        {
+            await AddReferencesAsync(guard, Path.Combine(folder, "references.md"), cancellationToken).ConfigureAwait(false);
+        }
+
         await File.WriteAllTextAsync(path, guard.ToJsonString(), cancellationToken).ConfigureAwait(false);
         return path;
+    }
+
+    // The copies may be read without a question and never edited (reference-rules). The hook tells the agent about them,
+    // also after claude compacted the conversation, when a first message would be forgotten (reference-note).
+    private async Task AddReferencesAsync(JsonObject guard, string notePath, CancellationToken cancellationToken)
+    {
+        guard["permissions"] = new JsonObject { ["allow"] = Rules("Read"), ["deny"] = Rules("Edit") };
+        guard["hooks"]!["SessionStart"] = new JsonArray(new JsonObject
+        {
+            ["hooks"] = new JsonArray(new JsonObject { ["type"] = "command", ["command"] = $"cat \"{notePath.Replace('\\', '/')}\"" }),
+        });
+        await File.WriteAllTextAsync(notePath, ReferenceNote(spec.References), cancellationToken).ConfigureAwait(false);
+
+        JsonArray Rules(string tool) => new([.. spec.References.Select(c => (JsonNode)$"{tool}({PatternOf(c.Path)}/**)")]);
+    }
+
+    // Two slashes make the pattern an absolute one, and claude writes the drive C: as /c.
+    private static string PatternOf(string path)
+    {
+        var slashes = path.Replace('\\', '/').TrimEnd('/');
+        return slashes is [var drive, ':', ..] ? $"//{char.ToLowerInvariant(drive)}{slashes[2..]}" : "/" + slashes;
+    }
+
+    private static string ReferenceNote(IReadOnlyList<ReferenceCopy> references)
+    {
+        var note = new StringBuilder();
+        note.Append("# Other repositories you can read\n\n");
+        note.Append("The developer groups this repository with the ones below. The app keeps a read-only copy of each for you;\n");
+        note.Append("search and read the copies when this task touches what they define or use.\n\n");
+        foreach (var copy in references)
+        {
+            note.Append($"- {copy.Name}: `{copy.Path}`, at {copy.Ref} ({copy.Commit}).\n");
+            note.Append($"  The developer's own checkout is `{copy.Source}`: do not read or change it.\n");
+        }
+
+        note.Append("\nThe copies are refreshed when a session starts. The developer's local branches, also unpushed ones, are in\n");
+        note.Append($"`refs/remotes/{ReferenceCopies.CheckoutRemote}/*` of each copy (for example `git -C <copy> show {ReferenceCopies.CheckoutRemote}/<branch>:<file>`).\n");
+        note.Append("Do not change, commit in, or push from a copy: changes there are lost. When another repository needs a change,\n");
+        note.Append("report it to the developer as a task for that repository.\n");
+        return note.ToString();
     }
 
     private async Task RunAsync(IInteractiveProcess process)

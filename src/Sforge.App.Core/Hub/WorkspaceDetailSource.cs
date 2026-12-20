@@ -233,6 +233,7 @@ public sealed class WorkspaceDetailSource : IWorkspaceDetailSource, IDisposable
             List<TaskCompletionSource> waiters;
             string path;
             string exePath;
+            string? repository;
             int generation;
             lock (_lock)
             {
@@ -244,12 +245,14 @@ public sealed class WorkspaceDetailSource : IWorkspaceDetailSource, IDisposable
                     reader.Running = false;
                     kind = ReadKind.None;
                     path = exePath = string.Empty;
+                    repository = null;
                     generation = 0;
                 }
                 else
                 {
                     path = workspace.Path;
                     exePath = _exePath;
+                    repository = _repository;
                     generation = _generation;
                 }
             }
@@ -263,7 +266,7 @@ public sealed class WorkspaceDetailSource : IWorkspaceDetailSource, IDisposable
             var result = await ReadAsync(id, path, exePath, kind).ConfigureAwait(false);
             if (IsCurrent(generation))
             {
-                _hub.Apply(result);
+                _hub.Apply(result with { Repository = repository });
             }
 
             Complete(waiters);
@@ -271,7 +274,7 @@ public sealed class WorkspaceDetailSource : IWorkspaceDetailSource, IDisposable
     }
 
     // One read: req show (Full only), then verify list, each in a process slot. Never throws.
-    private async Task<HubInput> ReadAsync(string id, string path, string exePath, ReadKind kind)
+    private async Task<SourceInput> ReadAsync(string id, string path, string exePath, ReadKind kind)
     {
         try
         {

@@ -485,7 +485,7 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
     // The chats not deleted, and every listed workspace whose conversation is not one of them (chat-page-layout).
     private IEnumerable<(ChatRowLook Look, DateTimeOffset At)> Looks(HubState state)
     {
-        var chats = state.Sessions.Where(s => s is { IsChat: true, HiddenFromChats: false }).ToList();
+        var chats = state.ShownSessions.Where(s => s is { IsChat: true, HiddenFromChats: false }).ToList();
         foreach (var chat in chats)
         {
             yield return (ChatLook(state, chat), ActivityAt(state, chat));
