@@ -43,6 +43,9 @@ public sealed partial class InboxViewModel : ObservableObject
     // The repository whose first full read has ended; until then the page shows 正在讀取….
     private string? _readRepository;
 
+    // The item to show once the inbox has it (ShowItem).
+    private (InboxSectionKey Section, string? WorkspaceId, Guid? SessionId)? _wanted;
+
     public InboxViewModel(
         ForgeHub hub,
         IAgentSessions sessions,
@@ -116,6 +119,40 @@ public sealed partial class InboxViewModel : ObservableObject
     [ObservableProperty]
     private bool _isEmpty;
 
+    /// <summary>The item the View brings into view and focuses (a row of 總覽); see <see cref="TakeItemToShow"/>.</summary>
+    [ObservableProperty]
+    private InboxItemViewModel? _itemToShow;
+
+    /// <summary>Shows this item of the page, as soon as the inbox is read; an item that is gone by then shows the page only.</summary>
+    /// <param name="sessionId">Names the item when it has no workspace.</param>
+    public void ShowItem(InboxSectionKey section, string? workspaceId, Guid? sessionId)
+    {
+        _wanted = (section, workspaceId, sessionId);
+        ItemToShow = null;
+        ShowWanted();
+    }
+
+    /// <summary>The item to show, once: the View moves the focus a single time.</summary>
+    public InboxItemViewModel? TakeItemToShow()
+    {
+        var item = ItemToShow;
+        ItemToShow = null;
+        return item;
+    }
+
+    private void ShowWanted()
+    {
+        if (_wanted is not { } wanted || IsLoading)
+        {
+            return;
+        }
+
+        _wanted = null;
+        ItemToShow = _sections.GetValueOrDefault(wanted.Section) is { } section && Sections.Contains(section)
+            ? section.Items.FirstOrDefault(i => wanted.WorkspaceId is not null ? i.WorkspaceId == wanted.WorkspaceId : i.ChatSessionId == wanted.SessionId)
+            : null;
+    }
+
     private void Build(HubState state)
     {
         var inbox = InboxBuilder.Build(state);
@@ -161,6 +198,7 @@ public sealed partial class InboxViewModel : ObservableObject
         _items = next;
         Collections.Sync(Sections, sections);
         IsEmpty = Sections.Count == 0;
+        ShowWanted();
     }
 
     // The ViewModel of one item: the one already shown under the same key, or a new one; then its live texts.

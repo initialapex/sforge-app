@@ -9,6 +9,7 @@ using Sforge.App.Core;
 using Sforge.App.Core.Chat;
 using Sforge.App.Core.Cli;
 using Sforge.App.Core.Clone;
+using Sforge.App.Core.Groups;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Issues;
 using Sforge.App.Core.Localization;
@@ -331,6 +332,23 @@ public partial class App : Application
             sp.GetRequiredService<IAgentSessions>(),
             sp.GetRequiredService<IClaudeAvailability>(),
             sp.GetRequiredService<INotificationService>()));
+
+        // Repository groups: the editor per use, and 總覽 of the open group, which subscribes to the hub once too. A click
+        // on it opens the page that handles the item.
+        services.AddSingleton<OverviewViewModel>();
+        services.AddSingleton<IOverviewTargets, OverviewTargets>();
+        services.AddSingleton(sp => new GroupServices(
+            sp.GetRequiredService<IGroupStore>(),
+            sp.GetRequiredService<IOpenGroup>(),
+            group => new GroupEditorViewModel(
+                group,
+                sp.GetRequiredService<IGroupStore>(),
+                sp.GetRequiredService<RecentFolders>(),
+                sp.GetRequiredService<IFolderPicker>(),
+                sp.GetRequiredService<IFileSystem>(),
+                sp.GetRequiredService<Localizer>()),
+            sp.GetRequiredService<OverviewViewModel>(),
+            sp.GetRequiredService<IOverviewTargets>()));
 
         return builder.Build();
     }

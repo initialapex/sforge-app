@@ -66,6 +66,9 @@ public partial class IssuesViewModel : ObservableObject
     private int? _detailNumber;
     private int _detailReads;
 
+    // The issue to select once a list is read (ShowIssue).
+    private int? _wantedNumber;
+
     // The tasks this page started: the issues whose start runs, and the chats they got (issue-session-link reads the
     // rest from each chat's first message).
     private readonly HashSet<int> _starting = [];
@@ -160,6 +163,12 @@ public partial class IssuesViewModel : ObservableObject
         _shown = true;
         return ReadAsync();
     }
+
+    /// <summary>The View brings this row into view and focuses it.</summary>
+    public event EventHandler<IssueRowViewModel>? RowFocusRequested;
+
+    /// <summary>Selects the issue once the next list has it: the page shows right after this (a row of 總覽).</summary>
+    public void ShowIssue(int number) => _wantedNumber = number;
 
     /// <summary>IssuesPageTitle.</summary>
     public string Title { get; }
@@ -606,6 +615,32 @@ public partial class IssuesViewModel : ObservableObject
         }
 
         NotifyPage();
+        ShowWanted();
+    }
+
+    private void ShowWanted()
+    {
+        if (_wantedNumber is not { } number || _list is null || _error is not null)
+        {
+            return;
+        }
+
+        if (MineOnly && _all.All(r => r.Number != number))
+        {
+            // The overview lists everyone's issues: read them here too. The developer's own choice stays saved.
+            _loadingSettings = true;
+            MineOnly = false;
+            _loadingSettings = false;
+            _ = ReadAsync();
+            return;
+        }
+
+        _wantedNumber = null;
+        Select(number);
+        if (SelectedRow is { } row && row.Number == number)
+        {
+            RowFocusRequested?.Invoke(this, row);
+        }
     }
 
     // New rows for a new list; the selected issue stays selected when the list still has it.
@@ -929,6 +964,7 @@ public partial class IssuesViewModel : ObservableObject
         _starting.Clear();
         _startedChats.Clear();
         _detailNumber = null;
+        _wantedNumber = null;
         DetailState = "none";
         CloseForm();
         SearchText = string.Empty;

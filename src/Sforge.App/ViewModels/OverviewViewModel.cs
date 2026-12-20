@@ -177,6 +177,9 @@ public sealed partial class OverviewViewModel : ObservableObject
     [ObservableProperty]
     private string? _agentsReadTip;
 
+    /// <summary>True when the folder of a repository is there.</summary>
+    public bool FolderExists(string repository) => _files.DirectoryExists(repository);
+
     /// <summary>Called when the page shows: reads the issues of every repository.</summary>
     public Task ShowAsync()
     {
