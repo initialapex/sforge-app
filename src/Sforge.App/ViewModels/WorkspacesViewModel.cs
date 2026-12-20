@@ -606,7 +606,7 @@ public partial class WorkspacesViewModel : ObservableObject
 
     // The new tasks whose chat has not linked to a workspace and whose row was not removed, newest first (pending-row).
     private List<PendingRowViewModel> PendingRows(HubState state) =>
-        [.. state.Sessions
+        [.. state.ShownSessions
             .Where(s => s.IsNewTask && s.WorkspaceId is null && !s.HiddenFromPending)
             .Select(s => (Session: s, First: state.Transcripts.GetValueOrDefault(s.SessionId)?.Entries.OfType<DeveloperMessage>().FirstOrDefault()))
             .OrderByDescending(p => p.First?.At ?? p.Session.At)

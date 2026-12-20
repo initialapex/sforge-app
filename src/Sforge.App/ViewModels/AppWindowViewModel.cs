@@ -317,15 +317,15 @@ public partial class AppWindowViewModel(
         return atWork == 0;
     }
 
-    // One per workspace whose agent works or waits, and one per such chat that has not opened a workspace.
+    // One per workspace whose agent works or waits, and one per such chat that has not opened a workspace, in every
+    // repository: two of them may have a workspace of the same id.
     private static int AgentsAtWork(HubState state)
     {
         static bool IsAtWork(SessionActivity activity) => activity is SessionActivity.Working or SessionActivity.Waiting;
         var workspaces = state.Sessions
-            .Select(s => s.WorkspaceId)
-            .OfType<string>()
-            .Distinct(StringComparer.Ordinal)
-            .Count(id => IsAtWork(WorkspaceSessions.ActivityOf(state, id)));
+            .Where(s => s.WorkspaceId is not null)
+            .GroupBy(s => ((s.Repository ?? state.RepositoryPath)?.ToUpperInvariant(), s.WorkspaceId))
+            .Count(g => IsAtWork(WorkspaceSessions.ActivityOf(state, g.OrderBy(s => s.At).Last())));
         return workspaces + state.Sessions.Count(s => s.WorkspaceId is null && IsAtWork(WorkspaceSessions.ActivityOf(state, s)));
     }
 

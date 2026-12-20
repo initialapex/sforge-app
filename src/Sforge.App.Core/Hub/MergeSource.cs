@@ -99,7 +99,7 @@ public sealed class MergeSource : IMergeSource, IDisposable
         }
     }
 
-    private static bool IsPr(WorkspaceInfo workspace) => string.Equals(workspace.Phase, "pr", StringComparison.OrdinalIgnoreCase);
+    internal static bool IsPr(WorkspaceInfo workspace) => string.Equals(workspace.Phase, "pr", StringComparison.OrdinalIgnoreCase);
 
     // remote and baseBranch of .sforge.json; the defaults when the file or a value is missing or unreadable.
     private static async Task<(string Remote, string BaseBranch)> ReadConfigAsync(string repository, CancellationToken cancellationToken)

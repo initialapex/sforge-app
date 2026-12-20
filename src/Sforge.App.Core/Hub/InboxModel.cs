@@ -32,8 +32,8 @@ public sealed record AgentSessionInfo(
     DateTimeOffset At)
 {
     /// <summary>
-    /// The repository the session was opened in: two repositories may have a workspace of the same id (group-slices).
-    /// Null when nobody knows; the session then counts for the current one.
+    /// The repository the session was opened in: two repositories may have a workspace of the same id (session-repository).
+    /// Null means the current one; the hub names it when the app switches to another repository.
     /// </summary>
     public string? Repository { get; init; }
 
@@ -156,6 +156,8 @@ public static class InboxReducer
             AgentSessionOpened opened => SetSession(state, opened.SessionId, before =>
                 new AgentSessionInfo(opened.SessionId, opened.WorkspaceId ?? before?.WorkspaceId, opened.Name, AgentSessionState.Running, null, null, opened.At)
                 {
+                    Repository = opened.Repository ?? before?.Repository,
+
                     // A resumed chat stays what it was: a chat in its own folder, linked once linked, hidden once deleted, a
                     // new task's chat with its row removed or not.
                     IsChat = opened.IsChat || before?.IsChat == true,
@@ -435,10 +437,13 @@ public static class InboxBuilder
     {
         ArgumentNullException.ThrowIfNull(state);
         var sessions = state.Sessions.ToDictionary(s => s.SessionId);
+        var shown = state.ShownSessions.ToList();
+        var elsewhere = state.Sessions.Except(shown).Select(s => s.SessionId).ToHashSet();
         var permissions = state.Permissions
+            .Where(p => !elsewhere.Contains(p.Ask.SessionId))
             .Select(p => new PermissionItem(p, sessions.GetValueOrDefault(p.Ask.SessionId)?.WorkspaceId))
             .ToList();
-        var failed = state.Sessions.Where(s => s.State == AgentSessionState.Failed).Select(s => new FailedSessionItem(s)).ToList();
+        var failed = shown.Where(s => s.State == AgentSessionState.Failed).Select(s => new FailedSessionItem(s)).ToList();
         var merged = state.Merged.ToHashSet(StringComparer.Ordinal);
 
         var decide = new List<DecisionGroupItem>();
@@ -473,14 +478,15 @@ public static class InboxBuilder
                 waits.Add(new TerminalWaitItem(workspace, wait.At));
             }
 
-            var own = permissions.Where(p => p.WorkspaceId == workspace.Id).ToList();
+            // Two repositories may have a workspace of this id (session-repository).
+            var own = permissions.Where(p => sessions.GetValueOrDefault(p.Permission.Ask.SessionId) is { } asking && WorkspaceSessions.IsOf(state, asking, workspace.Id)).ToList();
             byWorkspace[workspace.Id] = new WorkspaceInboxCounts(
                 cards.Count,
                 own.Count,
                 own.Any(p => p.Permission.Ask.Risk == PermissionRisk.Risky),
                 manual.Count,
                 isMerged,
-                failed.Any(f => f.Session.WorkspaceId == workspace.Id));
+                failed.Any(f => WorkspaceSessions.IsOf(state, f.Session, workspace.Id)));
         }
 
         // rail-count: each card counts, every other item once.

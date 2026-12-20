@@ -843,9 +843,8 @@ public partial class IssuesViewModel : ObservableObject
     private Dictionary<int, List<AgentSessionInfo>> IssueChats(HubState state)
     {
         var chats = new Dictionary<int, List<AgentSessionInfo>>();
-        for (var i = state.Sessions.Count - 1; i >= 0; i--)
+        foreach (var session in state.ShownSessions.Reverse())
         {
-            var session = state.Sessions[i];
             if (IssueOfChat(state, session.SessionId) is { } number)
             {
                 if (!chats.TryGetValue(number, out var list))

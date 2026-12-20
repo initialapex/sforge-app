@@ -216,7 +216,7 @@ public static class TranscriptReducer
 
         edit.Settle(processEnded: true);
         edit.Transcript = edit.Transcript with { TurnRunning = false };
-        var session = RestoredSession(restored);
+        var session = RestoredSession(restored) with { Repository = RepositoryPaths.Same(restored.Repository, state.RepositoryPath) ? null : restored.Repository };
         return (With(state, edit.Transcript) with { Sessions = [.. state.Sessions, session] }, [new AgentSessionChanged(null, session)]);
     }
 
@@ -555,7 +555,7 @@ public static class WorkspaceSessions
         AgentSessionInfo? latest = null;
         foreach (var session in state.Sessions)
         {
-            if (string.Equals(session.WorkspaceId, workspaceId, StringComparison.Ordinal) && (latest is null || session.At >= latest.At))
+            if (IsOf(state, session, workspaceId) && (latest is null || session.At >= latest.At))
             {
                 latest = session;
             }
@@ -660,8 +660,12 @@ public static class WorkspaceSessions
     // An agent of the app that came here from another workspace must not be left out: no state of this one shows it.
     private static bool IsTerminals(HubState state, string workspaceId, ListedSession listed) =>
         string.IsNullOrEmpty(listed.Id)
-        || state.Sessions.FirstOrDefault(s => string.Equals(s.WorkspaceId, workspaceId, StringComparison.Ordinal) && IsIdOf(state, s, listed.Id)) is not { } own
+        || state.Sessions.FirstOrDefault(s => IsOf(state, s, workspaceId) && IsIdOf(state, s, listed.Id)) is not { } own
         || (listed.Activity != AgentActivity.Idle && IsAfter(state, own, listed.UpdatedAt));
+
+    /// <summary>True when the session is of that workspace of the current repository.</summary>
+    internal static bool IsOf(HubState state, AgentSessionInfo session, string workspaceId) =>
+        string.Equals(session.WorkspaceId, workspaceId, StringComparison.Ordinal) && state.Owns(session);
 
     /// <summary>True when <paramref name="id"/> is the session's own id or one its claudes reported.</summary>
     internal static bool IsIdOf(HubState state, AgentSessionInfo session, string id) =>
