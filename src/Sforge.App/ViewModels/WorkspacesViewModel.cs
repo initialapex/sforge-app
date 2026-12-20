@@ -551,6 +551,10 @@ public partial class WorkspacesViewModel : ObservableObject
         return [.. Phases.Select((_, k) => at < 0 || k > at ? PhaseSegment.Todo : k < at ? PhaseSegment.Done : PhaseSegment.Current)];
     }
 
+    /// <summary>"verify · 4/6"; an unknown phase alone.</summary>
+    internal static string PhaseText(string phase) =>
+        Array.IndexOf(Phases, phase) is >= 0 and var at ? $"{phase} · {at + 1}/{Phases.Length}" : phase;
+
     /// <summary>The key of a <see cref="WorkspaceStatus"/> in the list and on the detail page: waiting, running, idle, or failed.</summary>
     internal static string StateKey(SessionActivity activity) => activity switch
     {
@@ -696,7 +700,6 @@ public partial class WorkspacesViewModel : ObservableObject
 
     private WorkspaceRowViewModel Row(WorkspaceInfo workspace, WorkspaceStatus status, WorkspaceInboxCounts? counts)
     {
-        var at = Array.IndexOf(Phases, workspace.Phase);
         var key = StateKey(status.Activity);
         return new WorkspaceRowViewModel(
             workspace.Id,
@@ -704,7 +707,7 @@ public partial class WorkspacesViewModel : ObservableObject
             workspace.Type,
             ShowTerminal: status.IsTerminal,
             _localizer.Get("workspaces.terminal"),
-            at < 0 ? workspace.Phase : $"{workspace.Phase} · {at + 1}/{Phases.Length}",
+            PhaseText(workspace.Phase),
             Segments(workspace.Phase),
             key,
             _localizer.Get("workspaces.state." + key),
