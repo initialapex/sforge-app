@@ -4,15 +4,15 @@ The sforge brand comes from the sforge repository's generator: `assets/brand/` h
 copied unchanged ([assets/brand/README.md](../../../../assets/brand/README.md)). WPF has no SVG, so
 `src/Sforge.App/Themes/Brand.xaml` (the mark) and the two palettes (`Brand.Image.Logo`) redraw them as
 `DrawingImage`s: ink and ember in one group under the SVG's mask outline as its clip, so no cut between colors.
-`sforge.ico` is the exe icon and the window icon. The README starts with the logo in a `<picture>` that follows
-GitHub's theme. The wordmark is Sora outlines: `THIRD_PARTY_NOTICES.md` (root, and next to the exe).
+`sforge.ico` is the exe icon, the window icon, and the tray icon: a dark tile whose corner radius is a quarter of
+its side. The tray takes the image of the system's small icon size, or the next larger one. The README starts with the logo in a `<picture>` that follows GitHub's theme. The wordmark is Sora outlines: `THIRD_PARTY_NOTICES.md` (root, and next to the exe).
 Where the mark and logo appear: [titlebar.md](titlebar.md) (`TitleBarLogo`), [start.md](start.md) (`StartLogo`).
 
 ## Cases
 
-### brand.drawings-match-svg / brand.render-no-seams / readme.logo / brand.notices  [auto]
+### brand.drawings-match-svg / brand.render-no-seams / brand.icon-corners / brand.tray-icon / readme.logo / brand.notices  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (BrandDrawingTests, BrandRenderTests at 96/120/144
-  DPI on both bars and both cards, ReadmeLogoTests, ThirdPartyNoticesTests).
+  DPI on both bars and both cards, AppIconTests, TrayIconTests, ReadmeLogoTests, ThirdPartyNoticesTests).
 
 ### brand.exe-icon  [agent]
 - Steps:
@@ -29,6 +29,11 @@ Where the mark and logo appear: [titlebar.md](titlebar.md) (`TitleBarLogo`), [st
      Maximize, Close); Esc closes it.
 - Evidence: helper output, screenshots. Gotcha in [titlebar.md](titlebar.md): the first right-click on the mark
   after Alt+Space.
+
+### brand.tray-icon-shown  [agent]
+- Steps: start the app; the notification area, or its overflow flyout, shows the sforge tile, sharp. The tray icon
+  is not in the app's UI Automation tree.
+- Evidence: a screenshot cropped to the icon (the notification area shows the developer's other programs).
 
 ### readme.github-themes  [agent]
 - Steps: open the pushed branch's README on github.com in the built-in browser with `colorScheme` light, then

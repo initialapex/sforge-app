@@ -98,7 +98,96 @@ public sealed record HubState(
     private static readonly IReadOnlyDictionary<string, IReadOnlyList<RunningSubagent>> NoTerminalSubagents =
         new Dictionary<string, IReadOnlyList<RunningSubagent>>(StringComparer.OrdinalIgnoreCase);
 
+    private static readonly IReadOnlyDictionary<string, RepositorySlice> NoOthers =
+        new Dictionary<string, RepositorySlice>(RepositoryPaths.Comparer);
+
     public static HubState Empty { get; } = new(null, [], false, false, null, null);
+
+    /// <summary>The repositories of the open group except the current one, by path; empty when no group is open.</summary>
+    public IReadOnlyDictionary<string, RepositorySlice> Others { get; init; } = NoOthers;
+
+    /// <summary>
+    /// This snapshot as if <paramref name="repository"/> of the group were the current one, so that every rule that
+    /// reads a snapshot works for it too; null when the hub does not hold it.
+    /// </summary>
+    /// <remarks>Of another repository it has only that one's sessions and their prompts.</remarks>
+    public HubState? In(string repository)
+    {
+        ArgumentNullException.ThrowIfNull(repository);
+        if (RepositoryPaths.Same(repository, RepositoryPath))
+        {
+            return this;
+        }
+
+        if (!Others.TryGetValue(repository, out var slice))
+        {
+            return null;
+        }
+
+        var sessions = Sessions.Where(s => RepositoryPaths.Same(s.Repository, repository)).ToList();
+        var ids = sessions.Select(s => s.SessionId).ToHashSet();
+        return SwitchTo(Others.Keys.First(r => RepositoryPaths.Same(r, repository)), slice) with
+        {
+            Refreshing = false,
+            Sessions = sessions,
+            Permissions = [.. Permissions.Where(p => ids.Contains(p.Ask.SessionId))],
+        };
+    }
+
+    /// <summary>True when the current repository is one of the open group: a switch keeps its slice.</summary>
+    internal bool InGroup { get; init; }
+
+    /// <summary>What the current repository leaves behind when the app switches to another one of the group.</summary>
+    internal RepositorySlice Slice => new(Workspaces, Loaded, RefreshedAt, Error, Details, Drafts, Merged, MergeError);
+
+    /// <summary>
+    /// The sessions that the screens of the current repository list without naming a workspace (chats, new tasks, stops):
+    /// all but those of the group's other repositories, which wait in their own repository.
+    /// </summary>
+    public IEnumerable<AgentSessionInfo> ShownSessions =>
+        Others.Count == 0 ? Sessions : Sessions.Where(s => s.Repository is null || !Others.ContainsKey(s.Repository));
+
+    /// <summary>
+    /// True when the session belongs to the current repository. Only then its workspace id means one of
+    /// <see cref="Workspaces"/> (session-repository decision).
+    /// </summary>
+    public bool Owns(AgentSessionInfo session)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        return session.Repository is null || RepositoryPaths.Same(session.Repository, RepositoryPath);
+    }
+
+    /// <summary>This snapshot with <paramref name="slice"/> as the current repository and the current one as a slice of the group.</summary>
+    internal HubState SwitchTo(string repository, RepositorySlice slice)
+    {
+        var others = new Dictionary<string, RepositorySlice>(Others, RepositoryPaths.Comparer);
+        var inGroup = others.Remove(repository);
+        if (InGroup && RepositoryPath is { } current)
+        {
+            others[current] = Slice;
+        }
+
+        return this with
+        {
+            RepositoryPath = repository,
+            Workspaces = slice.Workspaces,
+            Loaded = slice.Loaded,
+            RefreshedAt = slice.RefreshedAt,
+            Error = slice.Error,
+            Details = slice.Details,
+            Drafts = slice.Drafts,
+            Merged = slice.Merged,
+            MergeError = slice.MergeError,
+            Others = others,
+            InGroup = inGroup,
+
+            // A session without a repository is of the current one, which is another one from here on.
+            Sessions = Sessions.Any(s => s.Repository is null) ? [.. Sessions.Select(s => s.Repository is null ? s with { Repository = RepositoryPath } : s)] : Sessions,
+        };
+    }
+
+    internal HubState WithSlice(string repository, RepositorySlice slice) =>
+        this with { Others = new Dictionary<string, RepositorySlice>(Others, RepositoryPaths.Comparer) { [repository] = slice } };
 
     /// <summary>The details of the listed workspaces that have been read, by workspace id.</summary>
     public IReadOnlyDictionary<string, WorkspaceDetail> Details { get; init; } = NoDetails;
@@ -154,19 +243,31 @@ public sealed record DetailChanged(string WorkspaceId, WorkspaceDetail? Before, 
 /// <summary>Something a source tells the hub; each carries the time it happened (APP-24 records these later).</summary>
 public abstract record HubInput(DateTimeOffset At);
 
+/// <summary>
+/// What a source read of the current repository. The app may have switched while it read: a result that names another
+/// repository came too late and changes nothing.
+/// </summary>
+public abstract record SourceInput(DateTimeOffset At) : HubInput(At)
+{
+    /// <summary>The repository that was read; null for the current one.</summary>
+    public string? Repository { get; init; }
+
+    internal bool IsLate(HubState state) => Repository is not null && !RepositoryPaths.Same(Repository, state.RepositoryPath);
+}
+
 public sealed record RepositoryOpened(string Path, DateTimeOffset At) : HubInput(At);
 
-public sealed record ListStarted(DateTimeOffset At) : HubInput(At);
+public sealed record ListStarted(DateTimeOffset At) : SourceInput(At);
 
-public sealed record WorkspacesListed(IReadOnlyList<WorkspaceInfo> Workspaces, DateTimeOffset At) : HubInput(At);
+public sealed record WorkspacesListed(IReadOnlyList<WorkspaceInfo> Workspaces, DateTimeOffset At) : SourceInput(At);
 
-public sealed record ListFailed(string Message, DateTimeOffset At) : HubInput(At);
+public sealed record ListFailed(string Message, DateTimeOffset At) : SourceInput(At);
 
 /// <summary>A read of one workspace ended; a null view was not read this time and keeps its previous value.</summary>
-public sealed record DetailsRead(string WorkspaceId, ReqView? Req, VerifyList? Verify, DateTimeOffset At) : HubInput(At);
+public sealed record DetailsRead(string WorkspaceId, ReqView? Req, VerifyList? Verify, DateTimeOffset At) : SourceInput(At);
 
 /// <summary>A read of one workspace failed; its previous views stay.</summary>
-public sealed record DetailsFailed(string WorkspaceId, string Message, DateTimeOffset At) : HubInput(At);
+public sealed record DetailsFailed(string WorkspaceId, string Message, DateTimeOffset At) : SourceInput(At);
 
 /// <summary>The new snapshot and what the input changed in it.</summary>
 public sealed class HubChangedEventArgs(HubState state, IReadOnlyList<HubChange> changes, HubInput? input = null) : EventArgs
@@ -177,10 +278,11 @@ public sealed class HubChangedEventArgs(HubState state, IReadOnlyList<HubChange>
     /// <summary>
     /// True when the input touched one conversation only, and not whether its agent works. These come many times a
     /// second while an agent works, so screens that show nothing of a conversation skip them. A change of the running
-    /// subagents changes whether the workspace works.
+    /// subagents changes whether the workspace works, and a chat that links to its workspace on entering the worktree
+    /// (link-on-enter) changes what every workspace screen shows.
     /// </summary>
     public bool IsConversationOnly =>
-        Input is ChatEventReceived { Event: not SubagentsChanged } or MessageSent && !Changes.Any(c => c is TurnChanged);
+        Input is ChatEventReceived { Event: not SubagentsChanged } or MessageSent && !Changes.Any(c => c is TurnChanged or AgentSessionChanged);
 
     public HubState State { get; } = state;
 

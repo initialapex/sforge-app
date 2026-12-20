@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Sforge.App.Core.Processes;
 
 namespace Sforge.App.Core.Hub;
@@ -27,9 +26,6 @@ public sealed class MergeSource : IMergeSource, IDisposable
     /// <summary>The limit of one fetch.</summary>
     public static readonly TimeSpan FetchTimeout = TimeSpan.FromSeconds(60);
 
-    private const string DefaultRemote = "origin";
-    private const string DefaultBase = "develop";
-
     // rev-parse and log read local refs only; the limit only stops a hung git.
     private static readonly TimeSpan LocalTimeout = TimeSpan.FromSeconds(30);
 
@@ -44,7 +40,7 @@ public sealed class MergeSource : IMergeSource, IDisposable
     // The triggers since the current check started: the next check completes them all.
     private List<TaskCompletionSource> _waiting = [];
     private HashSet<string> _seenPr = new(StringComparer.Ordinal);
-    private Repository? _repository;
+    private string? _repository;
     private bool _running;
     private bool _disposed;
 
@@ -59,19 +55,20 @@ public sealed class MergeSource : IMergeSource, IDisposable
         hub.Changed += OnHubChanged;
     }
 
-    public async Task OpenAsync(string repository, CancellationToken cancellationToken = default)
+    // Each check reads the settings itself: nothing is awaited here, so the repository opened last is the one that stays.
+    public Task OpenAsync(string repository, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(repository);
-        var (remote, baseBranch) = await ReadConfigAsync(repository, cancellationToken).ConfigureAwait(false);
         lock (_lock)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            _repository = new Repository(repository, remote, baseBranch);
+            _repository = repository;
             _seenPr = new HashSet<string>(StringComparer.Ordinal);
         }
 
         _timer.Change(Interval, Interval);
         Observe(_hub.State);
+        return Task.CompletedTask;
     }
 
     public Task CheckAsync(CancellationToken cancellationToken = default) => Trigger().WaitAsync(cancellationToken);
@@ -99,30 +96,7 @@ public sealed class MergeSource : IMergeSource, IDisposable
         }
     }
 
-    private static bool IsPr(WorkspaceInfo workspace) => string.Equals(workspace.Phase, "pr", StringComparison.OrdinalIgnoreCase);
-
-    // remote and baseBranch of .sforge.json; the defaults when the file or a value is missing or unreadable.
-    private static async Task<(string Remote, string BaseBranch)> ReadConfigAsync(string repository, CancellationToken cancellationToken)
-    {
-        try
-        {
-            var text = await File.ReadAllTextAsync(Path.Combine(repository, ".sforge.json"), cancellationToken).ConfigureAwait(false);
-            using var document = JsonDocument.Parse(text);
-            return (Value(document.RootElement, "remote") ?? DefaultRemote, Value(document.RootElement, "baseBranch") ?? DefaultBase);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
-        {
-            return (DefaultRemote, DefaultBase);
-        }
-
-        static string? Value(JsonElement root, string name) =>
-            root.ValueKind == JsonValueKind.Object
-            && root.TryGetProperty(name, out var value)
-            && value.ValueKind == JsonValueKind.String
-            && !string.IsNullOrWhiteSpace(value.GetString())
-                ? value.GetString()
-                : null;
-    }
+    internal static bool IsPr(WorkspaceInfo workspace) => string.Equals(workspace.Phase, "pr", StringComparison.OrdinalIgnoreCase);
 
     private static string Message(ProcessResult result, string fallback)
     {
@@ -138,7 +112,7 @@ public sealed class MergeSource : IMergeSource, IDisposable
         bool check;
         lock (_lock)
         {
-            if (_disposed || _repository is null || !string.Equals(state.RepositoryPath, _repository.Path, StringComparison.OrdinalIgnoreCase))
+            if (_disposed || _repository is null || !RepositoryPaths.Same(state.RepositoryPath, _repository))
             {
                 return;
             }
@@ -191,7 +165,7 @@ public sealed class MergeSource : IMergeSource, IDisposable
         while (true)
         {
             List<TaskCompletionSource> waiters;
-            Repository repository;
+            string path;
             lock (_lock)
             {
                 if (_disposed || _waiting.Count == 0 || _repository is null)
@@ -202,10 +176,10 @@ public sealed class MergeSource : IMergeSource, IDisposable
 
                 waiters = _waiting;
                 _waiting = [];
-                repository = _repository;
+                path = _repository;
             }
 
-            await CheckOnceAsync(repository).ConfigureAwait(false);
+            await CheckOnceAsync(path).ConfigureAwait(false);
             foreach (var waiter in waiters)
             {
                 waiter.TrySetResult();
@@ -215,10 +189,10 @@ public sealed class MergeSource : IMergeSource, IDisposable
 
     // The merged list goes in first, then a failed fetch's message (MergesChecked clears the last one). Without a
     // workspace in phase pr nothing is fetched and the merged list is emptied.
-    private async Task CheckOnceAsync(Repository repository)
+    private async Task CheckOnceAsync(string path)
     {
         var state = _hub.State;
-        if (!string.Equals(state.RepositoryPath, repository.Path, StringComparison.OrdinalIgnoreCase))
+        if (!RepositoryPaths.Same(state.RepositoryPath, path))
         {
             return;
         }
@@ -230,6 +204,8 @@ public sealed class MergeSource : IMergeSource, IDisposable
             var pr = state.Workspaces.Where(IsPr).Where(w => w.Branch.Length > 0).ToList();
             if (pr.Count > 0)
             {
+                var (remote, baseBranch) = await RepositoryConfig.ReadAsync(path, CancellationToken.None).ConfigureAwait(false);
+                var repository = new Repository(path, remote, baseBranch);
                 error = await FetchAsync(repository).ConfigureAwait(false);
                 merged = await MergedAsync(repository, pr).ConfigureAwait(false);
             }
@@ -240,15 +216,15 @@ public sealed class MergeSource : IMergeSource, IDisposable
             error = ex.Message;
         }
 
-        if (!IsCurrent(repository))
+        if (!IsCurrent(path))
         {
             return;
         }
 
-        _hub.Apply(new MergesChecked(merged, _time.GetUtcNow()));
+        _hub.Apply(new MergesChecked(merged, _time.GetUtcNow()) { Repository = path });
         if (error is not null)
         {
-            _hub.Apply(new MergeCheckFailed(error, _time.GetUtcNow()));
+            _hub.Apply(new MergeCheckFailed(error, _time.GetUtcNow()) { Repository = path });
         }
     }
 
@@ -298,11 +274,11 @@ public sealed class MergeSource : IMergeSource, IDisposable
     private Task<ProcessResult> GitAsync(string repository, IReadOnlyList<string> arguments) =>
         _runner.RunAsync(new ProcessRequest("git", arguments, repository, LocalTimeout, NoPrompt));
 
-    private bool IsCurrent(Repository repository)
+    private bool IsCurrent(string path)
     {
         lock (_lock)
         {
-            return !_disposed && _repository == repository;
+            return !_disposed && RepositoryPaths.Same(_repository, path);
         }
     }
 

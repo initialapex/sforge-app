@@ -1,0 +1,29 @@
+{
+  "exitCode": 0,
+  "message": "2 open issues.",
+  "data": {
+    "platform": "github",
+    "issues": [
+      {
+        "number": 58,
+        "title": "Inbox count does not update after answering in the chat panel",
+        "url": "https://github.com/initialapex/sforge-app/issues/58",
+        "labels": ["bug", "good first issue"],
+        "assignees": ["initialapex"],
+        "milestone": "v1.0",
+        "author": "scottchang",
+        "updatedAt": "2026-12-18T03:48:00+00:00",
+        "workshop": "20261218-inbox-count"
+      },
+      {
+        "number": 57,
+        "title": "Show the PR link of a workspace in the pr phase",
+        "url": "https://github.com/initialapex/sforge-app/issues/57",
+        "milestone": null,
+        "author": "initialapex",
+        "updatedAt": "2026-12-17T10:00:00+00:00",
+        "workshop": null
+      }
+    ]
+  }
+}

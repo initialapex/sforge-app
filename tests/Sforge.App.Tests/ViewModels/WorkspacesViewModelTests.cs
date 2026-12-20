@@ -150,7 +150,7 @@ public sealed class WorkspacesViewModelTests
 
         Assert.False(page.IsLoading);
         Assert.True(page.IsEmpty);
-        Assert.Equal("這個 repo 沒有還沒結束的工作區。在 Claude Code 裡用 /sforge:forge 開始一個任務。", page.EmptyText);
+        Assert.Equal("這個 repo 沒有還沒結束的工作區。在上面寫一句需求，按 Ctrl+Enter 開始一個新工作。", page.EmptyText);
         Assert.Equal(0, page.Count);
     }
 

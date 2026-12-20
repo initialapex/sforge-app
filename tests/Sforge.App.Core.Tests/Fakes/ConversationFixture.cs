@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Time.Testing;
 using Sforge.App.Core.Chat;
+using Sforge.App.Core.Cli;
 using Sforge.App.Core.Hub;
 
 namespace Sforge.App.Core.Tests.Fakes;
@@ -9,12 +10,12 @@ public sealed class ConversationFixture
 {
     public const string SforgeExe = @"C:\tools\sforge.exe";
 
-    public ConversationFixture(IReadOnlyList<string>? extraArguments = null, AgentActivity activity = AgentActivity.Idle, IPermissionModeStore? modes = null)
+    public ConversationFixture(IReadOnlyList<string>? extraArguments = null, AgentActivity activity = AgentActivity.Idle, IPermissionModeStore? modes = null, ISforgeFinder? sforge = null)
     {
         W = InboxFixture.Ws("20261212-demo", "implement", activity, activity == AgentActivity.Idle ? null : InboxFixture.Now);
         Hub.Apply(new RepositoryOpened(InboxFixture.Repo, InboxFixture.Now));
         Hub.Apply(new WorkspacesListed([W], InboxFixture.Now));
-        var sessions = new AgentSessions(Hub, Launcher.Create, Permissions, Time, extraArguments, modes);
+        var sessions = new AgentSessions(Hub, Launcher.Create, Permissions, Time, extraArguments, modes, sforge);
         Sessions = sessions;
         Conversations = sessions;
         Conversations.Use(SforgeExe);
@@ -68,5 +69,22 @@ public sealed class FakePermissionModeStore(PermissionMode mode = PermissionMode
     {
         Saved.Add(mode);
         Mode = mode;
+    }
+}
+
+/// <summary>Stands for the search for sforge.exe: <see cref="Path"/> is what it finds; null finds none.</summary>
+public sealed class FakeSforgeFinder(string? path) : ISforgeFinder
+{
+    public const string NotFound = "no sforge.exe";
+
+    public string? Path { get; set; } = path;
+
+    /// <summary>The path the app knew at each search, in order.</summary>
+    public List<string> Known { get; } = [];
+
+    public Task<string> FindAsync(string known, string folder, CancellationToken cancellationToken = default)
+    {
+        Known.Add(known);
+        return Path is { } found ? Task.FromResult(found) : Task.FromException<string>(new SforgeNotFoundException(NotFound));
     }
 }

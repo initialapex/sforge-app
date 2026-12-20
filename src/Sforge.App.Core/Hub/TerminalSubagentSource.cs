@@ -4,7 +4,7 @@ namespace Sforge.App.Core.Hub;
 
 /// <summary>
 /// Tells the hub which background subagents run in the sessions the app did not start (terminal-sessions decision):
-/// reads the transcripts of the listed workspaces' sessions after every new list and every <see cref="Interval"/>
+/// reads the transcripts of the listed workspaces' sessions, of every repository of the open group, after every new list and every <see cref="Interval"/>
 /// while a repository is open, off the hub's thread, and applies only the sessions whose list changed.
 /// </summary>
 public sealed class TerminalSubagentSource : IDisposable
@@ -97,6 +97,7 @@ public sealed class TerminalSubagentSource : IDisposable
 
         // The listed sessions, and those that had subagents but left the list: they have none any more.
         var listed = state.Workspaces
+            .Concat(state.Others.Values.SelectMany(s => s.Workspaces))
             .SelectMany(w => w.Sessions ?? new ListedSessions([]))
             .Select(s => s.Id)
             .OfType<string>()

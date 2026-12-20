@@ -6,10 +6,13 @@ namespace Sforge.App.Core;
 /// The start-up options of the app. <c>--data-dir &lt;folder&gt;</c> moves every file the app writes (so a test run
 /// never touches the developer's own data); <c>--locale zh-TW|en</c> fixes the UI language instead of following
 /// Windows; <c>--repo &lt;folder&gt;</c> opens that folder at start instead of the start screen; <c>--sforge &lt;exe&gt;</c>
-/// is the sforge CLI to run before any other.
+/// is the sforge CLI to run before any other; <c>--group &lt;id&gt;</c> opens that repository group, at <c>--repo</c>.
 /// </summary>
 public sealed record AppOptions(string DataRoot, AppLocale? Locale, string? Repo = null, string? Sforge = null)
 {
+    /// <summary>The id of the repository group to open at start; null opens none.</summary>
+    public string? Group { get; init; }
+
     /// <summary>
     /// Arguments added to every claude session (<c>--claude-args "&lt;arguments&gt;"</c>, split at spaces): the live checks
     /// keep the developer's Claude settings out with them. Empty in normal use.
@@ -41,6 +44,7 @@ public sealed record AppOptions(string DataRoot, AppLocale? Locale, string? Repo
         AppLocale? locale = null;
         string? repo = null;
         string? sforge = null;
+        string? group = null;
         IReadOnlyList<string> claudeArguments = [];
         for (var i = 0; i < args.Count; i++)
         {
@@ -64,6 +68,9 @@ public sealed record AppOptions(string DataRoot, AppLocale? Locale, string? Repo
                 case "--sforge":
                     sforge = Path.GetFullPath(ValueOf(args, ref i));
                     break;
+                case "--group":
+                    group = ValueOf(args, ref i);
+                    break;
                 case "--claude-args":
                     // Its value is a list of claude options, so it may start with "--".
                     claudeArguments = ValueOf(args, ref i, mayStartWithDashes: true).Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -71,7 +78,7 @@ public sealed record AppOptions(string DataRoot, AppLocale? Locale, string? Repo
             }
         }
 
-        return new AppOptions(dataRoot, locale, repo, sforge) { ClaudeArguments = claudeArguments, NotesFolder = notesFolder };
+        return new AppOptions(dataRoot, locale, repo, sforge) { Group = group, ClaudeArguments = claudeArguments, NotesFolder = notesFolder };
     }
 
     private static string ValueOf(IReadOnlyList<string> args, ref int i, bool mayStartWithDashes = false)

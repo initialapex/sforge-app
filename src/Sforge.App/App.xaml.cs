@@ -9,13 +9,16 @@ using Sforge.App.Core;
 using Sforge.App.Core.Chat;
 using Sforge.App.Core.Cli;
 using Sforge.App.Core.Clone;
+using Sforge.App.Core.Groups;
 using Sforge.App.Core.Hub;
+using Sforge.App.Core.Issues;
 using Sforge.App.Core.Localization;
 using Sforge.App.Core.Notes;
 using Sforge.App.Core.Permissions;
 using Sforge.App.Core.Processes;
 using Sforge.App.Core.Review;
 using Sforge.App.Core.Setup;
+using Sforge.App.Core.Sketches;
 using Sforge.App.Core.Theming;
 using Sforge.App.Services;
 using Sforge.App.Services.Ui;
@@ -24,6 +27,7 @@ using Sforge.App.ViewModels;
 using Sforge.App.Views;
 using Sforge.App.Views.Markdown;
 using Sforge.App.Views.QuickNotes;
+using Sforge.App.Views.Web;
 
 namespace Sforge.App;
 
@@ -75,6 +79,11 @@ public partial class App : Application
         // Reads the transcripts of the terminal's sessions after every list and every few seconds (terminal-sessions).
         _host.Services.GetRequiredService<TerminalSubagentSource>();
 
+        // The copies of repositories that are in no group any more go in the background (reference-copy).
+        var groups = _host.Services.GetRequiredService<IGroupStore>();
+        var copies = _host.Services.GetRequiredService<IReferenceCopies>();
+        _ = Task.Run(() => copies.Prune(groups.Load().SelectMany(g => g.Folders)));
+
         // Apply the Windows theme before the window shows, so it does not flash in the wrong one.
         _host.Services.GetRequiredService<ThemeService>().Start();
 
@@ -110,6 +119,7 @@ public partial class App : Application
         if (_host is { } host)
         {
             relauncher = host.Services.GetRequiredService<AppRelauncher>();
+            host.Services.GetRequiredService<OpenGroup>().Dispose();
             host.Services.GetRequiredService<WorkspaceSource>().Dispose();
             host.Services.GetRequiredService<WorkspaceDetailSource>().Dispose();
             host.Services.GetRequiredService<MergeSource>().Dispose();
@@ -171,6 +181,9 @@ public partial class App : Application
         services.AddSingleton(sp => new SforgeExeLocator(sp.GetRequiredService<IProcessRunner>(), File.Exists));
         services.AddSingleton<ISforgeService>(sp => new SforgeService(
             options.Sforge, sp.GetRequiredService<SforgeExeLocator>(), sp.GetRequiredService<IProcessRunner>(), sp.GetRequiredService<IFileSystem>()));
+        // Every agent start checks the known sforge.exe and looks for it again (guard-find-or-refuse).
+        services.AddSingleton<ISforgeFinder>(sp => new SforgeFinder(
+            options.Sforge, sp.GetRequiredService<SforgeExeLocator>(), File.Exists, sp.GetRequiredService<Localizer>()));
         services.AddSingleton<ICommandRunner>(sp => new PowerShellCommandRunner(sp.GetRequiredService<IProcessRunner>(), TimeSpan.FromMinutes(10)));
         services.AddSingleton<ITerminalLauncher>(new TerminalLauncher(IsOnPath));
         services.AddSingleton(sp => new RecentFolders(options.DataRoot, sp.GetRequiredService<IFileSystem>()));
@@ -246,6 +259,24 @@ public partial class App : Application
         services.AddSingleton<IChatPanel>(sp => sp.GetRequiredService<ChatPanelViewModel>());
         services.AddSingleton<IChatsPage>(sp => sp.GetRequiredService<ChatsViewModel>());
 
+        // The repository groups: the stored list, the open group with a feed (and a watcher) per other repository, and the
+        // copies of those repositories that agents may read.
+        services.AddSingleton<IGroupStore>(sp => new GroupStore(options.DataRoot, sp.GetRequiredService<IFileSystem>()));
+        services.AddSingleton<IReferenceCopies>(sp => new ReferenceCopies(
+            options.DataRoot, sp.GetRequiredService<IProcessRunner>(), sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<IGroupIssues>(sp => new GroupIssues(
+            options.Sforge, sp.GetRequiredService<SforgeExeLocator>(), sp.GetRequiredService<IProcessRunner>()));
+        services.AddSingleton<Func<string, IRepositoryFeed>>(sp => repository => new RepositoryFeed(
+            sp.GetRequiredService<ForgeHub>(),
+            repository,
+            async cancellationToken => (await sp.GetRequiredService<SforgeExeLocator>().LocateAsync(options.Sforge, repository, cancellationToken)).Path,
+            sp.GetRequiredService<IProcessRunner>(),
+            new RepositoryWatcher(),
+            sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<OpenGroup>();
+        services.AddSingleton<IOpenGroup>(sp => sp.GetRequiredService<OpenGroup>());
+        services.AddSingleton<IReferenceSource>(sp => sp.GetRequiredService<OpenGroup>());
+
         // The inbox's services (APP-15, APP-22): the app's agent sessions and their permission prompts, the merge
         // check of workspaces in phase pr, and sforge close.
         services.AddSingleton(sp => new AgentSessions(
@@ -254,7 +285,9 @@ public partial class App : Application
             sp.GetRequiredService<PermissionBroker>(),
             sp.GetRequiredService<TimeProvider>(),
             options.ClaudeArguments,
-            settings));
+            settings,
+            sp.GetRequiredService<ISforgeFinder>(),
+            sp.GetRequiredService<IReferenceSource>()));
         services.AddSingleton<IAgentSessions>(sp => sp.GetRequiredService<AgentSessions>());
         services.AddSingleton<IConversations>(sp => sp.GetRequiredService<AgentSessions>());
         services.AddSingleton(sp => new SessionHistory(
@@ -271,19 +304,76 @@ public partial class App : Application
             ActivatorUtilities.CreateInstance<WorkspaceAbandonDialogViewModel>(sp, workspaceId));
         // 已結束 of the workspace list and its read-only detail read the archive with sforge archive (archive-reads).
         services.AddSingleton<IArchiveReader, ArchiveReader>();
+        // The Issues page reads and creates the tracker's issues with sforge issue; issues.json keeps 只看指派給我.
+        services.AddSingleton<IIssueSource, IssueSource>();
+        services.AddSingleton(sp => new IssueSettings(options.DataRoot, sp.GetRequiredService<IFileSystem>()));
 
         // Pages. The inbox subscribes to the hub once, so it lives as long as the app.
         services.AddSingleton<InboxViewModel>();
-        // The workspace list subscribes to the hub once, so it lives as long as the app.
-        services.AddSingleton<WorkspacesViewModel>();
+        // The workspace list subscribes to the hub once, so it lives as long as the app. Its new-task box starts chats
+        // only where the environment check found Claude Code.
+        services.AddSingleton<ClaudeAvailability>();
+        services.AddSingleton<IClaudeAvailability>(sp => sp.GetRequiredService<ClaudeAvailability>());
+        services.AddSingleton(sp => new WorkspacesViewModel(
+            sp.GetRequiredService<ForgeHub>(),
+            sp.GetRequiredService<IWorkspaceSource>(),
+            sp.GetRequiredService<Localizer>(),
+            sp.GetRequiredService<TimeProvider>(),
+            sp.GetRequiredService<IWorkspaceOpener>(),
+            sp.GetRequiredService<IChatPanel>(),
+            sp.GetRequiredService<IArchiveReader>(),
+            sp.GetRequiredService<ILinkOpener>(),
+            sp.GetRequiredService<IConversations>(),
+            sp.GetRequiredService<IAgentSessions>(),
+            sp.GetRequiredService<IClaudeAvailability>()));
         // The workspace detail (screen D) shows one workspace at a time and subscribes once, like the list. Its 規格
         // tab keeps line comments in the worktree's .sforge/review.json (feature F).
         services.AddSingleton<IReviewStore, ReviewStore>();
+        // The lead's review stops (.sforge/review-stop.json) and the developer's answers (review-files).
+        services.AddSingleton<IReviewStopStore, ReviewStopStore>();
+        // The 草圖 tab's sketches (.sforge/sketches), their PNG, and the capture of the mockup on screen (handoff-format,
+        // mockup-host).
+        services.AddSingleton<ISketchStore, SketchStore>();
+        services.AddSingleton<ISketchRenderer, WpfSketchRenderer>();
+        services.AddSingleton<IMockupCapture, MockupCapture>();
         services.AddSingleton<WorkspaceDetailViewModel>();
         services.AddSingleton<IWorkspaceOpener>(sp => sp.GetRequiredService<WorkspaceDetailViewModel>());
+        // An inbox card from a line comment opens the comment's thread on the 規格 tab (inbox-source).
+        services.AddSingleton<ISpecThreadOpener>(sp => sp.GetRequiredService<WorkspaceDetailViewModel>());
         // The 對話 page subscribes once too; Claude Code's transcripts tell which chats can only be read.
         services.AddSingleton<IClaudeTranscripts>(_ => new ClaudeTranscripts(new SystemEnvironmentSource()));
         services.AddSingleton<ChatsViewModel>();
+        // The Issues page subscribes once too; it reads the list every time it shows.
+        services.AddSingleton(sp => new IssuesViewModel(
+            sp.GetRequiredService<ForgeHub>(),
+            sp.GetRequiredService<IIssueSource>(),
+            sp.GetRequiredService<IssueSettings>(),
+            sp.GetRequiredService<Localizer>(),
+            sp.GetRequiredService<TimeProvider>(),
+            sp.GetRequiredService<IWorkspaceOpener>(),
+            sp.GetRequiredService<IChatPanel>(),
+            sp.GetRequiredService<ILinkOpener>(),
+            sp.GetRequiredService<IConversations>(),
+            sp.GetRequiredService<IAgentSessions>(),
+            sp.GetRequiredService<IClaudeAvailability>(),
+            sp.GetRequiredService<INotificationService>()));
+
+        // Repository groups: the editor per use, and 總覽 of the open group, which subscribes to the hub once too. A click
+        // on it opens the page that handles the item.
+        services.AddSingleton<OverviewViewModel>();
+        services.AddSingleton<IOverviewTargets, OverviewTargets>();
+        services.AddSingleton(sp => new GroupServices(
+            sp.GetRequiredService<IGroupStore>(),
+            sp.GetRequiredService<IOpenGroup>(),
+            group => new GroupEditorViewModel(
+                group,
+                sp.GetRequiredService<IGroupStore>(),
+                sp.GetRequiredService<RecentFolders>(),
+                sp.GetRequiredService<IFolderPicker>(),
+                sp.GetRequiredService<IFileSystem>(),
+                sp.GetRequiredService<Localizer>()),
+            sp.GetRequiredService<OverviewViewModel>(),
+            sp.GetRequiredService<IOverviewTargets>()));
 
         return builder.Build();
     }

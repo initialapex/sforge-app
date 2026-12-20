@@ -14,7 +14,10 @@ namespace Sforge.App.ViewModels;
 public sealed partial class WorkspaceAbandonDialogViewModel : ObservableObject
 {
     private readonly string _workspaceId;
-    private readonly ForgeHub _hub;
+
+    // Fixed when the dialog opens: the abandon deletes a worktree and a branch, and another repository of the group may
+    // have a workspace of the same id.
+    private readonly RepositoryHome _home;
     private readonly IWorkspaceAbandoner _abandoner;
     private readonly IAgentSessions _sessions;
     private readonly INavigationService _navigation;
@@ -38,7 +41,7 @@ public sealed partial class WorkspaceAbandonDialogViewModel : ObservableObject
         ArgumentException.ThrowIfNullOrEmpty(workspaceId);
         ArgumentNullException.ThrowIfNull(localizer);
         _workspaceId = workspaceId;
-        _hub = hub;
+        _home = RepositoryHome.Of(hub);
         _abandoner = abandoner;
         _sessions = sessions;
         _navigation = navigation;
@@ -144,24 +147,24 @@ public sealed partial class WorkspaceAbandonDialogViewModel : ObservableObject
     /// <summary>Reads what would be lost: one preview of the abandoner, and the agents of the workspace from the hub.</summary>
     public async Task ReadAsync()
     {
-        var state = _hub.State;
-        var workspace = state.Workspaces.FirstOrDefault(w => string.Equals(w.Id, _workspaceId, StringComparison.Ordinal));
+        var state = _home.State;
+        var workspace = state?.Workspaces.FirstOrDefault(w => string.Equals(w.Id, _workspaceId, StringComparison.Ordinal));
         if (workspace is not null)
         {
             _title = workspace.Title;
             TitleText = _localizer.Format("detail.abandon.title", _title);
         }
 
-        AgentNoteText = WorkspaceSessions.Find(state, _workspaceId) is { State: AgentSessionState.Running }
+        AgentNoteText = state is not null && WorkspaceSessions.Find(state, _workspaceId) is { State: AgentSessionState.Running }
             ? _localizer.Get("detail.abandon.agentNote")
             : null;
-        TerminalWarningText = (workspace is null ? null : WorkspaceSessions.TerminalAgentOf(state, workspace)?.Activity) switch
+        TerminalWarningText = (state is null || workspace is null ? null : WorkspaceSessions.TerminalAgentOf(state, workspace)?.Activity) switch
         {
             AgentActivity.Running => _localizer.Get("detail.abandon.terminalWorking"),
             AgentActivity.Waiting => _localizer.Get("detail.abandon.terminalWaiting"),
             _ => null,
         };
-        var baseBranch = state.Details.GetValueOrDefault(_workspaceId)?.Req?.Frontmatter.GetValueOrDefault("base");
+        var baseBranch = state?.Details.GetValueOrDefault(_workspaceId)?.Req?.Frontmatter.GetValueOrDefault("base");
 
         SetReading(true);
         AbandonPreviewResult result;
@@ -169,7 +172,7 @@ public sealed partial class WorkspaceAbandonDialogViewModel : ObservableObject
         {
             result = workspace is null
                 ? new AbandonPreviewResult(null, _localizer.Get("wsDetail.gone"))
-                : await _abandoner.PreviewAsync(_workspaceId, workspace.Path).ConfigureAwait(true);
+                : await _abandoner.PreviewAsync(_home.Repository, _workspaceId, workspace.Path).ConfigureAwait(true);
         }
         catch (Exception ex)
         {
@@ -195,8 +198,8 @@ public sealed partial class WorkspaceAbandonDialogViewModel : ObservableObject
         try
         {
             // The app's claude holds the worktree as its folder; Windows refuses the delete while it runs (abandon-running-agent).
-            await _sessions.EndWorkspaceSessionAsync(_workspaceId).ConfigureAwait(true);
-            error = await _abandoner.AbandonAsync(_workspaceId, Reason).ConfigureAwait(true);
+            await _sessions.EndWorkspaceSessionAsync(_home.Repository, _workspaceId).ConfigureAwait(true);
+            error = await _abandoner.AbandonAsync(_home.Repository, _workspaceId, Reason).ConfigureAwait(true);
         }
         catch (Exception ex)
         {
@@ -212,7 +215,11 @@ public sealed partial class WorkspaceAbandonDialogViewModel : ObservableObject
         }
 
         IsOpen = false;
-        _navigation.NavigateTo<WorkspacesViewModel>();
+        if (_home.IsCurrent)
+        {
+            _navigation.NavigateTo<WorkspacesViewModel>();
+        }
+
         _notifications.Show(_localizer.Format("detail.abandon.done", _title));
     }
 

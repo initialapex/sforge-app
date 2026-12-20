@@ -38,7 +38,8 @@ detail: what waits for the developer, its goal, numbers and progress, and its sp
 Start-up options: `--data-dir <folder>` moves every file the app writes (default `%USERPROFILE%\.sforge\app`);
 `--locale zh-TW|en` fixes the UI language for that run (default: the choice saved with the title bar's language
 button, else the Windows display language); `--repo <folder>` opens that
-folder instead of the start screen; `--sforge <exe>` picks the sforge CLI (default: the repository's
+folder instead of the start screen; `--group <id>` opens a repository group of `<data-dir>\groups.json`, at `--repo` when
+that is one of its repositories; `--sforge <exe>` picks the sforge CLI (default: the repository's
 `git config sforge.exe`, then the CLI inside the enabled sforge plugin).
 
 `sforge-app.exe --mcp-permission --pipe <name> --session <id>` is not for people: it is the permission tool that

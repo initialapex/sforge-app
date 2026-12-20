@@ -110,11 +110,17 @@ public sealed record MessageSent(Guid SessionId, string Text, DateTimeOffset At)
 /// </summary>
 public sealed record SessionRestored(Guid SessionId, string? WorkspaceId, string Name, IReadOnlyList<HubInput> Inputs, DateTimeOffset At) : HubInput(At)
 {
+    /// <summary>The repository the session belongs to; null for the current one.</summary>
+    public string? Repository { get; init; }
+
     /// <summary>True when the session is a chat (chat-design).</summary>
     public bool IsChat { get; init; }
 
     /// <summary>The folder claude runs in; null for the workspace's path.</summary>
     public string? WorkingDirectory { get; init; }
+
+    /// <summary>True when the chat was started from the workspaces page to open a new task (pending-model).</summary>
+    public bool IsNewTask { get; init; }
 }
 
 /// <summary>One entry of a conversation was added or updated; no other entry changed.</summary>
@@ -210,12 +216,12 @@ public static class TranscriptReducer
 
         edit.Settle(processEnded: true);
         edit.Transcript = edit.Transcript with { TurnRunning = false };
-        var session = RestoredSession(restored);
+        var session = RestoredSession(restored) with { Repository = RepositoryPaths.Same(restored.Repository, state.RepositoryPath) ? null : restored.Repository };
         return (With(state, edit.Transcript) with { Sessions = [.. state.Sessions, session] }, [new AgentSessionChanged(null, session)]);
     }
 
-    // failure-from-history: its openings, ends, dismissals and a chat's deletion again, by the rules they had when they
-    // happened.
+    // failure-from-history: its openings, ends, dismissals, a chat's deletion and a new task's removed row again, by the
+    // rules they had when they happened.
     private static AgentSessionInfo RestoredSession(SessionRestored restored)
     {
         var state = HubState.Empty with
@@ -226,10 +232,11 @@ public static class TranscriptReducer
                 {
                     IsChat = restored.IsChat,
                     WorkingDirectory = restored.WorkingDirectory,
+                    IsNewTask = restored.IsNewTask,
                 },
             ],
         };
-        foreach (var input in restored.Inputs.Where(i => i is AgentSessionOpened or AgentSessionEnded or AgentFailureDismissed or ChatHidden))
+        foreach (var input in restored.Inputs.Where(i => i is AgentSessionOpened or AgentSessionEnded or AgentFailureDismissed or ChatHidden or PendingTaskRemoved))
         {
             state = InboxReducer.Apply(state, input).State;
         }
@@ -288,7 +295,11 @@ public static class TranscriptReducer
                 // The process runs; claude has not said anything yet.
                 return;
 
-            case AgentFailureDismissed or ChatHidden:
+            case ChatEventReceived { Event: WorktreeEntered }:
+                // It links a chat (link-on-enter); its tool result is the conversation's entry.
+                return;
+
+            case AgentFailureDismissed or ChatHidden or PendingTaskRemoved:
                 // It is about the session: nothing happened in its conversation, which keeps the failure line.
                 return;
 
@@ -544,7 +555,7 @@ public static class WorkspaceSessions
         AgentSessionInfo? latest = null;
         foreach (var session in state.Sessions)
         {
-            if (string.Equals(session.WorkspaceId, workspaceId, StringComparison.Ordinal) && (latest is null || session.At >= latest.At))
+            if (IsOf(state, session, workspaceId) && (latest is null || session.At >= latest.At))
             {
                 latest = session;
             }
@@ -649,8 +660,12 @@ public static class WorkspaceSessions
     // An agent of the app that came here from another workspace must not be left out: no state of this one shows it.
     private static bool IsTerminals(HubState state, string workspaceId, ListedSession listed) =>
         string.IsNullOrEmpty(listed.Id)
-        || state.Sessions.FirstOrDefault(s => string.Equals(s.WorkspaceId, workspaceId, StringComparison.Ordinal) && IsIdOf(state, s, listed.Id)) is not { } own
+        || state.Sessions.FirstOrDefault(s => IsOf(state, s, workspaceId) && IsIdOf(state, s, listed.Id)) is not { } own
         || (listed.Activity != AgentActivity.Idle && IsAfter(state, own, listed.UpdatedAt));
+
+    /// <summary>True when the session is of that workspace of the current repository.</summary>
+    internal static bool IsOf(HubState state, AgentSessionInfo session, string workspaceId) =>
+        string.Equals(session.WorkspaceId, workspaceId, StringComparison.Ordinal) && state.Owns(session);
 
     /// <summary>True when <paramref name="id"/> is the session's own id or one its claudes reported.</summary>
     internal static bool IsIdOf(HubState state, AgentSessionInfo session, string id) =>

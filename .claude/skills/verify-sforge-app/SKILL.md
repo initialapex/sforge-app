@@ -5,7 +5,7 @@ description: Drive the real sforge-app WPF desktop app (sforge-app.exe) to prove
 
 # Verify sforge-app
 
-sforge-app is a WPF window: a navigation rail (Inbox, Workspaces, Chat, Notes), the page of the selected item, and a
+sforge-app is a WPF window: a navigation rail (Inbox, Workspaces, Issues, Chat, Notes), the page of the selected item, and a
 collapsible chat panel on the right that hosts a WebView2 page talking to C# through `bridge.js`. Drive it only
 with `sforge ui` and AutomationIds, never with coordinates.
 
@@ -31,7 +31,8 @@ Always pass `--data-dir` to a new folder of this run, so the developer's own `%U
 earlier runs are never touched. `--locale zh-TW` or `--locale en` fixes the UI language (otherwise it follows
 Windows).
 
-The app opens on the start screen, or with `--repo <folder>` on that folder: it runs `sforge doctor` there and
+The app opens on the start screen, with `--group <id>` in a repository group (features/groups.md), or with
+`--repo <folder>` on that folder: it runs `sforge doctor` there and
 enters the app when every item is ok, otherwise it stays on the environment check
 ([features/envcheck.md](features/envcheck.md)). `--sforge <exe>` picks the sforge CLI. The CLI needs `doctor`
 (0.3.0 or later); the plugin's pinned 0.2.0 does not have it. To reach the app, open this worktree:
@@ -87,11 +88,12 @@ sees only the quick-note windows (`FloatingNoteWindow`): the process still runs.
 |---|---|
 | `TitleBarAppName`, `TopBarRepoButton`, `TopBarLanguage`, `TopBarEnvironment`, `TitleBarMinimize`, `TitleBarMaximize`, `TitleBarClose` | The title bar: see [features/titlebar.md](features/titlebar.md) (the repository menu, window state, hit areas) |
 | `Navigation` | The navigation rail (tab control) |
-| `NavInbox`, `NavWorkspaces`, `NavChat`, `NavNotes` | Navigation items; `click` selects the page |
+| `NavInbox`, `NavWorkspaces`, `NavIssues`, `NavChat`, `NavNotes`, and `NavOverview` with a repository group open | Navigation items; `click` selects the page |
 | `FloatingNoteButton`, `NoteBoxText`, `Notes...`, `Note...-<id>` | Quick notes: see [features/quick-notes.md](features/quick-notes.md); keys with [scripts/send-keys.ps1](scripts/send-keys.ps1) |
 | `InboxPageTitle`, `WorkspacesPageTitle`, `ChatPageTitle` | Title text of each page (the app lands on Workspaces, or on the Inbox when it has items: [features/inbox.md](features/inbox.md)) |
 | `WorkspacesCount`, `WorkspaceGroup-<key>`, `WorkspaceRow-<id>`, ... | The workspace list: see [features/workspaces.md](features/workspaces.md), which also says how to make a fixture repository |
 | `WorkspaceOpen-<id>`, `DetailTitle`, `DetailTab-<tab>`, ... | The workspace detail: see [features/detail.md](features/detail.md) |
+| `SketchStrip`, `MockupView`, `SketchCanvas`, ... | The 草圖 tab: see [features/sketch.md](features/sketch.md); drawing needs [scripts/mouse-drag.ps1](scripts/mouse-drag.ps1) |
 | `ChatPanel` | The chat panel |
 | `ChatPanelToggle` | Collapses the panel to a thin edge, or expands it |
 | `ChatPanelStatus` | Only while the page loads (正在連線網頁…) or failed (網頁無法載入：<reason>) |
@@ -142,7 +144,9 @@ from the `Start-Process` run above.
 A conversation through the app's own chat panel is driven as [features/chat-panel.md](features/chat-panel.md) says. The
 agent cases of the back end alone (chat-session.live, permission.mcp-mode) are driven by live xUnit tests that start a real, logged-in claude, only in the probe repo
 (`%USERPROFILE%\.sforge\probe\repo`), with `--setting-sources project --strict-mcp-config --model haiku` so the
-developer's own Claude settings, plugins and MCP servers stay out. They are skipped unless `SFORGE_LIVE_CLAUDE=1`,
+developer's own Claude settings, plugins and MCP servers stay out. They need no `--plugin-dir`: the app's session passes
+the sforge guard hook itself with `--settings`, and these cases use none of the plugin's other hooks. They are skipped
+unless `SFORGE_LIVE_CLAUDE=1`,
 and each run costs a few cents.
 
 ```powershell

@@ -46,7 +46,17 @@ public sealed class MergeAnswerer : IDisposable
 
     private void OnHubChanged(object? sender, HubChangedEventArgs e) => Observe(e.State);
 
+    // Every repository of the open group by the same rule; a conversation's many inputs do not build the others' views.
     private void Observe(HubState state)
+    {
+        ObserveRepository(state);
+        foreach (var (repository, _) in state.Others.Where(o => o.Value.Merged.Count > 0))
+        {
+            ObserveRepository(state.In(repository)!);
+        }
+    }
+
+    private void ObserveRepository(HubState state)
     {
         foreach (var workspaceId in state.Merged)
         {

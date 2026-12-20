@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
@@ -14,6 +15,12 @@ public partial class WorkspaceDetailView : UserControl
     // How long 到卡片's flash, or its still thick border without animations, stays on the card (workshop-answer-v1).
     private static readonly TimeSpan FlashTime = TimeSpan.FromSeconds(1.2);
 
+    // Room a jump leaves above its target, so a card's border and a thread's first line show whole.
+    private const double TopRoom = 24;
+
+    // Room a jump keeps clear at the bottom of the page for the Snackbar, which lies over it.
+    private const double SnackbarRoom = 72;
+
     public WorkspaceDetailView()
     {
         InitializeComponent();
@@ -25,11 +32,18 @@ public partial class WorkspaceDetailView : UserControl
         if (e.OldValue is WorkspaceDetailViewModel old)
         {
             old.FocusCardRequested -= OnFocusCard;
+            old.Review.ScrollRequested -= OnScrollRequested;
+            old.Review.ClearPendingScroll();
         }
 
         if (e.NewValue is WorkspaceDetailViewModel page)
         {
             page.FocusCardRequested += OnFocusCard;
+            page.Review.ScrollRequested += OnScrollRequested;
+            if (page.Review.PendingScroll is { } target)
+            {
+                OnScrollRequested(page.Review, target);
+            }
         }
     }
 
@@ -60,9 +74,38 @@ public partial class WorkspaceDetailView : UserControl
         Dispatcher.BeginInvoke(DispatcherPriority.Background, () => ShowTop(card));
     }
 
-    // Scrolls the card's top to the top of the page when any part of the card is out of view; a card taller than the
-    // page shows its top first.
-    private void ShowTop(FrameworkElement card)
+    // 到規格, 下一個要確認, a source link or 也在 待決定 › of the 規格 tab: once the tab is laid out, the element of that
+    // AutomationId (a line, a thread, an Open card) scrolls into view and flashes once.
+    private void OnScrollRequested(object? sender, string automationId) =>
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => ScrollTo(automationId));
+
+    private void ScrollTo(string automationId)
+    {
+        // A view that left the page must not take the jump of the one that replaced it.
+        if (!IsVisible || DataContext is not WorkspaceDetailViewModel page)
+        {
+            return;
+        }
+
+        page.Review.ClearPendingScroll();
+        if (Descendants(Scroller).OfType<FrameworkElement>().FirstOrDefault(e =>
+                e.IsVisible && AutomationProperties.GetAutomationId(e) == automationId) is not { } target)
+        {
+            return;
+        }
+
+        if (Descendants(target).OfType<Border>().FirstOrDefault() is { } frame)
+        {
+            Flash(frame);
+        }
+
+        ShowTop(target, always: true);
+    }
+
+    // Scrolls the card's top to TopRoom below the top of the page: always for a jump of the 規格 tab (spec-review-layout),
+    // else only when part of the card is out of view or within SnackbarRoom of the bottom. A card taller than the page
+    // shows its top first.
+    private void ShowTop(FrameworkElement card, bool always = false)
     {
         if (!card.IsVisible || !Scroller.IsAncestorOf(card))
         {
@@ -71,9 +114,9 @@ public partial class WorkspaceDetailView : UserControl
 
         Scroller.UpdateLayout();
         var top = card.TransformToAncestor(Scroller).Transform(new Point(0, 0)).Y;
-        if (top < 0 || top + card.ActualHeight > Scroller.ViewportHeight)
+        if (always || top < TopRoom || top + card.ActualHeight > Scroller.ViewportHeight - SnackbarRoom)
         {
-            Scroller.ScrollToVerticalOffset(Scroller.VerticalOffset + top);
+            Scroller.ScrollToVerticalOffset(Scroller.VerticalOffset + top - TopRoom);
         }
     }
 

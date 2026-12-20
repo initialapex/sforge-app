@@ -11,7 +11,7 @@ Header (fixed, above every tab): the title, 「開啟資料夾」 (File Explorer
 worktree), 「開終端機」 (Windows Terminal, or PowerShell when wt is missing, in the worktree, no command) and the red-outlined
 「放棄」 (below), the id, the branch, a type chip, the status banner (below), and the six labelled segments spec..pr
 (a phase outside the six fills none; the current one in the banner's state color). Tab badges:
-規格 "N 待決定" (Open entries), 驗收 "N 等你檢查" (manual cases without a result at HEAD, phase verify only) and
+規格 "N 待決定" (Open entries) and "定稿" / "確認 N" (a spec stop that waits, `DetailBadge-SpecReview`), 驗收 "N 等你檢查" (manual cases without a result at HEAD, phase verify only) and
 "N 未通過" (cases whose latest result at HEAD is FAIL).
 
 Status banner (`DetailBanner`, once the details are read; replaces the old state dot and 現在 card): a 5 px bar, a
@@ -21,7 +21,9 @@ done) · the update time (failed, terminal waiting or working, finished, idle). 
 (`DetailBannerAction`); a mouse click anywhere on the banner runs it, the keyboard uses the button. The first rule
 that applies: a prompt of the app's agent -> 等你 "agent 等你允許：<tool>" (a question: "agent 等你回答 N 個問題：<headers>")
 「到卡片」 (its card on 概要, see Agent cards); the app's agent failed -> 失敗 "agent 意外結束了，等你處理" 「看記錄」 (the conversation at its end); a
-terminal's agent waits -> 等你 "agent 在終端機等你回覆，請回到終端機", no button; Open entries not locked by `after:`
+mockup stop waits -> 等你 "等你審查 mockup v<N>" 「看 mockup」 (the newest waiting version); a spec stop waits -> 等你
+"等你審查規格，準備定稿" (spec-final) or "等你確認 N 個低信心項目" (spec-mid) 「到規格」 (規格 at the first item to
+check); a terminal's agent waits -> 等你 "agent 在終端機等你回覆，請回到終端機", no button; Open entries not locked by `after:`
 -> 等你 "等你決定 N 項" 「到規格」, even while an agent works; phase verify with manual cases without a result at HEAD
 -> 等你 "等你手動檢查 N 個 case" 「開始驗收」; the app's agent works -> 執行中 "agent 正在工作" 「看對話」 (outlined); a
 terminal's works -> 執行中 "agent 正在工作（終端機）", no button; neither agent runs a turn but a background subagent of
@@ -29,7 +31,7 @@ the app's session, else of a terminal's session, still runs -> 執行中 "subage
 terminal's: no button, timed) and line 2 reads phase · "subagent: <name after the last ':'> - <the Agent call's
 description>", plus " (另 N 個)" when more run, the oldest named; the workspace is in the inbox's merged list ->
 已完成 "PR 已合併", no button; else 閒置 "agent 閒置中，沒有等你的事" with 「看對話」 only when the app has a session
-of the workspace. When a rule before the Open rule wins while Open entries wait, the chip "另有 N 項待決定 ›"
+of the workspace. When a rule before the Open rule (a stop included) wins while Open entries wait, the chip "另有 N 項待決定 ›"
 (`DetailBannerOpenCount`) opens 規格.
 
 - 概要: 目標 (Goal, 16 px), three numbers (Decisions, 待決定 — orange while > 0 —, 驗收 case 通過
@@ -154,6 +156,66 @@ opens it again as a draft follow-up for the next review. Since the last submit, 
 過時的留言 at the bottom). 只看變更 (n) hides lines without a change or a new reply, with HiddenCount lines; the next
 submit clears the marks. Section chips show unresolved threads and changes per section.
 
+## Review stops and line questions (規格)
+
+The lead stops for the developer by writing `.sforge/review-stop.json` (`stops`: id, kind `mockup` | `spec-final` |
+`spec-mid`, version, ref, round, requestedAt); the app only reads it and appends the developer's answers to
+`.sforge/review-stop-answers.json` (`answers`: stopId, state `accepted` | `feedback` | `reviewed` | `approved`,
+sketch, round, at). Only the newest stop waits, while no answer names it: the highest mockup
+version, and of the spec stops (`spec-final` and `spec-mid` together) the latest requestedAt, at the same time the later
+one in the file; an older unanswered stop is superseded. A spec stop only takes answers of its round, and the newest one
+stays in the stop row once it is answered. The watcher
+treats review-stop.json like req.md. The app never edits req.md. An answer the app cannot read (an unknown state, no
+stopId) is skipped and the others still count; when an answer is appended and the rewrite would drop anything (a file
+that is not JSON, or a skipped answer), the old file is first copied byte for byte to
+`review-stop-answers.json.bad-<yyyyMMddHHmmss>` (`-2`, `-3`… within the same second) and a Snackbar says
+"回覆檔有讀不懂的內容，原檔已備份成 <name>". Every path that answers a stop does this (接受, 畫圖回饋, 規格 OK, 送出 review
+at a stop).
+
+A spec stop shows the stop row (`SpecReviewStop`) above the review bar: orange while it waits, the prompt
+(`SpecReviewPrompt`: "規格討論完了，等你定稿（第 N 輪）" or "agent 對 N 項沒把握，先請你看這幾項"), 下一個要確認 (`LowConfidenceNext`) and the
+primary button (`SpecApprove`): 「規格 OK，開始」 at spec-final, 「這幾項 OK，繼續」 at spec-mid. It is blocked by one
+reason at a time (`SpecApproveBlocked`): drafts or answers not sent ("有 N 則草稿，先送出 review"; 送出 review is then
+the primary button), at spec-final an unanswered Open entry ("還有 N 項待決定 ›", `SpecApproveBlockedLink` goes to
+it), or answers sent but not yet in Decisions ("等 agent 把回答寫進 Decisions"), then no session. Approve sends
+"規格 OK，開始" (or "這幾項 OK，繼續（<names>）") to the session first and records `approved` only after the send; the
+row turns green (`SpecApproveState` "你已核可規格 · HH:mm"), the banner and the badge drop the stop. 送出 review at a
+waiting stop records `reviewed` for its round: the row turns gray ("已送出 review（第 N 輪）· 等 agent 回覆") until the
+lead writes the next round. The row's second line then says what comes next: "agent 接著跑 spec gate，然後寫測試（target）。"
+after the approve of a spec-final stop (none after a spec-mid one), "agent 改完會再停下來，改過的行會標「改」。" after a
+review.
+
+Narrow windows: where a text and its buttons do not fit side by side (`TextAndActionsPanel`: the title row, the status
+banner, the stop row), the buttons go below the text and wrap. With the chat panel open the stop row is side by side at
+the default window size and stacked at 985 px; zh-TW / English heights: 51-82 / 51-114 px at 1280, 51-106 / 51-162 at 985,
+66-218 / 82-250 at 800 (the window's least width). The content below the header (`Scroller`, or the 草圖 tab) keeps at
+least 80 px: a header that does not fit above it scrolls (`DetailHeader`, a thin bar on its right), as at 800 x 800.
+The tab strip (`DetailTabs`) scrolls sideways under the wheel or the Tab key when the four tabs do not fit (zh-TW at 800,
+English at 985 and 800 with the badges of two stops), with a thin bar under it only then. The selected tab comes whole into
+view when it is selected (the banner's button too) and when the window gets narrower.
+
+Low confidence: a Decision with `review: needed` (its `review-why` under it) and a case with `review: needed` (its
+first line) are marked 要確認 (`LowConfidenceMark-<anchor>`, `LowConfidenceWhy-<anchor>` "為什麼：…") on an orange
+tint; ✓ 已確認 after approve. The review bar's chip "要確認 N" (`SectionNav-LowConfidence`) and 下一個要確認 step
+through them; 只看要確認（N） (`LowConfidenceOnlyToggle`, on by default at a spec-mid stop) shows only those lines
+(a case with all its lines).
+
+Review bar layout: always two rows, 64 px together, whatever the counts and texts are. Row 1: 要確認 N and the section
+chips (`SpecSectionChips`), all whole at the default window size with the chat panel open; in a narrower window the chips
+scroll sideways under the mouse wheel, with a thin scroll bar under them only then. Row 2: the toggles, the status (cut
+with … when there is no room), "N 則留言 · N 個回答" and 送出 review. Every jump of the tab (到規格, 下一個要確認,
+要確認 N, `OpenCardSource-<slug>`, `ThreadDecisionOpenLink-<slug>`, `SpecApproveBlockedLink`, `ThreadDecisionDoneLink`,
+the inbox's 來自規格留言) puts its target's top 24 px below the top of the scrolled area, even when it was already in
+view; the page keeps 80 px of room at the bottom so the last item can rise above the Snackbar. 概要's 到卡片 uses the
+same 24 px but scrolls only when the card is cut off or within 72 px of the bottom (the Snackbar).
+
+Line questions: an Open entry with `comment: c<n>` also shows as a decision card in that thread
+(`ThreadDecision-<slug>`, chip 待決定 / 已選，待送出 / 已送出, "也在 待決定 ›"); a pick there is the pick of its card
+in 待決定 (one hub draft) and goes with 送出 review. Its card in 待決定 names the source ("來自留言 c<n> ·
+<line> ›", `OpenCardSource-<slug>`, to the thread). While a card of the thread is unanswered, 解決 is disabled with
+"還有待決定沒有回答，先回答再解決". Once the agent writes a Decision with `comment: c<n>` the thread shows the receipt
+"✓ 已決定：<answer>，寫進 Decisions <name> ›" (`ThreadDecisionDone-<name>`, link to the Decision line).
+
 ## Entry points
 - `WorkspaceOpen-<id>` on a row of the workspace list.
 - `FinishedOpen-<id>` on a row of 已結束 (read-only).
@@ -163,6 +225,7 @@ submit clears the marks. Section chips show unresolved threads and changes per s
 | AutomationId | What it is |
 |---|---|
 | `DetailBack` | 「‹ 工作區」 |
+| `DetailHeader` | Everything above the tab's content, review bar included; scrolls only in a window too small for it |
 | `DetailTitle`, `DetailId`, `DetailBranch`, `DetailType` | Header texts |
 | `DetailOpenFolder`, `DetailOpenTerminal`, `DetailAbandon` | The header buttons |
 | `DetailAbandonDialog`, `DetailAbandonTitle` | The abandon dialog (Name = its title) and its title |
@@ -171,8 +234,9 @@ submit clears the marks. Section chips show unresolved threads and changes per s
 | `DetailAbandonReason`, `DetailAbandonReasonHelp`, `DetailAbandonReadError`, `DetailAbandonError`, `DetailAbandonBusy` | Reason box and help, read failure, abandon failure, progress line |
 | `DetailAbandonCancel`, `DetailAbandonRetry`, `DetailAbandonConfirm` | 取消, 重試 (after a failed read only), 放棄工作區 |
 | `DetailPhaseBar`, `DetailPhase-<name>` | The bar (Name = phase; control type Custom) and each segment's label |
-| `DetailTab-Summary`, `DetailTab-Spec`, `DetailTab-Checks` | Tab RadioButtons; the selected one: UIA SelectionItemPattern.IsSelected (only the selected tab's content ids are in the tree) |
-| `DetailBadge-Spec`, `DetailBadge-ChecksWaiting`, `DetailBadge-ChecksFailed` | Tab badges (only when shown) |
+| `DetailTabs` | The tab strip; a tab outside its rectangle is scrolled out (its IsOffscreen stays false) |
+| `DetailTab-Summary`, `DetailTab-Spec`, `DetailTab-Checks`, `DetailTab-Sketch` | Tab RadioButtons; the selected one: UIA SelectionItemPattern.IsSelected (only the selected tab's content ids are in the tree) |
+| `DetailBadge-Spec`, `DetailBadge-SpecReview`, `DetailBadge-ChecksWaiting`, `DetailBadge-ChecksFailed`, `DetailBadge-Sketch` | Tab badges (only when shown); the 草圖 tab and its ids are in [sketch.md](sketch.md) |
 | `DetailLoading`, `DetailError`, `DetailGone` | Page state lines |
 | `DetailBanner` | The status banner (Name = "<state>：<message>") |
 | `DetailState`, `NowText`, `NowTime` | The banner's state word, message and update time |
@@ -189,7 +253,7 @@ submit clears the marks. Section chips show unresolved threads and changes per s
 | `ProgressLine-<id>`, `ProgressMark-<id>`, `ProgressNote-<id>` | A Progress line (Name = step text), its mark and note |
 | `SpecGoal`, `SpecOpenGroup` | 規格: goal, and the Open group; its cards carry the inbox ids (`InboxCard-<ws>-<slug>`, `InboxCardQuestion-…`, `InboxCardOption-…-<n>` from 0, `InboxCardHint-…`, `InboxCardLocked-…`, `InboxSendAnswers-<ws>`, …: [inbox.md](inbox.md)) |
 | `Decision-<name>`, `Case-<id>`, `CaseGiven-<id>`, `CaseStep-<id>-<n>` | 規格: the commentable lines (Goal is `Goal`); `LineText-<anchor>`, `LineWhy-<anchor>` their texts |
-| `SpecReviewBar`, `SectionNav-<Goal\|Open\|Decisions\|Acceptance>`, `SpecSection_Open` | 規格: the review bar, its section chips, the 待決定 heading |
+| `SpecReviewBar`, `SpecSectionChips`, `SectionNav-<Goal\|Open\|Decisions\|Acceptance>`, `SpecSection_Open` | 規格: the two-row review bar, the chip strip of its first row, its section chips, the 待決定 heading |
 | `ChangesOnlyToggle`, `ReviewStatus`, `ReviewDraftCount`, `ReviewSubmit`, `SpecTabDraftCount` | 只看變更 (n), status text, "N 則留言 · N 個回答", 送出 review, the "N 草稿" tab badge (its Name: "N 草稿：N 則留言 · N 個回答") |
 | `ReviewSubmitPanel`, `ReviewOverallComment`, `ReviewSubmitConfirm`, `ReviewSubmitCancel` | The submit panel |
 | `ReviewConfirm`, `ReviewConfirmSend`, `ReviewConfirmCancel` | The confirmation beside a terminal's agent |
@@ -201,6 +265,10 @@ submit clears the marks. Section chips show unresolved threads and changes per s
 | `ThreadReply-<c>`, `ThreadResolve-<c>`, `ThreadReopen-<c>`, `ThreadExpand-<c>`, `ThreadReplyBox-<c>`, `ThreadReplyAdd-<c>`, `ThreadReplyCancel-<c>` | Thread actions; a resolved thread is one `ThreadExpand-<c>` line |
 | `FollowupText-<c>-<n>`, `FollowupDelete-<c>-<n>`, `CommentOutdated-<c>` | A follow-up draft of root `<c>`; the 過時 mark |
 | `ChangeMark-<anchor>`, `ChangeDiff-<anchor>`, `HiddenCount-<Goal\|Decisions\|Acceptance>` | 新／改／已刪 (right end of the row), the word diff, what 只看變更 hides |
+| `SpecReviewStop`, `SpecReviewPrompt`, `SpecApprove`, `SpecApproveBlocked`, `SpecApproveBlockedLink`, `SpecApproveState` | The stop row of a spec stop: prompt, approve, its blocked reason (text or the 還有 N 項待決定 › link), the state after an answer |
+| `LowConfidenceMark-<anchor>`, `LowConfidenceWhy-<anchor>`, `LowConfidenceNext`, `SectionNav-LowConfidence`, `LowConfidenceOnlyToggle` | 要確認 / ✓ 已確認, 為什麼：…, 下一個要確認, the "要確認 N" chip, 只看要確認（N） |
+| `ThreadDecision-<slug>`, `ThreadDecisionState-<slug>`, `ThreadDecisionOption-<slug>-<n>`, `ThreadDecisionOpenLink-<slug>` | An Open entry's card inside its thread (n from 0) and its 也在 待決定 › link |
+| `ThreadDecisionDone-<name>`, `ThreadDecisionDoneLink-<name>`, `OpenCardSource-<slug>` | The receipt in the thread and its link to the Decision; the source link on the card in 待決定 |
 | `ChecksManualTitle`, `ChecksAutoTitle`, `ChecksHint` | 驗收 section titles (hidden when the group has no case) and hint |
 | `Check-<id>`, `CheckResult-<id>`, `CheckBy-<id>`, `CheckNote-<id>`, `CheckEvidence-<id>` | 驗收: a case |
 | `DetailResultBanner`, `DetailResult`, `DetailClosed`, `DetailReason`, `DetailStopped`, `DetailDuration`, `DetailOpenPr` | Finished only: the result banner and its parts |
@@ -342,6 +410,38 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
 ### spec-review.lines / spec-review.diff / spec-review.store / spec-review.replies / spec-review.draft / spec-review.submit / spec-review.thread / spec-review.changes  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (SpecLinesTests, SpecDiffTests, ReviewStoreTests, ReviewRepliesTests, RepliesWatchTests, SpecReviewTests).
 
+### spec-review.final-stop / spec-review.low-confidence / spec-review.approve-blocked / spec-review.approve / spec-review.mid-stop / spec-review.submit-round / line-decision.card / line-decision.sync-send / line-decision.resolve-blocked / line-decision.done / mockup-review.banner-order  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (SpecReviewStopTests, LineDecisionTests,
+  MockupReviewTests, ReviewStopsTests, ReviewStopStoreTests, ReviewStopWatchTests).
+
+### spec-review.answered-hint  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=spec-review.answered-hint"` (SupersededStopTests, StopDetailTests).
+
+### spec-review.answers-backup  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=spec-review.answers-backup"` (ReviewStopAnswersBackupTests); the
+  Snackbar text in ReviewStopNoticeTests.
+
+### spec-review.layout  [agent]
+- Preconditions: the default window size with the chat panel open; a workspace (in the probe repository) whose req
+  has a spec-final stop in `.sforge/review-stop.json`, an Open entry with `comment: c1`, a Decision and a case with
+  `review: needed`, and `.sforge/review.json` with a sent c1 answered in `review-replies.md` (the files under the
+  task's `.sforge/scratch/verifier-notes/probe-workspace-files/` work, with the req's front matter of the new workspace).
+- Steps:
+  1. 規格 -> `SpecReviewBar` has two rows, the first with all four `SectionNav-*` chips whole (the right edge of
+     `SectionNav-Acceptance` inside `SpecSectionChips`) and no scroll bar; pick an answer -> `ReviewDraftCount` appears,
+     the bar keeps its height (read bounding rectangles with UI Automation; `sforge ui` has none), `SpecSection_Goal`
+     does not move; the chips stay whole with a draft comment too.
+     Window about 940 px wide: the chips scroll under the wheel, the thin scroll bar shows, the height is the same.
+  2. `LowConfidenceNext` (twice), `OpenCardSource-bulk-flash`, `ThreadDecisionOpenLink-bulk-flash` -> each target's top
+     is 24 px below the top of `Scroller`; a thread's first message is whole.
+  3. Window 985 and 800 px wide (800 high), chat panel open, zh-TW and en -> `SpecReviewPrompt`, `LowConfidenceNext`, the
+     blocked reason and `SpecApprove` lie whole inside `SpecReviewStop`; `Scroller` is at least 80 px high with the first
+     lines of the spec in it; the wheel over the header scrolls to 送出 review. Other states: rewrite review-stop.json,
+     review-stop-answers.json and the req while the app runs; review.json (a draft) only before the launch. Layout tests
+     of every state: NarrowDetailLayoutTests.
+  4. Light and dark theme (the Windows setting) -> chips and marks are readable.
+- Evidence: rectangles before and after, screenshots.
+
 ### spec-review.reply-fold / spec-review.tab-count-name  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (SpecReviewDisplayTests).
 
@@ -403,8 +503,10 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
   DetailMergeConfirmTests, ChatPanelAskByAppTests, AgentCardViewTests, DetailFocusCardViewTests).
 
 ### answer.live-question / answer.live-permission / answer.live-pr-auto / answer.live-merge  [agent]
-- Preconditions: Live cases in [chat-panel.md](chat-panel.md) (probe repository, haiku). The permission card needs the
-  session in 手動確認: in 自動 claude runs the command without asking.
+- Preconditions: Live cases in [chat-panel.md](chat-panel.md) (probe repository, haiku). A plain permission card needs
+  the session in 手動確認: in 自動 claude asks the app's permission tool only when a PreToolUse hook asks. The app
+  always passes the sforge guard as such a hook with `--settings`, so a guarded command (`git push origin --delete ...`)
+  brings its class A card in 自動 too, with or without the plugin (guard.auto-mode-asks).
 - Steps: ask the agent for AskUserQuestion (one single-select question; a Merge card 合併 / 先不要; a PR card exactly as
   forge's phases/pr.md step 6) or a guarded command (`git push origin --delete feat/does-not-exist`), then drive the
   card by the ids above. live-pr-auto: a phase-pr workshop whose branch is merged into develop (e.g. reset the branch

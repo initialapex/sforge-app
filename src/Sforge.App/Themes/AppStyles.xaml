@@ -1,6 +1,7 @@
 <!-- The app's own styles. Colors come from Palette.*.xaml through DynamicResource, so a light/dark switch updates them. -->
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
                     xmlns:views="clr-namespace:Sforge.App.Views"
                     xmlns:chrome="clr-namespace:Sforge.App.Views.Chrome">
 
@@ -26,6 +27,32 @@
     <views:PresenceToVisibilityConverter x:Key="PresenceToVisibilityConverter" />
     <views:NoBreakShortcutConverter x:Key="NoBreakShortcutConverter" />
     <views:InverseBooleanToVisibilityConverter x:Key="InverseBooleanToVisibilityConverter" />
+
+    <!-- A 6 px scroll bar. The toolkit sets the bar's size in a trigger, so only a trigger overrides it. -->
+    <Style x:Key="App.ThinScrollBar" TargetType="ScrollBar" BasedOn="{StaticResource MaterialDesignScrollBarMinimal}">
+        <Setter Property="materialDesign:ScrollBarAssist.ThumbHeight" Value="4" />
+        <Setter Property="materialDesign:ScrollBarAssist.ThumbWidth" Value="4" />
+        <Style.Triggers>
+            <Trigger Property="Orientation" Value="Horizontal">
+                <Setter Property="MinHeight" Value="0" />
+                <Setter Property="Height" Value="6" />
+            </Trigger>
+            <Trigger Property="Orientation" Value="Vertical">
+                <Setter Property="MinWidth" Value="0" />
+                <Setter Property="Width" Value="6" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- A row that scrolls sideways when it does not fit: a thin bar under it, in 6 px that the row keeps free. -->
+    <Style TargetType="views:SidewaysScrollViewer" BasedOn="{StaticResource {x:Type ScrollViewer}}">
+        <Style.Resources>
+            <Style TargetType="ScrollBar" BasedOn="{StaticResource App.ThinScrollBar}" />
+        </Style.Resources>
+        <Setter Property="HorizontalScrollBarVisibility" Value="Auto" />
+        <Setter Property="VerticalScrollBarVisibility" Value="Disabled" />
+        <Setter Property="Focusable" Value="False" />
+    </Style>
 
     <!-- Paths, versions, and commands. -->
     <FontFamily x:Key="App.Font.Mono">Cascadia Mono, Consolas</FontFamily>

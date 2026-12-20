@@ -10,7 +10,7 @@ namespace Sforge.App.Core.Hub;
 /// <summary>
 /// Keeps the app's conversations on disk (history-files decision): <c>&lt;data folder&gt;\sessions\&lt;id&gt;\session.json</c> and
 /// <c>events.jsonl</c>, one line per conversation input, without the text pieces. After the first successful list of a
-/// repository it restores that repository's sessions into the hub; a session whose workspace a successful list of its
+/// repository, the current one or another one of the open group, it restores that repository's sessions into the hub; a session whose workspace a successful list of its
 /// repository no longer has loses its folder. A chat keeps its folder until the developer deletes it (keep-chats).
 /// </summary>
 /// <remarks>
@@ -68,13 +68,19 @@ public sealed class SessionHistory : IDisposable
         var state = e.State;
         Action? work = e.Input switch
         {
-            WorkspacesListed when state.RepositoryPath is { } repository => () =>
+            WorkspacesListed listed when state.RepositoryPath is not null && !listed.IsLate(state) => () =>
             {
                 Link([.. e.Changes.OfType<ChatLinked>()]);
-                Follow(Normalize(repository), state);
+                Follow(state);
+            },
+            RepositoryRead { Loaded: true } read when state.Others.ContainsKey(read.Repository) => () =>
+            {
+                Link([.. e.Changes.OfType<ChatLinked>()]);
+                Follow(state.In(read.Repository)!);
             },
             AgentSessionOpened opened => () => Open(opened, state),
             ChatHidden hidden => () => Append(hidden.SessionId, hidden),
+            PendingTaskRemoved removed => () => Append(removed.SessionId, removed),
             ChatDeleted deleted => () => Forget(deleted.SessionId),
             AgentSessionEnded ended => () => Append(ended.SessionId, ended),
             AgentFailureDismissed dismissed => () => Append(dismissed.SessionId, dismissed),
@@ -94,6 +100,9 @@ public sealed class SessionHistory : IDisposable
             ChatEventReceived { Event: not (TextDelta or SessionStarted or SubagentsChanged) } received => () =>
             {
                 Append(received.Event.SessionId, received);
+
+                // link-on-enter: a chat linked by entering its worktree restores linked, also before any hook wrote.
+                Link([.. e.Changes.OfType<ChatLinked>()]);
                 if (received.Event is TurnCompleted turn && _records.TryGetValue(turn.SessionId, out var record))
                 {
                     Save(turn.SessionId, record with { LastTotalCostUsd = turn.TotalCostUsd });
@@ -132,13 +141,17 @@ public sealed class SessionHistory : IDisposable
     {
         if (!_records.ContainsKey(opened.SessionId))
         {
-            if (state.RepositoryPath is not { } repository)
+            if ((opened.Repository ?? state.RepositoryPath) is not { } repository)
             {
                 return;
             }
 
-            var path = opened.WorkingDirectory ?? state.Workspaces.FirstOrDefault(w => w.Id == opened.WorkspaceId)?.Path ?? string.Empty;
-            Save(opened.SessionId, new Record(Normalize(repository), opened.WorkspaceId ?? string.Empty, "lead", opened.Name, path, null) { IsChat = opened.IsChat });
+            var path = opened.WorkingDirectory ?? state.In(repository)?.Workspaces.FirstOrDefault(w => w.Id == opened.WorkspaceId)?.Path ?? string.Empty;
+            Save(opened.SessionId, new Record(Normalize(repository), opened.WorkspaceId ?? string.Empty, "lead", opened.Name, path, null)
+            {
+                IsChat = opened.IsChat,
+                IsNewTask = opened.IsNewTask,
+            });
         }
 
         Append(opened.SessionId, opened);
@@ -181,8 +194,9 @@ public sealed class SessionHistory : IDisposable
 
     // A successful list of the repository: its earlier sessions come back once, and those of ended workspaces go; a chat
     // stays, also one whose workspace ended (keep-chats).
-    private void Follow(string repository, HubState state)
+    private void Follow(HubState state)
     {
+        var repository = Normalize(state.RepositoryPath!);
         var restore = new List<Guid>();
         if (_restored.Add(repository))
         {
@@ -205,7 +219,7 @@ public sealed class SessionHistory : IDisposable
 
         foreach (var id in restore)
         {
-            Run(() => Restore(id, _records[id]));
+            Run(() => Restore(id, _records[id], state.RepositoryPath!));
         }
     }
 
@@ -235,7 +249,8 @@ public sealed class SessionHistory : IDisposable
         return records;
     }
 
-    private void Restore(Guid id, Record record)
+    // The hub gets the repository as it spells it itself.
+    private void Restore(Guid id, Record record, string repository)
     {
         var file = Path.Combine(FolderOf(id), EventsFile);
         var text = File.Exists(file) ? File.ReadAllText(file) : string.Empty;
@@ -264,8 +279,10 @@ public sealed class SessionHistory : IDisposable
         var workspaceId = record.WorkspaceId.Length > 0 ? record.WorkspaceId : null;
         _hub.Apply(new SessionRestored(id, workspaceId, record.Name, inputs, inputs.Count > 0 ? inputs[^1].At : _time.GetUtcNow())
         {
+            Repository = repository,
             IsChat = record.IsChat,
             WorkingDirectory = record.IsChat ? record.WorkingDirectory : null,
+            IsNewTask = record.IsNewTask,
         });
     }
 
@@ -308,6 +325,7 @@ public sealed class SessionHistory : IDisposable
                     new JsonDerivedType(typeof(PermissionRequested), "permission"),
                     new JsonDerivedType(typeof(PermissionResolved), "answer"),
                     new JsonDerivedType(typeof(ChatHidden), "hidden"),
+                    new JsonDerivedType(typeof(PendingTaskRemoved), "pendingRemoved"),
                 },
             };
         }
@@ -325,6 +343,7 @@ public sealed class SessionHistory : IDisposable
                     new JsonDerivedType(typeof(TurnCompleted), "turn"),
                     new JsonDerivedType(typeof(PermissionModeChanged), "mode"),
                     new JsonDerivedType(typeof(SubagentEnded), "subagentEnded"),
+                    new JsonDerivedType(typeof(WorktreeEntered), "worktree"),
                 },
             };
         }
@@ -337,5 +356,8 @@ public sealed class SessionHistory : IDisposable
     private sealed record Record(string Repository, string WorkspaceId, string Role, string Name, string WorkingDirectory, decimal? LastTotalCostUsd)
     {
         public bool IsChat { get; init; }
+
+        /// <summary>A chat started from the workspaces page to open a new task (pending-model); false in older records.</summary>
+        public bool IsNewTask { get; init; }
     }
 }

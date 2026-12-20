@@ -31,9 +31,18 @@ public partial class WorkspacesViewModel : ObservableObject
     /// <summary>The groups in the order the page shows them.</summary>
     private static readonly string[] GroupOrder = ["waiting", "running", "idle"];
 
+    private readonly ForgeHub _hub;
     private readonly IWorkspaceSource _source;
     private readonly Localizer _localizer;
     private readonly TimeProvider _time;
+
+    // The new-task box and its rows (new-task-entry, pending-model); null in the constructors without them.
+    private readonly IConversations? _conversations;
+    private readonly IAgentSessions? _sessions;
+    private readonly IClaudeAvailability? _claude;
+
+    // The new-task texts of the group's repositories that are not shown.
+    private readonly KeptByRepository<string> _newTaskTexts;
 
     private readonly IWorkspaceOpener? _opener;
     private readonly IChatPanel? _chat;
@@ -92,6 +101,8 @@ public partial class WorkspacesViewModel : ObservableObject
         _links = links;
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(localizer);
+        _hub = hub;
+        _newTaskTexts = new(hub.State.RepositoryPath);
         _source = source;
         _localizer = localizer;
         _time = time;
@@ -110,6 +121,8 @@ public partial class WorkspacesViewModel : ObservableObject
 
         // Relative times are recomputed on every hub change, so they are at most one safety refresh (60 s) old.
         // Of a conversation the rows show only whether the agent works: its other inputs (many a second) do not rebuild them.
+        // A chat that links to its workspace through its own stream (link-on-enter) changes a row too: its new task's row
+        // becomes the workspace's.
         hub.Changed += (_, e) =>
         {
             if (!e.IsConversationOnly)
@@ -118,6 +131,38 @@ public partial class WorkspacesViewModel : ObservableObject
             }
         };
         Build(hub.State);
+    }
+
+    /// <summary>
+    /// The container's constructor with the new-task box (new-task-entry): <paramref name="conversations"/> starts the
+    /// chat, <paramref name="sessions"/> restarts a failed one, <paramref name="claude"/> says whether Claude Code was found.
+    /// </summary>
+    public WorkspacesViewModel(
+        ForgeHub hub,
+        IWorkspaceSource source,
+        Localizer localizer,
+        TimeProvider time,
+        IWorkspaceOpener? opener,
+        IChatPanel? chat,
+        IArchiveReader? archive,
+        ILinkOpener? links,
+        IConversations? conversations,
+        IAgentSessions? sessions,
+        IClaudeAvailability? claude)
+        : this(hub, source, localizer, time, opener, chat, archive, links)
+    {
+        _conversations = conversations;
+        _sessions = sessions;
+        _claude = claude;
+        if (claude is not null)
+        {
+            claude.Changed += (_, _) =>
+            {
+                OnPropertyChanged(nameof(IsNewTaskAvailable));
+                OnPropertyChanged(nameof(NewTaskUnavailableText));
+                StartNewTaskCommand.NotifyCanExecuteChanged();
+            };
+        }
     }
 
     public string Title { get; }
@@ -180,6 +225,102 @@ public partial class WorkspacesViewModel : ObservableObject
     [RelayCommand]
     private void Open(WorkspaceRowViewModel row) => _opener?.Open(row.Id);
 
+    /// <summary>The new-task box (NewTaskBox): one sentence of what to do (new-task-entry).</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(StartNewTaskCommand))]
+    private string _newTaskText = string.Empty;
+
+    /// <summary>True while 進行中 is selected: the new-task box shows only there (NewTaskPanel).</summary>
+    public bool IsNewTaskVisible => !ShowFinished;
+
+    /// <summary>False when Claude Code was not found: the box and 開始 are disabled and the reason shows.</summary>
+    public bool IsNewTaskAvailable => _claude?.IsAvailable ?? true;
+
+    /// <summary>The reason the box is disabled (NewTaskUnavailableText); null while it is available.</summary>
+    public string? NewTaskUnavailableText => IsNewTaskAvailable ? null : _localizer.Get("workspaces.newTask.unavailable");
+
+    /// <summary>The box's placeholder.</summary>
+    public string NewTaskPlaceholder => _localizer.Get("workspaces.newTask.placeholder");
+
+    /// <summary>The hint under the box (NewTaskHint).</summary>
+    public string NewTaskHint => _localizer.Get("workspaces.newTask.hint");
+
+    /// <summary>The 開始 button (NewTaskStart).</summary>
+    public string NewTaskStartLabel => _localizer.Get("workspaces.newTask.start");
+
+    /// <summary>再試一次 of a failed new task's row.</summary>
+    public string RetryLabel => _localizer.Get("workspaces.pending.retry");
+
+    /// <summary>移除 of a new task's row.</summary>
+    public string RemoveLabel => _localizer.Get("workspaces.pending.remove");
+
+    /// <summary>The phase column of a new task's row: it has no phase before its workspace exists.</summary>
+    public string NoPhaseText => _localizer.Get("workspaces.pending.noPhase");
+
+    /// <summary>
+    /// Ctrl+Enter and 開始: starts a chat that opens a new task, clears the box, and shows the chat in the panel without
+    /// taking the focus (after-send). A start that failed keeps the text, so nothing typed is lost.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanStartNewTask))]
+    private async Task StartNewTaskAsync()
+    {
+        var home = RepositoryHome.Of(_hub);
+        var text = NewTaskText;
+        var id = await _conversations!.StartNewTaskAsync(text.Trim()).ConfigureAwait(true);
+        if (id is not { } session)
+        {
+            return;
+        }
+
+        // The box shows the text of another repository by now; its panel has no such chat either.
+        if (!home.IsCurrent)
+        {
+            if (_newTaskTexts.Of(home.Repository) == text)
+            {
+                _newTaskTexts.Put(home.Repository, string.Empty);
+            }
+
+            return;
+        }
+
+        // What was typed while it started stays.
+        if (string.Equals(NewTaskText, text, StringComparison.Ordinal))
+        {
+            NewTaskText = string.Empty;
+        }
+
+        _chat?.ShowSession(session);
+    }
+
+    private bool CanStartNewTask() => _conversations is not null && IsNewTaskAvailable && !string.IsNullOrWhiteSpace(NewTaskText);
+
+    /// <summary>對話 of a new task's row (PendingChat-&lt;sid&gt;): the panel shows its chat.</summary>
+    [RelayCommand]
+    private void ChatPending(PendingRowViewModel row) => _chat?.ShowSession(row.SessionId);
+
+    /// <summary>再試一次 of a failed new task (PendingRetry-&lt;sid&gt;): the same session starts again (pending-retry).</summary>
+    [RelayCommand]
+    private async Task RetryPendingAsync(PendingRowViewModel row)
+    {
+        if (_sessions is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _sessions.RestartAsync(row.SessionId).ConfigureAwait(true);
+        }
+        catch (InvalidOperationException)
+        {
+            // Nothing is left to restart: the row and its chat still say that it failed.
+        }
+    }
+
+    /// <summary>移除 of a new task's row (PendingRemove-&lt;sid&gt;): only the row goes, the chat stays (pending-remove).</summary>
+    [RelayCommand]
+    private void RemovePending(PendingRowViewModel row) => _hub.Apply(new PendingTaskRemoved(row.SessionId, _time.GetUtcNow()));
+
     /// <summary>進行中 (WorkspacesFilter-Active).</summary>
     public string ActiveFilterText { get; }
 
@@ -198,6 +339,7 @@ public partial class WorkspacesViewModel : ObservableObject
     /// <summary>True while 已結束 is selected; false (進行中) at the start (finished-design).</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowActive))]
+    [NotifyPropertyChangedFor(nameof(IsNewTaskVisible))]
     private bool _showFinished;
 
     /// <summary>True while 進行中 is selected: the other radio button of the filter.</summary>
@@ -425,6 +567,10 @@ public partial class WorkspacesViewModel : ObservableObject
         return [.. Phases.Select((_, k) => at < 0 || k > at ? PhaseSegment.Todo : k < at ? PhaseSegment.Done : PhaseSegment.Current)];
     }
 
+    /// <summary>"verify · 4/6"; an unknown phase alone.</summary>
+    internal static string PhaseText(string phase) =>
+        Array.IndexOf(Phases, phase) is >= 0 and var at ? $"{phase} · {at + 1}/{Phases.Length}" : phase;
+
     /// <summary>The key of a <see cref="WorkspaceStatus"/> in the list and on the detail page: waiting, running, idle, or failed.</summary>
     internal static string StateKey(SessionActivity activity) => activity switch
     {
@@ -446,9 +592,15 @@ public partial class WorkspacesViewModel : ObservableObject
 
     private void Build(HubState state)
     {
-        _liveCount = state.Workspaces.Count;
+        if (_newTaskTexts.HasSwitched(state, () => NewTaskText, out var typed, out var isLeftKept) && (typed is not null || isLeftKept))
+        {
+            NewTaskText = typed ?? string.Empty;
+        }
+
+        var pending = PendingRows(state);
+        _liveCount = state.Workspaces.Count + pending.Count;
         _liveLoading = state.RepositoryPath is not null && !state.Loaded;
-        _liveEmpty = state.Loaded && state.Workspaces.Count == 0;
+        _liveEmpty = state.Loaded && state.Workspaces.Count == 0 && pending.Count == 0;
         _liveError = state.Error is { } error ? _localizer.Format("workspaces.error", error) : null;
         TrackArchive(state);
         RefreshText = state.Refreshing ? _localizer.Get("workspaces.refreshing")
@@ -462,23 +614,84 @@ public partial class WorkspacesViewModel : ObservableObject
         Groups.Clear();
         foreach (var key in GroupOrder)
         {
-            // A workspace whose agent failed waits for the developer too: first in 等你.
+            // A workspace whose agent failed waits for the developer too: first in 等你. So does a new task whose claude
+            // did not start, above every row of 等你; the new tasks are above the workspaces of their group.
             var own = all.Where(r => r.StateKey == key);
             var rows = key == "waiting" ? [.. all.Where(r => r.IsFailed), .. own] : own.ToArray();
-            if (rows.Length > 0)
+            var mine = pending.Where(r => r.StateKey == key);
+            PendingRowViewModel[] news = key == "waiting" ? [.. pending.Where(r => r.StateKey == "failed"), .. mine] : [.. mine];
+            if (rows.Length + news.Length > 0)
             {
-                Groups.Add(new WorkspaceGroupViewModel(key, _localizer.Get("workspaces.state." + key), rows.Length, rows));
+                Groups.Add(new WorkspaceGroupViewModel(key, _localizer.Get("workspaces.state." + key), rows.Length + news.Length, rows) { PendingRows = news });
             }
         }
 
         ShowView();
     }
 
+    // The new tasks whose chat has not linked to a workspace and whose row was not removed, newest first (pending-row).
+    private List<PendingRowViewModel> PendingRows(HubState state) =>
+        [.. state.ShownSessions
+            .Where(s => s.IsNewTask && s.WorkspaceId is null && !s.HiddenFromPending)
+            .Select(s => (Session: s, First: state.Transcripts.GetValueOrDefault(s.SessionId)?.Entries.OfType<DeveloperMessage>().FirstOrDefault()))
+            .OrderByDescending(p => p.First?.At ?? p.Session.At)
+            .Select(p => PendingRow(state, p.Session, p.First))];
+
+    // Its state comes from its chat (pending-model): failed when claude did not start, running while a turn runs and
+    // nothing waits for an answer, otherwise waiting for the developer (pending-no-workspace).
+    private PendingRowViewModel PendingRow(HubState state, AgentSessionInfo session, DeveloperMessage? first)
+    {
+        var request = first is null ? session.Name : NewTaskPrompt.RequestOf(first.Text);
+        var key = WorkspaceSessions.TurnActivityOf(state, session) switch
+        {
+            SessionActivity.Failed => "failed",
+            SessionActivity.Working => "running",
+            _ => "waiting",
+        };
+        var status = key switch
+        {
+            "failed" => _localizer.Format("workspaces.pending.failed", Reason(session)),
+            "running" => _localizer.Get("workspaces.pending.creating"),
+            _ => _localizer.Get("workspaces.pending.noWorkspace"),
+        };
+        return new PendingRowViewModel(
+            session.SessionId,
+            FirstLine(request) ?? session.Name,
+            request,
+            status,
+            key,
+            _localizer.Get("workspaces.state." + key),
+            Sent(first?.At ?? session.At));
+    }
+
+    private string Reason(AgentSessionInfo session) => Reason(_localizer, session);
+
+    /// <summary>Why a new task's claude did not start: the last line it wrote before it ended, else its exit code.</summary>
+    internal static string Reason(Localizer localizer, AgentSessionInfo session) =>
+        session.StdErrTail?.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.Length > 0)
+        ?? localizer.Format("inbox.failed.detail", session.ExitCode ?? -1);
+
+    // 剛剛送出 under a minute, then whole minutes, hours (under a day), and days.
+    private string Sent(DateTimeOffset at)
+    {
+        var age = _time.GetUtcNow() - at;
+        return age < TimeSpan.FromMinutes(1) ? _localizer.Get("workspaces.pending.sentJustNow")
+            : age < TimeSpan.FromHours(1) ? _localizer.Format("workspaces.pending.sentMinutes", (int)age.TotalMinutes)
+            : age < TimeSpan.FromDays(1) ? _localizer.Format("workspaces.pending.sentHours", (int)age.TotalHours)
+            : _localizer.Format("workspaces.pending.sentDays", (int)age.TotalDays);
+    }
+
+    private static string? FirstLine(string text)
+    {
+        var line = text.Split('\n', 2)[0].Trim();
+        return line.Length == 0 ? null : line;
+    }
+
     // Another repository starts on 進行中 and forgets the archive (a read still running is dropped); a workspace that
     // left the live list makes the archive stale (archive-reads).
     private void TrackArchive(HubState state)
     {
-        if (!string.Equals(state.RepositoryPath, _repository, StringComparison.OrdinalIgnoreCase))
+        if (!RepositoryPaths.Same(state.RepositoryPath, _repository))
         {
             _repository = state.RepositoryPath;
             _archiveReads++;
@@ -508,7 +721,6 @@ public partial class WorkspacesViewModel : ObservableObject
 
     private WorkspaceRowViewModel Row(WorkspaceInfo workspace, WorkspaceStatus status, WorkspaceInboxCounts? counts)
     {
-        var at = Array.IndexOf(Phases, workspace.Phase);
         var key = StateKey(status.Activity);
         return new WorkspaceRowViewModel(
             workspace.Id,
@@ -516,7 +728,7 @@ public partial class WorkspacesViewModel : ObservableObject
             workspace.Type,
             ShowTerminal: status.IsTerminal,
             _localizer.Get("workspaces.terminal"),
-            at < 0 ? workspace.Phase : $"{workspace.Phase} · {at + 1}/{Phases.Length}",
+            PhaseText(workspace.Phase),
             Segments(workspace.Phase),
             key,
             _localizer.Get("workspaces.state." + key),
@@ -563,6 +775,9 @@ public sealed record WorkspaceGroupViewModel(string Key, string Title, int Count
 {
     public string AutomationId => $"WorkspaceGroup-{Key}";
 
+    /// <summary>The new tasks shown above <see cref="Rows"/>, newest first (pending-row); <see cref="Count"/> counts them.</summary>
+    public IReadOnlyList<PendingRowViewModel> PendingRows { get; init; } = [];
+
     // UI Automation names the list item after it.
     public override string ToString() => Title;
 }
@@ -588,6 +803,32 @@ public sealed record WorkspaceRowViewModel(
 
     /// <summary>True when the workspace's app session ended on its own: state 已停止（錯誤）, red dot and border, first in 等你.</summary>
     public bool IsFailed { get; init; }
+
+    // UI Automation names the list item after it.
+    public override string ToString() => Title;
+}
+
+/// <summary>
+/// A new task started from the workspaces page whose chat has not linked to a workspace yet (pending-row):
+/// <see cref="StateKey"/> is running (正在建立工作區…), failed (claude did not start; 再試一次) or waiting (the turn
+/// ended without a workspace). <see cref="Title"/> is the first line of the request, <see cref="Request"/> all of it.
+/// </summary>
+public sealed record PendingRowViewModel(
+    Guid SessionId,
+    string Title,
+    string Request,
+    string StatusText,
+    string StateKey,
+    string StateText,
+    string TimeText)
+{
+    /// <summary>True when claude did not start: 再試一次 shows.</summary>
+    public bool CanRetry => StateKey == "failed";
+
+    /// <summary>True when the row can be removed (failed or waiting); a running one cannot.</summary>
+    public bool CanRemove => StateKey != "running";
+
+    public string AutomationId => $"PendingRow-{SessionId}";
 
     // UI Automation names the list item after it.
     public override string ToString() => Title;

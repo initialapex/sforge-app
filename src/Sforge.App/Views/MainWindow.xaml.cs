@@ -38,14 +38,20 @@ public partial class MainWindow : Window
     }
 
     // A message's action button (看對話 after answers were sent, 立即重新啟動 after a language change) carries an
-    // AutomationId. The toolkit's style comes
-    // from the Snackbar's theme style, whose resources are not reachable by key, so it is extended once it is applied.
+    // AutomationId and the text color for the bar, which is dark in the light theme and light in the dark one: the
+    // toolkit's own choice, the theme's secondary color, is not readable there. The resource reference follows a theme
+    // switch. The toolkit's style comes from the Snackbar's theme style, whose resources are not reachable by key, so it
+    // is extended once it is applied.
     private void OnSnackbarLoaded(object sender, RoutedEventArgs e)
     {
         MainSnackbar.Loaded -= OnSnackbarLoaded;
         MainSnackbar.ActionButtonStyle = new Style(typeof(Button), MainSnackbar.ActionButtonStyle)
         {
-            Setters = { new Setter(AutomationProperties.AutomationIdProperty, "MainSnackbarAction") },
+            Setters =
+            {
+                new Setter(AutomationProperties.AutomationIdProperty, "MainSnackbarAction"),
+                new Setter(ForegroundProperty, new DynamicResourceExtension("App.Brush.SnackbarAction")),
+            },
         };
     }
 
@@ -144,6 +150,19 @@ public partial class MainWindow : Window
         menu.PlacementTarget = RepoButton;
         menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
         menu.IsOpen = true;
+    }
+
+    // Focus starts on the repository that is shown, so the arrows move from it to the others of its group.
+    private void OnRepoMenuOpened(object sender, RoutedEventArgs e)
+    {
+        var menu = (ContextMenu)sender;
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+        {
+            if (menu.Items.OfType<RepoMenuRepository>().FirstOrDefault(r => r.IsCurrent) is { } current)
+            {
+                (menu.ItemContainerGenerator.ContainerFromItem(current) as MenuItem)?.Focus();
+            }
+        });
     }
 
     // The language menu opens below its button with the right edges aligned: the button sits near the window's right

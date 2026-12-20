@@ -192,7 +192,7 @@ public sealed class ChatsSelectionTests : IDisposable
         Assert.Equal(nameof(WorkspacesViewModel), shell.OtherPage);
         Assert.Same(chats, shell.Chats);
         Reply(C1, "done");
-        shell.SelectedNavigationItem = shell.NavigationItems[2];
+        shell.SelectedNavigationItem = shell.NavigationItems.Single(i => i.AutomationId == "NavChat");
         Assert.Null(shell.OtherPage);
         Assert.True(chats.Selected?.IsDraft);
         chats.Selected = Row(chats, C1);

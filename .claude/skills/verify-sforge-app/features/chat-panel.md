@@ -6,6 +6,13 @@ focus: opening a detail page switches it, a row's 「對話」, an inbox item's 
 it and expand it; every other page keeps the last one. Before any it reads 打開一個工作區就會在這裡看到它的 agent 對話.
 A workspace that left the list keeps its conversation with a disabled composer until another is picked.
 
+The panel also shows a chat that has no workspace yet: a send from the workspaces page's new-task box, or a new task's
+「對話」 ([workspaces.md](workspaces.md)), expands it on that chat without taking the focus. The header has the request's
+first line as title, the chat's state and 停止 while it works; the composer continues the chat under the key
+`session-<session id>`. Once the chat links ([chats.md](chats.md)) the panel shows it as its workspace's conversation, with
+no jump. A new task's first message shows only the request; the `/sforge:forge` line and the instruction ahead of it go to
+the agent but are not shown, here and on the 對話 page (workspaces.new-task-first-message).
+
 The first message starts the agent (`/sforge:forge` is filled in); later ones go to its stdin, also while it works,
 and a message after claude ended, or after an app restart, resumes the conversation that was current: the id of claude's
 last init line, which `/clear` changes (the app's own id stays the session's key and folder name). The panel keeps the
@@ -41,7 +48,8 @@ DOMPurify; a link opens in the browser.
 
 ## Entry points
 - `WorkspaceChat-<id>` (list row), `NowChat` and `NowAction` (detail), `InboxItemChat-<workspace id>` and 看記錄 (inbox),
-  `ChatRow-ws-<workspace id>` (對話 page, [chats.md](chats.md)).
+  `ChatRow-ws-<workspace id>` (對話 page, [chats.md](chats.md)); a chat without a workspace: `NewTaskStart` or Ctrl+Enter
+  in `NewTaskBox`, and `PendingChat-<session id>` ([workspaces.md](workspaces.md)).
 
 ## Native AutomationIds
 
@@ -73,13 +81,16 @@ Set the box and send from a check:
 ## Live cases: the probe repository
 
 Live cases start a real, logged-in claude (a few cents each), only in `%USERPROFILE%\.sforge\probe\repo`, and only with
-`--claude-args`, which keeps the developer's Claude settings, plugins and MCP servers out. Make a workspace there with
+`--claude-args`, which keeps the developer's Claude settings, plugins and MCP servers out and loads only the sforge
+plugin with `--plugin-dir`, as a developer has it (its hooks run next to the guard hook the app always passes with
+`--settings`). Make a workspace there with
 `sforge start --type feat --name <new name> --title "Probe chat"` (`$env:CLAUDE_CODE_SESSION_ID` set to a fixture name,
 see [workspaces.md](workspaces.md)) and remove it at the end with `sforge abandon <id> --yes --reason verify`.
 
 ```powershell
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9333'
-$claudeArgs = '--setting-sources project --strict-mcp-config --model haiku'
+$plugin = '<the sforge plugin folder>'   # e.g. %USERPROFILE%\.claude\plugins\cache\sforge\sforge\<version>; no spaces
+$claudeArgs = "--setting-sources project --strict-mcp-config --model haiku --plugin-dir $plugin"
 & $sforge ui launch $exe --args "--data-dir `"$data`" --locale zh-TW --repo `"$env:USERPROFILE\.sforge\probe\repo`" --sforge `"$cli`" --claude-args \`"$claudeArgs\`"" --timeout 20
 ```
 

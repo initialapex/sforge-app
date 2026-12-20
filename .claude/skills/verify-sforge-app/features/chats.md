@@ -11,23 +11,31 @@ selection, a composer's unsent text, opened tool outputs and the draft's prompt 
 - New chat (`NewChatButton`, or Ctrl+N anywhere in the app): the 對話 page with a selected draft row 新對話 · 尚未送出
   on top and the prompt 要做什麼? in the middle, its box focused. Ctrl+Enter starts a headless claude in the
   repository root with no workspace (`AgentSessions.StartChatAsync`); the row is titled with the prompt's first line,
-  also when claude fails to start. Several chats run at once. Selecting another row without typing drops the draft.
+  also when claude fails to start: the draft is gone and the chat shows the message, the reason and 再試一次. Several chats run at once. Selecting another row without typing drops the draft.
 - Several unsent drafts: Ctrl+N or 新對話 while a draft holds text keeps it as its own row (titled with its first
   line, 尚未送出, with delete) and selects a new empty draft; a selected empty draft is reused. Drafts are on top,
   newest first, and live only while the app runs. Each has its own key: `ChatRow-draft`, then `ChatRow-draft-2`, ...
   (never reused in a run); the page's `draft` message names it. Selecting a draft puts the focus in its box, so the
   Delete key deletes a draft only from the list (Tab from the search box); its delete button works on hover or
   selection. A chat's own unsent composer text is kept per chat, as before.
-- When `sforge list` names a chat's session under a workspace, the row gets the workspace chip (new until the
-  conversation is opened) and the conversation shows the green 已開工作區 card; 到工作區 and the chip open the
-  workspace detail. The chat keeps its own working directory when it resumes.
+- A chat links to a workspace the moment its lead's EnterWorktree result arrives (`tool_use_result.worktreePath` of a
+  main-agent line, not an error; `ClaudeSession` raises `WorktreeEntered`): the listed workspace whose path is that
+  folder (full path, either separator, no trailing one, any case) gets it, before any hook wrote a session file. A
+  worktree the list does not have yet links on the next list. `sforge list` naming the chat's session under a workspace
+  links it too. Only unlinked chats move: a workspace's session or a linked chat that enters another worktree stays. The
+  link is saved in the session history, so a restart keeps it. A linked row gets the workspace chip (new until the
+  conversation is opened) and the conversation shows the green 已開工作區 card; 到工作區 and the chip open the workspace
+  detail. The chat keeps its own working directory when it resumes.
+- A chat started from the workspaces page's new-task box ([workspaces.md](workspaces.md)) is titled with the request's
+  first line, without the `/sforge:forge` line and instruction sent ahead of it.
 - Delete (hover, selected row or the Delete key; chats only, not workspace conversations): the row turns into
   刪除「title」? with focus on 刪除; Enter deletes, Esc cancels. A running chat is stopped first. A deleted linked chat
   leaves the list; its workspace keeps the conversation as `ChatRow-ws-<workspace id>`.
 - Search (Ctrl+F on this page) matches titles and last replies, case-insensitive; no match shows
   沒有符合「…」的對話 and 清除搜尋. With no conversation at all the page shows only the empty text, whatever the search
   box holds (no-chats-wins); the two never show together.
-- A failed chat shows 失敗 and 再試一次 (resumes the same session); a chat whose Claude Code transcript is gone is
+- A failed chat shows 失敗 and 再試一次 (resumes the same session; when its claude did not start or ended before it
+  answered, it sends the first message again, which the chat still holds once); a chat whose Claude Code transcript is gone is
   read-only: the composer is replaced by a note and 開新對話.
 - The inbox's permission or failure of a chat without a workspace carries the chat's title; that title opens the chat
   here (`InboxItemChat-<session id>`). Chats are kept across restarts (`<data folder>\sessions\<session id>\`).
@@ -69,6 +77,10 @@ them with `[System.Windows.Forms.SendKeys]::SendWait('^n')` after `Add-Type -Ass
   (ChatPageViewModelTests, ConversationKeyTests, InboxChatLinkTests, ChatStartFailureTests). Several drafts:
   ChatsDraftsTests.
 
+### chats.enter-parse / chats.link-on-enter / chats.link-on-enter-later / chats.link-only-chats  [auto]
+- `dotnet test -c Release --filter "AC=<case id>"` (WorktreeEnteredParseTests, WorktreeLinkTests,
+  WorktreeLinkScreensTests).
+
 ### chats.page  [agent]
 - Preconditions: a throwaway repository with sforge set up (`git init`, one commit, `sforge setup`), not the probe
   repository of chat-panel.md if it has workspaces you need; the app launched on it with `--claude-args` as in
@@ -92,6 +104,19 @@ them with `[System.Windows.Forms.SendKeys]::SendWait('^n')` after `Add-Type -Ass
   2. Click `chat-workspace-go` -> the workspace detail page of that workspace.
   3. Clean up: `sforge abandon <id> --yes --reason verify` in the throwaway repository.
 - Evidence: trees, DOM dumps, screenshots in `.sforge/evidence/chats.opens-workspace/`.
+
+### chats.link-live  [agent]
+- Preconditions: as chats.opens-workspace. With haiku, EnterWorktree to the first turn's end took 14-48 s: after the
+  send, touch nothing and poll `WorkspaceGroup-running` and the new worktree's `.sforge/sessions/` in a loop. Between
+  `sforge start` and EnterWorktree the new row reads 閒置 for a moment; that is right. A check that came after the turn
+  ended proves nothing: send another chat.
+- Steps:
+  1. A new chat asking for a small code change; `NavWorkspaces` -> within a second of the agent's EnterWorktree and
+     before its first turn ends, `WorkspaceRow-<id>` is in `WorkspaceGroup-running` reading 執行中;
+     `WorkspaceChat-<id>` shows this chat in the panel, 執行中; the worktree's `.sforge/sessions/` has no file of this
+     session yet.
+  2. Clean up: `sforge abandon <id> --yes --reason verify` in the throwaway repository -> the row is gone.
+- Evidence: trees, the sessions folder listing with its time, screenshots in `.sforge/evidence/chats.link-live/`.
 
 ### chats.empty-shortcut-app  [agent]
 - Preconditions: a new data folder, no chats, default window (list column 320 px), zh-TW and en.

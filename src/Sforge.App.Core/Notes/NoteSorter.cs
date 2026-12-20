@@ -66,6 +66,8 @@ public sealed class ClaudeNoteSorter(
         IClaudeSession? session = null;
         try
         {
+            // No sforge.exe on purpose (sorter-unchanged): without tools claude runs no command that a guard would judge, and a
+            // note may be sorted before any repository is open. A command would be blocked: the hook cannot run.
             session = createSession(ClaudeSessionSpec.New(Guid.NewGuid(), SessionName, workingFolder, string.Empty, [.. SorterArguments, .. extraArguments ?? []]));
             var answer = new TaskCompletionSource<NoteSorting?>(TaskCreationOptions.RunContinuationsAsynchronously);
             session.EventReceived += (_, e) =>
