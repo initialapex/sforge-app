@@ -9,6 +9,7 @@ using Sforge.App.Core;
 using Sforge.App.Core.Chat;
 using Sforge.App.Core.Cli;
 using Sforge.App.Core.Clone;
+using Sforge.App.Core.Groups;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Issues;
 using Sforge.App.Core.Localization;
@@ -78,6 +79,11 @@ public partial class App : Application
         // Reads the transcripts of the terminal's sessions after every list and every few seconds (terminal-sessions).
         _host.Services.GetRequiredService<TerminalSubagentSource>();
 
+        // The copies of repositories that are in no group any more go in the background (reference-copy).
+        var groups = _host.Services.GetRequiredService<IGroupStore>();
+        var copies = _host.Services.GetRequiredService<IReferenceCopies>();
+        _ = Task.Run(() => copies.Prune(groups.Load().SelectMany(g => g.Folders)));
+
         // Apply the Windows theme before the window shows, so it does not flash in the wrong one.
         _host.Services.GetRequiredService<ThemeService>().Start();
 
@@ -113,6 +119,7 @@ public partial class App : Application
         if (_host is { } host)
         {
             relauncher = host.Services.GetRequiredService<AppRelauncher>();
+            host.Services.GetRequiredService<OpenGroup>().Dispose();
             host.Services.GetRequiredService<WorkspaceSource>().Dispose();
             host.Services.GetRequiredService<WorkspaceDetailSource>().Dispose();
             host.Services.GetRequiredService<MergeSource>().Dispose();
@@ -252,6 +259,24 @@ public partial class App : Application
         services.AddSingleton<IChatPanel>(sp => sp.GetRequiredService<ChatPanelViewModel>());
         services.AddSingleton<IChatsPage>(sp => sp.GetRequiredService<ChatsViewModel>());
 
+        // The repository groups: the stored list, the open group with a feed (and a watcher) per other repository, and the
+        // copies of those repositories that agents may read.
+        services.AddSingleton<IGroupStore>(sp => new GroupStore(options.DataRoot, sp.GetRequiredService<IFileSystem>()));
+        services.AddSingleton<IReferenceCopies>(sp => new ReferenceCopies(
+            options.DataRoot, sp.GetRequiredService<IProcessRunner>(), sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<IGroupIssues>(sp => new GroupIssues(
+            options.Sforge, sp.GetRequiredService<SforgeExeLocator>(), sp.GetRequiredService<IProcessRunner>()));
+        services.AddSingleton<Func<string, IRepositoryFeed>>(sp => repository => new RepositoryFeed(
+            sp.GetRequiredService<ForgeHub>(),
+            repository,
+            async cancellationToken => (await sp.GetRequiredService<SforgeExeLocator>().LocateAsync(options.Sforge, repository, cancellationToken)).Path,
+            sp.GetRequiredService<IProcessRunner>(),
+            new RepositoryWatcher(),
+            sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<OpenGroup>();
+        services.AddSingleton<IOpenGroup>(sp => sp.GetRequiredService<OpenGroup>());
+        services.AddSingleton<IReferenceSource>(sp => sp.GetRequiredService<OpenGroup>());
+
         // The inbox's services (APP-15, APP-22): the app's agent sessions and their permission prompts, the merge
         // check of workspaces in phase pr, and sforge close.
         services.AddSingleton(sp => new AgentSessions(
@@ -261,7 +286,8 @@ public partial class App : Application
             sp.GetRequiredService<TimeProvider>(),
             options.ClaudeArguments,
             settings,
-            sp.GetRequiredService<ISforgeFinder>()));
+            sp.GetRequiredService<ISforgeFinder>(),
+            sp.GetRequiredService<IReferenceSource>()));
         services.AddSingleton<IAgentSessions>(sp => sp.GetRequiredService<AgentSessions>());
         services.AddSingleton<IConversations>(sp => sp.GetRequiredService<AgentSessions>());
         services.AddSingleton(sp => new SessionHistory(
