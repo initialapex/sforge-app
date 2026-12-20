@@ -12,10 +12,10 @@ public partial class AppWindowViewModel
     private static readonly TimeSpan QuietCheck = TimeSpan.FromMilliseconds(300);
 
     // The checks of this run, by repository: the one that runs or ran last.
-    private readonly Dictionary<string, GroupCheck> _groupChecks = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, GroupCheck> _groupChecks = new(RepositoryPaths.Comparer);
 
     // One command per repository, so that a menu built again with the same content equals the one it replaces.
-    private readonly Dictionary<string, IRelayCommand> _switchCommands = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, IRelayCommand> _switchCommands = new(RepositoryPaths.Comparer);
 
     // Counts what the developer asked to open; only the last request may change the window when its check ends.
     private int _opening;
@@ -38,9 +38,15 @@ public partial class AppWindowViewModel
 
         HookOverview(groups.Overview);
         _isInGroup = false;
+        if (Group?.Id == group.Id)
+        {
+            // The open group lost its current repository: it opens anew, at another one.
+            groups.Open.Close();
+        }
+
         groups.Open.Open(group);
         var folder = new[] { repository, group.Last }
-            .Where(f => f is not null && group.Folders.Contains(f, StringComparer.OrdinalIgnoreCase))
+            .Where(f => f is not null && group.Folders.Any(g => IsSame(g, f)))
             .Concat(group.Folders)
             .FirstOrDefault(f => groups.Overview.FolderExists(f!));
         if (folder is null)
@@ -350,7 +356,7 @@ public partial class AppWindowViewModel
             return ShowStartAsync();
         }
 
-        if (isNew || !_isInGroup || !saved.Folders.Contains(RepositoryPath, StringComparer.OrdinalIgnoreCase))
+        if (isNew || !_isInGroup || !saved.Folders.Any(f => IsSame(f, RepositoryPath)))
         {
             return OpenGroupAsync(saved);
         }
@@ -418,7 +424,7 @@ public partial class AppWindowViewModel
         return command;
     }
 
-    private static bool IsSame(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+    private static bool IsSame(string? a, string? b) => RepositoryPaths.Same(a, b);
 
     // A check with its run. A switch needs no new check once it was all ok, or once the developer entered anyway.
     private sealed class GroupCheck(EnvironmentCheckViewModel check)

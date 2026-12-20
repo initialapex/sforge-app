@@ -37,11 +37,11 @@ public sealed partial class OverviewViewModel : ObservableObject
     private readonly TimeProvider _time;
 
     // What the last read of the issues gave, by repository; one without an entry was not read yet.
-    private readonly Dictionary<string, CliResult<IssueList>> _issueResults = new(StringComparer.OrdinalIgnoreCase);
-    private readonly HashSet<string> _issuesBeingRead = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, CliResult<IssueList>> _issueResults = new(RepositoryPaths.Comparer);
+    private readonly HashSet<string> _issuesBeingRead = new(RepositoryPaths.Comparer);
 
     // The base branches the copies for the agents follow, by repository; read when the page shows, not on every change.
-    private readonly Dictionary<string, string> _baseBranches = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _baseBranches = new(RepositoryPaths.Comparer);
 
     private string? _groupId;
     private int _issueRead;
@@ -381,7 +381,7 @@ public sealed partial class OverviewViewModel : ObservableObject
                 folder,
                 i,
                 slice,
-                IsCurrent: string.Equals(folder, state.RepositoryPath, StringComparison.OrdinalIgnoreCase),
+                IsCurrent: RepositoryPaths.Same(folder, state.RepositoryPath),
                 IsReading: slice is null or { Loaded: false, Error: null },
                 IsUnreadable: slice?.Error is not null && (!slice.Loaded || isMissing || !isSetUp),
                 isMissing,
@@ -398,7 +398,7 @@ public sealed partial class OverviewViewModel : ObservableObject
         var rows = new List<OverviewWaiting>();
         foreach (var item in inbox.Items)
         {
-            if (parts.FirstOrDefault(p => string.Equals(p.Path, item.Repository, StringComparison.OrdinalIgnoreCase)) is not { State: { } slice } part)
+            if (parts.FirstOrDefault(p => RepositoryPaths.Same(p.Path, item.Repository)) is not { State: { } slice } part)
             {
                 continue;
             }
