@@ -44,6 +44,7 @@ public sealed record AppOptions(string DataRoot, AppLocale? Locale, string? Repo
         AppLocale? locale = null;
         string? repo = null;
         string? sforge = null;
+        string? group = null;
         IReadOnlyList<string> claudeArguments = [];
         for (var i = 0; i < args.Count; i++)
         {
@@ -67,6 +68,9 @@ public sealed record AppOptions(string DataRoot, AppLocale? Locale, string? Repo
                 case "--sforge":
                     sforge = Path.GetFullPath(ValueOf(args, ref i));
                     break;
+                case "--group":
+                    group = ValueOf(args, ref i);
+                    break;
                 case "--claude-args":
                     // Its value is a list of claude options, so it may start with "--".
                     claudeArguments = ValueOf(args, ref i, mayStartWithDashes: true).Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -74,7 +78,7 @@ public sealed record AppOptions(string DataRoot, AppLocale? Locale, string? Repo
             }
         }
 
-        return new AppOptions(dataRoot, locale, repo, sforge) { ClaudeArguments = claudeArguments, NotesFolder = notesFolder };
+        return new AppOptions(dataRoot, locale, repo, sforge) { Group = group, ClaudeArguments = claudeArguments, NotesFolder = notesFolder };
     }
 
     private static string ValueOf(IReadOnlyList<string> args, ref int i, bool mayStartWithDashes = false)

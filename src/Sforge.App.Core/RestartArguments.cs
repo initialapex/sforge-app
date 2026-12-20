@@ -27,6 +27,11 @@ public static class RestartArguments
             arguments.AddRange(["--repo", folder]);
         }
 
+        if (group is not null)
+        {
+            arguments.AddRange(["--group", group]);
+        }
+
         return arguments;
     }
 }
