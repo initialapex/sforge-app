@@ -209,7 +209,7 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
     protected override void OnHubChanged(HubChangedEventArgs e)
     {
         var state = e.State;
-        if (!string.Equals(state.RepositoryPath, _repository, StringComparison.OrdinalIgnoreCase))
+        if (!RepositoryPaths.Same(state.RepositoryPath, _repository))
         {
             _repository = state.RepositoryPath;
             ShowWorkspace(null, ChatFocus.None);

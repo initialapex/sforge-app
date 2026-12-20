@@ -163,7 +163,7 @@ public sealed partial class InboxViewModel : ObservableObject
 
         // A workspace that appears later is read on its own: the page keeps showing what it has meanwhile.
         var read = state.RepositoryPath is not null
-            && string.Equals(_readRepository, state.RepositoryPath, StringComparison.OrdinalIgnoreCase);
+            && RepositoryPaths.Same(_readRepository, state.RepositoryPath);
         IsLoading = state.RepositoryPath is not null && !read;
         if (!read)
         {

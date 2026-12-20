@@ -670,7 +670,7 @@ public partial class WorkspacesViewModel : ObservableObject
     // left the live list makes the archive stale (archive-reads).
     private void TrackArchive(HubState state)
     {
-        if (!string.Equals(state.RepositoryPath, _repository, StringComparison.OrdinalIgnoreCase))
+        if (!RepositoryPaths.Same(state.RepositoryPath, _repository))
         {
             _repository = state.RepositoryPath;
             _archiveReads++;

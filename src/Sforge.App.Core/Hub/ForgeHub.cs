@@ -90,7 +90,7 @@ public static class HubReducer
     // are still those of the old one here: the prune that follows drops them and says so.
     private static (HubState, IReadOnlyList<HubChange>) OpenRepository(HubState state, RepositoryOpened opened)
     {
-        if (string.Equals(state.RepositoryPath, opened.Path, StringComparison.OrdinalIgnoreCase))
+        if (RepositoryPaths.Same(state.RepositoryPath, opened.Path))
         {
             return (state, []);
         }

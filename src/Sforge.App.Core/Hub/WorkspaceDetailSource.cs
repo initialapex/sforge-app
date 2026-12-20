@@ -116,7 +116,7 @@ public sealed class WorkspaceDetailSource : IWorkspaceDetailSource, IDisposable
             }
 
             _exePath = exePath ?? string.Empty;
-            if (string.Equals(_repository, repository, StringComparison.OrdinalIgnoreCase))
+            if (RepositoryPaths.Same(_repository, repository))
             {
                 return;
             }
@@ -139,7 +139,7 @@ public sealed class WorkspaceDetailSource : IWorkspaceDetailSource, IDisposable
         List<TaskCompletionSource> waiters = [];
         lock (_lock)
         {
-            if (_disposed || !string.Equals(_repository, repository, StringComparison.OrdinalIgnoreCase))
+            if (_disposed || !RepositoryPaths.Same(_repository, repository))
             {
                 return;
             }

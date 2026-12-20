@@ -125,7 +125,7 @@ public partial class IssuesViewModel : ObservableObject
         // The many other inputs of a conversation change nothing here.
         hub.Changed += (_, e) =>
         {
-            if (!string.Equals(e.State.RepositoryPath, _repository, StringComparison.OrdinalIgnoreCase))
+            if (!RepositoryPaths.Same(e.State.RepositoryPath, _repository))
             {
                 StartOver(e.State.RepositoryPath);
             }

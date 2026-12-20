@@ -71,7 +71,7 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
         lock (_lock)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            opened = !string.Equals(_repository, repository, StringComparison.OrdinalIgnoreCase);
+            opened = !RepositoryPaths.Same(_repository, repository);
             _repository = repository;
             _exePath = exePath ?? string.Empty;
         }
@@ -281,7 +281,7 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
     {
         lock (_lock)
         {
-            return !_disposed && string.Equals(_repository, repository, StringComparison.OrdinalIgnoreCase);
+            return !_disposed && RepositoryPaths.Same(_repository, repository);
         }
     }
 
