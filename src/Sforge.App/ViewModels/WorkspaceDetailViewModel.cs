@@ -183,6 +183,9 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     private const string VerifyPhase = "verify";
 
     private readonly ForgeHub _hub;
+
+    // The repository the page was opened in: its workspace id may also name one of another repository of the group.
+    private RepositoryHome _home;
     private readonly IWorkspaceDetailSource _details;
     private readonly INavigationService _navigation;
     private readonly IFolderOpener _folders;
@@ -298,6 +301,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(localizer);
         _hub = hub;
+        _home = RepositoryHome.Of(hub);
         _details = details;
         _navigation = navigation;
         _folders = folders;
@@ -644,6 +648,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     {
         ArgumentException.ThrowIfNullOrEmpty(taskId);
         Review.ClearPendingScroll();
+        _home = RepositoryHome.Of(_hub);
         _workspace = null;
         _detail = null;
         _showEarlier = _showLater = false;
@@ -671,8 +676,11 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             return;
         }
 
+        // The archive answers for the repository opened last, so both are asked before another one may be opened.
+        var home = _home;
+        var folder = _archive.FolderOf(taskId);
         var shown = await _archive.ShowAsync(taskId);
-        if (!IsFinished || !string.Equals(WorkspaceId, taskId, StringComparison.Ordinal))
+        if (!ReferenceEquals(home, _home) || !IsFinished || !string.Equals(WorkspaceId, taskId, StringComparison.Ordinal))
         {
             // Another page opened while the archive was read.
             return;
@@ -687,7 +695,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             return;
         }
 
-        BuildFinished(shown.Value!, _archive.FolderOf(taskId));
+        BuildFinished(shown.Value!, folder);
     }
 
     public void OpenFinished(string taskId) => _ = OpenFinishedAsync(taskId);
@@ -866,6 +874,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         Result = null;
         ArchiveNoteText = OpenPrText = null;
         _foldAll = false;
+        _home = RepositoryHome.Of(_hub);
         _workspace = null;
         _detail = null;
         _showEarlier = _showLater = false;
@@ -900,7 +909,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     {
         ArgumentException.ThrowIfNullOrEmpty(workspaceId);
         ArgumentException.ThrowIfNullOrEmpty(commentId);
-        if (IsFinished || !string.Equals(WorkspaceId, workspaceId, StringComparison.Ordinal))
+        if (IsFinished || !_home.IsCurrent || !string.Equals(WorkspaceId, workspaceId, StringComparison.Ordinal))
         {
             Open(workspaceId);
         }
@@ -921,7 +930,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
 
     private void ShowChat(ChatFocus focus)
     {
-        if (WorkspaceId is { } id)
+        if (WorkspaceId is { } id && _home.IsCurrent)
         {
             _chat?.Show(id, focus);
         }
@@ -964,7 +973,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     private bool CanUseWorktree() => WorkspaceId is not null && !IsGone && !IsFinished;
 
     // Rebuilds the page from the snapshot; the selected tab stays (page-lifetime decision).
-    private void Build(HubState state)
+    private void Build(HubState current)
     {
         // A finished workshop is built once from its archive; the live state does not touch it.
         if (IsFinished || WorkspaceId is not { } id)
@@ -972,7 +981,10 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             return;
         }
 
-        var listed = state.Workspaces.FirstOrDefault(w => string.Equals(w.Id, id, StringComparison.Ordinal));
+        // The page shows the workspace it was opened for, also while the developer is in another repository of the group.
+        var home = _home.In(current);
+        var state = home ?? current;
+        var listed = home?.Workspaces.FirstOrDefault(w => string.Equals(w.Id, id, StringComparison.Ordinal));
         if (listed is not null)
         {
             _workspace = listed;
@@ -1352,7 +1364,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             return null;
         }
 
-        var group = OpenGroup is { } shown && string.Equals(shown.WorkspaceId, workspace.Id, StringComparison.Ordinal)
+        var group = OpenGroup is { } shown && RepositoryPaths.Same(shown.Home?.Repository, _home.Repository) && string.Equals(shown.WorkspaceId, workspace.Id, StringComparison.Ordinal)
             ? shown
             : new DecisionGroupViewModel(workspace.Id, _hub, _conversations, _folders, _notifications, _localizer, _time) { Chat = _chat, ShowsSend = false };
         group.Update(state, workspace, open);

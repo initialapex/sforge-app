@@ -38,13 +38,17 @@ public sealed partial class InboxViewModel : ObservableObject
     private readonly ISpecThreadOpener? _threads;
 
     private readonly Dictionary<InboxSectionKey, InboxSectionViewModel> _sections = [];
+
+    // The shown items by repository and key: the workspaces of two repositories may have one id, and an open confirmation
+    // or a running send waits in its own repository.
+    private readonly Dictionary<string, Dictionary<string, InboxItemViewModel>> _itemsOf = new(RepositoryPaths.Comparer);
     private Dictionary<string, InboxItemViewModel> _items = new(StringComparer.Ordinal);
 
     // The repository whose first full read has ended; until then the page shows 正在讀取….
     private string? _readRepository;
 
     // The item to show once the inbox has it (ShowItem).
-    private (InboxSectionKey Section, string? WorkspaceId, Guid? SessionId)? _wanted;
+    private (RepositoryHome Home, InboxSectionKey Section, string? WorkspaceId, Guid? SessionId)? _wanted;
 
     public InboxViewModel(
         ForgeHub hub,
@@ -127,7 +131,7 @@ public sealed partial class InboxViewModel : ObservableObject
     /// <param name="sessionId">Names the item when it has no workspace.</param>
     public void ShowItem(InboxSectionKey section, string? workspaceId, Guid? sessionId)
     {
-        _wanted = (section, workspaceId, sessionId);
+        _wanted = (RepositoryHome.Of(_hub), section, workspaceId, sessionId);
         ItemToShow = null;
         ShowWanted();
     }
@@ -148,6 +152,11 @@ public sealed partial class InboxViewModel : ObservableObject
         }
 
         _wanted = null;
+        if (!wanted.Home.IsCurrent)
+        {
+            return;
+        }
+
         ItemToShow = _sections.GetValueOrDefault(wanted.Section) is { } section && Sections.Contains(section)
             ? section.Items.FirstOrDefault(i => wanted.WorkspaceId is not null ? i.WorkspaceId == wanted.WorkspaceId : i.ChatSessionId == wanted.SessionId)
             : null;
@@ -165,9 +174,14 @@ public sealed partial class InboxViewModel : ObservableObject
         var read = state.RepositoryPath is not null
             && RepositoryPaths.Same(_readRepository, state.RepositoryPath);
         IsLoading = state.RepositoryPath is not null && !read;
+        foreach (var gone in _itemsOf.Keys.Where(r => state.In(r) is null).ToList())
+        {
+            _itemsOf.Remove(gone);
+        }
+
+        _items = state.RepositoryPath is { } shown && _itemsOf.TryGetValue(shown, out var kept) ? kept : new(StringComparer.Ordinal);
         if (!read)
         {
-            _items.Clear();
             Collections.Sync(Sections, []);
             IsEmpty = false;
             return;
@@ -195,7 +209,7 @@ public sealed partial class InboxViewModel : ObservableObject
             sections.Add(page);
         }
 
-        _items = next;
+        _itemsOf[state.RepositoryPath!] = next;
         Collections.Sync(Sections, sections);
         IsEmpty = Sections.Count == 0;
         ShowWanted();
@@ -205,41 +219,42 @@ public sealed partial class InboxViewModel : ObservableObject
     private InboxItemViewModel Item(InboxItem item, HubState state, Dictionary<string, WorkspaceInfo> workspaces, Dictionary<string, InboxItemViewModel> next)
     {
         var workspace = item.WorkspaceId is { } id ? workspaces.GetValueOrDefault(id) : null;
+        var home = new RepositoryHome(_hub, state.RepositoryPath);
         InboxItemViewModel view;
         string? time;
         switch (item)
         {
             case PermissionItem { Permission.Ask.Questions: not null } question:
                 // ask-no-permission: an AskUserQuestion prompt is a question item, never a permission item.
-                view = Reuse(next, "question:" + question.Permission.Ask.RequestId, () => new QuestionItemViewModel(question, _sessions, _localizer));
+                view = Reuse(home, next, "question:" + question.Permission.Ask.RequestId, () => new QuestionItemViewModel(question, _sessions, _localizer));
                 time = Ago(question.Permission.At);
                 break;
             case PermissionItem permission:
-                view = Reuse(next, "permission:" + permission.Permission.Ask.RequestId, () => new PermissionItemViewModel(permission, _sessions, _localizer));
+                view = Reuse(home, next, "permission:" + permission.Permission.Ask.RequestId, () => new PermissionItemViewModel(permission, _sessions, _localizer));
                 time = Ago(permission.Permission.At);
                 break;
             case FailedSessionItem failed:
                 // A session that fails again after a restart is a new item (new exit code and log).
-                view = Reuse(next, $"failed:{failed.Session.SessionId}:{failed.Session.At.UtcTicks}", () => new FailedItemViewModel(failed.Session, _hub, _sessions, _notifications, _localizer, _time));
+                view = Reuse(home, next, $"failed:{failed.Session.SessionId}:{failed.Session.At.UtcTicks}", () => new FailedItemViewModel(failed.Session, _hub, _sessions, _notifications, _localizer, _time));
                 time = Ago(failed.Session.At);
                 break;
             case TerminalWaitItem terminal:
-                view = Reuse(next, "terminal:" + terminal.Workspace.Id, () => new TerminalItemViewModel(terminal.Workspace, _folders, _localizer));
+                view = Reuse(home, next, "terminal:" + terminal.Workspace.Id, () => new TerminalItemViewModel(terminal.Workspace, _folders, _localizer));
                 time = terminal.At is { } updated ? _localizer.Format("workspaces.updated", Ago(updated)) : null;
                 break;
             case DecisionGroupItem group:
-                var cards = (DecisionGroupViewModel)Reuse(next, "decide:" + group.Workspace.Id, () => new DecisionGroupViewModel(group.Workspace.Id, _hub, _conversations, _folders, _notifications, _localizer, _time));
+                var cards = (DecisionGroupViewModel)Reuse(home, next, "decide:" + group.Workspace.Id, () => new DecisionGroupViewModel(group.Workspace.Id, _hub, _conversations, _folders, _notifications, _localizer, _time));
                 cards.Update(state, group.Workspace, group.Cards);
                 ShowSources(cards, group.Workspace);
                 view = cards;
                 time = null;
                 break;
             case VerifyItem verify:
-                view = Reuse(next, $"verify:{verify.Workspace.Id}:{string.Join('\n', verify.ManualCaseIds)}", () => new VerifyItemViewModel(verify.Workspace.Id, verify.ManualCaseIds, _localizer));
+                view = Reuse(home, next, $"verify:{verify.Workspace.Id}:{string.Join('\n', verify.ManualCaseIds)}", () => new VerifyItemViewModel(verify.Workspace.Id, verify.ManualCaseIds, _localizer));
                 time = WorkspaceTime(verify.Workspace);
                 break;
             case CloseItem close:
-                view = Reuse(next, $"close:{close.Workspace.Id}:{close.BaseBranch}", () => new CloseItemViewModel(close.Workspace, close.BaseBranch, _closer, _notifications, _localizer));
+                view = Reuse(home, next, $"close:{close.Workspace.Id}:{close.BaseBranch}", () => new CloseItemViewModel(close.Workspace, close.BaseBranch, _closer, _notifications, _localizer));
                 time = WorkspaceTime(close.Workspace);
                 break;
             default:
@@ -276,9 +291,10 @@ public sealed partial class InboxViewModel : ObservableObject
         }
     }
 
-    private InboxItemViewModel Reuse(Dictionary<string, InboxItemViewModel> next, string key, Func<InboxItemViewModel> create)
+    private InboxItemViewModel Reuse(RepositoryHome home, Dictionary<string, InboxItemViewModel> next, string key, Func<InboxItemViewModel> create)
     {
         var view = _items.GetValueOrDefault(key) ?? create();
+        view.Home = home;
         view.Chat = _chat;
         view.Chats = _chats;
         next[key] = view;
@@ -356,6 +372,9 @@ public abstract partial class InboxItemViewModel : ObservableObject
 {
     public string? WorkspaceId { get; init; }
 
+    /// <summary>The repository of the item's workspace or chat; null: the current one.</summary>
+    internal RepositoryHome? Home { get; set; }
+
     /// <summary>The panel that shows the conversations; null where there is none.</summary>
     internal IChatPanel? Chat { get; set; }
 
@@ -384,6 +403,12 @@ public abstract partial class InboxItemViewModel : ObservableObject
 
     private protected void ShowChat(ChatFocus focus)
     {
+        // The link of a message that was shown before the developer went to another repository: the conversation is not there.
+        if (Home is { IsCurrent: false })
+        {
+            return;
+        }
+
         if (WorkspaceId is { } id)
         {
             // open-chat-on-chats: the side panel is hidden on the 對話 page, so the page selects the row there.
@@ -748,6 +773,7 @@ public sealed partial class DecisionGroupViewModel : InboxItemViewModel
     /// </summary>
     internal void Update(HubState state, WorkspaceInfo workspace, IReadOnlyList<OpenView> open)
     {
+        Home = new RepositoryHome(_hub, state.RepositoryPath);
         _path = workspace.Path;
         var draft = state.Drafts.GetValueOrDefault(workspace.Id);
         _sent = draft?.Sent;
@@ -782,7 +808,7 @@ public sealed partial class DecisionGroupViewModel : InboxItemViewModel
 
     // The draft lives in the hub (draft-store): the card reads its answer back from there.
     private void SetAnswer(string slug, CardAnswer answer) =>
-        _hub.Apply(new DraftAnswerSet(WorkspaceId!, slug, answer, _time.GetUtcNow()));
+        _hub.Apply(new DraftAnswerSet(WorkspaceId!, slug, answer, _time.GetUtcNow()) { Repository = Home?.Repository });
 
     // after-send: the button waits for a changed pick once the answers are sent.
     private bool CanSend() =>
@@ -792,7 +818,7 @@ public sealed partial class DecisionGroupViewModel : InboxItemViewModel
     [RelayCommand(CanExecute = nameof(CanSend))]
     private async Task SendAsync()
     {
-        if (WorkspaceSessions.IsTerminalAgentActive(_hub.State, WorkspaceId!))
+        if ((Home ?? RepositoryHome.Of(_hub)).IsTerminalAgentActive(WorkspaceId!))
         {
             IsConfirming = true;
             return;
@@ -823,6 +849,7 @@ public sealed partial class DecisionGroupViewModel : InboxItemViewModel
     // message-text, resend-scope: the header, then one line per answered card in card order; the picks stay.
     private async Task DeliverAsync()
     {
+        var home = Home ?? RepositoryHome.Of(_hub);
         var answers = Answered();
         var text = string.Join("\n", [_localizer.Format("inbox.copy.header", WorkspaceId!), .. AnswerLines()]);
 
@@ -832,7 +859,7 @@ public sealed partial class DecisionGroupViewModel : InboxItemViewModel
         bool isSent;
         try
         {
-            isSent = _conversations is not null && await _conversations.SendAsync(WorkspaceId!, text).ConfigureAwait(true);
+            isSent = _conversations is not null && await _conversations.SendAsync(home.Repository, WorkspaceId!, text).ConfigureAwait(true);
         }
         finally
         {
@@ -843,24 +870,44 @@ public sealed partial class DecisionGroupViewModel : InboxItemViewModel
         // send-feedback: the page stays; 看對話 is one click away.
         if (isSent)
         {
-            _hub.Apply(new DraftSent(WorkspaceId!, answers, _time.GetUtcNow()));
-            _notifications?.Show(_localizer.Get("inbox.sent.toast"), _localizer.Get("inbox.sent.openChat"), () => ShowChat(ChatFocus.End));
+            _hub.Apply(new DraftSent(WorkspaceId!, answers, _time.GetUtcNow()) { Repository = home.Repository });
+            ShowSent(_notifications, _localizer, _localizer.Get("inbox.sent.toast"), home, () => ShowChat(ChatFocus.End));
             return;
         }
 
         // send-error-place: the line stays in the group until the next send; the Snackbar says it too.
-        SendErrorText = _localizer.Format("inbox.send.error", FailureReason());
+        SendErrorText = _localizer.Format("inbox.send.error", FailureReason(home, WorkspaceId!, _localizer));
         _notifications?.Show(SendErrorText);
     }
 
-    private string FailureReason() => FailureReason(_hub.State, WorkspaceId!, _localizer);
+    /// <summary>
+    /// Says that a message reached the agent, with 看對話 (send-feedback); without it when the developer is in another
+    /// repository by now, which does not have that conversation.
+    /// </summary>
+    internal static void ShowSent(INotificationService? notifications, Localizer localizer, string text, RepositoryHome home, Action showChat)
+    {
+        if (!home.IsCurrent)
+        {
+            notifications?.Show(text);
+            return;
+        }
+
+        notifications?.Show(text, localizer.Get("inbox.sent.openChat"), () =>
+        {
+            if (home.IsCurrent)
+            {
+                showChat();
+            }
+        });
+    }
 
     /// <summary>
     /// Why a send did not reach the agent: the last line of the stderr tail of an app session the send left failed;
     /// otherwise the agent just did not get it. The 規格 tab's review says it the same way.
     /// </summary>
-    internal static string FailureReason(HubState state, string workspaceId, Localizer localizer) =>
-        WorkspaceSessions.Find(state, workspaceId) is { State: AgentSessionState.Failed, StdErrTail: { } tail }
+    internal static string FailureReason(RepositoryHome home, string workspaceId, Localizer localizer) =>
+        home.State is { } state
+        && WorkspaceSessions.Find(state, workspaceId) is { State: AgentSessionState.Failed, StdErrTail: { } tail }
         && tail.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.Length > 0) is { } line
             ? line
             : localizer.Get("inbox.send.noAnswer");
@@ -1235,7 +1282,7 @@ public sealed partial class CloseItemViewModel : InboxItemViewModel
     private async Task ConfirmAsync()
     {
         IsConfirming = false;
-        var error = await _closer.CloseAsync(WorkspaceId!).ConfigureAwait(true);
+        var error = await _closer.CloseAsync(Home?.Repository, WorkspaceId!).ConfigureAwait(true);
         if (error is null)
         {
             _notifications.Show(_localizer.Format("inbox.close.done", _title));
