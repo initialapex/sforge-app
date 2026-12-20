@@ -14,7 +14,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- The same tile as the window icon (taskbar, Alt+Tab, system menu): MainWindow's Icon="/sforge-app;component/Assets/sforge.ico". -->
+    <!-- The same tile as the window icon (taskbar, Alt+Tab, system menu): MainWindow's Icon="/sforge-app;component/Assets/sforge.ico".
+         The tray shows it too (TrayIcon). -->
     <Resource Include="..\..\assets\brand\sforge.ico" Link="Assets\sforge.ico" />
     <!-- Whoever gets the exe folder gets the notices (the wordmark is outlined Sora). -->
     <None Include="..\..\THIRD_PARTY_NOTICES.md" Link="THIRD_PARTY_NOTICES.md" CopyToOutputDirectory="PreserveNewest" />
