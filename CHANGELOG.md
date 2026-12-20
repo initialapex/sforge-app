@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.3.0 (2026-12-20)
+
+### Features
+
+- Link a chat to its workspace when it enters the worktree, and start a new task from the workspaces page (#43)
+- Issues page: list, create, and start a task from the repository's open issues (#48)
+- use the app icon with rounder corners (#49)
+- Sketch tab and developer review stops while a spec is discussed (#50)
+- show the brand icon in the notification area (#52)
+- see several repositories together and let an agent read the others (#53)
+
+### Fixes
+
+- keep the sforge guard in auto mode without the plugin (#42)
+- never run an agent without the sforge guard, and make the Snackbar action readable (#51)
+
+### Other changes
+
+- talk to the developer in zh-TW (#41)
+
 ## v0.2.0 (2026-12-18)
 
 ### Features
