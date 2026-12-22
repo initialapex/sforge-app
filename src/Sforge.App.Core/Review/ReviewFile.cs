@@ -1,5 +1,3 @@
-using System.Text.Json.Serialization;
-
 namespace Sforge.App.Core.Review;
 
 /// <summary>Whether a comment waits in the developer's draft or went out with a review.</summary>
@@ -29,7 +27,6 @@ public sealed record ReviewComment(
     /// On a resolved root: the agent knows it is resolved, from an all-resolved review or an approve (resolved-told
     /// decision). A file without it reads as not told.
     /// </summary>
-    [JsonIgnore] // Stub: not stored yet.
     public bool ResolvedTold { get; init; }
 }
 
