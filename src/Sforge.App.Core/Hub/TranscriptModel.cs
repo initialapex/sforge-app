@@ -574,6 +574,18 @@ public static class WorkspaceSessions
         return latest;
     }
 
+    /// <summary>
+    /// True when the session belongs to a workspace that has ended: the list of its repository was read and does not have
+    /// it. Of another repository's session this snapshot cannot tell.
+    /// </summary>
+    public static bool IsOfEnded(HubState state, AgentSessionInfo session)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(session);
+        return session.WorkspaceId is { } id && state.Loaded && state.Owns(session)
+            && !state.Workspaces.Any(w => string.Equals(w.Id, id, StringComparison.Ordinal));
+    }
+
     public static SessionActivity ActivityOf(HubState state, string workspaceId) =>
         Find(state, workspaceId) is { } session ? ActivityOf(state, session) : SessionActivity.None;
 
