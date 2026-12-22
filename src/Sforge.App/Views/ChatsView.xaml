@@ -72,7 +72,7 @@
             </Setter>
         </Style>
 
-        <!-- The workspace chip of a row: green until the chat's conversation is opened. -->
+        <!-- The workspace chip of a row: green until the chat's conversation is opened, muted and disabled once the workspace has ended. -->
         <Style x:Key="WorkspaceChip" TargetType="Button">
             <Setter Property="Height" Value="22" />
             <Setter Property="MaxWidth" Value="170" />
@@ -101,6 +101,13 @@
                     <Setter Property="Background" Value="{DynamicResource App.Brush.OkBackground}" />
                     <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Ok}" />
                     <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ok}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsWorkspaceEnded}" Value="True">
+                    <Setter Property="IsEnabled" Value="False" />
+                    <Setter Property="Cursor" Value="Arrow" />
+                    <Setter Property="Background" Value="{DynamicResource App.Brush.Surface}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Line}" />
+                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.Muted}" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -309,10 +316,21 @@
                                                             Visibility="{Binding WorkspaceChip, Converter={StaticResource PresenceToVisibilityConverter}}"
                                                             Command="{Binding DataContext.OpenWorkspaceCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
                                                             CommandParameter="{Binding}"
-                                                            ToolTip="{Binding WorkspaceId}"
-                                                            AutomationProperties.Name="{Binding WorkspaceId}"
+                                                            ToolTip="{Binding WorkspaceChipName}" ToolTipService.ShowOnDisabled="True"
+                                                            AutomationProperties.Name="{Binding WorkspaceChipName}"
                                                             AutomationProperties.AutomationId="{Binding Id, StringFormat='ChatWorkspaceChip-{0}'}">
-                                                        <TextBlock TextTrimming="CharacterEllipsis" Text="{Binding WorkspaceChip, StringFormat='⧉ {0} ›'}" />
+                                                        <TextBlock TextTrimming="CharacterEllipsis">
+                                                            <TextBlock.Style>
+                                                                <Style TargetType="TextBlock">
+                                                                    <Setter Property="Text" Value="{Binding WorkspaceChip, StringFormat='⧉ {0} ›'}" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding IsWorkspaceEnded}" Value="True">
+                                                                            <Setter Property="Text" Value="{Binding WorkspaceChip, StringFormat='⧉ {0}'}" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </TextBlock.Style>
+                                                        </TextBlock>
                                                     </Button>
                                                 </StackPanel>
                                             </DockPanel>

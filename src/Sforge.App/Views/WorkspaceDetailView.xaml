@@ -1087,7 +1087,7 @@
                                         Content="{Binding Texts.Submit}" Command="{Binding SubmitCommand}"
                                         ToolTip="{Binding SubmitTip}" ToolTipService.ShowOnDisabled="True"
                                         AutomationProperties.AutomationId="ReviewSubmit">
-                                    <!-- At a stop SpecApprove is the primary button, unless drafts or answers wait (IsSubmitPrimary). -->
+                                    <!-- At a stop SpecApprove is the primary button, unless the review is the next step (IsSubmitPrimary). -->
                                     <Button.Style>
                                         <Style TargetType="Button" BasedOn="{StaticResource MaterialDesignRaisedButton}">
                                             <Style.Triggers>

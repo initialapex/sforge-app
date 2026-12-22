@@ -56,12 +56,17 @@ public sealed class WorkspaceAbandoner : IWorkspaceAbandoner
 
     private readonly IProcessRunner _runner;
     private readonly IWorkspaceSource _workspaces;
+    private readonly ForgeHub? _hub;
+    private readonly TimeProvider _time;
     private readonly RepositoryExes _exes = new();
 
-    public WorkspaceAbandoner(IProcessRunner runner, IWorkspaceSource workspaces)
+    /// <param name="hub">Hears at once that the workspace has ended (ended-event decision); null leaves it to the list.</param>
+    public WorkspaceAbandoner(IProcessRunner runner, IWorkspaceSource workspaces, ForgeHub? hub = null, TimeProvider? time = null)
     {
         _runner = runner;
         _workspaces = workspaces;
+        _hub = hub;
+        _time = time ?? TimeProvider.System;
     }
 
     public void Use(string repository, string exePath) => _exes.Use(repository, exePath);
@@ -118,6 +123,7 @@ public sealed class WorkspaceAbandoner : IWorkspaceAbandoner
             return Fallback(response.Message, $"sforge abandon exited with code {response.ExitCode}.");
         }
 
+        _hub?.Apply(new WorkspaceEnded(folder, workspaceId, _time.GetUtcNow()));
         await _workspaces.RefreshAsync(cancellationToken).ConfigureAwait(false);
         return null;
     }

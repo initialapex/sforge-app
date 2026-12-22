@@ -460,7 +460,10 @@ public static class InboxBuilder
             .Where(p => !elsewhere.Contains(p.Ask.SessionId))
             .Select(p => new PermissionItem(p, sessions.GetValueOrDefault(p.Ask.SessionId)?.WorkspaceId))
             .ToList();
-        var failed = shown.Where(s => s.State == AgentSessionState.Failed).Select(s => new FailedSessionItem(s)).ToList();
+
+        // failed-item-needs-workspace: nothing is left to restart. Its prompts stay: an agent that ended its own workspace
+        // may still wait for an answer.
+        var failed = shown.Where(s => s.State == AgentSessionState.Failed && !WorkspaceSessions.IsOfEnded(state, s)).Select(s => new FailedSessionItem(s)).ToList();
         var merged = state.Merged.ToHashSet(StringComparer.Ordinal);
 
         var decide = new List<DecisionGroupItem>();

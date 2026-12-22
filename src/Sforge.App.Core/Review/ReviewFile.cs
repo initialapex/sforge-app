@@ -21,7 +21,14 @@ public sealed record ReviewComment(
     string? ReplyTo,
     bool Resolved,
     DateTimeOffset CreatedAt,
-    int? Round);
+    int? Round)
+{
+    /// <summary>
+    /// On a resolved root: the agent knows it is resolved, from an all-resolved review or an approve (resolved-told
+    /// decision). A file without it reads as not told.
+    /// </summary>
+    public bool ResolvedTold { get; init; }
+}
 
 /// <summary>One submitted review: its number from 1, when it went out, and the overall comment.</summary>
 public sealed record ReviewRound(int Number, DateTimeOffset SentAt, string? Overall);
