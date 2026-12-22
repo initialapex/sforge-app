@@ -19,6 +19,9 @@ stay away meanwhile ([inbox.md](inbox.md)).
   withdrawn (停止, claude cancelled, the process ended) -> the line 這些問題已取消 · time, the tool line 已取消.
 - While it waits: the workspace banner reads agent 等你回答 N 個問題：<headers joined with 、, at most 3 then 等> with
   到卡片, and the card also waits on the workshop's 概要 ([detail.md](detail.md), Agent cards); the chat header and the 對話 row read 等你回答 (a permission keeps 等你允許).
+- A PR / MR card (one question, header exactly `PR` / `MR`, its link in the question) shows in the inbox as on 概要
+  ([detail.md](detail.md), Agent cards): the link in the question, 「開啟 PR #n ↗」 / 「開啟 MR !n ↗」, which opens the page and
+  answers nothing, and the auto-answer line. The inbox still sends with 送出回答 only.
 - The picks are per place: a pick in the inbox does not show on the panel's card before it is sent.
 
 ## The page's `data-id`s (chat)
@@ -32,13 +35,18 @@ stay away meanwhile ([inbox.md](inbox.md)).
 
 `InboxQuestion-<r>`, `InboxQuestionKind-<r>`, `InboxQuestionCard-<r>-<q>`, `InboxQuestionState-<r>-<q>` (等你決定 /
 已選，待送出), `InboxQuestionText-<r>-<q>`, `InboxQuestionOption-<r>-<q>-<o>`, `InboxQuestionOther-<r>-<q>`,
-`InboxQuestionOtherText-<r>-<q>`, `InboxQuestionMissing-<r>`, `InboxQuestionSendError-<r>`, `InboxQuestionSend-<r>`.
+`InboxQuestionOtherText-<r>-<q>`, `InboxQuestionMissing-<r>`, `InboxQuestionSendError-<r>`, `InboxQuestionSend-<r>`; a PR / MR card also
+`InboxQuestionLink-<r>`, `InboxQuestionOpenPrButton-<r>`, `InboxQuestionAutoNote-<r>`.
 
 ## Cases
 
 ### ask.parse, ask.answer-wire, ask.transcript, ask.inbox, ask.chat-answer  [auto]
 - `dotnet test -c Release --filter "AC=<case id>"` (AskUserQuestionTests through the real MCP protocol and pipe;
   ChatPanelAskTests; InboxQuestionTests, QuestionWaitingTextsTests, ChatRowQuestionTests).
+
+### inbox.pr-link, inbox.pr-link-only-pr, inbox.pr-answer-unchanged  [auto]
+- `dotnet test -c Release --filter "AC=<case id>"` (InboxPrLinkTests, PrLinkViewTests). Driven live by overview.live-pr-link
+  ([groups.md](groups.md)).
 
 ### ask.live-chat  [agent]
 - Preconditions: Live cases in [chat-panel.md](chat-panel.md) (probe repository, haiku, a DevTools port).
