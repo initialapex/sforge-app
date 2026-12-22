@@ -183,12 +183,14 @@ public partial class MainWindow : Window
         Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
             ((ContextMenu)sender).Items.OfType<MenuItem>().FirstOrDefault(item => item.IsChecked)?.Focus());
 
-    // Esc or a pick: focus goes back to the button, unless the developer has moved it elsewhere.
+    // Esc or a pick: focus goes back to the button, unless the developer has moved it elsewhere. That can be another
+    // title bar menu, opened before this one finished closing: taking the focus from it would close it again.
     private void OnChoiceMenuClosed(object sender, RoutedEventArgs e)
     {
-        if (Keyboard.FocusedElement is null or MenuItem or System.Windows.Controls.ContextMenu)
+        var menu = (ContextMenu)sender;
+        if (Keyboard.FocusedElement is not { } focused || focused == menu || (focused is MenuItem item && menu.Items.Contains(item)))
         {
-            ((ContextMenu)sender).PlacementTarget?.Focus();
+            menu.PlacementTarget?.Focus();
         }
     }
 }
