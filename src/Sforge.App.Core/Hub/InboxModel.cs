@@ -1,3 +1,4 @@
+using Sforge.App.Core.Chat;
 using Sforge.App.Core.Cli;
 using Sforge.App.Core.Permissions;
 using Sforge.App.Core.Review;
@@ -54,6 +55,12 @@ public sealed record AgentSessionInfo(
     public bool HiddenFromPending { get; init; }
 
     /// <summary>
+    /// True when the last task that this session asked to open did open (dispatched-rule): when its turn ends, a new task
+    /// has handed its work on and its row goes.
+    /// </summary>
+    public bool HasDispatched { get; init; }
+
+    /// <summary>
     /// The worktree an unlinked chat's lead entered before the list had its workspace (link-on-enter): the next list
     /// links the chat by it. Not kept in the history.
     /// </summary>
@@ -100,6 +107,12 @@ public sealed record AgentSessionOpened(Guid SessionId, string? WorkspaceId, str
 
 /// <summary>The developer removed a new task's row from the workspaces page (pending-remove); the chat stays.</summary>
 public sealed record PendingTaskRemoved(Guid SessionId, DateTimeOffset At) : HubInput(At);
+
+/// <summary>
+/// An app session asked to open a new task with open_task; <see cref="Opened"/> is false when it was refused or did not
+/// start (dispatched-rule).
+/// </summary>
+public sealed record TaskDispatched(Guid SessionId, bool Opened, DateTimeOffset At) : HubInput(At);
 
 /// <summary>The developer deleted a chat that has no workspace: it leaves the hub, and its history with it.</summary>
 public sealed record ChatDeleted(Guid SessionId, DateTimeOffset At) : HubInput(At);
@@ -176,13 +189,21 @@ public static class InboxReducer
                     HiddenFromChats = before?.HiddenFromChats == true,
                     IsNewTask = opened.IsNewTask || before?.IsNewTask == true,
                     HiddenFromPending = before?.HiddenFromPending == true,
+                    HasDispatched = before?.HasDispatched == true,
                     EnteredWorktree = before?.EnteredWorktree,
                 }),
             ChatHidden hidden => SetSession(state, hidden.SessionId, before => before is null ? null : before with { HiddenFromChats = true }),
             PendingTaskRemoved removed => SetSession(state, removed.SessionId, before => before is null ? null : before with { HiddenFromPending = true }),
+            TaskDispatched dispatched => SetSession(state, dispatched.SessionId, before => before is null ? null : before with { HasDispatched = dispatched.Opened }),
+            ChatEventReceived { Event: TurnCompleted turn } => SetSession(state, turn.SessionId, before =>
+                before is { IsNewTask: true, HasDispatched: true } ? before with { HiddenFromPending = true } : before),
             AgentSessionEnded ended => EndSession(state, ended),
+
+            // A new task that failed has nothing left to do either: its row goes, as with PendingTaskRemoved.
             AgentFailureDismissed dismissed => SetSession(state, dismissed.SessionId, before =>
-                before is { State: AgentSessionState.Failed } ? before with { State = AgentSessionState.Stopped, ExitCode = null, StdErrTail = null } : before),
+                before is { State: AgentSessionState.Failed }
+                    ? before with { State = AgentSessionState.Stopped, ExitCode = null, StdErrTail = null, HiddenFromPending = before.HiddenFromPending || before.IsNewTask }
+                    : before),
             DraftAnswerSet set => SetAnswer(state, set.WorkspaceId, set.Slug, set.Answer),
             DraftAnswerCleared cleared => SetAnswer(state, cleared.WorkspaceId, cleared.Slug, null),
             DraftSent sent => SetSent(state, sent),

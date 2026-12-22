@@ -34,8 +34,9 @@ public static class HubReducer
                 : (state, []),
             PermissionRequested or PermissionResolved or AgentSessionOpened or AgentSessionEnded => ApplyToBoth(state, input),
             ChatEventReceived { Event: WorktreeEntered entered } => EnterWorktree(state, entered),
+            ChatEventReceived { Event: TurnCompleted } => EndTurn(state, input),
             MessageSent or ChatEventReceived or SessionRestored => TranscriptReducer.Apply(state, input),
-            AgentFailureDismissed or ChatHidden or PendingTaskRemoved or MergesChecked or MergeCheckFailed => InboxReducer.Apply(state, input),
+            AgentFailureDismissed or ChatHidden or PendingTaskRemoved or TaskDispatched or MergesChecked or MergeCheckFailed => InboxReducer.Apply(state, input),
             DraftInput draft => ApplyDraft(state, draft),
             ChatDeleted deleted => DeleteChat(state, deleted.SessionId),
             TerminalSubagentsRead read => SetTerminalSubagents(state, read),
@@ -50,6 +51,14 @@ public static class HubReducer
     // what happened (the prompt, the session), so the conversation's entry is not listed a second time.
     private static (HubState, IReadOnlyList<HubChange>) ApplyToBoth(HubState state, HubInput input) =>
         InboxReducer.Apply(TranscriptReducer.Apply(state, input).State, input);
+
+    // The end of a turn is the conversation's, and a new task that handed its work on is done with it (dispatched-rule).
+    private static (HubState, IReadOnlyList<HubChange>) EndTurn(HubState state, HubInput input)
+    {
+        var (told, changes) = TranscriptReducer.Apply(state, input);
+        var (after, more) = InboxReducer.Apply(told, input);
+        return (after, more.Count == 0 ? changes : [.. changes, .. more]);
+    }
 
     // The answers of another repository of the group go to its slice: the developer switched while they were sent. A
     // repository that the hub no longer holds keeps no drafts.

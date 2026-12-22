@@ -231,6 +231,15 @@ public sealed class AgentSessions : IAgentSessions, IConversations, ITaskOpener
     // (open-task-quiet). The reasons are read by claude, so they are English.
     public async Task<OpenTaskResult> OpenTaskAsync(Guid caller, string request, string? repository, CancellationToken cancellationToken = default)
     {
+        var result = await OpenTaskCoreAsync(caller, request, repository, cancellationToken).ConfigureAwait(false);
+
+        // Before the caller hears it, so before its turn can end (dispatched-rule). A session the hub does not know changes nothing.
+        _hub.Apply(new TaskDispatched(caller, result.Error is null, _time.GetUtcNow()));
+        return result;
+    }
+
+    private async Task<OpenTaskResult> OpenTaskCoreAsync(Guid caller, string request, string? repository, CancellationToken cancellationToken)
+    {
         var state = _hub.State;
         if (state.Sessions.FirstOrDefault(s => s.SessionId == caller) is not { } session)
         {
