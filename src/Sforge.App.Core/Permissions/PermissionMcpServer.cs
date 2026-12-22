@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.IO.Pipes;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -11,17 +12,20 @@ using ModelContextProtocol.Server;
 namespace Sforge.App.Core.Permissions;
 
 /// <summary>
-/// The MCP end of permission prompts: the <c>approve</c> tool that claude calls (<c>--permission-prompt-tool
+/// The app's MCP tools for its claude sessions. Permission prompts: the <c>approve</c> tool that claude calls (<c>--permission-prompt-tool
 /// mcp__sforge_app__approve</c>). It passes the request to the running app over the pipe and returns the answer as
 /// claude expects it: <c>{"behavior":"allow","updatedInput":...}</c> or <c>{"behavior":"deny","message":...}</c>.
 /// While it waits it sends a progress notification every <see cref="ProgressInterval"/>, because claude gives up on a
-/// tool call that sends nothing for 30 minutes (experiment 2, PR #2).
+/// tool call that sends nothing for 30 minutes (experiment 2, PR #2). The <c>open_task</c> tool asks the app over the same
+/// pipe for a new task (tool-interface decision).
 /// </summary>
 public sealed class PermissionTool(string pipeName, Guid sessionId, TimeProvider time)
 {
     public const string ToolName = "approve";
 
     public const string UnreachableMessage = "sforge-app is not running, so the developer cannot be asked.";
+
+    public const string OpenTaskUnreachableMessage = "sforge-app is not running, so it cannot open the task.";
 
     public const string DeniedWithoutReason = "The developer denied this tool call.";
 
@@ -38,28 +42,51 @@ public sealed class PermissionTool(string pipeName, Guid sessionId, TimeProvider
     internal async Task<string> ApproveAsync(
         string toolName, JsonElement input, string? toolUseId, IProgress<ProgressNotificationValue> progress, CancellationToken cancellationToken)
     {
+        var reply = await WithProgressAsync(
+            "Waiting for the developer's answer in sforge-app.",
+            progress,
+            () => AskAppAsync(new PermissionWire.Request(SessionId, toolName, toolUseId, input), PermissionWire.ReadReply, cancellationToken)).ConfigureAwait(false);
+        return reply switch
+        {
+            null => Deny(UnreachableMessage),
+            { Allow: true, Answers: { } answers } => AllowWithAnswers(input, answers),
+            { Allow: true, Rule: { } rule } => AllowForSession(input, rule),
+            { Allow: true } => JsonSerializer.Serialize(new { behavior = "allow", updatedInput = input }),
+            _ => Deny(string.IsNullOrWhiteSpace(reply.Message) ? DeniedWithoutReason : reply.Message),
+        };
+    }
+
+    /// <summary>Asks the app to open a new task; returns the JSON that claude reads: the new session, or why there is none.</summary>
+    internal async Task<string> OpenTaskAsync(
+        string request, string? repository, IProgress<ProgressNotificationValue> progress, CancellationToken cancellationToken)
+    {
+        // The start waits for the copies of the group's repositories, which can take over a minute.
+        var result = await WithProgressAsync(
+            "Waiting for sforge-app to start the task's lead.",
+            progress,
+            () => AskAppAsync(new PermissionWire.OpenTaskRequest(SessionId, request, repository), PermissionWire.ReadOpenTaskResult, cancellationToken)).ConfigureAwait(false);
+        return result?.SessionId is { } session
+            ? JsonSerializer.Serialize(new { opened = true, session, repository = result.Repository })
+            : JsonSerializer.Serialize(new { opened = false, error = result is null ? OpenTaskUnreachableMessage : result.Error });
+    }
+
+    // Runs one call to the app; claude gets a progress notification every ProgressInterval until it ends.
+    private async Task<T> WithProgressAsync<T>(string message, IProgress<ProgressNotificationValue> progress, Func<Task<T>> call)
+    {
         // The timer runs before the request leaves, so no wait of any length goes without progress.
         var ticks = 0;
         var timer = time.CreateTimer(
             _ => progress.Report(new ProgressNotificationValue
             {
                 Progress = Interlocked.Increment(ref ticks),
-                Message = "Waiting for the developer's answer in sforge-app.",
+                Message = message,
             }),
             null,
             ProgressInterval,
             ProgressInterval);
         try
         {
-            var reply = await AskAppAsync(toolName, input, toolUseId, cancellationToken).ConfigureAwait(false);
-            return reply switch
-            {
-                null => Deny(UnreachableMessage),
-                { Allow: true, Answers: { } answers } => AllowWithAnswers(input, answers),
-                { Allow: true, Rule: { } rule } => AllowForSession(input, rule),
-                { Allow: true } => JsonSerializer.Serialize(new { behavior = "allow", updatedInput = input }),
-                _ => Deny(string.IsNullOrWhiteSpace(reply.Message) ? DeniedWithoutReason : reply.Message),
-            };
+            return await call().ConfigureAwait(false);
         }
         finally
         {
@@ -108,7 +135,8 @@ public sealed class PermissionTool(string pipeName, Guid sessionId, TimeProvider
     }
 
     // The app's reply, or null when the app cannot be reached or hung up without one.
-    private async Task<PermissionWire.Reply?> AskAppAsync(string toolName, JsonElement input, string? toolUseId, CancellationToken cancellationToken)
+    private async Task<TReply?> AskAppAsync<TRequest, TReply>(TRequest request, Func<string?, TReply?> read, CancellationToken cancellationToken)
+        where TReply : class
     {
         // Disposing the pipe on cancellation is how the broker learns that the request was withdrawn.
         await using var pipe = new NamedPipeClientStream(".", PipeName, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
@@ -125,8 +153,8 @@ public sealed class PermissionTool(string pipeName, Guid sessionId, TimeProvider
         {
             using var reader = new StreamReader(pipe, PermissionWire.Encoding, false, 4096, leaveOpen: true);
             await using var writer = new StreamWriter(pipe, PermissionWire.Encoding, 4096, leaveOpen: true);
-            await PermissionWire.WriteAsync(writer, new PermissionWire.Request(SessionId, toolName, toolUseId, input), cancellationToken).ConfigureAwait(false);
-            return PermissionWire.ReadReply(await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false));
+            await PermissionWire.WriteAsync(writer, request, cancellationToken).ConfigureAwait(false);
+            return read(await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false));
         }
         catch (IOException)
         {
@@ -135,8 +163,10 @@ public sealed class PermissionTool(string pipeName, Guid sessionId, TimeProvider
         }
     }
 
-    /// <summary>The <c>approve</c> tool as the MCP SDK serves it; the parameter names are the ones claude sends.</summary>
-    internal McpServerTool CreateServerTool() =>
+    /// <summary>The tools as the MCP SDK serves them; the parameter names are the ones claude sends.</summary>
+    internal IReadOnlyList<McpServerTool> CreateServerTools() => [CreateApproveTool(), CreateOpenTaskTool()];
+
+    private McpServerTool CreateApproveTool() =>
         McpServerTool.Create(
             (string tool_name, JsonElement input, IProgress<ProgressNotificationValue> progress, CancellationToken cancellationToken, string? tool_use_id = null) =>
                 ApproveAsync(tool_name, input, tool_use_id, progress, cancellationToken),
@@ -144,6 +174,24 @@ public sealed class PermissionTool(string pipeName, Guid sessionId, TimeProvider
             {
                 Name = ToolName,
                 Description = "Asks the developer in sforge-app whether a tool call may run.",
+            });
+
+    private McpServerTool CreateOpenTaskTool() =>
+        McpServerTool.Create(
+            ([Description("The full, self-contained request of the task. The new lead sees nothing of this conversation.")] string request,
+                IProgress<ProgressNotificationValue> progress,
+                CancellationToken cancellationToken,
+                [Description("Name or path of the repository to open the task in: this one or another one of the open group. Omit it for this repository.")] string? repository = null) =>
+                OpenTaskAsync(request, repository, progress, cancellationToken),
+            new McpServerToolCreateOptions
+            {
+                Name = OpenTaskTool.ToolName,
+                Description = """
+                    Opens a new task as its own workshop with its own lead in sforge-app. One call opens one task.
+                    Use it instead of starting tasks with subagents or `sforge start` when several tasks are wanted, also for another repository of the open group.
+                    List the split and let the developer confirm it first: the task starts at once, without another question.
+                    Returns {"opened":true,"session":"<id>","repository":"<path>"}, or {"opened":false,"error":"<reason>"}; one call that fails does not affect the others.
+                    """,
             });
 }
 
@@ -153,17 +201,17 @@ public static class PermissionMcpServer
     /// <summary>The argument that switches sforge-app.exe into the permission tool instead of the window.</summary>
     public const string ModeArgument = "--mcp-permission";
 
-    /// <summary>The name claude knows the server by: the tool is <c>mcp__sforge_app__approve</c>.</summary>
+    /// <summary>The name claude knows the server by: its tools are <c>mcp__sforge_app__approve</c> and <see cref="OpenTaskTool.ClaudeName"/>.</summary>
     private const string ServerName = "sforge_app";
 
-    /// <summary>An MCP server with the <c>approve</c> tool on <paramref name="transport"/>; call its RunAsync.</summary>
+    /// <summary>An MCP server with the tools of <paramref name="tool"/> on <paramref name="transport"/>; call its RunAsync.</summary>
     public static McpServer Create(PermissionTool tool, ITransport transport)
     {
         ArgumentNullException.ThrowIfNull(tool);
         var options = new McpServerOptions
         {
             ServerInfo = ServerInfo(),
-            ToolCollection = [tool.CreateServerTool()],
+            ToolCollection = [.. tool.CreateServerTools()],
         };
         return McpServer.Create(transport, options);
     }
@@ -189,7 +237,7 @@ public static class PermissionMcpServer
         builder.Services
             .AddMcpServer(o => o.ServerInfo = ServerInfo())
             .WithStdioServerTransport()
-            .WithTools([tool.CreateServerTool()]);
+            .WithTools(tool.CreateServerTools());
         using var host = builder.Build();
         await host.RunAsync(cancellationToken).ConfigureAwait(false);
         return 0;

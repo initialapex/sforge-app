@@ -65,9 +65,12 @@ public partial class App : Application
         await _host.StartAsync();
 
         // Permission prompts of the claude sessions this app starts arrive on this pipe (APP-22). AgentSessions
-        // subscribes to the broker when it is created: create it first, so every prompt reaches the hub (inbox).
-        _host.Services.GetRequiredService<IAgentSessions>();
-        _host.Services.GetRequiredService<PermissionBroker>().Start();
+        // subscribes to the broker when it is created: create it first, so every prompt reaches the hub (inbox). It also
+        // opens the tasks that those sessions ask the broker for (open_task); it needs the broker, so it is given here.
+        var sessions = _host.Services.GetRequiredService<AgentSessions>();
+        var broker = _host.Services.GetRequiredService<PermissionBroker>();
+        broker.Tasks = sessions;
+        broker.Start();
 
         // Answers a PR card once the merge check sees the merge (auto-answer-on-merge). Created here, on the UI
         // thread, so its answers are posted there after the hub change that triggered them.
