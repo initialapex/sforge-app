@@ -43,8 +43,8 @@ that is one of its repositories; `--sforge <exe>` picks the sforge CLI (default:
 `git config sforge.exe`, then the CLI inside the enabled sforge plugin).
 
 `sforge-app.exe --mcp-permission --pipe <name> --session <id>` is not for people: it is the permission tool that
-the app's claude sessions start (a stdio MCP server without a window), which passes each permission prompt to the
-running app over a named pipe open only to the current user.
+the app's claude sessions start (a stdio MCP server without a window), which passes each permission prompt, and
+each new task that a chat opens (`open_task`), to the running app over a named pipe open only to the current user.
 
 ## Release and install
 
