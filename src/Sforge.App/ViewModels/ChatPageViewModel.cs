@@ -114,6 +114,9 @@ public sealed class ChatPageViewModel : ConversationPageClient
             case RetryMessage retry when retry.Conversation == _shownKey:
                 _ = _chats.RetryCommand.ExecuteAsync(null);
                 break;
+            case DismissFailureMessage dismiss when dismiss.Conversation == _shownKey:
+                _chats.DismissFailureCommand.Execute(null);
+                break;
             case NewChatMessage:
                 _chats.NewChatCommand.Execute(null);
                 break;

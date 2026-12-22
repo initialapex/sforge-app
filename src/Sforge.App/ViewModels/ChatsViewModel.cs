@@ -408,7 +408,13 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
 
     /// <summary>不用處理 on a failed chat, next to 再試一次: it no longer waits, the conversation stays (chat-failure-dismiss).</summary>
     [RelayCommand]
-    private void DismissFailure() => throw new NotImplementedException();
+    private void DismissFailure()
+    {
+        if (Selected is { IsFailed: true, SessionId: { } id })
+        {
+            _hub.Apply(new AgentFailureDismissed(id, _time.GetUtcNow()));
+        }
+    }
 
     partial void OnSearchTextChanged(string value) => Build(_hub.State);
 

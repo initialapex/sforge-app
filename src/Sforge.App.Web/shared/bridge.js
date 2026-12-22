@@ -54,13 +54,14 @@
 /** @typedef {{ type: 'copy', id: string, text: string }} CopyMessage */
 /** @typedef {{ type: 'draft', text: string, conversation: string | null }} DraftMessage */
 /** @typedef {{ type: 'retry', conversation: string }} RetryMessage */
+/** @typedef {{ type: 'dismiss-failure', conversation: string }} DismissFailureMessage */
 /** @typedef {{ type: 'new-chat' }} NewChatMessage */
 /** @typedef {{ type: 'open-workspace', workspaceId: string }} OpenWorkspaceMessage */
 /** @typedef {{ type: 'permission-mode', workspaceId: string | null, mode: PermissionMode, conversation: string | null }} PermissionModeMessage */
 /** @typedef {{ type: 'permission-mode-retry', workspaceId: string | null, conversation: string | null }} PermissionModeRetryMessage */
 
 /** @typedef {InitMessage | ThemeMessage | ChatMessage} AppMessage Sent by the app. */
-/** @typedef {ReadyMessage | InitAckMessage | SendMessage | StopTurnMessage | AnswerMessage | AskAnswerMessage | OpenLinkMessage | CopyMessage | DraftMessage | RetryMessage | NewChatMessage | OpenWorkspaceMessage | PermissionModeMessage | PermissionModeRetryMessage} PageMessage Sent by the page. */
+/** @typedef {ReadyMessage | InitAckMessage | SendMessage | StopTurnMessage | AnswerMessage | AskAnswerMessage | OpenLinkMessage | CopyMessage | DraftMessage | RetryMessage | DismissFailureMessage | NewChatMessage | OpenWorkspaceMessage | PermissionModeMessage | PermissionModeRetryMessage} PageMessage Sent by the page. */
 
 /**
  * The WebView2 channel; undefined when the page is opened in a normal browser.

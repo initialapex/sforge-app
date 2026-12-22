@@ -27,6 +27,7 @@ namespace Sforge.App.Core.Bridge;
 [JsonDerivedType(typeof(CopyResultMessage), "copy-result")]
 [JsonDerivedType(typeof(DraftMessage), "draft")]
 [JsonDerivedType(typeof(RetryMessage), "retry")]
+[JsonDerivedType(typeof(DismissFailureMessage), "dismiss-failure")]
 [JsonDerivedType(typeof(NewChatMessage), "new-chat")]
 [JsonDerivedType(typeof(OpenWorkspaceMessage), "open-workspace")]
 [JsonDerivedType(typeof(PermissionModeMessage), "permission-mode")]
