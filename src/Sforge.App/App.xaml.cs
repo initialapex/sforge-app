@@ -343,6 +343,8 @@ public partial class App : Application
         services.AddSingleton<IWorkspaceOpener>(sp => sp.GetRequiredService<WorkspaceDetailViewModel>());
         // An inbox card from a line comment opens the comment's thread on the 規格 tab (inbox-source).
         services.AddSingleton<ISpecThreadOpener>(sp => sp.GetRequiredService<WorkspaceDetailViewModel>());
+        // An inbox item of a review stop opens the tab where the stop is answered (stop-in-inbox).
+        services.AddSingleton<IReviewStopOpener>(sp => sp.GetRequiredService<WorkspaceDetailViewModel>());
         // The 對話 page subscribes once too; Claude Code's transcripts tell which chats can only be read.
         services.AddSingleton<IClaudeTranscripts>(_ => new ClaudeTranscripts(new SystemEnvironmentSource()));
         services.AddSingleton<ChatsViewModel>();

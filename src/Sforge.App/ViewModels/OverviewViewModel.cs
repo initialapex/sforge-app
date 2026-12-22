@@ -477,6 +477,7 @@ public sealed partial class OverviewViewModel : ObservableObject
             permission.Permission.At),
         FailedSessionItem failed => (_localizer.Format("overview.runFailed", failed.Session.ExitCode ?? 0), true, failed.Session.At),
         TerminalWaitItem terminal => (_localizer.Get("inbox.terminal.title"), false, terminal.At),
+        ReviewStopItem stop => (ReviewStopTexts.Sentence(_localizer, stop.Stop, stop.LowConfidenceCount), false, ReviewStopTexts.RequestedAt(stop.Stop)),
         DecisionGroupItem group => (_localizer.Format("inbox.decide.count", group.Cards.Count), false, group.Workspace.ActivityUpdatedAt),
         VerifyItem verify => (_localizer.Format("overview.verify", verify.ManualCaseIds.Count), false, verify.Workspace.ActivityUpdatedAt),
         CloseItem close => (
