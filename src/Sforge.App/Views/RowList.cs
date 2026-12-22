@@ -12,7 +12,8 @@ namespace Sforge.App.Views;
 
 /// <summary>
 /// A list of rows that open something, as one Tab stop: the arrows, Home and End move between the rows, and Enter presses
-/// the one with the focus. The item template is bound to a <see cref="RowHolder"/> and holds one button.
+/// the one with the focus. The item template is bound to a <see cref="RowHolder"/>; its first button is the row. A row may
+/// show a second button beside it: Right moves to it and Left back, and the other keys move between the rows from there too.
 /// </summary>
 /// <remarks>
 /// The overview derives new rows on every change of the hub. A row with the same AutomationId keeps its control, so the
@@ -65,6 +66,16 @@ public sealed class RowList : ItemsControl
             return;
         }
 
+        // Between the row and its second button; without one, Left and Right move between the rows.
+        var second = SecondButtonAt(at);
+        var isOnSecond = second is { IsKeyboardFocused: true };
+        if (second is not null && e.Key == (isOnSecond ? Key.Left : Key.Right))
+        {
+            e.Handled = true;
+            (isOnSecond ? ButtonAt(at) : second)?.Focus();
+            return;
+        }
+
         int? to = e.Key switch
         {
             Key.Down or Key.Right => at + 1,
@@ -90,6 +101,7 @@ public sealed class RowList : ItemsControl
     {
         var at = FocusedIndex();
         var focused = at >= 0 ? _holders[at] : null;
+        var isOnSecond = at >= 0 && SecondButtonAt(at) is { IsKeyboardFocused: true };
 
         // Two rows of one name are a mistake of the page, but not one to end the app for: the second gets a new control.
         var known = new Dictionary<string, RowHolder>(StringComparer.Ordinal);
@@ -117,12 +129,13 @@ public sealed class RowList : ItemsControl
         Collections.Sync(_holders, holders);
         if (focused is not null)
         {
-            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => RestoreFocus(focused, at));
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => RestoreFocus(focused, at, isOnSecond));
         }
     }
 
     // A row that moved lost the focus on the way, and one that is gone took it along: the row now in its place gets it.
-    private void RestoreFocus(RowHolder focused, int at)
+    // The second button of a row that is still there gets it back, or the row when that button is gone.
+    private void RestoreFocus(RowHolder focused, int at, bool isOnSecond)
     {
         if (Keyboard.FocusedElement is UIElement { IsVisible: true } and not Window)
         {
@@ -133,6 +146,10 @@ public sealed class RowList : ItemsControl
         if (!FocusRow(stays >= 0 ? stays : Math.Min(at, _holders.Count - 1)))
         {
             FocusLost?.Invoke(this, EventArgs.Empty);
+        }
+        else if (isOnSecond && stays >= 0)
+        {
+            SecondButtonAt(stays)?.Focus();
         }
     }
 
@@ -154,21 +171,23 @@ public sealed class RowList : ItemsControl
         return -1;
     }
 
-    private Button? ButtonAt(int index) =>
-        ItemContainerGenerator.ContainerFromIndex(index) is { } container ? FindButton(container) : null;
+    private Button? ButtonAt(int index) => ButtonsAt(index).FirstOrDefault();
 
-    private static Button? FindButton(DependencyObject parent)
+    private Button? SecondButtonAt(int index) => ButtonsAt(index).Skip(1).FirstOrDefault(b => b.IsVisible);
+
+    private IEnumerable<Button> ButtonsAt(int index) =>
+        ItemContainerGenerator.ContainerFromIndex(index) is { } container ? FindButtons(container) : [];
+
+    private static IEnumerable<Button> FindButtons(DependencyObject parent)
     {
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
         {
             var child = VisualTreeHelper.GetChild(parent, i);
-            if ((child as Button ?? FindButton(child)) is { } button)
+            foreach (var button in child is Button found ? [found] : FindButtons(child))
             {
-                return button;
+                yield return button;
             }
         }
-
-        return null;
     }
 
     // An ItemsControl has no automation peer of its own, so UI Automation would not see the list.
