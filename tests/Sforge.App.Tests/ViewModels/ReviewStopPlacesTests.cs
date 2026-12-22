@@ -33,13 +33,13 @@ public sealed class ReviewStopPlacesTests
         places.Show(stops: [Final]);
 
         Assert.Equal(["waiting"], places.List.Groups.Select(g => g.Key));
-        Assert.Equal(["審查規格"], places.Row.Badges.Select(b => b.Text));
+        Assert.Equal(("等你審查規格，準備定稿", null), (places.Row.ReasonText, places.Row.OtherText));
         Assert.Equal("等你", places.Row.StateText);
 
         places.Show(stops: [Final], answers: [new ReviewStopAnswer("spec-final", ReviewStopAnswerState.Approved, null, 1, Now)]);
 
         Assert.Equal(["idle"], places.List.Groups.Select(g => g.Key));
-        Assert.Empty(places.Row.Badges);
+        Assert.Equal((null, null), (places.Row.ReasonText, places.Row.OtherText));
     }
 
     [Fact]
@@ -48,13 +48,13 @@ public sealed class ReviewStopPlacesTests
     {
         using var places = new Places();
         places.Show(stops: [Mockup]);
-        Assert.Equal(["審查 mockup v2"], places.Row.Badges.Select(b => b.Text));
+        Assert.Equal(("等你審查 mockup v2", null), (places.Row.ReasonText, places.Row.OtherText));
 
         var needed = DetailHarness.Req(
             decisions: [StopHarness.NeededDecision("a", "A")],
             cases: [StopHarness.NeededCase("x.one"), StopHarness.NeededCase("x.two"), DetailHarness.Case("x.three")]);
         places.Show(req: needed, stops: [Mid]);
-        Assert.Equal(["確認 3 項"], places.Row.Badges.Select(b => b.Text));
+        Assert.Equal(("等你確認 3 個低信心項目", null), (places.Row.ReasonText, places.Row.OtherText));
     }
 
     // ---------- workspaces.same-rule ----------
@@ -80,8 +80,7 @@ public sealed class ReviewStopPlacesTests
             new("merged", p => { p.Show(phase: "pr"); p.Merge(); }, "close", "分支已合併進 基礎分支，可以收尾", BannerState.Finished),
         ];
 
-        // In the list a merged workspace is in 等你 while its row still says what its agent does.
-        var expected = situations.Select(s => (s.Name, List: s.Key == "close" ? "idle" : s.Key, Overview: s.Key, s.Reason, s.Banner));
+        var expected = situations.Select(s => (s.Name, List: s.Key, Overview: s.Key, s.Reason, s.Banner));
         var actual = situations.Select(s =>
         {
             using var places = new Places();

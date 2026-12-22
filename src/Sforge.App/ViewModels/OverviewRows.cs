@@ -27,6 +27,9 @@ public sealed record ChatTarget(string Repository, Guid SessionId) : OverviewTar
 /// <summary>The workspace's conversation in the chat panel (對話 of a row).</summary>
 public sealed record WorkspaceChatTarget(string Repository, string WorkspaceId) : OverviewTarget(Repository);
 
+/// <summary>The conversation of a session in the chat panel (對話 of a new task's row); the page stays.</summary>
+public sealed record SessionChatTarget(string Repository, Guid SessionId) : OverviewTarget(Repository);
+
 /// <summary>The issue on the Issues page, selected.</summary>
 public sealed record IssueTarget(string Repository, int Number) : OverviewTarget(Repository);
 

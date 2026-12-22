@@ -32,6 +32,9 @@ public sealed class OverviewTargets(MainViewModel shell, IssuesViewModel issues,
             case WorkspaceChatTarget chat:
                 panel.Show(chat.WorkspaceId);
                 break;
+            case SessionChatTarget chat:
+                panel.ShowSession(chat.SessionId);
+                break;
         }
     }
 }

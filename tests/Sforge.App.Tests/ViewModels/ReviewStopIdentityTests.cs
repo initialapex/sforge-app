@@ -20,9 +20,9 @@ public sealed class ReviewStopIdentityTests
         var list = new WorkspacesViewModel(_s.Hub, new FakeWorkspaceSource(), _s.Localizer, _s.Time);
 
         Assert.Equal(["w1", "w1-2"], Items(Inbox()).Select(i => i.AutomationKey));
-        Assert.Equal(
-            ["WorkspaceBadge-review-w1", "WorkspaceBadge-review-w1-2"],
-            Assert.Single(list.Groups.SelectMany(g => g.Rows)).Badges.Select(b => b.AutomationId));
+        var row = Assert.Single(list.Groups.SelectMany(g => g.Rows));
+        Assert.Equal(("WorkspaceReason-w1", "WorkspaceOther-w1"), (row.ReasonAutomationId, row.OtherAutomationId));
+        Assert.Equal(("等你審查 mockup v2", "另有 審查規格"), (row.ReasonText, row.OtherText));
     }
 
     [Fact]
