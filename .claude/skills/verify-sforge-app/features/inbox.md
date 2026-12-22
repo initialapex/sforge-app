@@ -5,7 +5,8 @@ What waits for the developer, most urgent first, in four sections; an empty sect
 1. **agent 停下來了** (`stops`): permission prompts of app-started agent sessions (risky ones in warning style,
    deny the default button; an AskUserQuestion call is a question item instead, [ask.md](ask.md)), app sessions that ended with an error (detail with the exit code, 看記錄 opens its
    conversation at the end, 不用處理 takes the card away and leaves the agent idle, 重新啟動 agent resumes the session;
-   the card survives an app restart and goes when the agent runs again or with 不用處理), and terminal waits (a
+   the card survives an app restart and goes when the agent runs again, with 不用處理, or when its workspace ends; the
+   prompts of an agent that still runs stay then), and terminal waits (a
    terminal's agent waits, also beside a working agent of the app, with no card and no check item: the app cannot answer
    it, 開啟工作區資料夾).
 2. **要你決定** (`decide`): one group per workspace with the Open questions of `sforge req show`; a card whose
@@ -113,6 +114,22 @@ state file. Delete the fixture folder afterwards.
   2. Answer it -> while the agent works there is still no `InboxSection-decide` and no `NavInboxCount`.
   3. After the turn ends -> `InboxCard-<A>-<slug>` of both, `NavInboxCount` 2.
 - Evidence: UI trees and screenshots of each step.
+
+### delete-sync.failed-item / delete-sync.failed-item-kept / delete-sync.permission-kept / delete-sync.ended-event  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (EndedWorkspaceInboxTests, WorkspaceEndedTests).
+
+### delete-sync.live  [agent]
+- Preconditions: a repository group of two default fixtures (`groups.json`, see [groups.md](groups.md)), so both have the
+  same workspace ids; A's agent failed in both. A failed agent needs no claude: before the launch write
+  `<data-dir>\sessions\<guid>\session.json` and `events.jsonl` (opened, message, ended with exit code 1) in the format of
+  `SessionHistory`; `isChat` with `workspaceId` makes a linked chat.
+- Steps:
+  1. Abandon A from its page -> within 3 s it is in none of the workspace list, the inbox and 總覽; the other
+     repository's A stays.
+  2. Close D from the inbox -> the same within 3 s.
+  3. `sforge abandon <A> --yes` in the other repository from a terminal -> within 5 s 總覽 has neither its row nor its
+     failure.
+- Evidence: UI trees and screenshots with the measured times.
 
 ### inbox.line-source  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=inbox.line-source"` (LineDecisionTests, OpenThreadViewTests).

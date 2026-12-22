@@ -68,8 +68,12 @@ decision cards (question, options, why) and Acceptance (given, steps), through `
 (`Views/Markdown`, Markdig); UI Automation reads the words without the markdown symbols.
 
 Page states: "正在讀取工作區內容…" before the first read; "無法讀取工作區內容：<message>" above the last content after
-a failed read; when the workspace leaves the list (close, abandon) "這個工作區已經結束（不在 sforge list 裡）" above
-the last content, the two header buttons disabled, and no error line.
+a failed read.
+
+When the shown page's workspace ends, whoever ended it (a terminal, an agent, the app), the app goes to the workspace
+list with one Snackbar "<title> 已結束"; an abandon confirmed on the page says only 已放棄 <title>. The chat panel keeps the
+conversation with its ended note and a disabled composer until another workspace opens. While another page shows,
+nothing moves and nothing is said.
 
 ## Agent cards (概要)
 
@@ -110,7 +114,8 @@ agent, or a visiting chat of the app, works or waits there (abandon stays allowe
 放棄工作區 ends the app's claude of the workspace (`IAgentSessions.EndWorkspaceSessionAsync`: Windows refuses to delete
 a folder a process runs in), then runs `sforge abandon <id> --yes [--reason <trimmed>] --json` in the main checkout;
 a reason makes the CLI archive the task first, an empty one keeps nothing. Meanwhile everything is disabled and Esc
-does nothing. A failure keeps the dialog and the reason and shows 無法放棄：<message>。…; success refreshes the list,
+does nothing. A failure keeps the dialog and the reason and shows 無法放棄：<message>。…; success takes the workspace
+out of every screen at once (the hub input `WorkspaceEnded`, also after 收尾), reads its repository again,
 shows the workspace list and the Snackbar 已放棄 <title>. The app must be on the main checkout: from inside a workshop
 folder the CLI refuses abandon, which shows as a read failure.
 
@@ -369,9 +374,8 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
   1. `progress set 2 done`, `progress set 3 doing --note "測試卡住"` inside I -> within 3 s `ProgressMark-3` ▶ with
      `ProgressNote-3` "測試卡住", `ProgressMark-2` ☑ (`sforge ui wait ... --timeout 3`).
   2. `state set idle` inside I -> within 3 s `DetailState` 等你 and `NowText` "等你決定 1 項" (open questions win over the agent state).
-  3. `abandon <I> --yes --reason verify` in the fixture -> within 3 s `DetailGone` shows, no `DetailError`, and
-     `DetailOpenFolder` / `DetailOpenTerminal` are disabled.
-  4. Click `DetailBack` -> the list has no `WorkspaceRow-<I>`.
+  3. `abandon <I> --yes --reason verify` in the fixture -> within 3 s `WorkspacesPageTitle` shows, the list has no
+     `WorkspaceRow-<I>`, and the Snackbar says "<title> 已結束" once.
 - Evidence: tree.txt and a screenshot per step.
 
 ### subagent.stream-events / subagent.transcript / subagent.app-banner / subagent.several / subagent.terminal-banner / subagent.other-screens  [auto]
@@ -475,6 +479,18 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
 - Evidence: screenshots and trees per step; review.json copies.
 - Gotcha: a real agent in 自動 mode may write its own replies and change the req before you do; keep its file as
   evidence and write yours after it.
+
+### delete-sync.page-leaves / delete-sync.panel-kept / delete-sync.chat-ended-label  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (EndedWorkspaceScreensTests).
+
+### delete-sync.page-leaves-live  [agent]
+- Preconditions: a fixture repository; the page of C open, and a chat linked to C (it can be seeded, see inbox.md).
+- Steps:
+  1. `sforge abandon <C> --yes` in a terminal -> within 3 s the workspace list and the Snackbar "<title> 已結束"; the
+     chat panel keeps the conversation with a disabled composer.
+  2. `NavChat` -> the chat is there; its chip reads 已結束 and is disabled; in the page `chat-workspace` is disabled and
+     `chat-workspace-go` is not visible. A chat of a listed workspace has both enabled again.
+- Evidence: UI trees, the page's DOM, screenshots.
 
 ### cli.abandon / abandon.preview / abandon.run / agent-sessions.end-workspace / detail.abandon-button / detail.abandon-dialog / detail.abandon-confirm  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (SforgeCliAbandonTests, WorkspaceAbandonerTests,

@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Sforge.App.Core.Chat;
 
 namespace Sforge.App.Core.Bridge;
@@ -149,7 +150,12 @@ public sealed record ChatPageView(bool IsNew = false, bool IsChat = false, Opene
 /// The workspace a chat opened: its header chip and the green 已開工作區 card, which follows entry
 /// <see cref="AfterEntry"/> (at the end when null). <see cref="IsNew"/> is green until the conversation is opened.
 /// </summary>
-public sealed record OpenedWorkspaceView(string Id, string Title, string Detail, bool IsNew, int? AfterEntry);
+public sealed record OpenedWorkspaceView(string Id, string Title, string Detail, bool IsNew, int? AfterEntry)
+{
+    /// <summary>已結束 once the workspace has ended: the chip and the card show it and open nothing; null while it is listed.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? EndedText { get; init; }
+}
 
 /// <summary>Where the page scrolls to and what it focuses.</summary>
 public enum ChatFocus

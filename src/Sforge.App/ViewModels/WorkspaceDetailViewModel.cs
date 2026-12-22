@@ -215,6 +215,9 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     private WorkspaceInfo? _workspace;
     private WorkspaceDetail? _detail;
 
+    // The shown page's workspace ended, so the page was left: that happens once for each time it opens.
+    private bool _hasLeft;
+
     // Progress folds (progress-entry decision): reset when another workspace opens, kept across rebuilds.
     private bool _showEarlier;
     private bool _showLater;
@@ -372,10 +375,18 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         {
             if (!e.IsConversationOnly)
             {
+                var wasListed = _workspace is not null && !IsGone;
                 Build(e.State);
+                if (wasListed && IsGone && _home.In(e.State) is { Loaded: true })
+                {
+                    LeaveEnded(_workspace!.Title);
+                }
             }
         };
     }
+
+    /// <summary>True while this page is the shown page; the shell sets it.</summary>
+    public bool IsShown { get; set; }
 
     public string BackText { get; }
 
@@ -884,7 +895,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         IsFinished = false;
         Result = null;
         ArchiveNoteText = OpenPrText = null;
-        _foldAll = false;
+        _foldAll = _hasLeft = false;
         _home = RepositoryHome.Of(_hub);
         _workspace = null;
         _detail = null;
@@ -920,7 +931,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     {
         ArgumentException.ThrowIfNullOrEmpty(workspaceId);
         ArgumentException.ThrowIfNullOrEmpty(commentId);
-        if (IsFinished || !_home.IsCurrent || !string.Equals(WorkspaceId, workspaceId, StringComparison.Ordinal))
+        if (IsFinished || _hasLeft || !_home.IsCurrent || !string.Equals(WorkspaceId, workspaceId, StringComparison.Ordinal))
         {
             Open(workspaceId);
         }
@@ -931,6 +942,26 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
 
         SelectedTab = DetailTab.Spec;
         Review.ScrollToThread(commentId);
+    }
+
+    // open-page-of-deleted-workspace: the shown page goes to the list and says why. An abandon that runs in the dialog does
+    // both itself (one-notice-per-delete).
+    private void LeaveEnded(string title)
+    {
+        if (!IsShown || _hasLeft)
+        {
+            return;
+        }
+
+        _hasLeft = true;
+        if (AbandonDialog is { IsBusy: true })
+        {
+            return;
+        }
+
+        AbandonDialog = null;
+        _navigation.NavigateTo<WorkspacesViewModel>();
+        _notifications?.Show(_localizer.Format("wsDetail.ended", title));
     }
 
     [RelayCommand]
