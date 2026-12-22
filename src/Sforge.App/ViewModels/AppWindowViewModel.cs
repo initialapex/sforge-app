@@ -41,7 +41,8 @@ public partial class AppWindowViewModel(
     ClaudeAvailability? claude = null,
     IIssueSource? issues = null,
     GroupServices? groups = null,
-    INotificationService? notifications = null) : ObservableObject
+    INotificationService? notifications = null,
+    ModelMenuViewModel? modelMenu = null) : ObservableObject
 {
     // True from 結束 until 取消; the notice of the first hide, read once from the data folder.
     private bool _exiting;
@@ -96,6 +97,9 @@ public partial class AppWindowViewModel(
 
     /// <summary>The language button's menu on the title bar (every screen); null when not given.</summary>
     public LanguageMenuViewModel? LanguageMenu { get; } = languageMenu;
+
+    /// <summary>The model button's menu on the title bar (in the app only, where agents start); null when not given.</summary>
+    public ModelMenuViewModel? ModelMenu { get; } = modelMenu;
 
     private readonly IAppRelauncher? _relauncher = relauncher;
 
