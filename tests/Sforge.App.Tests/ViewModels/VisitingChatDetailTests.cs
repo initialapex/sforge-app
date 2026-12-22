@@ -92,12 +92,12 @@ public sealed class VisitingChatDetailTests
         Visit(AgentActivity.Running, Open("a"));
         _h.Hub.Apply(new AgentSessionOpened(Own, "w1", "w1-lead", Now));
         _h.Hub.Apply(new AgentSessionEnded(Own, true, 0, null, Now));
-        var group = OpenPage().OpenGroup!;
-        group.Cards[0].Options[0].IsSelected = true;
+        var page = OpenPage();
+        page.OpenGroup!.Cards[0].Options[0].IsSelected = true;
 
-        await group.SendCommand.ExecuteAsync(null);
+        await page.Review.ConfirmSubmitCommand.ExecuteAsync(null);
 
-        Assert.True(group.IsConfirming);
-        Assert.Equal("app 的另一個對話正在這個工作區工作，仍要再啟動一個？", group.ConfirmText);
+        Assert.True(page.Review.IsConfirming);
+        Assert.Equal("app 的另一個對話正在這個工作區工作，仍要再啟動一個？", page.Review.ConfirmText);
     }
 }

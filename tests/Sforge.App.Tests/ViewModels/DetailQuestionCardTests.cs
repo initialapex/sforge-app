@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Time.Testing;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Localization;
 using Sforge.App.Tests.Fakes;
@@ -8,57 +7,53 @@ using static Sforge.App.Tests.Fakes.InboxHub;
 namespace Sforge.App.Tests.ViewModels;
 
 /// <summary>
-/// An AskUserQuestion prompt in the inbox (ask-where, ask-answering, ask-mockup): a question item instead of a
-/// permission item, 送出回答 once every question has an answer, and one answer that settles the prompt everywhere.
+/// An AskUserQuestion prompt with several questions on the workshop's 概要 (ask-answering, ask-mockup): a question card
+/// instead of a permission card, 送出回答 once every question has an answer, and one answer that settles the prompt
+/// everywhere.
 /// </summary>
-public sealed class InboxQuestionTests
+public sealed class DetailQuestionCardTests
 {
-    private readonly FakeTimeProvider _time = new(Now);
+    private readonly DetailHarness _h = new();
     private readonly InboxHub _fixture = new();
-    private readonly FakeAgentSessions _sessions = new();
 
     private ForgeHub Hub => _fixture.Hub;
 
-    private InboxViewModel Create() =>
-        new(Hub, _sessions, new FakeWorkspaceCloser(), new FakeClipboard(), new FakeNotifications(), new FakeFolderOpener(),
-            new Localizer(AppLocale.TraditionalChinese), _time, new FakeChatPanel(), new FakeConversations());
-
-    // w1 with the app's session S1, which asks two questions.
-    private void Asks()
+    // The page of w1 with the app's session S1, which asks two questions.
+    private WorkspaceDetailViewModel Asks()
     {
         _fixture.OpenRepository();
         _fixture.List(W1);
         _fixture.Read(W1);
         Hub.Apply(new AgentSessionOpened(S1, W1.Id, W1.Id + "-lead", Now.AddMinutes(-10)));
         Hub.Apply(new PermissionRequested(ChatPanelAskTests.Question(S1, "q"), Now.AddMinutes(-1)));
+        var page = new WorkspaceDetailViewModel(
+            Hub, _h.Details, _h.Navigation, _h.Folders, _h.Terminal, new Localizer(AppLocale.TraditionalChinese), _h.Time, null,
+            null, null, _h.Notifications, null, null, null, null, sessions: _h.Sessions);
+        page.Open(W1.Id);
+        return page;
     }
 
-    private static QuestionItemViewModel Item(InboxViewModel page) =>
-        Assert.Single(page.Sections.SelectMany(s => s.Items).OfType<QuestionItemViewModel>());
+    private static QuestionItemViewModel Item(WorkspaceDetailViewModel page) => Assert.IsType<QuestionItemViewModel>(Assert.Single(page.AgentCards));
 
     [Fact]
     [Trait("AC", "ask.inbox")]
-    public void TheInbox_ShowsAQuestionItem_NotAPermissionItem()
+    public void ThePage_ShowsAQuestionCard_NotAPermissionCard()
     {
-        Asks();
-        var page = Create();
+        var item = Item(Asks());
 
-        Assert.Empty(page.Sections.SelectMany(s => s.Items).OfType<PermissionItemViewModel>());
-        var item = Item(page);
         Assert.Equal(("q", "agent 問你 2 個問題", W1.Id), (item.RequestId, item.KindText, item.WorkspaceId));
         Assert.Equal(
             [("顏色", ChatPanelAskTests.Color, false), ("水果", ChatPanelAskTests.Fruit, true)],
             item.Cards.Select(c => (c.Header, c.Question, c.MultiSelect)));
         Assert.Equal([("紅色", "熱情"), ("藍色", "冷靜")], item.Cards[0].Options.Select(o => (o.Label, o.Description)));
-        Assert.Equal(["InboxQuestionOption-q-1-0", "InboxQuestionOption-q-1-1", "InboxQuestionOption-q-1-2"], item.Cards[1].Options.Select(o => o.AutomationId));
+        Assert.Equal(["DetailQuestionOption-q-1-0", "DetailQuestionOption-q-1-1", "DetailQuestionOption-q-1-2"], item.Cards[1].Options.Select(o => o.AutomationId));
     }
 
     [Fact]
     [Trait("AC", "ask.inbox")]
     public void Send_WaitsUntilEveryQuestionHasAnAnswer()
     {
-        Asks();
-        var item = Item(Create());
+        var item = Item(Asks());
 
         Assert.False(item.SendCommand.CanExecute(null));
         Assert.Equal("還有 2 題沒回答", item.MissingText);
@@ -80,8 +75,7 @@ public sealed class InboxQuestionTests
     [Trait("AC", "ask.inbox")]
     public void Send_AnswersThePrompt_AndTheItemLeaves()
     {
-        Asks();
-        var page = Create();
+        var page = Asks();
         var item = Item(page);
 
         item.Cards[0].Options[1].IsSelected = true;
@@ -91,13 +85,13 @@ public sealed class InboxQuestionTests
         item.Cards[1].OtherText = "榴槤";
         item.SendCommand.Execute(null);
 
-        var (requestId, answer) = Assert.Single(_sessions.Answers);
+        var (requestId, answer) = Assert.Single(_h.Sessions.Answers);
         Assert.Equal(("q", true), (requestId, answer.Allow));
         Assert.Equal(ChatPanelAskTests.BothAnswers(), answer.Answers);
 
         // The fake answers through the hub, as AgentSessions does: the prompt is resolved everywhere.
         Hub.Apply(new PermissionResolved("q", Now) { Answer = answer });
-        Assert.Empty(page.Sections.SelectMany(s => s.Items).OfType<QuestionItemViewModel>());
+        Assert.Empty(page.AgentCards);
     }
 
     // A single-select question keeps one pick.
@@ -105,8 +99,7 @@ public sealed class InboxQuestionTests
     [Trait("AC", "ask.inbox")]
     public void ASingleSelectQuestion_KeepsOnePick()
     {
-        Asks();
-        var card = Item(Create()).Cards[0];
+        var card = Item(Asks()).Cards[0];
 
         card.Options[0].IsSelected = true;
         card.Options[1].IsSelected = true;

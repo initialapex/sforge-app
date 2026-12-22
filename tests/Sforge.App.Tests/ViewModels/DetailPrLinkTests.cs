@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Time.Testing;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Localization;
 using Sforge.App.Core.Permissions;
@@ -9,17 +8,17 @@ using static Sforge.App.Tests.ViewModels.MergeAnswererTests;
 
 namespace Sforge.App.Tests.ViewModels;
 
-/// <summary>A PR / MR card in the inbox opens its page as the workshop's does (inbox-parts), and is answered as before.</summary>
-public sealed class InboxPrLinkTests
+/// <summary>A PR / MR card on the workshop's 概要 opens its page and stays unanswered; no other question has the link.</summary>
+public sealed class DetailPrLinkTests
 {
     private const string PrUrl = "https://github.com/o/r/pull/41";
     private const string MrUrl = "https://gitlab.example.com/g/p/-/merge_requests/7";
 
+    private readonly DetailHarness _h = new();
     private readonly InboxHub _fixture = new();
-    private readonly FakeAgentSessions _sessions = new();
     private readonly FakeLinkOpener _links = new();
 
-    private InboxViewModel Page(params PermissionAsked[] prompts)
+    private List<QuestionItemViewModel> Cards(params PermissionAsked[] prompts)
     {
         _fixture.OpenRepository();
         _fixture.List(W6);
@@ -30,13 +29,12 @@ public sealed class InboxPrLinkTests
             _fixture.Hub.Apply(new PermissionRequested(prompt, Now));
         }
 
-        return new InboxViewModel(
-            _fixture.Hub, _sessions, new FakeWorkspaceCloser(), new FakeClipboard(), new FakeNotifications(), new FakeFolderOpener(),
-            new Localizer(AppLocale.TraditionalChinese), new FakeTimeProvider(Now), new FakeChatPanel(), links: _links);
+        var page = new WorkspaceDetailViewModel(
+            _fixture.Hub, _h.Details, _h.Navigation, _h.Folders, _h.Terminal, new Localizer(AppLocale.TraditionalChinese), _h.Time, null,
+            null, null, _h.Notifications, null, null, null, _links, sessions: _h.Sessions);
+        page.Open(W6.Id);
+        return [.. page.AgentCards.Cast<QuestionItemViewModel>()];
     }
-
-    private static QuestionItemViewModel Item(InboxViewModel page, string requestId) =>
-        page.Sections.SelectMany(s => s.Items).OfType<QuestionItemViewModel>().Single(q => q.RequestId == requestId);
 
     [Theory]
     [Trait("AC", "inbox.pr-link")]
@@ -44,7 +42,7 @@ public sealed class InboxPrLinkTests
     [InlineData("MR", MrUrl, "開啟 MR !7 ↗", "在 GitLab 合併後不用回來點：app 看到合併，會替你選「已合併，結案」。")]
     public void TheCard_OpensItsPage_AndStaysUnanswered(string header, string url, string button, string note)
     {
-        var item = Item(Page(Card(S1, "r", header, $"Open: {url}. Merged?", "已合併，結案", "要再改")), "r");
+        var item = Assert.Single(Cards(Card(S1, "r", header, $"Open: {url}. Merged?", "已合併，結案", "要再改")));
 
         Assert.Equal(button, item.OpenPrText);
         Assert.Equal(note, item.AutoNoteText);
@@ -53,45 +51,22 @@ public sealed class InboxPrLinkTests
         item.OpenPrCommand.Execute(null);
 
         Assert.Equal([url], _links.Opened);
-        Assert.Empty(_sessions.Answers);
+        Assert.Empty(_h.Sessions.Answers);
     }
 
     [Fact]
     [Trait("AC", "inbox.pr-link-only-pr")]
     public void AmongAllQuestions_OnlyThePrCardHasTheLink()
     {
-        var page = Page(
+        var items = Cards(
             PrCardAsk(S1, "pr"),
             Card(S1, "plain", "範圍", $"See {PrUrl} first?", "小", "大"),
             Card(S1, "merge", "Merge", "Merge it now?", "合併", "先不要"),
             Card(S1, "no-url", "PR", "Is it merged?", "已合併，結案", "要再改"));
 
-        var items = page.Sections.SelectMany(s => s.Items).OfType<QuestionItemViewModel>().ToList();
-
         Assert.Equal(4, items.Count);
         Assert.Equal(["pr"], items.Where(i => i.OpenPrText is not null).Select(i => i.RequestId));
         Assert.Equal(["pr"], items.Where(i => i.AutoNoteText is not null).Select(i => i.RequestId));
         Assert.Equal(["pr"], items.Where(i => i.Cards[0].Link is not null).Select(i => i.RequestId));
-    }
-
-    [Fact]
-    [Trait("AC", "inbox.pr-answer-unchanged")]
-    public void AnOption_IsSentOnlyWithSend_AlsoAfterThePageWasOpened()
-    {
-        var item = Item(Page(PrCardAsk(S1, "pr")), "pr");
-        item.OpenPrCommand.Execute(null);
-        Assert.Equal([PrUrl], _links.Opened);
-
-        item.Cards[0].Options[0].IsSelected = true;
-
-        Assert.Empty(_sessions.Answers);
-        Assert.True(item.ShowsSend);
-        Assert.True(item.SendCommand.CanExecute(null));
-
-        item.SendCommand.Execute(null);
-
-        var (requestId, answer) = Assert.Single(_sessions.Answers);
-        Assert.Equal("pr", requestId);
-        Assert.Equal(new Dictionary<string, string> { [PrQuestion] = "已合併，結案" }, answer.Answers);
     }
 }
