@@ -63,7 +63,8 @@ public sealed partial class InboxViewModel : ObservableObject
         IConversations? conversations = null,
         IChatsPage? chats = null,
         IReviewStore? reviews = null,
-        ISpecThreadOpener? threads = null)
+        ISpecThreadOpener? threads = null,
+        ILinkOpener? links = null)
     {
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(localizer);

@@ -62,6 +62,15 @@ public sealed record OverviewWaiting(
     /// <summary>True for 可以收尾, whose mark is green.</summary>
     public bool IsClose => Section == InboxSectionKey.Close;
 
+    /// <summary>"開啟 PR #n ↗" or "開啟 MR !n ↗" on the row of a waiting PR / MR card; null otherwise.</summary>
+    public string? OpenPrText { get; init; }
+
+    /// <summary>Opens the PR / MR page; answers nothing and stays on the overview. Null without <see cref="OpenPrText"/>.</summary>
+    public IRelayCommand? OpenPrCommand { get; init; }
+
+    /// <summary>OverviewWaitingOpenPr-…, with the ending of the row's own id.</summary>
+    public string OpenPrAutomationId => "OverviewWaitingOpenPr-" + AutomationId["OverviewWaiting-".Length..];
+
     public string AccessibleName => $"{Title}, {Repository}, {KindText}, {Detail}";
 }
 

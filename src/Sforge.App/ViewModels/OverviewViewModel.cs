@@ -7,6 +7,7 @@ using Sforge.App.Core.Groups;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Localization;
 using Sforge.App.Core.Setup;
+using Sforge.App.Services;
 
 namespace Sforge.App.ViewModels;
 
@@ -56,7 +57,8 @@ public sealed partial class OverviewViewModel : ObservableObject
         IGroupIssues issues,
         IFileSystem files,
         Localizer localizer,
-        TimeProvider time)
+        TimeProvider time,
+        ILinkOpener? links = null)
     {
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(groups);
