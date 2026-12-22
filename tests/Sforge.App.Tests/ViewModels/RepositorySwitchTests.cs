@@ -215,6 +215,7 @@ public sealed class RepositorySwitchTests : IDisposable
         var page = new WorkspaceDetailViewModel(
             _h.Hub, new FakeWorkspaceDetailSource(), _h.Navigation, new RecordingFolderOpener(), new FakeTerminalLauncher(), _h.Localizer, _h.Time, _h.Panel,
             null, _h.Sessions, _h.Notifications, null, null, null, null, stops: stops);
+        _h.Hub.Apply(new ReviewStopsRead(Id, stops.ReadStops(Ws(A).Path), [], _h.Time.GetUtcNow()));
         page.Open(Id);
         var held = new TaskCompletionSource();
         _h.Claudes[0].NextGate = held;
