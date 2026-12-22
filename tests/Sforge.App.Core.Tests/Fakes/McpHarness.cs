@@ -59,6 +59,24 @@ public sealed class McpHarness : IAsyncDisposable
         return string.Concat(result.Content.OfType<TextContentBlock>().Select(t => t.Text));
     }
 
+    /// <summary>The names of the tools the server offers.</summary>
+    public async Task<IReadOnlyList<string>> ToolNamesAsync() => [.. (await _client.ListToolsAsync()).Select(t => t.Name)];
+
+    /// <summary>Calls <c>open_task</c> as claude does and returns the JSON of the result.</summary>
+    public async Task<JsonElement> OpenTaskAsync(string request, string? repository = null)
+    {
+        var arguments = new Dictionary<string, object?> { ["request"] = request };
+        if (repository is not null)
+        {
+            arguments["repository"] = repository;
+        }
+
+        var result = await _client.CallToolAsync("open_task", arguments);
+        var text = string.Concat(result.Content.OfType<TextContentBlock>().Select(t => t.Text));
+        using var json = JsonDocument.Parse(text);
+        return json.RootElement.Clone();
+    }
+
     public async ValueTask DisposeAsync()
     {
         await _client.DisposeAsync();

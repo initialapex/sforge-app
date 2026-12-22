@@ -545,6 +545,16 @@ public enum SessionActivity
 /// <summary>What a terminal's agent does in a workspace; <see cref="At"/> is when it was last active, null when the list does not say.</summary>
 public sealed record TerminalAgent(AgentActivity Activity, DateTimeOffset? At);
 
+/// <summary>An agent that already works in a workspace beside the one the next message would start (visiting-agent-link).</summary>
+public enum OtherAgent
+{
+    None,
+    Terminal,
+
+    /// <summary>The app's chat of another workspace.</summary>
+    AppChat,
+}
+
 /// <summary>Reads the app's sessions out of a snapshot: one rule for the panel, the sessions page and <see cref="WorkspaceStatus"/>.</summary>
 public static class WorkspaceSessions
 {
@@ -614,6 +624,15 @@ public static class WorkspaceSessions
         && (Find(state, workspaceId) is { State: AgentSessionState.Stopped }
             ? workspace.Activity
             : TerminalAgentOf(state, workspace)?.Activity ?? AgentActivity.Idle) != AgentActivity.Idle;
+
+    /// <summary>
+    /// The app's chat of another workspace that came to this one last and is still here (visiting-agent-label); null when
+    /// there is none. One that a terminal resumed is the terminal's.
+    /// </summary>
+    public static AgentSessionInfo? VisitorOf(HubState state, WorkspaceInfo workspace) => throw new NotImplementedException();
+
+    /// <summary>Whose agent already works in the workspace when the next message would start a second one (visiting-agent-link).</summary>
+    public static OtherAgent OtherAgentActiveIn(HubState state, string workspaceId) => throw new NotImplementedException();
 
     /// <summary>
     /// What the session's agent is doing; a chat without a workspace has no other state (chat-page-layout). An idle agent

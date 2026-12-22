@@ -15,6 +15,9 @@ public sealed record WorkspaceStatus(SessionActivity Activity, bool IsTerminal, 
     /// </summary>
     public IReadOnlyList<RunningSubagent> Subagents { get; init; } = [];
 
+    /// <summary>The app's chat of another workspace whose state this is, while it works here; null otherwise (visiting-agent-label).</summary>
+    public Guid? VisitorId { get; init; }
+
     /// <summary>
     /// The app's agent while it works, waits or has failed, otherwise the terminal's; a terminal's that waits comes before
     /// the app's that works, because only the waiting one needs the developer (both-active decision). When neither agent

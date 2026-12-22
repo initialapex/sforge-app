@@ -35,6 +35,9 @@ public sealed class PermissionBroker(string pipeName, IProcessRunner runner, Tim
 
     public string PipeName { get; } = pipeName;
 
+    /// <summary>Opens the tasks that agents ask for with <c>open_task</c>; null refuses them.</summary>
+    public ITaskOpener? Tasks { get; set; }
+
     public event EventHandler<PermissionAsked>? PermissionAsked;
 
     public event EventHandler<PermissionWithdrawn>? PermissionWithdrawn;

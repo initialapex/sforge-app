@@ -42,7 +42,7 @@ public interface IAgentSessions
 /// and feeds the broker's permission prompts into the hub (<see cref="PermissionRequested"/>,
 /// <see cref="PermissionResolved"/>). What a session can continue with comes back out of its transcript.
 /// </summary>
-public sealed class AgentSessions : IAgentSessions, IConversations
+public sealed class AgentSessions : IAgentSessions, IConversations, ITaskOpener
 {
     private static readonly TimeSpan StopAllLimit = TimeSpan.FromSeconds(5);
 
@@ -220,6 +220,9 @@ public sealed class AgentSessions : IAgentSessions, IConversations
 
     public Task<Guid?> StartIssueTaskAsync(string? repository, int number, string title, CancellationToken cancellationToken = default) =>
         StartChatAsync(repository, NewTaskPrompt.ComposeForIssue(number, title), newTask: true, cancellationToken);
+
+    public Task<OpenTaskResult> OpenTaskAsync(Guid caller, string request, string? repository, CancellationToken cancellationToken = default) =>
+        throw new NotImplementedException();
 
     // A chat in the root of the repository (null: the current one); a new task's chat is marked so the workspaces page shows it until it links.
     private async Task<Guid?> StartChatAsync(string? home, string text, bool newTask, CancellationToken cancellationToken)
