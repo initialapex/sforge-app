@@ -17,8 +17,9 @@ public interface IWorkspaceDetailSource
 
 /// <summary>
 /// Runs <c>sforge req show</c> and <c>sforge verify list</c> in a workspace's worktree when the workspace is new, its list
-/// row changed, its <c>req.md</c> or <c>verify.json</c> changed, or a screen asks; re-runs <c>verify list</c> on every
-/// list for workspaces in phase verify, integrate, or pr. At most <see cref="MaxProcesses"/> processes run at once,
+/// row changed, a file of its <c>.sforge</c> folder that <see cref="IRepositoryWatcher"/> reports changed, or a screen asks; re-runs <c>verify list</c> on every
+/// list for workspaces in phase verify, integrate, or pr. Every read also reads the review stops and their answers
+/// (stop-data-flow decision). At most <see cref="MaxProcesses"/> processes run at once,
 /// reads of one workspace never overlap, and triggers during a read queue one more.
 /// </summary>
 public sealed class WorkspaceDetailSource : IWorkspaceDetailSource, IDisposable
@@ -35,6 +36,7 @@ public sealed class WorkspaceDetailSource : IWorkspaceDetailSource, IDisposable
     private readonly IProcessRunner _runner;
     private readonly IRepositoryWatcher _watcher;
     private readonly TimeProvider _time;
+    private readonly IReviewStopStore _stops;
     private readonly ITimer _debounce;
     private readonly SemaphoreSlim _slots = new(MaxProcesses, MaxProcesses);
     private readonly object _lock = new();
@@ -65,6 +67,7 @@ public sealed class WorkspaceDetailSource : IWorkspaceDetailSource, IDisposable
         _runner = runner;
         _watcher = watcher;
         _time = time;
+        _stops = stops ?? new ReviewStopStore(time);
         _debounce = time.CreateTimer(OnTimer, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         watcher.Changed += OnFileEvent;
     }
@@ -294,7 +297,7 @@ public sealed class WorkspaceDetailSource : IWorkspaceDetailSource, IDisposable
 
             var verify = await InSlotAsync(() => cli.VerifyListAsync(path)).ConfigureAwait(false);
             return verify.Status == CliStatus.Ok
-                ? new DetailsRead(id, req, verify.Value, _time.GetUtcNow())
+                ? new DetailsRead(id, req, verify.Value, _time.GetUtcNow()) { Stops = _stops.ReadStops(path), StopAnswers = _stops.ReadAnswers(path) }
                 : new DetailsFailed(id, verify.Message, _time.GetUtcNow());
         }
         catch (Exception ex)
