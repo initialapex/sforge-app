@@ -36,14 +36,9 @@ public interface IOverviewTargets
     void Show(OverviewTarget target);
 }
 
-/// <summary>What the overview's lists show; <see cref="AutomationId"/> tells a row apart across updates.</summary>
-public interface IOverviewRow
+/// <summary>A row of the overview's lists.</summary>
+public interface IOverviewRow : IListRow
 {
-    string AutomationId { get; }
-
-    /// <summary>What a screen reader says of the row.</summary>
-    string AccessibleName { get; }
-
     IRelayCommand OpenCommand { get; }
 }
 
@@ -72,11 +67,8 @@ public sealed record OverviewRepository(
 /// "verify · 4/6", empty without a workspace.
 /// </summary>
 public sealed record OverviewWorkspace(
-    string Repository, string Id, string AutomationId, string Title, string Phase, SessionActivity Activity, string StateText, string Ago, IRelayCommand OpenCommand) : IOverviewRow
+    string Repository, string Id, string AutomationId, string Title, string Phase, SessionActivity Activity, string Ago, IRelayCommand OpenCommand) : WorkRowView, IOverviewRow
 {
-    /// <summary>waiting, failed, close, running, or idle: the color of the row, its mark and its dot.</summary>
-    public string StateKey { get; init; } = "idle";
-
     public IReadOnlyList<PhaseSegment> Segments { get; init; } = [];
 
     public WorkRowKind Kind { get; init; }
@@ -93,78 +85,14 @@ public sealed record OverviewWorkspace(
     /// <summary>正在建立工作區… of a new task at work; null otherwise.</summary>
     public string? StatusText { get; init; }
 
-    /// <summary>True when the row waits for the developer: it is tinted and says why (overview-list).</summary>
-    public bool IsWaiting { get; init; }
+    public override string ReasonAutomationId => $"Overview{NameOf(Kind)}Reason-{Suffix}";
 
-    /// <summary>The most urgent matter (OverviewWorkspaceReason-…); null when nothing waits.</summary>
-    public string? ReasonText { get; init; }
+    public override string OtherAutomationId => $"Overview{NameOf(Kind)}Other-{Suffix}";
 
-    /// <summary>"另有 …" (OverviewWorkspaceOther-…); null when nothing else waits.</summary>
-    public string? OtherText { get; init; }
+    protected override string Page => "Overview";
 
-    public bool CanClose { get; init; }
-
-    public bool CanRestart { get; init; }
-
-    public bool CanDismiss { get; init; }
-
-    /// <summary>The session that <see cref="CanRestart"/> and <see cref="CanDismiss"/> are about; null without a failure.</summary>
-    public Guid? FailedSessionId { get; init; }
-
-    public bool IsRestarting { get; init; }
-
-    /// <summary>True between 收尾 and its answer: the row asks for the confirmation.</summary>
-    public bool IsConfirmingClose { get; init; }
-
-    /// <summary>True while the close runs: the strip stays and its buttons are off.</summary>
-    public bool IsClosing { get; init; }
-
-    /// <summary>確定收尾, or 收尾中… while the close runs.</summary>
-    public string CloseConfirmLabel { get; init; } = string.Empty;
-
-    /// <summary>無法收尾：…; null otherwise.</summary>
-    public string? CloseError { get; init; }
-
-    /// <summary>無法重新啟動 agent：…; null otherwise.</summary>
-    public string? RestartError { get; init; }
-
-    /// <summary>"開啟 PR #n ↗" or "開啟 MR !n ↗" while a PR / MR card waits; null otherwise.</summary>
-    public string? OpenPrText { get; init; }
-
-    public IRelayCommand? OpenPrCommand { get; init; }
-
-    /// <summary>True when a button shows beside the text; the confirmation has its own line.</summary>
-    public bool HasActions => (CanClose && !IsConfirmingClose) || CanRestart || CanDismiss || OpenPrText is not null;
-
-    public bool CanRestartNow => !IsRestarting;
-
-    public bool CanAnswerClose => !IsClosing;
-
-    /// <summary>The title and the reason, which the row may cut.</summary>
-    public string ToolTipText => ReasonText is null ? Title : Title + Environment.NewLine + ReasonText;
-
-    public string ReasonAutomationId => $"Overview{NameOf(Kind)}Reason-{Suffix}";
-
-    public string OtherAutomationId => $"Overview{NameOf(Kind)}Other-{Suffix}";
-
-    public string CloseAutomationId => "OverviewClose-" + Suffix;
-
-    public string CloseConfirmAutomationId => "OverviewCloseConfirm-" + Suffix;
-
-    public string CloseCancelAutomationId => "OverviewCloseCancel-" + Suffix;
-
-    public string CloseErrorAutomationId => "OverviewCloseError-" + Suffix;
-
-    public string RestartAutomationId => "OverviewRestart-" + Suffix;
-
-    public string RestartErrorAutomationId => "OverviewRestartError-" + Suffix;
-
-    public string DismissAutomationId => "OverviewDismiss-" + Suffix;
-
-    public string OpenPrAutomationId => "OverviewOpenPr-" + Suffix;
-
-    /// <summary>What a screen reader says of the button: also whose PR / MR it opens.</summary>
-    public string OpenPrAccessibleName => $"{OpenPrText}, {Title}";
+    // "<repo>-<id>", also with the "-2" of a row that is listed twice.
+    protected override string Suffix => AutomationId[$"Overview{NameOf(Kind)}-".Length..];
 
     public string AccessibleName =>
         string.Join(", ", new[] { Title, Repository, KindText, Phase, StatusText, StateText, ReasonText, OtherText }.Where(t => !string.IsNullOrEmpty(t)));
@@ -176,9 +104,6 @@ public sealed record OverviewWorkspace(
         WorkRowKind.NewTask => "Pending",
         _ => "Workspace",
     };
-
-    // "<repo>-<id>", also with the "-2" of a row that is listed twice.
-    private string Suffix => AutomationId[$"Overview{NameOf(Kind)}-".Length..];
 }
 
 /// <summary>A row of Issues.</summary>

@@ -1,0 +1,198 @@
+using System.Collections.ObjectModel;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using Sforge.App.ViewModels;
+
+namespace Sforge.App.Views;
+
+/// <summary>A list that keeps the control of a row while the page derives new rows. The item template is bound to a <see cref="RowHolder"/>.</summary>
+/// <remarks>
+/// The pages derive new rows on every change of the hub. A row with the same AutomationId keeps its control, so the
+/// focus and the scroll position stay, which an ItemsSource of new records would lose. Such a list may hold another one in
+/// its template; each takes care of the focus on its own rows.
+/// </remarks>
+public class KeptItemsControl : ItemsControl
+{
+    public static readonly DependencyProperty RowsProperty = DependencyProperty.Register(
+        nameof(Rows), typeof(IEnumerable<IListRow>), typeof(KeptItemsControl), new PropertyMetadata(null, (d, _) => ((KeptItemsControl)d).Update()));
+
+    private static readonly DependencyPropertyKey IsNarrowPropertyKey = DependencyProperty.RegisterReadOnly(
+        nameof(IsNarrow), typeof(bool), typeof(KeptItemsControl), new PropertyMetadata(false));
+
+    public static readonly DependencyProperty IsNarrowProperty = IsNarrowPropertyKey.DependencyProperty;
+
+    private readonly ObservableCollection<RowHolder> _holders = [];
+
+    public KeptItemsControl()
+    {
+        Focusable = false;
+        IsTabStop = false;
+        ItemsSource = _holders;
+    }
+
+    /// <summary>The row with the keyboard focus is gone, and the list has none to give it to.</summary>
+    public event EventHandler<RowFocusLostEventArgs>? FocusLost;
+
+    public IEnumerable<IListRow>? Rows
+    {
+        get => (IEnumerable<IListRow>?)GetValue(RowsProperty);
+        set => SetValue(RowsProperty, value);
+    }
+
+    /// <summary>The width up to which a row has no room for its actions beside its text.</summary>
+    public double NarrowUpTo { get; set; } = 700;
+
+    /// <summary>True while the list is so narrow that the actions of a row go below its text.</summary>
+    public bool IsNarrow => (bool)GetValue(IsNarrowProperty);
+
+    protected IReadOnlyList<RowHolder> Holders => _holders;
+
+    protected override void OnRenderSizeChanged(SizeChangedInfo sizeInfo)
+    {
+        base.OnRenderSizeChanged(sizeInfo);
+        SetValue(IsNarrowPropertyKey, sizeInfo.NewSize.Width <= NarrowUpTo);
+    }
+
+    /// <summary>
+    /// The rows changed while <paramref name="button"/> of <paramref name="focused"/>, then at <paramref name="at"/>, had
+    /// the focus: it gets it back. When it is off or hidden, a button that made way for it, such as the answers to its
+    /// question, takes it, else the row's first one. <paramref name="shown"/> are the row's buttons before the change.
+    /// </summary>
+    protected virtual void RestoreFocus(RowHolder focused, int at, Button? button, IReadOnlyCollection<Button> shown)
+    {
+        if (IsFocusAlive(button))
+        {
+            return;
+        }
+
+        var stays = _holders.IndexOf(focused);
+        var id = button is null ? string.Empty : AutomationProperties.GetAutomationId(button);
+        var stops = stays < 0 ? [] : ButtonsAt(stays).Where(IsStop).ToList();
+        var next = stops.Find(b => id.Length > 0 && AutomationProperties.GetAutomationId(b) == id)
+            ?? stops.Find(b => !shown.Contains(b))
+            ?? stops.FirstOrDefault();
+        if (next?.Focus() != true)
+        {
+            LoseFocus(id);
+        }
+    }
+
+    protected void LoseFocus(string buttonId) => FocusLost?.Invoke(this, new RowFocusLostEventArgs(buttonId));
+
+    /// <summary>True when the focus is on something that can take a key; <paramref name="button"/> is where it should be.</summary>
+    protected static bool IsFocusAlive(Button? button) =>
+        Keyboard.FocusedElement is UIElement { IsVisible: true, IsEnabled: true } and not Window && (button is null || button.IsKeyboardFocused);
+
+    protected static bool IsStop(Button button) => button is { IsVisible: true, IsEnabled: true, Focusable: true };
+
+    protected int FocusedIndex()
+    {
+        if (!IsKeyboardFocusWithin)
+        {
+            return -1;
+        }
+
+        for (var i = 0; i < _holders.Count; i++)
+        {
+            if (ItemContainerGenerator.ContainerFromIndex(i) is UIElement { IsKeyboardFocusWithin: true })
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    protected IEnumerable<Button> ButtonsAt(int index) =>
+        ItemContainerGenerator.ContainerFromIndex(index) is { } container ? FindButtons(container) : [];
+
+    private void Update()
+    {
+        var at = FocusedIndex();
+        var focused = at >= 0 ? _holders[at] : null;
+        var shown = at < 0 ? [] : ButtonsAt(at).Where(b => b.IsVisible).ToList();
+        var button = shown.Find(b => b.IsKeyboardFocused);
+        var isOwn = button is null || ReferenceEquals(ListOf(button), this);
+
+        // Two rows of one name are a mistake of the page, but not one to end the app for: the second gets a new control.
+        var known = new Dictionary<string, RowHolder>(StringComparer.Ordinal);
+        foreach (var holder in _holders)
+        {
+            known.TryAdd(holder.Row.AutomationId, holder);
+        }
+
+        var holders = new List<RowHolder>();
+        foreach (var row in Rows ?? [])
+        {
+            if (known.Remove(row.AutomationId, out var holder))
+            {
+                holder.Row = row;
+            }
+            else
+            {
+                holder = new RowHolder(row);
+            }
+
+            holder.IsFirst = holders.Count == 0;
+            holders.Add(holder);
+        }
+
+        Collections.Sync(_holders, holders);
+
+        // The list in the row takes care of its own rows while the row is here.
+        if (focused is not null && (isOwn || !_holders.Contains(focused)))
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => RestoreFocus(focused, at, button, shown));
+        }
+    }
+
+    private static KeptItemsControl? ListOf(DependencyObject element)
+    {
+        for (var parent = VisualTreeHelper.GetParent(element); parent is not null; parent = VisualTreeHelper.GetParent(parent))
+        {
+            if (parent is KeptItemsControl list)
+            {
+                return list;
+            }
+        }
+
+        return null;
+    }
+
+    private static IEnumerable<Button> FindButtons(DependencyObject parent)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            foreach (var button in child is Button found ? [found] : FindButtons(child))
+            {
+                yield return button;
+            }
+        }
+    }
+}
+
+/// <summary>The AutomationId of the button that had the focus: its row may show again in another list.</summary>
+public sealed class RowFocusLostEventArgs(string buttonId) : EventArgs
+{
+    public string ButtonId { get; } = buttonId;
+}
+
+/// <summary>The place of a row in a <see cref="KeptItemsControl"/>: it stays while the row's content changes.</summary>
+public sealed partial class RowHolder(IListRow row) : ObservableObject
+{
+    [ObservableProperty]
+    private IListRow _row = row;
+
+    /// <summary>The first row has no line above it.</summary>
+    [ObservableProperty]
+    private bool _isFirst;
+
+    /// <summary>UI Automation names the row's list item by this.</summary>
+    public override string ToString() => Row.AccessibleName;
+}

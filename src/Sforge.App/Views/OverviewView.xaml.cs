@@ -62,7 +62,7 @@ public partial class OverviewView : UserControl
     private void OnEditGroupClick(object sender, RoutedEventArgs e) => _returnsToEdit = true;
 
     // The focused row went away and left no other: the focus stays on the page.
-    private void OnRowFocusLost(object? sender, EventArgs e) => RefreshButton.Focus();
+    private void OnRowFocusLost(object? sender, RowFocusLostEventArgs e) => RefreshButton.Focus();
 
     // Esc takes back the question whether to close the row's workspace.
     private void OnWorkspacesKeyDown(object sender, KeyEventArgs e)

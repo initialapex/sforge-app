@@ -75,13 +75,19 @@ internal static class WorkRowTexts
     }
 
     /// <summary>The tab of the detail page where the row's most urgent matter is handled (row-target).</summary>
-    public static DetailTab Tab(WorkRow row) => row switch
+    private static DetailTab Tab(WorkRow row) => row switch
     {
         { Item: ReviewStopItem { Stop.Kind: ReviewStopKind.Mockup } } => DetailTab.Sketch,
         { Item: ReviewStopItem or DecisionGroupItem } => DetailTab.Spec,
         { Item: VerifyItem } or { Item: null, Section: InboxSectionKey.Verify } => DetailTab.Checks,
         _ => DetailTab.Summary,
     };
+
+    /// <summary>What a click on the row opens (row-target); a row that waits for nothing opens its page as the list does.</summary>
+    public static OverviewTarget Target(string repository, WorkRow row) =>
+        row.SessionId is { } session ? new ChatTarget(repository, session)
+        : row.IsWaiting ? new DetailTarget(repository, row.WorkspaceId!, Tab(row))
+        : new WorkspaceTarget(repository, row.WorkspaceId!);
 
     /// <summary>When the most urgent matter began to wait; null when it does not say.</summary>
     public static DateTimeOffset? Since(WorkRow row) => row.Item switch
