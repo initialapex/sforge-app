@@ -401,6 +401,8 @@ public static class Strings
         ("detail.abandon.agentNote", "這個工作區有 app 的 agent 對話，放棄前會先停止它。", "The app's agent session in this workspace is stopped before abandoning."),
         ("detail.abandon.terminalWorking", "終端機裡的 agent 正在這個工作區工作。app 不會停止它；先在終端機結束它，否則刪除資料夾可能失敗，或它之後會寫進已刪除的資料夾。", "A terminal's agent is working in this workspace. The app does not stop it; end it in the terminal first, or the folder delete may fail, or the agent writes into a deleted folder."),
         ("detail.abandon.terminalWaiting", "終端機裡的 agent 正在這個工作區等你回覆。app 不會停止它；先在終端機結束它，否則刪除資料夾可能失敗，或它之後會寫進已刪除的資料夾。", "A terminal's agent is waiting for you in this workspace. The app does not stop it; end it in the terminal first, or the folder delete may fail, or the agent writes into a deleted folder."),
+        ("detail.abandon.visitorWorking", "app 的另一個對話正在這個工作區工作。放棄不會停止它；先在那個對話停止它，否則刪除資料夾可能失敗，或它之後會寫進已刪除的資料夾。", "Another chat of the app is working in this workspace. Abandoning does not stop it; stop it in that chat first, or the folder delete may fail, or the agent writes into a deleted folder."),
+        ("detail.abandon.visitorWaiting", "app 的另一個對話正在這個工作區等你回覆。放棄不會停止它；先在那個對話停止它，否則刪除資料夾可能失敗，或它之後會寫進已刪除的資料夾。", "Another chat of the app is waiting for you in this workspace. Abandoning does not stop it; stop it in that chat first, or the folder delete may fail, or the agent writes into a deleted folder."),
         ("detail.abandon.reason", "原因（選填）",                       "Reason (optional)"),
         ("detail.abandon.reasonHelp", "填寫時，會先把這個任務連同原因封存再刪除；留空就不封存任何紀錄。", "With a reason, the task is archived with it before the delete; left empty, nothing is archived."),
         ("detail.abandon.busy",  "正在放棄…（停止 agent、封存、刪除 worktree 和分支）", "Abandoning… (stopping the agent, archiving, deleting the worktree and branch)"),
@@ -419,6 +421,7 @@ public static class Strings
 
         // Workspace detail: summary tab
         ("wsSummary.now.terminalWaiting", "agent 在終端機等你回覆，請回到終端機", "The agent is waiting for your reply in its terminal. Go back to the terminal."),
+        ("wsSummary.now.visitorWaiting", "app 的另一個對話在這個工作區等你回覆", "Another chat of the app is waiting for your reply in this workspace"),
         ("wsSummary.now.open",   "等你決定 {0} 項",                    "{0} question waits for your decision|{0} questions wait for your decision"),
         ("wsSummary.now.goToSpec", "到規格",                           "Go to Spec"),
         ("wsSummary.now.manual", "等你手動檢查 {0} 個 case",           "{0} case waits for your check|{0} cases wait for your check"),
@@ -633,7 +636,9 @@ public static class Strings
         ("chat.notStarted",      "lead 還沒啟動。",                    "The lead has not started."),
         ("chat.gone",            "這個工作區已經結束（不在 sforge list 裡）", "This workspace has ended (it is not in sforge list)"),
         ("chat.terminalWarning", "終端機裡已有 agent 在這個工作區工作，再啟動一個會兩個同時改檔案。", "An agent in a terminal already works in this workspace. If you start another one, both change the files at the same time."),
+        ("chat.visitorWarning",  "app 的另一個對話正在這個工作區工作，再啟動一個會兩個同時改檔案。", "Another chat of the app already works in this workspace. If you start another agent, both change the files at the same time."),
         ("chat.confirm.question", "終端機裡已有 agent 在這個工作區工作，仍要再啟動一個？", "An agent in a terminal already works in this workspace. Start another one?"),
+        ("chat.confirm.visitorQuestion", "app 的另一個對話正在這個工作區工作，仍要再啟動一個？", "Another chat of the app already works in this workspace. Start another agent?"),
         ("chat.confirm.yes",     "仍要啟動",                           "Start anyway"),
         ("chat.confirm.no",      "取消",                               "Cancel"),
         ("chat.start",           "啟動",                               "Start"),

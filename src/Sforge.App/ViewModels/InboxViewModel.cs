@@ -695,7 +695,7 @@ public sealed partial class DecisionGroupViewModel : InboxItemViewModel
         _localizer = localizer;
         _time = time;
         WorkspaceId = workspaceId;
-        ConfirmText = localizer.Get("chat.confirm.question");
+        _confirmText = OtherAgentTexts.Question(localizer, OtherAgent.Terminal);
         ConfirmSendLabel = localizer.Get("inbox.confirm.send");
         ConfirmCancelLabel = localizer.Get("chat.confirm.no");
         OpenFolderLabel = localizer.Get("inbox.terminal.openFolder");
@@ -746,13 +746,14 @@ public sealed partial class DecisionGroupViewModel : InboxItemViewModel
     [ObservableProperty]
     private string? _sendErrorText;
 
-    /// <summary>True while the confirmation beside a terminal's agent is shown in place of the send button.</summary>
+    /// <summary>True while the confirmation beside another agent is shown in place of the send button.</summary>
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SendCommand))]
     private bool _isConfirming;
 
-    /// <summary>The composer's warning (chat.confirm.question).</summary>
-    public string ConfirmText { get; }
+    /// <summary>The composer's question, which names whose agent works there already.</summary>
+    [ObservableProperty]
+    private string _confirmText;
 
     /// <summary>仍要送出.</summary>
     public string ConfirmSendLabel { get; }
@@ -814,12 +815,13 @@ public sealed partial class DecisionGroupViewModel : InboxItemViewModel
     private bool CanSend() =>
         IsAnswerable && !_isSending && !IsConfirming && AnsweredCount > 0 && !IsSent(Answered());
 
-    // send-beside-terminal: beside a terminal's agent the developer confirms first, as in the chat composer.
+    // send-beside-terminal: beside another agent the developer confirms first, as in the chat composer.
     [RelayCommand(CanExecute = nameof(CanSend))]
     private async Task SendAsync()
     {
-        if ((Home ?? RepositoryHome.Of(_hub)).IsTerminalAgentActive(WorkspaceId!))
+        if ((Home ?? RepositoryHome.Of(_hub)).OtherAgentActiveIn(WorkspaceId!) is not OtherAgent.None and var other)
         {
+            ConfirmText = OtherAgentTexts.Question(_localizer, other);
             IsConfirming = true;
             return;
         }

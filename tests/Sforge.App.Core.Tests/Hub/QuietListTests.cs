@@ -94,15 +94,19 @@ public sealed class QuietListTests : IDisposable
         await WaitUntil(() => _runner.Runs == 2 && _hub.State.Error is null);
     }
 
-    // An agent of the app that went on in another workspace's worktree: no state of that workspace shows it otherwise.
+    // An agent of the app that went on in another workspace's worktree: no state of that workspace shows it otherwise. It
+    // is not a terminal's (visiting-agent-label).
     [Fact]
     public async Task AnAppAgentOfAnotherWorkspace_IsShownWhereItWorks()
     {
         await OpenAsync();
-        _hub.Apply(new AgentSessionOpened(Guid.Parse("9ea63db2-0000-0000-0000-000000000000"), "b", "b-lead", _time.GetUtcNow()));
+        var agent = Guid.Parse("9ea63db2-0000-0000-0000-000000000000");
+        _hub.Apply(new AgentSessionOpened(agent, "b", "b-lead", _time.GetUtcNow()));
+        _hub.Apply(new MessageSent(agent, "go", _time.GetUtcNow()));
 
-        Assert.Equal(SessionActivity.Working, WorkspaceStatus.Of(_hub.State, _hub.State.Workspaces[0]).Activity);
-        Assert.True(WorkspaceSessions.IsTerminalAgentActive(_hub.State, "a"));
+        var status = WorkspaceStatus.Of(_hub.State, _hub.State.Workspaces[0]);
+        Assert.Equal((SessionActivity.Working, false), (status.Activity, status.IsTerminal));
+        Assert.Equal(OtherAgent.AppChat, WorkspaceSessions.OtherAgentActiveIn(_hub.State, "a"));
     }
 
     // A terminal's agent works, so the quiet list is armed.

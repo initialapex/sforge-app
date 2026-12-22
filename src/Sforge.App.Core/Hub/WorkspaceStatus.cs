@@ -20,9 +20,9 @@ public sealed record WorkspaceStatus(SessionActivity Activity, bool IsTerminal, 
 
     /// <summary>
     /// The app's agent while it works, waits or has failed, otherwise the terminal's; a terminal's that waits comes before
-    /// the app's that works, because only the waiting one needs the developer (both-active decision). When neither agent
-    /// runs a turn, background subagents that still run make the workspace work: the app's, then the terminal's
-    /// (banner-layout decision).
+    /// the app's that works, because only the waiting one needs the developer (both-active decision). After both comes the
+    /// app's chat of another workspace that works or waits here (visiting-agent-label). When no agent runs a turn,
+    /// background subagents that still run make the workspace work: the app's, then the terminal's (banner-layout decision).
     /// </summary>
     public static WorkspaceStatus Of(HubState state, WorkspaceInfo workspace)
     {
@@ -46,6 +46,12 @@ public sealed record WorkspaceStatus(SessionActivity Activity, bool IsTerminal, 
                 return new(SessionActivity.Waiting, true, terminal.At);
         }
 
+        var visitor = WorkspaceSessions.VisitorOf(state, workspace);
+        if (visitor is not null && WorkspaceSessions.TurnActivityOf(state, visitor) is var visiting and (SessionActivity.Working or SessionActivity.Waiting))
+        {
+            return new(visiting, false, WorkspaceSessions.LastActivityAt(state, visitor)) { VisitorId = visitor.SessionId };
+        }
+
         if (session is not null && state.Transcripts.GetValueOrDefault(session.SessionId)?.Subagents is { Count: > 0 } own)
         {
             return new(SessionActivity.Working, false, last) { Subagents = own };
@@ -63,6 +69,7 @@ public sealed record WorkspaceStatus(SessionActivity Activity, bool IsTerminal, 
             && (workspace.Sessions is { } sessions
                 ? (last is null || at > last) && at == sessions.Max(s => s.UpdatedAt)
                 : session is not { State: AgentSessionState.Running });
-        return new(SessionActivity.Idle, isTerminal, isTerminal ? terminal!.At : last);
+        // Without either, only a chat of another workspace was here: the list has its time.
+        return new(SessionActivity.Idle, isTerminal, isTerminal ? terminal!.At : last ?? workspace.Sessions?.Max(s => s.UpdatedAt));
     }
 }

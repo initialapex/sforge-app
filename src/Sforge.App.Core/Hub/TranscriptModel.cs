@@ -587,8 +587,9 @@ public static class WorkspaceSessions
 
     /// <summary>
     /// What a terminal's agent does in the workspace; null when the list shows none. The sessions that are not the app's
-    /// are the terminal's (by-session), merged as the CLI does it. A CLI that does not name them leaves only the time to
-    /// tell whose the one state is (who-wrote-the-list).
+    /// are the terminal's (by-session), merged as the CLI does it; an app's chat of another workspace that came here is not
+    /// one of them (visiting-agent-label). A CLI that does not name them leaves only the time to tell whose the one state
+    /// is (who-wrote-the-list).
     /// </summary>
     public static TerminalAgent? TerminalAgentOf(HubState state, WorkspaceInfo workspace)
     {
@@ -616,23 +617,45 @@ public static class WorkspaceSessions
     /// second-agent-warning); never while the app's agent works or waits (warning-at-work). For a stopped session any
     /// activity of the list counts, also one that <see cref="TerminalAgentOf"/> takes for the app's own: that one only
     /// chooses what to show, while here a missing warning means two agents in the same files and a needless one costs a
-    /// click.
+    /// click. What an app's chat of another workspace wrote is not a terminal's in either case.
     /// </summary>
     public static bool IsTerminalAgentActive(HubState state, string workspaceId) =>
         state.Workspaces.FirstOrDefault(w => string.Equals(w.Id, workspaceId, StringComparison.Ordinal)) is { } workspace
         && ActivityOf(state, workspaceId) is not (SessionActivity.Working or SessionActivity.Waiting)
         && (Find(state, workspaceId) is { State: AgentSessionState.Stopped }
-            ? workspace.Activity
+            ? workspace.Sessions?.Where(s => ChatFromElsewhere(state, workspaceId, s) is null).Select(s => s.Activity).DefaultIfEmpty().Max() ?? workspace.Activity
             : TerminalAgentOf(state, workspace)?.Activity ?? AgentActivity.Idle) != AgentActivity.Idle;
 
     /// <summary>
     /// The app's chat of another workspace that came to this one last and is still here (visiting-agent-label); null when
     /// there is none. One that a terminal resumed is the terminal's.
     /// </summary>
-    public static AgentSessionInfo? VisitorOf(HubState state, WorkspaceInfo workspace) => throw new NotImplementedException();
+    /// <remarks>The sforge hooks write only where the chat is: what it left in another workspace is older and stays as it was.</remarks>
+    public static AgentSessionInfo? VisitorOf(HubState state, WorkspaceInfo workspace)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(workspace);
+        foreach (var listed in (workspace.Sessions ?? Enumerable.Empty<ListedSession>()).OrderByDescending(s => s.UpdatedAt))
+        {
+            if (ChatFromElsewhere(state, workspace.Id, listed) is { } chat
+                && !state.Workspaces.Any(w => w.Sessions?.Any(s => s.Id is { } id && s.UpdatedAt > listed.UpdatedAt && IsIdOf(state, chat, id)) == true))
+            {
+                return chat;
+            }
+        }
+
+        return null;
+    }
 
     /// <summary>Whose agent already works in the workspace when the next message would start a second one (visiting-agent-link).</summary>
-    public static OtherAgent OtherAgentActiveIn(HubState state, string workspaceId) => throw new NotImplementedException();
+    /// <remarks>None while the workspace's own agent works or waits: the message reaches that one (warning-at-work).</remarks>
+    public static OtherAgent OtherAgentActiveIn(HubState state, string workspaceId) =>
+        IsTerminalAgentActive(state, workspaceId) ? OtherAgent.Terminal
+        : ActivityOf(state, workspaceId) is not (SessionActivity.Working or SessionActivity.Waiting)
+            && state.Workspaces.FirstOrDefault(w => string.Equals(w.Id, workspaceId, StringComparison.Ordinal)) is { } workspace
+            && VisitorOf(state, workspace) is { } visitor
+            && TurnActivityOf(state, visitor) is SessionActivity.Working or SessionActivity.Waiting ? OtherAgent.AppChat
+        : OtherAgent.None;
 
     /// <summary>
     /// What the session's agent is doing; a chat without a workspace has no other state (chat-page-layout). An idle agent
@@ -675,12 +698,24 @@ public static class WorkspaceSessions
                 .OrderBy(r => r.StartedAt ?? DateTimeOffset.MaxValue)];
     }
 
-    // Not an id of the app's sessions of this workspace, or one of them that a terminal resumed (resumed-in-a-terminal).
-    // An agent of the app that came here from another workspace must not be left out: no state of this one shows it.
+    // Not an id of the app's sessions, or one of them that a terminal resumed (resumed-in-a-terminal). A chat of the app
+    // that came here from another workspace is VisitorOf's, also after it went on (visiting-agent-label).
     private static bool IsTerminals(HubState state, string workspaceId, ListedSession listed) =>
         string.IsNullOrEmpty(listed.Id)
-        || state.Sessions.FirstOrDefault(s => IsOf(state, s, workspaceId) && IsIdOf(state, s, listed.Id)) is not { } own
-        || (listed.Activity != AgentActivity.Idle && IsAfter(state, own, listed.UpdatedAt));
+        || (state.Sessions.FirstOrDefault(s => IsOf(state, s, workspaceId) && IsIdOf(state, s, listed.Id)) is { } own
+            ? IsResumedInTerminal(state, own, listed)
+            : ChatFromElsewhere(state, workspaceId, listed) is null);
+
+    // The app's session of another workspace of this repository that the entry names; null when a terminal resumed it.
+    private static AgentSessionInfo? ChatFromElsewhere(HubState state, string workspaceId, ListedSession listed) =>
+        !string.IsNullOrEmpty(listed.Id)
+        && state.Sessions.FirstOrDefault(s => s.WorkspaceId is { } home && home != workspaceId && state.Owns(s) && IsIdOf(state, s, listed.Id)) is { } chat
+        && !IsResumedInTerminal(state, chat, listed)
+            ? chat
+            : null;
+
+    private static bool IsResumedInTerminal(HubState state, AgentSessionInfo session, ListedSession listed) =>
+        listed.Activity != AgentActivity.Idle && IsAfter(state, session, listed.UpdatedAt);
 
     /// <summary>True when the session is of that workspace of the current repository.</summary>
     internal static bool IsOf(HubState state, AgentSessionInfo session, string workspaceId) =>

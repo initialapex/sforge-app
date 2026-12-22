@@ -68,8 +68,16 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
     public void Show(string workspaceId, ChatFocus focus = ChatFocus.None)
     {
         IsExpanded = true;
-        ShowWorkspace(workspaceId, focus);
+        ShowWorkspace(ConversationIn(workspaceId), focus);
     }
+
+    // visiting-agent-link: a workspace without a conversation of its own shows the one of the app's chat that is in it.
+    private string ConversationIn(string workspaceId) =>
+        Hub?.State is { } state
+        && WorkspaceSessions.Find(state, workspaceId) is null
+        && state.Workspaces.FirstOrDefault(w => string.Equals(w.Id, workspaceId, StringComparison.Ordinal)) is { } workspace
+            ? WorkspaceSessions.VisitorOf(state, workspace)?.WorkspaceId ?? workspaceId
+            : workspaceId;
 
     /// <summary>Expands the panel and shows the session's conversation; the focus stays where it is (after-send).</summary>
     public void ShowSession(Guid sessionId)
@@ -189,9 +197,9 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
             return;
         }
 
-        if (!message.Confirmed && WorkspaceSessions.IsTerminalAgentActive(Hub.State, id))
+        if (!message.Confirmed && WorkspaceSessions.OtherAgentActiveIn(Hub.State, id) is not OtherAgent.None and var other)
         {
-            Post(new ConfirmStartMessage(id, Localizer.Get("chat.confirm.question"), message.Conversation));
+            Post(new ConfirmStartMessage(id, OtherAgentTexts.Question(Localizer, other), message.Conversation));
             return;
         }
 
@@ -284,7 +292,7 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
             Localizer.Get(atWork ? "chat.composer.working" : "chat.composer.placeholder"),
             Localizer.Get(started ? "chat.send" : "chat.start"),
             started ? null : StartText,
-            !gone && WorkspaceSessions.IsTerminalAgentActive(state, id) ? Localizer.Get("chat.terminalWarning") : null,
+            gone ? null : OtherAgentTexts.Warning(Localizer, WorkspaceSessions.OtherAgentActiveIn(state, id)),
             Mode: ModeView(ShownSessionId(state)));
         return new HeaderView(id, _title, StateKey, StateText, CanStop: atWork, notice is null ? null : Localizer.Get(notice), composer, InGroup(state, id), TypingText: TypingText(state, own));
     }
