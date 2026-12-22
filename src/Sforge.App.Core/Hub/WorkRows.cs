@@ -48,10 +48,13 @@ public static class WorkRows
     public static IReadOnlyList<WorkRow> Of(HubState state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        return [.. Placed(state).OrderBy(r => Urgency(r.Row)).ThenBy(r => r.Place).ThenByDescending(r => r.At).Select(r => r.Row)];
+        return [.. Sorted(state).Select(r => r.Row)];
     }
 
-    /// <summary>The same over a group; within one urgency the repositories are in <paramref name="order"/>.</summary>
+    /// <summary>
+    /// The same over a group. What waits is by urgency and then by repository in <paramref name="order"/>; the rest is the
+    /// latest first, whichever repository it is of, so a list that is cut keeps what the developer worked on last.
+    /// </summary>
     public static IReadOnlyList<GroupWorkRow> Of(HubState state, IReadOnlyList<string> order)
     {
         ArgumentNullException.ThrowIfNull(state);
@@ -59,9 +62,14 @@ public static class WorkRows
 
         // The sort is stable, so the rows of one repository keep the order they have on their own.
         return [.. order
-            .SelectMany(repository => state.In(repository) is { } slice ? Of(slice).Select(row => new GroupWorkRow(repository, row)) : [])
-            .OrderBy(r => Urgency(r.Row))];
+            .SelectMany(repository => state.In(repository) is { } slice ? Sorted(slice).Select(r => (repository, r.Row, r.At)) : [])
+            .OrderBy(r => Urgency(r.Row))
+            .ThenByDescending(r => r.Row.IsWaiting ? DateTimeOffset.MaxValue : r.At)
+            .Select(r => new GroupWorkRow(r.repository, r.Row))];
     }
+
+    private static IEnumerable<(WorkRow Row, int Place, DateTimeOffset At)> Sorted(HubState state) =>
+        Placed(state).OrderBy(r => Urgency(r.Row)).ThenBy(r => r.Place).ThenByDescending(r => r.At);
 
     private static int Urgency(WorkRow row) =>
         row.Section is { } section ? (int)section
