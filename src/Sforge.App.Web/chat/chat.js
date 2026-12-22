@@ -85,6 +85,9 @@ function showWorkspace(workspace) {
   wsChip.classList.toggle('new', workspace.isNew && !ended);
   setText(wsState, ended ?? t('chat.workspace.opened'));
   wsGo.hidden = !!ended;
+  wsCard.classList.toggle('ended', !!ended);
+  // The list has no title for an ended workspace any more: its id stands in, and is not repeated below.
+  wsDetail.hidden = workspace.detail === workspace.title;
   setText(wsTitle, workspace.title);
   setText(wsDetail, workspace.detail);
   const anchor = workspace.afterEntry == null ? undefined : entries.get(workspace.afterEntry)?.element;

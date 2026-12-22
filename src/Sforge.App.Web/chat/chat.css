@@ -173,6 +173,8 @@ button[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
 .chip.new { background: var(--add); border-color: var(--add-ink); color: var(--add-ink); }
 
 .ev-ws { border: 1px solid var(--add-ink); background: var(--add); border-radius: 10px; padding: 10px 12px; display: flex; gap: 12px; align-items: center; font-size: 14px; }
+.ev-ws.ended { border-color: var(--line); background: var(--surface); }
+.ev-ws.ended .k { color: var(--mute); }
 .ev-ws .txt { flex: 1; overflow-wrap: anywhere; }
 .ev-ws .k { font-size: 12px; color: var(--add-ink); font-weight: 700; }
 .ev-ws .id { font: 12px/1.5 "Roboto Mono", Consolas, monospace; color: var(--mute); }
