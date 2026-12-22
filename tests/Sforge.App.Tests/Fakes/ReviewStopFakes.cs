@@ -115,8 +115,9 @@ public sealed class FakeSpecThreadOpener : ISpecThreadOpener
 
 /// <summary>
 /// The detail page of workspace w1 with the review stop and sketch stores: a <see cref="DetailHarness"/>, a chat
-/// panel, conversations, the review, stop and sketch stores and the renderer. The page reads the stop and sketch files
-/// when it builds, so a test writes them before <see cref="Page"/> or reads the details again after a change.
+/// panel, conversations, the review, stop and sketch stores and the renderer. The hub gets the stop files with the
+/// details and the page reads the sketch files when it builds, so a test writes them before <see cref="Page"/> or reads
+/// the details again after a change.
 /// </summary>
 public sealed class StopHarness
 {
@@ -153,7 +154,7 @@ public sealed class StopHarness
     public void Workspace(ReqView req, bool session = true, string phase = "spec", AgentActivity activity = AgentActivity.Idle)
     {
         H.List(DetailHarness.Ws(Id, phase, activity, activity == AgentActivity.Idle ? null : DetailHarness.Now));
-        H.Read(Id, req, DetailHarness.Verify());
+        Reread(req);
         if (session)
         {
             Hub.Apply(new AgentSessionOpened(S1, Id, Id + "-lead", DetailHarness.Now));
@@ -161,7 +162,12 @@ public sealed class StopHarness
     }
 
     /// <summary>The agent changed a file of w1: the details are read again.</summary>
-    public void Reread(ReqView req) => H.Read(Id, req, DetailHarness.Verify());
+    public void Reread(ReqView req) =>
+        Hub.Apply(new DetailsRead(Id, req, DetailHarness.Verify(), H.Time.GetUtcNow())
+        {
+            Stops = Stops.ReadStops(Worktree),
+            StopAnswers = Stops.ReadAnswers(Worktree),
+        });
 
     /// <summary>The developer's clock reads UTC+8, like <see cref="DetailHarness.Now"/> (12:00).</summary>
     public void TaipeiClock() =>
@@ -176,6 +182,8 @@ public sealed class StopHarness
     /// <summary>The detail page of w1, opened.</summary>
     public WorkspaceDetailViewModel Page()
     {
+        // The stops a test wrote after the workspace, as the watcher would bring them.
+        Hub.Apply(new ReviewStopsRead(Id, Stops.ReadStops(Worktree), Stops.ReadAnswers(Worktree), H.Time.GetUtcNow()));
         var page = Create();
         page.Open(Id);
         return page;

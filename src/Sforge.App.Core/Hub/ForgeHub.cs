@@ -18,9 +18,20 @@ public static class HubReducer
             WorkspaceEnded ended => EndWorkspace(state, ended),
             ListFailed failed => (state with { Refreshing = false, Error = failed.Message }, []),
             DetailsRead read => WithPrune(SetDetail(state, read.WorkspaceId, before => new WorkspaceDetail(
-                read.WorkspaceId, read.Req ?? before?.Req, read.Verify ?? before?.Verify, read.At, null))),
+                read.WorkspaceId, read.Req ?? before?.Req, read.Verify ?? before?.Verify, read.At, null)
+            {
+                Stops = read.Stops ?? before?.Stops ?? [],
+                StopAnswers = read.StopAnswers ?? before?.StopAnswers ?? [],
+            })),
             DetailsFailed failed => SetDetail(state, failed.WorkspaceId, before => new WorkspaceDetail(
-                failed.WorkspaceId, before?.Req, before?.Verify, failed.At, failed.Message)),
+                failed.WorkspaceId, before?.Req, before?.Verify, failed.At, failed.Message)
+            {
+                Stops = before?.Stops ?? [],
+                StopAnswers = before?.StopAnswers ?? [],
+            }),
+            ReviewStopsRead read => state.Details.ContainsKey(read.WorkspaceId)
+                ? SetDetail(state, read.WorkspaceId, before => before! with { Stops = read.Stops, StopAnswers = read.StopAnswers })
+                : (state, []),
             PermissionRequested or PermissionResolved or AgentSessionOpened or AgentSessionEnded => ApplyToBoth(state, input),
             ChatEventReceived { Event: WorktreeEntered entered } => EnterWorktree(state, entered),
             MessageSent or ChatEventReceived or SessionRestored => TranscriptReducer.Apply(state, input),

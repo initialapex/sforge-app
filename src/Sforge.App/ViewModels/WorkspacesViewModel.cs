@@ -20,7 +20,7 @@ public enum PhaseSegment
 
 /// <summary>
 /// The workspace list (screen B, APP-15): the hub's workspaces grouped 等你 / 執行中 / 閒置 by their
-/// <see cref="WorkspaceStatus"/>, with the refresh status and button in the page header. A singleton that subscribes to
+/// <see cref="WorkspaceAttention"/>, with the refresh status and button in the page header. A singleton that subscribes to
 /// the hub once (threading-and-lifetime decision).
 /// </summary>
 public partial class WorkspacesViewModel : ObservableObject
@@ -571,7 +571,7 @@ public partial class WorkspacesViewModel : ObservableObject
     internal static string PhaseText(string phase) =>
         Array.IndexOf(Phases, phase) is >= 0 and var at ? $"{phase} · {at + 1}/{Phases.Length}" : phase;
 
-    /// <summary>The key of a <see cref="WorkspaceStatus"/> in the list and on the detail page: waiting, running, idle, or failed.</summary>
+    /// <summary>The key of a <see cref="WorkspaceAttention"/> in the list and the overview: waiting, running, idle, or failed.</summary>
     internal static string StateKey(SessionActivity activity) => activity switch
     {
         SessionActivity.Waiting => "waiting",
@@ -609,7 +609,7 @@ public partial class WorkspacesViewModel : ObservableObject
 
         // The badges come from the same rule as the inbox, so the rows and the inbox agree.
         var counts = InboxBuilder.Build(state).ByWorkspace;
-        var all = state.Workspaces.Select(w => Row(w, WorkspaceStatus.Of(state, w), counts.GetValueOrDefault(w.Id))).ToArray();
+        var all = state.Workspaces.Select(w => Row(w, WorkspaceAttention.Of(state, w, state.Details.GetValueOrDefault(w.Id)), counts.GetValueOrDefault(w.Id))).ToArray();
 
         Groups.Clear();
         foreach (var key in GroupOrder)
@@ -719,9 +719,10 @@ public partial class WorkspacesViewModel : ObservableObject
         _liveIds = ids;
     }
 
-    private WorkspaceRowViewModel Row(WorkspaceInfo workspace, WorkspaceStatus status, WorkspaceInboxCounts? counts)
+    private WorkspaceRowViewModel Row(WorkspaceInfo workspace, WorkspaceAttention attention, WorkspaceInboxCounts? counts)
     {
-        var key = StateKey(status.Activity);
+        var status = attention.Status;
+        var key = StateKey(attention.Activity);
         return new WorkspaceRowViewModel(
             workspace.Id,
             workspace.Title,
@@ -734,15 +735,17 @@ public partial class WorkspacesViewModel : ObservableObject
             _localizer.Get("workspaces.state." + key),
             status.At is { } active ? _localizer.Format("workspaces.updated", Ago(active)) : null)
         {
-            Badges = counts is null ? [] : Badges(workspace.Id, counts),
-            IsFailed = status.Activity == SessionActivity.Failed,
+            Badges = counts is null ? [] : Badges(workspace.Id, attention, counts),
+            IsFailed = attention.Activity == SessionActivity.Failed,
         };
     }
 
-    // 待決定, 權限確認 (warning red when one is risky), 要驗收, 已合併, in that order; none for a count of 0.
-    private List<WorkspaceBadgeViewModel> Badges(string id, WorkspaceInboxCounts counts)
+    // The review stops that wait, 待決定, 權限確認 (warning red when one is risky), 要驗收, 已合併, in that order; none for a count of 0.
+    private List<WorkspaceBadgeViewModel> Badges(string id, WorkspaceAttention attention, WorkspaceInboxCounts counts)
     {
-        var badges = new List<WorkspaceBadgeViewModel>();
+        var badges = attention.Stops
+            .Select((stop, k) => new WorkspaceBadgeViewModel(id, "review", ReviewStopTexts.Badge(_localizer, stop, attention.LowConfidence), BadgeTone.Attention) { Number = k + 1 })
+            .ToList();
         if (counts.Decisions > 0)
         {
             badges.Add(new(id, "decide", _localizer.Format("workspaces.badge.decide", counts.Decisions), BadgeTone.Attention));
@@ -798,7 +801,7 @@ public sealed record WorkspaceRowViewModel(
     string StateText,
     string? TimeText)
 {
-    /// <summary>The inbox counts of the workspace (待決定, 權限確認, 要驗收, 已合併), in that order; empty when it has none.</summary>
+    /// <summary>What the inbox has of the workspace (review stops, 待決定, 權限確認, 要驗收, 已合併), in that order; empty when it has none.</summary>
     public IReadOnlyList<WorkspaceBadgeViewModel> Badges { get; init; } = [];
 
     /// <summary>True when the workspace's app session ended on its own: state 已停止（錯誤）, red dot and border, first in 等你.</summary>
@@ -878,8 +881,11 @@ public enum BadgeTone
     Success,
 }
 
-/// <summary>One badge of a workspace row; <see cref="Kind"/> is decide, permission, verify, or merged.</summary>
+/// <summary>One badge of a workspace row; <see cref="Kind"/> is review, decide, permission, verify, or merged.</summary>
 public sealed record WorkspaceBadgeViewModel(string WorkspaceId, string Kind, string Text, BadgeTone Tone)
 {
-    public string AutomationId => $"WorkspaceBadge-{Kind}-{WorkspaceId}";
+    /// <summary>Tells the badges of one kind apart: the mockup and the spec may both wait.</summary>
+    public int Number { get; init; } = 1;
+
+    public string AutomationId => $"WorkspaceBadge-{Kind}-{WorkspaceId}" + (Number > 1 ? "-" + Number : string.Empty);
 }

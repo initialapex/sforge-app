@@ -1,5 +1,6 @@
 using Sforge.App.Core.Cli;
 using Sforge.App.Core.Permissions;
+using Sforge.App.Core.Review;
 
 namespace Sforge.App.Core.Hub;
 
@@ -386,7 +387,7 @@ public static class InboxReducer
 /// <summary>The four sections of the inbox, in the order the page shows them.</summary>
 public enum InboxSectionKey
 {
-    /// <summary>agent 停下來了: permission prompts, failed sessions, terminal waits.</summary>
+    /// <summary>agent 停下來了: permission prompts, failed sessions, review stops, terminal waits.</summary>
     Stops,
 
     /// <summary>要你決定: decision cards grouped by workspace.</summary>
@@ -410,6 +411,12 @@ public sealed record FailedSessionItem(AgentSessionInfo Session) : InboxItem(Ses
 
 /// <summary>A workspace waiting in a terminal session the app cannot answer (terminal-wait-rule), since <see cref="At"/>.</summary>
 public sealed record TerminalWaitItem(WorkspaceInfo Workspace, DateTimeOffset? At) : InboxItem(Workspace.Id);
+
+/// <summary>
+/// A review stop that waits for the developer (stop-in-inbox decision); <see cref="LowConfidenceCount"/> is how many
+/// items of the req are at <c>review: needed</c>, which a spec-mid stop asks about.
+/// </summary>
+public sealed record ReviewStopItem(WorkspaceInfo Workspace, ReviewStop Stop, int LowConfidenceCount) : InboxItem(Workspace.Id);
 
 /// <summary>The decision cards of one workspace, in Open order (open-card-rule).</summary>
 public sealed record DecisionGroupItem(WorkspaceInfo Workspace, IReadOnlyList<OpenView> Cards) : InboxItem(Workspace.Id);
@@ -462,6 +469,7 @@ public static class InboxBuilder
         var decide = new List<DecisionGroupItem>();
         var verify = new List<VerifyItem>();
         var close = new List<CloseItem>();
+        var stops = new List<ReviewStopItem>();
         var waits = new List<TerminalWaitItem>();
         var byWorkspace = new Dictionary<string, WorkspaceInboxCounts>(StringComparer.Ordinal);
         foreach (var workspace in state.Workspaces)
@@ -470,6 +478,8 @@ public static class InboxBuilder
             var cards = Cards(detail?.Req);
             var manual = VerifyPhases.Contains(workspace.Phase) ? ManualCasesToCheck(detail?.Verify) : [];
             var isMerged = merged.Contains(workspace.Id);
+            var waiting = detail is null ? [] : ReviewStops.Waiting(detail.Stops, detail.StopAnswers);
+            stops.AddRange(waiting.Select(s => new ReviewStopItem(workspace, s, WorkspaceAttention.LowConfidenceCount(detail!.Req))));
 
             // hide-style: the agent's own question is the one place to answer.
             var shownCards = WorkspaceSessions.AsksInTurn(state, workspace.Id) ? [] : cards;
@@ -488,9 +498,10 @@ public static class InboxBuilder
                 close.Add(new CloseItem(workspace, detail?.Req?.Frontmatter.GetValueOrDefault("base")));
             }
 
-            // terminal-wait-rule: a card or a 要你驗收 item already says what the workspace waits for,
+            // terminal-wait-rule, inbox-section: a stop, a card or a 要你驗收 item already says what the workspace waits for,
             // also while the agent's question hides the card (terminal-wait-unchanged).
-            if (WorkspaceSessions.TerminalAgentOf(state, workspace) is { Activity: AgentActivity.Waiting } wait && cards.Count == 0 && manual.Count == 0)
+            if (WorkspaceSessions.TerminalAgentOf(state, workspace) is { Activity: AgentActivity.Waiting } wait
+                && waiting.Count == 0 && cards.Count == 0 && manual.Count == 0)
             {
                 waits.Add(new TerminalWaitItem(workspace, wait.At));
             }
@@ -508,7 +519,7 @@ public static class InboxBuilder
 
         // rail-count: each card counts, every other item once.
         var sections = new List<InboxSection>();
-        Add(sections, InboxSectionKey.Stops, [.. permissions, .. failed, .. waits], items => items.Count);
+        Add(sections, InboxSectionKey.Stops, [.. permissions, .. failed, .. stops, .. waits], items => items.Count);
         Add(sections, InboxSectionKey.Decide, decide, items => items.Sum(i => ((DecisionGroupItem)i).Cards.Count));
         Add(sections, InboxSectionKey.Verify, verify, items => items.Count);
         Add(sections, InboxSectionKey.Close, close, items => items.Count);
@@ -533,13 +544,12 @@ public static class InboxBuilder
             return [];
         }
 
-        var names = req.Open.Select(o => o.Name).ToHashSet(StringComparer.Ordinal);
-        return [.. req.Open.Where(o => string.IsNullOrWhiteSpace(o.After) || !names.Contains(o.After.Trim()))];
+        return [.. req.Open.Where(o => WorkspaceAttention.WaitsFor(o, req.Open) is null)];
     }
 
     // verify-action: the manual cases that are not passed at HEAD.
     private static IReadOnlyList<string> ManualCasesToCheck(VerifyList? verify) =>
         verify is null
             ? []
-            : [.. verify.Cases.Where(c => string.Equals(c.Level, "manual", StringComparison.OrdinalIgnoreCase) && !c.Ok).Select(c => c.Id)];
+            : [.. verify.Cases.Where(c => WorkspaceAttention.IsManual(c.Level) && !c.Ok).Select(c => c.Id)];
 }

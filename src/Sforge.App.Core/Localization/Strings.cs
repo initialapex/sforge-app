@@ -198,6 +198,9 @@ public static class Strings
         ("workspaces.badge.permission", "{0} 權限確認",                "{0} permission request|{0} permission requests"),
         ("workspaces.badge.verify", "{0} 要驗收",                      "{0} to check"),
         ("workspaces.badge.merged", "已合併",                          "Merged"),
+        ("workspaces.badge.specFinal", "審查規格",                     "Review the spec"),
+        ("workspaces.badge.mockup", "審查 mockup v{0}",                "Review mockup v{0}"),
+        ("workspaces.badge.specMid", "確認 {0} 項",                    "{0} item to confirm|{0} items to confirm"),
 
         // Workspace list: the new-task box and the rows of new tasks without a workspace yet (mockup-v1)
         ("workspaces.newTask.placeholder", "開一個新工作：用一句話說要做什麼，類型和名稱由 agent 判斷", "Start a new task: say what to do in one sentence; the agent picks the type and name"),

@@ -180,7 +180,7 @@ sketch, round, at). Only the newest stop waits, while no answer names it: the hi
 version, and of the spec stops (`spec-final` and `spec-mid` together) the latest requestedAt, at the same time the later
 one in the file; an older unanswered stop is superseded. A spec stop only takes answers of its round, and the newest one
 stays in the stop row once it is answered. The watcher
-treats review-stop.json like req.md. The app never edits req.md. An answer the app cannot read (an unknown state, no
+treats both files like req.md, and every page that says what waits follows ([workspaces.md](workspaces.md)). The app never edits req.md. An answer the app cannot read (an unknown state, no
 stopId) is skipped and the others still count; when an answer is appended and the rewrite would drop anything (a file
 that is not JSON, or a skipped answer), the old file is first copied byte for byte to
 `review-stop-answers.json.bad-<yyyyMMddHHmmss>` (`-2`, `-3`… within the same second) and a Snackbar says

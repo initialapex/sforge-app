@@ -39,7 +39,8 @@ public interface IRepositoryWatcher : IDisposable
 
 /// <summary>
 /// FileSystemWatcher on <c>&lt;repo&gt;/&lt;worktreeRoot&gt;</c> (folders, not recursive) and on each workspace's
-/// <c>.sforge</c> folder, passing on only <c>req.md</c> (and <c>review-replies.md</c> and <c>review-stop.json</c> as req), <c>verify.json</c> and <c>sessions/*.json</c>.
+/// <c>.sforge</c> folder, passing on only <c>req.md</c> (and <c>review-replies.md</c>, <c>review-stop.json</c> and
+/// <c>review-stop-answers.json</c> as req), <c>verify.json</c> and <c>sessions/*.json</c>.
 /// </summary>
 public sealed class RepositoryWatcher : IRepositoryWatcher
 {
@@ -112,11 +113,12 @@ public sealed class RepositoryWatcher : IRepositoryWatcher
         }
 
         var name = relativeName.Replace('/', Path.DirectorySeparatorChar);
-        // The agent's review replies and the lead's review stops show on the detail page, which a full details read
-        // refreshes like the req (review-state-source).
+        // The agent's review replies show on the detail page, and the lead's review stops and their answers on every page
+        // that says what waits: a full details read refreshes them like the req (review-state-source, answers-watch).
         if (string.Equals(name, "req.md", StringComparison.OrdinalIgnoreCase)
             || string.Equals(name, ReviewPaths.RepliesFileName, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(name, ReviewPaths.StopsFileName, StringComparison.OrdinalIgnoreCase))
+            || string.Equals(name, ReviewPaths.StopsFileName, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, ReviewPaths.StopAnswersFileName, StringComparison.OrdinalIgnoreCase))
         {
             return WorkspaceFile.Req;
         }

@@ -953,7 +953,7 @@ public sealed partial class SpecReviewViewModel : ObservableObject
         var low = new List<(string Anchor, string Name)>();
         var why = new Dictionary<string, string?>(StringComparer.Ordinal);
         var cases = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var decision in req.Decisions.Where(d => IsNeeded(d.Fields?.GetValueOrDefault("review"))))
+        foreach (var decision in req.Decisions.Where(WorkspaceAttention.IsLowConfidence))
         {
             var anchor = "Decision-" + decision.Name;
             if (_lines.GetValueOrDefault(anchor) is { IsRemoved: false })
@@ -963,7 +963,7 @@ public sealed partial class SpecReviewViewModel : ObservableObject
             }
         }
 
-        foreach (var item in req.Acceptance.Where(c => IsNeeded(c.Review) || IsNeeded(c.Fields?.GetValueOrDefault("review"))))
+        foreach (var item in req.Acceptance.Where(WorkspaceAttention.IsLowConfidence))
         {
             if (_lines.Values.FirstOrDefault(l => l.CaseId == item.Id && !l.IsRemoved) is { } first)
             {
@@ -994,8 +994,6 @@ public sealed partial class SpecReviewViewModel : ObservableObject
             LowConfidenceOnly = false;
         }
     }
-
-    private static bool IsNeeded(string? review) => string.Equals(review?.Trim(), "needed", StringComparison.OrdinalIgnoreCase);
 
     // line-question: an Open card from a line comment names it and links to its thread (OpenCardSource-<slug>).
     private void ShowSources()

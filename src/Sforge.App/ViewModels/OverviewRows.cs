@@ -65,7 +65,7 @@ public sealed record OverviewWaiting(
     public string AccessibleName => $"{Title}, {Repository}, {KindText}, {Detail}";
 }
 
-/// <summary>A row of 工作區; <see cref="Phase"/> is "verify · 4/6".</summary>
+/// <summary>A row of 工作區; <see cref="Phase"/> is "verify · 4/6", <see cref="StateText"/> "等你 · 審查規格" when it can say what waits.</summary>
 public sealed record OverviewWorkspace(
     string Repository, string Id, string AutomationId, string Title, string Phase, SessionActivity Activity, string StateText, string Ago, IRelayCommand OpenCommand) : IOverviewRow
 {
