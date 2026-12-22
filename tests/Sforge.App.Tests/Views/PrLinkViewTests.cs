@@ -22,10 +22,10 @@ namespace Sforge.App.Tests.Views;
 [Collection(nameof(KeyboardFocusCollection))]
 public sealed class PrLinkViewTests
 {
-    private const string PrRow = "OverviewWaiting-b-stops-b1";
-    private const string PrButton = "OverviewWaitingOpenPr-b-stops-b1";
-    private const string PlainRow = "OverviewWaiting-c-stops-c1";
-    private const string PlainButton = "OverviewWaitingOpenPr-c-stops-c1";
+    private const string PrRow = "OverviewWorkspace-b-b1";
+    private const string PrButton = "OverviewOpenPr-b-b1";
+    private const string PlainRow = "OverviewWorkspace-c-c1";
+    private const string PlainButton = "OverviewOpenPr-c-c1";
     private const string PrUrl = "https://github.com/o/r/pull/41";
 
     [Fact]
@@ -118,14 +118,14 @@ public sealed class PrLinkViewTests
         Named(view, PrRow).Focus();
         Press(Key.Right);
         Assert.Equal(PrButton, Focused());
-        var before = h.Overview.Waiting;
+        var before = h.Overview.Workspaces;
 
         h.Time.Advance(TimeSpan.FromMinutes(5));
         h.Read(GroupHarness.C, [GroupHarness.Ws(GroupHarness.C, "c1"), GroupHarness.Ws(GroupHarness.C, "c2")], [GroupHarness.Asks("c2", 1)]);
         Drain();
 
-        Assert.NotSame(before, h.Overview.Waiting);
-        Assert.Equal(3, h.Overview.Waiting.Count);
+        Assert.NotSame(before, h.Overview.Workspaces);
+        Assert.Equal(3, h.Overview.Workspaces.Count);
         Assert.Equal(PrButton, Focused());
     });
 
@@ -143,7 +143,7 @@ public sealed class PrLinkViewTests
         h.Hub.Apply(new AgentSessionOpened(c, "c1", "c1-lead", GroupHarness.Now) { Repository = GroupHarness.C });
         h.Hub.Apply(new PermissionRequested(PrCardAsk(b, "pr"), GroupHarness.Now));
         h.Hub.Apply(new PermissionRequested(Card(c, "q", "範圍", "Which scope?", "小", "大"), GroupHarness.Now));
-        Assert.Equal([PrRow, PlainRow], h.Overview.Waiting.Select(w => w.AutomationId));
+        Assert.Equal([PrRow, PlainRow], h.Overview.Workspaces.Select(w => w.AutomationId));
         return h;
     }
 

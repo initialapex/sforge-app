@@ -50,8 +50,7 @@ public sealed class ShellInboxTests : IDisposable
         Assert.Equal(9, Inbox.Count);
         Assert.True(Inbox.HasCount);
         Assert.Equal("收件匣，9 件待處理", Inbox.AccessibleName);
-        Assert.False(_shell.NavigationItems[1].HasCount);
-        Assert.False(_shell.NavigationItems[2].HasCount);
+        Assert.Equal(["NavInbox", "NavWorkspaces"], _shell.NavigationItems.Where(i => i.HasCount).Select(i => i.AutomationId));
     }
 
     [Fact]

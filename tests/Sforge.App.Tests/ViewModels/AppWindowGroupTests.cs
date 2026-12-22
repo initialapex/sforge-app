@@ -223,13 +223,10 @@ public sealed class AppWindowGroupTests : IDisposable
         await OpenedAsync();
         _h.Read(B, [GroupHarness.Ws(B, "b1")], [GroupHarness.Asks("b1", 1)]);
 
-        Assert.Single(_h.Overview.Waiting).OpenCommand.Execute(null);
+        Assert.Single(_h.Overview.Workspaces).OpenCommand.Execute(null);
 
         Assert.Equal(B, _h.Hub.State.RepositoryPath);
-        Assert.Equal([new InboxTarget(B, InboxSectionKey.Decide, "b1", null)], _h.Targets.Shown);
-
-        Assert.Single(_h.Overview.Workspaces).OpenCommand.Execute(null);
-        Assert.Equal(new WorkspaceTarget(B, "b1"), _h.Targets.Shown[^1]);
+        Assert.Equal([new DetailTarget(B, "b1", DetailTab.Spec)], _h.Targets.Shown);
     }
 
     [Fact]

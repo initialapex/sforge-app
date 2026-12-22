@@ -20,8 +20,18 @@ public sealed class OverviewTargets(MainViewModel shell, IssuesViewModel issues,
                 issues.ShowIssue(issue.Number);
                 shell.Show("NavIssues");
                 break;
-            case DetailTarget or FinishedTarget or ChatTarget or WorkspaceChatTarget:
-                throw new NotImplementedException($"{chats} {panel}");
+            case DetailTarget detail:
+                shell.ShowUnder("NavWorkspaces", () => workspaces.Open(detail.WorkspaceId, detail.Tab));
+                break;
+            case FinishedTarget finished:
+                shell.ShowUnder("NavWorkspaces", () => workspaces.OpenFinished(finished.TaskId));
+                break;
+            case ChatTarget chat:
+                chats.Show(chat.SessionId);
+                break;
+            case WorkspaceChatTarget chat:
+                panel.Show(chat.WorkspaceId);
+                break;
         }
     }
 }

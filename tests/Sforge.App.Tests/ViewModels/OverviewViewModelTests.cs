@@ -34,7 +34,7 @@ public sealed class OverviewViewModelTests : IDisposable
 
     [Fact]
     [Trait("AC", "overview.waiting")]
-    public void Waiting_HoldsTheItemsOfEveryRepository_StopsFirst_AndCountsLikeTheInboxes()
+    public void WhatWaits_IsOnTop_MostUrgentFirst_AndIsCountedByRow()
     {
         ListA(GroupHarness.Ws(A, "a1"));
         _h.Hub.Apply(new DetailsRead("a1", GroupHarness.Asks("a1", 2).Req, null, Now));
@@ -44,30 +44,44 @@ public sealed class OverviewViewModelTests : IDisposable
         _h.Hub.Apply(new AgentSessionOpened(chat, "b1", "lead", Now) { Repository = B });
         _h.Hub.Apply(new AgentSessionEnded(chat, false, 7, "boom", Now));
 
-        Assert.Equal(
-            [("b", InboxSectionKey.Stops), ("a", InboxSectionKey.Decide), ("b", InboxSectionKey.Decide), ("b", InboxSectionKey.Close)],
-            Overview.Waiting.Select(w => (w.Repository, w.Section)));
-        Assert.Equal(["Title b1", "Title a1", "Title b1", "Title b2"], Overview.Waiting.Select(w => w.Title));
-        Assert.Equal(["agent 停下來了", "要你決定", "要你決定", "可以收尾"], Overview.Waiting.Select(w => w.KindText));
-        Assert.True(Overview.Waiting[0].IsError);
-        Assert.Contains("7", Overview.Waiting[0].Detail, StringComparison.Ordinal);
-        Assert.Contains("2", Overview.Waiting[1].Detail, StringComparison.Ordinal);
-        Assert.Equal("OverviewWaiting-a-decide-a1", Overview.Waiting[1].AutomationId);
-        Assert.Equal(5, Overview.WaitingCount);
-        Assert.Equal((2, 3, 0), (Card(A).WaitingCount, Card(B).WaitingCount, Card(C).WaitingCount));
-        Assert.Equal(5, _h.Shell.NavigationItems.Single(i => i.AutomationId == "NavOverview").Count);
+        Assert.Equal([("b", "Title b1", "failed"), ("a", "Title a1", "waiting"), ("b", "Title b2", "close")], Overview.Workspaces.Select(w => (w.Repository, w.Title, w.StateKey)));
+        Assert.Contains("7", Overview.Workspaces[0].ReasonText, StringComparison.Ordinal);
+        Assert.Contains("2", Overview.Workspaces[1].ReasonText, StringComparison.Ordinal);
+        Assert.Equal(3, Overview.WaitingCount);
+        Assert.Equal((1, 2, 0), (Card(A).WaitingCount, Card(B).WaitingCount, Card(C).WaitingCount));
+        Assert.Equal(3, _h.Shell.NavigationItems.Single(i => i.AutomationId == "NavOverview").Count);
         Assert.Equal(2, _h.Shell.NavigationItems.Single(i => i.AutomationId == "NavInbox").Count);
 
         _h.Hub.Apply(new AgentFailureDismissed(chat, Now));
         _h.Read(B, [GroupHarness.Ws(B, "b1")], [GroupHarness.Asks("b1", 0)]);
 
-        Assert.Equal(["Title a1"], Overview.Waiting.Select(w => w.Title));
-        Assert.Equal(2, _h.Shell.NavigationItems.Single(i => i.AutomationId == "NavOverview").Count);
+        Assert.Equal(["Title a1"], Overview.Workspaces.Where(w => w.IsWaiting).Select(w => w.Title));
+        Assert.Equal(1, _h.Shell.NavigationItems.Single(i => i.AutomationId == "NavOverview").Count);
+    }
+
+    [Fact]
+    [Trait("AC", "waiting.counts")]
+    public void TheChatsNumber_SaysThatTheOverviewIncludesIt()
+    {
+        ListA(GroupHarness.Ws(A, "a1"));
+        _h.Hub.Apply(new DetailsRead("a1", GroupHarness.Asks("a1", 2).Req, null, Now));
+        var chat = Guid.NewGuid();
+        _h.Hub.Apply(new AgentSessionOpened(chat, null, "chat", Now));
+        _h.Hub.Apply(new AgentSessionEnded(chat, false, 7, "boom", Now));
+
+        var overview = _h.Shell.NavigationItems.Single(i => i.AutomationId == "NavOverview");
+        var chats = _h.Shell.NavigationItems.Single(i => i.AutomationId == "NavChat");
+        Assert.Equal((2, false, "全部 repo 共 2 件等你 (Ctrl+0)"), (overview.Count, overview.IsCountIncluded, overview.ToolTipText));
+        Assert.Equal((1, true, "a 有 1 個對話等你，已算在總覽的 2 件裡"), (chats.Count, chats.IsCountIncluded, chats.ToolTipText));
+
+        _h.Hub.Apply(new AgentFailureDismissed(chat, Now));
+
+        Assert.Equal((0, null), (chats.Count, chats.ToolTipText));
     }
 
     [Fact]
     [Trait("AC", "overview.lists")]
-    public void Workspaces_AreOrderedByWhatTheirAgentDoes_AndLongListsAreCut()
+    public void Workspaces_WhatWaitsThenRunsThenIsIdle_AndLongListsAreCut()
     {
         ListA(
             GroupHarness.Ws(A, "a-idle", at: Now.AddHours(-1)),
@@ -78,10 +92,10 @@ public sealed class OverviewViewModelTests : IDisposable
             .. Enumerable.Range(1, 6).Select(i => GroupHarness.Ws(B, "b-more" + i, at: Now.AddDays(-i))),
         ]);
 
-        Assert.Equal(["b-run", "a-run", "b-wait", "a-idle", "b-more1"], Overview.Workspaces.Take(5).Select(w => w.Id));
-        Assert.Equal((OverviewViewModel.WorkspacesShown, 10), (Overview.Workspaces.Count, Overview.WorkspaceCount));
-        Assert.Equal(("b", SessionActivity.Working), (Overview.Workspaces[0].Repository, Overview.Workspaces[0].Activity));
-        Assert.Equal("OverviewWorkspace-b-b-run", Overview.Workspaces[0].AutomationId);
+        Assert.Equal(["b-wait", "b-run", "a-run", "a-idle", "b-more1"], Overview.Workspaces.Take(5).Select(w => w.Id));
+        Assert.Equal((1 + OverviewViewModel.WorkspacesShown, 10), (Overview.Workspaces.Count, Overview.WorkspaceCount));
+        Assert.Equal(("b", SessionActivity.Working), (Overview.Workspaces[1].Repository, Overview.Workspaces[1].Activity));
+        Assert.Equal("OverviewWorkspace-b-b-run", Overview.Workspaces[1].AutomationId);
 
         Overview.ShowAllWorkspacesCommand.Execute(null);
         Assert.Equal(10, Overview.Workspaces.Count);

@@ -647,25 +647,149 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     [ObservableProperty]
     private string? _repositoryText;
 
+    /// <summary>True while the close runs: the strip stays and its buttons are off.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CloseConfirmLabel), nameof(CanAnswerClose))]
+    private bool _isClosing;
+
+    public bool CanAnswerClose => !IsClosing;
+
+    /// <summary>True while the failed agent starts again: its button is off.</summary>
+    [ObservableProperty]
+    private bool _isRestarting;
+
+    // The workspace whose close runs, also after another one was opened.
+    private (string? Repository, string Id)? _closing;
+
+    /// <summary>收尾 (DetailClose).</summary>
+    public string CloseLabel => _localizer.Get("inbox.close.button");
+
+    public string CloseConfirmText => _localizer.Get("inbox.close.confirmText");
+
+    /// <summary>確定收尾, or 收尾中… while the close runs (DetailCloseConfirm).</summary>
+    public string CloseConfirmLabel => _localizer.Get(IsClosing ? "inbox.close.closing" : "inbox.close.confirm");
+
+    public string CloseCancelLabel => _localizer.Get("inbox.close.cancel");
+
+    /// <summary>重新啟動 agent (DetailRestart).</summary>
+    public string RestartLabel => _localizer.Get("inbox.failed.restart");
+
+    /// <summary>不用處理 (DetailDismiss).</summary>
+    public string DismissLabel => _localizer.Get("inbox.failed.dismiss");
+
     /// <summary>DetailClose: asks for the confirmation.</summary>
     [RelayCommand]
-    private void AskClose() => throw new NotImplementedException();
+    private void AskClose()
+    {
+        if (Banner is { CanClose: true } && !IsClosing)
+        {
+            CloseError = null;
+            IsConfirmingClose = true;
+        }
+    }
 
     /// <summary>DetailCloseCancel.</summary>
     [RelayCommand]
-    private void CancelClose() => throw new NotImplementedException();
+    private void CancelClose()
+    {
+        if (!IsClosing)
+        {
+            IsConfirmingClose = false;
+        }
+    }
 
-    /// <summary>DetailCloseConfirm: closes the workspace in its own repository.</summary>
+    /// <summary>DetailCloseConfirm: closes the workspace in its own repository, then the page goes back to the list.</summary>
     [RelayCommand]
-    private Task ConfirmCloseAsync() => throw new NotImplementedException(_closer?.ToString());
+    private async Task ConfirmCloseAsync()
+    {
+        if (_closer is null || WorkspaceId is not { } id || Banner is not { CanClose: true } || _closing is not null)
+        {
+            return;
+        }
+
+        var title = Title;
+        var repository = _home.Repository;
+        _closing = (repository, id);
+        ShowClosing();
+        string? error;
+        try
+        {
+            error = await _closer.CloseAsync(repository, id).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            error = ex.Message;
+        }
+
+        var isShown = IsClosing;
+        _closing = null;
+        ShowClosing();
+        if (error is null)
+        {
+            _notifications?.Show(_localizer.Format("inbox.close.done", title));
+        }
+        else if (isShown)
+        {
+            CloseError = _localizer.Format("inbox.close.error", error);
+        }
+    }
+
+    // The close belongs to one workspace; another one that is shown meanwhile does not take part in it.
+    private void ShowClosing() =>
+        IsClosing = IsConfirmingClose = _closing is { } closing && closing.Id == WorkspaceId && RepositoryPaths.Same(closing.Repository, _home.Repository);
 
     /// <summary>DetailRestart: starts the failed agent again.</summary>
     [RelayCommand]
-    private Task RestartAgentAsync() => throw new NotImplementedException();
+    private async Task RestartAgentAsync()
+    {
+        if (_sessions is null || FailedSession() is not { } session)
+        {
+            return;
+        }
+
+        var home = _home;
+        RestartError = null;
+        IsRestarting = true;
+        string? error = null;
+        try
+        {
+            await _sessions.RestartAsync(session).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            error = ex.Message;
+        }
+
+        // Another workspace opened meanwhile: its page has nothing to do with this agent.
+        if (ReferenceEquals(home, _home))
+        {
+            IsRestarting = false;
+            RestartError = error is null ? null : _localizer.Format("inbox.failed.restartError", error);
+        }
+    }
 
     /// <summary>DetailDismiss: the failure needs nothing.</summary>
     [RelayCommand]
-    private void DismissFailure() => throw new NotImplementedException();
+    private void DismissFailure()
+    {
+        if (FailedSession() is { } session)
+        {
+            _hub.Apply(new AgentFailureDismissed(session, _time.GetUtcNow()));
+        }
+    }
+
+    private Guid? FailedSession() =>
+        !IsFinished && WorkspaceId is { } id && _home.State is { } state && WorkspaceSessions.Find(state, id) is { State: AgentSessionState.Failed } session
+            ? session.SessionId
+            : null;
+
+    // Another page starts without what was begun on the one before.
+    private void ResetActions()
+    {
+        CloseError = RestartError = null;
+        IsRestarting = false;
+        ShowClosing();
+    }
 
     /// <summary>The banner's "另有 N 項待決定" chip: opens 規格.</summary>
     [RelayCommand]
@@ -729,6 +853,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         Result = null;
         ArchiveNoteText = OpenPrText = null;
         WorkspaceId = taskId;
+        ResetActions();
         IsGone = false;
         GoneText = ErrorText = null;
         BuildHeader(null);
@@ -953,6 +1078,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         }
 
         WorkspaceId = workspaceId;
+        ResetActions();
         Build(_hub.State);
         SelectedTab = _workspace?.Phase switch
         {
@@ -965,6 +1091,13 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         _ = _details.RefreshDetailAsync(workspaceId);
         _chat?.Follow(workspaceId);
         _navigation.NavigateTo<WorkspaceDetailViewModel>();
+    }
+
+    /// <inheritdoc />
+    public void Open(string workspaceId, DetailTab tab)
+    {
+        Open(workspaceId);
+        SelectedTab = tab;
     }
 
     /// <inheritdoc />
@@ -1019,7 +1152,12 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
 
         AbandonDialog = null;
         _navigation.NavigateTo<WorkspacesViewModel>();
-        _notifications?.Show(_localizer.Format("wsDetail.ended", title));
+
+        // A close that this page runs says itself that it is done.
+        if (!IsClosing)
+        {
+            _notifications?.Show(_localizer.Format("wsDetail.ended", title));
+        }
     }
 
     [RelayCommand]
@@ -1126,6 +1264,17 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         UpdateSketchBadge();
 
         Banner = BannerOf(state, workspace, attention, req);
+        if (!Banner.CanClose && !IsClosing)
+        {
+            IsConfirmingClose = false;
+            CloseError = null;
+        }
+
+        if (!Banner.CanRestart)
+        {
+            RestartError = null;
+        }
+
         BuildAgentCards(state, workspace.Id, workspace.Branch, req);
         Goal = req.Goal;
         Numbers =
@@ -1218,19 +1367,11 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         AutoCases = [];
     }
 
-    // The questions' headers joined with 、, at most three, then 等 (ask-mockup).
-    private string Headers(IReadOnlyList<AskQuestion> questions)
-    {
-        const int Shown = 3;
-        var headers = string.Join(_localizer.Get("ask.headerSep"), questions.Take(Shown).Select(q => q.Header));
-        return questions.Count > Shown ? _localizer.Format("ask.headersMore", headers) : headers;
-    }
-
     // The first rule that applies (banner-design decision; the app's session: entry-points and now-card-failed decisions).
     private BannerViewModel BannerOf(HubState state, WorkspaceInfo workspace, WorkspaceAttention attention, ReqView req)
     {
         var status = attention.Status;
-        var (bannerState, text, timed, action) = Rule(state, workspace, attention);
+        var (bannerState, text, timed, action) = Rule(state, workspace, attention, req);
         var time = timed && status.At is { } at
             ? _localizer.Format("workspaces.updated", WorkspacesViewModel.Ago(_localizer, _time, at))
             : null;
@@ -1240,7 +1381,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             BannerState.Running => "workspaces.state.running",
             BannerState.Waiting => "workspaces.state.waiting",
             BannerState.Idle => "workspaces.state.idle",
-            BannerState.Finished => "wsBanner.state.finished",
+            BannerState.Finished => "workspaces.state.close",
             _ => "wsBanner.state.failed",
         };
 
@@ -1262,6 +1403,9 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             ActionSession = action?.Focus is null ? null : status.VisitorId,
             ActionCard = action?.Card,
             ActionStop = action?.Stop,
+            CanClose = attention.Rule == AttentionRule.Merged && _closer is not null,
+            CanRestart = attention.Rule == AttentionRule.Failed && _sessions is not null,
+            CanDismiss = attention.Rule == AttentionRule.Failed,
             OpenCountText = !isOpenRule && attention.UnlockedOpen > 0 ? _localizer.Format("wsBanner.openCount", attention.UnlockedOpen) : null,
         };
     }
@@ -1279,7 +1423,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
 
     // (state, message, whether line 2 shows the update time, the button) of the rule that applies.
     private (BannerState State, string Text, bool Timed, (string TextKey, DetailTab? Tab, ChatFocus? Focus, string? Card, ReviewStopKind? Stop)? Action) Rule(
-        HubState state, WorkspaceInfo workspace, WorkspaceAttention attention)
+        HubState state, WorkspaceInfo workspace, WorkspaceAttention attention, ReqView req)
     {
         var status = attention.Status;
         switch (attention.Rule)
@@ -1287,7 +1431,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             case AttentionRule.Prompt:
                 var ask = attention.Prompt!.Ask;
                 var waits = ask.Questions is { } questions
-                    ? _localizer.Format("wsSummary.now.question", questions.Count, Headers(questions))
+                    ? _localizer.Format("wsSummary.now.question", questions.Count, WorkRowTexts.Headers(_localizer, questions))
                     : _localizer.Format("wsSummary.now.permission", ask.ToolName);
                 // The card waits on 概要 (workshop-answer-design): 到卡片 goes to the oldest, the first card shown.
                 return (BannerState.Waiting, waits, false, ("wsSummary.now.goToCard", null, null, ask.RequestId, null));
@@ -1317,8 +1461,12 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
                     ? (BannerState.Running, text ?? _localizer.Get("wsSummary.now.running"), true, null)
                     : (BannerState.Running, text ?? _localizer.Get("wsSummary.now.working"), false, ("wsSummary.now.showChat", null, ChatFocus.None, null, null));
             case AttentionRule.Merged:
-                // Finished: the PR is merged, as the inbox's merge check reports (finished-source decision); no button.
-                return (BannerState.Finished, _localizer.Get("wsBanner.merged"), true, null);
+                // The PR is merged, as the merge check reports (finished-source decision); its button is 收尾.
+                return (
+                    BannerState.Finished,
+                    _localizer.Format("wsBanner.merged", req.Frontmatter.GetValueOrDefault("base") ?? _localizer.Get("inbox.close.baseUnknown")),
+                    true,
+                    null);
             default:
                 var hasChat = WorkspaceSessions.Find(state, workspace.Id) is not null || WorkspaceSessions.VisitorOf(state, workspace) is not null;
                 return (BannerState.Idle, _localizer.Get("wsSummary.now.idle"), true, hasChat ? ("wsSummary.now.showChat", null, ChatFocus.None, null, null) : null);

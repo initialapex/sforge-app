@@ -683,13 +683,18 @@ public partial class WorkspacesViewModel : ObservableObject
         var counts = InboxBuilder.Build(state).ByWorkspace;
         var all = state.Workspaces.Select(w => Row(w, WorkspaceAttention.Of(state, w, state.Details.GetValueOrDefault(w.Id)), counts.GetValueOrDefault(w.Id))).ToArray();
 
+        // What waits comes from the same rule as the numbers (one-waiting-rule). It also has what a workspace's own state
+        // does not show, a merged one last.
+        var waiting = WorkRows.Of(state).Where(r => r is { Kind: WorkRowKind.Workspace, IsWaiting: true }).Select(r => r.WorkspaceId!).Distinct(StringComparer.Ordinal).ToList();
+        var late = waiting.SelectMany(id => all.Where(r => r.Id == id && r.StateKey != "waiting" && !r.IsFailed)).ToArray();
+
         Groups.Clear();
         foreach (var key in GroupOrder)
         {
             // A workspace whose agent failed waits for the developer too: first in 等你. So does a new task whose claude
             // did not start, above every row of 等你; the new tasks are above the workspaces of their group.
             var own = all.Where(r => r.StateKey == key);
-            var rows = key == "waiting" ? [.. all.Where(r => r.IsFailed), .. own] : own.ToArray();
+            var rows = key == "waiting" ? [.. all.Where(r => r.IsFailed), .. own, .. late] : own.Except(late).ToArray();
             var mine = pending.Where(r => r.StateKey == key);
             PendingRowViewModel[] news = key == "waiting" ? [.. pending.Where(r => r.StateKey == "failed"), .. mine] : [.. mine];
             if (rows.Length + news.Length > 0)

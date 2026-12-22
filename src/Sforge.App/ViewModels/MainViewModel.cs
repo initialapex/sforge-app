@@ -1,14 +1,14 @@
 using System.Collections.ObjectModel;
+using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using Sforge.App.Core.Groups;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Localization;
 using Sforge.App.Services;
 
 namespace Sforge.App.ViewModels;
 
-/// <summary>The shell: navigation rail with the inbox count, the current page, and the chat panel.</summary>
+/// <summary>The shell: navigation rail with the counts of what waits, the current page, and the chat panel.</summary>
 public partial class MainViewModel : ObservableObject
 {
     private readonly Localizer _localizer;
@@ -22,7 +22,7 @@ public partial class MainViewModel : ObservableObject
     private bool _awaitingLanding;
     private bool _selectingForLanding;
 
-    /// <param name="hub">The hub the rail's inbox count and the landing rule read; null shows no count.</param>
+    /// <param name="hub">The hub the rail's counts and the landing rule read; null shows no count.</param>
     /// <param name="chats">The 對話 page that <see cref="NewChatCommand"/> (Ctrl+N) opens with a new draft.</param>
     public MainViewModel(INavigationService navigation, Localizer localizer, ChatPanelViewModel chatPanel, ForgeHub? hub = null, ChatsViewModel? chats = null)
     {
@@ -255,6 +255,7 @@ public partial class MainViewModel : ObservableObject
         Inbox.Count = inbox.Count;
         Inbox.AccessibleName = inbox.Count > 0 ? _localizer.Format("nav.inboxPending", inbox.Count) : Inbox.Title;
         ShowOverviewItem(state);
+        ShowCounts(state);
 
         if (_awaitingLanding && inbox.IsReady)
         {
@@ -281,14 +282,43 @@ public partial class MainViewModel : ObservableObject
             return;
         }
 
-        var count = GroupInbox.Build(state, [.. state.Others.Keys.Prepend(state.RepositoryPath ?? string.Empty)]).Count;
-        _overview.Count = count;
-        _overview.AccessibleName = count > 0 ? _localizer.Format("nav.overviewPending", count) : _overview.Title;
         if (!_items.Contains(_overview))
         {
             _items.Insert(0, _overview);
         }
     }
+
+    // count-scope: every number is the count of rows that wait (WorkRows). In a group 總覽 has the total of all repositories
+    // and the chats' number is a part of it; without one the pages count their own.
+    private void ShowCounts(HubState state)
+    {
+        var own = WorkRows.Of(state).Where(r => r.IsWaiting).ToList();
+        var chats = own.Count(r => r.Kind == WorkRowKind.Chat);
+        var isGroup = state.Others.Count > 0;
+        if (isGroup)
+        {
+            var all = own.Count + state.Others.Keys.Sum(r => state.In(r) is { } other ? WorkRows.Of(other).Count(row => row.IsWaiting) : 0);
+            Show(_overview, all, "nav.overviewPending", all > 0 ? _localizer.Format("nav.overviewTip", all) : "Ctrl+0");
+            Show(Chat, chats, "nav.chatPending", _localizer.Format("nav.chatGroupTip", chats, FolderName(state.RepositoryPath), all));
+        }
+        else
+        {
+            Show(Chat, chats, "nav.chatPending", _localizer.Format("nav.chatTip", chats));
+        }
+
+        Chat.IsCountIncluded = isGroup;
+        var workspaces = isGroup ? 0 : own.Count - chats;
+        Show(Item("NavWorkspaces"), workspaces, "nav.workspacesPending", _localizer.Format("nav.workspacesTip", workspaces));
+
+        void Show(NavigationItem item, int count, string nameKey, string toolTip)
+        {
+            item.Count = count;
+            item.AccessibleName = count > 0 ? _localizer.Format(nameKey, count) : item.Title;
+            item.ToolTipText = count > 0 || ReferenceEquals(item, _overview) ? toolTip : null;
+        }
+    }
+
+    private static string FolderName(string? repository) => Path.GetFileName(Path.TrimEndingDirectorySeparator(repository ?? string.Empty));
 
     private NavigationItem Item(string automationId) => _items.Single(i => i.AutomationId == automationId);
 

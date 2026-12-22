@@ -67,33 +67,14 @@ public sealed record OverviewRepository(
     public string AccessibleName => DetailText.Length > 0 ? $"{Key}, {StateText}, {DetailText}" : $"{Key}, {StateText}";
 }
 
-/// <summary>A row of 等你處理.</summary>
-public sealed record OverviewWaiting(
-    string Repository, InboxSectionKey Section, string AutomationId, string Title, string KindText, string Detail, bool IsError, string Ago, IRelayCommand OpenCommand) : IOverviewRow
-{
-    /// <summary>True for 可以收尾, whose mark is green.</summary>
-    public bool IsClose => Section == InboxSectionKey.Close;
-
-    /// <summary>"開啟 PR #n ↗" or "開啟 MR !n ↗" on the row of a waiting PR / MR card; null otherwise.</summary>
-    public string? OpenPrText { get; init; }
-
-    /// <summary>Opens the PR / MR page; answers nothing and stays on the overview. Null without <see cref="OpenPrText"/>.</summary>
-    public IRelayCommand? OpenPrCommand { get; init; }
-
-    /// <summary>OverviewWaitingOpenPr-…, with the ending of the row's own id.</summary>
-    public string OpenPrAutomationId => "OverviewWaitingOpenPr-" + AutomationId["OverviewWaiting-".Length..];
-
-    /// <summary>What a screen reader says of the button: also whose PR / MR it opens.</summary>
-    public string OpenPrAccessibleName => $"{OpenPrText}, {Title}";
-
-    public string AccessibleName => $"{Title}, {Repository}, {KindText}, {Detail}";
-}
-
-/// <summary>A row of 工作區; <see cref="Phase"/> is "verify · 4/6", <see cref="StateText"/> "等你 · 審查規格" when it can say what waits.</summary>
+/// <summary>
+/// A row of the work list: a workspace, a new task or a chat that waits (<see cref="Kind"/>). <see cref="Phase"/> is
+/// "verify · 4/6", empty without a workspace.
+/// </summary>
 public sealed record OverviewWorkspace(
     string Repository, string Id, string AutomationId, string Title, string Phase, SessionActivity Activity, string StateText, string Ago, IRelayCommand OpenCommand) : IOverviewRow
 {
-    /// <summary>running, waiting, failed, or idle: the color of the dot.</summary>
+    /// <summary>waiting, failed, close, running, or idle: the color of the row, its mark and its dot.</summary>
     public string StateKey { get; init; } = "idle";
 
     public IReadOnlyList<PhaseSegment> Segments { get; init; } = [];
@@ -108,6 +89,9 @@ public sealed record OverviewWorkspace(
 
     /// <summary>對話 · 沒有工作區 or 新工作; null for a workspace.</summary>
     public string? KindText { get; init; }
+
+    /// <summary>正在建立工作區… of a new task at work; null otherwise.</summary>
+    public string? StatusText { get; init; }
 
     /// <summary>True when the row waits for the developer: it is tinted and says why (overview-list).</summary>
     public bool IsWaiting { get; init; }
@@ -124,8 +108,19 @@ public sealed record OverviewWorkspace(
 
     public bool CanDismiss { get; init; }
 
+    /// <summary>The session that <see cref="CanRestart"/> and <see cref="CanDismiss"/> are about; null without a failure.</summary>
+    public Guid? FailedSessionId { get; init; }
+
+    public bool IsRestarting { get; init; }
+
     /// <summary>True between 收尾 and its answer: the row asks for the confirmation.</summary>
     public bool IsConfirmingClose { get; init; }
+
+    /// <summary>True while the close runs: the strip stays and its buttons are off.</summary>
+    public bool IsClosing { get; init; }
+
+    /// <summary>確定收尾, or 收尾中… while the close runs.</summary>
+    public string CloseConfirmLabel { get; init; } = string.Empty;
 
     /// <summary>無法收尾：…; null otherwise.</summary>
     public string? CloseError { get; init; }
@@ -138,7 +133,52 @@ public sealed record OverviewWorkspace(
 
     public IRelayCommand? OpenPrCommand { get; init; }
 
-    public string AccessibleName => $"{Title}, {Repository}, {Phase}, {StateText}";
+    /// <summary>True when a button shows beside the text; the confirmation has its own line.</summary>
+    public bool HasActions => (CanClose && !IsConfirmingClose) || CanRestart || CanDismiss || OpenPrText is not null;
+
+    public bool CanRestartNow => !IsRestarting;
+
+    public bool CanAnswerClose => !IsClosing;
+
+    /// <summary>The title and the reason, which the row may cut.</summary>
+    public string ToolTipText => ReasonText is null ? Title : Title + Environment.NewLine + ReasonText;
+
+    public string ReasonAutomationId => $"Overview{NameOf(Kind)}Reason-{Suffix}";
+
+    public string OtherAutomationId => $"Overview{NameOf(Kind)}Other-{Suffix}";
+
+    public string CloseAutomationId => "OverviewClose-" + Suffix;
+
+    public string CloseConfirmAutomationId => "OverviewCloseConfirm-" + Suffix;
+
+    public string CloseCancelAutomationId => "OverviewCloseCancel-" + Suffix;
+
+    public string CloseErrorAutomationId => "OverviewCloseError-" + Suffix;
+
+    public string RestartAutomationId => "OverviewRestart-" + Suffix;
+
+    public string RestartErrorAutomationId => "OverviewRestartError-" + Suffix;
+
+    public string DismissAutomationId => "OverviewDismiss-" + Suffix;
+
+    public string OpenPrAutomationId => "OverviewOpenPr-" + Suffix;
+
+    /// <summary>What a screen reader says of the button: also whose PR / MR it opens.</summary>
+    public string OpenPrAccessibleName => $"{OpenPrText}, {Title}";
+
+    public string AccessibleName =>
+        string.Join(", ", new[] { Title, Repository, KindText, Phase, StatusText, StateText, ReasonText, OtherText }.Where(t => !string.IsNullOrEmpty(t)));
+
+    /// <summary>What the AutomationIds of the row and its parts name the kind.</summary>
+    internal static string NameOf(WorkRowKind kind) => kind switch
+    {
+        WorkRowKind.Chat => "Chat",
+        WorkRowKind.NewTask => "Pending",
+        _ => "Workspace",
+    };
+
+    // "<repo>-<id>", also with the "-2" of a row that is listed twice.
+    private string Suffix => AutomationId[$"Overview{NameOf(Kind)}-".Length..];
 }
 
 /// <summary>A row of Issues.</summary>

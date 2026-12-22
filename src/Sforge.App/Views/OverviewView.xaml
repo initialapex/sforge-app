@@ -83,19 +83,66 @@
                 </Setter.Value>
             </Setter>
         </Style>
-        <!-- A second action beside a row; its frame shows the keyboard focus, as the row's does. -->
+        <!-- The surface of a work row under its texts and buttons. A row that waits keeps its tint under the mouse. -->
+        <Style x:Key="WorkRowSurface" TargetType="Button" BasedOn="{StaticResource Row}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Frame" Background="Transparent" BorderThickness="2" BorderBrush="Transparent" CornerRadius="8" />
+                        <ControlTemplate.Triggers>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}" Value="True" />
+                                    <Condition Binding="{Binding IsWaiting}" Value="False" />
+                                </MultiDataTrigger.Conditions>
+                                <Setter TargetName="Frame" Property="Background" Value="{DynamicResource App.Brush.Sunken}" />
+                            </MultiDataTrigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource App.Brush.Ink}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- The actions of a row; a ring outside the button shows the keyboard focus also on the filled one. -->
+        <Style x:Key="ActionFocus" TargetType="Control">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Control">
+                        <Rectangle Margin="-3" RadiusX="6" RadiusY="6" StrokeThickness="2" Stroke="{DynamicResource App.Brush.Ink}" />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style x:Key="RowAction" TargetType="Button" BasedOn="{StaticResource MaterialDesignOutlinedButton}">
             <Setter Property="Height" Value="32" />
             <Setter Property="Padding" Value="12,0" />
-            <Setter Property="Margin" Value="4,0,12,0" />
+            <Setter Property="Margin" Value="8,0,0,0" />
             <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-            <Style.Triggers>
-                <Trigger Property="IsKeyboardFocused" Value="True">
-                    <Setter Property="BorderThickness" Value="2" />
-                    <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Ink}" />
-                </Trigger>
-            </Style.Triggers>
+            <Setter Property="Background" Value="{DynamicResource App.Brush.Surface}" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource ActionFocus}" />
+        </Style>
+        <Style x:Key="RowPrimaryAction" TargetType="Button" BasedOn="{StaticResource MaterialDesignRaisedButton}">
+            <Setter Property="Height" Value="32" />
+            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="Margin" Value="8,0,0,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="materialDesign:ElevationAssist.Elevation" Value="Dp0" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource ActionFocus}" />
+        </Style>
+        <!-- The confirmation or an error, on its own line over the tint. -->
+        <Style x:Key="RowStrip" TargetType="Border">
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Margin" Value="0,8,0,0" />
+            <Setter Property="Padding" Value="12,8" />
+            <Setter Property="Cursor" Value="Arrow" />
+            <Setter Property="Background" Value="{DynamicResource App.Brush.Surface}" />
+        </Style>
+        <Style x:Key="RowError" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Foreground" Value="{DynamicResource App.Brush.Failed}" />
         </Style>
         <Style x:Key="MoreButton" TargetType="Button" BasedOn="{StaticResource Row}">
             <Setter Property="MinHeight" Value="36" />
@@ -145,6 +192,27 @@
             <Setter Property="FontWeight" Value="Medium" />
             <Setter Property="TextWrapping" Value="NoWrap" />
             <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+        <!-- Muted is too weak on the tint of a row that waits. -->
+        <Style x:Key="WorkRowMuted" TargetType="TextBlock" BasedOn="{StaticResource RowDetail}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsWaiting}" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
+                    <Setter Property="Opacity" Value="0.75" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <!-- The color of what waits: orange, red after a failure, green when it can be closed. -->
+        <Style x:Key="WorkRowMark" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource App.Brush.AttentionSmallText}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding StateKey}" Value="failed">
+                    <Setter Property="Background" Value="{DynamicResource App.Brush.Failed}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding StateKey}" Value="close">
+                    <Setter Property="Background" Value="{DynamicResource App.Brush.Ok}" />
+                </DataTrigger>
+            </Style.Triggers>
         </Style>
 
         <DataTemplate x:Key="RepositoryCard" DataType="{x:Type views:RowHolder}">
@@ -221,120 +289,197 @@
             </Button>
         </DataTemplate>
 
-        <DataTemplate x:Key="WaitingRow" DataType="{x:Type views:RowHolder}">
+        <DataTemplate x:Key="WorkspaceRow" DataType="{x:Type views:RowHolder}">
             <Border Style="{StaticResource RowLineButFirst}">
-                <!-- The row's button comes first: RowList takes the first one as the row. -->
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <Button Style="{StaticResource Row}" DataContext="{Binding Row}" Command="{Binding OpenCommand}"
-                            AutomationProperties.AutomationId="{Binding AutomationId}" AutomationProperties.Name="{Binding AccessibleName}">
-                        <DockPanel>
-                            <TextBlock DockPanel.Dock="Right" Style="{StaticResource App.Muted}" FontSize="12" Margin="16,2,0,0" VerticalAlignment="Top"
-                                       Text="{Binding Ago}" />
-                            <StackPanel>
+                <Border DataContext="{Binding Row}" BorderThickness="4,0,0,0">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="BorderBrush" Value="Transparent" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsWaiting}" Value="True">
+                                    <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Attention}" />
+                                    <Setter Property="Background" Value="{DynamicResource App.Brush.AttentionBackground}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding StateKey}" Value="failed">
+                                    <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Failed}" />
+                                    <Setter Property="Background" Value="{DynamicResource App.Brush.FailedBackground}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding StateKey}" Value="close">
+                                    <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Ok}" />
+                                    <Setter Property="Background" Value="{DynamicResource App.Brush.OkBackground}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <Grid>
+                        <!-- The row's button comes first: RowList takes the first one as the row. The texts lie over it and let
+                             the mouse through. -->
+                        <Button Style="{StaticResource WorkRowSurface}" Command="{Binding OpenCommand}" ToolTip="{Binding ToolTipText}"
+                                AutomationProperties.AutomationId="{Binding AutomationId}" AutomationProperties.Name="{Binding AccessibleName}" />
+                        <Grid Margin="10,9,14,9" VerticalAlignment="Center">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition />
+                                <ColumnDefinition Width="Auto" />
+                                <!-- As wide as the longest state of the list, so none is cut and the dots stay in line. -->
+                                <ColumnDefinition Width="Auto" MinWidth="118" SharedSizeGroup="WorkspaceState" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <StackPanel VerticalAlignment="Center" IsHitTestVisible="False">
                                 <TextBlock Style="{StaticResource RowTitle}" Text="{Binding Title}" />
+                                <!-- Why it waits, and what else does. -->
+                                <DockPanel Margin="0,2,0,0" HorizontalAlignment="Left"
+                                           Visibility="{Binding ReasonText, Converter={StaticResource PresenceToVisibilityConverter}}">
+                                    <Border x:Name="Mark" DockPanel.Dock="Left" Style="{StaticResource WorkRowMark}" Width="16" Height="16" CornerRadius="8"
+                                            Margin="0,0,8,0" VerticalAlignment="Center">
+                                        <TextBlock FontSize="11" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource App.Brush.Surface}">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Text" Value="!" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding StateKey}" Value="failed">
+                                                            <Setter Property="Text" Value="✕" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding StateKey}" Value="close">
+                                                            <Setter Property="Text" Value="✓" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </Border>
+                                    <Border DockPanel.Dock="Right" CornerRadius="9" BorderThickness="1" Padding="7,0" Margin="8,0,0,0" MaxWidth="260"
+                                            VerticalAlignment="Center" BorderBrush="{Binding Background, ElementName=Mark}"
+                                            Visibility="{Binding OtherText, Converter={StaticResource PresenceToVisibilityConverter}}">
+                                        <TextBlock FontSize="11" FontWeight="Medium" TextTrimming="CharacterEllipsis"
+                                                   Foreground="{Binding Background, ElementName=Mark}" Text="{Binding OtherText}"
+                                                   AutomationProperties.AutomationId="{Binding OtherAutomationId}" />
+                                    </Border>
+                                    <TextBlock FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                               Foreground="{Binding Background, ElementName=Mark}" Text="{Binding ReasonText}"
+                                               AutomationProperties.AutomationId="{Binding ReasonAutomationId}" />
+                                </DockPanel>
                                 <DockPanel Margin="0,3,0,0">
                                     <Border DockPanel.Dock="Left" Style="{StaticResource RepositoryTag}">
                                         <TextBlock Style="{StaticResource BadgeText}" Text="{Binding Repository}" />
                                     </Border>
-                                    <Border DockPanel.Dock="Left" CornerRadius="4" Padding="6,1" Margin="0,0,8,0" VerticalAlignment="Center">
-                                        <Border.Style>
-                                            <Style TargetType="Border">
-                                                <Setter Property="Background" Value="{DynamicResource App.Brush.AttentionBackground}" />
-                                                <Setter Property="TextElement.Foreground" Value="{DynamicResource App.Brush.AttentionSmallText}" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsClose}" Value="True">
-                                                        <Setter Property="Background" Value="{DynamicResource App.Brush.OkBackground}" />
-                                                        <Setter Property="TextElement.Foreground" Value="{DynamicResource App.Brush.Ok}" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Border.Style>
-                                        <TextBlock FontSize="12" FontWeight="Medium" Text="{Binding KindText}" />
+                                    <Border DockPanel.Dock="Left" Style="{StaticResource App.Badge}" Margin="0,0,8,0"
+                                            Visibility="{Binding KindText, Converter={StaticResource PresenceToVisibilityConverter}}">
+                                        <TextBlock Style="{StaticResource BadgeText}" Text="{Binding KindText}" />
                                     </Border>
-                                    <TextBlock Text="{Binding Detail}" ToolTip="{Binding Detail}">
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock" BasedOn="{StaticResource RowDetail}">
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsError}" Value="True">
-                                                        <Setter Property="Foreground" Value="{DynamicResource App.Brush.Error}" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </TextBlock.Style>
-                                    </TextBlock>
+                                    <!-- spec to pr, as on the workspaces page but smaller. -->
+                                    <ItemsControl DockPanel.Dock="Left" Width="74" Margin="0,0,6,0" VerticalAlignment="Center" IsTabStop="False" Focusable="False"
+                                                  ItemsSource="{Binding Segments}"
+                                                  Visibility="{Binding Phase, Converter={StaticResource PresenceToVisibilityConverter}}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <UniformGrid Rows="1" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Height="5" CornerRadius="2.5" Margin="0,0,2,0">
+                                                    <Border.Style>
+                                                        <Style TargetType="Border">
+                                                            <Setter Property="Background" Value="{DynamicResource App.Brush.Ink}" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding}" Value="{x:Static vm:PhaseSegment.Todo}">
+                                                                    <Setter Property="Opacity" Value="0.18" />
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding}" Value="{x:Static vm:PhaseSegment.Done}">
+                                                                    <Setter Property="Background" Value="{DynamicResource App.Brush.Muted}" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Border.Style>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <Grid>
+                                        <TextBlock Style="{StaticResource WorkRowMuted}" FontFamily="{StaticResource App.Font.Mono}" Text="{Binding Phase}" />
+                                        <TextBlock Style="{StaticResource WorkRowMuted}" Text="{Binding StatusText}" />
+                                    </Grid>
                                 </DockPanel>
                             </StackPanel>
-                        </DockPanel>
-                    </Button>
-                    <Button Grid.Column="1" Style="{StaticResource RowAction}" DataContext="{Binding Row}"
-                            Content="{Binding OpenPrText}" Command="{Binding OpenPrCommand}"
-                            Visibility="{Binding OpenPrText, Converter={StaticResource PresenceToVisibilityConverter}}"
-                            AutomationProperties.AutomationId="{Binding OpenPrAutomationId}" AutomationProperties.Name="{Binding OpenPrAccessibleName}" />
-                </Grid>
-            </Border>
-        </DataTemplate>
 
-        <DataTemplate x:Key="WorkspaceRow" DataType="{x:Type views:RowHolder}">
-            <Border Style="{StaticResource RowLineButFirst}">
-                <Button Style="{StaticResource Row}" DataContext="{Binding Row}" Command="{Binding OpenCommand}"
-                        AutomationProperties.AutomationId="{Binding AutomationId}" AutomationProperties.Name="{Binding AccessibleName}">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition />
-                            <!-- As wide as the longest state of the list, so none is cut and the dots stay in line. -->
-                            <ColumnDefinition Width="Auto" MinWidth="128" SharedSizeGroup="WorkspaceState" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center">
-                            <StackPanel Orientation="Horizontal">
-                                <Ellipse Style="{StaticResource App.StateDot}" Margin="0,0,6,0" />
-                                <TextBlock FontSize="13" Text="{Binding StateText}" />
+                            <StackPanel Grid.Column="2" Margin="14,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False">
+                                <StackPanel Orientation="Horizontal">
+                                    <Ellipse Margin="0,0,6,0">
+                                        <Ellipse.Style>
+                                            <Style TargetType="Ellipse" BasedOn="{StaticResource App.StateDot}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding StateKey}" Value="close">
+                                                        <Setter Property="Fill" Value="{DynamicResource App.Brush.Ok}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Ellipse.Style>
+                                    </Ellipse>
+                                    <TextBlock FontSize="13" Text="{Binding StateText}" />
+                                </StackPanel>
+                                <TextBlock Style="{StaticResource WorkRowMuted}" Margin="0,2,0,0" Text="{Binding Ago}" />
                             </StackPanel>
-                            <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Margin="0,2,0,0" Text="{Binding Ago}" />
-                        </StackPanel>
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock Style="{StaticResource RowTitle}" Text="{Binding Title}" />
-                            <DockPanel Margin="0,3,0,0">
-                                <Border DockPanel.Dock="Left" Style="{StaticResource RepositoryTag}">
-                                    <TextBlock Style="{StaticResource BadgeText}" Text="{Binding Repository}" />
-                                </Border>
-                                <!-- spec to pr, as on the workspaces page but smaller. -->
-                                <ItemsControl DockPanel.Dock="Left" Width="74" Margin="0,0,6,0" VerticalAlignment="Center" IsTabStop="False" Focusable="False"
-                                              ItemsSource="{Binding Segments}">
-                                    <ItemsControl.ItemsPanel>
-                                        <ItemsPanelTemplate>
-                                            <UniformGrid Rows="1" />
-                                        </ItemsPanelTemplate>
-                                    </ItemsControl.ItemsPanel>
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Border Height="5" CornerRadius="2.5" Margin="0,0,2,0">
-                                                <Border.Style>
-                                                    <Style TargetType="Border">
-                                                        <Setter Property="Background" Value="{DynamicResource App.Brush.Line}" />
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding}" Value="{x:Static vm:PhaseSegment.Done}">
-                                                                <Setter Property="Background" Value="{DynamicResource App.Brush.Muted}" />
-                                                            </DataTrigger>
-                                                            <DataTrigger Binding="{Binding}" Value="{x:Static vm:PhaseSegment.Current}">
-                                                                <Setter Property="Background" Value="{DynamicResource App.Brush.Ink}" />
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </Border.Style>
-                                            </Border>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                                <TextBlock Style="{StaticResource App.Mono}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
-                                           Text="{Binding Phase}" />
-                            </DockPanel>
-                        </StackPanel>
+
+                            <!-- Beside the text; on a line of their own in a narrow list. -->
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                        Visibility="{Binding HasActions, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                <StackPanel.Style>
+                                    <Style TargetType="StackPanel">
+                                        <Setter Property="Grid.Column" Value="1" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsNarrow, RelativeSource={RelativeSource AncestorType=views:RowList}}" Value="True">
+                                                <Setter Property="Grid.Column" Value="0" />
+                                                <Setter Property="Grid.ColumnSpan" Value="3" />
+                                                <Setter Property="Grid.Row" Value="1" />
+                                                <Setter Property="Margin" Value="0,6,0,0" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </StackPanel.Style>
+                                <Button Style="{StaticResource RowAction}" Content="{Binding OpenPrText}" Command="{Binding OpenPrCommand}"
+                                        Visibility="{Binding OpenPrText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                        AutomationProperties.AutomationId="{Binding OpenPrAutomationId}" AutomationProperties.Name="{Binding OpenPrAccessibleName}" />
+                                <Button Style="{StaticResource RowAction}" Content="{Binding DataContext.DismissLabel, RelativeSource={RelativeSource AncestorType=UserControl}}" Command="{Binding DataContext.DismissCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
+                                        Visibility="{Binding CanDismiss, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                        AutomationProperties.AutomationId="{Binding DismissAutomationId}" />
+                                <Button Style="{StaticResource RowPrimaryAction}" Content="{Binding DataContext.RestartLabel, RelativeSource={RelativeSource AncestorType=UserControl}}" Command="{Binding DataContext.RestartCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
+                                        IsEnabled="{Binding CanRestartNow}"
+                                        Visibility="{Binding CanRestart, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                        AutomationProperties.AutomationId="{Binding RestartAutomationId}" />
+                                <Button Style="{StaticResource RowPrimaryAction}" Content="{Binding DataContext.CloseLabel, RelativeSource={RelativeSource AncestorType=UserControl}}" Command="{Binding DataContext.CloseCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
+                                        Visibility="{Binding CanClose, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                        AutomationProperties.AutomationId="{Binding CloseAutomationId}" />
+                            </StackPanel>
+
+                            <Border Grid.Row="2" Grid.ColumnSpan="3" Style="{StaticResource RowStrip}"
+                                    Visibility="{Binding IsConfirmingClose, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                <views:TextAndActionsPanel MinTextWidth="300">
+                                    <TextBlock FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center" Text="{Binding DataContext.CloseConfirmText, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                IsEnabled="{Binding CanAnswerClose}">
+                                        <Button Style="{StaticResource RowAction}" Content="{Binding DataContext.CloseCancelLabel, RelativeSource={RelativeSource AncestorType=UserControl}}" Command="{Binding DataContext.CancelCloseCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
+                                                AutomationProperties.AutomationId="{Binding CloseCancelAutomationId}" />
+                                        <Button Style="{StaticResource RowPrimaryAction}" Content="{Binding CloseConfirmLabel}" Command="{Binding DataContext.ConfirmCloseCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
+                                                AutomationProperties.AutomationId="{Binding CloseConfirmAutomationId}" />
+                                    </StackPanel>
+                                </views:TextAndActionsPanel>
+                            </Border>
+                            <Border Grid.Row="2" Grid.ColumnSpan="3" Style="{StaticResource RowStrip}"
+                                    Visibility="{Binding CloseError, Converter={StaticResource PresenceToVisibilityConverter}}">
+                                <TextBlock Style="{StaticResource RowError}" Text="{Binding CloseError}" AutomationProperties.AutomationId="{Binding CloseErrorAutomationId}" />
+                            </Border>
+                            <Border Grid.Row="2" Grid.ColumnSpan="3" Style="{StaticResource RowStrip}"
+                                    Visibility="{Binding RestartError, Converter={StaticResource PresenceToVisibilityConverter}}">
+                                <TextBlock Style="{StaticResource RowError}" Text="{Binding RestartError}" AutomationProperties.AutomationId="{Binding RestartErrorAutomationId}" />
+                            </Border>
+                        </Grid>
                     </Grid>
-                </Button>
+                </Border>
             </Border>
         </DataTemplate>
 
@@ -360,7 +505,7 @@
         </DataTemplate>
     </UserControl.Resources>
 
-    <!-- What waits, the workspaces and the issues of every repository of the open group (overview-page). -->
+    <!-- The work and the issues of every repository of the open group (overview-page). -->
     <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Background="{DynamicResource App.Brush.Background}">
         <StackPanel Margin="24,20,24,40">
             <DockPanel Margin="0,0,0,16">
@@ -412,33 +557,17 @@
                 </Grid.RowDefinitions>
 
                 <StackPanel>
-                    <!-- 等你處理 -->
-                    <DockPanel Margin="0,18,0,8" MinHeight="22">
-                        <TextBlock Style="{StaticResource SectionTitle}" Text="{Binding WaitingTitle}" AutomationProperties.AutomationId="OverviewWaitingTitle" />
-                        <TextBlock Style="{StaticResource SectionCount}" Text="{Binding WaitingCount}"
-                                   Visibility="{Binding WaitingLoadingText, Converter={StaticResource PresenceToVisibilityConverter}, ConverterParameter=Invert}"
-                                   AutomationProperties.AutomationId="OverviewWaitingCount" />
-                        <TextBlock Style="{StaticResource SectionNote}" Text="{Binding Note}" AutomationProperties.AutomationId="OverviewWaitingNote" />
-                    </DockPanel>
-                    <Grid Visibility="{Binding WaitingLoadingText, Converter={StaticResource PresenceToVisibilityConverter}}">
-                        <Rectangle Style="{StaticResource DashedBox}" />
-                        <TextBlock Style="{StaticResource DashedText}" Text="{Binding WaitingLoadingText}" AutomationProperties.AutomationId="OverviewWaitingLoading" />
-                    </Grid>
-                    <Grid Visibility="{Binding WaitingEmptyText, Converter={StaticResource PresenceToVisibilityConverter}}">
-                        <Rectangle Style="{StaticResource DashedBox}" />
-                        <TextBlock Style="{StaticResource DashedText}" Text="{Binding WaitingEmptyText}" AutomationProperties.AutomationId="OverviewWaitingEmpty" />
-                    </Grid>
-                    <Border Style="{StaticResource Card}" Visibility="{Binding Waiting.Count, Converter={StaticResource PresenceToVisibilityConverter}}">
-                        <views:RowList x:Name="WaitingList" Rows="{Binding Waiting}" ItemTemplate="{StaticResource WaitingRow}" FocusLost="OnRowFocusLost"
-                                       AutomationProperties.AutomationId="OverviewWaitingList" AutomationProperties.Name="{Binding WaitingTitle}" />
-                    </Border>
-
-                    <!-- 工作區 -->
+                    <!-- 工作: every workspace once, what waits on top (overview-list). -->
                     <DockPanel Margin="0,18,0,8" MinHeight="22">
                         <TextBlock Style="{StaticResource SectionTitle}" Text="{Binding WorkspacesTitle}" AutomationProperties.AutomationId="OverviewWorkspacesTitle" />
                         <TextBlock Style="{StaticResource SectionCount}" Text="{Binding WorkspaceCount}"
                                    Visibility="{Binding LoadingText, Converter={StaticResource PresenceToVisibilityConverter}, ConverterParameter=Invert}"
                                    AutomationProperties.AutomationId="OverviewWorkspacesCount" />
+                        <Border CornerRadius="9" Padding="8,1" Margin="10,0,0,0" VerticalAlignment="Center" Background="{DynamicResource App.Brush.AttentionBackground}"
+                                Visibility="{Binding WaitingText, Converter={StaticResource PresenceToVisibilityConverter}}">
+                            <TextBlock FontSize="12" FontWeight="Medium" Foreground="{DynamicResource App.Brush.AttentionSmallText}" Text="{Binding WaitingText}"
+                                       AutomationProperties.AutomationId="OverviewWaitingCount" />
+                        </Border>
                         <TextBlock Style="{StaticResource SectionNote}" Text="{Binding Note}" AutomationProperties.AutomationId="OverviewWorkspacesNote" />
                     </DockPanel>
                     <Grid Visibility="{Binding LoadingText, Converter={StaticResource PresenceToVisibilityConverter}}">
@@ -449,9 +578,14 @@
                         <Rectangle Style="{StaticResource DashedBox}" />
                         <TextBlock Style="{StaticResource DashedText}" Text="{Binding WorkspacesEmptyText}" AutomationProperties.AutomationId="OverviewWorkspacesEmpty" />
                     </Grid>
-                    <Border Style="{StaticResource Card}" Visibility="{Binding Workspaces.Count, Converter={StaticResource PresenceToVisibilityConverter}}">
+                    <views:RoundedBorder Style="{StaticResource Card}" Visibility="{Binding Workspaces.Count, Converter={StaticResource PresenceToVisibilityConverter}}">
                         <StackPanel>
-                            <views:RowList x:Name="WorkspaceList" Grid.IsSharedSizeScope="True" Rows="{Binding Workspaces}" ItemTemplate="{StaticResource WorkspaceRow}" FocusLost="OnRowFocusLost"
+                            <Border Padding="14,9" Background="{DynamicResource App.Brush.OkBackground}"
+                                    Visibility="{Binding NothingWaitingText, Converter={StaticResource PresenceToVisibilityConverter}}">
+                                <TextBlock FontWeight="Medium" TextWrapping="Wrap" Foreground="{DynamicResource App.Brush.Ok}" Text="{Binding NothingWaitingText}"
+                                           AutomationProperties.AutomationId="OverviewNothingWaiting" />
+                            </Border>
+                            <views:RowList x:Name="WorkspaceList" Grid.IsSharedSizeScope="True" Rows="{Binding Workspaces}" ItemTemplate="{StaticResource WorkspaceRow}" FocusLost="OnRowFocusLost" KeyDown="OnWorkspacesKeyDown"
                                            AutomationProperties.AutomationId="OverviewWorkspacesList" AutomationProperties.Name="{Binding WorkspacesTitle}" />
                             <Border Style="{StaticResource RowLine}"
                                     Visibility="{Binding MoreWorkspacesText, Converter={StaticResource PresenceToVisibilityConverter}}">
@@ -459,7 +593,7 @@
                                         Click="OnMoreClick" AutomationProperties.AutomationId="OverviewWorkspacesMore" />
                             </Border>
                         </StackPanel>
-                    </Border>
+                    </views:RoundedBorder>
                 </StackPanel>
 
                 <!-- Issues: beside the others on a wide page, below them on a narrow one (OverviewView.xaml.cs). -->

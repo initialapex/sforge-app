@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -32,6 +33,7 @@ public partial class WorkspaceDetailView : UserControl
         if (e.OldValue is WorkspaceDetailViewModel old)
         {
             old.FocusCardRequested -= OnFocusCard;
+            old.PropertyChanged -= OnPageChanged;
             old.Review.ScrollRequested -= OnScrollRequested;
             old.Review.ClearPendingScroll();
         }
@@ -39,11 +41,30 @@ public partial class WorkspaceDetailView : UserControl
         if (e.NewValue is WorkspaceDetailViewModel page)
         {
             page.FocusCardRequested += OnFocusCard;
+            page.PropertyChanged += OnPageChanged;
             page.Review.ScrollRequested += OnScrollRequested;
             if (page.Review.PendingScroll is { } target)
             {
                 OnScrollRequested(page.Review, target);
             }
+        }
+    }
+
+    // 收尾 asks before it runs: the focus goes to 取消, and back to 收尾 when the answer was no or the close failed.
+    private void OnPageChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(WorkspaceDetailViewModel.IsConfirmingClose) || sender is not WorkspaceDetailViewModel page)
+        {
+            return;
+        }
+
+        if (page.IsConfirmingClose)
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => CloseCancelButton.Focus());
+        }
+        else if (IsKeyboardFocusWithin)
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => CloseButton.Focus());
         }
     }
 
