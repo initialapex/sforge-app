@@ -17,7 +17,14 @@ public sealed class DispatchedTaskTests : IDisposable
 
     public void Dispose()
     {
-        _open.ForEach(h => h.Dispose());
+        foreach (var history in _open)
+        {
+            history.Dispose();
+
+            // It still writes what it heard; the folder can only go after that.
+            history.FlushAsync().GetAwaiter().GetResult();
+        }
+
         if (Directory.Exists(_data))
         {
             Directory.Delete(_data, recursive: true);
