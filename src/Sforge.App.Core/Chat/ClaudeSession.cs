@@ -73,6 +73,7 @@ internal sealed class ClaudeSession(
         "--settings", guardSettingsPath,
         "--permission-prompt-tool", ClaudeSessionLauncher.PermissionPromptTool,
         "--permission-mode", spec.PermissionMode.ToCliValue(),
+        .. spec.Model is { } model ? ["--model", model] : Array.Empty<string>(),
         .. spec.ExtraArguments,
     ];
 

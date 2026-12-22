@@ -165,12 +165,13 @@ public partial class MainWindow : Window
         });
     }
 
-    // The language menu opens below its button with the right edges aligned: the button sits near the window's right
-    // edge. IsOpen is bound to the ViewModel, so it is set without replacing the binding.
-    private void OnLanguageButtonClick(object sender, RoutedEventArgs e)
+    // The model and the language menu open below their button with the right edges aligned: the buttons sit near the
+    // window's right edge. IsOpen is bound to the ViewModel, so it is set without replacing the binding.
+    private void OnMenuButtonClick(object sender, RoutedEventArgs e)
     {
-        var menu = LanguageButton.ContextMenu;
-        menu.PlacementTarget = LanguageButton;
+        var button = (Button)sender;
+        var menu = button.ContextMenu;
+        menu.PlacementTarget = button;
         menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Custom;
         menu.CustomPopupPlacementCallback = (popup, target, _) =>
             [new(new Point(target.Width - popup.Width, target.Height), System.Windows.Controls.Primitives.PopupPrimaryAxis.Horizontal)];
@@ -178,16 +179,18 @@ public partial class MainWindow : Window
     }
 
     // Focus starts on the checked choice, so Enter keeps it and the arrows move from it.
-    private void OnLanguageMenuOpened(object sender, RoutedEventArgs e) =>
+    private void OnChoiceMenuOpened(object sender, RoutedEventArgs e) =>
         Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
             ((ContextMenu)sender).Items.OfType<MenuItem>().FirstOrDefault(item => item.IsChecked)?.Focus());
 
-    // Esc or a pick: focus goes back to the button, unless the developer has moved it elsewhere.
-    private void OnLanguageMenuClosed(object sender, RoutedEventArgs e)
+    // Esc or a pick: focus goes back to the button, unless the developer has moved it elsewhere. That can be another
+    // title bar menu, opened before this one finished closing: taking the focus from it would close it again.
+    private void OnChoiceMenuClosed(object sender, RoutedEventArgs e)
     {
-        if (Keyboard.FocusedElement is null or MenuItem or System.Windows.Controls.ContextMenu)
+        var menu = (ContextMenu)sender;
+        if (Keyboard.FocusedElement is not { } focused || focused == menu || (focused is MenuItem item && menu.Items.Contains(item)))
         {
-            LanguageButton.Focus();
+            menu.PlacementTarget?.Focus();
         }
     }
 }

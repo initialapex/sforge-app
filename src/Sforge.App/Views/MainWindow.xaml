@@ -59,12 +59,13 @@
     </Window.InputBindings>
 
     <DockPanel x:Name="Root">
-        <!-- Title bar: the sforge mark, the app name, the opened repository, the environment button (APP-18), and the
-             window buttons. Dark in both themes. Text is caption (drag, double-click, system menu); only buttons take clicks. -->
+        <!-- Title bar: the sforge mark, the app name, the opened repository, the model, language and environment
+             (APP-18) buttons, and the window buttons. Dark in both themes. Text is caption (drag, double-click, system menu); only buttons take clicks. -->
         <Grid x:Name="TitleBar" DockPanel.Dock="Top" Background="{DynamicResource App.Brush.Bar}" Height="46">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
@@ -238,29 +239,86 @@
                 </Button>
             </DockPanel>
 
+            <!-- The model button (gui-design): the model of the agents started from now on; its menu holds the saved choice.
+                 In the app only: no agent starts from the other screens. 8 DIP left of the language button, and before it
+                 in the Tab order. -->
+            <Button Grid.Column="2" Margin="0,0,8,0" Style="{StaticResource App.TopBarMenuButton}" Click="OnMenuButtonClick"
+                    Visibility="{Binding IsShellVisible, Converter={StaticResource BooleanToVisibilityConverter}}"
+                    ToolTip="{Binding ModelMenu.ButtonName}"
+                    AutomationProperties.AutomationId="TopBarModel"
+                    AutomationProperties.Name="{Binding ModelMenu.ButtonName}">
+                <StackPanel Orientation="Horizontal">
+                    <materialDesign:PackIcon Kind="RobotOutline" Width="14" Height="14" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <!-- A full model name from the claude arguments can be long; the tooltip has all of it. -->
+                    <TextBlock Text="{Binding ModelMenu.ButtonText}" VerticalAlignment="Center" MaxWidth="170" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <!-- Opens, takes the focus and closes like the language menu below. -->
+                <Button.ContextMenu>
+                    <ContextMenu materialDesign:MenuAssist.MenuItemsPresenterMargin="0,0,0,16" MinWidth="300"
+                                 IsOpen="{Binding ModelMenu.IsOpen, Mode=OneWayToSource}"
+                                 Opened="OnChoiceMenuOpened" Closed="OnChoiceMenuClosed">
+                        <ContextMenu.Resources>
+                            <Style x:Key="ModelChoice" TargetType="MenuItem" BasedOn="{StaticResource App.MenuChoice}">
+                                <Setter Property="Command" Value="{Binding DataContext.ModelMenu.PickCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                <Setter Property="CommandParameter" Value="{Binding Model}" />
+                            </Style>
+                        </ContextMenu.Resources>
+                        <MenuItem Style="{StaticResource App.MenuHeader}" AutomationProperties.AutomationId="ModelMenuHeader"
+                                  AutomationProperties.Name="{Binding ModelMenu.HeaderText}">
+                            <MenuItem.Header>
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Text="{Binding ModelMenu.HeaderText}" />
+                                    <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Text="{Binding ModelMenu.ScopeText}"
+                                               AutomationProperties.AutomationId="ModelMenuScopeText" />
+                                </StackPanel>
+                            </MenuItem.Header>
+                        </MenuItem>
+                        <Separator />
+                        <!-- The ids are the options' AutomationId, in the options' order. -->
+                        <MenuItem Style="{StaticResource ModelChoice}" DataContext="{Binding ModelMenu.Options[0]}"
+                                  AutomationProperties.AutomationId="ModelMenuDefault" />
+                        <MenuItem Style="{StaticResource ModelChoice}" DataContext="{Binding ModelMenu.Options[1]}"
+                                  AutomationProperties.AutomationId="ModelMenuFable" />
+                        <MenuItem Style="{StaticResource ModelChoice}" DataContext="{Binding ModelMenu.Options[2]}"
+                                  AutomationProperties.AutomationId="ModelMenuOpus" />
+                        <MenuItem Style="{StaticResource ModelChoice}" DataContext="{Binding ModelMenu.Options[3]}"
+                                  AutomationProperties.AutomationId="ModelMenuSonnet" />
+                        <MenuItem Style="{StaticResource ModelChoice}" DataContext="{Binding ModelMenu.Options[4]}"
+                                  AutomationProperties.AutomationId="ModelMenuHaiku" />
+                        <!-- Only in a run whose claude arguments name a model. -->
+                        <MenuItem Style="{StaticResource App.MenuHeader}" Padding="24,8,24,0"
+                                  Visibility="{Binding ModelMenu.NoteText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                  AutomationProperties.AutomationId="ModelMenuNoteText"
+                                  AutomationProperties.Name="{Binding ModelMenu.NoteText}">
+                            <MenuItem.Header>
+                                <Border Background="{DynamicResource App.Brush.Sunken}" CornerRadius="4" Padding="10,8" MaxWidth="252">
+                                    <DockPanel>
+                                        <materialDesign:PackIcon Kind="InformationOutline" Width="14" Height="14" Margin="0,1,8,0"
+                                                                 Foreground="{DynamicResource App.Brush.Muted}" />
+                                        <TextBlock Style="{StaticResource App.Muted}" FontSize="12" TextWrapping="Wrap"
+                                                   Text="{Binding ModelMenu.NoteText}" />
+                                    </DockPanel>
+                                </Border>
+                            </MenuItem.Header>
+                        </MenuItem>
+                    </ContextMenu>
+                </Button.ContextMenu>
+            </Button>
+
             <!-- The language button (locale-setting): the language of this run; its menu holds the saved choice. On
                  every screen: 8 DIP left of the environment button in the app, 12 DIP from the window buttons where
                  the environment button is not shown. -->
-            <Button x:Name="LanguageButton" Grid.Column="2" Click="OnLanguageButtonClick"
+            <Button Grid.Column="3" Click="OnMenuButtonClick"
                     Visibility="{Binding LanguageMenu, Converter={StaticResource PresenceToVisibilityConverter}}"
-                    Height="28" Padding="10,0" FontSize="12"
-                    WindowChrome.IsHitTestVisibleInChrome="True"
-                    materialDesign:ButtonAssist.CornerRadius="14"
                     ToolTip="{Binding LanguageMenu.ButtonName}"
                     AutomationProperties.AutomationId="TopBarLanguage"
                     AutomationProperties.Name="{Binding LanguageMenu.ButtonName}">
                 <Button.Style>
-                    <Style TargetType="Button" BasedOn="{StaticResource MaterialDesignOutlinedButton}">
-                        <Setter Property="Foreground" Value="{DynamicResource App.Brush.OnBar}" />
-                        <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.OnBarSubtle}" />
+                    <Style TargetType="Button" BasedOn="{StaticResource App.TopBarMenuButton}">
                         <Setter Property="Margin" Value="0,0,12,0" />
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding IsShellVisible}" Value="True">
                                 <Setter Property="Margin" Value="0,0,8,0" />
-                            </DataTrigger>
-                            <!-- Inactive window: dims with the rest of the bar, like the environment button. -->
-                            <DataTrigger Binding="{Binding IsActive, RelativeSource={RelativeSource AncestorType=Window}}" Value="False">
-                                <Setter Property="Opacity" Value="0.5" />
                             </DataTrigger>
                         </Style.Triggers>
                     </Style>
@@ -277,38 +335,11 @@
                          menu by itself. -->
                     <ContextMenu materialDesign:MenuAssist.MenuItemsPresenterMargin="0,0,0,16" MinWidth="300"
                                  IsOpen="{Binding LanguageMenu.IsOpen, Mode=OneWayToSource}"
-                                 Opened="OnLanguageMenuOpened" Closed="OnLanguageMenuClosed">
+                                 Opened="OnChoiceMenuOpened" Closed="OnChoiceMenuClosed">
                         <ContextMenu.Resources>
-                            <!-- One choice: a radio item whose check marks the saved choice; "follow Windows" tells
-                                 which language Windows gives now on a second line. -->
-                            <Style x:Key="LanguageChoice" TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
-                                <Setter Property="Header" Value="{Binding}" />
-                                <Setter Property="IsChecked" Value="{Binding IsChecked, Mode=OneWay}" />
+                            <Style x:Key="LanguageChoice" TargetType="MenuItem" BasedOn="{StaticResource App.MenuChoice}">
                                 <Setter Property="Command" Value="{Binding DataContext.LanguageMenu.PickCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
                                 <Setter Property="CommandParameter" Value="{Binding Choice}" />
-                                <Setter Property="AutomationProperties.Name" Value="{Binding Text}" />
-                                <Setter Property="HeaderTemplate">
-                                    <Setter.Value>
-                                        <DataTemplate DataType="{x:Type vm:LanguageOptionViewModel}">
-                                            <DockPanel>
-                                                <!-- The check: hidden, not collapsed, so the three names line up. -->
-                                                <materialDesign:PackIcon x:Name="ChoiceCheck" Kind="Check" Width="16" Height="16"
-                                                                         Margin="0,1,16,0" VerticalAlignment="Top" Visibility="Hidden" />
-                                                <StackPanel>
-                                                    <TextBlock x:Name="ChoiceText" Text="{Binding Text}" />
-                                                    <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Text="{Binding Detail}"
-                                                               Visibility="{Binding Detail, Converter={StaticResource PresenceToVisibilityConverter}}" />
-                                                </StackPanel>
-                                            </DockPanel>
-                                            <DataTemplate.Triggers>
-                                                <DataTrigger Binding="{Binding IsChecked}" Value="True">
-                                                    <Setter TargetName="ChoiceCheck" Property="Visibility" Value="Visible" />
-                                                    <Setter TargetName="ChoiceText" Property="FontWeight" Value="SemiBold" />
-                                                </DataTrigger>
-                                            </DataTemplate.Triggers>
-                                        </DataTemplate>
-                                    </Setter.Value>
-                                </Setter>
                             </Style>
                         </ContextMenu.Resources>
                         <MenuItem Style="{StaticResource App.MenuHeader}" AutomationProperties.AutomationId="LanguageMenuHeader"
@@ -345,7 +376,7 @@
                 </Button.ContextMenu>
             </Button>
 
-            <Button Grid.Column="3" Margin="0,0,12,0"
+            <Button Grid.Column="4" Margin="0,0,12,0"
                     Command="{Binding ShowEnvironmentCommand}"
                     Visibility="{Binding IsShellVisible, Converter={StaticResource BooleanToVisibilityConverter}}"
                     Height="28" Padding="10,0" FontSize="12"
@@ -405,7 +436,7 @@
             </Button>
 
             <!-- Window buttons, flush with the window's right edge (commands in MainWindow.xaml.cs). -->
-            <StackPanel Grid.Column="4" Orientation="Horizontal">
+            <StackPanel Grid.Column="5" Orientation="Horizontal">
                 <Button Style="{StaticResource App.CaptionButton}" Content="&#xE921;" Click="OnMinimizeClick"
                         AutomationProperties.AutomationId="TitleBarMinimize"
                         AutomationProperties.Name="{Binding MinimizeText}" ToolTip="{Binding MinimizeText}" />

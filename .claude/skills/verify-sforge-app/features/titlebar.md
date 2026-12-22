@@ -3,7 +3,7 @@
 The main window has no Windows title bar: the dark bar at the top is the title bar (WPF `WindowChrome`). Left:
 the sforge mark (`TitleBarLogo`, paper S with ember, 17.73 x 20 DIP, 16 DIP from the edge, the same in both themes
 and at full opacity when the window is inactive), 12 DIP later "sforge" (16 Bold), and in the app a divider and the repository button "<repo> ⌄", whose menu holds the full
-path and what to do with it. Right: the language button (theme.md; on every screen), in the app the environment button (envcheck.md), then minimize,
+path and what to do with it. Right: in the app the model button (agent-model.md), the language button (theme.md; on every screen), in the app the environment button (envcheck.md), then minimize,
 maximize/restore and close (46 DIP wide, Segoe Fluent Icons glyphs, close turns red on hover). The bar is dark in
 both themes. The window title is "sforge" on the start screen and the check, "<repo> - sforge" in the app.
 
@@ -32,6 +32,7 @@ bar stays on the screen.
 | `RepoMenuOpenTerminal` | 在這裡開終端機: Windows Terminal `-d <folder>` with a plain PowerShell (no commands) |
 | `RepoMenuChangeFolder` | 換資料夾…: back to the start screen |
 | `TopBarEnvironment` | Environment button (envcheck.md) |
+| `TopBarModel` | Model button (in the app; left of `TopBarLanguage`): [agent-model.md](agent-model.md) |
 | `TopBarLanguage` | Language button (every screen; left of `TopBarEnvironment` in the app): translate icon and 中文 / EN; its menu and Snackbar in [theme.md](theme.md) |
 | `TitleBarMinimize`, `TitleBarMaximize`, `TitleBarClose` | Window buttons |
 
@@ -61,7 +62,7 @@ button, 10 left, 12 top, 17 bottom-right.
 - Preconditions: `--repo` this worktree, `--sforge` 0.3.0 or later, all doctor items ok.
 - Steps:
   1. Launch -> the app; left edges in this order: `TitleBarLogo`, `TitleBarAppName`, `TopBarRepoButton` (`TopBarRepoName` = folder
-     name), `TopBarEnvironment`, `TitleBarMinimize`, `TitleBarMaximize`, `TitleBarClose`; no `TopBarRepoPath`.
+     name), `TopBarModel`, `TopBarLanguage`, `TopBarEnvironment`, `TitleBarMinimize`, `TitleBarMaximize`, `TitleBarClose`; no `TopBarRepoPath`.
   2. Click `TopBarEnvironment` -> `CheckPage`.
 - Evidence: tree.txt, `window-frame.ps1 rect` output, screenshot.
 
