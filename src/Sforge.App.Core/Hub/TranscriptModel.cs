@@ -96,6 +96,9 @@ public sealed record Transcript(
 
     /// <summary>The background subagents of its claude that still run, oldest first (stream-lines decision).</summary>
     public ImmutableList<RunningSubagent> Subagents { get; init; } = [];
+
+    /// <summary>True once the developer answered an AskUserQuestion prompt of the current turn, until that turn is over (after-answer decision).</summary>
+    public bool QuestionAnsweredInTurn { get; init; }
 }
 
 /// <summary>An event of an app session's claude (permission prompts and the session's end have their own inputs).</summary>
@@ -215,7 +218,7 @@ public static class TranscriptReducer
         }
 
         edit.Settle(processEnded: true);
-        edit.Transcript = edit.Transcript with { TurnRunning = false };
+        edit.Transcript = edit.Transcript with { TurnRunning = false, QuestionAnsweredInTurn = false };
         var session = RestoredSession(restored) with { Repository = RepositoryPaths.Same(restored.Repository, state.RepositoryPath) ? null : restored.Repository };
         return (With(state, edit.Transcript) with { Sessions = [.. state.Sessions, session] }, [new AgentSessionChanged(null, session)]);
     }
@@ -253,13 +256,13 @@ public static class TranscriptReducer
         {
             case AgentSessionOpened:
                 edit.Settle(processEnded: true);
-                edit.Transcript = edit.Transcript with { TurnRunning = false, Subagents = [] };
+                edit.Transcript = edit.Transcript with { TurnRunning = false, QuestionAnsweredInTurn = false, Subagents = [] };
                 break;
 
             case AgentSessionEnded ended:
                 // The subagents run inside its claude and end with it (stream-lines decision).
                 edit.Settle(processEnded: true);
-                edit.Transcript = edit.Transcript with { TurnRunning = false, Subagents = [] };
+                edit.Transcript = edit.Transcript with { TurnRunning = false, QuestionAnsweredInTurn = false, Subagents = [] };
                 if (!ended.Stopped)
                 {
                     edit.Add(id => new SessionFailedEntry(id, at, ended.ExitCode, ended.StdErrTail));
@@ -289,6 +292,11 @@ public static class TranscriptReducer
                         Answers = resolved.Answer is { Allow: true } answered ? answered.Answers : null,
                         ByApp = resolved.Answer is { ByApp: true },
                     });
+                if (resolved.Answer is { Allow: true, Answers: not null })
+                {
+                    edit.Transcript = edit.Transcript with { QuestionAnsweredInTurn = true };
+                }
+
                 break;
 
             case ChatEventReceived { Event: SessionStarted }:
@@ -387,7 +395,7 @@ public static class TranscriptReducer
                     edit.Add(id => new TurnEndEntry(id, at, turn.Interrupted, turn.IsError && !turn.Interrupted ? turn.Result ?? turn.Subtype : null));
                 }
 
-                edit.Transcript = edit.Transcript with { TurnRunning = false, LastTotalCostUsd = turn.TotalCostUsd };
+                edit.Transcript = edit.Transcript with { TurnRunning = false, QuestionAnsweredInTurn = false, LastTotalCostUsd = turn.TotalCostUsd };
                 break;
         }
     }
@@ -681,6 +689,18 @@ public static class WorkspaceSessions
         : state.Permissions.Any(p => p.Ask.SessionId == session.SessionId) ? SessionActivity.Waiting
         : state.Transcripts.GetValueOrDefault(session.SessionId)?.TurnRunning == true ? SessionActivity.Working
         : SessionActivity.Idle;
+    }
+
+    /// <summary>
+    /// True while the app's agent of the workspace waits on a question, or works on in the turn the developer answered one
+    /// in: its Open entries are not asked a second time (hide-style, after-answer decisions).
+    /// </summary>
+    public static bool AsksInTurn(HubState state, string workspaceId)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        return state.Sessions.Any(s => IsOf(state, s, workspaceId)
+            && (state.Transcripts.GetValueOrDefault(s.SessionId)?.QuestionAnsweredInTurn == true
+                || state.Permissions.Any(p => p.Ask.SessionId == s.SessionId && p.Ask.Questions is not null)));
     }
 
     /// <summary>

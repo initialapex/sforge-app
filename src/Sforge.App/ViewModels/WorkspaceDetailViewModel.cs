@@ -1156,7 +1156,8 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     private BannerViewModel BannerOf(
         HubState state, WorkspaceInfo workspace, WorkspaceStatus status, ReqView req, int waitingManual, ReviewStop? mockupStop, ReviewStop? specStop, int lowCount)
     {
-        var unlocked = req.Open.Count(o => !IsLocked(o, req.Open));
+        // detail-banner: the agent's own question already asks for them.
+        var unlocked = WorkspaceSessions.AsksInTurn(state, workspace.Id) ? 0 : req.Open.Count(o => !IsLocked(o, req.Open));
         var (bannerState, text, timed, action) = Rule(state, workspace, status, unlocked, waitingManual, mockupStop, specStop, lowCount);
         var time = timed && status.At is { } at
             ? _localizer.Format("workspaces.updated", WorkspacesViewModel.Ago(_localizer, _time, at))
