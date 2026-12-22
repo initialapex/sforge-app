@@ -55,4 +55,19 @@ public sealed class WorkspaceCloserTests
 
         Assert.Equal("feat/w6 has commits that are not in develop.", message);
     }
+
+    // The group reads its other repositories without opening them, so no environment check named an exe for them.
+    [Fact]
+    [Trait("AC", "overview.row-actions")]
+    public async Task Close_InARepositoryThatWasNeverOpened_RunsTheExeOfTheOpenOne()
+    {
+        const string Other = @"C:\work\other";
+        _runner.On(r => r.FileName == Exe, FakeProcessRunner.Exited(0, Closed));
+
+        _closer.Use(Repo, Exe);
+        var message = await _closer.CloseAsync(Other, Id);
+
+        Assert.Null(message);
+        Assert.Equal(Other, Assert.Single(_runner.Requests).WorkingDirectory);
+    }
 }
