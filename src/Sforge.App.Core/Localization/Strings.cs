@@ -810,6 +810,7 @@ public static class Strings
         ("chats.waiting",        "等你允許",                           "Waiting for your permission"),
         ("chats.waitingAnswer",  "等你回答",                           "Waiting for your answer"),
         ("chats.readOnly",       "只能閱讀",                           "Read only"),
+        ("chats.workspaceEnded", "已結束",                             "Ended"),
         ("chats.delete",         "刪除",                               "Delete"),
         ("chats.delete.cancel",  "取消",                               "Cancel"),
         ("chats.delete.question", "刪除「{0}」？",                     "Delete \"{0}\"?"),
