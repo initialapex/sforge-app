@@ -71,6 +71,9 @@ public sealed record OverviewWaiting(
     /// <summary>OverviewWaitingOpenPr-…, with the ending of the row's own id.</summary>
     public string OpenPrAutomationId => "OverviewWaitingOpenPr-" + AutomationId["OverviewWaiting-".Length..];
 
+    /// <summary>What a screen reader says of the button: also whose PR / MR it opens.</summary>
+    public string OpenPrAccessibleName => $"{OpenPrText}, {Title}";
+
     public string AccessibleName => $"{Title}, {Repository}, {KindText}, {Detail}";
 }
 

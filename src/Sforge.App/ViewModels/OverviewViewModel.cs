@@ -6,6 +6,7 @@ using Sforge.App.Core.Cli;
 using Sforge.App.Core.Groups;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Localization;
+using Sforge.App.Core.Permissions;
 using Sforge.App.Core.Setup;
 using Sforge.App.Services;
 
@@ -13,7 +14,7 @@ namespace Sforge.App.ViewModels;
 
 /// <summary>
 /// 總覽: what waits, the workspaces and the issues of every repository of the open group (overview-page decision). It
-/// handles nothing itself: a click raises <see cref="OpenRequested"/>.
+/// handles nothing itself: a click raises <see cref="OpenRequested"/>, except 開啟 PR, which opens the web page.
 /// </summary>
 /// <remarks>
 /// Every hub change that is not a conversation's own derives the rows again, so relative times stay current as on the
@@ -36,6 +37,7 @@ public sealed partial class OverviewViewModel : ObservableObject
     private readonly IFileSystem _files;
     private readonly Localizer _localizer;
     private readonly TimeProvider _time;
+    private readonly ILinkOpener? _links;
 
     // What the last read of the issues gave, by repository; one without an entry was not read yet.
     private readonly Dictionary<string, CliResult<IssueList>> _issueResults = new(RepositoryPaths.Comparer);
@@ -69,6 +71,7 @@ public sealed partial class OverviewViewModel : ObservableObject
         _files = files;
         _localizer = localizer;
         _time = time;
+        _links = links;
         hub.Changed += (_, e) =>
         {
             if (!e.IsConversationOnly)
@@ -457,6 +460,7 @@ public sealed partial class OverviewViewModel : ObservableObject
         var session = item.Item.WorkspaceId is null ? SessionOf(state, item.Item) : null;
         var workspace = state.Workspaces.FirstOrDefault(w => w.Id == item.Item.WorkspaceId);
         var section = item.Section.ToString().ToLowerInvariant();
+        var card = item.Item is PermissionItem { Permission.Ask.Questions: { } questions } ? PrCard.Read(questions) : null;
         return new OverviewWaiting(
             part.Key,
             item.Section,
@@ -466,7 +470,11 @@ public sealed partial class OverviewViewModel : ObservableObject
             detail,
             isError,
             Ago(at ?? (workspace is null ? null : WorkspaceStatus.Of(state, workspace).At)),
-            Open(new InboxTarget(part.Path, item.Section, item.Item.WorkspaceId, session?.SessionId)));
+            Open(new InboxTarget(part.Path, item.Section, item.Item.WorkspaceId, session?.SessionId)))
+        {
+            OpenPrText = QuestionItemViewModel.OpenPrTextOf(card, _localizer),
+            OpenPrCommand = card?.Url is { } url ? new RelayCommand(() => _links?.Open(url)) : null,
+        };
     }
 
     // The one line of a row: what the inbox item says first.
