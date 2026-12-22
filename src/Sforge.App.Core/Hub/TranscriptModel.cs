@@ -381,9 +381,14 @@ public static class TranscriptReducer
             case ToolResult result:
                 edit.Update<ToolCallEntry>(
                     t => t.ToolUseId == result.ToolUseId,
-                    t => result.Background
-                        ? t with { Output = LastLines(result.Content), Background = true }
-                        : t with { State = result.IsError ? ToolCallState.Failed : ToolCallState.Done, Output = LastLines(result.Content) });
+                    t =>
+                    {
+                        var output = LastLines(result.Content);
+                        var kept = t with { Output = output, IsOutputCut = output.Length < result.Content.Length };
+                        return result.Background
+                            ? kept with { Background = true }
+                            : kept with { State = result.IsError ? ToolCallState.Failed : ToolCallState.Done };
+                    });
                 break;
 
             case SubagentEnded ended:

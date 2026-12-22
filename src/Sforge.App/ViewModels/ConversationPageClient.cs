@@ -208,8 +208,8 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
             case OpenLinkMessage link:
                 _links?.Open(link.Url);
                 break;
-            case CopyMessage:
-                _ = _clipboard;
+            case CopyMessage copy:
+                Post(new CopyResultMessage(copy.Id, _clipboard?.TrySetText(copy.Text) ?? false));
                 break;
             default:
                 Receive(message);
