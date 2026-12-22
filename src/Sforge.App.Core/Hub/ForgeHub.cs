@@ -15,6 +15,7 @@ public static class HubReducer
             RepositoryOpened opened => WithPrune(OpenRepository(state, opened)),
             ListStarted => (state with { Refreshing = true }, []),
             WorkspacesListed listed => WithPrune(LinkChats(List(state, listed))),
+            WorkspaceEnded => throw new NotImplementedException(),
             ListFailed failed => (state with { Refreshing = false, Error = failed.Message }, []),
             DetailsRead read => WithPrune(SetDetail(state, read.WorkspaceId, before => new WorkspaceDetail(
                 read.WorkspaceId, read.Req ?? before?.Req, read.Verify ?? before?.Verify, read.At, null))),

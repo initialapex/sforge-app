@@ -720,6 +720,9 @@ public sealed partial class ChatRowViewModel : ObservableObject
     /// <summary>The chip naming the workspace a chat opened, or of a workspace conversation; null when none.</summary>
     public string? WorkspaceChip => _look.WorkspaceChip;
 
+    /// <summary>True when the workspace has ended: the chip says so and opens nothing (chat-of-deleted-workspace).</summary>
+    public bool IsWorkspaceEnded => false;
+
     /// <summary>True (green) until the conversation of a newly linked chat is opened.</summary>
     [ObservableProperty]
     private bool _isChipNew;

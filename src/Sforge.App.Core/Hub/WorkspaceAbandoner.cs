@@ -58,7 +58,7 @@ public sealed class WorkspaceAbandoner : IWorkspaceAbandoner
     private readonly IWorkspaceSource _workspaces;
     private readonly RepositoryExes _exes = new();
 
-    public WorkspaceAbandoner(IProcessRunner runner, IWorkspaceSource workspaces)
+    public WorkspaceAbandoner(IProcessRunner runner, IWorkspaceSource workspaces, ForgeHub? hub = null, TimeProvider? time = null)
     {
         _runner = runner;
         _workspaces = workspaces;

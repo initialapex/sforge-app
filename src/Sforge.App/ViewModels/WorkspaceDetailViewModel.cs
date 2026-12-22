@@ -377,6 +377,9 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         };
     }
 
+    /// <summary>True while this page is the shown page; the shell sets it.</summary>
+    public bool IsShown { get; set; }
+
     public string BackText { get; }
 
     public string OpenFolderText { get; }

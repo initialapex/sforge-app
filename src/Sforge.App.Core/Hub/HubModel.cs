@@ -263,6 +263,12 @@ public sealed record WorkspacesListed(IReadOnlyList<WorkspaceInfo> Workspaces, D
 
 public sealed record ListFailed(string Message, DateTimeOffset At) : SourceInput(At);
 
+/// <summary>
+/// The app closed or abandoned a workspace: it leaves the hub at once, in the current repository or in another one of the
+/// group, and the sources that follow <see cref="Repository"/> read it again (ended-event decision).
+/// </summary>
+public sealed record WorkspaceEnded(string Repository, string WorkspaceId, DateTimeOffset At) : HubInput(At);
+
 /// <summary>A read of one workspace ended; a null view was not read this time and keeps its previous value.</summary>
 public sealed record DetailsRead(string WorkspaceId, ReqView? Req, VerifyList? Verify, DateTimeOffset At) : SourceInput(At);
 

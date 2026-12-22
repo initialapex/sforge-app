@@ -30,7 +30,7 @@ public sealed class WorkspaceCloser : IWorkspaceCloser
     private readonly IWorkspaceSource _workspaces;
     private readonly RepositoryExes _exes = new();
 
-    public WorkspaceCloser(IProcessRunner runner, IWorkspaceSource workspaces)
+    public WorkspaceCloser(IProcessRunner runner, IWorkspaceSource workspaces, ForgeHub? hub = null, TimeProvider? time = null)
     {
         _runner = runner;
         _workspaces = workspaces;
