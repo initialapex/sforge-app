@@ -94,6 +94,9 @@ public sealed record Transcript(
     /// <summary>The id of the last init line, the conversation a resume continues; null before one (current-id decision).</summary>
     public string? CurrentId { get; init; }
 
+    /// <summary>The model that an init line reported last, which a resume passes on; null when none did (resume-argument).</summary>
+    public string? Model { get; init; }
+
     /// <summary>The background subagents of its claude that still run, oldest first (stream-lines decision).</summary>
     public ImmutableList<RunningSubagent> Subagents { get; init; } = [];
 
@@ -347,6 +350,7 @@ public static class TranscriptReducer
                     TurnRunning = true,
                     ReportedIds = edit.Transcript.ReportedIds.Add(init.ReportedSessionId),
                     CurrentId = string.IsNullOrEmpty(init.ReportedSessionId) ? edit.Transcript.CurrentId : init.ReportedSessionId,
+                    Model = string.IsNullOrEmpty(init.Model) ? edit.Transcript.Model : init.Model,
                 };
                 break;
 
