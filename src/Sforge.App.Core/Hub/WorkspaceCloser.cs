@@ -28,12 +28,17 @@ public sealed class WorkspaceCloser : IWorkspaceCloser
 
     private readonly IProcessRunner _runner;
     private readonly IWorkspaceSource _workspaces;
+    private readonly ForgeHub? _hub;
+    private readonly TimeProvider _time;
     private readonly RepositoryExes _exes = new();
 
+    /// <param name="hub">Hears at once that the workspace has ended (ended-event decision); null leaves it to the list.</param>
     public WorkspaceCloser(IProcessRunner runner, IWorkspaceSource workspaces, ForgeHub? hub = null, TimeProvider? time = null)
     {
         _runner = runner;
         _workspaces = workspaces;
+        _hub = hub;
+        _time = time ?? TimeProvider.System;
     }
 
     public void Use(string repository, string exePath) => _exes.Use(repository, exePath);
@@ -58,6 +63,7 @@ public sealed class WorkspaceCloser : IWorkspaceCloser
             return string.IsNullOrWhiteSpace(response.Message) ? $"sforge close exited with code {response.ExitCode}." : response.Message;
         }
 
+        _hub?.Apply(new WorkspaceEnded(folder, workspaceId, _time.GetUtcNow()));
         await _workspaces.RefreshAsync(cancellationToken).ConfigureAwait(false);
         return null;
     }

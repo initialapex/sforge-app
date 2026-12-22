@@ -137,8 +137,14 @@ public sealed record HubState(
     /// <summary>True when the current repository is one of the open group: a switch keeps its slice.</summary>
     internal bool InGroup { get; init; }
 
+    /// <summary>
+    /// How many workspaces of the current repository the app ended (ended-event decision). A read that began at another
+    /// count may still have one of them, so it is late.
+    /// </summary>
+    internal int Ends { get; init; }
+
     /// <summary>What the current repository leaves behind when the app switches to another one of the group.</summary>
-    internal RepositorySlice Slice => new(Workspaces, Loaded, RefreshedAt, Error, Details, Drafts, Merged, MergeError);
+    internal RepositorySlice Slice => new(Workspaces, Loaded, RefreshedAt, Error, Details, Drafts, Merged, MergeError) { Ends = Ends };
 
     /// <summary>
     /// The sessions that the screens of the current repository list without naming a workspace (chats, new tasks, stops):
@@ -178,6 +184,7 @@ public sealed record HubState(
             Drafts = slice.Drafts,
             Merged = slice.Merged,
             MergeError = slice.MergeError,
+            Ends = slice.Ends,
             Others = others,
             InGroup = inGroup,
 
@@ -245,14 +252,18 @@ public abstract record HubInput(DateTimeOffset At);
 
 /// <summary>
 /// What a source read of the current repository. The app may have switched while it read: a result that names another
-/// repository came too late and changes nothing.
+/// repository, or that began before the app ended a workspace, came too late and changes nothing.
 /// </summary>
 public abstract record SourceInput(DateTimeOffset At) : HubInput(At)
 {
     /// <summary>The repository that was read; null for the current one.</summary>
     public string? Repository { get; init; }
 
-    internal bool IsLate(HubState state) => Repository is not null && !RepositoryPaths.Same(Repository, state.RepositoryPath);
+    /// <summary>The <see cref="HubState.Ends"/> when the read began; null for a read that no end makes late.</summary>
+    internal int? Ends { get; init; }
+
+    internal bool IsLate(HubState state) =>
+        (Repository is not null && !RepositoryPaths.Same(Repository, state.RepositoryPath)) || (Ends is not null && Ends != state.Ends);
 }
 
 public sealed record RepositoryOpened(string Path, DateTimeOffset At) : HubInput(At);

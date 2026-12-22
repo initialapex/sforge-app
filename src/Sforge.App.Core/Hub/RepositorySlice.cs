@@ -14,6 +14,9 @@ public sealed record RepositorySlice(
     IReadOnlyList<string> Merged,
     string? MergeError)
 {
+    /// <summary>How many workspaces of the repository the app ended (<see cref="HubState.Ends"/>).</summary>
+    internal int Ends { get; init; }
+
     public static RepositorySlice Empty { get; } = new(
         [], false, null, null, new Dictionary<string, WorkspaceDetail>(), new Dictionary<string, ReviewDraft>(), [], null);
 }
@@ -36,7 +39,11 @@ public sealed record RepositoryRead(
     string? Error,
     IReadOnlyDictionary<string, WorkspaceDetail> Details,
     IReadOnlyList<string>? Merged,
-    DateTimeOffset At) : HubInput(At);
+    DateTimeOffset At) : HubInput(At)
+{
+    /// <summary>The <see cref="RepositorySlice.Ends"/> that the feed knew of; null when it does not tell.</summary>
+    internal int? Ends { get; init; }
+}
 
 /// <summary>The slice of a repository that is not the current one changed.</summary>
 public sealed record SliceChanged(string Repository) : HubChange;
