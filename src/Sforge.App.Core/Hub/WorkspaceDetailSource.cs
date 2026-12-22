@@ -1,5 +1,6 @@
 using Sforge.App.Core.Cli;
 using Sforge.App.Core.Processes;
+using Sforge.App.Core.Review;
 
 namespace Sforge.App.Core.Hub;
 
@@ -54,7 +55,7 @@ public sealed class WorkspaceDetailSource : IWorkspaceDetailSource, IDisposable
     private int _generation;
     private bool _disposed;
 
-    public WorkspaceDetailSource(ForgeHub hub, IProcessRunner runner, IRepositoryWatcher watcher, TimeProvider time)
+    public WorkspaceDetailSource(ForgeHub hub, IProcessRunner runner, IRepositoryWatcher watcher, TimeProvider time, IReviewStopStore? stops = null)
     {
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(runner);

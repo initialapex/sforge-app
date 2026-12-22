@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Immutable;
 using Sforge.App.Core.Chat;
 using Sforge.App.Core.Cli;
+using Sforge.App.Core.Review;
 
 namespace Sforge.App.Core.Hub;
 
@@ -71,7 +72,14 @@ public sealed class ListedSessions(IEnumerable<ListedSession> sessions) : IReadO
 /// first successful read; <see cref="Error"/> is the message of the last read when it failed (the views stay as they
 /// were) and null after a read succeeds. <see cref="ReadAt"/> is when the last read, successful or not, ended.
 /// </summary>
-public sealed record WorkspaceDetail(string WorkspaceId, ReqView? Req, VerifyList? Verify, DateTimeOffset ReadAt, string? Error);
+public sealed record WorkspaceDetail(string WorkspaceId, ReqView? Req, VerifyList? Verify, DateTimeOffset ReadAt, string? Error)
+{
+    /// <summary>The lead's review stops, in file order (stop-data-flow decision); empty when it wrote none.</summary>
+    public IReadOnlyList<ReviewStop> Stops { get; init; } = [];
+
+    /// <summary>The developer's answers to <see cref="Stops"/>, in file order.</summary>
+    public IReadOnlyList<ReviewStopAnswer> StopAnswers { get; init; } = [];
+}
 
 /// <summary>
 /// The app's shared state (hub-shape decision): one immutable snapshot that every screen reads. It holds the
@@ -264,7 +272,21 @@ public sealed record WorkspacesListed(IReadOnlyList<WorkspaceInfo> Workspaces, D
 public sealed record ListFailed(string Message, DateTimeOffset At) : SourceInput(At);
 
 /// <summary>A read of one workspace ended; a null view was not read this time and keeps its previous value.</summary>
-public sealed record DetailsRead(string WorkspaceId, ReqView? Req, VerifyList? Verify, DateTimeOffset At) : SourceInput(At);
+public sealed record DetailsRead(string WorkspaceId, ReqView? Req, VerifyList? Verify, DateTimeOffset At) : SourceInput(At)
+{
+    /// <summary>The review stops read with the details; null keeps the previous ones.</summary>
+    public IReadOnlyList<ReviewStop>? Stops { get; init; }
+
+    /// <summary>The answers read with the details; null keeps the previous ones.</summary>
+    public IReadOnlyList<ReviewStopAnswer>? StopAnswers { get; init; }
+}
+
+/// <summary>
+/// The review stops and answers of one workspace were read again without its other details: the app wrote an answer.
+/// It changes nothing before the workspace has details.
+/// </summary>
+public sealed record ReviewStopsRead(
+    string WorkspaceId, IReadOnlyList<ReviewStop> Stops, IReadOnlyList<ReviewStopAnswer> StopAnswers, DateTimeOffset At) : SourceInput(At);
 
 /// <summary>A read of one workspace failed; its previous views stay.</summary>
 public sealed record DetailsFailed(string WorkspaceId, string Message, DateTimeOffset At) : SourceInput(At);

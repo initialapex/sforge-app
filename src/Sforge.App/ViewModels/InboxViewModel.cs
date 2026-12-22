@@ -63,7 +63,8 @@ public sealed partial class InboxViewModel : ObservableObject
         IConversations? conversations = null,
         IChatsPage? chats = null,
         IReviewStore? reviews = null,
-        ISpecThreadOpener? threads = null)
+        ISpecThreadOpener? threads = null,
+        IReviewStopOpener? stops = null)
     {
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(localizer);
@@ -663,6 +664,19 @@ public sealed partial class TerminalItemViewModel : InboxItemViewModel
 
     [RelayCommand]
     private void OpenFolder() => _folders.Open(_path);
+}
+
+/// <summary>A review stop that waits for the developer (stop-in-inbox decision); 開啟 shows the tab where it is answered.</summary>
+public sealed partial class ReviewStopItemViewModel : InboxItemViewModel
+{
+    /// <inheritdoc />
+    public override string Heading => TitleText;
+
+    /// <summary>What waits, in the words of the detail page's banner.</summary>
+    public string TitleText => throw new NotImplementedException();
+
+    [RelayCommand]
+    private void Open() => throw new NotImplementedException();
 }
 
 /// <summary>

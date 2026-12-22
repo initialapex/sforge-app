@@ -34,6 +34,12 @@ public interface ISpecThreadOpener
     void OpenThread(string workspaceId, string commentId);
 }
 
+/// <summary>Opens the tab of a workspace where a review stop is answered: 草圖 for a mockup, 規格 for the spec.</summary>
+public interface IReviewStopOpener
+{
+    void OpenStop(string workspaceId, ReviewStopKind kind);
+}
+
 /// <summary>The tabs of the detail page, in their order.</summary>
 public enum DetailTab
 {
@@ -181,7 +187,7 @@ public sealed record FinishedResultViewModel(
 /// list and details slice. A singleton that subscribes to the hub once and shows one workspace at a time
 /// (page-lifetime decision).
 /// </summary>
-public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpener, ISpecThreadOpener
+public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpener, ISpecThreadOpener, IReviewStopOpener
 {
     private const string VerifyPhase = "verify";
 
@@ -910,6 +916,9 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         _chat?.Follow(workspaceId);
         _navigation.NavigateTo<WorkspaceDetailViewModel>();
     }
+
+    /// <inheritdoc />
+    public void OpenStop(string workspaceId, ReviewStopKind kind) => throw new NotImplementedException();
 
     /// <summary>
     /// Shows the workspace on its 規格 tab and asks the view to scroll to the thread of <paramref name="commentId"/>

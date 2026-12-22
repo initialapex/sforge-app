@@ -1,5 +1,6 @@
 using Sforge.App.Core.Cli;
 using Sforge.App.Core.Permissions;
+using Sforge.App.Core.Review;
 
 namespace Sforge.App.Core.Hub;
 
@@ -410,6 +411,12 @@ public sealed record FailedSessionItem(AgentSessionInfo Session) : InboxItem(Ses
 
 /// <summary>A workspace waiting in a terminal session the app cannot answer (terminal-wait-rule), since <see cref="At"/>.</summary>
 public sealed record TerminalWaitItem(WorkspaceInfo Workspace, DateTimeOffset? At) : InboxItem(Workspace.Id);
+
+/// <summary>
+/// A review stop that waits for the developer (stop-in-inbox decision); <see cref="LowConfidenceCount"/> is how many
+/// items of the req are at <c>review: needed</c>, which a spec-mid stop asks about.
+/// </summary>
+public sealed record ReviewStopItem(WorkspaceInfo Workspace, ReviewStop Stop, int LowConfidenceCount) : InboxItem(Workspace.Id);
 
 /// <summary>The decision cards of one workspace, in Open order (open-card-rule).</summary>
 public sealed record DecisionGroupItem(WorkspaceInfo Workspace, IReadOnlyList<OpenView> Cards) : InboxItem(Workspace.Id);
