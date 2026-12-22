@@ -3,6 +3,7 @@
 // the page keeps only what is expanded, the typed texts, and the scroll position.
 import { connect, send, t } from '../shared/bridge.js';
 import { focusComposer, initComposer, keyOfHeader, onConfirmStart, onSendResult, showComposer } from './composer.js';
+import { clearCopyResult, onCopyResult } from './copy.js';
 import { byId, create, createButton, setText, showText } from './dom.js';
 import { createEntry, keyOf, refreshTimes } from './entries.js';
 import { isWebLink } from './markdown.js';
@@ -206,6 +207,7 @@ function showConversation(nextHeader, views) {
   }
   if (!isSame) {
     wsCard.remove();
+    clearCopyResult();
   }
   isPinned ||= !isSame;
   views.forEach(showEntry);
@@ -277,6 +279,11 @@ connect(
   },
   (message) => {
     readPinned();
+    if (message.type === 'copy-result') {
+      // Not a change of the conversation: the button must stay under the pointer.
+      onCopyResult(message.id, message.copied);
+      return;
+    }
     switch (message.type) {
       case 'conversation':
         showConversation(message.header, message.entries);

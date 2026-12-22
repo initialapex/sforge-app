@@ -43,8 +43,9 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
         IConversations conversations,
         IAgentSessions sessions,
         ILinkOpener links,
-        TimeProvider time)
-        : base(theme, localizer, hub ?? throw new ArgumentNullException(nameof(hub)), sessions, links, time ?? throw new ArgumentNullException(nameof(time)), conversations)
+        TimeProvider time,
+        IClipboardService? clipboard = null)
+        : base(theme, localizer, hub ?? throw new ArgumentNullException(nameof(hub)), sessions, links, time ?? throw new ArgumentNullException(nameof(time)), conversations, clipboard)
     {
         ToggleText = localizer.Get("chatPanel.toggle");
         _stateText = localizer.Get("chat.state.none");

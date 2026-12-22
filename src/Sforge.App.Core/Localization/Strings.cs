@@ -717,6 +717,25 @@ public static class Strings
         ("chat.me.collapse",     "收合",                               "Collapse"),
         ("chat.me.chars",        "{0} 字",                             "{0} character|{0} characters"),
 
+        // The copy buttons: chat.copy.* names one, chat.copied.* is what it says after a write that worked. A refused
+        // one says clipboard.failed. The 200 lines are TranscriptReducer.MaxOutputLines.
+        ("chat.copy.code",       "複製程式碼",                         "Copy code"),
+        ("chat.copied.code",     "已複製程式碼",                       "Code copied"),
+        ("chat.copy.command",    "複製指令",                           "Copy command"),
+        ("chat.copied.command",  "已複製指令",                         "Command copied"),
+        ("chat.copy.argument",   "複製參數",                           "Copy argument"),
+        ("chat.copied.argument", "已複製參數",                         "Argument copied"),
+        ("chat.copy.output",     "複製輸出",                           "Copy output"),
+        ("chat.copied.output",   "已複製輸出",                         "Output copied"),
+        ("chat.copy.outputCut",  "複製輸出的最後 200 行",              "Copy the last 200 lines of the output"),
+        ("chat.copied.outputCut", "已複製輸出的最後 200 行",           "Last 200 lines of the output copied"),
+        ("chat.copy.message",    "複製訊息",                           "Copy message"),
+        ("chat.copied.message",  "已複製訊息",                         "Message copied"),
+        ("chat.copy.wholeMessage", "複製整則訊息（{0} 字）",           "Copy the whole message ({0} characters)"),
+        ("chat.copied.wholeMessage", "已複製整則訊息（{0} 字）",       "Whole message copied ({0} characters)"),
+        ("chat.copy.error",      "複製錯誤輸出",                       "Copy error output"),
+        ("chat.copied.error",    "已複製錯誤輸出",                     "Error output copied"),
+
         // The permission mode button at the composer's bottom left and its menu (gui-design).
         ("chat.mode.label",      "權限",                               "Permissions"),
         ("chat.mode.menuTitle",  "權限模式 · 也是新 session 的預設",   "Permission mode · also the default for new sessions"),

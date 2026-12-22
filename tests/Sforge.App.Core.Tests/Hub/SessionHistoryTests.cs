@@ -93,6 +93,31 @@ public sealed class SessionHistoryTests : IDisposable
         Assert.All(events.Split('\n', StringSplitOptions.RemoveEmptyEntries), line => JsonDocument.Parse(line).Dispose());
     }
 
+    [Theory]
+    [InlineData(200, false)]
+    [InlineData(201, true)]
+    [Trait("AC", "chat-copy.output-truncated")]
+    public async Task AfterARestart_ACutOutputIsStillMarkedAsCut(int lines, bool isCut)
+    {
+        var (before, writing) = StartApp();
+        List(before, Repo, "a");
+        using var input = JsonDocument.Parse("""{"command":"seq"}""");
+        before.Apply(new AgentSessionOpened(S1, "a", "a-lead", Now));
+        before.Apply(new ChatEventReceived(new ToolCalled(S1, "t1", "Bash", input.RootElement.Clone()), Now));
+        before.Apply(new ChatEventReceived(new ToolResult(S1, "t1", string.Join('\n', Enumerable.Range(1, lines).Select(n => $"line {n}")), false), Now));
+        await writing.FlushAsync();
+        writing.Dispose();
+
+        var (hub, history) = StartApp();
+        List(hub, Repo, "a");
+        await history.FlushAsync();
+
+        var tool = Assert.Single(hub.State.Transcripts[S1].Entries.OfType<ToolCallEntry>());
+        Assert.Equal(200, tool.Output!.Split('\n').Length);
+        Assert.EndsWith($"line {lines}", tool.Output, StringComparison.Ordinal);
+        Assert.Equal(isCut, tool.IsOutputCut);
+    }
+
     [Fact]
     [Trait("AC", "chat.history")]
     public async Task AfterARestart_TheConversationIsTheSame_AndIdle()
