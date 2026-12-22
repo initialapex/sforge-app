@@ -312,7 +312,9 @@ public partial class App : Application
         services.AddSingleton<Func<string, WorkspaceAbandonDialogViewModel>>(sp => workspaceId =>
             ActivatorUtilities.CreateInstance<WorkspaceAbandonDialogViewModel>(sp, workspaceId));
         // 已結束 of the workspace list and its read-only detail read the archive with sforge archive (archive-reads).
-        services.AddSingleton<IArchiveReader, ArchiveReader>();
+        services.AddSingleton<IArchiveReader>(sp => new ArchiveReader(
+            sp.GetRequiredService<IProcessRunner>(),
+            async (repository, cancellationToken) => (await sp.GetRequiredService<SforgeExeLocator>().LocateAsync(options.Sforge, repository, cancellationToken)).Path));
         // The Issues page reads and creates the tracker's issues with sforge issue; issues.json keeps 只看指派給我.
         services.AddSingleton<IIssueSource, IssueSource>();
         services.AddSingleton(sp => new IssueSettings(options.DataRoot, sp.GetRequiredService<IFileSystem>()));

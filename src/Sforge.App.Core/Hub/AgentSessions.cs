@@ -216,9 +216,12 @@ public sealed class AgentSessions : IAgentSessions, IConversations, ITaskOpener
         StartChatAsync(null, text, newTask: false, cancellationToken);
 
     public Task<Guid?> StartNewTaskAsync(string request, CancellationToken cancellationToken = default) =>
+        StartNewTaskAsync(null, request, cancellationToken);
+
+    public Task<Guid?> StartNewTaskAsync(string? repository, string request, CancellationToken cancellationToken = default) =>
         string.IsNullOrWhiteSpace(request)
             ? Task.FromResult<Guid?>(null)
-            : StartChatAsync(null, NewTaskPrompt.Compose(request), newTask: true, cancellationToken);
+            : StartChatAsync(repository, NewTaskPrompt.Compose(request), newTask: true, cancellationToken);
 
     public Task<Guid?> StartIssueTaskAsync(int number, string title, CancellationToken cancellationToken = default) =>
         StartIssueTaskAsync(null, number, title, cancellationToken);
