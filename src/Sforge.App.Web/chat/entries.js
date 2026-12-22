@@ -1,6 +1,7 @@
 // @ts-check
 // The entries of the conversation: one element per entry, updated in place.
 import { send, t } from '../shared/bridge.js';
+import { createCopyButton, setCopy } from './copy.js';
 import { create, createButton, setText, showText } from './dom.js';
 import { renderInto } from './markdown.js';
 
@@ -61,7 +62,8 @@ function me(first) {
   const toggle = createButton('', `me-toggle-${first.id}`, onToggle, 'link');
   toggle.setAttribute('aria-controls', text.id);
   const more = create('div', { class: 'more' }, size, toggle);
-  const element = create('div', { class: 'ev-me' }, text, more);
+  const copy = createCopyButton(`me-copy-${first.id}`);
+  const element = create('div', { class: 'ev-me' }, copy, text, more);
 
   let full = '';
   /** @type {string[]} Code points, so a cut never splits a character. */
@@ -96,7 +98,13 @@ function me(first) {
     setText(text, isCollapsed && chars.length > MAX_CHARS ? `${chars.slice(0, MAX_CHARS).join('')}…` : full);
     more.hidden = !isLong;
     size.hidden = !isCollapsed;
-    setText(size, t('chat.me.chars', chars.length.toLocaleString()));
+    const count = chars.length.toLocaleString();
+    setText(size, t('chat.me.chars', count));
+    if (isLong) {
+      setCopy(copy, full, 'wholeMessage', count);
+    } else {
+      setCopy(copy, full, 'message');
+    }
     setText(toggle, t(isExpanded ? 'chat.me.collapse' : 'chat.me.showAll'));
     toggle.ariaExpanded = String(isExpanded);
   }
@@ -139,8 +147,11 @@ function me(first) {
   };
 }
 
-/** @returns {Shown} */
-function agent() {
+/**
+ * @param {EntryView} first
+ * @returns {Shown}
+ */
+function agent(first) {
   const body = create('div', { class: 'md' });
   const element = create('div', { class: 'ev-agent' }, create('span', { class: 'who', text: t('chat.who') }), body);
   let shown = '';
@@ -149,14 +160,14 @@ function agent() {
     update(view) {
       if (view.text !== shown) {
         shown = view.text;
-        renderInto(body, shown);
+        renderInto(body, shown, first.id);
       }
     },
   };
 }
 
 /**
- * One line; the button opens the output below it when there is one.
+ * One line; the button opens the output below it when there is one. Each has its own copy button beside it.
  * @param {EntryView} first
  * @returns {Shown}
  */
@@ -169,29 +180,34 @@ function tool(first) {
   output.id = `tool-output-${first.id}`;
   output.role = 'group';
   output.ariaLabel = t('chat.toolOutput');
+  const copyCall = createCopyButton(`tool-copy-${first.id}`);
+  const copyOutput = createCopyButton(`tool-output-copy-${first.id}`);
+  const outputBox = create('div', { class: 'out withcp' }, output, copyOutput);
   let isOpen = false;
 
   const toggle = createButton('', `tool-toggle-${first.id}`, () => {
     isOpen = !isOpen;
     showOpen();
-  }, '');
+  }, 'toggle');
   toggle.append(mark, call, result);
 
   function showOpen() {
     const hasOutput = !toggle.disabled;
-    output.hidden = !(hasOutput && isOpen);
+    outputBox.hidden = !(hasOutput && isOpen);
     toggle.ariaExpanded = hasOutput ? String(isOpen) : null;
     mark.textContent = !hasOutput ? '·' : isOpen ? '▾' : '▸';
   }
 
   return {
-    element: create('div', { class: 'ev-tool' }, toggle, output),
+    element: create('div', { class: 'ev-tool' }, create('div', { class: 'line withcp' }, toggle, copyCall), outputBox),
     update(view) {
       setText(call, view.text);
       call.title = view.text;
       setText(result, view.result ?? '');
       result.className = `res ${view.tone ?? ''}`;
       setText(output, view.detail ?? '');
+      setCopy(copyCall, view.argument, view.isCommand ? 'command' : 'argument');
+      setCopy(copyOutput, view.detail, view.isDetailCut ? 'outputCut' : 'output');
       toggle.disabled = !view.detail;
       showOpen();
     },
@@ -244,8 +260,10 @@ function permission(first) {
   const kind = create('b');
   const call = create('span');
   const command = create('code');
+  const copy = createCopyButton(`perm-copy-${requestId}`);
+  const commandBox = create('div', { class: 'cmd withcp' }, command, copy);
   const why = create('p', { class: 'r' });
-  const card = create('div', { dataId: `perm-${requestId}` }, kind, call, command, why, choice, denial);
+  const card = create('div', { dataId: `perm-${requestId}` }, kind, call, commandBox, why, choice, denial);
   card.role = 'group';
 
   /** @param {boolean} isShown */
@@ -262,7 +280,7 @@ function permission(first) {
   }
 
   /**
-   * The app replaces the card by the answer's line.
+   * The app replaces the card by the answer's line. Copying is no answer and stays possible until then.
    * @param {boolean} allow
    * @param {string | null} text
    * @param {boolean} [forSession] 這段 session 都允許: allow and add the card's rule for the session.
@@ -270,7 +288,7 @@ function permission(first) {
   function answer(allow, text, forSession = false) {
     if (!isAnswered) {
       isAnswered = true;
-      for (const control of card.querySelectorAll('button')) {
+      for (const control of card.querySelectorAll('button:not(.cp)')) {
         control.ariaDisabled = 'true';
       }
       send({ type: 'answer', requestId, allow, reason: text, forSession });
@@ -284,7 +302,9 @@ function permission(first) {
       card.ariaLabel = prompt.kindText;
       setText(kind, prompt.kindText);
       setText(call, prompt.toolText);
-      showText(command, prompt.commandText);
+      setText(command, prompt.commandText);
+      setCopy(copy, prompt.commandText, prompt.isCommand ? 'command' : 'argument');
+      commandBox.hidden = !prompt.commandText;
       showText(why, prompt.reasonText);
       setText(allowButton, prompt.allowLabel);
     },
@@ -535,15 +555,22 @@ function line() {
   return { element, update: (view) => showTimed(element, view) };
 }
 
-/** @returns {Shown} */
-function failure() {
+/**
+ * @param {EntryView} first
+ * @returns {Shown}
+ */
+function failure(first) {
   const text = create('p');
   const detail = create('pre');
+  const copy = createCopyButton(`failure-copy-${first.id}`);
+  const detailBox = create('div', { class: 'withcp' }, detail, copy);
   return {
-    element: create('div', { class: 'ev-fail' }, text, detail),
+    element: create('div', { class: 'ev-fail' }, text, detailBox),
     update(view) {
       showTimed(text, view);
-      showText(detail, view.detail);
+      setText(detail, view.detail ?? '');
+      setCopy(copy, view.detail, 'error');
+      detailBox.hidden = !view.detail;
     },
   };
 }

@@ -39,7 +39,7 @@ button[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
 .empty { margin: 0; padding: 20px; text-align: center; color: var(--mute); font-size: 14px; }
 .typing { font-size: 13px; color: var(--mute); }
 
-.ev-me { align-self: flex-end; max-width: 85%; background: var(--sel); border-radius: 10px; padding: 6px 10px; font-size: 14px; overflow-wrap: anywhere; }
+.ev-me { position: relative; align-self: flex-end; max-width: 85%; background: var(--sel); border-radius: 10px; padding: 6px 10px; font-size: 14px; overflow-wrap: anywhere; }
 .ev-me .txt { white-space: pre-wrap; }
 /* A long own message collapsed (own-collapse-v1): at most 6 displayed lines, the last one fading out, no border. */
 .ev-me.collapsed .txt { max-height: calc(6 * 1.6em); overflow: hidden;
@@ -54,26 +54,29 @@ button[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
 .ev-done { font-size: 12px; color: var(--mute); text-align: center; overflow-wrap: anywhere; }
 
 .ev-tool { border: 1px solid var(--line); border-radius: 8px; font: 12px/1.5 "Roboto Mono", Consolas, monospace; background: var(--sunk); }
-.ev-tool button { border: 0; border-radius: 8px; background: none; width: 100%; text-align: left; padding: 4px 8px; display: flex; gap: 6px; align-items: baseline; }
-.ev-tool button:disabled { color: inherit; cursor: default; }
+.ev-tool .toggle { border: 0; border-radius: 8px; background: none; width: 100%; text-align: left; padding: 4px 4px 4px 8px; display: flex; gap: 6px; align-items: baseline; }
+.ev-tool .toggle:disabled { color: inherit; cursor: default; }
+.ev-tool .toggle:focus-visible { outline-offset: -2px; }
+.ev-tool .out { border-top: 1px solid var(--line); }
 .ev-tool .mark { flex: none; }
 .ev-tool .call { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ev-tool [aria-expanded="true"] .call { white-space: pre-wrap; overflow-wrap: anywhere; }
 .ev-tool .res { flex: none; color: var(--mute); margin-left: auto; font-family: Roboto, "Microsoft JhengHei UI", "Noto Sans TC", sans-serif; white-space: nowrap; }
 .ev-tool .res.good { color: var(--add-ink); }
 .ev-tool .res.bad { color: var(--del-ink); }
-.ev-tool pre { margin: 0; padding: 6px 8px; border-top: 1px solid var(--line); font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--mute); }
+.ev-tool pre { margin: 0; padding: 6px 8px; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--mute); }
 
 .ev-perm, .ask { border: 1px solid var(--need); background: var(--need-bg); border-radius: 10px; padding: 8px 10px; font-size: 14px; overflow-wrap: anywhere; }
 .ev-perm.warn { border-color: var(--warn); background: var(--warn-bg); }
 .ev-perm b { display: block; }
-.ev-perm code { display: block; margin: 4px 0; padding: 4px 8px; border-radius: 6px; background: var(--surface); border: 1px solid var(--line); font: 12px/1.5 "Roboto Mono", Consolas, monospace; white-space: pre-wrap; word-break: break-all; }
+.ev-perm .cmd { margin: 4px 0; border-radius: 6px; background: var(--surface); border: 1px solid var(--line); }
+.ev-perm code { padding: 5px 8px; font: 12px/1.5 "Roboto Mono", Consolas, monospace; white-space: pre-wrap; word-break: break-all; }
 .ev-perm .r { font-size: 13px; color: var(--mute); margin: 0; white-space: pre-line; }
 .ev-perm .a, .ask .a { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; margin-top: 6px; }
 .ev-perm input { flex: 1 1 180px; font: inherit; line-height: 1.5; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; }
 /* 這段 session 都允許 <rule>: the rule inline in monospace, cut with … (gui-design). */
 .ev-perm .session { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ev-perm .session .rule { display: inline; margin: 0; padding: 0 4px; border: 0; border-radius: 4px; background: var(--sunk); white-space: nowrap; word-break: normal; }
+.ev-perm .session .rule { padding: 0 4px; border-radius: 4px; background: var(--sunk); white-space: nowrap; word-break: normal; }
 
 /* AskUserQuestion's question card (ask-card-v1): the permission card's frame, at most 720px wide on the 對話 page. */
 .ev-ask { max-width: 720px; border: 1px solid var(--need); background: var(--need-bg); border-radius: 10px; padding: 8px 10px; font-size: 14px; overflow-wrap: anywhere; }
@@ -110,7 +113,7 @@ button[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
 
 .ev-fail { border: 1px solid var(--warn); background: var(--warn-bg); border-radius: 10px; padding: 8px 10px; font-size: 14px; overflow-wrap: anywhere; }
 .ev-fail p { margin: 0; }
-.ev-fail pre { margin: 4px 0 0; font: 12px/1.5 "Roboto Mono", Consolas, monospace; white-space: pre-wrap; color: var(--mute); }
+.ev-fail pre { margin: 0; padding: 5px 0; font: 12px/1.5 "Roboto Mono", Consolas, monospace; white-space: pre-wrap; color: var(--mute); }
 
 /* the agent's markdown */
 .md :is(p, ul, ol, pre, blockquote, div) { margin: 6px 0; }
@@ -123,12 +126,39 @@ button[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
 .md hr { border: 0; border-top: 1px solid var(--line); }
 .md blockquote { padding-left: 10px; border-left: 3px solid var(--line); color: var(--mute); }
 .md code { font: .86em/1.5 "Roboto Mono", Consolas, monospace; background: var(--sunk); border-radius: 4px; padding: 1px 4px; }
-.md pre { background: var(--sunk); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; overflow-x: auto; }
-.md pre code { background: none; padding: 0; overflow-wrap: normal; }
+.md .code { margin: 0; background: var(--sunk); border: 1px solid var(--line); border-radius: 8px; }
+.md pre { margin: 0; padding: 6px 8px; overflow-x: auto; border-radius: 7px 0 0 7px; font: 12px/1.5 "Roboto Mono", Consolas, monospace; }
+.md pre code { background: none; padding: 0; font: inherit; overflow-wrap: normal; }
 .md .table { overflow-x: auto; }
 .md table { border-collapse: collapse; font-size: 13px; overflow-wrap: normal; }
 .md :is(th, td) { border: 1px solid var(--line); padding: 2px 8px; }
 .md th { background: var(--sunk); font-weight: 700; }
+
+/* The copy buttons (copy-design, mockup chat-copy-v1). The button has a column of its own, so the text scrolls or
+   wraps beside it, never under it; it stays in view while a long block scrolls. */
+.withcp { display: grid; grid-template-columns: minmax(0, 1fr) 28px; align-items: start; }
+.withcp > .cp { position: sticky; top: 2px; margin: 1px 1px 1px -1px; }
+.cp { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--mute); }
+.cp:hover { background: var(--sel); color: var(--ink); }
+.cp:focus-visible { outline-offset: -2px; }
+.cp[aria-disabled="true"] { opacity: 1; cursor: progress; }
+.cp[aria-disabled="true"] svg { opacity: .45; }
+.cp svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.cp .ok, .cp.done .copy { display: none; }
+.cp.done { color: var(--add-ink); }
+.cp.done .ok { display: block; stroke-width: 2; }
+.ev-tool .line > .cp { height: 26px; margin: 0; }
+.ev-me > .cp { position: absolute; right: calc(100% + 4px); top: 3px; }
+/* Copied: beside the button, over the page. Otherwise only a screen reader gets the text. */
+.copystatus { position: fixed; }
+.copystatus.shown { z-index: 4; padding: 2px 8px; border-radius: 6px; background: var(--pri); color: var(--on-pri); font-size: 12px; white-space: nowrap; pointer-events: none; }
+.copystatus:not(.shown) { width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* Refused: a line under the block. */
+p.cperr { display: flex; gap: 6px; margin: 4px 0 0; padding: 0 2px; color: var(--del-ink); font: 13px/1.5 Roboto, "Microsoft JhengHei UI", "Noto Sans TC", sans-serif; overflow-wrap: anywhere; }
+.cperr::before { content: "!" / ""; flex: none; width: 16px; height: 16px; margin-top: 2px; border: 1.5px solid currentColor; border-radius: 50%; font: 700 11px/13px sans-serif; text-align: center; }
+.ev-tool .cperr { margin: 0; padding: 4px 8px; border-top: 1px solid var(--line); }
+/* Under the bubble, not in it: a short bubble would grow and move the button away from the pointer. */
+.stream > .cperr { align-self: flex-end; max-width: 85%; margin-top: -4px; }
 
 /* under the stream */
 .notice { margin: 0; padding: 6px 12px; border-top: 1px solid var(--line); font-size: 13px; color: var(--mute); }
