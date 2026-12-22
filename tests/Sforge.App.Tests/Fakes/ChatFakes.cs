@@ -178,7 +178,7 @@ public sealed class ChatHarness : IDisposable
         Hub.Apply(new RepositoryOpened(Repo, Now));
         List(Ws(A, "量測匯出"), Ws(B, "設定視窗"));
         _theme.Start();
-        Panel = new ChatPanelViewModel(_theme, new Localizer(AppLocale.TraditionalChinese), Hub, Conversations, Sessions, Links, Time);
+        Panel = new ChatPanelViewModel(_theme, new Localizer(AppLocale.TraditionalChinese), Hub, Conversations, Sessions, Links, Time, Clipboard);
         Panel.Attach(Page);
         if (connect)
         {
@@ -195,6 +195,8 @@ public sealed class ChatHarness : IDisposable
     public FakeAgentSessions Sessions { get; } = new();
 
     public FakeLinkOpener Links { get; } = new();
+
+    public FakeClipboard Clipboard { get; } = new();
 
     public FakeWebBridge Page { get; } = new();
 

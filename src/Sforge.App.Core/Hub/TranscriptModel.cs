@@ -43,6 +43,9 @@ public sealed record ToolCallEntry(int Id, DateTimeOffset At, string ToolUseId, 
     /// lead's turn end (row-state decision).
     /// </summary>
     public bool Background { get; init; }
+
+    /// <summary>True when the result had more lines than <see cref="Output"/> keeps.</summary>
+    public bool IsOutputCut { get; init; }
 }
 
 /// <summary>

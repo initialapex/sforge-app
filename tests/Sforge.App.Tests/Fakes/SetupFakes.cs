@@ -69,6 +69,9 @@ public sealed class FakeClipboard : IClipboardService
 {
     public string? Text { get; private set; }
 
+    /// <summary>How many writes worked.</summary>
+    public int Writes { get; private set; }
+
     /// <summary>True: Windows refuses the write, as when another program holds the clipboard.</summary>
     public bool Refuses { get; set; }
 
@@ -80,6 +83,7 @@ public sealed class FakeClipboard : IClipboardService
         }
 
         Text = text;
+        Writes++;
         return true;
     }
 }

@@ -33,8 +33,9 @@ public sealed class ChatPageViewModel : ConversationPageClient
         IAgentSessions sessions,
         ILinkOpener links,
         TimeProvider time,
-        IWorkspaceOpener? workspaces)
-        : base(theme, localizer, hub, sessions, links, time, conversations)
+        IWorkspaceOpener? workspaces,
+        IClipboardService? clipboard)
+        : base(theme, localizer, hub, sessions, links, time, conversations, clipboard)
     {
         _chats = chats;
         _conversations = conversations;
