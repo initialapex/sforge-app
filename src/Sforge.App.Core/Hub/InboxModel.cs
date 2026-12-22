@@ -477,9 +477,12 @@ public static class InboxBuilder
             var isMerged = merged.Contains(workspace.Id);
             var waiting = detail is null ? [] : ReviewStops.Waiting(detail.Stops, detail.StopAnswers);
             stops.AddRange(waiting.Select(s => new ReviewStopItem(workspace, s, WorkspaceAttention.LowConfidenceCount(detail!.Req))));
-            if (cards.Count > 0)
+
+            // hide-style: the agent's own question is the one place to answer.
+            var shownCards = WorkspaceSessions.AsksInTurn(state, workspace.Id) ? [] : cards;
+            if (shownCards.Count > 0)
             {
-                decide.Add(new DecisionGroupItem(workspace, cards));
+                decide.Add(new DecisionGroupItem(workspace, shownCards));
             }
 
             if (manual.Count > 0)
@@ -492,7 +495,8 @@ public static class InboxBuilder
                 close.Add(new CloseItem(workspace, detail?.Req?.Frontmatter.GetValueOrDefault("base")));
             }
 
-            // terminal-wait-rule, inbox-section: a stop, a card or a 要你驗收 item already says what the workspace waits for.
+            // terminal-wait-rule, inbox-section: a stop, a card or a 要你驗收 item already says what the workspace waits for,
+            // also while the agent's question hides the card (terminal-wait-unchanged).
             if (WorkspaceSessions.TerminalAgentOf(state, workspace) is { Activity: AgentActivity.Waiting } wait
                 && waiting.Count == 0 && cards.Count == 0 && manual.Count == 0)
             {
@@ -502,7 +506,7 @@ public static class InboxBuilder
             // Two repositories may have a workspace of this id (session-repository).
             var own = permissions.Where(p => sessions.GetValueOrDefault(p.Permission.Ask.SessionId) is { } asking && WorkspaceSessions.IsOf(state, asking, workspace.Id)).ToList();
             byWorkspace[workspace.Id] = new WorkspaceInboxCounts(
-                cards.Count,
+                shownCards.Count,
                 own.Count,
                 own.Any(p => p.Permission.Ask.Risk == PermissionRisk.Risky),
                 manual.Count,

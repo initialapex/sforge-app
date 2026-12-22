@@ -57,7 +57,7 @@ public sealed record WorkspaceAttention(AttentionRule Rule, WorkspaceStatus Stat
     /// <summary>The items at <c>review: needed</c>, which a spec-mid stop asks about.</summary>
     public int LowConfidence { get; init; }
 
-    /// <summary>The Open entries that can be answered now.</summary>
+    /// <summary>The Open entries that can be answered now; 0 while the agent's own question already asks for them (detail-banner decision).</summary>
     public int UnlockedOpen { get; init; }
 
     /// <summary>The manual cases for which <see cref="IsManualCaseWaiting"/> is true.</summary>
@@ -85,7 +85,7 @@ public sealed record WorkspaceAttention(AttentionRule Rule, WorkspaceStatus Stat
             Prompt = session is null ? null : state.Permissions.FirstOrDefault(p => p.Ask.SessionId == session.SessionId),
             Stops = detail is null ? [] : ReviewStops.Waiting(detail.Stops, detail.StopAnswers),
             LowConfidence = LowConfidenceCount(req),
-            UnlockedOpen = req?.Open.Count(o => WaitsFor(o, req.Open) is null) ?? 0,
+            UnlockedOpen = WorkspaceSessions.AsksInTurn(state, workspace.Id) ? 0 : req?.Open.Count(o => WaitsFor(o, req.Open) is null) ?? 0,
             ManualCases = req?.Acceptance.Count(c => IsManualCaseWaiting(workspace.Phase, c, detail!.Verify?.Cases.FirstOrDefault(v => v.Id == c.Id))) ?? 0,
         };
         return attention with { Rule = attention.FirstRule(state.Merged.Contains(workspace.Id, StringComparer.Ordinal)) };

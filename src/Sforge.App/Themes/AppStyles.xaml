@@ -157,6 +157,54 @@
         </Setter>
     </Style>
 
+    <!-- One choice of a title bar menu (language, model): a radio item over an option with Text, Detail and IsChecked.
+         The check marks the saved choice; Detail is a second line where there is one. The menu's own style adds the
+         command. -->
+    <Style x:Key="App.MenuChoice" TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+        <Setter Property="Header" Value="{Binding}" />
+        <Setter Property="IsChecked" Value="{Binding IsChecked, Mode=OneWay}" />
+        <Setter Property="AutomationProperties.Name" Value="{Binding Text}" />
+        <Setter Property="HeaderTemplate">
+            <Setter.Value>
+                <DataTemplate>
+                    <DockPanel>
+                        <!-- The check: hidden, not collapsed, so the names line up. -->
+                        <materialDesign:PackIcon x:Name="ChoiceCheck" Kind="Check" Width="16" Height="16"
+                                                 Margin="0,1,16,0" VerticalAlignment="Top" Visibility="Hidden" />
+                        <StackPanel>
+                            <TextBlock x:Name="ChoiceText" Text="{Binding Text}" />
+                            <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Text="{Binding Detail}"
+                                       Visibility="{Binding Detail, Converter={StaticResource PresenceToVisibilityConverter}}" />
+                        </StackPanel>
+                    </DockPanel>
+                    <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding IsChecked}" Value="True">
+                            <Setter TargetName="ChoiceCheck" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="ChoiceText" Property="FontWeight" Value="SemiBold" />
+                        </DataTrigger>
+                    </DataTemplate.Triggers>
+                </DataTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- A title bar button that opens a menu (language, model): a quiet pill that dims with the rest of the bar while
+         the window is not active, like the environment button. -->
+    <Style x:Key="App.TopBarMenuButton" TargetType="Button" BasedOn="{StaticResource MaterialDesignOutlinedButton}">
+        <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True" />
+        <Setter Property="Height" Value="28" />
+        <Setter Property="Padding" Value="10,0" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="materialDesign:ButtonAssist.CornerRadius" Value="14" />
+        <Setter Property="Foreground" Value="{DynamicResource App.Brush.OnBar}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.OnBarSubtle}" />
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding IsActive, RelativeSource={RelativeSource AncestorType=Window}}" Value="False">
+                <Setter Property="Opacity" Value="0.5" />
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
     <!-- Title bar buttons as Windows 11 draws them: 46 wide, the bar's full height, a Segoe Fluent Icons glyph
          (the Content), outside the Tab order (Alt+Space reaches the same commands). The maximize button gets no
          WPF mouse input (it is HTMAXBUTTON for Snap Layouts), so TitleBarChrome.IsHovered/IsPressed drive its looks. -->

@@ -27,6 +27,12 @@ public sealed record ClaudeSessionSpec(
     /// </summary>
     public PermissionMode PermissionMode { get; init; } = PermissionMode.Auto;
 
+    /// <summary>
+    /// The model claude starts with (<c>--model</c>): an alias for a new session, the model it reported last for a resumed
+    /// one (resume-argument); null passes none.
+    /// </summary>
+    public string? Model { get; init; }
+
     /// <summary>The copies of other repositories that claude may read but not write (reference-read-only decision).</summary>
     public IReadOnlyList<Groups.ReferenceCopy> References { get; init; } = [];
 

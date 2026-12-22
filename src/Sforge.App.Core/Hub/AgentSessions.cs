@@ -55,6 +55,7 @@ public sealed class AgentSessions : IAgentSessions, IConversations, ITaskOpener
     private readonly IPermissionModeStore? _modes;
     private readonly ISforgeFinder? _sforge;
     private readonly IReferenceSource? _references;
+    private readonly AgentModelSetting? _model;
     private readonly ConcurrentDictionary<Guid, Started> _sessions = new();
 
     // The mode each started claude runs in: its spec's, then the last one it switched to (PermissionModeChanged).
@@ -74,6 +75,7 @@ public sealed class AgentSessions : IAgentSessions, IConversations, ITaskOpener
     /// <param name="modes">Where the default permission mode of new sessions is kept; null: always auto, nothing saved.</param>
     /// <param name="sforge">Checks the sforge.exe before each start; null: the known one is taken as it is.</param>
     /// <param name="references">Gives the copies that the started claude may read (reference-copy); null: none.</param>
+    /// <param name="model">The model of the agents started from now on (agent-scope); null: claude's own default.</param>
     public AgentSessions(
         ForgeHub hub,
         Func<ClaudeSessionSpec, IClaudeSession> create,
@@ -82,7 +84,8 @@ public sealed class AgentSessions : IAgentSessions, IConversations, ITaskOpener
         IReadOnlyList<string>? extraArguments = null,
         IPermissionModeStore? modes = null,
         ISforgeFinder? sforge = null,
-        IReferenceSource? references = null)
+        IReferenceSource? references = null,
+        AgentModelSetting? model = null)
     {
         ArgumentNullException.ThrowIfNull(permissions);
         _hub = hub;
@@ -93,6 +96,7 @@ public sealed class AgentSessions : IAgentSessions, IConversations, ITaskOpener
         _modes = modes;
         _sforge = sforge;
         _references = references;
+        _model = model;
         _defaultMode = modes?.LoadPermissionMode() ?? PermissionMode.Auto;
         permissions.PermissionAsked += (_, asked) => _hub.Apply(new PermissionRequested(asked, _time.GetUtcNow()));
         permissions.PermissionWithdrawn += (_, withdrawn) => _hub.Apply(new PermissionResolved(withdrawn.RequestId, _time.GetUtcNow()));
@@ -290,7 +294,7 @@ public sealed class AgentSessions : IAgentSessions, IConversations, ITaskOpener
         }
 
         var name = "chat-" + _time.GetLocalNow().ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
-        var spec = ClaudeSessionSpec.New(Guid.NewGuid(), name, repository, ExeOf(repository), _extraArguments) with { PermissionMode = _defaultMode };
+        var spec = AsNew(ClaudeSessionSpec.New(Guid.NewGuid(), name, repository, ExeOf(repository), _extraArguments));
         try
         {
             var session = await LaunchAsync(repository, null, spec, cancellationToken, chat: true, firstMessage: text, newTask: newTask).ConfigureAwait(true);
@@ -539,8 +543,12 @@ public sealed class AgentSessions : IAgentSessions, IConversations, ITaskOpener
 
         return WorkspaceSessions.Find(state, workspaceId) is { } session
             ? Continue(ClaudeSessionSpec.New(session.SessionId, session.Name, session.WorkingDirectory ?? workspace.Path, ExeOf(repository), _extraArguments))
-            : ClaudeSessionSpec.New(Guid.NewGuid(), workspaceId + "-lead", workspace.Path, ExeOf(repository), _extraArguments) with { PermissionMode = _defaultMode };
+            : AsNew(ClaudeSessionSpec.New(Guid.NewGuid(), workspaceId + "-lead", workspace.Path, ExeOf(repository), _extraArguments));
     }
+
+    // A session without a conversation yet: the settings as they are at this start (agent-scope).
+    private ClaudeSessionSpec AsNew(ClaudeSessionSpec spec) =>
+        spec with { PermissionMode = _defaultMode, Model = _model?.Saved.ToCliValue() };
 
     // What continues an ended session: the same session in its own folder, else its workspace's; null when neither is known.
     private ClaudeSessionSpec? ContinueSpec(AgentSessionInfo session)
@@ -557,11 +565,13 @@ public sealed class AgentSessions : IAgentSessions, IConversations, ITaskOpener
 
     // retry-without-resume: claude keeps nothing to resume before it has answered once. It resumes the id claude
     // reported last, the conversation after a /clear (current-id decision). It starts in the current default mode,
-    // as a new session does (resume-mode).
+    // as a new session does (resume-mode), but with its own model: after a /clear claude would fall back to its default
+    // (resume-argument).
     private ClaudeSessionSpec Continue(ClaudeSessionSpec spec) =>
-        (_hub.State.Transcripts.GetValueOrDefault(spec.SessionId) is { HasConversation: true } transcript
+        _hub.State.Transcripts.GetValueOrDefault(spec.SessionId) is { HasConversation: true } transcript
             ? ClaudeSessionSpec.ResumeOf(spec.SessionId, spec.Name, spec.WorkingDirectory, spec.SforgeExe, transcript.LastTotalCostUsd, spec.ExtraArguments, transcript.CurrentId)
-            : ClaudeSessionSpec.New(spec.SessionId, spec.Name, spec.WorkingDirectory, spec.SforgeExe, spec.ExtraArguments)) with { PermissionMode = _defaultMode };
+                with { PermissionMode = _defaultMode, Model = transcript.Model }
+            : AsNew(ClaudeSessionSpec.New(spec.SessionId, spec.Name, spec.WorkingDirectory, spec.SforgeExe, spec.ExtraArguments));
 
     // The sforge.exe comes first (guard-find-or-refuse): without one no claude is created. The hub does not see the session
     // open while it is looked for: an open session without its claude in _sessions would let a message start another one.
