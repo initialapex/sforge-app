@@ -584,6 +584,12 @@
                         <TextBlock FontSize="12" Foreground="{DynamicResource App.Brush.Muted}" Text="{Binding Type}"
                                    AutomationProperties.AutomationId="DetailType" />
                     </Border>
+                    <!-- In a group: whose workspace it is. -->
+                    <Border Style="{StaticResource App.Badge}" Margin="6,0,0,0"
+                            Visibility="{Binding RepositoryText, Converter={StaticResource PresenceToVisibilityConverter}}">
+                        <TextBlock FontSize="12" Foreground="{DynamicResource App.Brush.Muted}" Text="{Binding RepositoryText}"
+                                   AutomationProperties.AutomationId="DetailRepo" />
+                    </Border>
                 </WrapPanel>
 
                 <!-- The status banner (workshop-banner-v1), on every tab: a 5 px bar, a tint and a glyph in the state's color;

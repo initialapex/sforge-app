@@ -871,7 +871,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         // The archive answers for the repository opened last, so both are asked before another one may be opened.
         var home = _home;
         var folder = _archive.FolderOf(taskId);
-        var shown = await _archive.ShowAsync(taskId);
+        var shown = home.Repository is { } repository ? await _archive.ShowAsync(repository, taskId) : await _archive.ShowAsync(taskId);
         if (!ReferenceEquals(home, _home) || !IsFinished || !string.Equals(WorkspaceId, taskId, StringComparison.Ordinal))
         {
             // Another page opened while the archive was read.
@@ -1299,6 +1299,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
 
     private void BuildHeader(WorkspaceInfo? workspace)
     {
+        RepositoryText = RepositoryNameIn(_hub.State);
         if (workspace is null)
         {
             Title = Branch = Type = PhaseText = string.Empty;
@@ -1312,6 +1313,19 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         PhaseText = workspace.Phase;
         var segments = WorkspacesViewModel.Segments(workspace.Phase);
         Phases = [.. WorkspacesViewModel.Phases.Select((name, k) => new PhaseStepViewModel(name, segments[k]))];
+    }
+
+    // Only a group has repositories to tell apart; the names are the same as on the lists.
+    private string? RepositoryNameIn(HubState state)
+    {
+        if (_home.Repository is not { } home || state.RepositoryPath is not { } current || state.Others.Count == 0)
+        {
+            return null;
+        }
+
+        List<string> folders = [current, .. state.Others.Keys];
+        var at = folders.FindIndex(f => RepositoryPaths.Same(f, home));
+        return at < 0 ? RepositoryNames.Of(home) : RepositoryNames.Keys(folders)[at];
     }
 
     // The app wrote an answer: the stops go to the hub, so that every page follows at once and not with the watcher's read.
