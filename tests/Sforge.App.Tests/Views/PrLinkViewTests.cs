@@ -19,6 +19,7 @@ using static Sforge.App.Tests.ViewModels.MergeAnswererTests;
 namespace Sforge.App.Tests.Views;
 
 /// <summary>The PR / MR link as the inbox and 總覽 draw it, and the keys that reach it on 總覽 (overview-keyboard).</summary>
+[Collection(nameof(KeyboardFocusCollection))]
 public sealed class PrLinkViewTests
 {
     private const string PrRow = "OverviewWaiting-b-stops-b1";
