@@ -206,7 +206,7 @@ public sealed partial class SpecReviewViewModel : ObservableObject
     [ObservableProperty]
     private string? _tabCountName;
 
-    /// <summary>The submit button's tooltip: the shortcut, or why it is disabled.</summary>
+    /// <summary>The submit button's tooltip: the shortcut, or why it is disabled and what to press instead.</summary>
     [ObservableProperty]
     private string? _submitTip;
 
@@ -288,7 +288,8 @@ public sealed partial class SpecReviewViewModel : ObservableObject
     [ObservableProperty]
     private bool _isReviewed;
 
-    /// <summary>True when 送出 review (ReviewSubmit) is the primary button: drafts or answers wait at a stop.</summary>
+    /// <summary>True when 送出 review (ReviewSubmit) is the primary button: drafts or answers wait at a stop, or every thread is
+    /// resolved after an answered one.</summary>
     [ObservableProperty]
     private bool _isSubmitPrimary;
 
@@ -325,6 +326,7 @@ public sealed partial class SpecReviewViewModel : ObservableObject
             ? _localizer.Format("specStop.approve.midMessage", string.Join(_localizer.Get("ask.headerSep"), _low.Select(l => l.Name)))
             : _localizer.Get("specStop.approve.final");
         var home = _home;
+        var resolved = _review.Comments.Where(c => c is { ReplyTo: null, Resolved: true, ResolvedTold: false }).Select(c => c.Id).ToList();
         _approving.Add(worktree);
         UpdateBar();
         bool isSent;
@@ -343,6 +345,19 @@ public sealed partial class SpecReviewViewModel : ObservableObject
             _notifications?.Show(_localizer.Format("inbox.send.error", DecisionGroupViewModel.FailureReason(home, id, _localizer)));
             UpdateBar();
             return;
+        }
+
+        // An approve settles the resolved threads too (resolved-told).
+        if (resolved.Count > 0)
+        {
+            if (IsShown(id, worktree))
+            {
+                Change(WithTold(_review, resolved));
+            }
+            else if (_store is not null)
+            {
+                _store.Save(worktree, WithTold(_store.Load(worktree), resolved));
+            }
         }
 
         Record(worktree, stop, ReviewStopAnswerState.Approved);
@@ -500,7 +515,7 @@ public sealed partial class SpecReviewViewModel : ObservableObject
 
         ApproveBlockedText = blocked;
         IsApproveBlockedLink = isLink;
-        IsSubmitPrimary = _stop is not null && _stopAnswer is null && HasSession && DraftCount + AnswerCount > 0;
+        IsSubmitPrimary = _stop is not null && HasSession && (IsStopWaiting ? DraftCount + AnswerCount > 0 : ResolvedToTell().Count > 0);
         ApproveCommand.NotifyCanExecuteChanged();
     }
 
@@ -613,7 +628,21 @@ public sealed partial class SpecReviewViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanSubmit))]
     private void Submit() => IsSubmitPanelOpen = true;
 
-    private bool CanSubmit() => HasSession && !IsSending && (DraftCount > 0 || AnswerCount > 0);
+    private bool CanSubmit() => HasSession && !IsSending && (DraftCount > 0 || AnswerCount > 0 || (!IsStopWaiting && ResolvedToTell().Count > 0));
+
+    private bool IsStopWaiting => _stop is not null && _stopAnswer is null;
+
+    // when-all-resolved: the resolved threads the agent does not know of, once every thread is resolved and no draft or
+    // answer waits; empty otherwise. At a waiting stop the approve tells them, without one the review does.
+    private IReadOnlyList<string> ResolvedToTell()
+    {
+        var roots = _review.Comments.Where(c => c.ReplyTo is null).ToList();
+        return DraftCount + AnswerCount == 0 && roots.All(c => c.Resolved) ? [.. roots.Where(c => !c.ResolvedTold).Select(c => c.Id)] : [];
+    }
+
+    // A thread opened again while the message was on its way is not told.
+    private static ReviewFile WithTold(ReviewFile review, IReadOnlyList<string> ids) =>
+        review with { Comments = [.. review.Comments.Select(c => c.Resolved && ids.Contains(c.Id) ? c with { ResolvedTold = true } : c)] };
 
     // send-beside-terminal: beside another agent the developer confirms first, as the inbox does.
     [RelayCommand(CanExecute = nameof(CanSend))]
@@ -660,8 +689,9 @@ public sealed partial class SpecReviewViewModel : ObservableObject
         }
     }
 
-    // One message with every draft, the Open answers, the overall comment and where to reply; on success the drafts
-    // are sent, a round is recorded and the spec now is the base of the next changes view.
+    // One message with every draft, the Open answers, the overall comment and where to reply, or with the resolved
+    // threads when nothing else waits; on success the drafts are sent, the resolved threads are told, a round is
+    // recorded and the spec now is the base of the next changes view.
     private async Task DeliverAsync()
     {
         if (_workspaceId is not { } id || _worktree is not { } worktree || _req is not { } req)
@@ -675,10 +705,18 @@ public sealed partial class SpecReviewViewModel : ObservableObject
         var answers = AnswerCount > 0 ? _group?.Answered() : null;
         var overall = string.IsNullOrWhiteSpace(OverallComment) ? null : OverallComment.Trim();
         var waiting = _stopAnswer is null ? _stop : null;
-        var text = Message(id, round, drafts, answers is null ? [] : _group!.AnswerLines(), overall);
+        var resolved = waiting is null ? ResolvedToTell() : [];
 
         ErrorText = null;
         IsSubmitPanelOpen = false;
+
+        // The panel or the retry outlived what it was for, such as a stop that arrived since: the bar says what is next.
+        if (drafts.Count == 0 && answers is null && resolved.Count == 0)
+        {
+            return;
+        }
+
+        var text = Message(id, round, drafts, answers is null ? [] : _group!.AnswerLines(), resolved, overall);
         _sending.Add(worktree);
         IsSending = true;
         UpdateBar();
@@ -713,7 +751,7 @@ public sealed partial class SpecReviewViewModel : ObservableObject
         }
 
         // The review of a workspace that is not shown any more is changed on disk.
-        var current = same ? _review : _store?.Load(worktree) ?? ReviewFile.Empty;
+        var current = WithTold(same ? _review : _store?.Load(worktree) ?? ReviewFile.Empty, resolved);
         var sentIds = drafts.Select(d => d.Id).ToHashSet(StringComparer.Ordinal);
         var now = _time.GetUtcNow();
         var updated = current with
@@ -734,8 +772,9 @@ public sealed partial class SpecReviewViewModel : ObservableObject
             waiting = _stopAnswer is null ? _stop : null;
         }
 
-        // A review at a waiting spec stop answers its round; the lead writes the next round after its changes.
-        if (waiting is not null)
+        // A review at a waiting spec stop answers its round; the lead writes the next round after its changes. A stop
+        // that arrived while the resolved threads were on their way still waits for the approve.
+        if (waiting is not null && resolved.Count == 0)
         {
             Record(worktree, waiting, ReviewStopAnswerState.Reviewed);
         }
@@ -749,7 +788,7 @@ public sealed partial class SpecReviewViewModel : ObservableObject
         DecisionGroupViewModel.ShowSent(_notifications, _localizer, _localizer.Get("review.sent.toast"), home, () => _chat?.Show(id, ChatFocus.End));
     }
 
-    private string Message(string id, int round, IReadOnlyList<ReviewComment> drafts, IReadOnlyList<string> answers, string? overall)
+    private string Message(string id, int round, IReadOnlyList<ReviewComment> drafts, IReadOnlyList<string> answers, IReadOnlyList<string> resolved, string? overall)
     {
         var lines = new List<string> { _localizer.Format("review.send.header", id, round) };
         foreach (var draft in drafts)
@@ -766,12 +805,17 @@ public sealed partial class SpecReviewViewModel : ObservableObject
             lines.AddRange(answers);
         }
 
+        if (resolved.Count > 0)
+        {
+            lines.Add(_localizer.Format("review.send.resolved", string.Join(_localizer.Get("ask.headerSep"), resolved)));
+        }
+
         if (overall is not null)
         {
             lines.Add(_localizer.Format("review.send.overall", overall));
         }
 
-        lines.Add(_localizer.Format("review.send.instruction", ReviewPaths.RepliesRelative));
+        lines.Add(resolved.Count > 0 ? _localizer.Get("review.send.goOn") : _localizer.Format("review.send.instruction", ReviewPaths.RepliesRelative));
         return string.Join("\n", lines);
     }
 
@@ -808,7 +852,7 @@ public sealed partial class SpecReviewViewModel : ObservableObject
         Change(_review with
         {
             NextId = _review.NextId + 1,
-            Comments = [.. _review.Comments.Select(c => c.Id == rootId ? c with { Resolved = false } : c), followUp],
+            Comments = [.. _review.Comments.Select(c => c.Id == rootId ? c with { Resolved = false, ResolvedTold = false } : c), followUp],
         });
     }
 
@@ -833,9 +877,9 @@ public sealed partial class SpecReviewViewModel : ObservableObject
         Change(_review with { Comments = [.. _review.Comments.Where(c => c.Id != id && c.ReplyTo != id)] });
     }
 
-    // resolve-silent: kept in review.json only; nothing goes to the agent.
+    // resolve-silent: resolving itself sends nothing; an all-resolved review or an approve settles it later.
     internal void SetResolved(string rootId, bool resolved) =>
-        Change(_review with { Comments = [.. _review.Comments.Select(c => c.Id == rootId ? c with { Resolved = resolved } : c)] });
+        Change(_review with { Comments = [.. _review.Comments.Select(c => c.Id == rootId ? c with { Resolved = resolved, ResolvedTold = false } : c)] });
 
     private ReviewComment? Find(string id) => _review.Comments.FirstOrDefault(c => c.Id == id);
 
@@ -1092,6 +1136,8 @@ public sealed partial class SpecReviewViewModel : ObservableObject
 
     private void UpdateBar()
     {
+        // First: the hint of the resolved threads names the reason that blocks the approve.
+        UpdateStopBar();
         ChangesOnlyText = ChangeCount > 0 ? _localizer.Format("review.changesOnlyCount", ChangeCount) : Texts.ChangesOnly;
         ChangesOnlyTip = _localizer.Get(ChangeCount > 0 ? "review.changesOnlyTip" : "review.noChangesTip");
 
@@ -1110,10 +1156,15 @@ public sealed partial class SpecReviewViewModel : ObservableObject
         DraftCountText = string.Join(" · ", parts);
         TabCountText = waiting > 0 ? _localizer.Format("review.tabCount", waiting) : null;
         TabCountName = waiting > 0 ? _localizer.Format("review.tabCountName", TabCountText!, DraftCountText) : null;
-        StatusText = Status();
+        var resolved = ResolvedToTell().Count;
+        var hint = resolved == 0 || !HasSession ? null
+            : !IsStopWaiting ? _localizer.Get("review.resolved.send")
+            : ApproveBlockedText is { } reason ? _localizer.Format("review.resolved.blocked", reason)
+            : _localizer.Format("review.resolved.approve", ApproveText);
+        StatusText = Status(hint);
         SubmitTip = !HasSession ? _localizer.Get("review.submit.noSession")
-            : waiting == 0 ? _localizer.Get("review.submit.nothing")
-            : _localizer.Get("review.submitTip");
+            : waiting > 0 || (resolved > 0 && !IsStopWaiting) ? _localizer.Get("review.submitTip")
+            : hint ?? _localizer.Get("review.submit.nothing");
         ShowsNoSession = _workspaceId is not null && _req is not null && !HasSession;
 
         var panel = new List<string>();
@@ -1127,6 +1178,11 @@ public sealed partial class SpecReviewViewModel : ObservableObject
             panel.Add(_localizer.Format("review.submit.answers", AnswerCount));
         }
 
+        if (resolved > 0)
+        {
+            panel.Add(_localizer.Format("review.submit.resolved", resolved));
+        }
+
         if (ChangeCount > 0)
         {
             panel.Add(_localizer.Get("review.submit.clears"));
@@ -1134,14 +1190,19 @@ public sealed partial class SpecReviewViewModel : ObservableObject
 
         PanelLines = panel;
         Sections = Chips();
-        UpdateStopBar();
+        SubmitCommand.NotifyCanExecuteChanged();
     }
 
-    private string? Status()
+    private string? Status(string? resolvedHint)
     {
         if (IsSending)
         {
             return _localizer.Get("review.status.sending");
+        }
+
+        if (resolvedHint is not null)
+        {
+            return resolvedHint;
         }
 
         var lastRound = _review.Rounds.Count > 0 ? _review.Rounds[^1] : null;
