@@ -6,14 +6,17 @@ using Sforge.App.Core.Setup;
 namespace Sforge.App.Core.Localization;
 
 /// <summary>
-/// The app's own settings, kept in <c>&lt;data-dir&gt;\settings.json</c>: the UI language (<c>locale</c>) and the
-/// permission mode of new sessions (<c>permissionMode</c>, settings-file). Saving one key keeps the other.
+/// The app's own settings, kept in <c>&lt;data-dir&gt;\settings.json</c>: the UI language (<c>locale</c>), the
+/// permission mode of new sessions (<c>permissionMode</c>, settings-file), and the model of new agents (<c>model</c>,
+/// settings-key). Saving one key keeps the others.
 /// </summary>
 public sealed class AppSettings(string dataRoot, IFileSystem files) : IPermissionModeStore
 {
     private const string LocaleKey = "locale";
     private const string PermissionModeKey = "permissionMode";
+    private const string ModelKey = "model";
     private const string SystemValue = "system";
+    private const string DefaultModelValue = "default";
 
     private readonly IFileSystem _files = files;
 
@@ -46,10 +49,10 @@ public sealed class AppSettings(string dataRoot, IFileSystem files) : IPermissio
     public void SavePermissionMode(PermissionMode mode) => WriteString(PermissionModeKey, mode.ToCliValue());
 
     /// <summary>The saved model of new agents; <see cref="AgentModel.Default"/> when nothing usable is saved.</summary>
-    public AgentModel LoadModel() => throw new NotImplementedException();
+    public AgentModel LoadModel() => AgentModels.Parse(ReadString(ModelKey)) ?? AgentModel.Default;
 
     /// <summary>Saves the model of new agents; a failed write throws the file system's exception.</summary>
-    public void SaveModel(AgentModel model) => throw new NotImplementedException();
+    public void SaveModel(AgentModel model) => WriteString(ModelKey, model.ToCliValue() ?? DefaultModelValue);
 
     private string? ReadString(string key) =>
         ReadObject() is { } settings && settings[key] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;

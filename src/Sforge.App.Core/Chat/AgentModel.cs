@@ -15,5 +15,23 @@ public enum AgentModel
 public static class AgentModels
 {
     /// <summary>The alias for <c>--model</c>, which claude resolves to the newest model of the family; null for <see cref="AgentModel.Default"/>.</summary>
-    public static string? ToCliValue(this AgentModel model) => throw new NotImplementedException();
+    public static string? ToCliValue(this AgentModel model) => model switch
+    {
+        AgentModel.Default => null,
+        AgentModel.Fable => "fable",
+        AgentModel.Opus => "opus",
+        AgentModel.Sonnet => "sonnet",
+        AgentModel.Haiku => "haiku",
+        _ => throw new ArgumentOutOfRangeException(nameof(model), model, null),
+    };
+
+    /// <summary>The model an alias names; null for any other value (such as a full model name).</summary>
+    public static AgentModel? Parse(string? value) => value switch
+    {
+        "fable" => AgentModel.Fable,
+        "opus" => AgentModel.Opus,
+        "sonnet" => AgentModel.Sonnet,
+        "haiku" => AgentModel.Haiku,
+        _ => null,
+    };
 }
