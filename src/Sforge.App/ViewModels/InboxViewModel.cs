@@ -801,7 +801,7 @@ public sealed partial class DecisionGroupViewModel : InboxItemViewModel
         Collections.Sync(Cards, cards);
         foreach (var (card, entry) in cards.Zip(open))
         {
-            var waitsFor = WaitsFor(entry, open);
+            var waitsFor = WorkspaceAttention.WaitsFor(entry, open);
             card.IsLocked = waitsFor is not null;
             card.LockedText = waitsFor is null ? null : _localizer.Format("wsSpec.locked", waitsFor);
             card.IsReadOnly = !IsAnswerable || card.IsLocked;
@@ -813,13 +813,6 @@ public sealed partial class DecisionGroupViewModel : InboxItemViewModel
         SentText = _sent is null ? null : _localizer.Format("inbox.sent", SentTime(_sent.At));
         Refresh();
     }
-
-    // open-card-rule: the name of another Open entry that this entry's after: waits for; null when it waits for none.
-    private static string? WaitsFor(OpenView entry, IReadOnlyList<OpenView> open) =>
-        entry.After?.Trim() is { Length: > 0 } after
-        && open.Any(o => !ReferenceEquals(o, entry) && string.Equals(o.Name, after, StringComparison.Ordinal))
-            ? after
-            : null;
 
     // The draft lives in the hub (draft-store): the card reads its answer back from there.
     private void SetAnswer(string slug, CardAnswer answer) =>

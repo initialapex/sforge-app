@@ -533,13 +533,12 @@ public static class InboxBuilder
             return [];
         }
 
-        var names = req.Open.Select(o => o.Name).ToHashSet(StringComparer.Ordinal);
-        return [.. req.Open.Where(o => string.IsNullOrWhiteSpace(o.After) || !names.Contains(o.After.Trim()))];
+        return [.. req.Open.Where(o => WorkspaceAttention.WaitsFor(o, req.Open) is null)];
     }
 
     // verify-action: the manual cases that are not passed at HEAD.
     private static IReadOnlyList<string> ManualCasesToCheck(VerifyList? verify) =>
         verify is null
             ? []
-            : [.. verify.Cases.Where(c => string.Equals(c.Level, "manual", StringComparison.OrdinalIgnoreCase) && !c.Ok).Select(c => c.Id)];
+            : [.. verify.Cases.Where(c => WorkspaceAttention.IsManual(c.Level) && !c.Ok).Select(c => c.Id)];
 }
