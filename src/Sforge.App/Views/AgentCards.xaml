@@ -363,8 +363,8 @@
     </DataTemplate>
 
     <!-- agent 停下來了: an AskUserQuestion prompt of an app session (ask-mockup): one card per question, the answer
-         goes back with 送出回答 once every question has one. On the workshop a one-click card sends on its pick, a PR / MR
-         card adds 開啟 PR and the auto-answer line, and a Merge card confirms option 1 (workshop-answer-design). -->
+         goes back with 送出回答 once every question has one. A PR / MR card adds 開啟 PR and the auto-answer line. On the
+         workshop a one-click card sends on its pick, and a Merge card confirms option 1 (workshop-answer-design). -->
     <DataTemplate DataType="{x:Type vm:QuestionItemViewModel}">
         <GroupBox Style="{StaticResource AgentCard.AutomationGroup}"
                   AutomationProperties.AutomationId="{views:CardId Question-, Path=RequestId}"
@@ -409,7 +409,7 @@
                                             <TextBlock FontSize="15" FontWeight="Medium" TextWrapping="Wrap" Margin="12,8,12,0" Text="{Binding Question}"
                                                        Visibility="{Binding Link, Converter={StaticResource PresenceToVisibilityConverter}, ConverterParameter=Invert}"
                                                        AutomationProperties.AutomationId="{views:CardId QuestionText-, Path=Key}" />
-                                            <!-- A workshop PR / MR card: the same text with its URL as a link that opens it (pr-card-extra). -->
+                                            <!-- A PR / MR card: the same text with its URL as a link that opens it (pr-card-extra). -->
                                             <TextBlock FontSize="15" FontWeight="Medium" TextWrapping="Wrap" Margin="12,8,12,0"
                                                        Visibility="{Binding Link, Converter={StaticResource PresenceToVisibilityConverter}}"
                                                        AutomationProperties.Name="{Binding Question}"
@@ -447,7 +447,7 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
 
-                    <!-- A PR / MR card on the workshop: 開啟 PR #n ↗ opens the link and answers nothing (pr-card-extra). -->
+                    <!-- A PR / MR card: 開啟 PR #n ↗ opens the link and answers nothing (pr-card-extra). -->
                     <DockPanel Margin="14,0,14,10" Visibility="{Binding OpenPrText, Converter={StaticResource PresenceToVisibilityConverter}}">
                         <Button DockPanel.Dock="Left" Style="{StaticResource AgentCard.Action}" Margin="0,0,12,0" VerticalAlignment="Center"
                                 Content="{Binding OpenPrText}" Command="{Binding OpenPrCommand}"

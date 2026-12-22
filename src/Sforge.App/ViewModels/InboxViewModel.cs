@@ -36,6 +36,7 @@ public sealed partial class InboxViewModel : ObservableObject
     private readonly IChatsPage? _chats;
     private readonly IReviewStore? _reviews;
     private readonly ISpecThreadOpener? _threads;
+    private readonly ILinkOpener? _links;
 
     private readonly Dictionary<InboxSectionKey, InboxSectionViewModel> _sections = [];
 
@@ -80,6 +81,7 @@ public sealed partial class InboxViewModel : ObservableObject
         _chats = chats;
         _reviews = reviews;
         _threads = threads;
+        _links = links;
         Title = localizer.Get("nav.inbox");
         Lead = localizer.Get("inbox.lead");
         LoadingText = localizer.Get("inbox.loading");
@@ -227,7 +229,7 @@ public sealed partial class InboxViewModel : ObservableObject
         {
             case PermissionItem { Permission.Ask.Questions: not null } question:
                 // ask-no-permission: an AskUserQuestion prompt is a question item, never a permission item.
-                view = Reuse(home, next, "question:" + question.Permission.Ask.RequestId, () => new QuestionItemViewModel(question, _sessions, _localizer));
+                view = Reuse(home, next, "question:" + question.Permission.Ask.RequestId, () => new QuestionItemViewModel(question, _sessions, _localizer, QuestionPlace.Inbox, null, _links));
                 time = Ago(question.Permission.At);
                 break;
             case PermissionItem permission:
