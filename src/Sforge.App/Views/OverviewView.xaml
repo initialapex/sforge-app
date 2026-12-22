@@ -282,8 +282,13 @@
             <Border Style="{StaticResource RowLineButFirst}">
                 <Button Style="{StaticResource Row}" DataContext="{Binding Row}" Command="{Binding OpenCommand}"
                         AutomationProperties.AutomationId="{Binding AutomationId}" AutomationProperties.Name="{Binding AccessibleName}">
-                    <DockPanel>
-                        <StackPanel DockPanel.Dock="Right" Width="112" Margin="16,0,0,0" VerticalAlignment="Center">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition />
+                            <!-- As wide as the longest state of the list, so none is cut and the dots stay in line. -->
+                            <ColumnDefinition Width="Auto" MinWidth="128" SharedSizeGroup="WorkspaceState" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal">
                                 <Ellipse Style="{StaticResource App.StateDot}" Margin="0,0,6,0" />
                                 <TextBlock FontSize="13" Text="{Binding StateText}" />
@@ -328,7 +333,7 @@
                                            Text="{Binding Phase}" />
                             </DockPanel>
                         </StackPanel>
-                    </DockPanel>
+                    </Grid>
                 </Button>
             </Border>
         </DataTemplate>
@@ -446,7 +451,7 @@
                     </Grid>
                     <Border Style="{StaticResource Card}" Visibility="{Binding Workspaces.Count, Converter={StaticResource PresenceToVisibilityConverter}}">
                         <StackPanel>
-                            <views:RowList x:Name="WorkspaceList" Rows="{Binding Workspaces}" ItemTemplate="{StaticResource WorkspaceRow}" FocusLost="OnRowFocusLost"
+                            <views:RowList x:Name="WorkspaceList" Grid.IsSharedSizeScope="True" Rows="{Binding Workspaces}" ItemTemplate="{StaticResource WorkspaceRow}" FocusLost="OnRowFocusLost"
                                            AutomationProperties.AutomationId="OverviewWorkspacesList" AutomationProperties.Name="{Binding WorkspacesTitle}" />
                             <Border Style="{StaticResource RowLine}"
                                     Visibility="{Binding MoreWorkspacesText, Converter={StaticResource PresenceToVisibilityConverter}}">

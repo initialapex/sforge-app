@@ -411,6 +411,7 @@ public sealed partial class OverviewViewModel : ObservableObject
                 isMissing,
                 isSetUp,
                 inbox?.Count ?? 0,
+                inbox?.ByWorkspace,
                 IsUnsettled: slice is { Loaded: true } && !isMissing && isSetUp && inbox is { IsReady: false, Count: 0 });
         })];
     }
@@ -487,6 +488,7 @@ public sealed partial class OverviewViewModel : ObservableObject
             permission.Permission.At),
         FailedSessionItem failed => (_localizer.Format("overview.runFailed", failed.Session.ExitCode ?? 0), true, failed.Session.At),
         TerminalWaitItem terminal => (_localizer.Get("inbox.terminal.title"), false, terminal.At),
+        ReviewStopItem stop => (ReviewStopTexts.Sentence(_localizer, stop.Stop, stop.LowConfidenceCount), false, ReviewStopTexts.RequestedAt(stop.Stop)),
         DecisionGroupItem group => (_localizer.Format("inbox.decide.count", group.Cards.Count), false, group.Workspace.ActivityUpdatedAt),
         VerifyItem verify => (_localizer.Format("overview.verify", verify.ManualCaseIds.Count), false, verify.Workspace.ActivityUpdatedAt),
         CloseItem close => (
@@ -507,11 +509,11 @@ public sealed partial class OverviewViewModel : ObservableObject
     {
         var all = Named(parts
             .Where(p => p is { State: not null, IsUnreadable: false })
-            .SelectMany(p => p.State!.Workspaces.Select(w => (Part: p, Workspace: w, Status: WorkspaceStatus.Of(p.State, w))))
-            .Select(x => (x.Part, x.Workspace, x.Status.Activity, At: x.Status.At ?? x.Workspace.ActivityUpdatedAt))
-            .OrderBy(x => Rank(x.Activity))
+            .SelectMany(p => p.State!.Workspaces.Select(w => (Part: p, Workspace: w, Attention: WorkspaceAttention.Of(p.State, w, p.State.Details.GetValueOrDefault(w.Id)))))
+            .Select(x => (x.Part, x.Workspace, x.Attention, At: x.Attention.Status.At ?? x.Workspace.ActivityUpdatedAt))
+            .OrderBy(x => Rank(x.Attention.Activity))
             .ThenByDescending(x => x.At ?? DateTimeOffset.MinValue)
-            .Select(x => WorkspaceRow(x.Part, x.Workspace, x.Activity, x.At)),
+            .Select(x => WorkspaceRow(x.Part, x.Workspace, x.Attention, x.At)),
             (row, id) => row with { AutomationId = id });
         WorkspaceCount = all.Count;
         Workspaces = _showsAllWorkspaces ? all : [.. all.Take(WorkspacesShown)];
@@ -526,17 +528,18 @@ public sealed partial class OverviewViewModel : ObservableObject
         _ => 3,
     };
 
-    private OverviewWorkspace WorkspaceRow(Part part, WorkspaceInfo workspace, SessionActivity activity, DateTimeOffset? at)
+    private OverviewWorkspace WorkspaceRow(Part part, WorkspaceInfo workspace, WorkspaceAttention attention, DateTimeOffset? at)
     {
-        var key = WorkspacesViewModel.StateKey(activity);
+        var key = WorkspacesViewModel.StateKey(attention.Activity);
+        var state = _localizer.Get("workspaces.state." + key);
         return new OverviewWorkspace(
             part.Key,
             workspace.Id,
             $"OverviewWorkspace-{part.Key}-{workspace.Id}",
             workspace.Title,
             WorkspacesViewModel.PhaseText(workspace.Phase),
-            activity,
-            _localizer.Get("workspaces.state." + key),
+            attention.Activity,
+            ReasonOf(attention, part.ByWorkspace?.GetValueOrDefault(workspace.Id)) is { } reason ? state + " · " + reason : state,
             Ago(at),
             Open(new WorkspaceTarget(part.Path, workspace.Id)))
         {
@@ -544,6 +547,20 @@ public sealed partial class OverviewViewModel : ObservableObject
             Segments = WorkspacesViewModel.Segments(workspace.Phase),
         };
     }
+
+    // What a workspace waits for, as the badge of the workspace list says it (stop-reason-place, overview-other-reasons);
+    // null when no badge does.
+    private string? ReasonOf(WorkspaceAttention attention, WorkspaceInboxCounts? counts) => attention.Rule switch
+    {
+        AttentionRule.Prompt => Count("workspaces.badge.permission", counts?.Permissions),
+        AttentionRule.MockupStop => ReviewStopTexts.Badge(_localizer, attention.MockupStop!, attention.LowConfidence),
+        AttentionRule.SpecStop => ReviewStopTexts.Badge(_localizer, attention.SpecStop!, attention.LowConfidence),
+        AttentionRule.Open => Count("workspaces.badge.decide", counts?.Decisions),
+        AttentionRule.ManualCases => Count("workspaces.badge.verify", counts?.ManualCases),
+        _ => null,
+    };
+
+    private string? Count(string key, int? count) => count > 0 ? _localizer.Format(key, count) : null;
 
     private void BuildIssues(List<Part> parts)
     {
@@ -680,6 +697,9 @@ public sealed partial class OverviewViewModel : ObservableObject
         bool IsMissing,
         bool IsSetUp,
         int Count,
+
+        // What the badges of the workspace list count.
+        IReadOnlyDictionary<string, WorkspaceInboxCounts>? ByWorkspace,
 
         // Listed, but the workspaces are still being read and nothing has shown up that waits.
         bool IsUnsettled);

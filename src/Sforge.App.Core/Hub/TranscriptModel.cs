@@ -43,6 +43,9 @@ public sealed record ToolCallEntry(int Id, DateTimeOffset At, string ToolUseId, 
     /// lead's turn end (row-state decision).
     /// </summary>
     public bool Background { get; init; }
+
+    /// <summary>True when the result had more lines than <see cref="Output"/> keeps.</summary>
+    public bool IsOutputCut { get; init; }
 }
 
 /// <summary>
@@ -378,9 +381,14 @@ public static class TranscriptReducer
             case ToolResult result:
                 edit.Update<ToolCallEntry>(
                     t => t.ToolUseId == result.ToolUseId,
-                    t => result.Background
-                        ? t with { Output = LastLines(result.Content), Background = true }
-                        : t with { State = result.IsError ? ToolCallState.Failed : ToolCallState.Done, Output = LastLines(result.Content) });
+                    t =>
+                    {
+                        var output = LastLines(result.Content);
+                        var kept = t with { Output = output, IsOutputCut = output.Length < result.Content.Length };
+                        return result.Background
+                            ? kept with { Background = true }
+                            : kept with { State = result.IsError ? ToolCallState.Failed : ToolCallState.Done };
+                    });
                 break;
 
             case SubagentEnded ended:
@@ -584,6 +592,18 @@ public static class WorkspaceSessions
         }
 
         return latest;
+    }
+
+    /// <summary>
+    /// True when the session belongs to a workspace that has ended: the list of its repository was read and does not have
+    /// it. Of another repository's session this snapshot cannot tell.
+    /// </summary>
+    public static bool IsOfEnded(HubState state, AgentSessionInfo session)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(session);
+        return session.WorkspaceId is { } id && state.Loaded && state.Owns(session)
+            && !state.Workspaces.Any(w => string.Equals(w.Id, id, StringComparison.Ordinal));
     }
 
     public static SessionActivity ActivityOf(HubState state, string workspaceId) =>

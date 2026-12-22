@@ -3,6 +3,7 @@
 // the page keeps only what is expanded, the typed texts, and the scroll position.
 import { connect, send, t } from '../shared/bridge.js';
 import { focusComposer, initComposer, keyOfHeader, onConfirmStart, onSendResult, showComposer } from './composer.js';
+import { clearCopyResult, onCopyResult } from './copy.js';
 import { byId, create, createButton, setText, showText } from './dom.js';
 import { createEntry, keyOf, refreshTimes } from './entries.js';
 import { isWebLink } from './markdown.js';
@@ -17,7 +18,7 @@ const typing = byId('typing');
 const stop = byId('stop');
 const form = byId('composer');
 const newChat = byId('new');
-const wsChip = byId('ws-chip');
+const wsChip = /** @type {HTMLButtonElement} */ (byId('ws-chip'));
 const readOnly = byId('readonly');
 
 /** @type {Map<number, ReturnType<typeof createEntry>>} */
@@ -48,12 +49,14 @@ new ResizeObserver(followEnd).observe(stream);
 
 // ---------- the 對話 page's parts ----------
 
-// The green 已開工作區 card of a chat that opened a workspace.
+// The green 已開工作區 card of a chat that opened a workspace; it says 已結束 and has no button once that has ended.
+const wsState = create('div', { class: 'k' });
+const wsGo = createButton('', 'chat-workspace-go', () => openWorkspace(), 'btn small pri');
 const wsTitle = create('div');
 const wsDetail = create('div', { class: 'id' });
 const wsCard = create('div', { class: 'ev-ws', dataId: 'chat-workspace-opened' },
-  create('div', { class: 'txt' }, create('div', { class: 'k', text: '' }), wsTitle, wsDetail),
-  createButton('', 'chat-workspace-go', () => openWorkspace(), 'btn small pri'));
+  create('div', { class: 'txt' }, wsState, wsTitle, wsDetail),
+  wsGo);
 
 // 再試一次 under the last failure card.
 const retry = create('div', { class: 'a' }, createButton('', 'chat-retry', () => {
@@ -76,9 +79,16 @@ function showWorkspace(workspace) {
     wsCard.remove();
     return;
   }
-  setText(wsChip, `⧉ ${workspace.id} ›`);
-  wsChip.title = t('chat.workspace.go');
-  wsChip.classList.toggle('new', workspace.isNew);
+  const ended = workspace.endedText;
+  setText(wsChip, ended ? `⧉ ${workspace.id} · ${ended}` : `⧉ ${workspace.id} ›`);
+  wsChip.title = ended ? wsChip.textContent ?? '' : t('chat.workspace.go');
+  wsChip.disabled = !!ended;
+  wsChip.classList.toggle('new', workspace.isNew && !ended);
+  setText(wsState, ended ?? t('chat.workspace.opened'));
+  wsGo.hidden = !!ended;
+  wsCard.classList.toggle('ended', !!ended);
+  // The list has no title for an ended workspace any more: its id stands in, and is not repeated below.
+  wsDetail.hidden = workspace.detail === workspace.title;
   setText(wsTitle, workspace.title);
   setText(wsDetail, workspace.detail);
   const anchor = workspace.afterEntry == null ? undefined : entries.get(workspace.afterEntry)?.element;
@@ -197,6 +207,7 @@ function showConversation(nextHeader, views) {
   }
   if (!isSame) {
     wsCard.remove();
+    clearCopyResult();
   }
   isPinned ||= !isSame;
   views.forEach(showEntry);
@@ -260,8 +271,7 @@ connect(
     setText(stop, t('chat.stop'));
     setText(byId('new-title'), t('chat.new.title'));
     setText(byId('new-intro'), t('chat.new.intro'));
-    setText(/** @type {HTMLElement} */ (wsCard.querySelector('.k')), t('chat.workspace.opened'));
-    setText(/** @type {HTMLElement} */ (wsCard.querySelector('button')), t('chat.workspace.go'));
+    setText(wsGo, t('chat.workspace.go'));
     setText(/** @type {HTMLElement} */ (retry.querySelector('button')), t('chat.retry'));
     setText(byId('readonly-text'), t('chat.readOnly.note'));
     setText(byId('readonly-new'), t('chat.readOnly.new'));
@@ -269,6 +279,11 @@ connect(
   },
   (message) => {
     readPinned();
+    if (message.type === 'copy-result') {
+      // Not a change of the conversation: the button must stay under the pointer.
+      onCopyResult(message.id, message.copied);
+      return;
+    }
     switch (message.type) {
       case 'conversation':
         showConversation(message.header, message.entries);

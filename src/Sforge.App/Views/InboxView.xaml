@@ -105,6 +105,29 @@
             </GroupBox>
         </DataTemplate>
 
+        <!-- agent 停下來了: a review stop; 開啟 shows the tab where it is answered. -->
+        <DataTemplate DataType="{x:Type vm:ReviewStopItemViewModel}">
+            <GroupBox Style="{StaticResource AutomationGroup}"
+                      AutomationProperties.AutomationId="{Binding AutomationKey, StringFormat='InboxReviewStop-{0}'}"
+                      AutomationProperties.Name="{Binding TitleText}">
+                <Border Style="{StaticResource AgentCard.Item}">
+                    <StackPanel>
+                        <DockPanel Margin="14,10,14,0">
+                            <TextBlock Style="{StaticResource AgentCard.Ago}" Text="{Binding TimeText}" />
+                            <WrapPanel>
+                                <TextBlock Style="{StaticResource AgentCard.Kind}" Text="{Binding TitleText}" />
+                                <Button Style="{StaticResource AgentCard.WorkspaceName}" />
+                            </WrapPanel>
+                        </DockPanel>
+                        <StackPanel Style="{StaticResource AgentCard.Actions}">
+                            <Button Style="{StaticResource AgentCard.Action}" Content="{Binding OpenLabel}" Command="{Binding OpenCommand}"
+                                    AutomationProperties.AutomationId="{Binding AutomationKey, StringFormat='InboxReviewStopOpen-{0}'}" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </GroupBox>
+        </DataTemplate>
+
         <!-- 要你決定: the cards of one workspace. With an app session they are answered and sent to its agent; without
              one they only show the questions, under a hint to answer in the terminal. -->
         <DataTemplate DataType="{x:Type vm:DecisionGroupViewModel}">

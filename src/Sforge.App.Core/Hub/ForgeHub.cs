@@ -15,11 +15,23 @@ public static class HubReducer
             RepositoryOpened opened => WithPrune(OpenRepository(state, opened)),
             ListStarted => (state with { Refreshing = true }, []),
             WorkspacesListed listed => WithPrune(LinkChats(List(state, listed))),
+            WorkspaceEnded ended => EndWorkspace(state, ended),
             ListFailed failed => (state with { Refreshing = false, Error = failed.Message }, []),
             DetailsRead read => WithPrune(SetDetail(state, read.WorkspaceId, before => new WorkspaceDetail(
-                read.WorkspaceId, read.Req ?? before?.Req, read.Verify ?? before?.Verify, read.At, null))),
+                read.WorkspaceId, read.Req ?? before?.Req, read.Verify ?? before?.Verify, read.At, null)
+            {
+                Stops = read.Stops ?? before?.Stops ?? [],
+                StopAnswers = read.StopAnswers ?? before?.StopAnswers ?? [],
+            })),
             DetailsFailed failed => SetDetail(state, failed.WorkspaceId, before => new WorkspaceDetail(
-                failed.WorkspaceId, before?.Req, before?.Verify, failed.At, failed.Message)),
+                failed.WorkspaceId, before?.Req, before?.Verify, failed.At, failed.Message)
+            {
+                Stops = before?.Stops ?? [],
+                StopAnswers = before?.StopAnswers ?? [],
+            }),
+            ReviewStopsRead read => state.Details.ContainsKey(read.WorkspaceId)
+                ? SetDetail(state, read.WorkspaceId, before => before! with { Stops = read.Stops, StopAnswers = read.StopAnswers })
+                : (state, []),
             PermissionRequested or PermissionResolved or AgentSessionOpened or AgentSessionEnded => ApplyToBoth(state, input),
             ChatEventReceived { Event: WorktreeEntered entered } => EnterWorktree(state, entered),
             MessageSent or ChatEventReceived or SessionRestored => TranscriptReducer.Apply(state, input),
@@ -57,7 +69,7 @@ public static class HubReducer
     }
 
     // A new list or new details may take drafts and merges with them; their changes follow the list's and details'.
-    private static (HubState, IReadOnlyList<HubChange>) WithPrune((HubState State, IReadOnlyList<HubChange> Changes) applied)
+    private static (HubState State, IReadOnlyList<HubChange> Changes) WithPrune((HubState State, IReadOnlyList<HubChange> Changes) applied)
     {
         var (state, changes) = InboxReducer.Prune(applied.State);
         return changes.Count == 0 ? (state, applied.Changes) : (state, [.. applied.Changes, .. changes]);
@@ -79,7 +91,7 @@ public static class HubReducer
     // workspace whose details it has not read again keeps the old ones, so that its cards do not go away and come back.
     private static (HubState, IReadOnlyList<HubChange>) ReadRepository(HubState state, RepositoryRead read)
     {
-        if (!state.Others.TryGetValue(read.Repository, out var slice))
+        if (!state.Others.TryGetValue(read.Repository, out var slice) || (read.Ends is not null && read.Ends != slice.Ends))
         {
             return (state, []);
         }
@@ -139,6 +151,35 @@ public static class HubReducer
         return (
             state with { Workspaces = listed.Workspaces, Loaded = true, Refreshing = false, RefreshedAt = listed.At, Error = null, Details = details },
             changes);
+    }
+
+    // ended-event: the workspace leaves its own repository only; another one of the group may have one of the same id. The
+    // end counts also when the list does not have the workspace yet: a list on its way may.
+    private static (HubState, IReadOnlyList<HubChange>) EndWorkspace(HubState state, WorkspaceEnded ended)
+    {
+        if (state.In(ended.Repository) is not { } home)
+        {
+            return (state, []);
+        }
+
+        var gone = home.Workspaces.Where(w => string.Equals(w.Id, ended.WorkspaceId, StringComparison.Ordinal)).ToList();
+        List<HubChange> changes = [.. gone.Select(w => new WorkspaceRemoved(w))];
+        home = home with { Ends = home.Ends + 1 };
+        if (gone.Count > 0)
+        {
+            home = home with { Workspaces = [.. home.Workspaces.Where(w => !gone.Contains(w))] };
+        }
+
+        if (home.Details.GetValueOrDefault(ended.WorkspaceId) is { } detail)
+        {
+            home = home with { Details = home.Details.Where(p => p.Key != ended.WorkspaceId).ToDictionary(StringComparer.Ordinal) };
+            changes.Add(new DetailChanged(ended.WorkspaceId, detail, null));
+        }
+
+        var applied = WithPrune((home, changes));
+        return RepositoryPaths.Same(ended.Repository, state.RepositoryPath)
+            ? applied
+            : (state.WithSlice(ended.Repository, applied.State.Slice), applied.Changes.Count == 0 ? [] : [new SliceChanged(home.RepositoryPath!)]);
     }
 
     // chat-link: a chat without a workspace that the list names under a workspace, by its own id or one its claude

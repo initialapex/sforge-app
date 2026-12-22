@@ -9,7 +9,7 @@
 /** @typedef {{ type: 'theme', theme: Theme }} ThemeMessage */
 
 /** @typedef {'me' | 'agent' | 'tool' | 'permission' | 'ask' | 'answered' | 'line' | 'failure'} EntryKind */
-/** @typedef {{ requestId: string, kindText: string, toolText: string, commandText: string, reasonText?: string | null, isRisky: boolean, isDenyDefault: boolean, allowLabel: string, allowSessionLabel?: string | null, sessionRuleText?: string | null }} PermissionView */
+/** @typedef {{ requestId: string, kindText: string, toolText: string, commandText: string, reasonText?: string | null, isRisky: boolean, isDenyDefault: boolean, allowLabel: string, allowSessionLabel?: string | null, sessionRuleText?: string | null, isCommand: boolean }} PermissionView `isCommand` is false when commandText is another tool's input. */
 /** @typedef {{ label: string, description?: string | null }} AskOptionView */
 /** @typedef {{ header: string, question: string, multiSelect: boolean, options: AskOptionView[], answer?: string | null }} AskQuestionView `answer` is set on an answered entry. */
 /**
@@ -17,12 +17,16 @@
  * `title` is 你回答了).
  * @typedef {{ requestId: string, title: string, questions: AskQuestionView[] }} AskView
  */
-/** @typedef {{ id: number, kind: EntryKind, text: string, detail?: string | null, result?: string | null, tone?: 'busy' | 'good' | 'bad' | null, at?: string | null, permission?: PermissionView | null, dataId?: string | null, ask?: AskView | null }} EntryView */
+/**
+ * One entry. `argument` is a tool's argument without the tool's name, and `isCommand` says that it is a shell command;
+ * `isDetailCut` says that `detail` has only the output's last lines.
+ * @typedef {{ id: number, kind: EntryKind, text: string, detail?: string | null, result?: string | null, tone?: 'busy' | 'good' | 'bad' | null, at?: string | null, permission?: PermissionView | null, dataId?: string | null, ask?: AskView | null, argument?: string | null, isCommand: boolean, isDetailCut: boolean }} EntryView
+ */
 /** @typedef {'manual' | 'acceptEdits' | 'auto'} PermissionMode */
 /** @typedef {{ mode: PermissionMode, text: string, detail: string }} PermissionModeChoice */
 /** @typedef {{ mode: PermissionMode, label: string, text: string, isSwitching: boolean, menuTitle: string, choices: PermissionModeChoice[], error?: string | null, retryText?: string | null }} PermissionModeView The permission mode button and its menu. */
 /** @typedef {{ isEnabled: boolean, placeholder: string, buttonText: string, prefill?: string | null, warning?: string | null, hint?: string | null, mode?: PermissionModeView | null }} ComposerView */
-/** @typedef {{ id: string, title: string, detail: string, isNew: boolean, afterEntry?: number | null }} OpenedWorkspaceView */
+/** @typedef {{ id: string, title: string, detail: string, isNew: boolean, afterEntry?: number | null, endedText?: string | null }} OpenedWorkspaceView `endedText` once the workspace has ended: nothing opens it any more. */
 /** @typedef {{ isNew: boolean, isChat: boolean, workspace?: OpenedWorkspaceView | null, canRetry: boolean, isReadOnly: boolean }} ChatPageView What only the 對話 page shows. */
 /**
  * The head of the shown conversation. `conversation` is the key the page sends back with what it asks of it; without
@@ -36,7 +40,8 @@
 /** @typedef {{ type: 'focus', target: 'none' | 'permission' | 'end' | 'composer' }} FocusMessage */
 /** @typedef {{ type: 'send-result', workspaceId?: string | null, sent: boolean, conversation?: string | null }} SendResultMessage */
 /** @typedef {{ type: 'confirm-start', workspaceId?: string | null, question: string, conversation?: string | null }} ConfirmStartMessage */
-/** @typedef {ConversationMessage | HeaderMessage | EntryMessage | FocusMessage | SendResultMessage | ConfirmStartMessage} ChatMessage */
+/** @typedef {{ type: 'copy-result', id: string, copied: boolean }} CopyResultMessage Exactly one for every copy, with its id. */
+/** @typedef {ConversationMessage | HeaderMessage | EntryMessage | FocusMessage | SendResultMessage | ConfirmStartMessage | CopyResultMessage} ChatMessage */
 
 /** @typedef {{ type: 'send', workspaceId: string | null, text: string, confirmed: boolean, conversation: string | null }} SendMessage */
 /** @typedef {{ type: 'stop', workspaceId: string | null, conversation: string | null }} StopTurnMessage */
@@ -46,6 +51,7 @@
  * @typedef {{ type: 'ask-answer', requestId: string, answers: { picked: string[], other: string | null }[] }} AskAnswerMessage
  */
 /** @typedef {{ type: 'open-link', url: string }} OpenLinkMessage */
+/** @typedef {{ type: 'copy', id: string, text: string }} CopyMessage */
 /** @typedef {{ type: 'draft', text: string, conversation: string | null }} DraftMessage */
 /** @typedef {{ type: 'retry', conversation: string }} RetryMessage */
 /** @typedef {{ type: 'new-chat' }} NewChatMessage */
@@ -54,7 +60,7 @@
 /** @typedef {{ type: 'permission-mode-retry', workspaceId: string | null, conversation: string | null }} PermissionModeRetryMessage */
 
 /** @typedef {InitMessage | ThemeMessage | ChatMessage} AppMessage Sent by the app. */
-/** @typedef {ReadyMessage | InitAckMessage | SendMessage | StopTurnMessage | AnswerMessage | AskAnswerMessage | OpenLinkMessage | DraftMessage | RetryMessage | NewChatMessage | OpenWorkspaceMessage | PermissionModeMessage | PermissionModeRetryMessage} PageMessage Sent by the page. */
+/** @typedef {ReadyMessage | InitAckMessage | SendMessage | StopTurnMessage | AnswerMessage | AskAnswerMessage | OpenLinkMessage | CopyMessage | DraftMessage | RetryMessage | NewChatMessage | OpenWorkspaceMessage | PermissionModeMessage | PermissionModeRetryMessage} PageMessage Sent by the page. */
 
 /**
  * The WebView2 channel; undefined when the page is opened in a normal browser.

@@ -33,8 +33,9 @@ public sealed class ChatPageViewModel : ConversationPageClient
         IAgentSessions sessions,
         ILinkOpener links,
         TimeProvider time,
-        IWorkspaceOpener? workspaces)
-        : base(theme, localizer, hub, sessions, links, time, conversations)
+        IWorkspaceOpener? workspaces,
+        IClipboardService? clipboard)
+        : base(theme, localizer, hub, sessions, links, time, conversations, clipboard)
     {
         _chats = chats;
         _conversations = conversations;
@@ -116,7 +117,7 @@ public sealed class ChatPageViewModel : ConversationPageClient
             case NewChatMessage:
                 _chats.NewChatCommand.Execute(null);
                 break;
-            case OpenWorkspaceMessage open:
+            case OpenWorkspaceMessage open when Shown is not { IsWorkspaceEnded: true }:
                 _workspaces?.Open(open.WorkspaceId);
                 break;
             case PermissionModeMessage pick:
@@ -209,7 +210,10 @@ public sealed class ChatPageViewModel : ConversationPageClient
 
         var workspace = state.Workspaces.FirstOrDefault(w => string.Equals(w.Id, id, StringComparison.Ordinal));
         var detail = workspace is null ? id : string.Join(" · ", id, workspace.Type, workspace.Phase);
-        return new OpenedWorkspaceView(id, workspace?.Title ?? id, detail, row.IsChipNew, after);
+        return new OpenedWorkspaceView(id, workspace?.Title ?? id, detail, row.IsChipNew, after)
+        {
+            EndedText = row.IsWorkspaceEnded ? row.WorkspaceChip : null,
+        };
     }
 
     private static int? LastEntry(HubState state, Guid session) => state.Transcripts.GetValueOrDefault(session)?.Entries.LastOrDefault()?.Id;

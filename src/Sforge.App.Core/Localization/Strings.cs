@@ -198,6 +198,9 @@ public static class Strings
         ("workspaces.badge.permission", "{0} 權限確認",                "{0} permission request|{0} permission requests"),
         ("workspaces.badge.verify", "{0} 要驗收",                      "{0} to check"),
         ("workspaces.badge.merged", "已合併",                          "Merged"),
+        ("workspaces.badge.specFinal", "審查規格",                     "Review the spec"),
+        ("workspaces.badge.mockup", "審查 mockup v{0}",                "Review mockup v{0}"),
+        ("workspaces.badge.specMid", "確認 {0} 項",                    "{0} item to confirm|{0} items to confirm"),
 
         // Workspace list: the new-task box and the rows of new tasks without a workspace yet (mockup-v1)
         ("workspaces.newTask.placeholder", "開一個新工作：用一句話說要做什麼，類型和名稱由 agent 判斷", "Start a new task: say what to do in one sentence; the agent picks the type and name"),
@@ -388,6 +391,7 @@ public static class Strings
         ("wsDetail.loading",     "正在讀取工作區內容…",                "Reading the workspace…"),
         ("wsDetail.error",       "無法讀取工作區內容：{0}",            "The workspace could not be read: {0}"),
         ("wsDetail.gone",        "這個工作區已經結束（不在 sforge list 裡）", "This workspace has ended (sforge list no longer shows it)"),
+        ("wsDetail.ended",       "{0} 已結束",                         "{0} has ended"),
 
         // Workspace detail: 放棄 and its confirmation (abandon-mockup)
         ("detail.abandon",       "放棄",                               "Abandon"),
@@ -492,6 +496,9 @@ public static class Strings
         ("review.status.sent",   "已送出 {0} · 等 agent 回覆",         "Sent {0} · waiting for the agent"),
         ("review.status.replied", "agent 已回覆",                      "The agent replied"),
         ("review.status.empty",  "滑過任一行，按 + 留言",              "Hover a line and press + to comment"),
+        ("review.resolved.send", "留言都已解決，可以送出 review 讓 agent 繼續", "All comments are resolved; submit the review so the agent goes on"),
+        ("review.resolved.approve", "留言都已解決，沒問題就按「{0}」", "All comments are resolved; if it is fine, press {0}"),
+        ("review.resolved.blocked", "留言都已解決，{0}",              "All comments are resolved; {0}"),
         ("review.count.answers", "{0} 個回答",                         "{0} answer|{0} answers"),
         ("review.submit",        "送出 review",                        "Submit review"),
         ("review.submitTip",     "Ctrl+Shift+Enter",                   "Ctrl+Shift+Enter"),
@@ -501,6 +508,7 @@ public static class Strings
         ("review.submit.hint",   "Ctrl+Enter 送出 · Esc 取消",         "Ctrl+Enter sends · Esc cancels"),
         ("review.submit.send",   "送出",                               "Send"),
         ("review.submit.answers", "{0} 個 Open 回答",                  "{0} Open answer|{0} Open answers"),
+        ("review.submit.resolved", "{0} 則留言已解決，沒有新留言",    "{0} comment resolved, no new comments|{0} comments resolved, no new comments"),
         ("review.submit.clears", "送出後，這次的變更標記會清掉",       "After the submit, these change marks clear"),
         ("review.error",         "review 沒送出：{0}。留言和回答都還是草稿，沒有遺失。", "The review was not sent: {0}. The comments and answers are still drafts; nothing is lost."),
         ("review.retry",         "重試",                               "Retry"),
@@ -523,8 +531,10 @@ public static class Strings
         ("review.send.line",     "[{0}] {1}「{2}」：{3}",              "[{0}] {1} \"{2}\": {3}"),
         ("review.send.followUp", "[{0}]（回覆 {1}）{2}「{3}」：{4}",   "[{0}] (reply to {1}) {2} \"{3}\": {4}"),
         ("review.send.answers",  "Open 的回答：",                      "Answers to Open:"),
+        ("review.send.resolved", "留言 {0} 已解決，沒有新留言。",     "Resolved comments: {0}. There are no new comments."),
         ("review.send.overall",  "整體留言：{0}",                      "Overall: {0}"),
         ("review.send.instruction", "請視需要更新規格，然後把每則留言的回覆寫進 {0}，每則留言一個標題「## <留言 id>」（例如 ## c1）；接在檔案後面，保留之前的回覆。", "Update the spec where needed, then write one reply per comment into {0} under a heading \"## <comment id>\" (for example ## c1); append, and keep the earlier replies."),
+        ("review.send.goOn",     "請接著做下一步；如果需要核可規格，就再停下來等。", "Go on with the next step; if the spec needs an approval, stop again and wait for it."),
 
         // Workspace detail: checks tab (read-only in v0.1)
         ("wsChecks.manual",      "手動",                               "Manual"),
@@ -707,6 +717,25 @@ public static class Strings
         ("chat.me.collapse",     "收合",                               "Collapse"),
         ("chat.me.chars",        "{0} 字",                             "{0} character|{0} characters"),
 
+        // The copy buttons: chat.copy.* names one, chat.copied.* is what it says after a write that worked. A refused
+        // one says clipboard.failed. The 200 lines are TranscriptReducer.MaxOutputLines.
+        ("chat.copy.code",       "複製程式碼",                         "Copy code"),
+        ("chat.copied.code",     "已複製程式碼",                       "Code copied"),
+        ("chat.copy.command",    "複製指令",                           "Copy command"),
+        ("chat.copied.command",  "已複製指令",                         "Command copied"),
+        ("chat.copy.argument",   "複製參數",                           "Copy argument"),
+        ("chat.copied.argument", "已複製參數",                         "Argument copied"),
+        ("chat.copy.output",     "複製輸出",                           "Copy output"),
+        ("chat.copied.output",   "已複製輸出",                         "Output copied"),
+        ("chat.copy.outputCut",  "複製輸出的最後 200 行",              "Copy the last 200 lines of the output"),
+        ("chat.copied.outputCut", "已複製輸出的最後 200 行",           "Last 200 lines of the output copied"),
+        ("chat.copy.message",    "複製訊息",                           "Copy message"),
+        ("chat.copied.message",  "已複製訊息",                         "Message copied"),
+        ("chat.copy.wholeMessage", "複製整則訊息（{0} 字）",           "Copy the whole message ({0} characters)"),
+        ("chat.copied.wholeMessage", "已複製整則訊息（{0} 字）",       "Whole message copied ({0} characters)"),
+        ("chat.copy.error",      "複製錯誤輸出",                       "Copy error output"),
+        ("chat.copied.error",    "已複製錯誤輸出",                     "Error output copied"),
+
         // The permission mode button at the composer's bottom left and its menu (gui-design).
         ("chat.mode.label",      "權限",                               "Permissions"),
         ("chat.mode.menuTitle",  "權限模式 · 也是新 session 的預設",   "Permission mode · also the default for new sessions"),
@@ -809,6 +838,7 @@ public static class Strings
         ("chats.waiting",        "等你允許",                           "Waiting for your permission"),
         ("chats.waitingAnswer",  "等你回答",                           "Waiting for your answer"),
         ("chats.readOnly",       "只能閱讀",                           "Read only"),
+        ("chats.workspaceEnded", "已結束",                             "Ended"),
         ("chats.delete",         "刪除",                               "Delete"),
         ("chats.delete.cancel",  "取消",                               "Cancel"),
         ("chats.delete.question", "刪除「{0}」？",                     "Delete \"{0}\"?"),

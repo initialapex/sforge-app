@@ -2,6 +2,8 @@
 // Agent text: markdown to sanitized DOM nodes. No raw HTML, no images, and only http(s) links.
 import DOMPurify from '../vendor/purify.es.mjs';
 import '../vendor/markdown-it.min.js';
+import { createCopyButton, setCopy } from './copy.js';
+import { create } from './dom.js';
 
 const markdown = /** @type {any} */ (globalThis).markdownit({ html: false, linkify: true, breaks: true }).disable('image');
 
@@ -54,19 +56,45 @@ function render(text) {
 }
 
 /**
+ * The blocks each body shows, as they were before the page added the copy buttons and their states.
+ * @type {WeakMap<HTMLElement, Node[]>}
+ */
+const shownBlocks = new WeakMap();
+
+/**
  * Shows the text in `body` and keeps the leading blocks that did not change, so a growing answer keeps a
  * selection or a scrolled code block in its finished part.
  * @param {HTMLElement} body
  * @param {string} text
+ * @param {number} entryId
  */
-export function renderInto(body, text) {
+export function renderInto(body, text, entryId) {
   const next = [...render(text).childNodes];
+  const shown = shownBlocks.get(body) ?? [];
   let same = 0;
-  while (same < next.length && body.childNodes[same]?.isEqualNode(next[same])) {
+  while (same < next.length && shown[same]?.isEqualNode(next[same])) {
     same++;
   }
+  shownBlocks.set(body, [...shown.slice(0, same), ...next.slice(same).map((block) => block.cloneNode(true))]);
   while (body.childNodes.length > same) {
     body.lastChild?.remove();
   }
+  const kept = body.querySelectorAll('pre').length;
   body.append(...next.slice(same));
+  [...body.querySelectorAll('pre')].slice(kept).forEach((pre, index) => addCopyButton(pre, `code-copy-${entryId}-${kept + index + 1}`));
+}
+
+/**
+ * Puts the code block beside its copy button. The outer element also takes the line of a refused copy, so the body
+ * keeps one node per block.
+ * @param {HTMLPreElement} pre
+ * @param {string} dataId
+ */
+function addCopyButton(pre, dataId) {
+  const button = createCopyButton(dataId);
+  // markdown-it ends every code block with a line break that is not part of the code.
+  setCopy(button, pre.textContent?.replace(/\n$/, ''), 'code');
+  const code = create('div', { class: 'code withcp' });
+  pre.replaceWith(create('div', {}, code));
+  code.append(pre, button);
 }

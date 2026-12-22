@@ -10,7 +10,7 @@ the app is as before: no 總覽, no group part in the menu.
   group until it is located again or removed. Delete asks once and deletes the list only.
 - 總覽 (`NavOverview`, Ctrl+0, first in the rail, no chat panel): a card per repository, what agents can read, 等你處理
   (the inbox items of all repositories in the inbox's order, its count is the sum of the inbox counts), 工作區 (running,
-  waiting, stopped, idle; the first 8) and Issues (newest first; the first 6). A row of another repository switches there
+  waiting with the reason behind it (等你 · 審查規格), stopped, idle; the first 8) and Issues (newest first; the first 6). A row of another repository switches there
   and shows the item. F5 or 重新整理 reads everything again.
 - A card that cannot be read says why: no `.sforge.json` -> its environment check (Back returns to 總覽); folder gone ->
   the editor.
@@ -49,7 +49,7 @@ the app is as before: no 總覽, no group part in the menu.
 
 ## Cases
 
-### groups.store, groups.edit, groups.start-list, groups.open, groups.switch, groups.restart, group-hub.slices, group-hub.same-id, group-hub.feeds, overview.waiting, overview.lists, overview.open-item, references.copy, references.source-untouched, references.session, references.which  [auto]
+### groups.store, groups.edit, groups.start-list, groups.open, groups.switch, groups.restart, group-hub.slices, group-hub.same-id, group-hub.feeds, overview.waiting, overview.lists, overview.review-stop, overview.open-item, references.copy, references.source-untouched, references.session, references.which  [auto]
 - `dotnet test -c Release --filter "AC=<case id>"` (the copy cases run real git in a temporary folder).
 
 ### groups.e2e  [agent]
