@@ -656,7 +656,7 @@ public sealed partial class SpecReviewViewModel : ObservableObject
     {
         if (_workspaceId is { } id)
         {
-            _chat?.Show(id);
+            _chat?.ShowToStart(id);
         }
     }
 

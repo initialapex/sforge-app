@@ -71,6 +71,12 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
         ShowWorkspace(ConversationIn(workspaceId), focus);
     }
 
+    public void ShowToStart(string workspaceId)
+    {
+        IsExpanded = true;
+        ShowWorkspace(workspaceId, ChatFocus.None);
+    }
+
     // visiting-agent-link: a workspace without a conversation of its own shows the one of the app's chat that is in it.
     private string ConversationIn(string workspaceId) =>
         Hub?.State is { } state

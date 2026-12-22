@@ -1,6 +1,8 @@
 using Sforge.App.Core.Cli;
 using Sforge.App.Core.Hub;
+using Sforge.App.Core.Localization;
 using Sforge.App.Core.Permissions;
+using Sforge.App.Core.Theming;
 using Sforge.App.Tests.Fakes;
 using Sforge.App.ViewModels;
 using static Sforge.App.Tests.Fakes.DetailHarness;
@@ -49,6 +51,23 @@ public sealed class VisitingChatDetailTests
         page.RunBannerActionCommand.Execute(null);
 
         Assert.Equal([Visitor], _chat.ShownSessions);
+    }
+
+    // 對話 opens the visiting chat; 啟動 lead must still lead to where this workspace's own lead starts.
+    [Fact]
+    public void StartLead_ShowsTheWorkspacesOwnConversation_NotTheVisitingChats()
+    {
+        Visit(AgentActivity.Running);
+        using var theme = new ThemeService(new FakeWindowsThemeSource(appsUseLightTheme: true), new NullThemeApplier());
+        var panel = new ChatPanelViewModel(theme, new Localizer(AppLocale.TraditionalChinese), _h.Hub, new FakeConversations(), _h.Sessions, new FakeLinkOpener(), _h.Time);
+        var page = _h.Create(chat: panel);
+        page.Open("w1");
+        panel.Show("w1");
+        Assert.Equal("w2", panel.WorkspaceId);
+
+        page.Review.StartSessionCommand.Execute(null);
+
+        Assert.Equal("w1", panel.WorkspaceId);
     }
 
     [Theory]
