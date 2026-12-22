@@ -26,6 +26,14 @@ public class KeptItemsControl : ItemsControl
 
     public static readonly DependencyProperty IsNarrowProperty = IsNarrowPropertyKey.DependencyProperty;
 
+    private static readonly DependencyPropertyKey IsCompactPropertyKey = DependencyProperty.RegisterReadOnly(
+        nameof(IsCompact), typeof(bool), typeof(KeptItemsControl), new PropertyMetadata(false));
+
+    public static readonly DependencyProperty IsCompactProperty = IsCompactPropertyKey.DependencyProperty;
+
+    /// <summary>The width up to which not even the state has room beside the text.</summary>
+    private const double CompactUpTo = 460;
+
     private readonly ObservableCollection<RowHolder> _holders = [];
 
     public KeptItemsControl()
@@ -50,12 +58,16 @@ public class KeptItemsControl : ItemsControl
     /// <summary>True while the list is so narrow that the actions of a row go below its text.</summary>
     public bool IsNarrow => (bool)GetValue(IsNarrowProperty);
 
+    /// <summary>True while everything of a row goes below its text: a small window with the chat panel open.</summary>
+    public bool IsCompact => (bool)GetValue(IsCompactProperty);
+
     protected IReadOnlyList<RowHolder> Holders => _holders;
 
     protected override void OnRenderSizeChanged(SizeChangedInfo sizeInfo)
     {
         base.OnRenderSizeChanged(sizeInfo);
         SetValue(IsNarrowPropertyKey, sizeInfo.NewSize.Width <= NarrowUpTo);
+        SetValue(IsCompactPropertyKey, sizeInfo.NewSize.Width <= CompactUpTo);
     }
 
     /// <summary>

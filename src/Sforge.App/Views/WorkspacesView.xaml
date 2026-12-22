@@ -127,7 +127,30 @@
                         <Condition Binding="{Binding IsWaiting}" Value="False" />
                     </MultiDataTrigger.Conditions>
                     <Setter Property="Background" Value="{DynamicResource App.Brush.Sunken}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Sunken}" />
                 </MultiDataTrigger>
+            </Style.Triggers>
+        </Style>
+        <!-- The parts of a row in a compact list: the text over the whole width, then its state or time. -->
+        <Style x:Key="RowText" TargetType="StackPanel">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=views:KeptItemsControl}}" Value="True">
+                    <Setter Property="Grid.ColumnSpan" Value="4" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="RowState" TargetType="StackPanel">
+            <Setter Property="Grid.Column" Value="1" />
+            <Setter Property="Margin" Value="14,0,0,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=views:KeptItemsControl}}" Value="True">
+                    <Setter Property="Grid.Column" Value="0" />
+                    <Setter Property="Grid.ColumnSpan" Value="3" />
+                    <Setter Property="Grid.Row" Value="1" />
+                    <Setter Property="Margin" Value="0,6,0,0" />
+                </DataTrigger>
             </Style.Triggers>
         </Style>
         <Style x:Key="CardTitle" TargetType="TextBlock" BasedOn="{StaticResource RowTitle}">
@@ -192,9 +215,10 @@
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
                             <!-- The request's first line (all of it in the tooltip), then what happens. -->
-                            <StackPanel VerticalAlignment="Center">
+                            <StackPanel Style="{StaticResource RowText}">
                                 <TextBlock Style="{StaticResource CardTitle}" Text="{Binding Title}" ToolTip="{Binding Request}"
                                            AutomationProperties.AutomationId="{Binding SessionId, StringFormat='PendingTitle-{0}'}" />
                                 <DockPanel Margin="0,3,0,0" HorizontalAlignment="Left">
@@ -207,7 +231,7 @@
                             </StackPanel>
 
                             <!-- State dot and label, then when the request was sent. -->
-                            <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center">
+                            <StackPanel Style="{StaticResource RowState}">
                                 <StackPanel Orientation="Horizontal">
                                     <Ellipse Style="{StaticResource WorkRowDot}" />
                                     <TextBlock FontSize="13" Text="{Binding StateText}"
@@ -223,6 +247,10 @@
                                     <Style TargetType="StackPanel">
                                         <Setter Property="Grid.Column" Value="2" />
                                         <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=views:KeptItemsControl}}" Value="True">
+                                                <Setter Property="Grid.Row" Value="1" />
+                                                <Setter Property="Margin" Value="0,6,0,0" />
+                                            </DataTrigger>
                                             <!-- One button has room beside the text also in a narrow list; three do not. -->
                                             <MultiDataTrigger>
                                                 <MultiDataTrigger.Conditions>
@@ -231,7 +259,7 @@
                                                 </MultiDataTrigger.Conditions>
                                                 <Setter Property="Grid.Column" Value="0" />
                                                 <Setter Property="Grid.ColumnSpan" Value="3" />
-                                                <Setter Property="Grid.Row" Value="1" />
+                                                <Setter Property="Grid.Row" Value="2" />
                                                 <Setter Property="Margin" Value="0,6,0,0" />
                                             </MultiDataTrigger>
                                         </Style.Triggers>
@@ -282,8 +310,10 @@
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
-                            <StackPanel VerticalAlignment="Center">
+                            <StackPanel Style="{StaticResource RowText}">
                                 <TextBlock Style="{StaticResource CardTitle}" Text="{Binding Title}" ToolTip="{Binding ToolTipText}"
                                            AutomationProperties.AutomationId="{Binding Key, StringFormat='WorkspaceTitle-{0}'}" />
                                 <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource WorkRowReason}" />
@@ -311,7 +341,7 @@
                             </StackPanel>
 
                             <!-- State dot and label, then the time of the last session state. -->
-                            <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center">
+                            <StackPanel Style="{StaticResource RowState}">
                                 <StackPanel Orientation="Horizontal">
                                     <Ellipse Style="{StaticResource WorkRowDot}" />
                                     <TextBlock FontSize="13" Text="{Binding StateText}"
@@ -332,8 +362,12 @@
                                             <DataTrigger Binding="{Binding IsNarrow, RelativeSource={RelativeSource AncestorType=views:KeptItemsControl}}" Value="True">
                                                 <Setter Property="Grid.Column" Value="0" />
                                                 <Setter Property="Grid.ColumnSpan" Value="4" />
-                                                <Setter Property="Grid.Row" Value="1" />
+                                                <Setter Property="Grid.Row" Value="2" />
                                                 <Setter Property="Margin" Value="0,6,0,0" />
+                                            </DataTrigger>
+                                            <!-- The space before the first button is not needed on its own line, and here two long ones need it. -->
+                                            <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=views:KeptItemsControl}}" Value="True">
+                                                <Setter Property="Margin" Value="-8,6,0,0" />
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
@@ -341,7 +375,21 @@
                             </ContentPresenter>
 
                             <!-- 對話 shows its agent's conversation in the panel; 開啟 its detail page (screen D). -->
-                            <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <StackPanel.Style>
+                                    <Style TargetType="StackPanel">
+                                        <Setter Property="Grid.Column" Value="3" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=views:KeptItemsControl}}" Value="True">
+                                                <Setter Property="Grid.Column" Value="0" />
+                                                <Setter Property="Grid.ColumnSpan" Value="4" />
+                                                <Setter Property="Grid.Row" Value="3" />
+                                                <Setter Property="HorizontalAlignment" Value="Right" />
+                                                <Setter Property="Margin" Value="0,6,0,0" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </StackPanel.Style>
                                 <Button Style="{StaticResource RowAction}"
                                         Content="{Binding DataContext.ChatLabel, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                         Command="{Binding DataContext.ChatCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
@@ -355,7 +403,7 @@
                             </StackPanel>
 
                             <!-- A click on the question is no click on the row. -->
-                            <Border Grid.Row="2" Grid.ColumnSpan="4" Background="Transparent" Cursor="Arrow" MouseLeftButtonDown="OnStripMouseDown">
+                            <Border Grid.Row="4" Grid.ColumnSpan="4" Background="Transparent" Cursor="Arrow" MouseLeftButtonDown="OnStripMouseDown">
                                 <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource WorkRowStrips}" />
                             </Border>
                         </Grid>
@@ -447,7 +495,7 @@
                                         Command="{Binding DataContext.FixRepositoryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
                                         Visibility="{Binding FixText, Converter={StaticResource PresenceToVisibilityConverter}}"
                                         AutomationProperties.AutomationId="{Binding Key, StringFormat='WorkspaceRepoFix-{0}'}" />
-                                <TextBlock FontSize="13" Margin="16,0,0,0" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                <TextBlock FontSize="13" Margin="16,0,0,0" HorizontalAlignment="Right" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                                            Text="{Binding StateText}" ToolTip="{Binding StateText}"
                                            AutomationProperties.AutomationId="{Binding Key, StringFormat='WorkspaceRepoState-{0}'}">
                                     <TextBlock.Style>
@@ -491,12 +539,13 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
+                            <RowDefinition />
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
                         <!-- Title, in a group whose it is, type, id, and the reason of an abandoned one. -->
-                        <StackPanel VerticalAlignment="Center">
+                        <StackPanel Style="{StaticResource RowText}">
                             <TextBlock Style="{StaticResource CardTitle}" Text="{Binding Title}"
                                        AutomationProperties.AutomationId="{Binding Key, StringFormat='FinishedTitle-{0}'}" />
                             <DockPanel Margin="0,3,0,0">
@@ -531,6 +580,9 @@
                                             <Setter Property="Width" Value="Auto" />
                                             <Setter Property="Margin" Value="0,3,0,0" />
                                         </DataTrigger>
+                                        <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=views:KeptItemsControl}}" Value="True">
+                                            <Setter Property="Grid.ColumnSpan" Value="4" />
+                                        </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
                             </StackPanel.Style>
@@ -550,7 +602,19 @@
                         </StackPanel>
 
                         <!-- Closing time, then how long the workshop ran. -->
-                        <StackPanel Grid.Column="2" Grid.RowSpan="2" Margin="14,0,0,0" VerticalAlignment="Center">
+                        <StackPanel>
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel" BasedOn="{StaticResource RowState}">
+                                    <Setter Property="Grid.Column" Value="2" />
+                                    <Setter Property="Grid.RowSpan" Value="2" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=views:KeptItemsControl}}" Value="True">
+                                            <Setter Property="Grid.Row" Value="2" />
+                                            <Setter Property="Grid.RowSpan" Value="1" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
                             <TextBlock FontSize="13" Text="{Binding ClosedText}"
                                        AutomationProperties.AutomationId="{Binding Key, StringFormat='FinishedClosed-{0}'}" />
                             <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Margin="0,2,0,0" Text="{Binding DurationText}"
@@ -559,11 +623,23 @@
                         </StackPanel>
 
                         <!-- 開啟: the read-only detail page. -->
-                        <Button Grid.Column="3" Grid.RowSpan="2" Style="{StaticResource RowAction}"
+                        <Button Grid.Column="3"
                                 Content="{Binding DataContext.OpenLabel, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                 Command="{Binding DataContext.OpenFinishedCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                 CommandParameter="{Binding}"
-                                AutomationProperties.AutomationId="{Binding Key, StringFormat='FinishedOpen-{0}'}" />
+                                AutomationProperties.AutomationId="{Binding Key, StringFormat='FinishedOpen-{0}'}">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource RowAction}">
+                                    <Setter Property="Grid.RowSpan" Value="2" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=views:KeptItemsControl}}" Value="True">
+                                            <Setter Property="Grid.Row" Value="2" />
+                                            <Setter Property="Grid.RowSpan" Value="1" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
                     </Grid>
                 </views:RoundedBorder>
             </GroupBox>
@@ -575,7 +651,7 @@
     <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" Background="{DynamicResource App.Brush.Background}"
                   Loaded="OnScrollerLoaded" ScrollChanged="OnScrollChanged">
         <StackPanel Margin="24,20,24,40">
-            <DockPanel Margin="0,0,0,16">
+            <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="16,0,0,0">
                     <TextBlock Style="{StaticResource App.Muted}" FontSize="13" VerticalAlignment="Center" Margin="0,0,12,0"
                                Text="{Binding RefreshText}" AutomationProperties.AutomationId="WorkspacesRefreshText" />
@@ -583,21 +659,19 @@
                             Content="{Binding RefreshLabel}" Command="{Binding RefreshCommand}"
                             AutomationProperties.AutomationId="WorkspacesRefresh" />
                 </StackPanel>
-                <StackPanel>
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Style="{StaticResource App.PageTitle}" FontSize="22" Text="{Binding Title}"
-                                   AutomationProperties.AutomationId="WorkspacesPageTitle" />
-                        <!-- No count before the first list: "0" would be wrong while it loads. -->
-                        <Border Style="{StaticResource App.Badge}" Margin="10,0,0,0"
-                                Visibility="{Binding IsCountShown, Converter={StaticResource BooleanToVisibilityConverter}}">
-                            <TextBlock FontSize="12" FontWeight="Medium" Foreground="{DynamicResource App.Brush.Muted}"
-                                       Text="{Binding Count}" AutomationProperties.AutomationId="WorkspacesCount" />
-                        </Border>
-                    </StackPanel>
-                    <TextBlock Style="{StaticResource App.Muted}" FontSize="14" Margin="0,4,0,0" Text="{Binding Lead}"
-                               AutomationProperties.AutomationId="WorkspacesLead" />
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Top">
+                    <TextBlock Style="{StaticResource App.PageTitle}" FontSize="22" Text="{Binding Title}"
+                               AutomationProperties.AutomationId="WorkspacesPageTitle" />
+                    <!-- No count before the first list: "0" would be wrong while it loads. -->
+                    <Border Style="{StaticResource App.Badge}" Margin="10,0,0,0"
+                            Visibility="{Binding IsCountShown, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <TextBlock FontSize="12" FontWeight="Medium" Foreground="{DynamicResource App.Brush.Muted}"
+                                   Text="{Binding Count}" AutomationProperties.AutomationId="WorkspacesCount" />
+                    </Border>
                 </StackPanel>
             </DockPanel>
+            <TextBlock Style="{StaticResource App.Muted}" FontSize="14" Margin="0,2,0,16" Text="{Binding Lead}"
+                       AutomationProperties.AutomationId="WorkspacesLead" />
 
             <!-- 進行中 | 已結束 (finished-design); the search box shows under 已結束 only: Ctrl+F comes here, Esc clears it. -->
             <DockPanel Margin="0,0,0,12">
@@ -620,8 +694,11 @@
                         </RadioButton>
                     </StackPanel>
                 </Border>
-                <Grid Width="300" Margin="16,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center"
+                <Grid Margin="16,0,0,0" VerticalAlignment="Center"
                       Visibility="{Binding ShowFinished, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition MaxWidth="300" />
+                    </Grid.ColumnDefinitions>
                     <TextBox x:Name="SearchBox" Style="{StaticResource MaterialDesignOutlinedTextBox}"
                              Padding="34,7,12,7" FontSize="14"
                              materialDesign:HintAssist.Hint="{Binding SearchPlaceholder}"
@@ -677,27 +754,8 @@
                                 <KeyBinding Key="Enter" Modifiers="Control" Command="{Binding StartNewTaskCommand}" />
                             </TextBox.InputBindings>
                         </TextBox>
-                        <DockPanel Margin="0,6,0,0">
-                            <Button DockPanel.Dock="Right" Style="{StaticResource MaterialDesignRaisedButton}" Height="32" Padding="16,0"
-                                    Margin="12,0,0,0" Focusable="False"
-                                    Content="{Binding NewTaskStartLabel}" Command="{Binding StartNewTaskCommand}"
-                                    AutomationProperties.AutomationId="NewTaskStart" />
-                            <!-- In a group: where it starts. Work across repositories starts in any one of them (new-task-repo). -->
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0"
-                                        Visibility="{Binding NewTaskRepositories.Count, Converter={StaticResource PresenceToVisibilityConverter}}">
-                                <TextBlock x:Name="NewTaskRepoLabel" FontSize="13" Margin="0,0,8,0" VerticalAlignment="Center" Text="{Binding NewTaskRepositoryLabel}" />
-                                <ComboBox Style="{StaticResource MaterialDesignOutlinedComboBox}" Height="32" MinWidth="130" MaxWidth="220" Padding="10,4" FontSize="13"
-                                          VerticalContentAlignment="Center"
-                                          IsEnabled="{Binding IsNewTaskAvailable}" DisplayMemberPath="Label"
-                                          ItemsSource="{Binding NewTaskRepositories}" SelectedItem="{Binding NewTaskRepository}"
-                                          AutomationProperties.AutomationId="NewTaskRepoComboBox" AutomationProperties.LabeledBy="{Binding ElementName=NewTaskRepoLabel}">
-                                    <ComboBox.ItemContainerStyle>
-                                        <Style TargetType="ComboBoxItem" BasedOn="{StaticResource MaterialDesignComboBoxItemStyle}">
-                                            <Setter Property="IsEnabled" Value="{Binding CanStart}" />
-                                        </Style>
-                                    </ComboBox.ItemContainerStyle>
-                                </ComboBox>
-                            </StackPanel>
+                        <!-- The choice and 開始 go below the hint when the page is too narrow for both. -->
+                        <views:TextAndActionsPanel MinTextWidth="180" Margin="0,6,0,0">
                             <Grid VerticalAlignment="Center">
                                 <TextBlock Style="{StaticResource App.Muted}" FontSize="12" TextWrapping="Wrap" Text="{Binding NewTaskHint}"
                                            Visibility="{Binding IsNewTaskAvailable, Converter={StaticResource BooleanToVisibilityConverter}}"
@@ -707,7 +765,28 @@
                                            Visibility="{Binding NewTaskUnavailableText, Converter={StaticResource PresenceToVisibilityConverter}}"
                                            AutomationProperties.AutomationId="NewTaskUnavailableText" />
                             </Grid>
-                        </DockPanel>
+                            <DockPanel HorizontalAlignment="Right">
+                                <Button DockPanel.Dock="Right" Style="{StaticResource MaterialDesignRaisedButton}" Height="32" Padding="16,0"
+                                        Margin="12,0,0,0" Focusable="False"
+                                        Content="{Binding NewTaskStartLabel}" Command="{Binding StartNewTaskCommand}"
+                                        AutomationProperties.AutomationId="NewTaskStart" />
+                                <!-- In a group: where it starts. Work across repositories starts in any one of them (new-task-repo). -->
+                                <DockPanel Visibility="{Binding NewTaskRepositories.Count, Converter={StaticResource PresenceToVisibilityConverter}}">
+                                    <TextBlock x:Name="NewTaskRepoLabel" DockPanel.Dock="Left" FontSize="13" Margin="0,0,8,0" VerticalAlignment="Center" Text="{Binding NewTaskRepositoryLabel}" />
+                                    <ComboBox Style="{StaticResource MaterialDesignOutlinedComboBox}" Height="32" MaxWidth="220" Padding="10,4" FontSize="13"
+                                              VerticalContentAlignment="Center"
+                                              IsEnabled="{Binding IsNewTaskAvailable}" DisplayMemberPath="Label"
+                                              ItemsSource="{Binding NewTaskRepositories}" SelectedItem="{Binding NewTaskRepository}"
+                                              AutomationProperties.AutomationId="NewTaskRepoComboBox" AutomationProperties.LabeledBy="{Binding ElementName=NewTaskRepoLabel}">
+                                        <ComboBox.ItemContainerStyle>
+                                            <Style TargetType="ComboBoxItem" BasedOn="{StaticResource MaterialDesignComboBoxItemStyle}">
+                                                <Setter Property="IsEnabled" Value="{Binding CanStart}" />
+                                            </Style>
+                                        </ComboBox.ItemContainerStyle>
+                                    </ComboBox>
+                                </DockPanel>
+                            </DockPanel>
+                        </views:TextAndActionsPanel>
                     </StackPanel>
                 </Border>
             </GroupBox>
