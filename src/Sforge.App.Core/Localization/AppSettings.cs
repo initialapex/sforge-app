@@ -45,6 +45,12 @@ public sealed class AppSettings(string dataRoot, IFileSystem files) : IPermissio
     /// <inheritdoc />
     public void SavePermissionMode(PermissionMode mode) => WriteString(PermissionModeKey, mode.ToCliValue());
 
+    /// <summary>The saved model of new agents; <see cref="AgentModel.Default"/> when nothing usable is saved.</summary>
+    public AgentModel LoadModel() => throw new NotImplementedException();
+
+    /// <summary>Saves the model of new agents; a failed write throws the file system's exception.</summary>
+    public void SaveModel(AgentModel model) => throw new NotImplementedException();
+
     private string? ReadString(string key) =>
         ReadObject() is { } settings && settings[key] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
 
