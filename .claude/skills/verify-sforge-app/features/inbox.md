@@ -5,11 +5,15 @@ What waits for the developer, most urgent first, in four sections; an empty sect
 1. **agent 停下來了** (`stops`): permission prompts of app-started agent sessions (risky ones in warning style,
    deny the default button; an AskUserQuestion call is a question item instead, [ask.md](ask.md)), app sessions that ended with an error (detail with the exit code, 看記錄 opens its
    conversation at the end, 不用處理 takes the card away and leaves the agent idle, 重新啟動 agent resumes the session;
-   the card survives an app restart and goes when the agent runs again or with 不用處理), and terminal waits (a
-   terminal's agent waits, also beside a working agent of the app, with no card and no check item: the app cannot answer
+   the card survives an app restart and goes when the agent runs again or with 不用處理), review stops that wait
+   ([detail.md](detail.md): each of a mockup and a spec stop is an item with the banner's text and the time since it was
+   requested; 開啟 shows the 草圖 or the 規格 tab; it goes with the answer), and terminal waits (a
+   terminal's agent waits, also beside a working agent of the app, with no stop, no card and no check item: the app cannot answer
    it, 開啟工作區資料夾).
 2. **要你決定** (`decide`): one group per workspace with the Open questions of `sforge req show`; a card whose
-   `after` entry is still open is hidden. The cards can be answered only when the app has a session of its own in the
+   `after` entry is still open is hidden. While the workspace's app agent waits on an AskUserQuestion prompt, and after
+   the answer until that turn ends, the whole group is away and not counted (rail, row badge, group overview): the
+   question under agent 停下來了 is the one place to answer. A permission prompt alone keeps the cards. The cards can be answered only when the app has a session of its own in the
    workspace (any state); without one (its agent runs in a terminal or Claude Code Desktop, which the app cannot
    write to) they are read-only: question, options as text with 建議 and 理由, no 其他, and a hint row 這個工作區的
    agent 在終端機或 Claude Code Desktop 執行，請到那裡回答。 with 開啟工作區資料夾, no button. Picking an option or 其他
@@ -34,7 +38,7 @@ What waits for the developer, most urgent first, in four sections; an empty sect
    the remote after a fetch. 收尾 asks, then runs `sforge close <id>` in the repository; the list refreshes and a
    Snackbar says 已收尾 <title>, or the item shows 無法收尾：<message>.
 
-The rail shows the number of items (each prompt, failure, terminal wait and card, one per workspace for 要你驗收
+The rail shows the number of items (each prompt, failure, review stop, terminal wait and card, one per workspace for 要你驗收
 and 可以收尾) next to 收件匣; its name reads "收件匣，N 件待處理"; at 0 there is no number. The page reads 正在讀取…
 until every listed workspace has its details, then 沒有要你處理的事。agent 有需要時會出現在這裡。 when nothing waits.
 
@@ -64,6 +68,7 @@ minutes while a pr workspace is listed; checks never overlap and queue one more.
 | `InboxQuestion-<requestId>` and the other `InboxQuestion*` ids of [ask.md](ask.md) | An AskUserQuestion prompt |
 | `InboxFailed-<sessionId>` and `InboxFailed{Detail,Log,Dismiss,Restart}-<sessionId>` | A failed app session |
 | `InboxTerminal-<ws>`, `InboxTerminalOpenFolder-<ws>` | A terminal wait |
+| `InboxReviewStop-<ws>`, `InboxReviewStopOpen-<ws>` | A review stop and its 開啟; the second one of a workspace ends in `-2` |
 | `InboxDecisionGroup-<ws>`, `InboxDecisionGroupCount-<ws>`, `InboxSendAnswers-<ws>` | A workspace's decisions and its send button |
 | `InboxDecision{Sent,SendError,Confirm,ConfirmSend,ConfirmCancel,ReadOnlyHint,OpenFolder}-<ws>` | 已送出, the send error, the confirmation beside a terminal's agent, the read-only hint and its folder button |
 | `InboxCard-<ws>-<slug>` and `InboxCard{Question,Other,OtherText,Why,State,Hint,Locked}-<ws>-<slug>`, `InboxCardOption-<ws>-<slug>-<n>` (n from 0; a text on a read-only card) | A card; State is its chip |
@@ -88,6 +93,9 @@ state file. Delete the fixture folder afterwards.
 
 ## Cases
 
+### inbox.review-stop  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=inbox.review-stop"` (InboxReviewStopTests, ReviewStopPlacesTests).
+
 ### inbox.hub-permissions / inbox.hub-sessions / inbox.hub-drafts / inbox.hub-merges / inbox.agent-sessions / inbox.permission-live / inbox.merge-rule / inbox.merge-triggers  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (HubInboxTests, AgentSessionsTests,
   PermissionInboxTests with the real broker over MCP, MergeRuleTests with real git and a bare remote,
@@ -97,6 +105,20 @@ state file. Delete the fixture folder afterwards.
 ### inbox.sections / inbox.permission-card / inbox.failed-card / inbox.terminal-wait / inbox.cards / inbox.verify-item / inbox.close-item / inbox.page-states / inbox.rail-count / inbox.landing  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (InboxBuilderTests, WorkspaceCloserTests,
   InboxViewModelTests, ShellInboxTests).
+
+### inbox.question-one-block / inbox.question-after-answer / inbox.question-terminal-wait  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (InboxQuestionBlockTests).
+
+### inbox.live-question-one-block  [agent]
+- Preconditions: the probe repository and launch of [chat-panel.md](chat-panel.md) (haiku, a DevTools port), a workspace
+  A whose Open holds two questions. The app lands on the inbox: select `NavWorkspaces` before `WorkspaceChat-<A>`.
+- Steps:
+  1. Ask A's agent to call AskUserQuestion once with the same two questions, change no file, and after the answer run
+     `sleep 20` before it replies -> `InboxSection-stops` has the question, no `InboxSection-decide`, `NavInboxCount` 1;
+     A's row has no `WorkspaceBadge-decide-<A>`; its detail has no `DetailBannerOpenCount`.
+  2. Answer it -> while the agent works there is still no `InboxSection-decide` and no `NavInboxCount`.
+  3. After the turn ends -> `InboxCard-<A>-<slug>` of both, `NavInboxCount` 2.
+- Evidence: UI trees and screenshots of each step.
 
 ### inbox.line-source  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=inbox.line-source"` (LineDecisionTests, OpenThreadViewTests).
