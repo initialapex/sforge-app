@@ -15,6 +15,12 @@ public interface IArchiveReader
     /// <summary><c>sforge archive show &lt;id&gt; --json</c> in the repository; TooOld when the exe has no archive command.</summary>
     Task<CliResult<ArchivedTaskDetail>> ShowAsync(string taskId, CancellationToken cancellationToken = default);
 
+    /// <summary>The same for <paramref name="repository"/>, any one of the open group (finished-multi-repo). One that knows a single repository ignores it.</summary>
+    Task<CliResult<IReadOnlyList<ArchivedTask>>> ListAsync(string repository, CancellationToken cancellationToken = default) => ListAsync(cancellationToken);
+
+    /// <summary>The same for <paramref name="repository"/>, any one of the open group. One that knows a single repository ignores it.</summary>
+    Task<CliResult<ArchivedTaskDetail>> ShowAsync(string repository, string taskId, CancellationToken cancellationToken = default) => ShowAsync(taskId, cancellationToken);
+
     /// <summary>The archive folder of <paramref name="taskId"/> (<c>&lt;repository&gt;\.sforge\archive\&lt;id&gt;</c>); null before <see cref="Use"/>.</summary>
     string? FolderOf(string taskId);
 }

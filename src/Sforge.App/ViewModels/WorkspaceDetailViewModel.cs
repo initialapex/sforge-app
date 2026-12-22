@@ -21,6 +21,9 @@ public interface IWorkspaceOpener
 {
     void Open(string workspaceId);
 
+    /// <summary>The same at <paramref name="tab"/> (row-target). One that knows no tabs ignores it.</summary>
+    void Open(string workspaceId, DetailTab tab) => Open(workspaceId);
+
     /// <summary>Shows a finished workshop of the archive read-only (finished-design).</summary>
     void OpenFinished(string taskId);
 }
@@ -107,6 +110,15 @@ public sealed record BannerViewModel(BannerState State, string StateText, string
     public ReviewStopKind? ActionStop { get; init; }
 
     public string? OpenCountText { get; init; }
+
+    /// <summary>True when the workspace is merged: 收尾 shows (DetailClose).</summary>
+    public bool CanClose { get; init; }
+
+    /// <summary>True when its agent failed: 重新啟動 agent shows (DetailRestart).</summary>
+    public bool CanRestart { get; init; }
+
+    /// <summary>True when its agent failed: 不用處理 shows (DetailDismiss).</summary>
+    public bool CanDismiss { get; init; }
 }
 
 /// <summary>
@@ -195,6 +207,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
 
     // The repository the page was opened in: its workspace id may also name one of another repository of the group.
     private RepositoryHome _home;
+    private readonly IWorkspaceCloser? _closer;
     private readonly IWorkspaceDetailSource _details;
     private readonly INavigationService _navigation;
     private readonly IFolderOpener _folders;
@@ -304,7 +317,8 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         IReviewStopStore? stops = null,
         ISketchStore? sketches = null,
         ISketchRenderer? renderer = null,
-        IMockupCapture? capture = null)
+        IMockupCapture? capture = null,
+        IWorkspaceCloser? closer = null)
     {
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(localizer);
@@ -325,6 +339,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         _files = files;
         _links = links;
         _sessions = sessions;
+        _closer = closer;
         _stops = stops;
         Review = new SpecReviewViewModel(hub, reviews, conversations, notifications, chat, localizer, time, stops);
         Review.StopAnswered += (_, _) => ReadStops();
@@ -615,6 +630,42 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             ShowChat(focus);
         }
     }
+
+    /// <summary>True between 收尾 of the banner and its answer.</summary>
+    [ObservableProperty]
+    private bool _isConfirmingClose;
+
+    /// <summary>無法收尾：… (DetailCloseError); null otherwise.</summary>
+    [ObservableProperty]
+    private string? _closeError;
+
+    /// <summary>無法重新啟動 agent：… (DetailRestartError); null otherwise.</summary>
+    [ObservableProperty]
+    private string? _restartError;
+
+    /// <summary>The name of the workspace's repository (DetailRepo); null without a group.</summary>
+    [ObservableProperty]
+    private string? _repositoryText;
+
+    /// <summary>DetailClose: asks for the confirmation.</summary>
+    [RelayCommand]
+    private void AskClose() => throw new NotImplementedException();
+
+    /// <summary>DetailCloseCancel.</summary>
+    [RelayCommand]
+    private void CancelClose() => throw new NotImplementedException();
+
+    /// <summary>DetailCloseConfirm: closes the workspace in its own repository.</summary>
+    [RelayCommand]
+    private Task ConfirmCloseAsync() => throw new NotImplementedException(_closer?.ToString());
+
+    /// <summary>DetailRestart: starts the failed agent again.</summary>
+    [RelayCommand]
+    private Task RestartAgentAsync() => throw new NotImplementedException();
+
+    /// <summary>DetailDismiss: the failure needs nothing.</summary>
+    [RelayCommand]
+    private void DismissFailure() => throw new NotImplementedException();
 
     /// <summary>The banner's "另有 N 項待決定" chip: opens 規格.</summary>
     [RelayCommand]

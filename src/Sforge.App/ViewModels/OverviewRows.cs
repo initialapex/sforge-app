@@ -15,6 +15,18 @@ public sealed record InboxTarget(string Repository, InboxSectionKey Section, str
 /// <summary>The workspace's detail page.</summary>
 public sealed record WorkspaceTarget(string Repository, string WorkspaceId) : OverviewTarget(Repository);
 
+/// <summary>The workspace's detail page at the tab where its most urgent matter is handled (row-target).</summary>
+public sealed record DetailTarget(string Repository, string WorkspaceId, DetailTab Tab) : OverviewTarget(Repository);
+
+/// <summary>The finished workshop, read-only.</summary>
+public sealed record FinishedTarget(string Repository, string TaskId) : OverviewTarget(Repository);
+
+/// <summary>The 對話 page with the session selected (row-target).</summary>
+public sealed record ChatTarget(string Repository, Guid SessionId) : OverviewTarget(Repository);
+
+/// <summary>The workspace's conversation in the chat panel (對話 of a row).</summary>
+public sealed record WorkspaceChatTarget(string Repository, string WorkspaceId) : OverviewTarget(Repository);
+
 /// <summary>The issue on the Issues page, selected.</summary>
 public sealed record IssueTarget(string Repository, int Number) : OverviewTarget(Repository);
 
@@ -85,6 +97,46 @@ public sealed record OverviewWorkspace(
     public string StateKey { get; init; } = "idle";
 
     public IReadOnlyList<PhaseSegment> Segments { get; init; } = [];
+
+    public WorkRowKind Kind { get; init; }
+
+    /// <summary>The session of a chat or a new task; null for a workspace.</summary>
+    public Guid? SessionId { get; init; }
+
+    /// <summary>The repository's folder, which every action of the row passes on.</summary>
+    public string RepositoryPath { get; init; } = string.Empty;
+
+    /// <summary>對話 · 沒有工作區 or 新工作; null for a workspace.</summary>
+    public string? KindText { get; init; }
+
+    /// <summary>True when the row waits for the developer: it is tinted and says why (overview-list).</summary>
+    public bool IsWaiting { get; init; }
+
+    /// <summary>The most urgent matter (OverviewWorkspaceReason-…); null when nothing waits.</summary>
+    public string? ReasonText { get; init; }
+
+    /// <summary>"另有 …" (OverviewWorkspaceOther-…); null when nothing else waits.</summary>
+    public string? OtherText { get; init; }
+
+    public bool CanClose { get; init; }
+
+    public bool CanRestart { get; init; }
+
+    public bool CanDismiss { get; init; }
+
+    /// <summary>True between 收尾 and its answer: the row asks for the confirmation.</summary>
+    public bool IsConfirmingClose { get; init; }
+
+    /// <summary>無法收尾：…; null otherwise.</summary>
+    public string? CloseError { get; init; }
+
+    /// <summary>無法重新啟動 agent：…; null otherwise.</summary>
+    public string? RestartError { get; init; }
+
+    /// <summary>"開啟 PR #n ↗" or "開啟 MR !n ↗" while a PR / MR card waits; null otherwise.</summary>
+    public string? OpenPrText { get; init; }
+
+    public IRelayCommand? OpenPrCommand { get; init; }
 
     public string AccessibleName => $"{Title}, {Repository}, {Phase}, {StateText}";
 }

@@ -56,6 +56,13 @@ public interface IConversations
         Task.FromResult<Guid?>(null);
 
     /// <summary>
+    /// The same in <paramref name="repository"/> (null: the current one), also while another one is open (new-task-repo).
+    /// One that knows a single repository ignores it.
+    /// </summary>
+    Task<Guid?> StartNewTaskAsync(string? repository, string request, CancellationToken cancellationToken = default) =>
+        StartNewTaskAsync(request, cancellationToken);
+
+    /// <summary>
     /// Starts a chat that opens a new task for issue <paramref name="number"/> (start-from-issue): like
     /// <see cref="StartNewTaskAsync"/>, with <see cref="NewTaskPrompt.ComposeForIssue"/> as its first message. Returns the
     /// new session id, or null when it could not start; one that cannot start new tasks always answers null.

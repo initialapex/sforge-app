@@ -281,6 +281,7 @@ public partial class App : Application
             new RepositoryWatcher(),
             sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton<OpenGroup>();
+        services.AddSingleton<ICollapsedRepositories>(sp => new CollapsedRepositories(options.DataRoot, sp.GetRequiredService<IFileSystem>()));
         services.AddSingleton<IOpenGroup>(sp => sp.GetRequiredService<OpenGroup>());
         services.AddSingleton<IReferenceSource>(sp => sp.GetRequiredService<OpenGroup>());
 
@@ -333,7 +334,11 @@ public partial class App : Application
             sp.GetRequiredService<ILinkOpener>(),
             sp.GetRequiredService<IConversations>(),
             sp.GetRequiredService<IAgentSessions>(),
-            sp.GetRequiredService<IClaudeAvailability>()));
+            sp.GetRequiredService<IClaudeAvailability>(),
+            sp.GetRequiredService<IOpenGroup>(),
+            sp.GetRequiredService<IWorkspaceCloser>(),
+            sp.GetRequiredService<ICollapsedRepositories>(),
+            sp.GetRequiredService<IFileSystem>()));
         // The workspace detail (screen D) shows one workspace at a time and subscribes once, like the list. Its 規格
         // tab keeps line comments in the worktree's .sforge/review.json (feature F).
         services.AddSingleton<IReviewStore, ReviewStore>();
@@ -383,7 +388,8 @@ public partial class App : Application
                 sp.GetRequiredService<IFileSystem>(),
                 sp.GetRequiredService<Localizer>()),
             sp.GetRequiredService<OverviewViewModel>(),
-            sp.GetRequiredService<IOverviewTargets>()));
+            sp.GetRequiredService<IOverviewTargets>(),
+            sp.GetRequiredService<WorkspacesViewModel>()));
 
         return builder.Build();
     }

@@ -38,6 +38,8 @@ public sealed partial class OverviewViewModel : ObservableObject
     private readonly Localizer _localizer;
     private readonly TimeProvider _time;
     private readonly ILinkOpener? _links;
+    private readonly IWorkspaceCloser? _closer;
+    private readonly IAgentSessions? _sessions;
 
     // What the last read of the issues gave, by repository; one without an entry was not read yet.
     private readonly Dictionary<string, CliResult<IssueList>> _issueResults = new(RepositoryPaths.Comparer);
@@ -60,7 +62,9 @@ public sealed partial class OverviewViewModel : ObservableObject
         IFileSystem files,
         Localizer localizer,
         TimeProvider time,
-        ILinkOpener? links = null)
+        ILinkOpener? links = null,
+        IWorkspaceCloser? closer = null,
+        IAgentSessions? sessions = null)
     {
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(groups);
@@ -72,6 +76,8 @@ public sealed partial class OverviewViewModel : ObservableObject
         _localizer = localizer;
         _time = time;
         _links = links;
+        _closer = closer;
+        _sessions = sessions;
         hub.Changed += (_, e) =>
         {
             if (!e.IsConversationOnly)
@@ -124,6 +130,14 @@ public sealed partial class OverviewViewModel : ObservableObject
     /// <summary>The sum of the inbox counts.</summary>
     [ObservableProperty]
     private int _waitingCount;
+
+    /// <summary>"N 件等你" (OverviewWaitingCount); null when nothing waits.</summary>
+    [ObservableProperty]
+    private string? _waitingText;
+
+    /// <summary>"✓ 沒有事等你。…" (OverviewNothingWaiting); null while something waits or is still read.</summary>
+    [ObservableProperty]
+    private string? _nothingWaitingText;
 
     /// <summary>"不含讀不到的 X" or "還在讀 X…"; null when every repository was read.</summary>
     [ObservableProperty]
@@ -232,6 +246,26 @@ public sealed partial class OverviewViewModel : ObservableObject
         _showsAllIssues = !_showsAllIssues;
         Build(_hub.State);
     }
+
+    /// <summary>OverviewClose-…: the row asks for the confirmation.</summary>
+    [RelayCommand]
+    private void Close(OverviewWorkspace row) => throw new NotImplementedException();
+
+    /// <summary>OverviewCloseCancel-….</summary>
+    [RelayCommand]
+    private void CancelClose(OverviewWorkspace row) => throw new NotImplementedException();
+
+    /// <summary>OverviewCloseConfirm-…: closes the workspace in the row's repository; the app stays where it is.</summary>
+    [RelayCommand]
+    private Task ConfirmCloseAsync(OverviewWorkspace row) => throw new NotImplementedException(_closer?.ToString());
+
+    /// <summary>OverviewRestart-…: starts the row's failed agent again.</summary>
+    [RelayCommand]
+    private Task RestartAsync(OverviewWorkspace row) => throw new NotImplementedException(_sessions?.ToString());
+
+    /// <summary>OverviewDismiss-…: the row's failure needs nothing.</summary>
+    [RelayCommand]
+    private void Dismiss(OverviewWorkspace row) => throw new NotImplementedException();
 
     [RelayCommand]
     private void Edit() => EditRequested?.Invoke(this, EventArgs.Empty);

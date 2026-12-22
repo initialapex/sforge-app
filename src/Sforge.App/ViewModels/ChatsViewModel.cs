@@ -406,6 +406,10 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
         }
     }
 
+    /// <summary>不用處理 on a failed chat, next to 再試一次: it no longer waits, the conversation stays (chat-failure-dismiss).</summary>
+    [RelayCommand]
+    private void DismissFailure() => throw new NotImplementedException();
+
     partial void OnSearchTextChanged(string value) => Build(_hub.State);
 
     // Opening a conversation shows its chip as seen; leaving an empty draft removes it.

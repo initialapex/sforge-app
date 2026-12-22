@@ -4,8 +4,10 @@ using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Sforge.App.Core.Cli;
+using Sforge.App.Core.Groups;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Localization;
+using Sforge.App.Core.Setup;
 using Sforge.App.Services;
 
 namespace Sforge.App.ViewModels;
@@ -40,6 +42,12 @@ public partial class WorkspacesViewModel : ObservableObject
     private readonly IConversations? _conversations;
     private readonly IAgentSessions? _sessions;
     private readonly IClaudeAvailability? _claude;
+
+    // The repository sections of an open group (workspaces-multi-repo).
+    private readonly IOpenGroup? _groups;
+    private readonly IWorkspaceCloser? _closer;
+    private readonly ICollapsedRepositories? _collapsed;
+    private readonly IFileSystem? _files;
 
     // The new-task texts of the group's repositories that are not shown.
     private readonly KeptByRepository<string> _newTaskTexts;
@@ -136,6 +144,8 @@ public partial class WorkspacesViewModel : ObservableObject
     /// <summary>
     /// The container's constructor with the new-task box (new-task-entry): <paramref name="conversations"/> starts the
     /// chat, <paramref name="sessions"/> restarts a failed one, <paramref name="claude"/> says whether Claude Code was found.
+    /// <paramref name="groups"/> gives the repository sections, <paramref name="collapsed"/> which of them are closed,
+    /// <paramref name="files"/> whether a repository's folder is there, and <paramref name="closer"/> closes a merged workspace.
     /// </summary>
     public WorkspacesViewModel(
         ForgeHub hub,
@@ -148,9 +158,17 @@ public partial class WorkspacesViewModel : ObservableObject
         ILinkOpener? links,
         IConversations? conversations,
         IAgentSessions? sessions,
-        IClaudeAvailability? claude)
+        IClaudeAvailability? claude,
+        IOpenGroup? groups = null,
+        IWorkspaceCloser? closer = null,
+        ICollapsedRepositories? collapsed = null,
+        IFileSystem? files = null)
         : this(hub, source, localizer, time, opener, chat, archive, links)
     {
+        _groups = groups;
+        _closer = closer;
+        _collapsed = collapsed;
+        _files = files;
         _conversations = conversations;
         _sessions = sessions;
         _claude = claude;
@@ -183,6 +201,60 @@ public partial class WorkspacesViewModel : ObservableObject
 
     /// <summary>The groups that have workspaces, in the order 等你, 執行中, 閒置.</summary>
     public ObservableCollection<WorkspaceGroupViewModel> Groups { get; } = [];
+
+    /// <summary>One section per repository of the open group, in its order; empty without a group (workspaces-multi-repo).</summary>
+    public ObservableCollection<WorkspaceRepositoryViewModel> Repositories { get; } = [];
+
+    /// <summary>"✓ 沒有事等你。…" (WorkspacesNothingWaiting) of a single repository; null while something waits.</summary>
+    [ObservableProperty]
+    private string? _nothingWaitingText;
+
+    /// <summary>The repositories a new task can start in (NewTaskRepoComboBox); empty without a group.</summary>
+    [ObservableProperty]
+    private IReadOnlyList<RepositoryChoice> _newTaskRepositories = [];
+
+    /// <summary>Where the next new task starts: the current repository until the developer picks another one.</summary>
+    [ObservableProperty]
+    private RepositoryChoice? _newTaskRepository;
+
+    /// <summary>In a group: the row to open, which the window does after it switched to the row's repository.</summary>
+    public event EventHandler<OverviewTarget>? OpenRequested;
+
+    /// <summary>WorkspaceRepoToggle-…: collapses or expands the section; kept on this computer.</summary>
+    [RelayCommand]
+    private void ToggleRepository(WorkspaceRepositoryViewModel section) => throw new NotImplementedException(_collapsed?.ToString());
+
+    /// <summary>全部收合 or 全部展開 (WorkspaceReposToggleAll); null without a group.</summary>
+    [ObservableProperty]
+    private string? _toggleAllText;
+
+    /// <summary>WorkspaceReposToggleAll: collapses every section, or expands them when all are collapsed.</summary>
+    [RelayCommand]
+    private void ToggleAllRepositories() => throw new NotImplementedException();
+
+    /// <summary>WorkspaceRepoMore-…: shows every idle workspace of the section.</summary>
+    [RelayCommand]
+    private void ShowIdle(WorkspaceRepositoryViewModel section) => throw new NotImplementedException();
+
+    /// <summary>WorkspaceClose-…: the row asks for the confirmation.</summary>
+    [RelayCommand]
+    private void Close(WorkspaceRowViewModel row) => throw new NotImplementedException();
+
+    /// <summary>WorkspaceCloseCancel-….</summary>
+    [RelayCommand]
+    private void CancelClose(WorkspaceRowViewModel row) => throw new NotImplementedException();
+
+    /// <summary>WorkspaceCloseConfirm-…: closes the workspace in the row's repository.</summary>
+    [RelayCommand]
+    private Task ConfirmCloseAsync(WorkspaceRowViewModel row) => throw new NotImplementedException($"{_closer} {_groups} {_files} {OpenRequested}");
+
+    /// <summary>WorkspaceRestart-…: starts the row's failed agent again.</summary>
+    [RelayCommand]
+    private Task RestartAsync(WorkspaceRowViewModel row) => throw new NotImplementedException();
+
+    /// <summary>WorkspaceDismiss-…: the row's failure needs nothing.</summary>
+    [RelayCommand]
+    private void Dismiss(WorkspaceRowViewModel row) => throw new NotImplementedException();
 
     /// <summary>The number of workspaces of the selected filter (the rows the search leaves), shown next to the title.</summary>
     [ObservableProperty]
@@ -786,6 +858,34 @@ public sealed record WorkspaceGroupViewModel(string Key, string Title, int Count
 }
 
 /// <summary>
+/// The section of one repository of the open group: <see cref="StateText"/> "1 等你 · 2 執行中" also while it is
+/// collapsed, <see cref="MessageText"/> the one line of a repository without work or that cannot be read, and
+/// <see cref="Groups"/> its rows, the waiting ones first.
+/// </summary>
+public sealed record WorkspaceRepositoryViewModel(string Key, string Path, string StateText, string? MessageText, IReadOnlyList<WorkspaceGroupViewModel> Groups)
+{
+    public string AutomationId => "WorkspaceRepo-" + Key;
+
+    public bool IsCollapsed { get; init; }
+
+    /// <summary>"編輯專案組 ›" or "到檢查頁 ›" of one that cannot be read (WorkspaceRepoFix-…); null otherwise.</summary>
+    public string? FixText { get; init; }
+
+    /// <summary>"再顯示 N 個閒置" (WorkspaceRepoMore-…); null while all show.</summary>
+    public string? MoreText { get; init; }
+
+    // UI Automation names the list item after it.
+    public override string ToString() => Key;
+}
+
+/// <summary>A repository to start a new task in, by its name in the group.</summary>
+public sealed record RepositoryChoice(string Key, string Path)
+{
+    // The combo box and UI Automation show it.
+    public override string ToString() => Key;
+}
+
+/// <summary>
 /// One row of the list. <see cref="TimeText"/> is "最後更新 …" with the last activity of the agent whose state the row
 /// shows, null when none ever ran; <see cref="ShowTerminal"/> marks a row whose agent is a terminal's.
 /// </summary>
@@ -806,6 +906,37 @@ public sealed record WorkspaceRowViewModel(
 
     /// <summary>True when the workspace's app session ended on its own: state 已停止（錯誤）, red dot and border, first in 等你.</summary>
     public bool IsFailed { get; init; }
+
+    /// <summary>What the AutomationIds of the row end in: the id, and in a group "&lt;repo&gt;-&lt;id&gt;".</summary>
+    public string Key { get; init; } = Id;
+
+    /// <summary>The folder of the row's repository, which every action passes on; null for the only one.</summary>
+    public string? Repository { get; init; }
+
+    /// <summary>The most urgent matter (WorkspaceReason-…); null when nothing waits.</summary>
+    public string? ReasonText { get; init; }
+
+    /// <summary>"另有 …" (WorkspaceOther-…); null when nothing else waits.</summary>
+    public string? OtherText { get; init; }
+
+    public bool CanClose { get; init; }
+
+    public bool CanRestart { get; init; }
+
+    public bool CanDismiss { get; init; }
+
+    public bool IsConfirmingClose { get; init; }
+
+    /// <summary>無法收尾：…; null otherwise.</summary>
+    public string? CloseError { get; init; }
+
+    /// <summary>無法重新啟動 agent：…; null otherwise.</summary>
+    public string? RestartError { get; init; }
+
+    /// <summary>"開啟 PR #n ↗" or "開啟 MR !n ↗" while a PR / MR card waits (WorkspaceOpenPr-…); null otherwise.</summary>
+    public string? OpenPrText { get; init; }
+
+    public IRelayCommand? OpenPrCommand { get; init; }
 
     // UI Automation names the list item after it.
     public override string ToString() => Title;
@@ -863,6 +994,12 @@ public sealed record FinishedRowViewModel(
     string ClosedText,
     string? DurationText)
 {
+    /// <summary>What the AutomationIds of the row end in: the id, and in a group "&lt;repo&gt;-&lt;id&gt;".</summary>
+    public string Key { get; init; } = Id;
+
+    /// <summary>The name of the row's repository (FinishedRepo-…); null without a group.</summary>
+    public string? RepositoryText { get; init; }
+
     /// <summary>✓ for merged and released, ✕ for abandoned: the result never rests on color alone.</summary>
     public string ResultGlyph => ResultKey == "abandoned" ? "✕" : "✓";
 
