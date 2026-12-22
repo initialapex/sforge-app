@@ -16,7 +16,7 @@ What waits for the developer, most urgent first, in four sections; an empty sect
    with text keeps a draft in the hub (it survives a page change, not an app restart, and drops answers whose
    question left Open). 送出回答（n） sends one message to the workspace's app agent (`IConversations.SendAsync`,
    which resumes an ended session): the header 我對 <id> 的 Open 問題的回答（請寫進 Decisions，by: developer）： and a
-   line `- <slug>（<question>）：<answer>` per answered card. While a terminal's agent is active there it first shows
+   line `- <slug>（<question>）：<answer>` per answered card. While a terminal's agent or a visiting chat is active there it first shows
    the chat composer's warning in place of the button, with 仍要送出 and 取消 (the default; Esc cancels). A sent group
    keeps its picks, reads ✓ 已送出 HH:mm (M/d HH:mm on another day; kept with the draft), its cards' chips read
    已送出, and the button waits for a changed pick (a changed card reads 已選，待送出; the next send sends every

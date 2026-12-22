@@ -23,15 +23,16 @@ that applies: a prompt of the app's agent -> 等你 "agent 等你允許：<tool>
 「到卡片」 (its card on 概要, see Agent cards); the app's agent failed -> 失敗 "agent 意外結束了，等你處理" 「看記錄」 (the conversation at its end); a
 mockup stop waits -> 等你 "等你審查 mockup v<N>" 「看 mockup」 (the newest waiting version); a spec stop waits -> 等你
 "等你審查規格，準備定稿" (spec-final) or "等你確認 N 個低信心項目" (spec-mid) 「到規格」 (規格 at the first item to
-check); a terminal's agent waits -> 等你 "agent 在終端機等你回覆，請回到終端機", no button; Open entries not locked by `after:`
+check); a terminal's agent waits -> 等你 "agent 在終端機等你回覆，請回到終端機", no button; a visiting chat of the
+app waits ([workspaces.md](workspaces.md)) -> 等你 "app 的另一個對話在這個工作區等你回覆" 「看對話」 (that chat); Open entries not locked by `after:`
 -> 等你 "等你決定 N 項" 「到規格」, even while an agent works; phase verify with manual cases without a result at HEAD
--> 等你 "等你手動檢查 N 個 case" 「開始驗收」; the app's agent works -> 執行中 "agent 正在工作" 「看對話」 (outlined); a
+-> 等你 "等你手動檢查 N 個 case" 「開始驗收」; the app's agent, or a visiting chat, works -> 執行中 "agent 正在工作" 「看對話」 (outlined); a
 terminal's works -> 執行中 "agent 正在工作（終端機）", no button; neither agent runs a turn but a background subagent of
 the app's session, else of a terminal's session, still runs -> 執行中 "subagent 正在工作" (the app's: 「看對話」; a
 terminal's: no button, timed) and line 2 reads phase · "subagent: <name after the last ':'> - <the Agent call's
 description>", plus " (另 N 個)" when more run, the oldest named; the workspace is in the inbox's merged list ->
 已完成 "PR 已合併", no button; else 閒置 "agent 閒置中，沒有等你的事" with 「看對話」 only when the app has a session
-of the workspace. When a rule before the Open rule (a stop included) wins while Open entries wait, the chip "另有 N 項待決定 ›"
+of the workspace or a chat visits it. When a rule before the Open rule (a stop included) wins while Open entries wait, the chip "另有 N 項待決定 ›"
 (`DetailBannerOpenCount`) opens 規格.
 
 - 概要: 目標 (Goal, 16 px), three numbers (Decisions, 待決定 — orange while > 0 —, 驗收 case 通過
@@ -102,7 +103,7 @@ would be lost: `sforge abandon <id> --json` without --yes in the main checkout (
 per commit (short sha + subject; scrolls after 6) or "沒有會遺失的 commit：分支上的 commit 都已經在 <base> 裡。",
 "另有 N 個檔案的修改還沒 commit，也會遺失。" when git status lists files (the CLI removes the worktree with --force), a
 note when the app has a running agent session there (stopped before the delete), an amber warning when a terminal's
-agent works or waits there (abandon stays allowed), and 原因（選填）. A failed read shows the message with 重試 and keeps
+agent, or a visiting chat of the app, works or waits there (abandon stays allowed and stops neither), and 原因（選填）. A failed read shows the message with 重試 and keeps
 放棄工作區 disabled. Focus starts on 取消; Esc cancels; there is no default button.
 
 放棄工作區 ends the app's claude of the workspace (`IAgentSessions.EndWorkspaceSessionAsync`: Windows refuses to delete
@@ -256,7 +257,7 @@ in 待決定 (one hub draft) and goes with 送出 review. Its card in 待決定 
 | `SpecReviewBar`, `SpecSectionChips`, `SectionNav-<Goal\|Open\|Decisions\|Acceptance>`, `SpecSection_Open` | 規格: the two-row review bar, the chip strip of its first row, its section chips, the 待決定 heading |
 | `ChangesOnlyToggle`, `ReviewStatus`, `ReviewDraftCount`, `ReviewSubmit`, `SpecTabDraftCount` | 只看變更 (n), status text, "N 則留言 · N 個回答", 送出 review, the "N 草稿" tab badge (its Name: "N 草稿：N 則留言 · N 個回答") |
 | `ReviewSubmitPanel`, `ReviewOverallComment`, `ReviewSubmitConfirm`, `ReviewSubmitCancel` | The submit panel |
-| `ReviewConfirm`, `ReviewConfirmSend`, `ReviewConfirmCancel` | The confirmation beside a terminal's agent |
+| `ReviewConfirm`, `ReviewConfirmSend`, `ReviewConfirmCancel` | The confirmation beside a terminal's agent or a visiting chat |
 | `ReviewError`, `ReviewRetry`, `ReviewNoSession`, `ReviewStartSession` | Send failed + 重試; no session + 啟動 lead (opens the chat panel) |
 | `CommentAdd-<anchor>`, `CommentBox-<anchor>`, `CommentBoxAdd-<anchor>`, `CommentBoxCancel-<anchor>` | The + of a line and its comment box |
 | `Thread-<c>`, `CommentText-<c>`, `CommentState-<c>`, `CommentEdit-<c>`, `CommentDelete-<c>`, `CommentEditBox-<c>`, `CommentEditSave-<c>`, `CommentEditCancel-<c>` | A thread and its root comment (`<c>` = c1, c2, … of review.json) |

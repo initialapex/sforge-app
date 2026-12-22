@@ -91,6 +91,9 @@ public sealed record BannerViewModel(BannerState State, string StateText, string
 
     public ChatFocus? ActionFocus { get; init; }
 
+    /// <summary>The chat of another workspace that the message is about, for the button to open; null: this workspace's own (visiting-agent-link).</summary>
+    public Guid? ActionSession { get; init; }
+
     /// <summary>The request id of the waiting card 到卡片 goes to (workshop-answer-design); null for other actions.</summary>
     public string? ActionCard { get; init; }
 
@@ -593,6 +596,14 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         else if (Banner?.ActionTab is { } tab)
         {
             SelectedTab = tab;
+        }
+        else if (Banner?.ActionSession is { } visitor)
+        {
+            // This workspace may have a conversation of its own that is not the one at work here.
+            if (_home.IsCurrent)
+            {
+                _chat?.ShowSession(visitor);
+            }
         }
         else if (Banner?.ActionFocus is { } focus)
         {
@@ -1146,7 +1157,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         HubState state, WorkspaceInfo workspace, WorkspaceStatus status, ReqView req, int waitingManual, ReviewStop? mockupStop, ReviewStop? specStop, int lowCount)
     {
         var unlocked = req.Open.Count(o => !IsLocked(o, req.Open));
-        var (bannerState, text, timed, action) = Rule(state, workspace.Id, status, unlocked, waitingManual, mockupStop, specStop, lowCount);
+        var (bannerState, text, timed, action) = Rule(state, workspace, status, unlocked, waitingManual, mockupStop, specStop, lowCount);
         var time = timed && status.At is { } at
             ? _localizer.Format("workspaces.updated", WorkspacesViewModel.Ago(_localizer, _time, at))
             : null;
@@ -1175,6 +1186,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         {
             ActionTab = action?.Tab,
             ActionFocus = action?.Focus,
+            ActionSession = action?.Focus is null ? null : status.VisitorId,
             ActionCard = action?.Card,
             ActionStop = action?.Stop,
             OpenCountText = !isOpenRule && unlocked > 0 ? _localizer.Format("wsBanner.openCount", unlocked) : null,
@@ -1194,9 +1206,9 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
 
     // (state, message, whether line 2 shows the update time, the button) of the first rule that applies.
     private (BannerState State, string Text, bool Timed, (string TextKey, DetailTab? Tab, ChatFocus? Focus, string? Card, ReviewStopKind? Stop)? Action) Rule(
-        HubState state, string workspaceId, WorkspaceStatus status, int unlockedOpen, int waitingManual, ReviewStop? mockupStop, ReviewStop? specStop, int lowCount)
+        HubState state, WorkspaceInfo workspace, WorkspaceStatus status, int unlockedOpen, int waitingManual, ReviewStop? mockupStop, ReviewStop? specStop, int lowCount)
     {
-        var session = WorkspaceSessions.Find(state, workspaceId);
+        var session = WorkspaceSessions.Find(state, workspace.Id);
         if (session is not null && state.Permissions.FirstOrDefault(p => p.Ask.SessionId == session.SessionId) is { } permission)
         {
             var waits = permission.Ask.Questions is { } questions
@@ -1229,6 +1241,11 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         // The app's own wait is the permission prompt above.
         if (status.Activity == SessionActivity.Waiting)
         {
+            if (status.VisitorId is not null)
+            {
+                return (BannerState.Waiting, _localizer.Get("wsSummary.now.visitorWaiting"), false, ("wsSummary.now.showChat", null, ChatFocus.None, null, null));
+            }
+
             return (BannerState.Waiting, _localizer.Get("wsSummary.now.terminalWaiting"), true, null);
         }
 
@@ -1254,13 +1271,13 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         }
 
         // Finished: the PR is merged, as the inbox's merge check reports (finished-source decision); no button.
-        if (state.Merged.Contains(workspaceId, StringComparer.Ordinal))
+        if (state.Merged.Contains(workspace.Id, StringComparer.Ordinal))
         {
             return (BannerState.Finished, _localizer.Get("wsBanner.merged"), true, null);
         }
 
         return (BannerState.Idle, _localizer.Get("wsSummary.now.idle"), true,
-            session is null ? null : ("wsSummary.now.showChat", null, ChatFocus.None, null, null));
+            session is null && WorkspaceSessions.VisitorOf(state, workspace) is null ? null : ("wsSummary.now.showChat", null, ChatFocus.None, null, null));
     }
 
     // The prompts the workspace's app session waits on, oldest first (card-place, card-scope, permission-in-workshop),

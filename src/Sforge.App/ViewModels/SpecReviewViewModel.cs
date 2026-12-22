@@ -86,6 +86,7 @@ public sealed partial class SpecReviewViewModel : ObservableObject
         _stops = stops;
         Texts = new SpecReviewTexts(localizer);
         _changesOnlyText = Texts.ChangesOnly;
+        _confirmText = OtherAgentTexts.Question(localizer, OtherAgent.Terminal);
     }
 
     /// <summary>The fixed labels of the review UI.</summary>
@@ -176,9 +177,13 @@ public sealed partial class SpecReviewViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(SubmitCommand), nameof(ConfirmSubmitCommand), nameof(RetryCommand))]
     private bool _isSending;
 
-    /// <summary>True while the confirmation beside a terminal's agent waits (the inbox's send-beside-terminal rule).</summary>
+    /// <summary>True while the confirmation beside another agent waits (the inbox's send-beside-terminal rule).</summary>
     [ObservableProperty]
     private bool _isConfirming;
+
+    /// <summary>The confirmation's question, which names whose agent works there already.</summary>
+    [ObservableProperty]
+    private string _confirmText;
 
     /// <summary>Set when the last submit did not reach the agent; the drafts stay.</summary>
     [ObservableProperty]
@@ -610,12 +615,13 @@ public sealed partial class SpecReviewViewModel : ObservableObject
 
     private bool CanSubmit() => HasSession && !IsSending && (DraftCount > 0 || AnswerCount > 0);
 
-    // send-beside-terminal: beside a terminal's agent the developer confirms first, as the inbox does.
+    // send-beside-terminal: beside another agent the developer confirms first, as the inbox does.
     [RelayCommand(CanExecute = nameof(CanSend))]
     private async Task ConfirmSubmitAsync()
     {
-        if (_workspaceId is { } id && _home.IsTerminalAgentActive(id))
+        if (_workspaceId is { } id && _home.OtherAgentActiveIn(id) is not OtherAgent.None and var other)
         {
+            ConfirmText = OtherAgentTexts.Question(_localizer, other);
             IsConfirming = true;
             return;
         }
@@ -628,7 +634,7 @@ public sealed partial class SpecReviewViewModel : ObservableObject
     [RelayCommand]
     private void CancelSubmit() => IsSubmitPanelOpen = false;
 
-    /// <summary>仍要送出 beside a terminal's agent.</summary>
+    /// <summary>仍要送出 beside another agent.</summary>
     [RelayCommand]
     private async Task ConfirmSendAsync()
     {
@@ -650,7 +656,7 @@ public sealed partial class SpecReviewViewModel : ObservableObject
     {
         if (_workspaceId is { } id)
         {
-            _chat?.Show(id);
+            _chat?.ShowToStart(id);
         }
     }
 
@@ -1235,8 +1241,6 @@ public sealed class SpecReviewTexts(Localizer localizer)
     public string OutdatedTitle { get; } = localizer.Get("review.outdatedTitle");
 
     public string OpenHint { get; } = localizer.Get("review.openHint");
-
-    public string ConfirmText { get; } = localizer.Get("chat.confirm.question");
 
     public string ConfirmSend { get; } = localizer.Get("inbox.confirm.send");
 

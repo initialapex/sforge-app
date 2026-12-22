@@ -119,7 +119,7 @@ public sealed partial class WorkspaceAbandonDialogViewModel : ObservableObject
     [ObservableProperty]
     private string? _agentNoteText;
 
-    /// <summary>A terminal's agent works or waits in the workspace (DetailAbandonTerminalWarning).</summary>
+    /// <summary>A terminal's agent, or the app's chat of another workspace, works or waits in the workspace (DetailAbandonTerminalWarning).</summary>
     [ObservableProperty]
     private string? _terminalWarningText;
 
@@ -158,12 +158,7 @@ public sealed partial class WorkspaceAbandonDialogViewModel : ObservableObject
         AgentNoteText = state is not null && WorkspaceSessions.Find(state, _workspaceId) is { State: AgentSessionState.Running }
             ? _localizer.Get("detail.abandon.agentNote")
             : null;
-        TerminalWarningText = (state is null || workspace is null ? null : WorkspaceSessions.TerminalAgentOf(state, workspace)?.Activity) switch
-        {
-            AgentActivity.Running => _localizer.Get("detail.abandon.terminalWorking"),
-            AgentActivity.Waiting => _localizer.Get("detail.abandon.terminalWaiting"),
-            _ => null,
-        };
+        TerminalWarningText = state is null || workspace is null ? null : OtherAgentWarning(state, workspace);
         var baseBranch = state?.Details.GetValueOrDefault(_workspaceId)?.Req?.Frontmatter.GetValueOrDefault("base");
 
         SetReading(true);
@@ -182,6 +177,19 @@ public sealed partial class WorkspaceAbandonDialogViewModel : ObservableObject
 
         Show(result, baseBranch);
     }
+
+    // Abandoning stops the workspace's own session only; any other agent in the folder is the developer's to stop.
+    private string? OtherAgentWarning(HubState state, WorkspaceInfo workspace) => WorkspaceSessions.TerminalAgentOf(state, workspace)?.Activity switch
+    {
+        AgentActivity.Running => _localizer.Get("detail.abandon.terminalWorking"),
+        AgentActivity.Waiting => _localizer.Get("detail.abandon.terminalWaiting"),
+        _ => WorkspaceSessions.VisitorOf(state, workspace) is not { } visitor ? null : WorkspaceSessions.TurnActivityOf(state, visitor) switch
+        {
+            SessionActivity.Working => _localizer.Get("detail.abandon.visitorWorking"),
+            SessionActivity.Waiting => _localizer.Get("detail.abandon.visitorWaiting"),
+            _ => null,
+        },
+    };
 
     /// <summary>重試 after a failed read.</summary>
     [RelayCommand(CanExecute = nameof(CanRetryRead))]

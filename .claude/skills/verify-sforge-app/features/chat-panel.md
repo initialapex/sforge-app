@@ -3,7 +3,8 @@
 The panel on the right shows the conversation with the lead agent of one workspace: the agent the app itself starts as
 a headless claude session in the workspace's worktree ([chat-session.md](chat-session.md)). It follows the workspace in
 focus: opening a detail page switches it, a row's 「對話」, an inbox item's title, 看記錄 and 看對話 switch
-it and expand it; every other page keeps the last one. Before any it reads 打開一個工作區就會在這裡看到它的 agent 對話.
+it and expand it; every other page keeps the last one. Of a workspace without a conversation of its own, those that
+expand it show the visiting chat of the app, if one is there; opening the detail page and 啟動 lead show its own. Before any it reads 打開一個工作區就會在這裡看到它的 agent 對話.
 A workspace that left the list keeps its conversation with a disabled composer until another is picked.
 
 The panel also shows a chat that has no workspace yet: a send from the workspaces page's new-task box, or a new task's
@@ -18,7 +19,8 @@ and a message after claude ended, or after an app restart, resumes the conversat
 last init line, which `/clear` changes (the app's own id stays the session's key and folder name). The panel keeps the
 messages from before `/clear`, also after a restart. When `sforge list` says
 that a terminal's agent works or waits in the workspace ([workspaces.md](workspaces.md)), also beside an idle or failed
-agent of the app, the composer warns and starting asks once more; not while the app's agent itself works or waits. 停止 interrupts the
+agent of the app, the composer warns and starting asks once more; not while the app's agent itself works or waits. The same goes for a
+visiting chat of the app ([workspaces.md](workspaces.md)), which the texts then name instead of a terminal. 停止 interrupts the
 turn; the process stays. A permission prompt is the same card with the same rules as in the inbox ([inbox.md](inbox.md)),
 and an answer in either place settles both; an AskUserQuestion call is a question card instead ([ask.md](ask.md)). A
 message of the developer longer than 6 displayed lines or 400 characters shows collapsed: at most 6 lines and its first

@@ -40,9 +40,10 @@ public interface IAgentSessions
 /// <summary>
 /// Owns the app's agent sessions for the hub: applies their opening, their events, the sent messages and their end,
 /// and feeds the broker's permission prompts into the hub (<see cref="PermissionRequested"/>,
-/// <see cref="PermissionResolved"/>). What a session can continue with comes back out of its transcript.
+/// <see cref="PermissionResolved"/>). What a session can continue with comes back out of its transcript. An agent of one
+/// of them opens new tasks with <see cref="OpenTaskAsync"/>.
 /// </summary>
-public sealed class AgentSessions : IAgentSessions, IConversations
+public sealed class AgentSessions : IAgentSessions, IConversations, ITaskOpener
 {
     private static readonly TimeSpan StopAllLimit = TimeSpan.FromSeconds(5);
 
@@ -221,12 +222,71 @@ public sealed class AgentSessions : IAgentSessions, IConversations
     public Task<Guid?> StartIssueTaskAsync(string? repository, int number, string title, CancellationToken cancellationToken = default) =>
         StartChatAsync(repository, NewTaskPrompt.ComposeForIssue(number, title), newTask: true, cancellationToken);
 
+    // Called from the broker's thread. One snapshot decides, and what follows only posts to the hub and never reads back
+    // what it posted. No screen follows a session that opens here: only the screen that sent a request shows its answer
+    // (open-task-quiet). The reasons are read by claude, so they are English.
+    public async Task<OpenTaskResult> OpenTaskAsync(Guid caller, string request, string? repository, CancellationToken cancellationToken = default)
+    {
+        var state = _hub.State;
+        if (state.Sessions.FirstOrDefault(s => s.SessionId == caller) is not { } session)
+        {
+            return Refused("This session was not started by this sforge-app.");
+        }
+
+        if (string.IsNullOrWhiteSpace(request))
+        {
+            return Refused("The request is empty: give the full request of the task.");
+        }
+
+        if ((session.Repository ?? state.RepositoryPath) is not { } own)
+        {
+            return Refused("No repository is open in sforge-app.");
+        }
+
+        var target = own;
+        if (repository is not null)
+        {
+            var allowed = RepositoriesFor(state, own);
+            var named = allowed.Where(r => IsNamed(r, repository)).ToList();
+            if (named.Count != 1)
+            {
+                return Refused(named.Count == 0
+                    ? $"A task cannot be opened in '{repository}'. Allowed repositories: {string.Join(", ", allowed)}."
+                    : $"'{repository}' names more than one repository; give the path of one: {string.Join(", ", named)}.");
+            }
+
+            target = named[0];
+        }
+
+        var (opened, error) = await OpenChatAsync(target, NewTaskPrompt.Compose(request), newTask: true, cancellationToken).ConfigureAwait(false);
+        return opened is null ? Refused(error) : new OpenTaskResult(opened, target, null);
+
+        static OpenTaskResult Refused(string? reason) => new(null, null, reason);
+    }
+
+    // spawn-repositories: the caller's own repository, and those of the open group when it is one of them.
+    private static IReadOnlyList<string> RepositoriesFor(HubState state, string own)
+    {
+        string[] group = state is { InGroup: true, RepositoryPath: { } current } ? [current, .. state.Others.Keys] : [.. state.Others.Keys];
+        return group.Contains(own, RepositoryPaths.Comparer) ? group : [own];
+    }
+
+    // By its full path, or by its folder's name. A relative path is no path here: it would depend on the app's own folder.
+    private static bool IsNamed(string repository, string name) =>
+        Path.IsPathFullyQualified(name)
+            ? string.Equals(RepositoryPaths.FullPathOf(repository), RepositoryPaths.FullPathOf(name), StringComparison.OrdinalIgnoreCase)
+            : string.Equals(Path.GetFileName(Path.TrimEndingDirectorySeparator(repository)), name.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    private async Task<Guid?> StartChatAsync(string? home, string text, bool newTask, CancellationToken cancellationToken) =>
+        (await OpenChatAsync(home, text, newTask, cancellationToken).ConfigureAwait(true)).SessionId;
+
     // A chat in the root of the repository (null: the current one); a new task's chat is marked so the workspaces page shows it until it links.
-    private async Task<Guid?> StartChatAsync(string? home, string text, bool newTask, CancellationToken cancellationToken)
+    // Either its session or why it did not start.
+    private async Task<(Guid? SessionId, string? Error)> OpenChatAsync(string? home, string text, bool newTask, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(text) || (home ?? _hub.State.RepositoryPath) is not { } repository)
         {
-            return null;
+            return (null, "There is no text to send, or no repository is open.");
         }
 
         var name = "chat-" + _time.GetLocalNow().ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
@@ -236,12 +296,12 @@ public sealed class AgentSessions : IAgentSessions, IConversations
             var session = await LaunchAsync(repository, null, spec, cancellationToken, chat: true, firstMessage: text, newTask: newTask).ConfigureAwait(true);
             await session.SendAsync(text, cancellationToken).ConfigureAwait(true);
             _hub.Apply(new MessageSent(spec.SessionId, text, _time.GetUtcNow()));
-            return spec.SessionId;
+            return (spec.SessionId, null);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
             // A start that failed is on the hub already, and so is the end of a claude that went away meanwhile.
-            return null;
+            return (null, ex.Message);
         }
     }
 

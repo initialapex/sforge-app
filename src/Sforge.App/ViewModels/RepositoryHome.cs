@@ -23,6 +23,7 @@ internal sealed record RepositoryHome(ForgeHub Hub, string? Repository)
 
     public bool IsCurrentIn(HubState state) => Repository is null || RepositoryPaths.Same(Repository, state.RepositoryPath);
 
-    /// <summary>send-beside-terminal: true while a terminal's agent works or waits in the workspace.</summary>
-    public bool IsTerminalAgentActive(string workspaceId) => State is { } state && WorkspaceSessions.IsTerminalAgentActive(state, workspaceId);
+    /// <summary>send-beside-terminal: whose agent works or waits in the workspace beside the one a message would start.</summary>
+    public OtherAgent OtherAgentActiveIn(string workspaceId) =>
+        State is { } state ? WorkspaceSessions.OtherAgentActiveIn(state, workspaceId) : OtherAgent.None;
 }

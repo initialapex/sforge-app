@@ -24,6 +24,11 @@ the most urgent of the rest. Its own id counts as a terminal's only when it is a
 (`claude --resume` in a terminal). A list without `sessions` has one state per workspace: with an app session it counts
 as a terminal's only when it is newer than that session's last activity.
 
+A chat of the app that went into another workspace's worktree is that workspace's visitor (`WorkspaceSessions.VisitorOf`)
+while its newest entry in the list is there; it still belongs to its first workspace, whose row shows its state too. In the
+visited one it comes after the workspace's own agent and a terminal's: 執行中 or 等你 without the 終端機 chip and without an
+item in the inbox's terminal waits. 「對話」 opens the visiting chat until the workspace has a conversation of its own.
+
 The header shows "工作區" with the count, the lead line, "<relative time>更新" ("正在更新…" while a list runs) and
 「重新整理」. Before the first list the page reads "正在讀取工作區…"; with no workspace and no new task's row it reads
 "這個 repo 沒有還沒結束的工作區。在上面寫一句需求，按 Ctrl+Enter 開始一個新工作。" (the new-task box still shows); a
@@ -240,6 +245,17 @@ Abandoning without `--reason` archives nothing: such a task never shows in 已�
 ### agent-state.terminal-sessions / agent-state.own-ids / agent-state.resumed-in-terminal / agent-state.both-active / cli.list-sessions / workspaces.relist-active / workspaces.quiet-relist / workspaces.quiet-after-run  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (TerminalSessionsTests, TerminalSessionsPlacesTests,
   RelistTests, QuietListTests).
+
+### agent-state.visiting-chat / agent-state.real-terminal-kept  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (VisitingChatTests, VisitingChatPlacesTests).
+
+### agent-state.visiting-live  [agent]
+- Preconditions: as agent-state.live-working.
+- Steps:
+  1. One chat runs `sforge start` for C, enters it with EnterWorktree, then does the same for D (no subagents: claude
+     refuses EnterWorktree in one) -> no `WorkspaceTerminal-<C>` or `WorkspaceTerminal-<D>`, idle and at work.
+  2. `WorkspaceChat-<D>` -> the panel shows the chat, titled as C.
+- Evidence: UI trees, screenshots, `sforge list --json` (D names the chat's session).
 
 ### agent-state.live-two-agents  [agent]
 - Preconditions: a workspace A in the probe repository, a CLI whose list has `sessions`, the app launched as for
