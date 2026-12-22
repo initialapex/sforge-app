@@ -132,6 +132,28 @@ public sealed class InboxQuestionBlockTests
         Assert.Equal(["Decide a a,b"], Shown);
     }
 
+    // The app went away in the middle of the turn: the history holds the answer and no end.
+    [Fact]
+    public void ARestoredSessionThatStoppedAfterTheAnswer_ShowsTheCards()
+    {
+        List((Ws("a"), ["a", "b"]));
+        var ask = new PermissionAsked(S1, "question", "AskUserQuestion", "tool-question", JsonDocument.Parse(TwoQuestions).RootElement.Clone(), PermissionRisk.Normal, [], null);
+
+        _hub.Apply(new SessionRestored(
+            S1,
+            "a",
+            "a-lead",
+            [
+                new AgentSessionOpened(S1, "a", "a-lead", Now),
+                new MessageSent(S1, "go", Now),
+                new PermissionRequested(ask, Now),
+                new PermissionResolved("question", Now) { Answer = PermissionAnswer.Answered(new Dictionary<string, string> { ["Question a"] = "yes" }) },
+            ],
+            Now));
+
+        Assert.Equal(["Decide a a,b"], Shown);
+    }
+
     [Fact]
     [Trait("AC", "inbox.question-terminal-wait")]
     public void ATerminalThatWaitsBesideTheQuestion_IsNotListedInstead()

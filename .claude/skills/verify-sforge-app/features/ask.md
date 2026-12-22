@@ -5,7 +5,8 @@ permission tool like any tool (in every permission mode); `PermissionBroker` rai
 but its `Questions` (`AskUserQuestion.Read`) are set, it has no session rule and no guard run. The screens show it as a
 question card instead of a permission card, with the same rules: it waits in the conversation and in the inbox
 (agent 停下來了), and an answer in either place settles both. An input without readable questions (no `questions`
-array, a question without text or an option without label) keeps the ordinary permission card.
+array, a question without text or an option without label) keeps the ordinary permission card. The workspace's Open cards
+stay away meanwhile ([inbox.md](inbox.md)).
 
 - Card: agent 問你 N 個問題; per question its header chip, the question in bold, 可複選 for multiSelect, the options as
   full-width tiles (bold label, muted description, both wrap, never cut), 其他 last with a text box. A single-select
