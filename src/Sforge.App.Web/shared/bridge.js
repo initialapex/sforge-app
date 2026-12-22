@@ -26,7 +26,7 @@
 /** @typedef {{ mode: PermissionMode, text: string, detail: string }} PermissionModeChoice */
 /** @typedef {{ mode: PermissionMode, label: string, text: string, isSwitching: boolean, menuTitle: string, choices: PermissionModeChoice[], error?: string | null, retryText?: string | null }} PermissionModeView The permission mode button and its menu. */
 /** @typedef {{ isEnabled: boolean, placeholder: string, buttonText: string, prefill?: string | null, warning?: string | null, hint?: string | null, mode?: PermissionModeView | null }} ComposerView */
-/** @typedef {{ id: string, title: string, detail: string, isNew: boolean, afterEntry?: number | null }} OpenedWorkspaceView */
+/** @typedef {{ id: string, title: string, detail: string, isNew: boolean, afterEntry?: number | null, endedText?: string | null }} OpenedWorkspaceView `endedText` once the workspace has ended: nothing opens it any more. */
 /** @typedef {{ isNew: boolean, isChat: boolean, workspace?: OpenedWorkspaceView | null, canRetry: boolean, isReadOnly: boolean }} ChatPageView What only the 對話 page shows. */
 /**
  * The head of the shown conversation. `conversation` is the key the page sends back with what it asks of it; without

@@ -56,6 +56,36 @@ public sealed class ReviewStoreTests : IDisposable
     }
 
     [Fact]
+    [Trait("AC", "spec-review.resolved-told-file")]
+    public void ResolvedTold_IsFalseInAnOlderFile_AndIsKeptOnceSaved()
+    {
+        File.WriteAllText(
+            Path.Combine(_worktree, ".sforge", ReviewPaths.ReviewFileName),
+            """
+            {
+              "nextId": 2,
+              "comments": [
+                {
+                  "id": "c1", "anchor": "Decision-store", "lineText": "review.json", "text": "Why?", "state": "sent",
+                  "replyTo": null, "resolved": true, "createdAt": "2026-12-17T23:40:00+08:00", "round": 1
+                }
+              ],
+              "rounds": [{ "number": 1, "sentAt": "2026-12-17T23:40:00+08:00", "overall": null }],
+              "snapshot": null
+            }
+            """);
+
+        var older = _store.Load(_worktree);
+
+        var comment = Assert.Single(older.Comments);
+        Assert.Equal(("c1", "Why?", true, false), (comment.Id, comment.Text, comment.Resolved, comment.ResolvedTold));
+
+        _store.Save(_worktree, older with { Comments = [comment with { ResolvedTold = true }] });
+
+        Assert.True(Assert.Single(_store.Load(_worktree).Comments).ResolvedTold);
+    }
+
+    [Fact]
     [Trait("AC", "spec-review.replies")]
     public void ReadReplies_ReadsTheAgentsFile_AndIsEmptyWithoutIt()
     {

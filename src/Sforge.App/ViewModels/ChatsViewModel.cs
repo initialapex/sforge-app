@@ -335,7 +335,7 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
     [RelayCommand]
     private void OpenWorkspace(ChatRowViewModel row)
     {
-        if (row.WorkspaceId is { } id)
+        if (row is { IsWorkspaceEnded: false, WorkspaceId: { } id })
         {
             _workspaces?.Open(id);
         }
@@ -543,6 +543,7 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
         var readOnly = !running && transcript is { HasConversation: true } && !HasTranscript(transcript.CurrentId ?? chat.SessionId.ToString());
         var (stateKey, stateText) = readOnly ? ("readonly", _localizer.Get("chats.readOnly")) : StateOf(state, chat.SessionId, activity);
         var title = TitleOf(state, chat);
+        var ended = WorkspaceSessions.IsOfEnded(state, chat);
         string[] note = running ? [_localizer.Get("chats.delete.running"), _localizer.Get("chats.delete.note")] : [_localizer.Get("chats.delete.note")];
         return new ChatRowLook(
             ChatKey(chat.SessionId)!,
@@ -553,14 +554,18 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
             stateKey,
             stateText,
             WorkspacesViewModel.Ago(_localizer, _time, ActivityAt(state, chat)),
-            chat.WorkspaceId is { } workspace ? Chip(workspace) : null,
+            ended ? _localizer.Get("chats.workspaceEnded") : chat.WorkspaceId is { } workspace ? Chip(workspace) : null,
             CanDelete: true,
             _localizer.Format("chats.delete.question", title),
             string.Join("\n", note),
             activity == SessionActivity.Waiting,
             IsDraft: false,
             readOnly,
-            !readOnly && activity == SessionActivity.Failed);
+            !readOnly && activity == SessionActivity.Failed)
+        {
+            WorkspaceChipName = ended ? _localizer.Format("wsDetail.ended", chat.WorkspaceId!) : chat.WorkspaceId,
+            IsWorkspaceEnded = ended,
+        };
     }
 
     private ChatRowLook WorkspaceLook(HubState state, WorkspaceInfo workspace, AgentSessionInfo session)
@@ -583,7 +588,10 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
             activity == SessionActivity.Waiting,
             IsDraft: false,
             IsReadOnly: false,
-            activity == SessionActivity.Failed);
+            activity == SessionActivity.Failed)
+        {
+            WorkspaceChipName = workspace.Id,
+        };
     }
 
     // A draft is titled with its first line; one that holds text can be deleted like a chat.
@@ -718,8 +726,16 @@ public sealed partial class ChatRowViewModel : ObservableObject
 
     public string TimeText => _look.TimeText;
 
-    /// <summary>The chip naming the workspace a chat opened, or of a workspace conversation; null when none.</summary>
+    /// <summary>
+    /// The chip naming the workspace a chat opened, or of a workspace conversation; 已結束 once that has ended; null when none.
+    /// </summary>
     public string? WorkspaceChip => _look.WorkspaceChip;
+
+    /// <summary>True when the workspace has ended: the chip says so and opens nothing (chat-of-deleted-workspace).</summary>
+    public bool IsWorkspaceEnded => _look.IsWorkspaceEnded;
+
+    /// <summary>The chip's tooltip and name for UI Automation: the whole workspace id, and that it ended when it has.</summary>
+    public string? WorkspaceChipName => _look.WorkspaceChipName;
 
     /// <summary>True (green) until the conversation of a newly linked chat is opened.</summary>
     [ObservableProperty]
@@ -781,4 +797,9 @@ internal sealed record ChatRowLook(
     bool IsWaiting,
     bool IsDraft,
     bool IsReadOnly,
-    bool IsFailed);
+    bool IsFailed)
+{
+    public string? WorkspaceChipName { get; init; }
+
+    public bool IsWorkspaceEnded { get; init; }
+}
