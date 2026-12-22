@@ -9,7 +9,9 @@ What waits for the developer, most urgent first, in four sections; an empty sect
    terminal's agent waits, also beside a working agent of the app, with no card and no check item: the app cannot answer
    it, 開啟工作區資料夾).
 2. **要你決定** (`decide`): one group per workspace with the Open questions of `sforge req show`; a card whose
-   `after` entry is still open is hidden. The cards can be answered only when the app has a session of its own in the
+   `after` entry is still open is hidden. While the workspace's app agent waits on an AskUserQuestion prompt, and after
+   the answer until that turn ends, the whole group is away and not counted (rail, row badge, group overview): the
+   question under agent 停下來了 is the one place to answer. A permission prompt alone keeps the cards. The cards can be answered only when the app has a session of its own in the
    workspace (any state); without one (its agent runs in a terminal or Claude Code Desktop, which the app cannot
    write to) they are read-only: question, options as text with 建議 and 理由, no 其他, and a hint row 這個工作區的
    agent 在終端機或 Claude Code Desktop 執行，請到那裡回答。 with 開啟工作區資料夾, no button. Picking an option or 其他
@@ -97,6 +99,20 @@ state file. Delete the fixture folder afterwards.
 ### inbox.sections / inbox.permission-card / inbox.failed-card / inbox.terminal-wait / inbox.cards / inbox.verify-item / inbox.close-item / inbox.page-states / inbox.rail-count / inbox.landing  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (InboxBuilderTests, WorkspaceCloserTests,
   InboxViewModelTests, ShellInboxTests).
+
+### inbox.question-one-block / inbox.question-after-answer / inbox.question-terminal-wait  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (InboxQuestionBlockTests).
+
+### inbox.live-question-one-block  [agent]
+- Preconditions: the probe repository and launch of [chat-panel.md](chat-panel.md) (haiku, a DevTools port), a workspace
+  A whose Open holds two questions. The app lands on the inbox: select `NavWorkspaces` before `WorkspaceChat-<A>`.
+- Steps:
+  1. Ask A's agent to call AskUserQuestion once with the same two questions, change no file, and after the answer run
+     `sleep 20` before it replies -> `InboxSection-stops` has the question, no `InboxSection-decide`, `NavInboxCount` 1;
+     A's row has no `WorkspaceBadge-decide-<A>`; its detail has no `DetailBannerOpenCount`.
+  2. Answer it -> while the agent works there is still no `InboxSection-decide` and no `NavInboxCount`.
+  3. After the turn ends -> `InboxCard-<A>-<slug>` of both, `NavInboxCount` 2.
+- Evidence: UI trees and screenshots of each step.
 
 ### inbox.line-source  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=inbox.line-source"` (LineDecisionTests, OpenThreadViewTests).

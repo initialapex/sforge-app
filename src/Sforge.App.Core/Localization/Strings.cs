@@ -852,6 +852,17 @@ public static class Strings
         ("language.restartNow",  "立即重新啟動",                       "Restart now"),
         ("language.saveFailed",  "沒有儲存介面語言：{0}",              "The UI language was not saved: {0}"),
 
+        // The model button on the title bar and its menu; the models' names are not translated (gui-design).
+        ("model.button",         "新 agent：{0}",                      "New agents: {0}"),
+        ("model.buttonName",     "新開 agent 的模型：{0}",             "Model of new agents: {0}"),
+        ("model.header",         "新開 agent 的模型",                  "Model of new agents"),
+        ("model.scope",          "已啟動的 agent 和舊對話不變",        "Started agents and old chats keep theirs"),
+        ("model.default",        "預設",                               "Default"),
+        ("model.defaultDetail",  "跟隨 Claude Code 設定",              "Follows your Claude Code settings"),
+        ("model.noteArgs",       "這次啟動用 --claude-args 指定了 --model {0}，新開的 agent 都用它。這裡的選擇會儲存，等啟動時不再指定才生效。", "This run was started with --model {0} in --claude-args, so new agents use it. A choice here is saved and applies once a launch does not set a model."),
+        ("model.savedArgs",      "已儲存 {0}。這次啟動仍使用 --claude-args 指定的 {1}。", "{0} saved. This run still uses {1} from --claude-args."),
+        ("model.saveFailed",     "沒有儲存模型設定，新開的 agent 仍用「{0}」：{1}", "The model setting was not saved; new agents still use \"{0}\": {1}"),
+
         // Restart now while claude sessions the app started are running.
         ("restart.title",        "重新啟動 app？",                     "Restart the app?"),
         ("restart.question",     "app 啟動的 {0} 個 claude session 會停止，正在產生的回覆會中斷。", "The {0} claude session the app started will stop; a reply in progress is cut off.|The {0} claude sessions the app started will stop; a reply in progress is cut off."),

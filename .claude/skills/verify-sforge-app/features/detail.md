@@ -33,7 +33,8 @@ terminal's: no button, timed) and line 2 reads phase · "subagent: <name after t
 description>", plus " (另 N 個)" when more run, the oldest named; the workspace is in the inbox's merged list ->
 已完成 "PR 已合併", no button; else 閒置 "agent 閒置中，沒有等你的事" with 「看對話」 only when the app has a session
 of the workspace or a chat visits it. When a rule before the Open rule (a stop included) wins while Open entries wait, the chip "另有 N 項待決定 ›"
-(`DetailBannerOpenCount`) opens 規格.
+(`DetailBannerOpenCount`) opens 規格. While the app's agent waits on a question, and after the answer until that turn
+ends, the banner counts no Open entries: neither the chip nor "等你決定 N 項".
 
 - 概要: 目標 (Goal, 16 px), three numbers (Decisions, 待決定 — orange while > 0 —, 驗收 case 通過
   "passed at HEAD / all"; Decisions and 待決定 open 規格, the last opens 驗收), and Progress in a bordered list
@@ -332,6 +333,9 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
   4. `DetailBack`, open V -> 驗收 selected; the manual `CheckResult-*` 等你檢查 is above the auto one 通過; screenshot.
   5. `DetailBack`, open S -> 規格 selected.
 - Evidence: tree.txt per step, the JSON of both commands, screenshots.
+
+### banner.question-no-open-count  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=banner.question-no-open-count"` (BannerQuestionTests).
 
 ### detail.banner-ui  [agent]
 - Preconditions: a fixture workshop with 2 Open entries (phase implement, a doing step); the app launched as in

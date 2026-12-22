@@ -170,6 +170,10 @@ public partial class App : Application
         services.AddSingleton(language);
         services.AddSingleton(new Localizer(language.Run));
         services.AddSingleton<LanguageMenuViewModel>();
+
+        // One model setting for the app: the title bar's menu changes what the next agent of AgentSessions starts with.
+        services.AddSingleton(new AgentModelSetting(settings, options.ClaudeArguments));
+        services.AddSingleton<ModelMenuViewModel>();
         services.AddSingleton(_ => new AppRelauncher());
         services.AddSingleton<IAppRelauncher>(sp => sp.GetRequiredService<AppRelauncher>());
         services.AddSingleton<IWindowsThemeSource, WindowsThemeSource>();
@@ -290,7 +294,8 @@ public partial class App : Application
             options.ClaudeArguments,
             settings,
             sp.GetRequiredService<ISforgeFinder>(),
-            sp.GetRequiredService<IReferenceSource>()));
+            sp.GetRequiredService<IReferenceSource>(),
+            sp.GetRequiredService<AgentModelSetting>()));
         services.AddSingleton<IAgentSessions>(sp => sp.GetRequiredService<AgentSessions>());
         services.AddSingleton<IConversations>(sp => sp.GetRequiredService<AgentSessions>());
         services.AddSingleton(sp => new SessionHistory(
