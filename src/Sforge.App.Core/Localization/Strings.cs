@@ -388,6 +388,7 @@ public static class Strings
         ("wsDetail.loading",     "正在讀取工作區內容…",                "Reading the workspace…"),
         ("wsDetail.error",       "無法讀取工作區內容：{0}",            "The workspace could not be read: {0}"),
         ("wsDetail.gone",        "這個工作區已經結束（不在 sforge list 裡）", "This workspace has ended (sforge list no longer shows it)"),
+        ("wsDetail.ended",       "{0} 已結束",                         "{0} has ended"),
 
         // Workspace detail: 放棄 and its confirmation (abandon-mockup)
         ("detail.abandon",       "放棄",                               "Abandon"),

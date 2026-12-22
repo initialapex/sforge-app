@@ -191,11 +191,13 @@ public partial class MainViewModel : ObservableObject
         if (oldValue is WorkspaceDetailViewModel oldDetail)
         {
             oldDetail.PropertyChanged -= OnDetailChanged;
+            oldDetail.IsShown = false;
         }
 
         if (newValue is WorkspaceDetailViewModel newDetail)
         {
             newDetail.PropertyChanged += OnDetailChanged;
+            newDetail.IsShown = true;
         }
     }
 
