@@ -1,0 +1,9 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:vm="clr-namespace:Sforge.App.ViewModels">
+
+    <!-- The card of a manual case and the line about the lead below the cards (card-design). They depend on no page. -->
+    <DataTemplate x:Key="ManualCheckCard" DataType="{x:Type vm:ManualCheckCardViewModel}" />
+
+    <DataTemplate x:Key="ManualChecksHandoff" DataType="{x:Type vm:ManualChecksViewModel}" />
+</ResourceDictionary>

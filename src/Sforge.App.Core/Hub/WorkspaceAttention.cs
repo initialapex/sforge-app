@@ -30,6 +30,9 @@ public enum AttentionRule
     /// <summary>Manual cases to check in phase verify.</summary>
     ManualCases,
 
+    /// <summary>Every manual case is judged, but the lead has not heard of it (undelivered-place decision).</summary>
+    ChecksUndelivered,
+
     Working,
 
     /// <summary>The PR is merged.</summary>

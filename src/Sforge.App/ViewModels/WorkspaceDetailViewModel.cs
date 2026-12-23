@@ -232,6 +232,9 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     // Keeps the developer's answers; the stops of a live workspace come with the hub's details (stop-data-flow).
     private readonly IReviewStopStore? _stops;
 
+    // The cards of the manual cases, which outlive this page.
+    private readonly ManualCheckDesk? _checkDesk;
+
     // The version of the mockup stop that waits, which the 草圖 badge names; null when none waits.
     private int? _waitingMockup;
 
@@ -302,8 +305,10 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         ISketchStore? sketches = null,
         ISketchRenderer? renderer = null,
         IMockupCapture? capture = null,
-        IWorkspaceCloser? closer = null)
+        IWorkspaceCloser? closer = null,
+        ManualCheckDesk? checkDesk = null)
     {
+        _checkDesk = checkDesk;
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(localizer);
         _hub = hub;
@@ -477,6 +482,9 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     /// <summary>True while <see cref="SketchBadge"/> is 審查 vN (orange); N 草稿 is gray.</summary>
     [ObservableProperty]
     private bool _hasSketchReview;
+
+    /// <summary>The manual cases of a live workspace as cards to judge; null for a finished one.</summary>
+    public ManualChecksViewModel? ManualChecks => WorkspaceId is { } id ? _checkDesk?.For(_home.Repository, id) : null;
 
     /// <summary>"N 等你檢查" on the 驗收 tab; null when no manual case waits.</summary>
     [ObservableProperty]
