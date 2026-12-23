@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.4.0 (2026-12-23)
+
+### Features
+
+- pick the model of new agents on the title bar (#56)
+- copy buttons on the text blocks of a conversation (#60)
+- open the PR or MR page from the inbox and the overview (#61)
+
+### Fixes
+
+- give every task that a chat opens its own lead (#54)
+- show an asking agent's questions in one section only (#55)
+- update every screen when a workspace is abandoned or closed (#58)
+- give a next step when every comment is resolved (#59)
+- show a workspace at a review stop as waiting for you (#57)
+
 ## v0.3.0 (2026-12-20)
 
 ### Features
