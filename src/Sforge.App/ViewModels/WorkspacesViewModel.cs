@@ -155,7 +155,7 @@ public partial class WorkspacesViewModel : ObservableObject
         _collapsed = collapsed;
         _files = files;
         _drafts = new(hub.State.RepositoryPath);
-        Actions = new WorkRowActions(hub, localizer, time, () => Build(_hub.State), closer, sessions, links, notifications);
+        Actions = new WorkRowActions(hub, localizer, time, () => Build(_hub.State), closer, sessions, links, notifications, folders);
         Title = localizer.Get("nav.workspaces");
         RefreshLabel = localizer.Get("workspaces.refresh");
         _lead = localizer.Get("workspaces.lead");
@@ -273,29 +273,25 @@ public partial class WorkspacesViewModel : ObservableObject
     [RelayCommand]
     private void FixRepository(WorkspaceRepositoryViewModel section) => OpenRequested?.Invoke(this, new RepositoryTarget(section.Path));
 
-    /// <summary>WorkspaceClose-…: the row asks for the confirmation.</summary>
+    /// <summary>WorkspaceClose-…: reads the uncommitted files, and the row asks for the confirmation.</summary>
     [RelayCommand(AllowConcurrentExecutions = true)]
-    private Task CloseAsync(WorkspaceRowViewModel row)
-    {
-        Actions.AskToClose(row.ActionKey);
-        return Task.CompletedTask;
-    }
+    private Task CloseAsync(WorkspaceRowViewModel row) => Actions.AskToCloseAsync(row.ActionKey, row.Repository, row);
 
     /// <summary>WorkspaceCloseRetry-…: reads the uncommitted files again.</summary>
     [RelayCommand(AllowConcurrentExecutions = true)]
-    private Task RetryCloseAsync(WorkspaceRowViewModel row) => throw new NotImplementedException();
+    private Task RetryCloseAsync(WorkspaceRowViewModel row) => CloseAsync(row);
 
     /// <summary>WorkspaceCloseOpenFolder-…: opens the workspace's folder.</summary>
     [RelayCommand]
-    private void OpenCloseFolder(WorkspaceRowViewModel row) => throw new NotImplementedException();
+    private void OpenCloseFolder(WorkspaceRowViewModel row) => Actions.OpenFolder(row);
 
     /// <summary>WorkspaceCloseCancel-….</summary>
     [RelayCommand]
     private void CancelClose(WorkspaceRowViewModel row) => Actions.CancelClose(row.ActionKey);
 
-    /// <summary>WorkspaceCloseConfirm-…: closes the workspace in the row's repository; the app stays where it is.</summary>
+    /// <summary>WorkspaceCloseConfirm-… and WorkspaceCloseDiscard-…: closes the workspace in the row's repository; the app stays where it is.</summary>
     [RelayCommand(AllowConcurrentExecutions = true)]
-    private Task ConfirmCloseAsync(WorkspaceRowViewModel row) => Actions.CloseAsync(row.ActionKey, row.Repository, row.Id, row.Title);
+    private Task ConfirmCloseAsync(WorkspaceRowViewModel row) => Actions.ConfirmCloseAsync(row.ActionKey);
 
     /// <summary>WorkspaceRestart-…: starts the row's failed agent again.</summary>
     [RelayCommand(AllowConcurrentExecutions = true)]

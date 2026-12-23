@@ -18,6 +18,14 @@ public sealed record CloseStrip(CloseStep Step, string Text)
     /// <summary>True while the close runs: the strip stays and its buttons are off.</summary>
     public bool IsClosing { get; init; }
 
-    /// <summary>確定收尾 or 仍要刪除並收尾, and 收尾中… while the close runs.</summary>
+    public bool CanAnswer => !IsClosing;
+
+    public bool IsClean => Step == CloseStep.Clean;
+
+    public bool IsDirty => Step == CloseStep.Dirty;
+
+    public bool IsUnreadable => Step == CloseStep.Unreadable;
+
+    /// <summary>確定收尾 or 仍要刪除並收尾, and 收尾中… while the close runs; empty when nothing can be confirmed.</summary>
     public string ConfirmLabel { get; init; } = string.Empty;
 }

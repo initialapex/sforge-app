@@ -773,17 +773,31 @@
                                 <KeyBinding Key="Escape" Command="{Binding CancelCloseCommand}" />
                             </Border.InputBindings>
                             <views:TextAndActionsPanel MinTextWidth="300">
-                                <TextBlock FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center" Text="{Binding CloseConfirmText}" />
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
-                                            IsEnabled="{Binding CanAnswerClose}">
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock FontSize="13" TextWrapping="Wrap" Text="{Binding CloseStrip.Text}" AutomationProperties.AutomationId="DetailCloseText" />
+                                    <ListBox Style="{StaticResource App.FileList}" Margin="0,8,0,0" ItemsSource="{Binding CloseStrip.Files}"
+                                             Visibility="{Binding CloseStrip.IsDirty, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}"
+                                             AutomationProperties.Name="{Binding CloseStrip.Text}" AutomationProperties.AutomationId="DetailCloseFiles" />
+                                </StackPanel>
+                                <WrapPanel ItemHeight="36" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                           IsEnabled="{Binding CloseStrip.CanAnswer, FallbackValue=True}">
                                     <Button x:Name="CloseCancelButton" Style="{StaticResource MaterialDesignOutlinedButton}" Height="32" Padding="12,0"
                                             Foreground="{DynamicResource App.Brush.Ink}" BorderBrush="{DynamicResource App.Brush.Muted}"
                                             Content="{Binding CloseCancelLabel}" Command="{Binding CancelCloseCommand}"
                                             AutomationProperties.AutomationId="DetailCloseCancel" />
-                                    <Button Style="{StaticResource MaterialDesignRaisedButton}" Height="32" Padding="12,0" Margin="8,0,0,0"
-                                            Content="{Binding CloseConfirmLabel}" Command="{Binding ConfirmCloseCommand}"
+                                    <Button Style="{StaticResource MaterialDesignRaisedButton}" Height="32" Padding="12,0" Margin="8,0,0,0" Content="{Binding CloseStrip.ConfirmLabel}" Command="{Binding ConfirmCloseCommand}"
+                                            Visibility="{Binding CloseStrip.IsClean, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}"
                                             AutomationProperties.AutomationId="DetailCloseConfirm" />
-                                </StackPanel>
+                                    <Button Style="{StaticResource AbandonButton}" Padding="12,0" Margin="8,0,0,0" Content="{Binding CloseStrip.ConfirmLabel}" Command="{Binding ConfirmCloseCommand}"
+                                            Visibility="{Binding CloseStrip.IsDirty, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}"
+                                            AutomationProperties.AutomationId="DetailCloseDiscard" />
+                                    <Button Style="{StaticResource MaterialDesignRaisedButton}" Height="32" Padding="12,0" Margin="8,0,0,0" Content="{Binding OpenFolderText}" Command="{Binding OpenFolderCommand}"
+                                            Visibility="{Binding CloseStrip.IsDirty, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}"
+                                            AutomationProperties.AutomationId="DetailCloseOpenFolder" />
+                                    <Button Style="{StaticResource MaterialDesignRaisedButton}" Height="32" Padding="12,0" Margin="8,0,0,0" Content="{Binding CloseRetryLabel}" Command="{Binding RetryCloseCommand}"
+                                            Visibility="{Binding CloseStrip.IsUnreadable, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}"
+                                            AutomationProperties.AutomationId="DetailCloseRetry" />
+                                </WrapPanel>
                             </views:TextAndActionsPanel>
                         </Border>
                         <Border Style="{StaticResource BannerStrip}" Visibility="{Binding CloseError, Converter={StaticResource PresenceToVisibilityConverter}}">

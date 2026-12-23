@@ -75,7 +75,7 @@ public sealed partial class OverviewViewModel : ObservableObject
         _files = files;
         _localizer = localizer;
         _time = time;
-        Actions = new WorkRowActions(hub, localizer, time, () => Build(_hub.State), closer, sessions, links, notifications);
+        Actions = new WorkRowActions(hub, localizer, time, () => Build(_hub.State), closer, sessions, links, notifications, folders);
         hub.Changed += (_, e) =>
         {
             if (!e.IsConversationOnly)
@@ -239,29 +239,25 @@ public sealed partial class OverviewViewModel : ObservableObject
         Build(_hub.State);
     }
 
-    /// <summary>OverviewClose-…: the row asks for the confirmation.</summary>
+    /// <summary>OverviewClose-…: reads the uncommitted files, and the row asks for the confirmation.</summary>
     [RelayCommand(AllowConcurrentExecutions = true)]
-    private Task CloseAsync(OverviewWorkspace row)
-    {
-        Actions.AskToClose(row.AutomationId);
-        return Task.CompletedTask;
-    }
+    private Task CloseAsync(OverviewWorkspace row) => Actions.AskToCloseAsync(row.AutomationId, row.RepositoryPath, row);
 
     /// <summary>OverviewCloseRetry-…: reads the uncommitted files again.</summary>
     [RelayCommand(AllowConcurrentExecutions = true)]
-    private Task RetryCloseAsync(OverviewWorkspace row) => throw new NotImplementedException();
+    private Task RetryCloseAsync(OverviewWorkspace row) => CloseAsync(row);
 
     /// <summary>OverviewCloseOpenFolder-…: opens the workspace's folder.</summary>
     [RelayCommand]
-    private void OpenCloseFolder(OverviewWorkspace row) => throw new NotImplementedException();
+    private void OpenCloseFolder(OverviewWorkspace row) => Actions.OpenFolder(row);
 
     /// <summary>OverviewCloseCancel-….</summary>
     [RelayCommand]
     private void CancelClose(OverviewWorkspace row) => Actions.CancelClose(row.AutomationId);
 
-    /// <summary>OverviewCloseConfirm-…: closes the workspace in the row's repository; the app stays where it is.</summary>
+    /// <summary>OverviewCloseConfirm-… and OverviewCloseDiscard-…: closes the workspace in the row's repository; the app stays where it is.</summary>
     [RelayCommand(AllowConcurrentExecutions = true)]
-    private Task ConfirmCloseAsync(OverviewWorkspace row) => Actions.CloseAsync(row.AutomationId, row.RepositoryPath, row.Id, row.Title);
+    private Task ConfirmCloseAsync(OverviewWorkspace row) => Actions.ConfirmCloseAsync(row.AutomationId);
 
     /// <summary>OverviewRestart-…: starts the row's failed agent again.</summary>
     [RelayCommand(AllowConcurrentExecutions = true)]

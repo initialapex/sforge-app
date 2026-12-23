@@ -83,6 +83,11 @@
         <Setter Property="materialDesign:ElevationAssist.Elevation" Value="Dp0" />
         <Setter Property="FocusVisualStyle" Value="{StaticResource ActionFocus}" />
     </Style>
+    <!-- What deletes work: a red outline, as 放棄 of the detail page. -->
+    <Style x:Key="RowDangerAction" TargetType="Button" BasedOn="{StaticResource RowAction}">
+        <Setter Property="Foreground" Value="{DynamicResource App.Brush.Error}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Error}" />
+    </Style>
     <!-- The confirmation or an error, on its own line over the tint. -->
     <Style x:Key="RowStrip" TargetType="Border">
         <Setter Property="CornerRadius" Value="8" />
@@ -280,14 +285,30 @@
             <Border Style="{StaticResource RowStrip}"
                     Visibility="{Binding IsConfirmingClose, Converter={StaticResource BooleanToVisibilityConverter}}">
                 <views:TextAndActionsPanel MinTextWidth="300">
-                    <TextBlock FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center" Text="{Binding DataContext.Actions.CloseConfirmText, RelativeSource={RelativeSource AncestorType=UserControl}}" />
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center"
-                                IsEnabled="{Binding CanAnswerClose}">
-                        <Button Style="{StaticResource RowAction}" Content="{Binding DataContext.Actions.CloseCancelLabel, RelativeSource={RelativeSource AncestorType=UserControl}}" Command="{Binding DataContext.CancelCloseCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
-                                AutomationProperties.AutomationId="{Binding CloseCancelAutomationId}" />
-                        <Button Style="{StaticResource RowPrimaryAction}" Content="{Binding CloseConfirmLabel}" Command="{Binding DataContext.ConfirmCloseCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
-                                AutomationProperties.AutomationId="{Binding CloseConfirmAutomationId}" />
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock FontSize="13" TextWrapping="Wrap" Text="{Binding CloseStrip.Text}" AutomationProperties.AutomationId="{Binding CloseTextAutomationId}" />
+                        <ListBox Style="{StaticResource App.FileList}" Margin="0,8,0,0" ItemsSource="{Binding CloseStrip.Files}"
+                                 Visibility="{Binding CloseStrip.IsDirty, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}"
+                                 AutomationProperties.Name="{Binding CloseStrip.Text}" AutomationProperties.AutomationId="{Binding CloseFilesAutomationId}" />
                     </StackPanel>
+                    <WrapPanel ItemHeight="36" HorizontalAlignment="Right" VerticalAlignment="Center"
+                               IsEnabled="{Binding CloseStrip.CanAnswer, FallbackValue=True}">
+                        <Button Style="{StaticResource RowAction}" Content="{Binding DataContext.Actions.CloseCancelLabel, RelativeSource={RelativeSource AncestorType=UserControl}}" Command="{Binding DataContext.CancelCloseCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
+                                views:CloseQuestion.Strip="{Binding CloseStrip}"
+                                AutomationProperties.AutomationId="{Binding CloseCancelAutomationId}" />
+                        <Button Style="{StaticResource RowPrimaryAction}" Content="{Binding CloseStrip.ConfirmLabel}" Command="{Binding DataContext.ConfirmCloseCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
+                                Visibility="{Binding CloseStrip.IsClean, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}"
+                                AutomationProperties.AutomationId="{Binding CloseConfirmAutomationId}" />
+                        <Button Style="{StaticResource RowDangerAction}" Content="{Binding CloseStrip.ConfirmLabel}" Command="{Binding DataContext.ConfirmCloseCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
+                                Visibility="{Binding CloseStrip.IsDirty, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}"
+                                AutomationProperties.AutomationId="{Binding CloseDiscardAutomationId}" />
+                        <Button Style="{StaticResource RowPrimaryAction}" Content="{Binding DataContext.Actions.OpenFolderLabel, RelativeSource={RelativeSource AncestorType=UserControl}}" Command="{Binding DataContext.OpenCloseFolderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
+                                Visibility="{Binding CloseStrip.IsDirty, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}"
+                                AutomationProperties.AutomationId="{Binding CloseOpenFolderAutomationId}" />
+                        <Button Style="{StaticResource RowPrimaryAction}" Content="{Binding DataContext.Actions.CloseRetryLabel, RelativeSource={RelativeSource AncestorType=UserControl}}" Command="{Binding DataContext.RetryCloseCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
+                                Visibility="{Binding CloseStrip.IsUnreadable, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}"
+                                AutomationProperties.AutomationId="{Binding CloseRetryAutomationId}" />
+                    </WrapPanel>
                 </views:TextAndActionsPanel>
             </Border>
             <Border Style="{StaticResource RowStrip}"
