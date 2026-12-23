@@ -47,6 +47,9 @@ public sealed partial class OverviewViewModel : ObservableObject
     // The base branches the copies for the agents follow, by repository; read when the page shows, not on every change.
     private readonly Dictionary<string, string> _baseBranches = new(RepositoryPaths.Comparer);
 
+    // Where the rows stand, by AutomationId; empty when they take the places of the rule.
+    private List<string> _places = [];
+
     private string? _groupId;
     private int _issueRead;
     private bool _isShown;
@@ -139,6 +142,16 @@ public sealed partial class OverviewViewModel : ObservableObject
     [RelayCommand]
     private void ApplyOrder()
     {
+        _places = [];
+        Build(_hub.State);
+    }
+
+    partial void OnIsListInUseChanged(bool value)
+    {
+        if (!value)
+        {
+            ApplyOrder();
+        }
     }
 
     /// <summary>"N 件等你" (OverviewWaitingCount); null when nothing waits.</summary>
@@ -228,6 +241,7 @@ public sealed partial class OverviewViewModel : ObservableObject
     private async Task RefreshAsync()
     {
         _isRefreshing = true;
+        ApplyOrder();
         try
         {
             RefreshRequested?.Invoke(this, EventArgs.Empty);
@@ -237,7 +251,7 @@ public sealed partial class OverviewViewModel : ObservableObject
         finally
         {
             _isRefreshing = false;
-            Build(_hub.State);
+            ApplyOrder();
         }
     }
 
@@ -303,6 +317,7 @@ public sealed partial class OverviewViewModel : ObservableObject
         _isShown = false;
         _showsAllWorkspaces = false;
         _showsAllIssues = false;
+        _places = [];
         Actions.Clear();
     }
 
@@ -422,6 +437,7 @@ public sealed partial class OverviewViewModel : ObservableObject
         WaitingText = null;
         Workspaces = [];
         WorkspaceCount = 0;
+        HasNewOrder = false;
         Issues = [];
         (IssueCount, IssueCountText) = (0, null);
         (Note, LoadingText, NothingWaitingText, WorkspacesEmptyText, MoreWorkspacesText) = (null, null, null, null, null);
@@ -465,9 +481,22 @@ public sealed partial class OverviewViewModel : ObservableObject
         WaitingCount = waiting;
         WaitingText = waiting > 0 ? _localizer.Format("overview.waits", waiting) : null;
         WorkspaceCount = all.Count;
-        var others = all.Count(r => !NeedsALook(r));
-        Workspaces = _showsAllWorkspaces ? all : [.. all.Take(all.Count - others + WorkspacesShown)];
-        MoreWorkspacesText = MoreText(others, WorkspacesShown, _showsAllWorkspaces);
+
+        // While the list is in use the rows stay where they are, also when they begin to wait; new ones come last.
+        var isHeld = IsListInUse && _places.Count > 0;
+        List<OverviewWorkspace> standing = isHeld
+            ? [.. all.OrderBy(r => _places.IndexOf(r.AutomationId) is >= 0 and var at ? at : int.MaxValue)]
+            : all;
+        HasNewOrder = !standing.SequenceEqual(all);
+        _places = standing.ConvertAll(r => r.AutomationId);
+
+        // Nor does a row that shows go behind "show more" then.
+        HashSet<string> stay = isHeld ? [.. Workspaces.Select(r => r.AutomationId)] : [];
+        var others = 0;
+        Workspaces = [.. standing.Where(r => NeedsALook(r) || ++others <= WorkspacesShown || _showsAllWorkspaces || stay.Contains(r.AutomationId))];
+        MoreWorkspacesText = _showsAllWorkspaces ? others > WorkspacesShown ? _localizer.Format("overview.less", WorkspacesShown) : null
+            : all.Count > Workspaces.Count ? _localizer.Format("overview.more", all.Count - Workspaces.Count)
+            : null;
     }
 
     // What waits, and an agent that stopped: "show more" never hides them.

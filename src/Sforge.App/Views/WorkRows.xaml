@@ -83,6 +83,19 @@
         <Setter Property="materialDesign:ElevationAssist.Elevation" Value="Dp0" />
         <Setter Property="FocusVisualStyle" Value="{StaticResource ActionFocus}" />
     </Style>
+    <!-- 順序有更新 in the title line of a list. It takes no focus, so the row that has it keeps it; the key is F5. -->
+    <Style x:Key="NewOrderButton" TargetType="Button" BasedOn="{StaticResource MaterialDesignOutlinedButton}">
+        <Setter Property="Height" Value="24" />
+        <Setter Property="Padding" Value="10,0" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="ToolTip" Value="F5" />
+        <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Ink}" />
+        <Setter Property="Background" Value="{DynamicResource App.Brush.Surface}" />
+        <Setter Property="materialDesign:ButtonAssist.CornerRadius" Value="12" />
+    </Style>
     <!-- The confirmation or an error, on its own line over the tint. -->
     <Style x:Key="RowStrip" TargetType="Border">
         <Setter Property="CornerRadius" Value="8" />

@@ -323,6 +323,11 @@
                             <TextBlock FontSize="12" FontWeight="Medium" Foreground="{DynamicResource App.Brush.AttentionSmallText}" Text="{Binding WaitingText}"
                                        AutomationProperties.AutomationId="OverviewWaitingCount" />
                         </Border>
+                        <Button Style="{StaticResource NewOrderButton}" Margin="10,0,0,0" Command="{Binding ApplyOrderCommand}"
+                                Visibility="{Binding HasNewOrder, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                AutomationProperties.AutomationId="OverviewApplyOrder" AutomationProperties.Name="{Binding Actions.NewOrderLabel}">
+                            <TextBlock><Run Text="↻ " /><Run Text="{Binding Actions.NewOrderLabel, Mode=OneWay}" /></TextBlock>
+                        </Button>
                         <TextBlock Style="{StaticResource SectionNote}" Text="{Binding Note}" AutomationProperties.AutomationId="OverviewWorkspacesNote" />
                     </DockPanel>
                     <Grid Visibility="{Binding LoadingText, Converter={StaticResource PresenceToVisibilityConverter}}">
