@@ -781,6 +781,7 @@
                                  materialDesign:TextFieldAssist.DecorationVisibility="Collapsed"
                                  IsEnabled="{Binding IsNewTaskAvailable}"
                                  Text="{Binding NewTaskText, UpdateSourceTrigger=PropertyChanged}"
+                                 ToolTip="{Binding NewTaskPlaceholder}"
                                  IsVisibleChanged="OnNewTaskBoxShown"
                                  AutomationProperties.AutomationId="NewTaskBox"
                                  AutomationProperties.Name="{Binding NewTaskPlaceholder}">

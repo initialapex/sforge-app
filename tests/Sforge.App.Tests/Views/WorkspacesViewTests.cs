@@ -107,6 +107,8 @@ public sealed class WorkspacesViewTests
         }
 
         Assert.Equal((id.Text, repository.Text), (id.ToolTip, picker.ToolTip));
+        var box = Shown(view).OfType<TextBox>().Single(t => AutomationProperties.GetAutomationId(t) == "NewTaskBox");
+        Assert.Equal(h.Workspaces.NewTaskPlaceholder, box.ToolTip);
     });
 
     // Nothing around the text cuts it; its own ellipsis may.
