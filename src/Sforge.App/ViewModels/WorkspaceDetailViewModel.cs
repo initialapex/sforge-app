@@ -383,7 +383,15 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     }
 
     /// <summary>True while this page is the shown page; the shell sets it.</summary>
-    public bool IsShown { get; set; }
+    public bool IsShown
+    {
+        get;
+        set
+        {
+            field = value;
+            ShowChecks();
+        }
+    }
 
     public string BackText { get; }
 
@@ -484,7 +492,11 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     private bool _hasSketchReview;
 
     /// <summary>The manual cases of a live workspace as cards to judge; null for a finished one.</summary>
-    public ManualChecksViewModel? ManualChecks => WorkspaceId is { } id ? _checkDesk?.For(_home.Repository, id) : null;
+    [ObservableProperty]
+    private ManualChecksViewModel? _manualChecks;
+
+    // The checks whose cards are in sight: the 驗收 tab of this page while it is shown.
+    private ManualChecksViewModel? _checksInSight;
 
     /// <summary>"N 等你檢查" on the 驗收 tab; null when no manual case waits.</summary>
     [ObservableProperty]
@@ -538,7 +550,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     [ObservableProperty]
     private IReadOnlyList<CheckCaseViewModel> _autoCases = [];
 
-    /// <summary>The 驗收 tab's hint outside phase verify; null in phase verify.</summary>
+    /// <summary>The 驗收 tab's hint before the manual cases can be judged; null from phase verify on (manual-phases decision).</summary>
     [ObservableProperty]
     private string? _checksHint;
 
@@ -583,6 +595,12 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     /// <summary>到卡片 ran: the view scrolls to the card of this request id, flashes it and focuses it.</summary>
     public event EventHandler<string>? FocusCardRequested;
 
+    /// <summary>
+    /// 開始驗收 or 到驗收 ran: the view scrolls to this card of 驗收 and focuses it, or to the line about the lead when it is
+    /// null (start-button decision).
+    /// </summary>
+    public event EventHandler<ManualCheckCardViewModel?>? FocusCheckRequested;
+
     /// <summary>The banner's button: opens its tab, the waiting card on 概要, or the conversation.</summary>
     [RelayCommand]
     private void RunBannerAction()
@@ -607,6 +625,10 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         else if (Banner?.ActionTab is { } tab)
         {
             SelectedTab = tab;
+            if (tab == DetailTab.Checks && ManualChecks is { } checks)
+            {
+                FocusCheckRequested?.Invoke(this, checks.FirstOpen);
+            }
         }
         else if (Banner?.ActionSession is { } visitor)
         {
@@ -850,6 +872,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         ClearContent();
         IsLoading = true;
         SelectedTab = DetailTab.Summary;
+        ShowChecks();
         _navigation.NavigateTo<WorkspaceDetailViewModel>();
 
         if (_archive is null)
@@ -1048,7 +1071,12 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     }
 
     /// <summary>Shows the workspace: picks the first tab by phase, asks for fresh details, and navigates here.</summary>
-    public void Open(string workspaceId)
+    public void Open(string workspaceId) => OpenAt(workspaceId, null);
+
+    /// <inheritdoc />
+    public void Open(string workspaceId, DetailTab tab) => OpenAt(workspaceId, tab);
+
+    private void OpenAt(string workspaceId, DetailTab? tab)
     {
         ArgumentNullException.ThrowIfNull(workspaceId);
         IsFinished = false;
@@ -1069,24 +1097,18 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         WorkspaceId = workspaceId;
         ResetActions();
         Build(_hub.State);
-        SelectedTab = _workspace?.Phase switch
+        SelectedTab = tab ?? _workspace?.Phase switch
         {
             "spec" => DetailTab.Spec,
             VerifyPhase => DetailTab.Checks,
             _ => DetailTab.Summary,
         };
+        ShowChecks();
 
         // The source never throws: a failed read reaches the hub as DetailsFailed and shows as ErrorText.
         _ = _details.RefreshDetailAsync(workspaceId);
         _chat?.Follow(workspaceId);
         _navigation.NavigateTo<WorkspaceDetailViewModel>();
-    }
-
-    /// <inheritdoc />
-    public void Open(string workspaceId, DetailTab tab)
-    {
-        Open(workspaceId);
-        SelectedTab = tab;
     }
 
     // open-page-of-deleted-workspace: the shown page goes to the list and says why. An abandon that runs in the dialog does
@@ -1248,7 +1270,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         Cases = [.. req.Acceptance.Select(c => new CaseItemViewModel(c.Id, c.Level, c.Given, Numbered(c.Steps), c.Evidence))];
         ManualCases = [.. checks.Where(c => WorkspaceAttention.IsManual(c.Level))];
         AutoCases = [.. checks.Where(c => !WorkspaceAttention.IsManual(c.Level))];
-        ChecksHint = workspace.Phase == VerifyPhase ? null : _localizer.Format("wsChecks.hint", workspace.Phase);
+        ChecksHint = WorkspaceAttention.IsVerifying(workspace.Phase) ? null : _localizer.Format("wsChecks.hint", workspace.Phase);
     }
 
     private void BuildHeader(WorkspaceInfo? workspace)
@@ -1311,6 +1333,25 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         {
             Sketch.ToggleFocusCommand.Execute(null);
         }
+
+        ShowChecks();
+    }
+
+    // The cards of the workspace the page shows, and whether they are in sight: leaving them, for another tab, page or
+    // workspace alike, writes a pending 通過 at once (leave-scope decision).
+    private void ShowChecks()
+    {
+        ManualChecks = !IsFinished && WorkspaceId is { } id ? _checkDesk?.For(_home.Repository, id) : null;
+        var inSight = IsShown && SelectedTab == DetailTab.Checks ? ManualChecks : null;
+        if (ReferenceEquals(inSight, _checksInSight))
+        {
+            return;
+        }
+
+        // A write that fails stays on its card.
+        _ = _checksInSight?.LeaveAsync();
+        _checksInSight = inSight;
+        inSight?.Enter();
     }
 
     private void ClearContent()
@@ -1422,6 +1463,9 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             case AttentionRule.ManualCases:
                 return (BannerState.Waiting, _localizer.Format("wsSummary.now.manual", attention.ManualCases), false,
                     ("wsSummary.now.startChecks", DetailTab.Checks, null, null, null));
+            case AttentionRule.ChecksUndelivered:
+                return (BannerState.Waiting, _localizer.Get("wsSummary.now.undelivered"), false,
+                    ("wsSummary.now.goToChecks", DetailTab.Checks, null, null, null));
             case AttentionRule.Working:
                 // The agent itself is idle while its background subagents work (banner-layout decision).
                 var text = status.Subagents.Count > 0 ? _localizer.Get("wsSummary.now.subagent") : null;

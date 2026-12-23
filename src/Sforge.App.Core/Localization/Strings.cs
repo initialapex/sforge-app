@@ -434,6 +434,8 @@ public static class Strings
         ("wsSummary.now.goToSpec", "到規格",                           "Go to Spec"),
         ("wsSummary.now.manual", "等你手動檢查 {0} 個 case",           "{0} case waits for your check|{0} cases wait for your check"),
         ("wsSummary.now.startChecks", "開始驗收",                      "Start checking"),
+        ("wsSummary.now.undelivered", "驗收都記下來了，但 lead 還沒收到", "The checks are recorded, but the lead has not heard of it"),
+        ("wsSummary.now.goToChecks", "到驗收",                         "Go to Checks"),
         ("wsSummary.now.running", "agent 正在工作（終端機）",          "The agent is working (terminal)"),
         ("wsSummary.now.idle",   "agent 閒置中，沒有等你的事",         "The agent is idle; nothing waits for you"),
         ("wsSummary.now.permission", "agent 等你允許：{0}",                "The agent waits for your permission: {0}"),

@@ -25,6 +25,7 @@ internal static class WorkRowTexts
         { Kind: WorkRowKind.NewTask, Item: FailedSessionItem failed } => localizer.Format("workspaces.pending.failed", WorkspacesViewModel.Reason(localizer, failed.Session)),
         { Item: { } item } => Reason(localizer, item),
         { Kind: WorkRowKind.NewTask } => localizer.Get("workspaces.pending.noWorkspace"),
+        { Section: InboxSectionKey.Verify, Attention.Rule: AttentionRule.ChecksUndelivered } => localizer.Get("wsSummary.now.undelivered"),
         { Section: InboxSectionKey.Verify, Attention: { } attention } => localizer.Format("overview.verify", attention.ManualCases),
         _ => localizer.Get("wsSummary.now.visitorWaiting"),
     };
