@@ -76,7 +76,8 @@ public sealed class WorkspaceCloser : IWorkspaceCloser
         }
 
         // Every file by its name, whatever the developer's git configuration hides or quotes.
-        (var status, error) = await GitAsync(worktree, ["status", "--porcelain", "-z", "--untracked-files=all"], cancellationToken).ConfigureAwait(false);
+        string[] arguments = ["status", "--porcelain", "-z", "--untracked-files=all", "--ignore-submodules=none"];
+        (var status, error) = await GitAsync(worktree, arguments, cancellationToken).ConfigureAwait(false);
         return error is null ? new UncommittedFiles(FilesOf(status), null) : new UncommittedFiles(null, error);
     }
 
@@ -108,10 +109,13 @@ public sealed class WorkspaceCloser : IWorkspaceCloser
     private async Task<(string Output, string? Error)> GitAsync(string worktree, string[] arguments, CancellationToken cancellationToken)
     {
         var git = await _runner.RunAsync(new ProcessRequest("git", arguments, worktree, ReadTimeout), cancellationToken).ConfigureAwait(false);
+        var message = git.StdErr.Trim();
+
+        // For a folder that it cannot list git only warns, and exits with 0: what it printed is not all.
         var error = !git.Started ? "git could not be started."
             : git.TimedOut ? $"git {arguments[0]} timed out after {ReadTimeout.TotalSeconds:0} s."
+            : message.Length > 0 ? message
             : git.ExitCode == 0 ? null
-            : git.StdErr.Trim() is { Length: > 0 } message ? message
             : $"git {arguments[0]} exited with code {git.ExitCode}.";
         return (git.StdOut, error);
     }
