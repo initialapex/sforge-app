@@ -27,7 +27,7 @@ public enum AttentionRule
     /// <summary>Open entries that can be answered now, also while an agent works (color-priority decision).</summary>
     Open,
 
-    /// <summary>Manual cases to check in phase verify.</summary>
+    /// <summary>Manual cases that the developer has not judged at HEAD, once verification has started (manual-phases decision).</summary>
     ManualCases,
 
     /// <summary>Every manual case is judged, but the lead has not heard of it (undelivered-place decision).</summary>
@@ -47,6 +47,9 @@ public enum AttentionRule
 /// </summary>
 public sealed record WorkspaceAttention(AttentionRule Rule, WorkspaceStatus Status)
 {
+    // The phases whose manual cases wait for the developer: verification has started.
+    private static readonly HashSet<string> VerifyPhases = new(["verify", "integrate", "pr"], StringComparer.OrdinalIgnoreCase);
+
     /// <summary>The oldest prompt that the workspace's app session waits on.</summary>
     public PendingPermission? Prompt { get; init; }
 
@@ -65,6 +68,9 @@ public sealed record WorkspaceAttention(AttentionRule Rule, WorkspaceStatus Stat
 
     /// <summary>The manual cases for which <see cref="IsManualCaseWaiting"/> is true.</summary>
     public int ManualCases { get; init; }
+
+    /// <summary>Every verdict is recorded at HEAD and the lead has not heard of it (undelivered-place decision).</summary>
+    public bool HasUndeliveredChecks { get; init; }
 
     /// <summary>The state that <see cref="Rule"/> stands for; a merged workspace is idle (merged-stays decision).</summary>
     public SessionActivity Activity => Rule switch
@@ -89,9 +95,22 @@ public sealed record WorkspaceAttention(AttentionRule Rule, WorkspaceStatus Stat
             Stops = detail is null ? [] : ReviewStops.Waiting(detail.Stops, detail.StopAnswers),
             LowConfidence = LowConfidenceCount(req),
             UnlockedOpen = WorkspaceSessions.AsksInTurn(state, workspace.Id) ? 0 : req?.Open.Count(o => WaitsFor(o, req.Open) is null) ?? 0,
-            ManualCases = req?.Acceptance.Count(c => IsManualCaseWaiting(workspace.Phase, c, detail!.Verify?.Cases.FirstOrDefault(v => v.Id == c.Id))) ?? 0,
+            ManualCases = ManualCasesToCheck(workspace.Phase, detail).Count,
+            HasUndeliveredChecks = detail is { Handoff.Head: { } told, Verify.Head: { } head } && told == head,
         };
         return attention with { Rule = attention.FirstRule(state.Merged.Contains(workspace.Id, StringComparer.Ordinal)) };
+    }
+
+    /// <summary>The ids of the manual cases that wait for the developer, by <see cref="IsManualCaseWaiting"/>.</summary>
+    public static IReadOnlyList<string> ManualCasesToCheck(string phase, WorkspaceDetail? detail)
+    {
+        var acceptance = detail?.Req?.Acceptance ?? [];
+        var verified = detail?.Verify?.Cases ?? [];
+        return
+        [
+            .. acceptance.Where(c => IsManualCaseWaiting(phase, c, verified.FirstOrDefault(v => v.Id == c.Id))).Select(c => c.Id),
+            .. verified.Where(v => IsManualCaseWaiting(phase, v.Level, v) && !acceptance.Any(c => c.Id == v.Id)).Select(v => v.Id),
+        ];
     }
 
     /// <summary>
@@ -108,12 +127,32 @@ public sealed record WorkspaceAttention(AttentionRule Rule, WorkspaceStatus Stat
     }
 
     /// <summary>
-    /// True for a manual case without a result at HEAD in phase verify; one that failed at HEAD waits for the agent.
+    /// True for a manual case without a result at HEAD once verification has started, also when an agent only noted what it
+    /// saw (observation-source decision); one that failed at HEAD waits for the agent.
     /// </summary>
     public static bool IsManualCaseWaiting(string phase, CaseView item, CaseVerification? verification)
     {
         ArgumentNullException.ThrowIfNull(item);
-        return phase == "verify" && IsManual(item.Level ?? verification?.Level) && verification is not { Latest: not null, AtHead: true };
+        return IsManualCaseWaiting(phase, item.Level ?? verification?.Level, verification);
+    }
+
+    private static bool IsManualCaseWaiting(string phase, string? level, CaseVerification? verification) =>
+        IsVerifying(phase) && IsManual(level) && (verification is not { Latest: { } latest, AtHead: true } || IsObservation(latest));
+
+    /// <summary>True once manual cases can be judged: phase verify, integrate or pr (manual-phases decision).</summary>
+    public static bool IsVerifying(string phase) => VerifyPhases.Contains(phase);
+
+    /// <summary>True for what an agent saw of a manual case, which is no verdict (observation-source decision).</summary>
+    public static bool IsObservation(LatestResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        return result.Result == "INCONCLUSIVE" && !IsDeveloper(result);
+    }
+
+    public static bool IsDeveloper(LatestResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        return string.Equals(result.By, "developer", StringComparison.OrdinalIgnoreCase);
     }
 
     public static bool IsManual(string? level) => string.Equals(level, "manual", StringComparison.OrdinalIgnoreCase);
@@ -139,6 +178,7 @@ public sealed record WorkspaceAttention(AttentionRule Rule, WorkspaceStatus Stat
         : Status.Activity == SessionActivity.Waiting ? Status.VisitorId is not null ? AttentionRule.VisitorWait : AttentionRule.TerminalWait
         : UnlockedOpen > 0 ? AttentionRule.Open
         : ManualCases > 0 ? AttentionRule.ManualCases
+        : HasUndeliveredChecks ? AttentionRule.ChecksUndelivered
         : Status.Activity == SessionActivity.Working ? AttentionRule.Working
         : isMerged ? AttentionRule.Merged
         : AttentionRule.Idle;

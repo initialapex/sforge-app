@@ -89,7 +89,7 @@ public static class WorkRows
             var attention = WorkspaceAttention.Of(state, workspace, state.Details.GetValueOrDefault(workspace.Id));
             InboxSectionKey? wait = attention.Activity is not (SessionActivity.Waiting or SessionActivity.Failed) ? null
                 : attention.Rule == AttentionRule.Open ? InboxSectionKey.Decide
-                : attention.Rule == AttentionRule.ManualCases ? InboxSectionKey.Verify
+                : attention.Rule is AttentionRule.ManualCases or AttentionRule.ChecksUndelivered ? InboxSectionKey.Verify
                 : InboxSectionKey.Stops;
             yield return Row(
                 new WorkRow(WorkRowKind.Workspace, workspace.Id, null, wait, attention.Activity) { Attention = attention },

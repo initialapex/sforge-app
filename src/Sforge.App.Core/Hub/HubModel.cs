@@ -312,6 +312,12 @@ public sealed record DetailsRead(string WorkspaceId, ReqView? Req, VerifyList? V
 public sealed record ReviewStopsRead(
     string WorkspaceId, IReadOnlyList<ReviewStop> Stops, IReadOnlyList<ReviewStopAnswer> StopAnswers, DateTimeOffset At) : SourceInput(At);
 
+/// <summary>
+/// The app wrote or cleared the handoff of a workspace (handoff-state decision), so every page follows at once and not with
+/// the next read. <see cref="Repository"/> is the workspace's own: the developer may have switched since.
+/// </summary>
+public sealed record CheckHandoffChanged(string? Repository, string WorkspaceId, CheckHandoff Handoff, DateTimeOffset At) : HubInput(At);
+
 /// <summary>A read of one workspace failed; its previous views stay.</summary>
 public sealed record DetailsFailed(string WorkspaceId, string Message, DateTimeOffset At) : SourceInput(At);
 
