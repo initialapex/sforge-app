@@ -484,7 +484,7 @@ public sealed partial class OverviewViewModel : ObservableObject
             workspace?.Title ?? (session is null ? string.Empty : ChatsViewModel.TitleOf(state, session)),
             workspace is null ? string.Empty : WorkspacesViewModel.PhaseText(workspace.Phase),
             row.Activity,
-            Ago(WorkRowTexts.Since(row) ?? last),
+            Ago(row.WaitingSince ?? last),
             Open(WorkRowTexts.Target(part.Path, row)))
         {
             Kind = row.Kind,
@@ -496,7 +496,7 @@ public sealed partial class OverviewViewModel : ObservableObject
                 WorkRowKind.NewTask => _localizer.Get("overview.kind.newTask"),
                 _ => null,
             },
-            StatusText = row is { Kind: WorkRowKind.NewTask, IsWaiting: false } ? _localizer.Get("workspaces.pending.creating") : null,
+            StatusText = row is { Kind: WorkRowKind.NewTask, Activity: SessionActivity.Working } ? _localizer.Get("workspaces.pending.creating") : null,
             Segments = workspace is null ? [] : WorkspacesViewModel.Segments(workspace.Phase),
         }, row);
     }

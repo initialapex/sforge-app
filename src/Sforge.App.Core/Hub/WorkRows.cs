@@ -20,7 +20,7 @@ public enum WorkRowKind
 /// </summary>
 public sealed record WorkRow(WorkRowKind Kind, string? WorkspaceId, Guid? SessionId, InboxSectionKey? Section, SessionActivity Activity)
 {
-    /// <summary>The most urgent thing that waits; null when nothing does, and for a new task that only answered.</summary>
+    /// <summary>The most urgent thing that waits; null when nothing does, which <see cref="Attention"/> may still say.</summary>
     public InboxItem? Item { get; init; }
 
     /// <summary>What else waits in the same row, most urgent first.</summary>
@@ -48,8 +48,8 @@ public sealed record GroupWorkRow(string Repository, WorkRow Row);
 public static class WorkRows
 {
     /// <summary>
-    /// The rows of the current repository: the agent stopped, to decide, to check, ready to close, then working, then
-    /// idle.
+    /// The rows of the current repository: the agent stopped, to decide, to check, ready to close, then paused, then
+    /// working, then idle. What waits longest is first in its urgency (waiting-order decision).
     /// </summary>
     public static IReadOnlyList<WorkRow> Of(HubState state)
     {
@@ -58,8 +58,9 @@ public static class WorkRows
     }
 
     /// <summary>
-    /// The same over a group. What waits is by urgency and then by repository in <paramref name="order"/>; the rest is the
-    /// latest first, whichever repository it is of, so a list that is cut keeps what the developer worked on last.
+    /// The same over a group. What waits is by urgency and then the longest first, whichever repository it is of; where
+    /// nobody knows how long, by repository in <paramref name="order"/>. The rest is the latest first, so a list that is
+    /// cut keeps what the developer worked on last.
     /// </summary>
     public static IReadOnlyList<GroupWorkRow> Of(HubState state, IReadOnlyList<string> order)
     {
@@ -70,16 +71,20 @@ public static class WorkRows
         return [.. order
             .SelectMany(repository => state.In(repository) is { } slice ? Sorted(slice).Select(r => (repository, r.Row, r.At)) : [])
             .OrderBy(r => Urgency(r.Row))
+            .ThenBy(r => WaitOrder(r.Row))
             .ThenByDescending(r => r.Row.IsWaiting ? DateTimeOffset.MaxValue : r.At)
             .Select(r => new GroupWorkRow(r.repository, r.Row))];
     }
 
     private static IEnumerable<(WorkRow Row, int Place, DateTimeOffset At)> Sorted(HubState state) =>
-        Placed(state).OrderBy(r => Urgency(r.Row)).ThenBy(r => r.Place).ThenByDescending(r => r.At);
+        Placed(state).OrderBy(r => Urgency(r.Row)).ThenBy(r => WaitOrder(r.Row)).ThenBy(r => r.Place).ThenByDescending(r => r.At);
 
     private static int Urgency(WorkRow row) =>
         row.Section is { } section ? (int)section
-        : (int)InboxSectionKey.Close + (row.Activity == SessionActivity.Working ? 1 : 2);
+        : (int)InboxSectionKey.Close + (row.Pause is not null ? 1 : row.Activity == SessionActivity.Working ? 2 : 3);
+
+    // unknown-start: a start that nobody knows is after those that are known.
+    private static DateTimeOffset WaitOrder(WorkRow row) => row.WaitingSince ?? DateTimeOffset.MaxValue;
 
     // Place is where the row's matter stands in its section of the inbox; the rows of one place are the latest first.
     private static IEnumerable<(WorkRow Row, int Place, DateTimeOffset At)> Placed(HubState state)
@@ -98,22 +103,25 @@ public static class WorkRows
                 : attention.Rule == AttentionRule.ManualCases ? InboxSectionKey.Verify
                 : InboxSectionKey.Stops;
             yield return Row(
-                new WorkRow(WorkRowKind.Workspace, workspace.Id, null, wait, attention.Activity) { Attention = attention },
+                new WorkRow(WorkRowKind.Workspace, workspace.Id, null, wait, attention.Activity) { Attention = attention, Pause = attention.Pause },
                 item => IsOf(state, item, workspace.Id),
                 attention.Status.At ?? workspace.ActivityUpdatedAt);
         }
 
-        // pending-model: a new task waits unless its turn runs, also when its agent only answered.
+        // new-task-text: a new task whose agent only answered is paused as any other; one that failed or asks waits.
         foreach (var session in state.ShownSessions.Where(s => s is { IsNewTask: true, WorkspaceId: null, HiddenFromPending: false }))
         {
-            var activity = WorkspaceSessions.TurnActivityOf(state, session);
+            var activity = WorkspaceSessions.ActivityOf(state, session);
             yield return Row(
                 new WorkRow(
                     WorkRowKind.NewTask,
                     null,
                     session.SessionId,
-                    activity == SessionActivity.Working ? null : InboxSectionKey.Stops,
-                    activity is SessionActivity.Working or SessionActivity.Failed ? activity : SessionActivity.Waiting),
+                    activity is SessionActivity.Waiting or SessionActivity.Failed ? InboxSectionKey.Stops : null,
+                    activity)
+                {
+                    Pause = activity == SessionActivity.Idle ? state.Transcripts.GetValueOrDefault(session.SessionId)?.Pause : null,
+                },
                 item => SessionOf(item) == session.SessionId,
                 WorkspaceSessions.LastActivityAt(state, session));
         }
@@ -137,7 +145,15 @@ public static class WorkRows
             // what the items say (terminal-wait-rule).
             if (own.Count == 0 || (row.Section < own[0].Key && row.Attention?.Rule != AttentionRule.TerminalWait))
             {
-                return (row with { Others = [.. own.Select(i => i.Item)] }, int.MaxValue, at ?? DateTimeOffset.MinValue);
+                var visitor = row.Attention is { Rule: AttentionRule.VisitorWait } attention ? attention.Status.VisitorId : null;
+                return (
+                    row with
+                    {
+                        Others = [.. own.Select(i => i.Item)],
+                        WaitingSince = visitor is null ? null : state.Permissions.FirstOrDefault(p => p.Ask.SessionId == visitor)?.At,
+                    },
+                    int.MaxValue,
+                    at ?? DateTimeOffset.MinValue);
             }
 
             var (key, first, place) = own[0];
@@ -147,12 +163,24 @@ public static class WorkRows
                     Section = key,
                     Activity = first is FailedSessionItem ? SessionActivity.Failed : key == InboxSectionKey.Close ? row.Activity : SessionActivity.Waiting,
                     Item = first,
+                    Pause = null,
+                    WaitingSince = Since(first),
                     Others = [.. own.Skip(1).Select(i => i.Item)],
                 },
                 place,
                 at ?? DateTimeOffset.MinValue);
         }
     }
+
+    // close-no-time: nobody knows when a branch was merged.
+    private static DateTimeOffset? Since(InboxItem item) => item switch
+    {
+        PermissionItem permission => permission.Permission.At,
+        FailedSessionItem failed => failed.Session.At,
+        TerminalWaitItem terminal => terminal.At,
+        ReviewStopItem { Stop.RequestedAt: var at } => at == default ? null : at,
+        _ => null,
+    };
 
     // An item of a session names the session's workspace, and another repository may have one of the same id.
     private static bool IsOf(HubState state, InboxItem item, string workspaceId) =>

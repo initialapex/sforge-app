@@ -85,6 +85,7 @@ public sealed class SessionHistory : IDisposable
             ChatDeleted deleted => () => Forget(deleted.SessionId),
             AgentSessionEnded ended => () => Append(ended.SessionId, ended),
             AgentFailureDismissed dismissed => () => Append(dismissed.SessionId, dismissed),
+            AgentPauseDismissed dismissed => () => Append(dismissed.SessionId, dismissed),
             MessageSent sent => () => Append(sent.SessionId, sent),
             PermissionRequested requested => () =>
             {
@@ -321,6 +322,7 @@ public sealed class SessionHistory : IDisposable
                     new JsonDerivedType(typeof(AgentSessionOpened), "opened"),
                     new JsonDerivedType(typeof(AgentSessionEnded), "ended"),
                     new JsonDerivedType(typeof(AgentFailureDismissed), "dismissed"),
+                    new JsonDerivedType(typeof(AgentPauseDismissed), "pauseDismissed"),
                     new JsonDerivedType(typeof(MessageSent), "message"),
                     new JsonDerivedType(typeof(ChatEventReceived), "chat"),
                     new JsonDerivedType(typeof(PermissionRequested), "permission"),
@@ -343,6 +345,7 @@ public sealed class SessionHistory : IDisposable
                     new JsonDerivedType(typeof(ToolCalled), "tool"),
                     new JsonDerivedType(typeof(ToolResult), "result"),
                     new JsonDerivedType(typeof(TurnCompleted), "turn"),
+                    new JsonDerivedType(typeof(UsageLimitReached), "limit"),
                     new JsonDerivedType(typeof(PermissionModeChanged), "mode"),
                     new JsonDerivedType(typeof(SubagentEnded), "subagentEnded"),
                     new JsonDerivedType(typeof(WorktreeEntered), "worktree"),

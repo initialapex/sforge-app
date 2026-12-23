@@ -414,7 +414,7 @@ public enum InboxSectionKey
     /// <summary>要你決定: decision cards grouped by workspace.</summary>
     Decide,
 
-    /// <summary>要你驗收: manual cases not passed at HEAD.</summary>
+    /// <summary>要你驗收: manual cases without a result at HEAD.</summary>
     Verify,
 
     /// <summary>可以收尾: merged workspaces.</summary>
@@ -442,7 +442,7 @@ public sealed record ReviewStopItem(WorkspaceInfo Workspace, ReviewStop Stop, in
 /// <summary>The decision cards of one workspace, in Open order (open-card-rule).</summary>
 public sealed record DecisionGroupItem(WorkspaceInfo Workspace, IReadOnlyList<OpenView> Cards) : InboxItem(Workspace.Id);
 
-/// <summary>A workspace with manual cases not passed at HEAD (verify-action).</summary>
+/// <summary>A workspace with manual cases without a result at HEAD (manual-case-rule decision).</summary>
 public sealed record VerifyItem(WorkspaceInfo Workspace, IReadOnlyList<string> ManualCaseIds) : InboxItem(Workspace.Id);
 
 /// <summary>A merged workspace that can be closed; <see cref="BaseBranch"/> is the base its req names, when known.</summary>
@@ -468,9 +468,6 @@ public sealed record Inbox(
 /// <summary>Derives the inbox from a hub snapshot: one rule for the page, the rail count and the workspace badges.</summary>
 public static class InboxBuilder
 {
-    // The phases whose manual cases wait for the developer (verify-item): verification has started.
-    private static readonly HashSet<string> VerifyPhases = new(["verify", "integrate", "pr"], StringComparer.OrdinalIgnoreCase);
-
     public static Inbox Build(HubState state)
     {
         ArgumentNullException.ThrowIfNull(state);
@@ -496,8 +493,8 @@ public static class InboxBuilder
         foreach (var workspace in state.Workspaces)
         {
             var detail = state.Details.GetValueOrDefault(workspace.Id);
-            var cards = Cards(detail?.Req);
-            var manual = VerifyPhases.Contains(workspace.Phase) ? ManualCasesToCheck(detail?.Verify) : [];
+            var cards = WorkspaceAttention.ToAnswer(state, workspace.Id, detail?.Req);
+            var manual = WorkspaceAttention.ManualCasesToCheck(workspace.Phase, detail);
             var isMerged = merged.Contains(workspace.Id);
             var waiting = detail is null ? [] : ReviewStops.Waiting(detail.Stops, detail.StopAnswers);
             stops.AddRange(waiting.Select(s => new ReviewStopItem(workspace, s, WorkspaceAttention.LowConfidenceCount(detail!.Req))));
@@ -556,21 +553,4 @@ public static class InboxBuilder
             sections.Add(new InboxSection(key, items, count(items)));
         }
     }
-
-    // open-card-rule: an entry is a card unless its after names an entry still in Open.
-    private static IReadOnlyList<OpenView> Cards(ReqView? req)
-    {
-        if (req is null)
-        {
-            return [];
-        }
-
-        return [.. req.Open.Where(o => WorkspaceAttention.WaitsFor(o, req.Open) is null)];
-    }
-
-    // verify-action: the manual cases that are not passed at HEAD.
-    private static IReadOnlyList<string> ManualCasesToCheck(VerifyList? verify) =>
-        verify is null
-            ? []
-            : [.. verify.Cases.Where(c => WorkspaceAttention.IsManual(c.Level) && !c.Ok).Select(c => c.Id)];
 }

@@ -115,7 +115,7 @@ public sealed record WorkspaceRowViewModel(
 
 /// <summary>
 /// A new task started from the workspaces page whose chat has not linked to a workspace yet (pending-row):
-/// <see cref="StateKey"/> is running (正在建立工作區…), failed (claude did not start; 再試一次) or waiting (the turn
+/// <see cref="StateKey"/> is running (正在建立工作區…), failed (claude did not start; 再試一次), waiting (a prompt) or idle (the turn
 /// ended without a workspace). <see cref="Title"/> is the first line of the request, <see cref="Request"/> all of it.
 /// </summary>
 public sealed record PendingRowViewModel(
@@ -131,12 +131,12 @@ public sealed record PendingRowViewModel(
     public string? Repository { get; init; }
 
     /// <summary>True when the row waits for the developer: it is tinted.</summary>
-    public bool IsWaiting => StateKey != "running";
+    public bool IsWaiting => StateKey is "waiting" or "failed";
 
     /// <summary>True when claude did not start: 再試一次 shows.</summary>
     public bool CanRetry => StateKey == "failed";
 
-    /// <summary>True when the row can be removed (failed or waiting); a running one cannot.</summary>
+    /// <summary>True when the row can be removed (all but a running one).</summary>
     public bool CanRemove => StateKey != "running";
 
     public string AutomationId => $"PendingRow-{SessionId}";

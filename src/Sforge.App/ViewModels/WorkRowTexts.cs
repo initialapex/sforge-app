@@ -18,13 +18,13 @@ internal static class WorkRowTexts
 
     public static string State(Localizer localizer, WorkRow row) => localizer.Get("workspaces.state." + StateKey(row));
 
-    /// <summary>The most urgent matter; null when nothing waits.</summary>
+    /// <summary>The most urgent matter; null when nothing waits, except of a new task that is not at work: why it has no workspace.</summary>
     public static string? Reason(Localizer localizer, WorkRow row) => row switch
     {
+        { Kind: WorkRowKind.NewTask, IsWaiting: false, Activity: not SessionActivity.Working } => localizer.Get("workspaces.pending.noWorkspace"),
         { IsWaiting: false } => null,
         { Kind: WorkRowKind.NewTask, Item: FailedSessionItem failed } => localizer.Format("workspaces.pending.failed", WorkspacesViewModel.Reason(localizer, failed.Session)),
         { Item: { } item } => Reason(localizer, item),
-        { Kind: WorkRowKind.NewTask } => localizer.Get("workspaces.pending.noWorkspace"),
         { Section: InboxSectionKey.Verify, Attention: { } attention } => localizer.Format("overview.verify", attention.ManualCases),
         _ => localizer.Get("wsSummary.now.visitorWaiting"),
     };
@@ -88,16 +88,6 @@ internal static class WorkRowTexts
         row.SessionId is { } session ? new ChatTarget(repository, session)
         : row.IsWaiting ? new DetailTarget(repository, row.WorkspaceId!, Tab(row))
         : new WorkspaceTarget(repository, row.WorkspaceId!);
-
-    /// <summary>When the most urgent matter began to wait; null when it does not say.</summary>
-    public static DateTimeOffset? Since(WorkRow row) => row.Item switch
-    {
-        PermissionItem permission => permission.Permission.At,
-        FailedSessionItem failed => failed.Session.At,
-        TerminalWaitItem terminal => terminal.At,
-        ReviewStopItem stop => ReviewStopTexts.RequestedAt(stop.Stop),
-        _ => null,
-    };
 
     /// <summary>The first PR / MR card that waits in the row; null when none does.</summary>
     public static PrCard? PrCardOf(WorkRow row) =>
