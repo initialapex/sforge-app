@@ -36,6 +36,9 @@ public abstract record WorkRowView
     /// <summary>"另有 …"; null when nothing else waits.</summary>
     public string? OtherText { get; init; }
 
+    /// <summary>The last line of what the agent said when it stopped, or its usage limit; null otherwise (paused-in-lists decision).</summary>
+    public string? LastText { get; init; }
+
     public bool CanClose { get; init; }
 
     public bool CanRestart { get; init; }

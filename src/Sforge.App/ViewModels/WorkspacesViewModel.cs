@@ -206,6 +206,20 @@ public partial class WorkspacesViewModel : ObservableObject
 
     public string RefreshLabel { get; }
 
+    /// <summary>True while the developer uses the list, with the pointer over it or keys in it: its rows keep their places (no-reorder-in-use decision).</summary>
+    [ObservableProperty]
+    private bool _isListInUse;
+
+    /// <summary>順序有更新: the rows would stand in another order now (reorder-hold decision).</summary>
+    [ObservableProperty]
+    private bool _hasNewOrder;
+
+    /// <summary>順序有更新, F5 and 重新整理: the rows take their new places.</summary>
+    [RelayCommand]
+    private void ApplyOrder()
+    {
+    }
+
     /// <summary>WorkspacesLoading; it follows the filter.</summary>
     [ObservableProperty]
     private string _loadingText;

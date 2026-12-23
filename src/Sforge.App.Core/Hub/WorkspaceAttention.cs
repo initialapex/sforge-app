@@ -35,6 +35,9 @@ public enum AttentionRule
     /// <summary>The PR is merged.</summary>
     Merged,
 
+    /// <summary>The app's agent ended its turn and left nothing formal to answer: neutral, it does not count as waiting (paused-state decision).</summary>
+    Paused,
+
     Idle,
 }
 
@@ -59,6 +62,15 @@ public sealed record WorkspaceAttention(AttentionRule Rule, WorkspaceStatus Stat
 
     /// <summary>The Open entries that can be answered now; 0 while the agent's own question already asks for them (detail-banner decision).</summary>
     public int UnlockedOpen { get; init; }
+
+    /// <summary>How the app's agent stopped, while <see cref="Rule"/> is <see cref="AttentionRule.Paused"/>; null otherwise.</summary>
+    public AgentPause? Pause { get; init; }
+
+    /// <summary>The sent answers of open questions while the turn that got them runs: they do not wait (sent-not-waiting decision).</summary>
+    public int AnswersInFlight { get; init; }
+
+    /// <summary>The open questions whose sent answer the agent did not take before its turn ended, in Open order (sent-not-waiting decision).</summary>
+    public IReadOnlyList<string> NotTaken { get; init; } = [];
 
     /// <summary>The manual cases for which <see cref="IsManualCaseWaiting"/> is true.</summary>
     public int ManualCases { get; init; }

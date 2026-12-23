@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -126,6 +127,20 @@ public sealed partial class OverviewViewModel : ObservableObject
     [ObservableProperty]
     private int _waitingCount;
 
+    /// <summary>True while the developer uses the list, with the pointer over it or keys in it: its rows keep their places (no-reorder-in-use decision).</summary>
+    [ObservableProperty]
+    private bool _isListInUse;
+
+    /// <summary>順序有更新: the rows would stand in another order now (reorder-hold decision).</summary>
+    [ObservableProperty]
+    private bool _hasNewOrder;
+
+    /// <summary>順序有更新, F5 and 重新整理: the rows take their new places.</summary>
+    [RelayCommand]
+    private void ApplyOrder()
+    {
+    }
+
     /// <summary>"N 件等你" (OverviewWaitingCount); null when nothing waits.</summary>
     [ObservableProperty]
     private string? _waitingText;
@@ -165,6 +180,10 @@ public sealed partial class OverviewViewModel : ObservableObject
 
     [ObservableProperty]
     private int _issueCount;
+
+    /// <summary>The number of open issues (OverviewIssuesCount); null while none could be read (issues-truth decision).</summary>
+    [ObservableProperty]
+    private string? _issueCountText;
 
     /// <summary>As <see cref="Note"/>, for the issues: a repository can be read while its tracker cannot.</summary>
     [ObservableProperty]
@@ -507,6 +526,7 @@ public sealed partial class OverviewViewModel : ObservableObject
         IssuesError = errors.Count > 0 ? string.Join(Environment.NewLine, errors) : null;
         IssuesNote = NoteOf(parts, IsReading, IsWithout);
         IssuesLoadingText = LoadingOf(parts, IsReading, IsWithout);
+        IssueCountText = IssuesLoadingText is null ? all.Count.ToString(CultureInfo.CurrentCulture) : null;
         IssuesEmptyText = IssuesLoadingText is null && all.Count == 0 ? _localizer.Get("overview.issuesEmpty") : null;
     }
 

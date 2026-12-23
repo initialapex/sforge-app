@@ -37,6 +37,7 @@ public static class HubReducer
             ChatEventReceived { Event: TurnCompleted } => EndTurn(state, input),
             MessageSent or ChatEventReceived or SessionRestored => TranscriptReducer.Apply(state, input),
             AgentFailureDismissed or ChatHidden or PendingTaskRemoved or TaskDispatched or MergesChecked or MergeCheckFailed => InboxReducer.Apply(state, input),
+            AgentPauseDismissed => (state, []),
             DraftInput draft => ApplyDraft(state, draft),
             ChatDeleted deleted => DeleteChat(state, deleted.SessionId),
             TerminalSubagentsRead read => SetTerminalSubagents(state, read),

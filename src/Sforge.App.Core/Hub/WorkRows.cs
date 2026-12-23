@@ -29,6 +29,12 @@ public sealed record WorkRow(WorkRowKind Kind, string? WorkspaceId, Guid? Sessio
     /// <summary>The state of a workspace, which also says what waits when no <see cref="Item"/> does; null for the other kinds.</summary>
     public WorkspaceAttention? Attention { get; init; }
 
+    /// <summary>How the agent of the row stopped, when nothing waits; null otherwise (paused-state decision).</summary>
+    public AgentPause? Pause { get; init; }
+
+    /// <summary>When the row began to wait; null when it does not wait or nobody knows (unknown-start decision).</summary>
+    public DateTimeOffset? WaitingSince { get; init; }
+
     public bool IsWaiting => Section is not null;
 }
 

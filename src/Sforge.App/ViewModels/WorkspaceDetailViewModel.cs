@@ -63,11 +63,12 @@ public enum CaseResult
 /// <summary>One labelled segment of the header's phase bar.</summary>
 public sealed record PhaseStepViewModel(string Name, PhaseSegment Segment);
 
-/// <summary>The status banner's state, which picks its color: running blue, waiting orange, idle gray, finished green, failed red.</summary>
+/// <summary>The status banner's state, which picks its color: running blue, waiting orange, paused and idle gray, finished green, failed red.</summary>
 public enum BannerState
 {
     Running,
     Waiting,
+    Paused,
     Idle,
     Finished,
     Failed,
@@ -95,6 +96,12 @@ public sealed record BannerViewModel(BannerState State, string StateText, string
     public ReviewStopKind? ActionStop { get; init; }
 
     public string? OpenCountText { get; init; }
+
+    /// <summary>"另 N 個答案已送出" while other questions still wait (DetailSentCount); null otherwise.</summary>
+    public string? SentCountText { get; init; }
+
+    /// <summary>"agent 還沒收下你的答案" (DetailNotTaken), with 再送一次; null when there is none.</summary>
+    public string? NotTakenText { get; init; }
 
     /// <summary>True when the workspace is merged: 收尾 shows (DetailClose).</summary>
     public bool CanClose { get; init; }
@@ -750,6 +757,14 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             RestartError = error is null ? null : _localizer.Format("inbox.failed.restartError", error);
         }
     }
+
+    /// <summary>What the agent said when it stopped, with the reply box; null when the banner is not about a stop.</summary>
+    [ObservableProperty]
+    private PausedAgentViewModel? _paused;
+
+    /// <summary>DetailResend: sends the answers that the agent did not take again (resend-scope decision).</summary>
+    [RelayCommand]
+    private Task ResendAnswersAsync() => Task.CompletedTask;
 
     /// <summary>DetailDismiss: the failure needs nothing.</summary>
     [RelayCommand]

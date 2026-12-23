@@ -75,6 +75,16 @@ public sealed record PermissionModeEntry(int Id, DateTimeOffset At, PermissionMo
 /// <summary>A turn ended; <see cref="Error"/> is claude's message when it ended with an error that is not an interrupt.</summary>
 public sealed record TurnEndEntry(int Id, DateTimeOffset At, bool Interrupted, string? Error) : TranscriptEntry(Id, At);
 
+/// <summary>
+/// The app's agent ended a turn at <see cref="At"/> and nobody asked it to stop (paused-state decision). <see cref="Text"/>
+/// is the last thing it said in that turn; null when it said nothing or a usage limit ended the turn.
+/// </summary>
+public sealed record AgentPause(DateTimeOffset At, string? Text)
+{
+    /// <summary>The usage limit that ended the turn; null when none did (usage-limit decision).</summary>
+    public UsageLimitReached? Limit { get; init; }
+}
+
 /// <summary>claude ended on its own, or could not start (<see cref="ExitCode"/> -1 and the reason as the tail).</summary>
 public sealed record SessionFailedEntry(int Id, DateTimeOffset At, int ExitCode, string? StdErrTail) : TranscriptEntry(Id, At);
 
@@ -103,6 +113,9 @@ public sealed record Transcript(
     /// <summary>The background subagents of its claude that still run, oldest first (stream-lines decision).</summary>
     public ImmutableList<RunningSubagent> Subagents { get; init; } = [];
 
+    /// <summary>How its last turn ended, until the next message or 不用處理; null when it did not end by itself (paused-state decision).</summary>
+    public AgentPause? Pause { get; init; }
+
     /// <summary>True once the developer answered an AskUserQuestion prompt of the current turn, until that turn is over (after-answer decision).</summary>
     public bool QuestionAnsweredInTurn { get; init; }
 }
@@ -112,6 +125,9 @@ public sealed record ChatEventReceived(ChatEvent Event, DateTimeOffset At) : Hub
 
 /// <summary>The developer's message reached claude.</summary>
 public sealed record MessageSent(Guid SessionId, string Text, DateTimeOffset At) : HubInput(At);
+
+/// <summary>不用處理 of an agent that stopped: this stop needs nothing; the next one counts again (paused-dismiss decision).</summary>
+public sealed record AgentPauseDismissed(Guid SessionId, DateTimeOffset At) : HubInput(At);
 
 /// <summary>
 /// An earlier session of the app, read from its files, with the conversation its inputs make (history). No claude runs
