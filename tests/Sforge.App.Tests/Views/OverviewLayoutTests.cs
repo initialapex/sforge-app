@@ -15,9 +15,9 @@ namespace Sforge.App.Tests.Views;
 public sealed class OverviewLayoutTests
 {
     [Theory]
-    [InlineData(AppLocale.TraditionalChinese, "等你 · 審查 mockup v2", "閒置")]
-    [InlineData(AppLocale.English, "Waiting for you · Review mockup v2", "Idle")]
-    public void TheState_IsDrawnWhole_AndTheStatesOfAllRowsStartInLine(AppLocale locale, string waiting, string idle) => AppResources.Run(() =>
+    [InlineData(AppLocale.TraditionalChinese, "等你", "等你審查 mockup v2", "閒置")]
+    [InlineData(AppLocale.English, "Waiting for you", null, "Idle")]
+    public void TheState_IsDrawnWhole_AndTheStatesOfAllRowsStartInLine(AppLocale locale, string waiting, string? reason, string idle) => AppResources.Run(() =>
     {
         ViewLoadTests.EnsureAppResources();
         using var h = new GroupHarness();
@@ -36,9 +36,14 @@ public sealed class OverviewLayoutTests
 
         var texts = Descendants(view).OfType<TextBlock>().ToList();
         var state = Assert.Single(texts, t => t.Text == waiting);
-        for (DependencyObject at = state; at is not Button; at = VisualTreeHelper.GetParent(at))
+        reason ??= Assert.IsAssignableFrom<OverviewViewModel>(view.DataContext).Workspaces[0].ReasonText;
+        var why = Assert.Single(texts, t => t.Text == reason);
+        foreach (var text in (TextBlock[])[state, why])
         {
-            Assert.Null(at is FrameworkElement element ? System.Windows.Controls.Primitives.LayoutInformation.GetLayoutClip(element) : null);
+            for (DependencyObject at = text; at is not RowList; at = VisualTreeHelper.GetParent(at))
+            {
+                Assert.Null(at is FrameworkElement element ? System.Windows.Controls.Primitives.LayoutInformation.GetLayoutClip(element) : null);
+            }
         }
 
         Assert.Equal(Left(state, view), Left(Assert.Single(texts, t => t.Text == idle), view));

@@ -421,8 +421,8 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
         }
     }
 
-    // The conversation's own inputs name the entries they touched; a prompt's and a session's end name the inbox's
-    // changes only, so those entries are found by comparing.
+    // The conversation's own inputs name the entries they touched; a prompt's and a session's end name
+    // what waits only, so those entries are found by comparing.
     private static IEnumerable<TranscriptEntry> ChangedEntries(Transcript? before, Transcript? after, HubChangedEventArgs e)
     {
         if (after is null || ReferenceEquals(before, after))

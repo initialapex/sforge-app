@@ -50,7 +50,7 @@ public sealed class WorkspaceCloser : IWorkspaceCloser
     public async Task<string?> CloseAsync(string? repository, string workspaceId, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(workspaceId);
-        var (folder, exePath) = _exes.Of(repository) ?? throw new InvalidOperationException("No repository is open to close a workspace in.");
+        var (folder, exePath) = _exes.OfOrLast(repository) ?? throw new InvalidOperationException("No repository is open to close a workspace in.");
         var run = await new SforgeCli(exePath, _runner, CloseTimeout).CloseAsync(folder, workspaceId, cancellationToken).ConfigureAwait(false);
         if (run.Status != CliStatus.Ok)
         {

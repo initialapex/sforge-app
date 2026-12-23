@@ -234,7 +234,7 @@
                                       ItemTemplate="{StaticResource SpecReview.Comment}" />
 
                         <!-- The Open entries the agent raised from this comment, answered in place (line-question); the
-                             template lives with the inbox's cards (DecisionCards.xaml), merged beside this dictionary. -->
+                             template lives with the decision cards (DecisionCards.xaml), merged beside this dictionary. -->
                         <views:VisualItemsControl ItemsSource="{Binding Decisions}" IsTabStop="False" Focusable="False" Margin="0,2,0,0"
                                                   ItemTemplate="{DynamicResource DecisionCard.Thread}" />
                         <!-- Their receipts once the agent wrote them into Decisions. -->

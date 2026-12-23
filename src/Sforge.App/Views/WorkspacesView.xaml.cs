@@ -1,6 +1,8 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Sforge.App.ViewModels;
 
@@ -30,6 +32,66 @@ public partial class WorkspacesView : UserControl
             SearchBox.SelectAll();
             e.Handled = true;
         }
+    }
+
+    // Esc takes back the question whether to close the row's workspace.
+    private void OnKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape
+            && DataContext is WorkspacesViewModel page
+            && Keyboard.FocusedElement is FrameworkElement { DataContext: WorkspaceRowViewModel { IsConfirmingClose: true } row })
+        {
+            e.Handled = true;
+            page.CancelCloseCommand.Execute(row);
+        }
+    }
+
+    // A click beside the answers of the question must not open the row.
+    private void OnStripMouseDown(object sender, MouseButtonEventArgs e) => e.Handled = true;
+
+    // The row with the focus left its list: it follows the row to its new group, else it goes to the new-task box.
+    private void OnRowFocusLost(object? sender, RowFocusLostEventArgs e)
+    {
+        if (Keyboard.FocusedElement is UIElement { IsVisible: true, IsEnabled: true } and not Window)
+        {
+            return;
+        }
+
+        if (!FocusButton(e.ButtonId) && !NewTaskBox.Focus())
+        {
+            RefreshButton.Focus();
+        }
+    }
+
+    // The button is gone then: the focus goes to the first row that it added.
+    private void OnMoreIdleClick(object sender, RoutedEventArgs e)
+    {
+        var button = (Button)sender;
+
+        // Click comes before the command: look once the list has its rows.
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+        {
+            if (button.DataContext is WorkspaceRepositoryViewModel { Groups: [.., { Rows: { Count: > WorkspacesViewModel.IdleShown } rows }] })
+            {
+                FocusButton("WorkspaceChat-" + rows[WorkspacesViewModel.IdleShown].Key);
+            }
+        });
+    }
+
+    private bool FocusButton(string automationId) => automationId.Length > 0 && FindButton(this, automationId)?.Focus() == true;
+
+    private static Button? FindButton(DependencyObject parent, string automationId)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if ((child is Button { IsVisible: true, IsEnabled: true } button && AutomationProperties.GetAutomationId(button) == automationId ? button : FindButton(child, automationId)) is { } found)
+            {
+                return found;
+            }
+        }
+
+        return null;
     }
 
     // The new-task box takes the focus whenever it shows: the page opened under 進行中, or 進行中 was picked (mockup-v1).

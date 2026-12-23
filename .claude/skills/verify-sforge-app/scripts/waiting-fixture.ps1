@@ -1,16 +1,16 @@
-# Builds a throwaway repository for the inbox's live cases (features/inbox.md).
+# Builds a throwaway repository with what waits for the developer (features/waiting.md).
 # Default: workspaces A (Open a, b, c; c waits for b), B (phase verify, one manual case without a result),
 # C (state waiting, nothing else) and D (phase pr, its branch merged into develop on the bare remote).
-# -Empty: one idle workspace and nothing for the developer (inbox.live-landing-empty).
+# -Empty: one idle workspace and nothing for the developer.
 # Prints the fixture folder and each workspace's id and path as JSON.
 param(
     [Parameter(Mandatory)] [string]$Cli,
-    [string]$Root = (Join-Path (Get-Location) ".sforge\scratch\inbox-fixture-$(Get-Date -Format HHmmss)"),
+    [string]$Root = (Join-Path (Get-Location) ".sforge\scratch\waiting-fixture-$(Get-Date -Format HHmmss)"),
     [switch]$Empty
 )
 $ErrorActionPreference = 'Continue'
 # sforge state set writes this session's state file; keep it away from the caller's own session.
-$env:CLAUDE_CODE_SESSION_ID = 'inbox-fixture-verify'
+$env:CLAUDE_CODE_SESSION_ID = 'waiting-fixture-verify'
 $env:GIT_TERMINAL_PROMPT = '0'
 
 function Invoke-Git { & git.exe @args 2>&1 | Out-Null }

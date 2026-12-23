@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -32,18 +33,33 @@ public partial class WorkspaceDetailView : UserControl
         if (e.OldValue is WorkspaceDetailViewModel old)
         {
             old.FocusCardRequested -= OnFocusCard;
+            old.PropertyChanged -= OnPageChanged;
             old.Review.ScrollRequested -= OnScrollRequested;
-            old.Review.ClearPendingScroll();
         }
 
         if (e.NewValue is WorkspaceDetailViewModel page)
         {
             page.FocusCardRequested += OnFocusCard;
+            page.PropertyChanged += OnPageChanged;
             page.Review.ScrollRequested += OnScrollRequested;
-            if (page.Review.PendingScroll is { } target)
-            {
-                OnScrollRequested(page.Review, target);
-            }
+        }
+    }
+
+    // 收尾 asks before it runs: the focus goes to 取消, and back to 收尾 when the answer was no or the close failed.
+    private void OnPageChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(WorkspaceDetailViewModel.IsConfirmingClose) || sender is not WorkspaceDetailViewModel page)
+        {
+            return;
+        }
+
+        if (page.IsConfirmingClose)
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => CloseCancelButton.Focus());
+        }
+        else if (IsKeyboardFocusWithin)
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => CloseButton.Focus());
         }
     }
 
@@ -82,12 +98,11 @@ public partial class WorkspaceDetailView : UserControl
     private void ScrollTo(string automationId)
     {
         // A view that left the page must not take the jump of the one that replaced it.
-        if (!IsVisible || DataContext is not WorkspaceDetailViewModel page)
+        if (!IsVisible || DataContext is not WorkspaceDetailViewModel)
         {
             return;
         }
 
-        page.Review.ClearPendingScroll();
         if (Descendants(Scroller).OfType<FrameworkElement>().FirstOrDefault(e =>
                 e.IsVisible && AutomationProperties.GetAutomationId(e) == automationId) is not { } target)
         {

@@ -33,7 +33,7 @@ public sealed class ChatPanelViewModelTests : IDisposable
         Assert.Equal(AppTheme.Light, init.Theme);
         Assert.Equal("en", init.Locale);
         Assert.Equal(Strings.Keys.Count, init.Strings.Count);
-        Assert.Equal("Inbox", init.Strings["nav.inbox"]);
+        Assert.Equal("Workspaces", init.Strings["nav.workspaces"]);
     }
 
     [Fact]

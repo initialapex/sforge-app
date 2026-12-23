@@ -177,7 +177,7 @@ public sealed partial class SpecReviewViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(SubmitCommand), nameof(ConfirmSubmitCommand), nameof(RetryCommand))]
     private bool _isSending;
 
-    /// <summary>True while the confirmation beside another agent waits (the inbox's send-beside-terminal rule).</summary>
+    /// <summary>True while the confirmation beside another agent waits (send-beside-terminal).</summary>
     [ObservableProperty]
     private bool _isConfirming;
 
@@ -228,18 +228,6 @@ public sealed partial class SpecReviewViewModel : ObservableObject
     /// line), a thread (Thread-c&lt;n&gt;), or an Open card (InboxCard-&lt;workspace&gt;-&lt;slug&gt;).
     /// </summary>
     public event EventHandler<string>? ScrollRequested;
-
-    // The comment whose thread the developer asked to see, until a view scrolled to it.
-    private string? _pendingThread;
-
-    /// <summary>
-    /// The thread a view still has to scroll to (Thread-c&lt;n&gt;), for a view created after <see cref="ScrollRequested"/>
-    /// was raised, as from the inbox; null when there is none or the req is not read yet.
-    /// </summary>
-    public string? PendingScroll => _req is not null && _pendingThread is { } id ? "Thread-" + id : null;
-
-    /// <summary>The view scrolled, or the developer left: <see cref="PendingScroll"/> is over.</summary>
-    internal void ClearPendingScroll() => _pendingThread = null;
 
     /// <summary>True while review-stop.json has a spec stop for this workspace (SpecReviewStop); false without one.</summary>
     [ObservableProperty]
@@ -404,25 +392,12 @@ public sealed partial class SpecReviewViewModel : ObservableObject
     }
 
     /// <summary>
-    /// The thread of <paramref name="commentId"/> (Thread-c&lt;n&gt;), shown first when a filter hides its line; once the
-    /// req is read when it is not yet.
+    /// The thread of <paramref name="commentId"/> (Thread-c&lt;n&gt;), shown first when a filter hides its line.
     /// </summary>
     internal void ScrollToThread(string commentId)
     {
-        _pendingThread = commentId;
-        RequestPendingScroll();
-    }
-
-    private void RequestPendingScroll()
-    {
-        if (PendingScroll is not { } target)
+        if (_threads.GetValueOrDefault(commentId) is not { } thread)
         {
-            return;
-        }
-
-        if (_threads.GetValueOrDefault(_pendingThread!) is not { } thread)
-        {
-            ClearPendingScroll();
             return;
         }
 
@@ -432,7 +407,7 @@ public sealed partial class SpecReviewViewModel : ObservableObject
             LowConfidenceOnly = false;
         }
 
-        RequestScroll(target);
+        RequestScroll("Thread-" + commentId);
     }
 
     partial void OnLowConfidenceOnlyChanged(bool value) => Filter();
@@ -591,7 +566,6 @@ public sealed partial class SpecReviewViewModel : ObservableObject
         }
 
         Rebuild();
-        RequestPendingScroll();
     }
 
     private bool IsShown(string id, string worktree) =>
@@ -644,7 +618,7 @@ public sealed partial class SpecReviewViewModel : ObservableObject
     private static ReviewFile WithTold(ReviewFile review, IReadOnlyList<string> ids) =>
         review with { Comments = [.. review.Comments.Select(c => c.Resolved && ids.Contains(c.Id) ? c with { ResolvedTold = true } : c)] };
 
-    // send-beside-terminal: beside another agent the developer confirms first, as the inbox does.
+    // send-beside-terminal: beside another agent the developer confirms first, as in the chat composer.
     [RelayCommand(CanExecute = nameof(CanSend))]
     private async Task ConfirmSubmitAsync()
     {
@@ -779,7 +753,7 @@ public sealed partial class SpecReviewViewModel : ObservableObject
             Record(worktree, waiting, ReviewStopAnswerState.Reviewed);
         }
 
-        // The answers count as sent, as the inbox's send records them (open-cards-in-review: one shared draft).
+        // The answers count as sent (open-cards-in-review).
         if (answers is { Count: > 0 })
         {
             _hub.Apply(new DraftSent(id, answers, now) { Repository = home.Repository });
@@ -1868,7 +1842,7 @@ public sealed partial class ReplyViewModel(string text, string automationId, Loc
 
 /// <summary>
 /// An Open entry's decision card inside the thread of its <c>comment:</c> (ThreadDecision-&lt;slug&gt;): the same answer
-/// as the card in 待決定 and the inbox (the hub's draft), so a pick in either place shows in both.
+/// as the card in 待決定 (the hub's draft), so a pick in either place shows in both.
 /// </summary>
 public sealed partial class ThreadDecisionViewModel(string slug) : ObservableObject
 {

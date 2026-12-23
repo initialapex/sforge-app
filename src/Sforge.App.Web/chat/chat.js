@@ -58,12 +58,18 @@ const wsCard = create('div', { class: 'ev-ws', dataId: 'chat-workspace-opened' }
   create('div', { class: 'txt' }, wsState, wsTitle, wsDetail),
   wsGo);
 
-// 再試一次 under the last failure card.
-const retry = create('div', { class: 'a' }, createButton('', 'chat-retry', () => {
+// 不用處理 and 再試一次 under the last failure card.
+const dismissButton = createButton('', 'chat-dismiss', () => {
+  if (header?.conversation) {
+    send({ type: 'dismiss-failure', conversation: header.conversation });
+  }
+});
+const retryButton = createButton('', 'chat-retry', () => {
   if (header?.conversation) {
     send({ type: 'retry', conversation: header.conversation });
   }
-}, 'btn small pri'));
+}, 'btn small pri');
+const failureActions = create('div', { class: 'a' }, dismissButton, retryButton);
 
 function openWorkspace() {
   const workspace = header?.page?.workspace;
@@ -101,8 +107,8 @@ function showWorkspace(workspace) {
   }
 }
 
-// The failure card that 再試一次 belongs to is the last one; the card carries chat-failed while it offers it.
-function placeRetry() {
+// The failure card that the actions belong to is the last one; the card carries chat-failed while it offers them.
+function placeFailureActions() {
   const failures = [...stream.querySelectorAll('[data-kind="failure"]')].map((element) => /** @type {HTMLElement} */ (element));
   for (const failure of failures) {
     failure.dataset.id = `entry-${failure.dataset.entry}`;
@@ -110,11 +116,11 @@ function placeRetry() {
   const last = failures.at(-1);
   if (header?.page?.canRetry && last) {
     last.dataset.id = 'chat-failed';
-    if (retry.parentElement !== last) {
-      last.append(retry);
+    if (failureActions.parentElement !== last) {
+      last.append(failureActions);
     }
   } else {
-    retry.remove();
+    failureActions.remove();
   }
 }
 
@@ -272,7 +278,8 @@ connect(
     setText(byId('new-title'), t('chat.new.title'));
     setText(byId('new-intro'), t('chat.new.intro'));
     setText(wsGo, t('chat.workspace.go'));
-    setText(/** @type {HTMLElement} */ (retry.querySelector('button')), t('chat.retry'));
+    setText(retryButton, t('chat.retry'));
+    setText(dismissButton, t('inbox.failed.dismiss'));
     setText(byId('readonly-text'), t('chat.readOnly.note'));
     setText(byId('readonly-new'), t('chat.readOnly.new'));
     initComposer();
@@ -305,7 +312,7 @@ connect(
         onConfirmStart(message.conversation ?? message.workspaceId ?? '', message.question);
         break;
     }
-    placeRetry();
+    placeFailureActions();
     followEnd();
   },
 );

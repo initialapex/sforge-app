@@ -8,8 +8,8 @@ using static Sforge.App.Tests.Fakes.StopHarness;
 namespace Sforge.App.Tests.ViewModels;
 
 /// <summary>
-/// A follow-up question of a line comment (line-question, inbox-source; mockup spec-review-v3): an Open entry with
-/// <c>comment: c1</c> shows as a decision card in thread c1, is the same answer as its card in 待決定 and the inbox,
+/// A follow-up question of a line comment (line-question; mockup spec-review-v3): an Open entry with
+/// <c>comment: c1</c> shows as a decision card in thread c1, is the same answer as its card in 待決定,
 /// and becomes a receipt once the agent moved it to Decisions.
 /// </summary>
 public sealed class LineDecisionTests
@@ -184,46 +184,16 @@ public sealed class LineDecisionTests
 
     // ---------- inbox.line-source ----------
 
-    private InboxViewModel Inbox(FakeSpecThreadOpener threads) =>
-        new(_s.Hub, _s.H.Sessions, new FakeWorkspaceCloser(), new FakeClipboard(), _s.H.Notifications, _s.H.Folders, _s.Localizer, _s.Time,
-            null, _s.Conversations, null, _s.Reviews, threads);
-
-    private static DecisionCardViewModel InboxCard(InboxViewModel inbox, string slug) =>
-        Assert.Single(
-            Assert.Single(inbox.Sections.SelectMany(s => s.Items).OfType<DecisionGroupViewModel>(), g => g.WorkspaceId == Id).Cards,
-            c => c.Slug == slug);
-
     [Fact]
     [Trait("AC", "inbox.line-source")]
-    public void AnInboxCardFromAComment_NamesTheCommentAndLine_AndOpensTheThread_AnyOtherCardIsUnchanged()
+    public void OnlyACardFromAComment_NamesTheCommentAndLine()
     {
         CommentC1();
         _s.Workspace(Spec(BulkFlash, Open("q", "要不要保留舊設定？", ["保留", "不保留"])));
-        var threads = new FakeSpecThreadOpener();
-        var inbox = Inbox(threads);
 
-        var card = InboxCard(inbox, "bulk-flash");
-        Assert.StartsWith("來自規格留言 c1 · filter-bar", card.SourceText, StringComparison.Ordinal);
-        Assert.Null(InboxCard(inbox, "q").SourceText);
+        var page = _s.Page();
 
-        card.OpenSourceCommand.Execute(null);
-
-        Assert.Equal([(Id, "c1")], threads.Opened);
-    }
-
-    [Fact]
-    [Trait("AC", "inbox.line-source")]
-    public void OpenThread_ShowsTheSpecTab_AndScrollsToTheThread()
-    {
-        CommentC1();
-        _s.Workspace(Spec(BulkFlash), phase: "implement");
-        var page = _s.Create();
-        var scrolled = Scrolls(page.Review);
-
-        page.OpenThread(Id, "c1");
-
-        Assert.Equal(Id, page.WorkspaceId);
-        Assert.Equal(DetailTab.Spec, page.SelectedTab);
-        Assert.Equal(["Thread-c1"], scrolled);
+        Assert.StartsWith("來自留言 c1 · filter-bar", OpenCard(page).SourceText, StringComparison.Ordinal);
+        Assert.Null(page.OpenGroup!.Cards.Single(c => c.Slug == "q").SourceText);
     }
 }

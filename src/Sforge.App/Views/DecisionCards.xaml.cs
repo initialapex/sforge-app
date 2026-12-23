@@ -3,7 +3,7 @@ using System.Windows.Threading;
 
 namespace Sforge.App.Views;
 
-/// <summary>The decision cards shared by the inbox and the 規格 tab; merged into each view's resources.</summary>
+/// <summary>The decision cards of the 規格 tab; merged into the view's resources.</summary>
 public partial class DecisionCards : ResourceDictionary
 {
     public DecisionCards()
@@ -11,8 +11,8 @@ public partial class DecisionCards : ResourceDictionary
         InitializeComponent();
     }
 
-    // A control that appears on a click (the 其他 answer, 取消 of the confirmation) takes the focus, so the developer
-    // types or answers at once. One already shown when the page loads leaves the focus where it is.
+    // A control that appears on a click (the 其他 answer) takes the focus, so the developer
+    // types at once. One already shown when the page loads leaves the focus where it is.
     private void OnFocusWhenShown(object sender, DependencyPropertyChangedEventArgs e)
     {
         if (e.NewValue is true && sender is FrameworkElement { IsLoaded: true } element)

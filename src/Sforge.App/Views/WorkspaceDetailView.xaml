@@ -15,11 +15,11 @@
     <UserControl.Resources>
         <ResourceDictionary>
         <ResourceDictionary.MergedDictionaries>
-            <!-- The inbox's decision cards: the Open section answers them in place (open-reuses-inbox-card). -->
+            <!-- The decision cards: the Open section answers them in place. -->
             <views:DecisionCards />
             <!-- The line comments of the 規格 tab (feature F). -->
             <views:SpecReview />
-            <!-- The inbox's question and permission items: the agent's waiting cards on 概要 (workshop-answer-design). -->
+            <!-- The question and permission items: the agent's waiting cards on 概要 (workshop-answer-design). -->
             <views:AgentCards />
         </ResourceDictionary.MergedDictionaries>
         <views:EqualsParameterConverter x:Key="EqualsParameter" />
@@ -200,6 +200,14 @@
         </Style>
 
         <!-- The banner's "另有 N 項待決定 ›" chip: a small orange pill that opens 規格. -->
+        <!-- A line of the banner in the page's color: a question or an error. -->
+        <Style x:Key="BannerStrip" TargetType="Border">
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Margin" Value="0,8,0,0" />
+            <Setter Property="Padding" Value="12,8" />
+            <Setter Property="Cursor" Value="Arrow" />
+            <Setter Property="Background" Value="{DynamicResource App.Brush.Surface}" />
+        </Style>
         <Style x:Key="BannerChip" TargetType="Button">
             <Setter Property="Foreground" Value="{DynamicResource App.Brush.AttentionSmallText}" />
             <Setter Property="Background" Value="{DynamicResource App.Brush.AttentionBackground}" />
@@ -576,11 +584,18 @@
                         <TextBlock FontSize="12" Foreground="{DynamicResource App.Brush.Muted}" Text="{Binding Type}"
                                    AutomationProperties.AutomationId="DetailType" />
                     </Border>
+                    <!-- In a group: whose workspace it is. -->
+                    <Border Style="{StaticResource App.Badge}" Margin="6,0,0,0"
+                            Visibility="{Binding RepositoryText, Converter={StaticResource PresenceToVisibilityConverter}}">
+                        <TextBlock FontSize="12" Foreground="{DynamicResource App.Brush.Muted}" Text="{Binding RepositoryText}"
+                                   AutomationProperties.AutomationId="DetailRepo" />
+                    </Border>
                 </WrapPanel>
 
                 <!-- The status banner (workshop-banner-v1), on every tab: a 5 px bar, a tint and a glyph in the state's color;
                      line 1 the state word and the message, line 2 phase · step · time; one button. The whole banner runs
-                     the button's action with the mouse; the keyboard uses the button. BannerBox and BannerStateWord hold the
+                     the button's action with the mouse; the keyboard uses the button. A failed agent and a merged workspace have
+                     their own buttons (detail-banner-actions); the confirmation of 收尾 and an error are a strip below. BannerBox and BannerStateWord hold the
                      state's colors for the phase bar and the current Progress row. -->
                 <GroupBox Style="{StaticResource AutomationGroup}" Margin="0,12,0,0"
                           Visibility="{Binding Banner, Converter={StaticResource PresenceToVisibilityConverter}}"
@@ -627,7 +642,8 @@
                                 </Style.Triggers>
                             </Style>
                         </Border.Style>
-                        <!-- The button goes below the text in a window too narrow for both. -->
+                        <StackPanel>
+                        <!-- The buttons go below the text in a window too narrow for both. -->
                         <views:TextAndActionsPanel MinTextWidth="200">
                             <DockPanel VerticalAlignment="Center">
                                 <Border DockPanel.Dock="Left" Width="28" Height="28" CornerRadius="14" Margin="0,0,14,0" VerticalAlignment="Center"
@@ -709,25 +725,76 @@
                                     </DockPanel>
                                 </StackPanel>
                             </DockPanel>
-                            <Button Height="36" Padding="16,0" HorizontalAlignment="Left" VerticalAlignment="Center"
-                                    Content="{Binding Banner.ActionText}" Command="{Binding RunBannerActionCommand}"
-                                    Visibility="{Binding Banner.ActionText, Converter={StaticResource PresenceToVisibilityConverter}}"
-                                    AutomationProperties.AutomationId="DetailBannerAction">
-                                <Button.Style>
-                                    <!-- Raised for what needs the developer; outlined for 看對話 (workshop-banner-v1). -->
-                                    <Style TargetType="Button" BasedOn="{StaticResource MaterialDesignRaisedButton}">
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding Banner.ActionFocus}" Value="None">
-                                                <Setter Property="Background" Value="Transparent" />
-                                                <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
-                                                <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Muted}" />
-                                                <Setter Property="materialDesign:ElevationAssist.Elevation" Value="Dp0" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Button.Style>
-                            </Button>
+                            <WrapPanel VerticalAlignment="Center">
+                                <Button Height="36" Padding="16,0" Margin="0,2,8,2"
+                                        Content="{Binding Banner.ActionText}" Command="{Binding RunBannerActionCommand}"
+                                        Visibility="{Binding Banner.ActionText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                        AutomationProperties.AutomationId="DetailBannerAction">
+                                    <Button.Style>
+                                        <!-- Raised for what needs the developer; outlined for 看對話, and for 看記錄 beside 重新啟動 agent (workshop-banner-v1). -->
+                                        <Style TargetType="Button" BasedOn="{StaticResource MaterialDesignRaisedButton}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Banner.CanRestart}" Value="True">
+                                                    <Setter Property="Background" Value="Transparent" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Muted}" />
+                                                    <Setter Property="materialDesign:ElevationAssist.Elevation" Value="Dp0" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Banner.ActionFocus}" Value="None">
+                                                    <Setter Property="Background" Value="Transparent" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Muted}" />
+                                                    <Setter Property="materialDesign:ElevationAssist.Elevation" Value="Dp0" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                </Button>
+                                <Button Style="{StaticResource MaterialDesignOutlinedButton}" Height="36" Padding="16,0" Margin="0,2,8,2"
+                                        Foreground="{DynamicResource App.Brush.Ink}" BorderBrush="{DynamicResource App.Brush.Muted}"
+                                        Content="{Binding DismissLabel}" Command="{Binding DismissFailureCommand}"
+                                        Visibility="{Binding Banner.CanDismiss, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}"
+                                        AutomationProperties.AutomationId="DetailDismiss" />
+                                <Button Style="{StaticResource MaterialDesignRaisedButton}" Height="36" Padding="16,0" Margin="0,2,8,2"
+                                        Content="{Binding RestartLabel}" Command="{Binding RestartAgentCommand}"
+                                        Visibility="{Binding Banner.CanRestart, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}"
+                                        AutomationProperties.AutomationId="DetailRestart" />
+                                <Grid Visibility="{Binding IsConfirmingClose, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
+                                    <Button x:Name="CloseButton" Style="{StaticResource MaterialDesignRaisedButton}" Height="36" Padding="16,0" Margin="0,2,8,2"
+                                            Content="{Binding CloseLabel}" Command="{Binding AskCloseCommand}"
+                                            Visibility="{Binding Banner.CanClose, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}"
+                                            AutomationProperties.AutomationId="DetailClose" />
+                                </Grid>
+                            </WrapPanel>
                         </views:TextAndActionsPanel>
+                        <Border x:Name="CloseStrip" Style="{StaticResource BannerStrip}"
+                                Visibility="{Binding IsConfirmingClose, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <Border.InputBindings>
+                                <KeyBinding Key="Escape" Command="{Binding CancelCloseCommand}" />
+                            </Border.InputBindings>
+                            <views:TextAndActionsPanel MinTextWidth="300">
+                                <TextBlock FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center" Text="{Binding CloseConfirmText}" />
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
+                                            IsEnabled="{Binding CanAnswerClose}">
+                                    <Button x:Name="CloseCancelButton" Style="{StaticResource MaterialDesignOutlinedButton}" Height="32" Padding="12,0"
+                                            Foreground="{DynamicResource App.Brush.Ink}" BorderBrush="{DynamicResource App.Brush.Muted}"
+                                            Content="{Binding CloseCancelLabel}" Command="{Binding CancelCloseCommand}"
+                                            AutomationProperties.AutomationId="DetailCloseCancel" />
+                                    <Button Style="{StaticResource MaterialDesignRaisedButton}" Height="32" Padding="12,0" Margin="8,0,0,0"
+                                            Content="{Binding CloseConfirmLabel}" Command="{Binding ConfirmCloseCommand}"
+                                            AutomationProperties.AutomationId="DetailCloseConfirm" />
+                                </StackPanel>
+                            </views:TextAndActionsPanel>
+                        </Border>
+                        <Border Style="{StaticResource BannerStrip}" Visibility="{Binding CloseError, Converter={StaticResource PresenceToVisibilityConverter}}">
+                            <TextBlock FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource App.Brush.Failed}" Text="{Binding CloseError}"
+                                       AutomationProperties.AutomationId="DetailCloseError" />
+                        </Border>
+                        <Border Style="{StaticResource BannerStrip}" Visibility="{Binding RestartError, Converter={StaticResource PresenceToVisibilityConverter}}">
+                            <TextBlock FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource App.Brush.Failed}" Text="{Binding RestartError}"
+                                       AutomationProperties.AutomationId="DetailRestartError" />
+                        </Border>
+                        </StackPanel>
                     </Border>
                 </GroupBox>
 
@@ -830,7 +897,7 @@
                                         </Style>
                                     </Border.Style>
                                 </Border>
-                                <TextBlock FontFamily="{StaticResource App.Font.Mono}" FontSize="12" Text="{Binding Name}"
+                                <TextBlock FontFamily="{StaticResource App.Font.Mono}" FontSize="12" Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"
                                            AutomationProperties.AutomationId="{Binding Name, StringFormat='DetailPhase-{0}'}">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock">
@@ -1174,7 +1241,7 @@
                         </Border>
                     </GroupBox>
 
-                    <!-- Beside another agent: the composer's warning first, as the inbox's send. -->
+                    <!-- Beside another agent: the composer's warning first. -->
                     <Border Style="{StaticResource AbandonNote}" Margin="0,8,0,0" Background="{DynamicResource App.Brush.AttentionBackground}"
                             Visibility="{Binding IsConfirming, Converter={StaticResource BooleanToVisibilityConverter}}">
                         <DockPanel>
@@ -1256,8 +1323,8 @@
                 <!-- 概要: the goal, the numbers, Progress. Nothing before the details are read. -->
                 <StackPanel Visibility="{Binding SelectedTab, Converter={StaticResource EqualsParameter}, ConverterParameter={x:Static vm:DetailTab.Summary}}">
                     <!-- The agent's waiting cards, oldest first, then the receipt of its last answer, above the goal
-                         (workshop-answer-design, receipt); the inbox's items with Detail ids. 到卡片 focuses a card. -->
-                    <Grid views:AgentCards.IdPrefix="Detail">
+                         (workshop-answer-design, receipt). 到卡片 focuses a card. -->
+                    <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" MaxWidth="820" />
                         </Grid.ColumnDefinitions>
@@ -1654,7 +1721,7 @@
                                        Visibility="{Binding HiddenGoalText, Converter={StaticResource PresenceToVisibilityConverter}}"
                                        AutomationProperties.AutomationId="HiddenCount-Goal" />
 
-                            <!-- Open: the inbox's decision cards answered in place; their answers go with 送出 review
+                            <!-- Open: the decision cards answered in place; their answers go with 送出 review
                                  (open-cards-in-review), so the group shows no send of its own here. -->
                             <StackPanel Visibility="{Binding ShowsOpen, Converter={StaticResource BooleanToVisibilityConverter}}">
                                 <StackPanel DataContext="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}}"

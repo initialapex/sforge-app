@@ -170,6 +170,24 @@ public sealed class ChatPageViewModelTests : IDisposable
     }
 
     [Fact]
+    [Trait("AC", "chats.dismiss-failure")]
+    public void AFailedChat_OffersToDismissIt_WhichTakesTheOfferAway()
+    {
+        OpenChat(C1, "why", 10);
+        _h.Hub.Apply(new AgentSessionEnded(C1, false, 1, "API Error", Now));
+        var chats = Create();
+        chats.Selected = Row(chats, C1);
+
+        _web.Receive(new DismissFailureMessage(Key(C2)));
+        Assert.True(Header.Page?.CanRetry);
+        _web.Receive(new DismissFailureMessage(Key(C1)));
+
+        Assert.False(Header.Page?.CanRetry);
+        Assert.Equal(AgentSessionState.Stopped, _h.Hub.State.Sessions.Single(s => s.SessionId == C1).State);
+        Assert.Empty(_h.Sessions.Restarts);
+    }
+
+    [Fact]
     public void AReadOnlyChat_HasNoComposer_AndNewChatOpensTheDraft()
     {
         OpenChat(C1, "explain guard", 50);

@@ -7,17 +7,16 @@ using System.Windows.Threading;
 namespace Sforge.App.Views;
 
 /// <summary>
-/// The agent's prompt items (permission and question) and the inbox's item look, shared by the inbox and the workshop's
-/// 概要; merged into each view's resources. <see cref="IdPrefixProperty"/> starts their AutomationIds.
+/// The agent's prompt items (permission and question) on the workshop's 概要; merged into the view's resources. <see cref="IdPrefixProperty"/> starts their AutomationIds.
 /// </summary>
 public partial class AgentCards : ResourceDictionary
 {
     /// <summary>
-    /// The start of the items' AutomationIds below the element that sets it (inherited): Inbox (the default), or Detail on
-    /// the workshop (DetailQuestion-&lt;r&gt;, DetailPermission-&lt;r&gt;).
+    /// The start of the items' AutomationIds below the element that sets it (inherited); Detail by default
+    /// (DetailQuestion-&lt;r&gt;, DetailPermission-&lt;r&gt;).
     /// </summary>
     public static readonly DependencyProperty IdPrefixProperty = DependencyProperty.RegisterAttached(
-        "IdPrefix", typeof(string), typeof(AgentCards), new FrameworkPropertyMetadata("Inbox", FrameworkPropertyMetadataOptions.Inherits));
+        "IdPrefix", typeof(string), typeof(AgentCards), new FrameworkPropertyMetadata("Detail", FrameworkPropertyMetadataOptions.Inherits));
 
     public AgentCards()
     {

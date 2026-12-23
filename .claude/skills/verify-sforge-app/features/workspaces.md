@@ -1,23 +1,30 @@
 # Workspace list (screen B) and the state hub
 
-After a repository is entered the app opens on the workspace list (the 工作區 item of the rail; the inbox stays
-first in the rail, and the first full read switches to it when something waits, see inbox.md). The page shows every unfinished workspace of the repository that `sforge list --json` reports,
-grouped 等你 (waiting), 執行中 (running), 閒置 (idle) in that order, each group with its count; an empty group is
-left out and rows keep the CLI's order. A row shows the title, the id, a type chip, a "終端機" chip when a
-terminal's agent was the last one at work (not for the app's own), a six-segment phase bar
-spec..pr with "phase · n/6" (a phase outside the six shows its name and no filled segment), the state dot (orange
-waiting, blue `App.Brush.Running` running, gray idle) and label, "最後更新 <relative time>" when an agent ever ran there, the inbox badges of the workspace (workspaces.badges):
-"N 待決定", "N 權限確認" (warning red when one is risky), "N 要驗收", "已合併" (green), and 「開啟」
-(`WorkspaceOpen-<id>`), which shows the workspace detail ([detail.md](detail.md)). A workspace whose app session
-failed reads 已停止（錯誤） with a red dot and a red border and sits first in 等你. 「對話」 (`WorkspaceChat-<id>`) shows its conversation in the chat panel ([chat-panel.md](chat-panel.md)); the
-page stays.
+The 工作區 item of the rail; a single repository starts here and stays here ([shell.md](shell.md)). The page shows every
+unfinished workspace that `sforge list --json` reports, grouped 等你 (waiting), 執行中 (running), 閒置 (idle) in that order,
+each group with its count; an empty group is left out. In 等你 the most urgent matter is first and a merged workspace last
+([waiting.md](waiting.md)). A row shows the title, for one that waits the reason and 另有 … on a tint (green when merged), a
+six-segment phase bar spec..pr with "phase · n/6" (a phase outside the six shows its name and no filled segment), a type chip,
+a "終端機" chip when a terminal's agent was the last one at work (not for the app's own), the id (cut with … and a tooltip; on
+its own line in a narrow page), the state dot (orange waiting, blue `App.Brush.Running` running, gray idle, green 可以收尾, red
+已停止（錯誤）) and label, "最後更新 <relative time>" when an agent ever ran there, and its buttons: 「開啟」
+(`WorkspaceOpen-<id>`) shows the workspace detail ([detail.md](detail.md)), for a row that waits on the tab where its matter
+is handled; 「收尾」 with a confirmation in the row; 「重新啟動 agent」 and 「不用處理」 after a failure; 「開啟 PR #n ↗」 of a PR card.
+「對話」 (`WorkspaceChat-<id>`) shows its conversation in the chat panel ([chat-panel.md](chat-panel.md)); the
+page stays. When nothing waits, a line says ✓ 沒有事等你 (`WorkspacesNothingWaiting`).
+
+With a repository group open ([groups.md](groups.md)) every repository has a section in the group's order, with the same three
+groups in it. Its header is a button that folds the section: name, 目前 on the current one, "2 等你 · 1 閒置", also while folded;
+全部收合 / 全部展開 (`WorkspaceReposToggleAll`) does all. What is folded is kept over a restart. A repository without work or that
+cannot be read takes one line, the latter with a way to fix it. Of many idle rows only the first show, behind 再顯示 N 個閒置. An action
+runs in the repository of its row; 開啟 and 對話 switch to it. Every `<id>` in the ids below is then `<r>-<id>`.
+已結束 lists the finished workshops of all repositories by day, each row with its repository (`FinishedRepo-…`); the search finds
+that name too, and a line names a repository whose archive could not be read.
 
 The state: `WorkspaceAttention.Of` (Sforge.App.Core/Hub) is the one rule of the row, the 總覽 row and the detail page's
 banner. The first that applies: a prompt of the app's agent, its failure, a mockup stop, a spec stop, a visiting or a
 terminal's agent that waits, Open questions that can be answered now (not while the agent itself asks them), manual cases
-without a result at HEAD in phase verify (all 等你, also while an agent works), then 執行中, else 閒置. A merged workspace
-stays 閒置 with its 已合併 badge; only the banner says 已完成. A review stop that waits has its own badge before the others:
-審查規格, 審查 mockup vN, or 確認 N 項.
+without a result at HEAD in phase verify (all 等你, also while an agent works), merged (可以收尾, in 等你), then 執行中, else 閒置.
 
 Whose agent: `WorkspaceStatus.Of` answers it for that rule, the chip and the time.
 The app's agent while it waits for the developer or has failed, then a terminal's agent that waits, then the app's agent
@@ -33,8 +40,8 @@ as a terminal's only when it is newer than that session's last activity.
 
 A chat of the app that went into another workspace's worktree is that workspace's visitor (`WorkspaceSessions.VisitorOf`)
 while its newest entry in the list is there; it still belongs to its first workspace, whose row shows its state too. In the
-visited one it comes after the workspace's own agent and a terminal's: 執行中 or 等你 without the 終端機 chip and without an
-item in the inbox's terminal waits. 「對話」 opens the visiting chat until the workspace has a conversation of its own.
+visited one it comes after the workspace's own agent and a terminal's: 執行中 or 等你 without the 終端機 chip and without
+the reason agent 在終端機等你. 「對話」 opens the visiting chat until the workspace has a conversation of its own.
 
 The header shows "工作區" with the count, the lead line, "<relative time>更新" ("正在更新…" while a list runs) and
 「重新整理」. Before the first list the page reads "正在讀取工作區…"; with no workspace and no new task's row it reads
@@ -48,7 +55,10 @@ whenever it shows. Ctrl+Enter or 「開始」 starts a chat in the repository ro
 (`IConversations.StartNewTaskAsync`) whose first message is `NewTaskPrompt.Compose`: `/sforge:forge`, an English line
 asking for a new task whose type and name the agent picks (an analysis is a study), then the request. The box clears,
 the focus stays in it, and the chat panel opens on the chat without taking the focus ([chat-panel.md](chat-panel.md));
-a start that failed keeps the text. When the environment check (also the re-check on window activation) did not find
+a start that failed keeps the text. With a group, 開在 (`NewTaskRepoComboBox`, the current repository at first; one that cannot be
+read is disabled) picks where the task starts: the chat and its row belong to that repository, and the current one stays. A
+request over several repositories goes into any one of them; its agent opens the others with `open_task`
+([open-task.md](open-task.md)), and once all were opened and the turn ended the first chat's row leaves the page. When the environment check (also the re-check on window activation) did not find
 Claude Code, the box and 「開始」 are disabled and the hint gives way to the red
 "找不到 Claude Code，不能從這裡開新工作。到「檢查」頁看原因。".
 
@@ -59,7 +69,7 @@ the workspaces of its group, newest first, counted in the group and the header. 
 running while a turn runs and nothing waits for an answer (執行中, a spinner and 正在建立工作區…); claude failed to start
 (first in 等你, red border, 已停止（錯誤）, "無法建立工作區：<claude's last stderr line>", 「再試一次」 restarts the same
 session and, since its claude never answered, sends the first message again, which the chat still holds once);
-otherwise 等你 (orange, "agent 回覆了，但還沒有建立工作區。看對話了解原因。"; no inbox item). 「移除」 (failed and 等你 rows) drops only the row, without asking; the chat stays on the 對話 page. Once the chat is linked and the list has
+otherwise 等你 (orange, "agent 回覆了，但還沒有建立工作區。看對話了解原因。"). 「移除」 (failed and 等你 rows) drops only the row, without asking; the chat stays on the 對話 page. Once the chat is linked and the list has
 the workspace, the row is replaced by `WorkspaceRow-<id>` in place. `IsNewTask` and 移除 (`PendingTaskRemoved`) are
 kept in the session history, so the rows survive a restart.
 
@@ -91,7 +101,7 @@ shows no "正在更新…", and reads no details when nothing changed.
 The hub also holds, per listed workspace, its details (`HubState.Details`, a `WorkspaceDetail` by workspace id): the
 whole `sforge req show --json` view and `sforge verify list --json` view (CLI 0.3.0 or later; an older exe gives
 TooOld), the time of the last read and the error of the last read when it failed (the views stay). The workspace detail
-([detail.md](detail.md)) reads them; the inbox (C) will. `WorkspaceDetailSource` runs both commands in the
+([detail.md](detail.md)) reads them, and so do the rows. `WorkspaceDetailSource` runs both commands in the
 workspace's worktree when the workspace is new or its list row changed; `verify list` only for every list of a
 workspace in phase verify, integrate or pr; both 300 ms after the last event of a burst of `.sforge/req.md`, `review-replies.md`, `review-stop.json` or
 `review-stop-answers.json`, only
@@ -101,7 +111,7 @@ overlap and queue one more; there is no periodic re-read. Every read also reads 
 (`WorkspaceDetail.Stops`, `StopAnswers`), and an answer given in the app reaches the hub at once. A detail leaves with its workspace or repository.
 
 ## Entry points
-- Entering a repository (`--repo`, the start screen) lands here; `NavWorkspaces` in the rail.
+- Entering a repository (`--repo`, the start screen) starts here, a group on 總覽; `NavWorkspaces` in the rail.
 - Changes made by `sforge` in a terminal (start, state, phase, abandon, close) show without a click.
 
 ## AutomationIds
@@ -118,7 +128,12 @@ overlap and queue one more; there is no periodic re-read. Every read also reads 
 | `PendingRow-<sid>` | A new task's row, `<sid>` its chat's session id |
 | `PendingTitle-<sid>`, `PendingStatus-<sid>`, `PendingState-<sid>`, `PendingTime-<sid>` | Request's first line, status line, state, "剛剛送出" |
 | `PendingChat-<sid>`, `PendingRetry-<sid>`, `PendingRemove-<sid>` | 「對話」; 「再試一次」 (failed only); 「移除」 (not while running) |
-| `WorkspaceBadge-<review\|decide\|permission\|verify\|merged>-<id>` | An inbox badge of a row (named by its text); a second review stop ends in `-2` |
+| `WorkspaceReason-<id>`, `WorkspaceOther-<id>` | Why a row waits, and 另有 … |
+| `Workspace{Close,CloseConfirm,CloseCancel,CloseError}-<id>`, `Workspace{Restart,RestartError,Dismiss,OpenPr}-<id>` | The buttons of a row, the confirmation and errors |
+| `WorkspacesNothingWaiting` | ✓ 沒有事等你, single repository only |
+| `WorkspaceRepo-<r>`, `WorkspaceRepo{Title,Toggle,State,Fix,More}-<r>`, `WorkspacesError-<r>`, `WorkspaceReposToggleAll` | Group only: a section and its parts (the Name of the toggle ends in 已展開 / 已收合) |
+| `WorkspaceGroup-<r>-<key>`, `WorkspaceRow-<r>-<id>`, … | Group only: the ids of this table with the repository in front |
+| `NewTaskRepoLabel`, `NewTaskRepoComboBox` | Group only: where a new task starts (`sforge ui select`, items named by the repository, the current one "<r>（目前）") |
 | `WorkspaceTitle-<id>`, `WorkspaceId-<id>`, `WorkspaceType-<id>` | Title, id, type chip |
 | `WorkspaceTerminal-<id>` | "終端機" chip (only when a terminal's agent was last at work) |
 | `WorkspacePhase-<id>`, `WorkspacePhaseBar-<id>` | "target · 2/6", and the bar |
@@ -183,15 +198,15 @@ Abandoning without `--reason` archives nothing: such a task never shows in 已�
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (ReviewStopPlacesTests, which compares the list, 總覽 and the
   banner; SharedReviewStopTests on a real temporary folder).
 
-### workspaces.review-stop-live  [agent]
+### workspaces.review-stop-live  [agent]  (not driven since the inbox was removed)
 - Preconditions: a group of two fixture repositories ([groups.md](groups.md)), one with a workspace without a stop and
   without an agent; the app launched with `--group`, `CheckEnter` clicked.
 - Steps:
   1. Write a spec-final stop into the workspace's `.sforge/review-stop.json` (format in [detail.md](detail.md)) -> within
-     a few seconds the row is in `WorkspaceGroup-waiting` with 審查規格, the 總覽 row reads 等你 · 審查規格, the repository
-     card 1 件待處理, `NavInboxCount` 1, and the banner 等你審查規格，準備定稿.
-  2. `InboxReviewStopOpen-<id>` -> the detail on its 規格 tab.
-  3. Write the answer into `review-stop-answers.json` -> 閒置 again in the list and 總覽, no item in the inbox.
+     a few seconds the row is in `WorkspaceGroup-<r>-waiting` with `WorkspaceReason-<r>-<id>` 等你審查規格，準備定稿, the 總覽 row the same, the repository
+     card 1 件等你, `NavOverviewCount` 1, and the banner 等你審查規格，準備定稿.
+  2. `WorkspaceOpen-<r>-<id>` -> the detail on its 規格 tab.
+  3. Write the answer into `review-stop-answers.json` -> 閒置 again in the list and 總覽, no `NavOverviewCount`.
   4. A mockup stop, in zh-TW and in English -> the state of the 總覽 row is drawn whole.
 - Evidence: UI trees and screenshots of the four pages.
 
@@ -239,7 +254,7 @@ Abandoning without `--reason` archives nothing: such a task never shows in 已�
 - Preconditions: as chats.page ([chats.md](chats.md)): a throwaway repository with sforge set up, the app on it with a
   real, logged-in claude and `--claude-args` of [chat-panel.md](chat-panel.md).
 - Steps:
-  1. Come to the page from another page (`NavInbox`, then `NavWorkspaces`) -> the focused element is `NewTaskBox`
+  1. Come to the page from another page (`NavChat`, then `NavWorkspaces`) -> the focused element is `NewTaskBox`
      (UIA `FocusedElement`).
   2. Type a small change (`scripts/send-keys.ps1 -ProcessId <app> -Text ...`), then `-Keys Ctrl+Enter` -> at once
      `PendingRow-<sid>` in `WorkspaceGroup-running` with `PendingStatus-<sid>` 正在建立工作區… and `PendingTime-<sid>`
@@ -260,8 +275,22 @@ Abandoning without `--reason` archives nothing: such a task never shows in 已�
   chats.link-live ([chats.md](chats.md)).
 
 ### workspaces.badges  [auto]
-- Evidence: `dotnet test -c Release --filter "AC=workspaces.badges"` (WorkspaceBadgesTests, InboxBuilderTests). The
-  live check of the badges is step 3 of inbox.live (inbox.md).
+- Evidence: `dotnet test -c Release --filter "AC=workspaces.badges"` (WorkspaceBadgesTests, InboxBuilderTests): the
+  reasons of the rows. Live: overview-one-list.live-single ([waiting.md](waiting.md)).
+
+### workspaces.repo-sections / workspaces.single-repo / workspaces.finished-group / new-task.repo-choice / new-task.dispatched  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (OneListWorkspacesTests, WorkspacesGroupTests, WorkspacesViewTests,
+  GroupArchiveTests, DispatchedTaskTests).
+
+### workspaces.group-live  [agent]
+- Preconditions: the group fixture of [groups.md](groups.md), entered.
+- Steps:
+  1. `NavWorkspaces` -> `WorkspaceRepo-alpha/repo` above `WorkspaceRepo-beta/repo`, each with its rows in `WorkspaceGroup-<r>-waiting`.
+  2. `WorkspaceRepoToggle-beta/repo` -> its Name ends in 已收合 and still holds 等你, its rows leave the tree; again -> they are back.
+  3. `sforge ui select NewTaskRepoComboBox` with the name of the repository that is not the current one, type into
+     `NewTaskBox` -> `NewTaskStart` is enabled. (Nothing is sent: starting is overview-one-list.live-dispatch.)
+  4. 800 px wide with the chat panel open -> the count beside the title is whole; the picker and the ids end in … at most.
+- Evidence: UI trees, screenshots at 1280 and 800 wide.
 
 ### workspaces.app-agent / workspaces.terminal-mark / agent-state.both-agents / agent-state.leftover / agent-state.failure-restored  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (AppAgentStateTests, WorkspaceStatusTests,
@@ -289,10 +318,10 @@ Abandoning without `--reason` archives nothing: such a task never shows in 已�
   A headless claude does not do: `claude agents` never lists it as waiting.
 - Steps:
   1. The terminal's claude is asked for `git commit --allow-empty -m probe` -> `WorkspaceState-<A>` and `DetailState` 等你,
-     `WorkspaceTerminal-<A>` shows, `NowText` agent 在終端機等你回覆，請回到終端機, `InboxTerminal-<A>` in the inbox.
+     `WorkspaceTerminal-<A>` shows, `NowText` agent 在終端機等你回覆，請回到終端機, `WorkspaceReason-<A>` agent 在終端機等你.
   2. The app's agent answers a short message -> the same as before it. While it works the row stays 等你 and the composer
      does not warn; after it the composer warns.
-  3. The terminal's prompt is answered and its turn ends -> 閒置 everywhere and `InboxTerminal-<A>` is gone.
+  3. The terminal's prompt is answered and its turn ends -> 閒置 everywhere and `WorkspaceReason-<A>` is gone.
 - Evidence: the readings, `sforge list --json` of the same moment, screenshots.
 
 ### agent-state.live-interrupt  [agent]
@@ -307,7 +336,7 @@ Abandoning without `--reason` archives nothing: such a task never shows in 已�
 ### agent-state.live-own-ids  [agent]
 - Preconditions: as agent-state.live-working.
 - Steps:
-  1. A message, `/clear`, another message in the app's conversation -> no `WorkspaceTerminal-<A>`, no `InboxTerminal-<A>`,
+  1. A message, `/clear`, another message in the app's conversation -> no `WorkspaceTerminal-<A>`, no `WorkspaceReason-<A>`,
      no warning in the composer, while the list names a session id that is not the folder name under `sessions`.
   2. Close the app, start it with the same data folder, and send another message -> the same.
 - Evidence: the list, the readings.
@@ -332,21 +361,21 @@ Abandoning without `--reason` archives nothing: such a task never shows in 已�
   3. Ask for `git commit --allow-empty -m probe` -> 等你 in all of them, `NowText` agent 等你允許：Bash.
 - Evidence: the readings, `sforge list --json`, screenshots.
 
-### agent-state.live-failure  [agent]
+### agent-state.live-failure  [agent]  (not driven since the inbox was removed)
 - Preconditions: `--claude-args "--no-such-option"` and a new data folder; a message was sent to A.
 - Steps:
   1. `chat-state` and `SessionRow-<A>` 失敗, `WorkspaceState-<A>` and `DetailState` 已停止（錯誤）, `NowText`
-     agent 意外結束了，等你處理 with `NowAction` 看記錄, `InboxFailed-<session>` in the inbox.
+     agent 意外結束了，等你處理 with `DetailBannerAction` 看記錄, `WorkspaceReason-<A>` 執行失敗（exit code 1）.
   2. Close the app and start it with the same data folder -> the same.
-  3. `InboxFailedRestart-<session>` -> a new attempt, which fails again (a new card, the time 剛剛).
-  4. `InboxFailedDismiss-<session>` -> the card goes and every place says 閒置, also after another restart.
+  3. `DetailRestart` (or `WorkspaceRestart-<A>`) -> a new attempt, which fails again.
+  4. `DetailDismiss` (or `WorkspaceDismiss-<A>`) -> the reason goes and every place says 閒置, also after another restart.
 - Evidence: UI trees, the page's text, screenshots.
 
 ### agent-state.live-terminal  [agent]
 - Preconditions: a workspace of the fixture without an app session.
 - Steps:
   1. `sforge state set running`, then `waiting` inside it -> `WorkspaceState-<id>` and `DetailState` follow,
-     `WorkspaceTerminal-<id>` shows; waiting also puts `InboxTerminal-<id>` in the inbox.
+     `WorkspaceTerminal-<id>` shows; waiting also gives `WorkspaceReason-<id>` agent 在終端機等你.
 - Evidence: the readings.
 
 ### workspaces.list  [agent]
@@ -354,7 +383,7 @@ Abandoning without `--reason` archives nothing: such a task never shows in 已�
   inside it); the app launched with `--repo <fixture> --sforge <0.3.0 or later> --locale zh-TW` and a new
   `--data-dir`; `CheckEnter` clicked.
 - Steps:
-  1. The app lands on the list -> `sforge ui read WorkspacesPageTitle` "工作區", `WorkspacesCount` "2".
+  1. The app opens on the list -> `sforge ui read WorkspacesPageTitle` "工作區", `WorkspacesCount` "2".
   2. Groups -> `sforge ui tree --id WorkspaceGroup-waiting` holds `WorkspaceRow-<B>`, `WorkspaceGroup-idle` holds
      `WorkspaceRow-<A>`; `sforge ui read WorkspaceGroup-running` fails with "No control".
   3. Row B -> title, id, "feat", `WorkspaceTerminal-<B>` "終端機", `WorkspacePhase-<B>` "target · 2/6",

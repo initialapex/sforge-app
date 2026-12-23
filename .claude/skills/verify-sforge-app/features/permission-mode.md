@@ -26,14 +26,14 @@ A new chat keeps its message and 再試一次 sends it ([chats.md](chats.md)). O
 check: it has no tools ([quick-notes.md](quick-notes.md)).
 
 A Normal permission prompt with a rule (see [permission.md](permission.md), `SessionRules.For`) offers 拒絕… |
-這段 session 都允許 `<rule>` | 允許一次 (default): `InboxPermissionAllowSession-<request>` in the inbox and
+這段 session 都允許 `<rule>` | 允許一次 (default): `DetailPermissionAllowSession-<request>` on 概要 and
 `perm-allow-session-<request>` on the chat stream's card. After it the stream shows `perm-answer-<request>`
 "你允許了這段 session 的 <rule>". Risky, PowerShell and chained commands offer allow once only.
 
 ## Entry points
 - `ConversationPageClient` (`ModeView`, `PickMode`, `RetryMode`), shared by `ChatPanelViewModel` and `ChatPageViewModel`;
   the page messages `permission-mode` and `permission-mode-retry`.
-- `PermissionItemViewModel.AllowForSessionCommand` (inbox); the page's `answer` message with `forSession: true`.
+- `PermissionItemViewModel.AllowForSessionCommand` (概要); the page's `answer` message with `forSession: true`.
 - `AppSettings.LoadPermissionMode` / `SavePermissionMode` (`IPermissionModeStore`).
 
 ## Cases
@@ -41,7 +41,7 @@ A Normal permission prompt with a rule (see [permission.md](permission.md), `Ses
 ### permission-mode.default, permission-mode.start-default, chat-mode.pick, chat-mode.pick-idle, permission.session-offer  [auto]
 - `dotnet test Sforge.App.slnx -c Release --filter "AC=<case id>"`: the tests are in both test projects
   (`AppSettingsPermissionModeTests`, `PermissionModeSessionsTests`, `ChatPanelModeTests`, `ChatPageModeTests`,
-  `InboxSessionRuleTests`, `ChatPanelSessionRuleTests`, `PermissionSessionRuleTests`).
+  `DetailPermissionCardTests`, `ChatPanelSessionRuleTests`, `PermissionSessionRuleTests`).
 
 ### guard.settings-hook  [auto]
 - `dotnet test tests/Sforge.App.Core.Tests -c Release --filter "AC=guard.settings-hook"` (`ClaudeSessionTests`).
@@ -57,8 +57,8 @@ A Normal permission prompt with a rule (see [permission.md](permission.md), `Ses
 - Steps:
   1. New chat in auto mode. Ask it to run Bash `git push origin --delete feat/does-not-exist` -> the class A card
      "有風險的指令，等你允許" with "sforge guard：Deleting a remote branch or tag is outward-facing (W-07a)." on the
-     stream and in the inbox, before anything runs.
-  2. 拒絕… -> the tool result is the refusal, with no git output; the inbox item is gone.
+     stream and on 概要 of a workspace's agent, before anything runs.
+  2. 拒絕… -> the tool result is the refusal, with no git output; the card is gone.
 
 ### guard.app-start  [agent]
 - Preconditions: a throwaway repository with a local bare repository as `origin`, a branch `tmp-probe` pushed to it, and
@@ -81,10 +81,10 @@ A Normal permission prompt with a rule (see [permission.md](permission.md), `Ses
   1. New chat: `chat-mode` shows 自動. Ask it to run Bash `mkdir live-a` -> no permission card; the folder exists.
   2. Open `chat-mode`, pick `chat-mode-manual` -> `chat-mode-line` "權限模式改為「手動確認」"; `chat-mode` shows 手動確認;
      settings.json holds `"permissionMode":"manual"`.
-  3. Ask it to run Bash `mkdir live-b` -> a card; `InboxPermissionAllowSession-<id>` reads "這段 session 都允許 mkdir *";
+  3. Ask it to run Bash `mkdir live-b` -> a card; `perm-allow-session-<id>` reads "這段 session 都允許 mkdir *";
      click it -> the folder exists; `perm-answer-<id>` reads "你允許了這段 session 的 mkdir *".
   4. Ask it to run Bash `mkdir live-c` -> no card; the folder exists.
-  5. Ask it to run Bash `git push --force origin develop` -> a Risky card without `InboxPermissionAllowSession-<id>`; deny.
+  5. Ask it to run Bash `git push --force origin develop` -> a Risky card without `perm-allow-session-<id>`; deny.
   6. Another new chat -> `chat-mode` shows 手動確認; its claude's command line holds `--permission-mode manual`.
   7. Focus `chat-mode`, Enter, 3 -> 自動 and focus on `chat-composer`; Enter, Esc -> the menu closes, focus on `chat-mode`.
 - Evidence: page values and screenshots per step, the claude command lines (`Get-CimInstance Win32_Process`).

@@ -5,9 +5,8 @@
                     xmlns:vm="clr-namespace:Sforge.App.ViewModels"
                     xmlns:views="clr-namespace:Sforge.App.Views">
 
-    <!-- The inbox's item look and the agent's prompt items (permission and question), shared by the inbox and the
-         workshop's 概要 (workshop-answer-design). Their AutomationIds start with views:AgentCards.IdPrefix: Inbox, or
-         Detail where the workshop sets it. -->
+    <!-- The agent's prompt items (permission and question) on the workshop's 概要 (workshop-answer-design). Their
+         AutomationIds start with views:AgentCards.IdPrefix. -->
 
     <!-- A container UI Automation can see (a Grid or StackPanel has no automation peer), drawing only its content. -->
     <Style x:Key="AgentCard.AutomationGroup" TargetType="GroupBox">
@@ -21,7 +20,7 @@
         </Setter>
     </Style>
 
-    <!-- One inbox item: a rounded card; IsWarning (a risky prompt, a failed session) turns it warning red. -->
+    <!-- One item: a rounded card; IsWarning (a risky prompt) turns it warning red. -->
     <Style x:Key="AgentCard.Item" TargetType="Border">
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="12" />
@@ -46,34 +45,6 @@
                 <Setter Property="Foreground" Value="{DynamicResource App.Brush.Error}" />
             </DataTrigger>
         </Style.Triggers>
-    </Style>
-    <!-- The workspace of an item: plain text that shows its conversation in the panel (a chat without one: on the 對話 page). -->
-    <Style x:Key="AgentCard.WorkspaceName" TargetType="Button">
-        <Setter Property="FontSize" Value="13" />
-        <Setter Property="Margin" Value="8,0,0,0" />
-        <Setter Property="VerticalAlignment" Value="Center" />
-        <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="Foreground" Value="{DynamicResource App.Brush.Muted}" />
-        <Setter Property="Content" Value="{Binding WorkspaceTitle}" />
-        <Setter Property="Command" Value="{Binding OpenChatCommand}" />
-        <Setter Property="ToolTip" Value="{Binding DataContext.OpenChatText, RelativeSource={RelativeSource AncestorType=UserControl}}" />
-        <Setter Property="Visibility" Value="{Binding WorkspaceTitle, Converter={StaticResource PresenceToVisibilityConverter}}" />
-        <Setter Property="AutomationProperties.AutomationId" Value="{views:CardId ItemChat-, Path=ChatLinkId}" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="Button">
-                    <Border Background="Transparent">
-                        <TextBlock x:Name="Title" TextWrapping="Wrap" Text="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}" />
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Title" Property="TextDecorations" Value="Underline" />
-                            <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
     </Style>
 
     <Style x:Key="AgentCard.Ago" TargetType="TextBlock" BasedOn="{StaticResource App.Muted}">
@@ -287,7 +258,6 @@
                                                      Visibility="{Binding IsWarning, Converter={StaticResource BooleanToVisibilityConverter}}" />
                             <TextBlock Style="{StaticResource AgentCard.Kind}" Text="{Binding KindText}"
                                        AutomationProperties.AutomationId="{views:CardId PermissionKind-, Path=RequestId}" />
-                            <Button Style="{StaticResource AgentCard.WorkspaceName}" />
                         </WrapPanel>
                     </DockPanel>
                     <StackPanel Margin="14,6,14,0">
@@ -376,7 +346,6 @@
                         <WrapPanel>
                             <TextBlock Style="{StaticResource AgentCard.Kind}" Text="{Binding KindText}"
                                        AutomationProperties.AutomationId="{views:CardId QuestionKind-, Path=RequestId}" />
-                            <Button Style="{StaticResource AgentCard.WorkspaceName}" />
                         </WrapPanel>
                     </DockPanel>
                     <ItemsControl ItemsSource="{Binding Cards}" IsTabStop="False" Focusable="False" Margin="14,10,14,0">

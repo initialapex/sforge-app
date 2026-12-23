@@ -21,10 +21,10 @@ public sealed class MainViewModelTests : IDisposable
 
     [Fact]
     [Trait("AC", "shell.navigation")]
-    public void NavigationItems_AreInboxWorkspacesIssuesChatNotes()
+    public void NavigationItems_AreWorkspacesIssuesChatNotes()
     {
-        Assert.Equal(["Inbox", "Workspaces", "Issues", "Chat", "Notes"], _viewModel.NavigationItems.Select(i => i.Title));
-        Assert.Equal(["NavInbox", "NavWorkspaces", "NavIssues", "NavChat", "NavNotes"], _viewModel.NavigationItems.Select(i => i.AutomationId));
+        Assert.Equal(["Workspaces", "Issues", "Chat", "Notes"], _viewModel.NavigationItems.Select(i => i.Title));
+        Assert.Equal(["NavWorkspaces", "NavIssues", "NavChat", "NavNotes"], _viewModel.NavigationItems.Select(i => i.AutomationId));
     }
 
     [Fact]
@@ -34,16 +34,16 @@ public sealed class MainViewModelTests : IDisposable
         _viewModel.Start();
 
         Assert.Equal([typeof(WorkspacesViewModel)], _navigation.Requested);
-        Assert.Same(_viewModel.NavigationItems[1], _viewModel.SelectedNavigationItem);
-        Assert.Equal(["Inbox", "Workspaces", "Issues", "Chat", "Notes"], _viewModel.NavigationItems.Select(i => i.Title));
+        Assert.Same(_viewModel.NavigationItems[0], _viewModel.SelectedNavigationItem);
+        Assert.Equal(["Workspaces", "Issues", "Chat", "Notes"], _viewModel.NavigationItems.Select(i => i.Title));
     }
 
     [Fact]
     [Trait("AC", "shell.navigation")]
     public void SelectingAnItem_NavigatesToItsPage()
     {
-        _viewModel.SelectedNavigationItem = _viewModel.NavigationItems[1];
-        _viewModel.SelectedNavigationItem = _viewModel.NavigationItems[3];
+        _viewModel.SelectedNavigationItem = _viewModel.NavigationItems[0];
+        _viewModel.SelectedNavigationItem = _viewModel.NavigationItems[2];
 
         Assert.Equal([typeof(WorkspacesViewModel), typeof(ChatsViewModel)], _navigation.Requested);
     }
@@ -52,7 +52,7 @@ public sealed class MainViewModelTests : IDisposable
     [Trait("AC", "shell.issues-nav")]
     public void Issues_IsUnderWorkspaces_WithoutACount_AndShowsTheIssuesPage()
     {
-        var issues = _viewModel.NavigationItems[2];
+        var issues = _viewModel.NavigationItems[1];
         Assert.Equal(("Issues", "NavIssues", false), (issues.Title, issues.AutomationId, issues.HasCount));
 
         _viewModel.SelectedNavigationItem = issues;
@@ -68,6 +68,6 @@ public sealed class MainViewModelTests : IDisposable
         var localizer = new Localizer(AppLocale.TraditionalChinese);
         var main = new MainViewModel(new FakeNavigationService(), localizer, new ChatPanelViewModel(theme, localizer));
 
-        Assert.Equal(["收件匣", "工作區", "Issues", "對話", "筆記"], main.NavigationItems.Select(i => i.Title));
+        Assert.Equal(["工作區", "Issues", "對話", "筆記"], main.NavigationItems.Select(i => i.Title));
     }
 }

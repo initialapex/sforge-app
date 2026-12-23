@@ -6,8 +6,7 @@ namespace Sforge.App.Views;
 
 /// <summary>
 /// The AutomationId of an agent card's element: <see cref="AgentCards"/>' IdPrefix, then <see cref="Name"/>, then the
-/// value of <see cref="Path"/>, so <c>{views:CardId Permission-, Path=RequestId}</c> is InboxPermission-&lt;r&gt; in the
-/// inbox and DetailPermission-&lt;r&gt; on the workshop.
+/// value of <see cref="Path"/>, so <c>{views:CardId Permission-, Path=RequestId}</c> is DetailPermission-&lt;r&gt;.
 /// </summary>
 [MarkupExtensionReturnType(typeof(object))]
 public sealed class CardIdExtension : MarkupExtension

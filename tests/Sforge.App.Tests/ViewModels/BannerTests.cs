@@ -162,15 +162,15 @@ public sealed class BannerTests
 
     [Fact]
     [Trait("AC", "banner.states")]
-    public void MergedWorkspace_IsFinished_WithoutAButton()
+    public void MergedWorkspace_IsReadyToClose_WithoutAJump()
     {
         var page = OpenW1(phase: "pr");
         Merge();
 
         var banner = Assert.IsType<BannerViewModel>(page.Banner);
         Assert.Equal(BannerState.Finished, banner.State);
-        Assert.Equal("已完成", banner.StateText);
-        Assert.Equal("PR 已合併", banner.Text);
+        Assert.Equal("可以收尾", banner.StateText);
+        Assert.Equal("PR 已合併進 基礎分支", banner.Text);
         Assert.Null(banner.ActionText);
     }
 

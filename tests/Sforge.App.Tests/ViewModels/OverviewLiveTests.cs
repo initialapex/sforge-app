@@ -45,13 +45,13 @@ public sealed class OverviewLiveTests : IDisposable
         await _h.Window().OpenGroupAsync(GroupHarness.Group);
 
         _h.Hub.Apply(new WorkspacesListed([], GroupHarness.Now));
-        _h.Read(B, []);
-        Assert.Null(_h.Overview.WaitingEmptyText);
-        Assert.Equal(_h.Localizer.Format("overview.loading", 1), _h.Overview.WaitingLoadingText);
+        _h.Read(B, [GroupHarness.Ws(B, "b1")], [GroupHarness.Asks("b1", 0)]);
+        Assert.Null(_h.Overview.NothingWaitingText);
+        Assert.Equal("還在讀 c…", _h.Overview.Note);
 
         _h.Read(C, []);
-        Assert.NotNull(_h.Overview.WaitingEmptyText);
-        Assert.Null(_h.Overview.WaitingLoadingText);
+        Assert.NotNull(_h.Overview.NothingWaitingText);
+        Assert.Null(_h.Overview.Note);
     }
 
     // New items in an open menu take the focused one away, which closes the menu.

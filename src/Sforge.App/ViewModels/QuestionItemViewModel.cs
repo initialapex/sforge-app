@@ -7,13 +7,6 @@ using Sforge.App.Services;
 
 namespace Sforge.App.ViewModels;
 
-/// <summary>Where a question item shows: the inbox, or the workshop's 概要 (workshop-answer-design).</summary>
-public enum QuestionPlace
-{
-    Inbox,
-    Workshop,
-}
-
 /// <summary>The task branch and the base a Merge card merges it into (class-a-two-steps); either may be unknown.</summary>
 public sealed record MergeTarget(string? Branch, string? Base);
 
@@ -24,31 +17,25 @@ public sealed record MergeTarget(string? Branch, string? Base);
 public sealed record QuestionLink(string Before, string Url, string After, string Id, System.Windows.Input.ICommand Open);
 
 /// <summary>
-/// An AskUserQuestion prompt of an app session in the inbox (ask-where, ask-mockup) or on the workshop's 概要
-/// (workshop-answer-design): agent 問你 N 個問題, one card per question with option tiles and 其他, and 送出回答, which
+/// An AskUserQuestion prompt of an app session on the workshop's 概要 (ask-mockup,
+/// workshop-answer-design): agent 問你 N 個問題, one card per question with option tiles and 其他, and 送出回答, which
 /// is enabled once every question has an answer.
 /// </summary>
-public sealed partial class QuestionItemViewModel : InboxItemViewModel
+public sealed partial class QuestionItemViewModel : AgentCardViewModel
 {
     private readonly IAgentSessions _sessions;
     private readonly Localizer _localizer;
     private readonly ILinkOpener? _links;
 
-    // On the workshop, one single-select question sends on its pick (one-click).
+    // One single-select question sends on its pick (one-click).
     private readonly bool _oneClick;
 
-    public QuestionItemViewModel(PermissionItem item, IAgentSessions sessions, Localizer localizer)
-        : this(item, sessions, localizer, QuestionPlace.Inbox, null, null)
-    {
-    }
-
     /// <summary>
-    /// A question item at <paramref name="place"/>. A PR / MR card adds 開啟 PR (via <paramref name="links"/>) and the
-    /// auto-answer line at both places. On the workshop only: one single-select question sends on its pick (one-click), and
-    /// a Merge card confirms option 1 with 確定合併到 the base of <paramref name="merge"/>, naming the merge of its branch
+    /// A PR / MR card adds 開啟 PR (via <paramref name="links"/>) and the auto-answer line. One single-select question
+    /// sends on its pick (one-click), and a Merge card confirms option 1 with 確定合併到 the base of <paramref name="merge"/>, naming the merge of its branch
     /// (class-a-two-steps).
     /// </summary>
-    public QuestionItemViewModel(PermissionItem item, IAgentSessions sessions, Localizer localizer, QuestionPlace place, MergeTarget? merge, ILinkOpener? links)
+    public QuestionItemViewModel(PermissionItem item, IAgentSessions sessions, Localizer localizer, MergeTarget? merge, ILinkOpener? links)
     {
         ArgumentNullException.ThrowIfNull(item);
         ArgumentNullException.ThrowIfNull(localizer);
@@ -57,15 +44,13 @@ public sealed partial class QuestionItemViewModel : InboxItemViewModel
         _links = links;
         var ask = item.Permission.Ask;
         var questions = ask.Questions ?? throw new ArgumentException("The prompt has no questions.", nameof(item));
-        WorkspaceId = item.WorkspaceId;
         RequestId = ask.RequestId;
         KindText = localizer.Format("ask.title", questions.Count);
         SendLabel = localizer.Get("ask.send");
         PrCard = PrCard.Read(questions);
 
-        var workshop = place == QuestionPlace.Workshop;
-        _oneClick = workshop && questions.Count == 1 && !questions[0].MultiSelect;
-        var isMerge = workshop && PrCard?.Kind == PrCardKind.LocalMerge;
+        _oneClick = questions.Count == 1 && !questions[0].MultiSelect;
+        var isMerge = PrCard?.Kind == PrCardKind.LocalMerge;
         OpenPrText = OpenPrTextOf(PrCard, localizer);
         if (OpenPrText is not null && PrCard is { } card)
         {
@@ -86,22 +71,18 @@ public sealed partial class QuestionItemViewModel : InboxItemViewModel
             ConfirmEscText = localizer.Get("detailCard.confirmEsc");
         }
 
-        var prefix = workshop ? "Detail" : "Inbox";
         Cards = [.. questions.Select((q, index) => new QuestionCardViewModel(
-            q, $"{RequestId}-{index}", localizer, Changed, prefix, isMerge ? localizer.Get("detailCard.classA") : null, OnPicked)
+            q, $"{RequestId}-{index}", localizer, Changed, isMerge ? localizer.Get("detailCard.classA") : null, OnPicked)
         {
             Link = index == 0 ? LinkOf(q.Question) : null,
         })];
         Changed();
     }
 
-    /// <inheritdoc />
-    public override string Heading => KindText;
-
-    public string RequestId { get; }
+    public override string RequestId { get; }
 
     /// <summary>agent 問你 N 個問題.</summary>
-    public string KindText { get; }
+    public override string KindText { get; }
 
     /// <summary>送出回答.</summary>
     public string SendLabel { get; }
@@ -270,20 +251,14 @@ public sealed partial class QuestionCardViewModel : ObservableObject
     private readonly string _waitingText;
     private readonly string _pickedText;
 
-    internal QuestionCardViewModel(AskQuestion question, string key, Localizer localizer, Action changed)
-        : this(question, key, localizer, changed, "Inbox", null, null)
-    {
-    }
-
     /// <summary>
-    /// A card whose AutomationIds start with <paramref name="prefix"/> (Inbox or Detail); <paramref name="classAText"/> marks
-    /// option 1, and <paramref name="picked"/> hears every option the developer picks.
+    /// <paramref name="classAText"/> marks option 1, and <paramref name="picked"/> hears every option the developer picks.
     /// </summary>
-    internal QuestionCardViewModel(AskQuestion question, string key, Localizer localizer, Action changed, string prefix, string? classAText, Action<QuestionOptionViewModel>? picked)
+    internal QuestionCardViewModel(AskQuestion question, string key, Localizer localizer, Action changed, string? classAText, Action<QuestionOptionViewModel>? picked)
     {
         _changed = changed;
         _onPicked = picked;
-        GroupName = prefix + "Question|" + key;
+        GroupName = "DetailQuestion|" + key;
         _waitingText = localizer.Get("inbox.card.waiting");
         _pickedText = localizer.Get("inbox.card.picked");
         Key = key;
@@ -293,7 +268,7 @@ public sealed partial class QuestionCardViewModel : ObservableObject
         MultiText = question.MultiSelect ? localizer.Get("ask.multi") : null;
         OtherLabel = localizer.Get("inbox.card.other");
         OtherPlaceholder = localizer.Get("inbox.card.otherPlaceholder");
-        Options = [.. question.Options.Select((o, index) => new QuestionOptionViewModel(o.Label, o.Description, $"{prefix}QuestionOption-{key}-{index}", Picked)
+        Options = [.. question.Options.Select((o, index) => new QuestionOptionViewModel(o.Label, o.Description, $"DetailQuestionOption-{key}-{index}", Picked)
         {
             ClassAText = index == 0 ? classAText : null,
         })];
@@ -303,7 +278,7 @@ public sealed partial class QuestionCardViewModel : ObservableObject
     /// <summary>"{request}-{question index}": the suffix of the card's AutomationIds.</summary>
     public string Key { get; }
 
-    /// <summary>The radio group of a single-select card's options and 其他; the workshop's differs from the inbox's.</summary>
+    /// <summary>The radio group of a single-select card's options and 其他.</summary>
     public string GroupName { get; }
 
     public string Header { get; }
@@ -413,7 +388,7 @@ public sealed partial class QuestionOptionViewModel : ObservableObject
     /// <summary>"class A · 兩步" on option 1 of a Merge card on the workshop; null otherwise.</summary>
     public string? ClassAText { get; init; }
 
-    /// <summary>InboxQuestionOption-{request}-{question}-{option}, or DetailQuestionOption-… on the workshop.</summary>
+    /// <summary>DetailQuestionOption-{request}-{question}-{option}.</summary>
     public string AutomationId { get; }
 
     [ObservableProperty]

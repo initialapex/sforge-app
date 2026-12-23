@@ -10,8 +10,8 @@ using Sforge.App.ViewModels;
 namespace Sforge.App.Tests.ViewModels;
 
 /// <summary>
-/// What waits for the developer reads the same in the workspace list, the overview, the inbox and the detail page
-/// (waiting-scope, stop-in-inbox, stop-reason-place, overview-other-reasons decisions).
+/// What waits for the developer reads the same in the workspace list, the overview and the detail page
+/// (waiting-scope, stop-reason-place, overview-other-reasons decisions).
 /// </summary>
 public sealed class ReviewStopPlacesTests
 {
@@ -33,13 +33,13 @@ public sealed class ReviewStopPlacesTests
         places.Show(stops: [Final]);
 
         Assert.Equal(["waiting"], places.List.Groups.Select(g => g.Key));
-        Assert.Equal(["審查規格"], places.Row.Badges.Select(b => b.Text));
+        Assert.Equal(("等你審查規格，準備定稿", null), (places.Row.ReasonText, places.Row.OtherText));
         Assert.Equal("等你", places.Row.StateText);
 
         places.Show(stops: [Final], answers: [new ReviewStopAnswer("spec-final", ReviewStopAnswerState.Approved, null, 1, Now)]);
 
         Assert.Equal(["idle"], places.List.Groups.Select(g => g.Key));
-        Assert.Empty(places.Row.Badges);
+        Assert.Equal((null, null), (places.Row.ReasonText, places.Row.OtherText));
     }
 
     [Fact]
@@ -48,13 +48,13 @@ public sealed class ReviewStopPlacesTests
     {
         using var places = new Places();
         places.Show(stops: [Mockup]);
-        Assert.Equal(["審查 mockup v2"], places.Row.Badges.Select(b => b.Text));
+        Assert.Equal(("等你審查 mockup v2", null), (places.Row.ReasonText, places.Row.OtherText));
 
         var needed = DetailHarness.Req(
             decisions: [StopHarness.NeededDecision("a", "A")],
             cases: [StopHarness.NeededCase("x.one"), StopHarness.NeededCase("x.two"), DetailHarness.Case("x.three")]);
         places.Show(req: needed, stops: [Mid]);
-        Assert.Equal(["確認 3 項"], places.Row.Badges.Select(b => b.Text));
+        Assert.Equal(("等你確認 3 個低信心項目", null), (places.Row.ReasonText, places.Row.OtherText));
     }
 
     // ---------- workspaces.same-rule ----------
@@ -68,28 +68,28 @@ public sealed class ReviewStopPlacesTests
         var unchecked1 = DetailHarness.Verify(DetailHarness.NoResult("a.look", "manual"));
         Situation[] situations =
         [
-            new("permission before a stop", p => { p.Show(stops: [Final]); p.OpenLead(); p.Ask(); }, "waiting", "等你 · 1 權限確認", BannerState.Waiting),
-            new("failed before a stop", p => { p.Show(stops: [Final]); p.OpenLead(); p.FailLead(); }, "failed", "已停止（錯誤）", BannerState.Failed),
-            new("mockup before spec", p => p.Show(stops: [Final, Mockup]), "waiting", "等你 · 審查 mockup v2", BannerState.Waiting),
-            new("stop while running", p => p.Show(AgentActivity.Running, stops: [Final]), "waiting", "等你 · 審查規格", BannerState.Waiting),
-            new("terminal waits", p => p.Show(AgentActivity.Waiting), "waiting", "等你", BannerState.Waiting),
-            new("question while running", p => p.Show(AgentActivity.Running, req: open), "waiting", "等你 · 1 待決定", BannerState.Waiting),
-            new("manual case in verify", p => p.Show(phase: "verify", req: manual, verify: unchecked1), "waiting", "等你 · 1 要驗收", BannerState.Waiting),
-            new("running", p => p.Show(AgentActivity.Running), "running", "執行中", BannerState.Running),
-            new("idle", p => p.Show(), "idle", "閒置", BannerState.Idle),
-            new("merged", p => { p.Show(phase: "pr"); p.Merge(); }, "idle", "閒置", BannerState.Finished),
+            new("permission before a stop", p => { p.Show(stops: [Final]); p.OpenLead(); p.Ask(); }, "waiting", "等你允許：Bash · dotnet build", BannerState.Waiting),
+            new("failed before a stop", p => { p.Show(stops: [Final]); p.OpenLead(); p.FailLead(); }, "failed", "執行失敗（exit code 1）", BannerState.Failed),
+            new("mockup before spec", p => p.Show(stops: [Final, Mockup]), "waiting", "等你審查 mockup v2", BannerState.Waiting),
+            new("stop while running", p => p.Show(AgentActivity.Running, stops: [Final]), "waiting", "等你審查規格，準備定稿", BannerState.Waiting),
+            new("terminal waits", p => p.Show(AgentActivity.Waiting), "waiting", "agent 在終端機等你", BannerState.Waiting),
+            new("question while running", p => p.Show(AgentActivity.Running, req: open), "waiting", "1 題等你決定", BannerState.Waiting),
+            new("manual case in verify", p => p.Show(phase: "verify", req: manual, verify: unchecked1), "waiting", "還有 1 個 case 要你手動檢查", BannerState.Waiting),
+            new("running", p => p.Show(AgentActivity.Running), "running", null, BannerState.Running),
+            new("idle", p => p.Show(), "idle", null, BannerState.Idle),
+            new("merged", p => { p.Show(phase: "pr"); p.Merge(); }, "close", "分支已合併進 基礎分支，可以收尾", BannerState.Finished),
         ];
 
-        var expected = situations.Select(s => (s.Name, s.Key, Overview: s.Key, s.Text, s.Banner));
+        var expected = situations.Select(s => (s.Name, List: s.Key, Overview: s.Key, s.Reason, s.Banner));
         var actual = situations.Select(s =>
         {
             using var places = new Places();
             s.Arrange(places);
             var overview = Assert.Single(places.H.Overview.Workspaces);
-            return (s.Name, places.Row.StateKey, Overview: overview.StateKey, overview.StateText, places.Page.Banner!.State);
+            return (s.Name, List: places.Row.StateKey, Overview: overview.StateKey, overview.ReasonText, places.Page.Banner!.State);
         }).ToList();
 
-        Assert.Equal(expected, actual);
+        Assert.All(expected.Zip(actual), pair => Assert.Equal(pair.First, pair.Second));
     }
 
     // ---------- overview.review-stop ----------
@@ -104,7 +104,7 @@ public sealed class ReviewStopPlacesTests
         AssertOverviewWaits(places.H.Overview, A, "a");
 
         places.Show(req: DetailHarness.Req(open: [DetailHarness.Open("q1"), DetailHarness.Open("q2")]));
-        Assert.Equal("等你 · 2 待決定", Assert.Single(places.H.Overview.Workspaces).StateText);
+        Assert.Equal("2 題等你決定", Assert.Single(places.H.Overview.Workspaces).ReasonText);
     }
 
     [Fact]
@@ -120,60 +120,31 @@ public sealed class ReviewStopPlacesTests
     private static void AssertOverviewWaits(OverviewViewModel overview, string repository, string key)
     {
         var row = Assert.Single(overview.Workspaces);
-        Assert.Equal((key, "waiting", "等你 · 審查規格"), (row.Repository, row.StateKey, row.StateText));
-        var waiting = Assert.Single(overview.Waiting);
-        Assert.Equal((key, InboxSectionKey.Stops, "等你審查規格，準備定稿"), (waiting.Repository, waiting.Section, waiting.Detail));
-        Assert.Equal("1 件待處理", overview.Repositories.Single(r => r.Path == repository).StateText);
+        Assert.Equal((key, "waiting", "等你", "等你審查規格，準備定稿"), (row.Repository, row.StateKey, row.StateText, row.ReasonText));
+        Assert.Equal("1 件等你", overview.Repositories.Single(r => r.Path == repository).StateText);
     }
 
     // ---------- inbox.review-stop ----------
 
     [Fact]
     [Trait("AC", "inbox.review-stop")]
-    public void TheInboxItem_SaysWhatToReview_OpensIt_AndGoesWithTheAnswer()
+    public void TwoStops_AreOneRow_WithTheMockupFirst_AndGoWithTheAnswers()
     {
         using var places = new Places();
         places.Show(AgentActivity.Waiting, stops: [Mockup, Final]);
-        var opened = new List<(string, ReviewStopKind)>();
-        var inbox = places.Inbox(new Opener(opened));
 
-        var section = Assert.Single(inbox.Sections);
-        Assert.Equal(("stops", 2), (section.Key, section.Count));
-        var items = section.Items.Cast<ReviewStopItemViewModel>().ToList();
-        Assert.Equal(["等你審查 mockup v2", "等你審查規格，準備定稿"], items.Select(i => i.TitleText));
-        items[0].OpenCommand.Execute(null);
-        items[1].OpenCommand.Execute(null);
-        Assert.Equal([("w1", ReviewStopKind.Mockup), ("w1", ReviewStopKind.SpecFinal)], opened);
+        Assert.Equal(("waiting", 1), (Assert.Single(places.List.Groups).Key, places.H.Overview.WaitingCount));
+        Assert.Equal(("等你審查 mockup v2", "另有 審查規格"), (places.Row.ReasonText, places.Row.OtherText));
 
         places.Show(stops: [Mockup, Final], answers:
         [
             new ReviewStopAnswer("mockup-v2", ReviewStopAnswerState.Accepted, null, null, Now),
             new ReviewStopAnswer("spec-final", ReviewStopAnswerState.Approved, null, 1, Now),
         ]);
-        Assert.Empty(inbox.Sections);
+        Assert.Equal((null, null, 0), (places.Row.ReasonText, places.Row.OtherText, places.H.Overview.WaitingCount));
     }
 
-    [Fact]
-    [Trait("AC", "inbox.review-stop")]
-    public void OpenStop_ShowsTheTabWhereItIsAnswered()
-    {
-        using var places = new Places();
-        places.Show(stops: [Mockup, Final]);
-        var page = places.Page;
-
-        page.OpenStop("w1", ReviewStopKind.Mockup);
-        Assert.Equal(("w1", DetailTab.Sketch), (page.WorkspaceId, page.SelectedTab));
-
-        page.OpenStop("w1", ReviewStopKind.SpecFinal);
-        Assert.Equal(DetailTab.Spec, page.SelectedTab);
-    }
-
-    private sealed record Situation(string Name, Action<Places> Arrange, string Key, string Text, BannerState Banner);
-
-    private sealed class Opener(List<(string, ReviewStopKind)> opened) : IReviewStopOpener
-    {
-        public void OpenStop(string workspaceId, ReviewStopKind kind) => opened.Add((workspaceId, kind));
-    }
+    private sealed record Situation(string Name, Action<Places> Arrange, string Key, string? Reason, BannerState Banner);
 
     // Workspace w1 of repository a, the current one of an open group, as every page shows it.
     private sealed class Places : IDisposable
@@ -223,10 +194,6 @@ public sealed class ReviewStopPlacesTests
         public void FailLead() => H.Hub.Apply(new AgentSessionEnded(Lead, false, 1, "boom", Now));
 
         public void Merge() => H.Hub.Apply(new MergesChecked(["w1"], Now));
-
-        public InboxViewModel Inbox(IReviewStopOpener opener) =>
-            new(H.Hub, new FakeAgentSessions(), new FakeWorkspaceCloser(), new FakeClipboard(), new FakeNotifications(), new FakeFolderOpener(),
-                H.Localizer, H.Time, stops: opener);
 
         public void Dispose() => H.Dispose();
     }

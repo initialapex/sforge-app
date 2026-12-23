@@ -5,7 +5,7 @@ description: Drive the real sforge-app WPF desktop app (sforge-app.exe) to prove
 
 # Verify sforge-app
 
-sforge-app is a WPF window: a navigation rail (Inbox, Workspaces, Issues, Chat, Notes), the page of the selected item, and a
+sforge-app is a WPF window: a navigation rail (Overview with a repository group only, Workspaces, Issues, Chat, Notes), the page of the selected item, and a
 collapsible chat panel on the right that hosts a WebView2 page talking to C# through `bridge.js`. Drive it only
 with `sforge ui` and AutomationIds, never with coordinates.
 
@@ -88,9 +88,9 @@ sees only the quick-note windows (`FloatingNoteWindow`): the process still runs.
 |---|---|
 | `TitleBarAppName`, `TopBarRepoButton`, `TopBarLanguage`, `TopBarEnvironment`, `TitleBarMinimize`, `TitleBarMaximize`, `TitleBarClose` | The title bar: see [features/titlebar.md](features/titlebar.md) (the repository menu, window state, hit areas) |
 | `Navigation` | The navigation rail (tab control) |
-| `NavInbox`, `NavWorkspaces`, `NavIssues`, `NavChat`, `NavNotes`, and `NavOverview` with a repository group open | Navigation items; `click` selects the page |
+| `NavWorkspaces`, `NavIssues`, `NavChat`, `NavNotes`, and `NavOverview` with a repository group open | Navigation items; `click` selects the page. What waits is counted in `NavOverviewCount`, `NavWorkspacesCount`, `NavChatCount`: [features/waiting.md](features/waiting.md) |
 | `FloatingNoteButton`, `NoteBoxText`, `Notes...`, `Note...-<id>` | Quick notes: see [features/quick-notes.md](features/quick-notes.md); keys with [scripts/send-keys.ps1](scripts/send-keys.ps1) |
-| `InboxPageTitle`, `WorkspacesPageTitle`, `ChatPageTitle` | Title text of each page (the app lands on Workspaces, or on the Inbox when it has items: [features/inbox.md](features/inbox.md)) |
+| `OverviewPageTitle`, `WorkspacesPageTitle`, `ChatPageTitle` | Title text of each page (the app starts on 總覽 with a group, else on Workspaces, and stays there) |
 | `WorkspacesCount`, `WorkspaceGroup-<key>`, `WorkspaceRow-<id>`, ... | The workspace list: see [features/workspaces.md](features/workspaces.md), which also says how to make a fixture repository |
 | `WorkspaceOpen-<id>`, `DetailTitle`, `DetailTab-<tab>`, ... | The workspace detail: see [features/detail.md](features/detail.md) |
 | `SketchStrip`, `MockupView`, `SketchCanvas`, ... | The 草圖 tab: see [features/sketch.md](features/sketch.md); drawing needs [scripts/mouse-drag.ps1](scripts/mouse-drag.ps1) |
@@ -197,6 +197,8 @@ data folder under `.sforge/scratch/` is ignored by git.
 ## Helpers
 
 - [scripts/window.ps1](scripts/window.ps1): bring your instance to the front, check it, capture it (Evidence).
+- [scripts/waiting-fixture.ps1](scripts/waiting-fixture.ps1): a throwaway repository with one workspace of each kind that
+  waits (features/waiting.md); run it twice for a group (features/groups.md).
 - [scripts/window-frame.ps1](scripts/window-frame.ps1): what `sforge ui` cannot read about the window frame:
   `hit` (the WM_NCHITTEST answer at an element's center, an edge, or the empty bar: 1 client, 2 caption, 9
   maximize button, 10 left, 12 top, 17 bottom-right), `state` (Normal/Maximized/Minimized with the window rect,

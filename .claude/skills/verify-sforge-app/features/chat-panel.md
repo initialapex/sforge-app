@@ -2,7 +2,7 @@
 
 The panel on the right shows the conversation with the lead agent of one workspace: the agent the app itself starts as
 a headless claude session in the workspace's worktree ([chat-session.md](chat-session.md)). It follows the workspace in
-focus: opening a detail page switches it, a row's 「對話」, an inbox item's title, 看記錄 and 看對話 switch
+focus: opening a detail page switches it, a row's 「對話」, 看記錄 and 看對話 switch
 it and expand it; every other page keeps the last one. Of a workspace without a conversation of its own, those that
 expand it show the visiting chat of the app, if one is there; opening the detail page and 啟動 lead show its own. Before any it reads 打開一個工作區就會在這裡看到它的 agent 對話.
 A workspace that left the list keeps its conversation with a disabled composer until another is picked.
@@ -21,7 +21,7 @@ messages from before `/clear`, also after a restart. When `sforge list` says
 that a terminal's agent works or waits in the workspace ([workspaces.md](workspaces.md)), also beside an idle or failed
 agent of the app, the composer warns and starting asks once more; not while the app's agent itself works or waits. The same goes for a
 visiting chat of the app ([workspaces.md](workspaces.md)), which the texts then name instead of a terminal. 停止 interrupts the
-turn; the process stays. A permission prompt is the same card with the same rules as in the inbox ([inbox.md](inbox.md)),
+turn; the process stays. A permission prompt is the same card with the same rules as on 概要 ([detail.md](detail.md), Agent cards),
 and an answer in either place settles both; an AskUserQuestion call is a question card instead ([ask.md](ask.md)). A
 message of the developer longer than 6 displayed lines or 400 characters shows collapsed: at most 6 lines and its first
 400 characters ending with …, the last line fading, the character count and 顯示全部 (`me-toggle-<n>`, aria-expanded);
@@ -49,7 +49,7 @@ The page (`src/Sforge.App.Web/chat`) draws what C# sends. Agent text is markdown
 DOMPurify; a link opens in the browser.
 
 ## Entry points
-- `WorkspaceChat-<id>` (list row), `NowChat` and `NowAction` (detail), `InboxItemChat-<workspace id>` and 看記錄 (inbox),
+- `WorkspaceChat-<id>` (list row), `DetailBannerAction` (看對話, 看記錄),
   `ChatRow-ws-<workspace id>` (對話 page, [chats.md](chats.md)); a chat without a workspace: `NewTaskStart` or Ctrl+Enter
   in `NewTaskBox`, and `PendingChat-<session id>` ([workspaces.md](workspaces.md)).
 
@@ -130,11 +130,11 @@ that folder's `events.jsonl`).
 
 ### chat.live-permission  [agent]
 - Steps:
-  1. Ask for `git commit --allow-empty -m probe` -> a card in the page and in the inbox; the now card reads
-     agent 等你允許：Bash; the inbox item's title -> the panel shows the card (到卡片 of the banner goes to 概要's card instead).
-  2. 拒絕… with the reason no commits -> 你拒絕了：no commits, the agent's next text knows the reason, the inbox item goes.
+  1. Ask for `git commit --allow-empty -m probe` -> a card in the page and on 概要; the now card reads
+     agent 等你允許：Bash; `WorkspaceChat-<A>` -> the panel shows the card (到卡片 of the banner goes to 概要's card instead).
+  2. 拒絕… with the reason no commits -> 你拒絕了：no commits, the agent's next text knows the reason, the card on 概要 goes.
   3. Ask again and 允許一次 -> 你允許了這次執行; the tool line ends 完成 and opens to its output.
-- Evidence: DOM dumps, the inbox tree, screenshots.
+- Evidence: DOM dumps, the tree of 概要, screenshots.
 
 ### chat.live-stop  [agent]
 - Steps:
@@ -183,7 +183,7 @@ that folder's `events.jsonl`).
 - Preconditions: `--claude-args "--no-such-option"`.
 - Steps:
   1. 啟動 -> 失敗 and a line with the exit code and claude's stderr.
-  2. Inbox, 看記錄 -> the panel shows that line at the end.
+  2. The detail's banner, 看記錄 -> the panel shows that line at the end.
 - Evidence: DOM dump, screenshot.
 
 ### chat.sanitize  [agent]
@@ -203,7 +203,7 @@ empty: no workspace picked, or the agent not started / working: 執行中 with t
 - A message sent while a tool runs joins the running turn (one 這一輪結束 for both); in a turn without tools it gets its
   own turn.
 - Inputs that only change a conversation come many times a second: `HubChangedEventArgs.IsConversationOnly`.
-- A permission or session input lists the inbox's change only; the panel finds that entry by comparing transcripts.
+- A permission or session input lists the change of what waits only; the panel finds that entry by comparing transcripts.
 
 ### thread.subagent-live  [agent]
 - Preconditions: a fixture workshop in the probe repository, the app on it with haiku claude-args and a DevTools port.

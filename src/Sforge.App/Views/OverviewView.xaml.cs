@@ -51,7 +51,8 @@ public partial class OverviewView : UserControl
 
             var isBack = _returnsToEdit;
             _returnsToEdit = false;
-            if (!(isBack && EditGroupLink.Focus()) && !WaitingList.FocusRow(0))
+            var isWaiting = DataContext is OverviewViewModel { WaitingCount: > 0 };
+            if (!(isBack && EditGroupLink.Focus()) && !(isWaiting && WorkspaceList.FocusRow(0)))
             {
                 RepositoryList.FocusRow(0);
             }
@@ -61,7 +62,17 @@ public partial class OverviewView : UserControl
     private void OnEditGroupClick(object sender, RoutedEventArgs e) => _returnsToEdit = true;
 
     // The focused row went away and left no other: the focus stays on the page.
-    private void OnRowFocusLost(object? sender, EventArgs e) => RefreshButton.Focus();
+    private void OnRowFocusLost(object? sender, RowFocusLostEventArgs e) => RefreshButton.Focus();
+
+    // Esc takes back the question whether to close the row's workspace.
+    private void OnWorkspacesKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape && WorkspaceList.FocusedRow is OverviewWorkspace { IsConfirmingClose: true } row && DataContext is OverviewViewModel page)
+        {
+            e.Handled = true;
+            page.CancelCloseCommand.Execute(row);
+        }
+    }
 
     // "Show more" moves the focus to the first row it added; "show fewer" keeps its own button in view.
     private void OnMoreClick(object sender, RoutedEventArgs e)
@@ -69,7 +80,7 @@ public partial class OverviewView : UserControl
         var button = (Button)sender;
         var (list, shown) = ReferenceEquals(button, MoreIssuesButton)
             ? (IssueList, OverviewViewModel.IssuesShown)
-            : (WorkspaceList, OverviewViewModel.WorkspacesShown);
+            : (WorkspaceList, OverviewViewModel.WorkspacesShown + ((DataContext as OverviewViewModel)?.WaitingCount ?? 0));
 
         // Click comes before the command: look once the list has its rows.
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>

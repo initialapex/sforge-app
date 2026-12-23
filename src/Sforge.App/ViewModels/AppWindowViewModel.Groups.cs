@@ -19,7 +19,7 @@ public partial class AppWindowViewModel
 
     // True once a repository of the open group was entered: Back and Cancel then return to it, not to the start screen.
     private bool _isInGroup;
-    private bool _overviewHooked;
+    private bool _pagesHooked;
 
     /// <summary>The open repository group; null when a single repository is open.</summary>
     public RepositoryGroup? Group => groups?.Open.Current;
@@ -33,7 +33,7 @@ public partial class AppWindowViewModel
             return;
         }
 
-        HookOverview(groups.Overview);
+        HookPages(groups.Overview, groups.Workspaces);
         _isInGroup = false;
         var folder = new[] { repository, group.Last }
             .Where(f => f is not null && group.Folders.Any(g => IsSame(g, f)))
@@ -325,16 +325,21 @@ public partial class AppWindowViewModel
         }
     }
 
-    // The overview lives as long as the app, so it is subscribed once.
-    private void HookOverview(OverviewViewModel overview)
+    // The pages live as long as the app, so they are subscribed once.
+    private void HookPages(OverviewViewModel overview, WorkspacesViewModel? list)
     {
-        if (_overviewHooked)
+        if (_pagesHooked)
         {
             return;
         }
 
-        _overviewHooked = true;
+        _pagesHooked = true;
         overview.OpenRequested += (_, target) => _ = SwitchAsync(target.Repository, target);
+        if (list is not null)
+        {
+            list.OpenRequested += (_, target) => _ = SwitchAsync(target.Repository, target);
+        }
+
         overview.EditRequested += (_, _) => ShowGroupEditor(Group);
         overview.RefreshRequested += (_, _) => _ = workspaces.RefreshAsync();
         overview.PropertyChanged += (_, e) =>

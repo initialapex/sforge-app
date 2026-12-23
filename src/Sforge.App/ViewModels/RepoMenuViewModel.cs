@@ -22,7 +22,7 @@ public sealed partial class RepoMenuRepository(string key, string path, bool isC
 
     public IRelayCommand OpenCommand { get; } = openCommand;
 
-    /// <summary>The inbox count of the repository; 0 shows none.</summary>
+    /// <summary>How many matters wait in the repository; 0 shows none.</summary>
     [ObservableProperty]
     private int _waitingCount;
 
