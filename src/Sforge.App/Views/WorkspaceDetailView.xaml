@@ -897,7 +897,7 @@
                                         </Style>
                                     </Border.Style>
                                 </Border>
-                                <TextBlock FontFamily="{StaticResource App.Font.Mono}" FontSize="12" Text="{Binding Name}"
+                                <TextBlock FontFamily="{StaticResource App.Font.Mono}" FontSize="12" Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"
                                            AutomationProperties.AutomationId="{Binding Name, StringFormat='DetailPhase-{0}'}">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock">
