@@ -35,7 +35,8 @@ Rules of the matters:
 - An Open entry not written as `- question:` / `- options:` shows its slug and the hint 這題沒有照 req 格式寫….
 - A failure survives an app restart and goes when the agent runs again, with 不用處理, or when the workspace ends.
 - Merged: a workspace in phase pr whose branch has no commit outside the base branch, locally or on the remote after a
-  fetch. 收尾 runs `sforge close <id>` in its repository; the Snackbar says 已收尾 <title>, or the row or banner shows
+  fetch. 收尾 first reads the uncommitted files of its worktree and asks ([close.md](close.md)), then runs `sforge close <id>` in
+  its repository; the Snackbar says 已收尾 <title>, or the row or banner shows
   無法收尾：<message>.
 
 Behind it: the hub slices `Permissions`, `Sessions`, `Drafts`, `Merged`/`MergeError` (Sforge.App.Core/Hub, `InboxReducer`),
