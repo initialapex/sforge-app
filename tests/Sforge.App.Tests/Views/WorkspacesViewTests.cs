@@ -79,6 +79,49 @@ public sealed class WorkspacesViewTests
         Assert.Same(before, Button(view, "WorkspaceOpen-app-a-idle"));
     });
 
+    // The page of a window 800 wide with the chat panel open.
+    [Fact]
+    [Trait("AC", "workspaces.repo-sections")]
+    public void InANarrowPage_TheCountIsWhole_AndTheRepositoryAndTheIdEndInAnEllipsis() => AppResources.Run(() =>
+    {
+        ViewLoadTests.EnsureAppResources();
+        using var h = new OneListHarness();
+        OpenGroup(h);
+        h.Put(A, new Shop("20261222-overview-one-list-of-every-repository"));
+        h.Put(B);
+        h.Put(C);
+        var view = new WorkspacesView { DataContext = h.Workspaces };
+        Layout(view, 288);
+        Layout(view, 288);
+
+        var texts = Shown(view).OfType<TextBlock>().ToList();
+        AssertDrawnWhole(texts.Single(t => AutomationProperties.GetAutomationId(t) == "WorkspacesCount"));
+        var id = texts.Single(t => AutomationProperties.GetAutomationId(t).StartsWith("WorkspaceId-", StringComparison.Ordinal));
+        Assert.True(id.ActualWidth > 150, $"the id is {id.ActualWidth} wide");
+        var picker = Shown(view).OfType<ComboBox>().Single();
+        var repository = Descendants(picker).OfType<TextBlock>().First(t => t.Text == h.Workspaces.NewTaskRepository!.Label);
+        foreach (var text in (TextBlock[])[id, repository])
+        {
+            Assert.Equal(TextTrimming.CharacterEllipsis, text.TextTrimming);
+            AssertDrawnWhole(text);
+        }
+
+        Assert.Equal((id.Text, repository.Text), (id.ToolTip, picker.ToolTip));
+    });
+
+    // Nothing around the text cuts it; its own ellipsis may.
+    private static void AssertDrawnWhole(TextBlock text)
+    {
+        for (DependencyObject at = text; at is not ScrollContentPresenter; at = VisualTreeHelper.GetParent(at))
+        {
+            if (at is FrameworkElement element && System.Windows.Controls.Primitives.LayoutInformation.GetLayoutClip(element) is { } clip)
+            {
+                var right = text.TranslatePoint(new Point(text.ActualWidth, 0), element).X;
+                Assert.True(right <= clip.Bounds.Right + 0.5, $"{text.Text} ends at {right}, {element.GetType().Name} is cut at {clip.Bounds.Right}");
+            }
+        }
+    }
+
     private static void OpenGroup(OneListHarness h)
     {
         h.Open.Open(OneListHarness.Group);
@@ -93,10 +136,10 @@ public sealed class WorkspacesViewTests
         return view;
     }
 
-    private static void Layout(WorkspacesView view)
+    private static void Layout(WorkspacesView view, double width = 1100)
     {
-        view.Measure(new Size(1100, 6000));
-        view.Arrange(new Rect(0, 0, 1100, 6000));
+        view.Measure(new Size(width, 6000));
+        view.Arrange(new Rect(0, 0, width, 6000));
         view.UpdateLayout();
         view.Dispatcher.Invoke(() => { }, DispatcherPriority.Loaded);
     }

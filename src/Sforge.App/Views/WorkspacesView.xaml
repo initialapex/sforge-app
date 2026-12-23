@@ -317,27 +317,60 @@
                                 <TextBlock Style="{StaticResource CardTitle}" Text="{Binding Title}" ToolTip="{Binding ToolTipText}"
                                            AutomationProperties.AutomationId="{Binding Key, StringFormat='WorkspaceTitle-{0}'}" />
                                 <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource WorkRowReason}" />
-                                <!-- Six segments spec..pr, "phase · n/6", type and 終端機, then the id, which is cut first. -->
-                                <DockPanel Margin="0,3,0,0">
-                                    <GroupBox DockPanel.Dock="Left" Style="{StaticResource AutomationGroup}" VerticalAlignment="Center"
-                                              AutomationProperties.AutomationId="{Binding Key, StringFormat='WorkspacePhaseBar-{0}'}"
-                                              AutomationProperties.Name="{Binding PhaseText}">
-                                        <ContentPresenter Content="{Binding Segments}" ContentTemplate="{StaticResource WorkRowPhaseBar}" />
-                                    </GroupBox>
-                                    <TextBlock DockPanel.Dock="Left" Style="{StaticResource WorkRowMuted}" FontFamily="{StaticResource App.Font.Mono}" Margin="0,0,8,0"
-                                               Text="{Binding PhaseText}" AutomationProperties.AutomationId="{Binding Key, StringFormat='WorkspacePhase-{0}'}" />
-                                    <Border DockPanel.Dock="Left" Style="{StaticResource Chip}">
-                                        <TextBlock Style="{StaticResource BadgeText}" Text="{Binding Type}"
-                                                   AutomationProperties.AutomationId="{Binding Key, StringFormat='WorkspaceType-{0}'}" />
-                                    </Border>
-                                    <Border DockPanel.Dock="Left" Style="{StaticResource Chip}"
-                                            Visibility="{Binding ShowTerminal, Converter={StaticResource BooleanToVisibilityConverter}}">
-                                        <TextBlock Style="{StaticResource BadgeText}" Text="{Binding TerminalText}"
-                                                   AutomationProperties.AutomationId="{Binding Key, StringFormat='WorkspaceTerminal-{0}'}" />
-                                    </Border>
-                                    <TextBlock Style="{StaticResource WorkRowMuted}" FontFamily="{StaticResource App.Font.Mono}" ToolTip="{Binding Id}"
-                                               Text="{Binding Id}" AutomationProperties.AutomationId="{Binding Key, StringFormat='WorkspaceId-{0}'}" />
-                                </DockPanel>
+                                <!-- Six segments spec..pr, "phase · n/6", type and 終端機, then the id, which is cut first; in a compact
+                                     list the chips wrap and the id has its own line. -->
+                                <Grid Margin="0,3,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <WrapPanel>
+                                        <WrapPanel.Style>
+                                            <Style TargetType="WrapPanel">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=views:KeptItemsControl}}" Value="True">
+                                                        <Setter Property="Grid.ColumnSpan" Value="2" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </WrapPanel.Style>
+                                        <GroupBox Style="{StaticResource AutomationGroup}" VerticalAlignment="Center"
+                                                  AutomationProperties.AutomationId="{Binding Key, StringFormat='WorkspacePhaseBar-{0}'}"
+                                                  AutomationProperties.Name="{Binding PhaseText}">
+                                            <ContentPresenter Content="{Binding Segments}" ContentTemplate="{StaticResource WorkRowPhaseBar}" />
+                                        </GroupBox>
+                                        <TextBlock Style="{StaticResource WorkRowMuted}" FontFamily="{StaticResource App.Font.Mono}" Margin="0,0,8,0"
+                                                   Text="{Binding PhaseText}" AutomationProperties.AutomationId="{Binding Key, StringFormat='WorkspacePhase-{0}'}" />
+                                        <Border Style="{StaticResource Chip}">
+                                            <TextBlock Style="{StaticResource BadgeText}" Text="{Binding Type}"
+                                                       AutomationProperties.AutomationId="{Binding Key, StringFormat='WorkspaceType-{0}'}" />
+                                        </Border>
+                                        <Border Style="{StaticResource Chip}"
+                                                Visibility="{Binding ShowTerminal, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                            <TextBlock Style="{StaticResource BadgeText}" Text="{Binding TerminalText}"
+                                                       AutomationProperties.AutomationId="{Binding Key, StringFormat='WorkspaceTerminal-{0}'}" />
+                                        </Border>
+                                    </WrapPanel>
+                                    <TextBlock FontFamily="{StaticResource App.Font.Mono}" ToolTip="{Binding Id}"
+                                               Text="{Binding Id}" AutomationProperties.AutomationId="{Binding Key, StringFormat='WorkspaceId-{0}'}">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock" BasedOn="{StaticResource WorkRowMuted}">
+                                                <Setter Property="Grid.Column" Value="1" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=views:KeptItemsControl}}" Value="True">
+                                                        <Setter Property="Grid.Column" Value="0" />
+                                                        <Setter Property="Grid.ColumnSpan" Value="2" />
+                                                        <Setter Property="Grid.Row" Value="1" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Grid>
                             </StackPanel>
 
                             <!-- State dot and label, then the time of the last session state. -->
@@ -651,15 +684,9 @@
     <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" Background="{DynamicResource App.Brush.Background}"
                   Loaded="OnScrollerLoaded" ScrollChanged="OnScrollChanged">
         <StackPanel Margin="24,20,24,40">
-            <DockPanel>
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="16,0,0,0">
-                    <TextBlock Style="{StaticResource App.Muted}" FontSize="13" VerticalAlignment="Center" Margin="0,0,12,0"
-                               Text="{Binding RefreshText}" AutomationProperties.AutomationId="WorkspacesRefreshText" />
-                    <Button x:Name="RefreshButton" Style="{StaticResource MaterialDesignOutlinedButton}" Height="32" Padding="10,0"
-                            Content="{Binding RefreshLabel}" Command="{Binding RefreshCommand}"
-                            AutomationProperties.AutomationId="WorkspacesRefresh" />
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Top">
+            <!-- The refresh goes below the title when the page is too narrow for both, so the count is never cut. -->
+            <views:TextAndActionsPanel>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Top" Margin="0,0,16,0">
                     <TextBlock Style="{StaticResource App.PageTitle}" FontSize="22" Text="{Binding Title}"
                                AutomationProperties.AutomationId="WorkspacesPageTitle" />
                     <!-- No count before the first list: "0" would be wrong while it loads. -->
@@ -669,7 +696,14 @@
                                    Text="{Binding Count}" AutomationProperties.AutomationId="WorkspacesCount" />
                     </Border>
                 </StackPanel>
-            </DockPanel>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+                    <TextBlock Style="{StaticResource App.Muted}" FontSize="13" VerticalAlignment="Center" Margin="0,0,12,0"
+                               Text="{Binding RefreshText}" AutomationProperties.AutomationId="WorkspacesRefreshText" />
+                    <Button x:Name="RefreshButton" Style="{StaticResource MaterialDesignOutlinedButton}" Height="32" Padding="10,0"
+                            Content="{Binding RefreshLabel}" Command="{Binding RefreshCommand}"
+                            AutomationProperties.AutomationId="WorkspacesRefresh" />
+                </StackPanel>
+            </views:TextAndActionsPanel>
             <TextBlock Style="{StaticResource App.Muted}" FontSize="14" Margin="0,2,0,16" Text="{Binding Lead}"
                        AutomationProperties.AutomationId="WorkspacesLead" />
 
@@ -775,9 +809,14 @@
                                     <TextBlock x:Name="NewTaskRepoLabel" DockPanel.Dock="Left" FontSize="13" Margin="0,0,8,0" VerticalAlignment="Center" Text="{Binding NewTaskRepositoryLabel}" />
                                     <ComboBox Style="{StaticResource MaterialDesignOutlinedComboBox}" Height="32" MaxWidth="220" Padding="10,4" FontSize="13"
                                               VerticalContentAlignment="Center"
-                                              IsEnabled="{Binding IsNewTaskAvailable}" DisplayMemberPath="Label"
+                                              IsEnabled="{Binding IsNewTaskAvailable}" ToolTip="{Binding NewTaskRepository.Label}"
                                               ItemsSource="{Binding NewTaskRepositories}" SelectedItem="{Binding NewTaskRepository}"
                                               AutomationProperties.AutomationId="NewTaskRepoComboBox" AutomationProperties.LabeledBy="{Binding ElementName=NewTaskRepoLabel}">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock TextTrimming="CharacterEllipsis" Text="{Binding Label}" />
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
                                         <ComboBox.ItemContainerStyle>
                                             <Style TargetType="ComboBoxItem" BasedOn="{StaticResource MaterialDesignComboBoxItemStyle}">
                                                 <Setter Property="IsEnabled" Value="{Binding CanStart}" />
