@@ -490,7 +490,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     [ObservableProperty]
     private string? _checksWaitingBadge;
 
-    /// <summary>"N 未通過" on the 驗收 tab; null when no case failed at HEAD.</summary>
+    /// <summary>"N 不通過" on the 驗收 tab; null when no case failed at HEAD.</summary>
     [ObservableProperty]
     private string? _checksFailedBadge;
 
