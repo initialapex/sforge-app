@@ -17,10 +17,10 @@ worktree), 「開終端機」 (Windows Terminal, or PowerShell when wt is missin
 Status banner (`DetailBanner`, once the details are read; replaces the old state dot and 現在 card): a 5 px bar, a
 tint and a glyph in the state's color: 執行中 blue ▶, 等你 orange !, 閒置 gray ‖, 已完成 green ✓, 失敗 red ✕. Line 1:
 the state word and the message; line 2: phase · "<id> <text>" of the current step (trimmed, absent when every step is
-done) · the update time (failed, terminal waiting or working, finished, idle). At most one button on the right
-(`DetailBannerAction`); a mouse click anywhere on the banner runs it, the keyboard uses the button. The first rule
+done) · the update time (failed, terminal waiting or working, finished, idle). At most one of these buttons on the right
+(`DetailBannerAction`), beside it those of a failed or a merged workspace; a mouse click anywhere on the banner runs it, the keyboard uses the button. The first rule
 that applies: a prompt of the app's agent -> 等你 "agent 等你允許：<tool>" (a question: "agent 等你回答 N 個問題：<headers>")
-「到卡片」 (its card on 概要, see Agent cards); the app's agent failed -> 失敗 "agent 意外結束了，等你處理" 「看記錄」 (the conversation at its end); a
+「到卡片」 (its card on 概要, see Agent cards); the app's agent failed -> 失敗 "agent 意外結束了，等你處理" 「看記錄」 (the conversation at its end), 「不用處理」 (`DetailDismiss`) and 「重新啟動 agent」 (`DetailRestart`); a
 mockup stop waits -> 等你 "等你審查 mockup v<N>" 「看 mockup」 (the newest waiting version); a spec stop waits -> 等你
 "等你審查規格，準備定稿" (spec-final) or "等你確認 N 個低信心項目" (spec-mid) 「到規格」 (規格 at the first item to
 check); a terminal's agent waits -> 等你 "agent 在終端機等你回覆，請回到終端機", no button; a visiting chat of the
@@ -30,8 +30,8 @@ app waits ([workspaces.md](workspaces.md)) -> 等你 "app 的另一個對話在�
 terminal's works -> 執行中 "agent 正在工作（終端機）", no button; neither agent runs a turn but a background subagent of
 the app's session, else of a terminal's session, still runs -> 執行中 "subagent 正在工作" (the app's: 「看對話」; a
 terminal's: no button, timed) and line 2 reads phase · "subagent: <name after the last ':'> - <the Agent call's
-description>", plus " (另 N 個)" when more run, the oldest named; the workspace is in the inbox's merged list ->
-已完成 "PR 已合併", no button; else 閒置 "agent 閒置中，沒有等你的事" with 「看對話」 only when the app has a session
+description>", plus " (另 N 個)" when more run, the oldest named; the workspace is merged ([waiting.md](waiting.md)) ->
+可以收尾 "PR 已合併進 <base>" 「收尾」 (`DetailClose`, asks first); else 閒置 "agent 閒置中，沒有等你的事" with 「看對話」 only when the app has a session
 of the workspace or a chat visits it. When a rule before the Open rule (a stop included) wins while Open entries wait, the chip "另有 N 項待決定 ›"
 (`DetailBannerOpenCount`) opens 規格. While the app's agent waits on a question, and after the answer until that turn
 ends, the banner counts no Open entries: neither the chip nor "等你決定 N 項".
@@ -48,10 +48,9 @@ ends, the banner counts no Open entries: neither the chip nor "等你決定 N �
   right (進行中, 等你, 暫停, 失敗); while the banner is 執行中 and Windows animation effects are on
   (`SystemParameters.ClientAreaAnimation`), its background pulses (2.4 s, opacity 0 -> 12 % -> 0).
 - 規格 (native WPF, line comments of feature F, [Line comments](#line-comments-規格)): a review bar under the tab
-  strip, then Goal, 待決定 (Open as the inbox's decision group: the shared card of `Views/DecisionCards.xaml`, the same
-  `DecisionGroupViewModel` and hub draft as the inbox, [inbox.md](inbox.md); answerable with an app session in the
-  workspace, read-only with the hint otherwise; a pick on either page shows on the other; on this tab the group has no
-  send button of its own: its answers go with 送出 review. Unlike the inbox it also shows an entry whose `after:` names
+  strip, then Goal, 待決定 (the Open cards of `Views/DecisionCards.xaml` with the hub's draft, [waiting.md](waiting.md); answerable with an app session in the
+  workspace, read-only with the hint otherwise; the group has no
+  send button of its own: its answers go with 送出 review. It also shows an entry whose `after:` names
   an entry still in Open, locked: muted, 等「<after>」回答後才能決定, options as text, no answer), Decisions (name,
   decision, why, by), Acceptance (id, level, evidence; the given and numbered steps are commentable lines). Req
   section names stay English in both languages (APP-14), except the Open heading, which reads 待決定 like its chip.
@@ -78,24 +77,23 @@ nothing moves and nothing is said.
 ## Agent cards (概要)
 
 The prompts the workspace's app session waits on show on 概要 between the tab strip and 目標, oldest first
-(`AgentCardList`, max 820 px wide); only the app's session of this workspace, never a finished workshop. They are the
-inbox's cards (shared templates in `Views/AgentCards.xaml`, ids prefixed `Detail` instead of `Inbox`), kept in place
-across hub changes; an answer here, in the chat or in the inbox settles all three.
+(`AgentCardList`, max 820 px wide); only the app's session of this workspace, never a finished workshop. Their
+templates are in `Views/AgentCards.xaml`; they are kept in place across hub changes, and an answer here or in the chat settles both.
 
-- Question card: as the inbox's, except a call with one single-select question sends on the pick (no 送出回答);
+- Question card ([ask.md](ask.md)): a call with one single-select question sends on the pick (no 送出回答);
   several questions, multiSelect or 其他 keep 送出回答. A PR / MR card (one question, header exactly `PR` / `MR`, its
   link in the question; `PrCard.Read`) has the link clickable in the question (`DetailQuestionLink-<r>`), 「開啟 PR #n ↗」
   (MR: 「開啟 MR !n ↗」) that only opens it, and the line "在 GitHub 合併後不用回來點：app 看到合併，會替你選「<option 1>」。".
   A `Merge` card's option 1 carries "class A · 兩步": picking it sends nothing and opens the red confirm panel ("會在本機以
   `git merge --no-ff <branch>` …" in mono, "Esc 返回", 返回, 確定合併到 <base>); 返回 or Esc closes it and puts the focus
   back on option 1; option 2 sends at once.
-- Permission card: the inbox's, risky form for guard findings (deny is the default, allow once only).
+- Permission card: 拒絕…, 這段 session 都允許 and 允許一次; the risky form for guard findings has deny as the default and allows once only.
 - 「到卡片」 selects 概要, scrolls the oldest card's top into view, focuses its first option (a permission: 拒絕…) and
   flashes its border once (a still 3 px border when Windows animations are off).
 - Receipt: after a question is answered the card's place shows a green receipt until the session's next prompt:
   你回答了 with "header → answer" lines, or "app 已替你回答 <header> 卡" plus "HH:mm 看到 PR #n 已合併進 <base>。agent 會自己再確認一次，然後收尾。".
   A withdrawn question or an answered permission leaves none. The conversation's summary says the same (app 已替你回答 …).
-- Auto-answer (`MergeAnswerer`): when the merge check ([inbox.md](inbox.md): window activation and every 5 min) lists
+- Auto-answer (`MergeAnswerer`): when the merge check ([waiting.md](waiting.md): window activation and every 5 min) lists
   the workspace merged while its session waits on a PR / MR card, the app answers option 1 once (`PermissionAnswer.ByApp`).
   A squash merge is not seen as merged (the merge check's rule), so its card waits for a click.
 
@@ -151,10 +149,10 @@ focusing it shows a + in the gutter; the box adds a draft on Ctrl+Enter (Esc can
 `.sforge/review.json` (not in git): drafts survive a restart and are written without a session (送出 review is then
 disabled and `ReviewNoSession` offers 啟動 lead). 送出 review opens a small panel (counts, optional overall comment;
 Ctrl+Enter sends); one message goes to the workspace's session: a header with the round, one "[c<n>] <anchor>「<line>」:
-<text>" per draft (follow-ups name the comment they answer), the picked Open answers as the inbox sends them, the
+<text>" per draft (follow-ups name the comment they answer), the picked Open answers ([waiting.md](waiting.md)), the
 overall comment, and the instruction to reply under "## c<n>" in `.sforge/review-replies.md`. After a sent review the
 drafts read 已送出 · 等 agent 回覆, the round and the spec at that moment (the snapshot) are saved, the Open answers count
-as sent (as the inbox's send), and a Snackbar offers 看對話; a failed send keeps every draft and shows `ReviewError`.
+as sent, and a Snackbar offers 看對話; a failed send keeps every draft and shows `ReviewError`.
 The watcher treats `review-replies.md` like req.md, so a write by the agent refreshes the tab: each "## c<n>" text is a
 reply block under that comment; a reply over 6 lines shows its first 4 with 展開（共 N 行） / 收合 (screen only). 解決 (developer only, sends nothing by itself) folds a thread to one dashed line; replying to it
 opens it again as a draft follow-up for the next review. Since the last submit, lines are marked against the snapshot:
@@ -219,8 +217,7 @@ Review bar layout: always two rows, 64 px together, whatever the counts and text
 chips (`SpecSectionChips`), all whole at the default window size with the chat panel open; in a narrower window the chips
 scroll sideways under the mouse wheel, with a thin scroll bar under them only then. Row 2: the toggles, the status (cut
 with … when there is no room), "N 則留言 · N 個回答" and 送出 review. Every jump of the tab (到規格, 下一個要確認,
-要確認 N, `OpenCardSource-<slug>`, `ThreadDecisionOpenLink-<slug>`, `SpecApproveBlockedLink`, `ThreadDecisionDoneLink`,
-the inbox's 來自規格留言) puts its target's top 24 px below the top of the scrolled area, even when it was already in
+要確認 N, `OpenCardSource-<slug>`, `ThreadDecisionOpenLink-<slug>`, `SpecApproveBlockedLink`, `ThreadDecisionDoneLink`) puts its target's top 24 px below the top of the scrolled area, even when it was already in
 view; the page keeps 80 px of room at the bottom so the last item can rise above the Snackbar. 概要's 到卡片 uses the
 same 24 px but scrolls only when the card is cut off or within 72 px of the bottom (the Snackbar).
 
@@ -266,7 +263,7 @@ in 待決定 (one hub draft) and goes with 送出 review. Its card in 待決定 
 | `SummaryGoal`, `Number-<key>`, `NumberValue-<key>` | Goal; the number buttons and values, key `decisions`, `open`, `passed` |
 | `ProgressList`, `ProgressFoldToggle`, `ProgressTodoToggle` | The Progress list and its two fold buttons (only when something folds) |
 | `ProgressLine-<id>`, `ProgressMark-<id>`, `ProgressNote-<id>` | A Progress line (Name = step text), its mark and note |
-| `SpecGoal`, `SpecOpenGroup` | 規格: goal, and the Open group; its cards carry the inbox ids (`InboxCard-<ws>-<slug>`, `InboxCardQuestion-…`, `InboxCardOption-…-<n>` from 0, `InboxCardHint-…`, `InboxCardLocked-…`, `InboxSendAnswers-<ws>`, …: [inbox.md](inbox.md)) |
+| `SpecGoal`, `SpecOpenGroup` | 規格: goal, and the Open group; its cards' ids (`InboxCard-<ws>-<slug>`, `InboxCardQuestion-…`, `InboxCardOption-…-<n>` from 0, `InboxCardHint-…`, `InboxCardLocked-…`, …: [waiting.md](waiting.md)) |
 | `Decision-<name>`, `Case-<id>`, `CaseGiven-<id>`, `CaseStep-<id>-<n>` | 規格: the commentable lines (Goal is `Goal`); `LineText-<anchor>`, `LineWhy-<anchor>` their texts |
 | `SpecReviewBar`, `SpecSectionChips`, `SectionNav-<Goal\|Open\|Decisions\|Acceptance>`, `SpecSection_Open` | 規格: the two-row review bar, the chip strip of its first row, its section chips, the 待決定 heading |
 | `ChangesOnlyToggle`, `ReviewStatus`, `ReviewDraftCount`, `ReviewSubmit`, `SpecTabDraftCount` | 只看變更 (n), status text, "N 則留言 · N 個回答", 送出 review, the "N 草稿" tab badge (its Name: "N 草稿：N 則留言 · N 個回答") |
@@ -321,12 +318,16 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
 - Steps:
   1. 概要 and 規格 -> each text renders bold, code, list and link; `sforge ui tree` of `SpecGoal`, an
      `InboxCardQuestion-*`, `ProgressNote-<id>` and `ProgressLine-*` holds the words without ** or backticks.
-  2. The inbox card of the same entry renders the same.
 - Evidence: screenshots and trees per step.
 
 ### detail.app-agent / now-card.failed  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (AppAgentStateTests). Live: agent-state.live-working and
   agent-state.live-failure in [workspaces.md](workspaces.md).
+
+### detail.banner-actions  [auto]
+- 收尾 of a merged workspace; 看記錄, 重新啟動 agent (`DetailRestart`) and 不用處理 (`DetailDismiss`) of a failed agent:
+  `dotnet test -c Release --filter "AC=detail.banner-actions"` (OneListActionsTests). 收尾 live:
+  overview-one-list.live-single ([waiting.md](waiting.md)).
 
 ### now-card.app-session  [auto]
 - With a session the app started: a waiting permission comes before every other rule (agent 等你允許：<tool>, 到卡片
@@ -497,7 +498,7 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
      `-c1-2`, `ChangeMark-Decision-<slug>` 改 with `ChangeDiff`; `ChangesOnlyToggle` hides unchanged lines.
   4. `ThreadResolve-c1` -> one `ThreadExpand-c1` line, nothing sent; expand, `ThreadReply-c1`, Ctrl+Enter -> reopened,
      draft c2 with replyTo c1.
-  5. The Open cards on 規格 have no `InboxSendAnswers-*`; the inbox's card keeps it with the same pick.
+  5. The Open cards on 規格 have no send button of their own.
 - Evidence: screenshots and trees per step; review.json copies.
 - Gotcha: a real agent in 自動 mode may write its own replies and change the req before you do; keep its file as
   evidence and write yours after it.
@@ -506,7 +507,7 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (EndedWorkspaceScreensTests).
 
 ### delete-sync.page-leaves-live  [agent]
-- Preconditions: a fixture repository; the page of C open, and a chat linked to C (it can be seeded, see inbox.md).
+- Preconditions: a fixture repository; the page of C open, and a chat linked to C (it can be seeded, see delete-sync.live in [waiting.md](waiting.md)).
 - Steps:
   1. `sforge abandon <C> --yes` in a terminal -> within 3 s the workspace list and the Snackbar "<title> 已結束"; the
      chat panel keeps the conversation with a disabled composer.

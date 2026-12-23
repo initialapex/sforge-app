@@ -105,7 +105,7 @@ loading, empty, disabled: n/a
 
 ## Gotchas
 - The Snackbar message has no AutomationId (MaterialDesign builds it): find it by its text. `MainSnackbarAction`
-  is the AutomationId of every Snackbar action button (看對話 in the inbox, 立即重新啟動 here).
+  is the AutomationId of every Snackbar action button (看對話 after 送出 review, 立即重新啟動 here).
 - The menu items show their check visually only; they expose no TogglePattern.
 - `sforge ui` sends no keys: the menu's keyboard (opens on the checked item, arrows, Esc back to the button) was
   checked with SendKeys after making sure the foreground window was the instance under test.

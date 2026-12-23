@@ -1,19 +1,22 @@
 # Repository groups: several repositories together
 
 A group is a named list of repositories in `<data-dir>\groups.json` (only this computer; no repository changes). With a
-group open, one repository is the current one (the title bar, the inbox, the workspaces, the issues and the chats
-are of it) and the others are followed in the background by the same sources (`RepositoryFeed`). Without a group
+group open, one repository is the current one (the title bar, the issues and the chats
+are of it; 總覽 and the workspace list show all of them) and the others are followed in the background by the same sources (`RepositoryFeed`). Without a group
 the app is as before: no 總覽, no group part in the menu.
 
 - Start screen: 專案組 above 最近開過的; a row opens the group at its last repository (the first whose folder exists when
   that one is gone), the pencil edits it. The editor needs a name and two git repositories; a missing folder stays in the
   group until it is located again or removed. Delete asks once and deletes the list only.
-- 總覽 (`NavOverview`, Ctrl+0, first in the rail, no chat panel): a card per repository, what agents can read, 等你處理
-  (the inbox items of all repositories in the inbox's order, its count is the sum of the inbox counts), 工作區 (running,
-  waiting with the reason behind it (等你 · 審查規格), stopped, idle; the first 8) and Issues (newest first; the first 6). A row of another repository switches there
-  and shows the item. The row of a waiting PR / MR card has 「開啟 PR #n ↗」 / 「開啟 MR !n ↗」 at its right, which only opens the
-  web page. Keys: a list is one Tab stop; the arrows move between the rows, and on a row with that button Right goes to it
-  and Left back. F5 or 重新整理 reads everything again.
+- 總覽 (`NavOverview`, Ctrl+0, first in the rail, no chat panel): a card per repository (件等你, workspaces, issues), what agents
+  can read, 工作 and Issues (newest first; the first 6). 工作 is one list with one row per workspace: those that wait first and
+  tinted, with the reason and 另有 … for the rest ([waiting.md](waiting.md)), merged ones last of them and green; then running and
+  idle. A waiting chat without a workspace (對話 · 沒有工作區) and a new task have a row too. 再顯示 N 個 folds only rows that do not
+  wait (the first 8 show). A row switches to its repository and opens where its matter is handled. On the row, for its own
+  repository and without switching: 收尾 with its confirmation, 重新啟動 agent, 不用處理, and 「開啟 PR #n ↗」 / 「開啟 MR !n ↗」 of a
+  PR / MR card, which only opens the web page. Keys: a list is one Tab stop; the arrows move between the rows, Right goes to a
+  row's buttons and Left back. F5 or 重新整理 reads everything again.
+- 工作區 shows every repository of the group in its own section, and 已結束 those of all of them ([workspaces.md](workspaces.md)).
 - A card that cannot be read says why: no `.sforge.json` -> its environment check (Back returns to 總覽); folder gone ->
   the editor.
 - Switch: the title bar's menu, a card, or Ctrl+1 to 9 in the group's order, also from the chat web page. The page stays;
@@ -39,9 +42,10 @@ the app is as before: no 總覽, no group part in the menu.
 | `GroupEditorSave`, `GroupEditorSaveError`, `GroupEditorCancel`, `GroupEditorBack`, `GroupEditorDelete`, `GroupEditorDeleteConfirm`, `GroupEditorDeleteCancel` | Editor: end |
 | `NavOverview`, `NavOverviewCount`, `OverviewPage`, `OverviewRefresh`, `OverviewRefreshText`, `OverviewAgentReads`, `OverviewEditGroup`, `OverviewLead`, `OverviewRepos` | 總覽 |
 | `OverviewRepo-<r>`, `OverviewRepoState-<r>`, `OverviewCurrent` | Cards |
-| `OverviewWaiting-<r>-<stops\|decide\|verify\|close>-<workspace or session>`, `OverviewWorkspace-<r>-<id>`, `OverviewIssue-<r>-<number>` | Rows |
-| `OverviewWaitingOpenPr-<r>-stops-<workspace or session>` | 開啟 PR / MR beside the row with the same ending |
-| `Overview{Waiting,Workspaces,Issues}{Title,Count,Note,List,Loading,Empty}`, `OverviewWorkspacesMore`, `OverviewIssuesMore`, `OverviewIssuesError` | The three lists |
+| `OverviewWorkspace-<r>-<id>`, `OverviewChat-<r>-<session>`, `OverviewPending-<r>-<session>`, `OverviewIssue-<r>-<number>` | Rows |
+| `Overview{Workspace,Chat,Pending}{Reason,Other}-<r>-<id or session>` | A row's reason and 另有 … |
+| `Overview{OpenPr,Dismiss,Restart,RestartError,Close,CloseConfirm,CloseCancel,CloseError}-<r>-<id or session>` | The buttons of a row, its confirmation and errors |
+| `Overview{Workspaces,Issues}{Title,Count,Note,List,Loading,Empty,More}`, `OverviewWaitingCount`, `OverviewNothingWaiting`, `OverviewIssuesError` | The two lists; N 件等你 beside 工作, and ✓ 沒有事等你 |
 | `RepoMenuGroupName`, `RepoMenuRepo-<r>`, `RepoMenuAgentReads`, `RepoMenuEditGroup` | Title bar menu, with a group only |
 
 ## Driving notes
@@ -50,20 +54,74 @@ the app is as before: no 總覽, no group part in the menu.
   `groups.json` before the start and opened with `--group`.
 - A live agent needs the Live preconditions of [chat-panel.md](chat-panel.md).
 
+## Fixture
+
+Two repositories with the same workspace ids, one of each kind that waits ([waiting.md](waiting.md), Fixture). Both
+folders are named `repo`, so `<r>` is `alpha/repo` and `beta/repo`.
+
+```powershell
+$g = "$PWD\.sforge\scratch\group-$(Get-Date -Format HHmmss)"
+foreach ($n in 'alpha','beta') {
+    powershell -NoProfile -File .claude\skills\verify-sforge-app\scripts\waiting-fixture.ps1 -Cli $cli -Root "$g\$n"
+}
+New-Item -ItemType Directory "$g\data" | Out-Null
+$groups = @{ version = 1; groups = @(@{ id = 'g1'; name = 'verify'; agentsRead = $false
+    folders = @("$g\alpha\repo", "$g\beta\repo"); last = "$g\alpha\repo" }) }
+[IO.File]::WriteAllText("$g\data\groups.json", ($groups | ConvertTo-Json -Depth 5))
+& $sforge ui launch $exe --args "--data-dir `"$g\data`" --locale zh-TW --group g1 --sforge `"$cli`"" --timeout 20
+& $sforge ui wait CheckSummary --match "\d" --timeout 60   # 檢查中… before it
+& $sforge ui click CheckEnter
+```
+
+The first visit of the other repository shows its environment check too: `CheckEnter` there continues to the row that was
+clicked.
+
 ## Cases
 
-### groups.store, groups.edit, groups.start-list, groups.open, groups.switch, groups.restart, group-hub.slices, group-hub.same-id, group-hub.feeds, overview.waiting, overview.lists, overview.review-stop, overview.open-item, references.copy, references.source-untouched, references.session, references.which  [auto]
+"Not driven yet" marks steps rewritten for the one list that no run has proven since.
+
+### overview.one-row, overview.order, overview.chat-row, overview.row-actions, overview.open-row, overview.states  [auto]
+- `dotnet test -c Release --filter "AC=<case id>"` (OneListOverviewTests, OneListViewTests, WorkRowsTests, WorkRowsOfInboxTests).
+
+### overview-one-list.live-group  [agent]
+- Preconditions: the group fixture above, entered.
+- Steps:
+  1. The page is 總覽; `OverviewWaitingCount` 8 件等你, `NavOverviewCount` 8, both `OverviewRepoState-<r>` 4 件等你; 8 rows
+     in `OverviewWorkspacesList`: C, A, B, D of the two repositories in this order; no `NavInbox`, no `NavWorkspacesCount`.
+  2. `OverviewWorkspace-beta/repo-<B>`, then `CheckEnter` -> `TopBarRepoName` beta/repo, `DetailRepo` beta/repo, 驗收 selected.
+  3. `sforge verify record settings.theme-switch PASS --by developer --evidence fixture` in beta's B -> `NavOverviewCount` 7.
+  4. `NavOverview`, `OverviewWorkspace-alpha/repo-<A>` -> alpha/repo, 規格 selected, `NowText` 等你決定 2 項.
+  5. `NavOverview`, `OverviewWorkspace-beta/repo-<D>` -> beta/repo; `DetailClose`, `DetailCloseConfirm` -> within 5 s
+     `NavOverviewCount` 6; beta's worktree of D is gone, alpha's of the same id stays.
+  6. `NavWorkspaces` -> `WorkspacesCount` equals the rows of 總覽; a section per repository.
+  7. On a fresh fixture, on 總覽 with alpha current: `OverviewClose-beta/repo-<D>`, `OverviewCloseCancel-…` -> still 8; again with
+     `OverviewCloseConfirm-…` -> 7 within 5 s, `TopBarRepoName` stays alpha/repo, only beta's worktree of D is gone.
+- Evidence: UI trees, screenshots at 1280 and 800 wide, the worktree folders.
+
+### overview-one-list.live-dispatch  [agent]  (not driven yet)
+- One new task over two repositories. Preconditions: a group of two throwaway repositories with sforge set up; a real,
+  logged-in claude; a sforge plugin whose forge skill has `reference/dispatch.md`, given with `--claude-args` as
+  [chat-panel.md](chat-panel.md) says.
+- Steps:
+  1. `NavWorkspaces`, pick any of the two in `NewTaskRepoComboBox`, type a request that changes both into `NewTaskBox`,
+     `NewTaskStart` -> `PendingRow-<sid>` in the picked repository's section; the current repository stays. The agent lists the
+     split and asks for a confirmation; no workspace exists yet.
+  2. Confirm in the conversation -> `open_task` ([open-task.md](open-task.md)) opens a task in each repository, each with its row;
+     after the turn the first chat's row is gone and the chat is still on the 對話 page.
+- Evidence: the conversation, UI trees, `sforge list --json` of both repositories.
+
+### groups.store, groups.edit, groups.start-list, groups.open, groups.switch, groups.restart, group-hub.slices, group-hub.same-id, group-hub.feeds, overview.lists, overview.waiting, overview.review-stop, overview.open-item, references.copy, references.source-untouched, references.session, references.which  [auto]
 - `dotnet test -c Release --filter "AC=<case id>"` (the copy cases run real git in a temporary folder).
 
-### groups.e2e  [agent]
+### groups.e2e  [agent]  (steps 2, 3 and 5 not driven yet)
 - Preconditions: three repositories; B has a workspace with an open question.
 - Steps:
   1. `StartGroupNew`, name it, add the three, save -> the app opens at the first one on 總覽; the rail has `NavOverview`.
-  2. Read the cards and lists -> B's question is in 等你處理 and counted in `NavOverviewCount`.
-  3. Click B's waiting row -> the title bar reads B, the inbox shows the question.
+  2. Read the cards and lists -> B's row is first in 工作 with 1 題等你決定 and counted in `NavOverviewCount`.
+  3. Click B's row -> the title bar reads B, 規格 shows the question.
   4. Ctrl+1, Ctrl+3, Ctrl+0 -> A, C, 總覽; the same with the focus in the chat page.
-  5. Add an Open question to the `req.md` of a workspace in a repository that is not the current one -> it is in
-     等你處理 within seconds.
+  5. Add an Open question to the `req.md` of a workspace in a repository that is not the current one -> its row
+     moves to those that wait within seconds.
   6. 換資料夾, then click the same group again -> 總覽 with everything loaded.
   7. Close the app and start it with `--group` -> the same group at the last repository.
   8. Change the language and restart from the Snackbar -> the same group and repository, and the Issues list loads.
@@ -73,13 +131,13 @@ the app is as before: no 總覽, no group part in the menu.
 ### overview.pr-link, overview.pr-link-only-pr, overview.pr-link-keyboard  [auto]
 - `dotnet test -c Release --filter "AC=<case id>"` (OverviewPrLinkTests, PrLinkViewTests).
 
-### overview.live-pr-link  [agent]
+### overview.live-pr-link  [agent]  (not driven since the one list)
 - Preconditions: a group; the Live preconditions of [chat-panel.md](chat-panel.md); a haiku agent asked for one
   AskUserQuestion question with header `PR` and a public pull request URL. The buttons open the default browser.
 - Steps:
-  1. 總覽 in both themes at 1280x800 and 800x500 -> the button right of the row, nothing cut or covered.
+  1. 總覽 in both themes at 1280x800 and 800x500 -> the button on the row, nothing cut or covered.
   2. Click it -> one new browser tab with the page; the app stays on 總覽.
-  3. Click the row -> the inbox card with the link, the button and the note; each opens the page.
+  3. Click the row -> the card on 概要 with the link, the button and the note; each opens the page.
   4. The card still waits: no answer in the session's `events.jsonl`.
 - Evidence: UI trees, screenshots, browser tab titles, `events.jsonl`.
 

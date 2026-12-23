@@ -44,7 +44,7 @@ button (已複製…); scrolling takes the text away, not the mark. Refused: aft
 ### chat-copy.permission-card  [agent]
 - Steps:
   1. `perm-copy-<request>` of a waiting Bash card -> the whole command; the card still waits, no answer was sent.
-  2. From the inbox to the card -> the focus does not go to `perm-copy-<request>`.
+  2. From the banner's 到卡片 to the card -> the focus does not go to `perm-copy-<request>`.
 
 ### chat-copy.refused-live  [agent]
 - Steps:
