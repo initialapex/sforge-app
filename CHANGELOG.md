@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.5.0 (2026-12-23)
+
+### Breaking changes
+
+- the inbox page is gone: what waits is listed on the overview (a repository group) or the workspaces page, and handled on the detail page (#62)
+
+### Features
+
+- one list of work for every repository: the overview shows each workspace once, what waits on top (#62)
+- the workspaces page has a section for each repository of a group (#62)
+- start a new task in any repository of a group from one box (#62)
+- dismiss a failed chat on the chat page (#62)
+
+### Fixes
+
+- keep every text of the overview, workspaces and detail pages readable in a narrow window (#62)
+
 ## v0.4.0 (2026-12-23)
 
 ### Features
