@@ -319,60 +319,27 @@
                                 <TextBlock Style="{StaticResource CardTitle}" Text="{Binding Title}" ToolTip="{Binding ToolTipText}"
                                            AutomationProperties.AutomationId="{Binding Key, StringFormat='WorkspaceTitle-{0}'}" />
                                 <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource WorkRowReason}" />
-                                <!-- Six segments spec..pr, "phase · n/6", type and 終端機, then the id, which is cut first; in a compact
-                                     list the chips wrap and the id has its own line. -->
-                                <Grid Margin="0,3,0,0">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition />
-                                    </Grid.ColumnDefinitions>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="Auto" />
-                                    </Grid.RowDefinitions>
-                                    <WrapPanel>
-                                        <WrapPanel.Style>
-                                            <Style TargetType="WrapPanel">
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=views:KeptItemsControl}}" Value="True">
-                                                        <Setter Property="Grid.ColumnSpan" Value="2" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </WrapPanel.Style>
-                                        <GroupBox Style="{StaticResource AutomationGroup}" VerticalAlignment="Center"
-                                                  AutomationProperties.AutomationId="{Binding Key, StringFormat='WorkspacePhaseBar-{0}'}"
-                                                  AutomationProperties.Name="{Binding PhaseText}">
-                                            <ContentPresenter Content="{Binding Segments}" ContentTemplate="{StaticResource WorkRowPhaseBar}" />
-                                        </GroupBox>
-                                        <TextBlock Style="{StaticResource WorkRowMuted}" FontFamily="{StaticResource App.Font.Mono}" Margin="0,0,8,0"
-                                                   Text="{Binding PhaseText}" AutomationProperties.AutomationId="{Binding Key, StringFormat='WorkspacePhase-{0}'}" />
-                                        <Border Style="{StaticResource Chip}">
-                                            <TextBlock Style="{StaticResource BadgeText}" Text="{Binding Type}"
-                                                       AutomationProperties.AutomationId="{Binding Key, StringFormat='WorkspaceType-{0}'}" />
-                                        </Border>
-                                        <Border Style="{StaticResource Chip}"
-                                                Visibility="{Binding ShowTerminal, Converter={StaticResource BooleanToVisibilityConverter}}">
-                                            <TextBlock Style="{StaticResource BadgeText}" Text="{Binding TerminalText}"
-                                                       AutomationProperties.AutomationId="{Binding Key, StringFormat='WorkspaceTerminal-{0}'}" />
-                                        </Border>
-                                    </WrapPanel>
-                                    <TextBlock FontFamily="{StaticResource App.Font.Mono}" ToolTip="{Binding Id}"
-                                               Text="{Binding Id}" AutomationProperties.AutomationId="{Binding Key, StringFormat='WorkspaceId-{0}'}">
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock" BasedOn="{StaticResource WorkRowMuted}">
-                                                <Setter Property="Grid.Column" Value="1" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=views:KeptItemsControl}}" Value="True">
-                                                        <Setter Property="Grid.Column" Value="0" />
-                                                        <Setter Property="Grid.ColumnSpan" Value="2" />
-                                                        <Setter Property="Grid.Row" Value="1" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </TextBlock.Style>
-                                    </TextBlock>
-                                </Grid>
+                                <!-- Six segments spec..pr, "phase · n/6", type and 終端機, then the id; what has no room goes to the next line. -->
+                                <WrapPanel Margin="0,3,0,0">
+                                    <GroupBox Style="{StaticResource AutomationGroup}" VerticalAlignment="Center"
+                                              AutomationProperties.AutomationId="{Binding Key, StringFormat='WorkspacePhaseBar-{0}'}"
+                                              AutomationProperties.Name="{Binding PhaseText}">
+                                        <ContentPresenter Content="{Binding Segments}" ContentTemplate="{StaticResource WorkRowPhaseBar}" />
+                                    </GroupBox>
+                                    <TextBlock Style="{StaticResource WorkRowMuted}" FontFamily="{StaticResource App.Font.Mono}" Margin="0,0,8,0"
+                                               Text="{Binding PhaseText}" AutomationProperties.AutomationId="{Binding Key, StringFormat='WorkspacePhase-{0}'}" />
+                                    <Border Style="{StaticResource Chip}">
+                                        <TextBlock Style="{StaticResource BadgeText}" Text="{Binding Type}"
+                                                   AutomationProperties.AutomationId="{Binding Key, StringFormat='WorkspaceType-{0}'}" />
+                                    </Border>
+                                    <Border Style="{StaticResource Chip}"
+                                            Visibility="{Binding ShowTerminal, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                        <TextBlock Style="{StaticResource BadgeText}" Text="{Binding TerminalText}"
+                                                   AutomationProperties.AutomationId="{Binding Key, StringFormat='WorkspaceTerminal-{0}'}" />
+                                    </Border>
+                                    <TextBlock Style="{StaticResource WorkRowMuted}" FontFamily="{StaticResource App.Font.Mono}" ToolTip="{Binding Id}"
+                                               Text="{Binding Id}" AutomationProperties.AutomationId="{Binding Key, StringFormat='WorkspaceId-{0}'}" />
+                                </WrapPanel>
                             </StackPanel>
 
                             <!-- State dot and label, then the time of the last session state. -->

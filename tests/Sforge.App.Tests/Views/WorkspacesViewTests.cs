@@ -166,7 +166,7 @@ public sealed class WorkspacesViewTests
     [InlineData(AppLocale.TraditionalChinese)]
     [InlineData(AppLocale.English)]
     [Trait("AC", "workspaces.repo-sections")]
-    public void InANarrowPage_NoTextIsCutWithoutAWayToReadIt(AppLocale locale) => AppResources.Run(() =>
+    public void AtNoWidth_IsATextCutWithoutAWayToReadIt(AppLocale locale) => AppResources.Run(() =>
     {
         ViewLoadTests.EnsureAppResources();
         const string Long = @"C:\work\firmware-of-the-probe-and-its-bootloader";
@@ -194,23 +194,29 @@ public sealed class WorkspacesViewTests
             h.Hub, new FakeWorkspaceSource(), new Localizer(locale), h.Time, null, null, h.Archives, null, null, null, null, h.Open, files: h.Files);
         var view = new WorkspacesView { DataContext = page };
 
-        Layout(view, 288);
-        Layout(view, 288);
-        var active = Cut(view);
+        // From 800 wide with the chat panel open to a wide window: every layout between them.
+        double[] widths = [288, 340, 400, 480, 560, 620, 688, 760, 860, 940, 1100];
+        var active = CutAt(view, widths);
         page.ShowFinished = true;
-        Layout(view, 288);
-        Layout(view, 288);
-
+        var finished = CutAt(view, widths);
         Assert.Equal(3, page.FinishedGroups.Sum(g => g.Rows.Count));
-        Assert.True(active.Concat(Cut(view)).ToList() is { Count: 0 }, string.Join("\n", active.Concat(Cut(view))));
 
         // 總覽 has no chat panel beside it, and the same rows.
         var overview = new OverviewView { DataContext = h.Overview };
-        Layout(overview, 688);
-        Layout(overview, 688);
+        var all = CutAt(overview, [688, 760, 860, 940, 1100]);
         Assert.Contains("OverviewWorkspacesList", Ids(overview));
-        Assert.True(Cut(overview) is { Count: 0 }, string.Join("\n", Cut(overview)));
+
+        string[] cut = [.. active, .. finished, .. all];
+        Assert.True(cut.Length == 0, string.Join("\n", cut));
     });
+
+    private static List<string> CutAt(UserControl view, double[] widths) =>
+        [.. widths.SelectMany(width =>
+        {
+            Layout(view, width);
+            Layout(view, width);
+            return Cut(view).Select(text => $"{view.GetType().Name} {width}: {text}");
+        })];
 
     private static ArchivedTask Finished(string id, string result) =>
         new(id, "Finished " + id[9..], "refactor", result, Now.AddHours(-2), Now.AddHours(-1), "the customer keeps the zip and the old installer", null, "feat/" + id);
