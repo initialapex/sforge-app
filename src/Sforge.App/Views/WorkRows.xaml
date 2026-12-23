@@ -217,10 +217,10 @@
                     VerticalAlignment="Center" BorderBrush="{Binding Foreground, ElementName=Reason}"
                     Visibility="{Binding OtherText, Converter={StaticResource PresenceToVisibilityConverter}}">
                 <TextBlock FontSize="11" FontWeight="Medium" TextTrimming="CharacterEllipsis"
-                           Foreground="{Binding Foreground, ElementName=Reason}" Text="{Binding OtherText}"
+                           Foreground="{Binding Foreground, ElementName=Reason}" Text="{Binding OtherText}" ToolTip="{Binding OtherText}"
                            AutomationProperties.AutomationId="{Binding OtherAutomationId}" />
             </Border>
-            <TextBlock x:Name="Reason" Style="{StaticResource WorkRowReasonText}" Text="{Binding ReasonText}"
+            <TextBlock x:Name="Reason" Style="{StaticResource WorkRowReasonText}" Text="{Binding ReasonText}" ToolTip="{Binding ReasonText}"
                        AutomationProperties.AutomationId="{Binding ReasonAutomationId}" />
         </DockPanel>
     </DataTemplate>

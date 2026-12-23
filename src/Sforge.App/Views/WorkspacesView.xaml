@@ -513,40 +513,42 @@
                                         <GroupBox Style="{StaticResource AutomationGroup}" VerticalAlignment="Center"
                                                   AutomationProperties.AutomationId="{Binding Key, StringFormat='WorkspaceRepoState-{0}'}"
                                                   AutomationProperties.Name="{Binding StateText}">
-                                            <StackPanel Orientation="Horizontal">
-                                                <Border CornerRadius="9" Padding="8,1" Background="{DynamicResource App.Brush.AttentionBackground}" VerticalAlignment="Center"
+                                            <WrapPanel>
+                                                <Border Margin="0,0,12,0" CornerRadius="9" Padding="8,1" Background="{DynamicResource App.Brush.AttentionBackground}" VerticalAlignment="Center"
                                                         Visibility="{Binding WaitingText, Converter={StaticResource PresenceToVisibilityConverter}}">
                                                     <TextBlock FontSize="12" FontWeight="Medium" Foreground="{DynamicResource App.Brush.AttentionSmallText}" Text="{Binding WaitingText}" />
                                                 </Border>
-                                                <TextBlock Style="{StaticResource App.Muted}" FontSize="13" Margin="12,0,2,0" VerticalAlignment="Center" Text="{Binding OtherCountsText}"
+                                                <TextBlock Style="{StaticResource App.Muted}" FontSize="13" Margin="0,0,2,0" VerticalAlignment="Center" Text="{Binding OtherCountsText}"
                                                            Visibility="{Binding OtherCountsText, Converter={StaticResource PresenceToVisibilityConverter}}" />
-                                            </StackPanel>
+                                            </WrapPanel>
                                         </GroupBox>
                                     </views:TextAndActionsPanel>
                                 </DockPanel>
                             </Button>
-                            <!-- Indented as the headers with a chevron. -->
-                            <DockPanel MinHeight="34" Margin="30,2,8,2"
-                                       Visibility="{Binding HasRows, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
-                                <ContentPresenter DockPanel.Dock="Left" Content="{Binding}" ContentTemplate="{StaticResource RepositoryName}" />
-                                <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Margin="12,0,0,0" Content="{Binding FixText}"
-                                        Command="{Binding DataContext.FixRepositoryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
-                                        Visibility="{Binding FixText, Converter={StaticResource PresenceToVisibilityConverter}}"
-                                        AutomationProperties.AutomationId="{Binding Key, StringFormat='WorkspaceRepoFix-{0}'}" />
-                                <TextBlock FontSize="13" Margin="16,0,0,0" HorizontalAlignment="Right" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
-                                           Text="{Binding StateText}" ToolTip="{Binding StateText}"
-                                           AutomationProperties.AutomationId="{Binding Key, StringFormat='WorkspaceRepoState-{0}'}">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock" BasedOn="{StaticResource App.Muted}">
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding IsUnreadable}" Value="True">
-                                                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.Error}" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
-                            </DockPanel>
+                            <!-- Indented as the headers with a chevron; the reason is never cut, for it says what to do. -->
+                            <views:TextAndActionsPanel MinHeight="34" Margin="30,2,8,2"
+                                                       Visibility="{Binding HasRows, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
+                                <ContentPresenter Margin="0,0,16,0" VerticalAlignment="Center" Content="{Binding}" ContentTemplate="{StaticResource RepositoryName}" />
+                                <WrapPanel VerticalAlignment="Center">
+                                    <TextBlock FontSize="13" Margin="0,0,12,0" VerticalAlignment="Center" TextWrapping="Wrap"
+                                               Text="{Binding StateText}"
+                                               AutomationProperties.AutomationId="{Binding Key, StringFormat='WorkspaceRepoState-{0}'}">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock" BasedOn="{StaticResource App.Muted}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsUnreadable}" Value="True">
+                                                        <Setter Property="Foreground" Value="{DynamicResource App.Brush.Error}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <Button Style="{StaticResource LinkButton}" Content="{Binding FixText}"
+                                            Command="{Binding DataContext.FixRepositoryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
+                                            Visibility="{Binding FixText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                            AutomationProperties.AutomationId="{Binding Key, StringFormat='WorkspaceRepoFix-{0}'}" />
+                                </WrapPanel>
+                            </views:TextAndActionsPanel>
                         </Grid>
                     </Border>
                     <!-- The last read failed: why, over the rows that stay. -->
@@ -586,19 +588,19 @@
                         <StackPanel Style="{StaticResource RowText}">
                             <TextBlock Style="{StaticResource CardTitle}" Text="{Binding Title}"
                                        AutomationProperties.AutomationId="{Binding Key, StringFormat='FinishedTitle-{0}'}" />
-                            <DockPanel Margin="0,3,0,0">
-                                <Border DockPanel.Dock="Left" Style="{StaticResource Chip}" MaxWidth="180"
+                            <WrapPanel Margin="0,3,0,0">
+                                <Border Style="{StaticResource Chip}" MaxWidth="180"
                                         Visibility="{Binding RepositoryText, Converter={StaticResource PresenceToVisibilityConverter}}">
                                     <TextBlock Style="{StaticResource BadgeText}" Text="{Binding RepositoryText}" ToolTip="{Binding RepositoryText}"
                                                AutomationProperties.AutomationId="{Binding Key, StringFormat='FinishedRepo-{0}'}" />
                                 </Border>
-                                <Border DockPanel.Dock="Left" Style="{StaticResource Chip}">
+                                <Border Style="{StaticResource Chip}">
                                     <TextBlock Style="{StaticResource BadgeText}" Text="{Binding Type}"
                                                AutomationProperties.AutomationId="{Binding Key, StringFormat='FinishedType-{0}'}" />
                                 </Border>
                                 <TextBlock Style="{StaticResource RowDetail}" FontFamily="{StaticResource App.Font.Mono}" Text="{Binding Id}" ToolTip="{Binding Id}"
                                            AutomationProperties.AutomationId="{Binding Key, StringFormat='FinishedId-{0}'}" />
-                            </DockPanel>
+                            </WrapPanel>
                             <TextBlock Style="{StaticResource RowDetail}" Margin="0,3,0,0" Text="{Binding ReasonText}" ToolTip="{Binding ReasonText}"
                                        Visibility="{Binding ReasonText, Converter={StaticResource PresenceToVisibilityConverter}}"
                                        AutomationProperties.AutomationId="{Binding Key, StringFormat='FinishedReason-{0}'}" />

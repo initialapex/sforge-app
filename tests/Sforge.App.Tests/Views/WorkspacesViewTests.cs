@@ -3,8 +3,12 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
+using Sforge.App.Core.Cli;
+using Sforge.App.Core.Hub;
+using Sforge.App.Core.Localization;
 using Sforge.App.Tests.Brand;
 using Sforge.App.Tests.Fakes;
+using Sforge.App.ViewModels;
 using Sforge.App.Views;
 using static Sforge.App.Tests.Fakes.OneListHarness;
 
@@ -45,7 +49,7 @@ public sealed class WorkspacesViewTests
     {
         ViewLoadTests.EnsureAppResources();
         using var h = new OneListHarness();
-        h.Hub.Apply(new Sforge.App.Core.Hub.RepositoryOpened(A, Now));
+        h.Hub.Apply(new RepositoryOpened(A, Now));
         h.Put(A, new Shop("decide") { Questions = 1 }, new Shop("idle"));
 
         var ids = Ids(Show(h));
@@ -118,7 +122,7 @@ public sealed class WorkspacesViewTests
         ViewLoadTests.EnsureAppResources();
         using var h = new OneListHarness();
         OpenGroup(h);
-        h.Put(A, new Shop("a-decide") { Questions = 1 }, new Shop("a-run") { Activity = Sforge.App.Core.Hub.AgentActivity.Running }, new Shop("a-idle"));
+        h.Put(A, new Shop("a-decide") { Questions = 1 }, new Shop("a-run") { Activity = AgentActivity.Running }, new Shop("a-idle"));
         h.Put(B);
         h.Put(C);
         var view = new WorkspacesView { DataContext = h.Workspaces };
@@ -157,6 +161,94 @@ public sealed class WorkspacesViewTests
         Assert.Equal(300, Math.Round(box.ActualWidth));
     });
 
+    // Every kind of row at once: a text is whole, or it ends in an ellipsis and its tooltip has the rest.
+    [Theory]
+    [InlineData(AppLocale.TraditionalChinese)]
+    [InlineData(AppLocale.English)]
+    [Trait("AC", "workspaces.repo-sections")]
+    public void InANarrowPage_NoTextIsCutWithoutAWayToReadIt(AppLocale locale) => AppResources.Run(() =>
+    {
+        ViewLoadTests.EnsureAppResources();
+        const string Long = @"C:\work\firmware-of-the-probe-and-its-bootloader";
+        const string Broken = @"C:\work\docs-site-and-manuals";
+        using var h = new OneListHarness();
+        h.Files.Directories.Add(Long);
+        h.Archives.Tasks[A] = [Finished("20261220-merged", "merged"), Finished("20261220-dropped", "abandoned")];
+        h.Archives.Tasks[Long] = [Finished("20261220-overview-one-list", "merged")];
+        h.Open.Open(OneListHarness.Group with { Folders = [A, Long, C, Broken] });
+        h.Open.Enter(A);
+        h.Hub.Apply(new RepositoryOpened(A, Now));
+        Shop[] shops =
+        [
+            new("20261220-decide") { Questions = 2 }, new("20261220-fail"), new("20261220-merged", "pr") { Merged = true },
+            new("20261220-run") { Activity = AgentActivity.Running, At = Now }, new("20261220-idle"),
+        ];
+        h.Put(A, shops);
+        h.Put(Long, shops);
+        h.Put(C);
+        h.Break(Broken, "The folder was not found");
+        h.Fail(h.Agent(A, "20261220-fail"));
+        h.EndTurn(h.Chat(A, "Add an option", newTask: true));
+        h.Fail(h.Chat(Long, "Write the manual", newTask: true));
+        var page = new WorkspacesViewModel(
+            h.Hub, new FakeWorkspaceSource(), new Localizer(locale), h.Time, null, null, h.Archives, null, null, null, null, h.Open, files: h.Files);
+        var view = new WorkspacesView { DataContext = page };
+
+        Layout(view, 288);
+        Layout(view, 288);
+        var active = Cut(view);
+        page.ShowFinished = true;
+        Layout(view, 288);
+        Layout(view, 288);
+
+        Assert.Equal(3, page.FinishedGroups.Sum(g => g.Rows.Count));
+        Assert.True(active.Concat(Cut(view)).ToList() is { Count: 0 }, string.Join("\n", active.Concat(Cut(view))));
+
+        // 總覽 has no chat panel beside it, and the same rows.
+        var overview = new OverviewView { DataContext = h.Overview };
+        Layout(overview, 688);
+        Layout(overview, 688);
+        Assert.Contains("OverviewWorkspacesList", Ids(overview));
+        Assert.True(Cut(overview) is { Count: 0 }, string.Join("\n", Cut(overview)));
+    });
+
+    private static ArchivedTask Finished(string id, string result) =>
+        new(id, "Finished " + id[9..], "refactor", result, Now.AddHours(-2), Now.AddHours(-1), "the customer keeps the zip and the old installer", null, "feat/" + id);
+
+    // The hint of an empty box and the text of the repository picker have the tooltip of their control.
+    private static List<string> Cut(UserControl view)
+    {
+        List<string> cut = [];
+        foreach (var text in Descendants(view, e => e is not UIElement { Visibility: not Visibility.Visible } and not TextBox and not ComboBox).OfType<TextBlock>())
+        {
+            var isShort = text.TextWrapping == TextWrapping.NoWrap && text.Text.Length > 0 && text.ActualWidth < FullWidth(text) - 0.5;
+            var isReadable = text.TextTrimming == TextTrimming.CharacterEllipsis && text.ActualWidth > 40 && ToolTipOf(text) is not null;
+            if (ClippedAt(text) is { } edge)
+            {
+                cut.Add($"'{text.Text}' {edge}");
+            }
+            else if (isShort && !isReadable)
+            {
+                cut.Add($"'{text.Text}' is {text.ActualWidth:0} of {FullWidth(text):0} wide");
+            }
+        }
+
+        return cut;
+    }
+
+    private static object? ToolTipOf(DependencyObject? at)
+    {
+        for (; at is not null; at = VisualTreeHelper.GetParent(at))
+        {
+            if (at is FrameworkElement { ToolTip: { } tip })
+            {
+                return tip;
+            }
+        }
+
+        return null;
+    }
+
     private static double FullWidth(TextBlock text)
     {
         var whole = new TextBlock { Text = text.Text, FontFamily = text.FontFamily, FontSize = text.FontSize, FontWeight = text.FontWeight };
@@ -165,23 +257,30 @@ public sealed class WorkspacesViewTests
     }
 
     // Nothing around the text cuts it; its own ellipsis may.
-    private static void AssertDrawnWhole(TextBlock text)
+    private static void AssertDrawnWhole(TextBlock text) => Assert.Null(ClippedAt(text));
+
+    private static string? ClippedAt(TextBlock text)
     {
         for (DependencyObject at = text; at is not ScrollContentPresenter; at = VisualTreeHelper.GetParent(at))
         {
             if (at is FrameworkElement element && System.Windows.Controls.Primitives.LayoutInformation.GetLayoutClip(element) is { } clip)
             {
                 var right = text.TranslatePoint(new Point(text.ActualWidth, 0), element).X;
-                Assert.True(right <= clip.Bounds.Right + 0.5, $"{text.Text} ends at {right}, {element.GetType().Name} is cut at {clip.Bounds.Right}");
+                if (right > clip.Bounds.Right + 0.5)
+                {
+                    return $"ends at {right:0}, {element.GetType().Name} is cut at {clip.Bounds.Right:0}";
+                }
             }
         }
+
+        return null;
     }
 
     private static void OpenGroup(OneListHarness h)
     {
         h.Open.Open(OneListHarness.Group);
         h.Open.Enter(A);
-        h.Hub.Apply(new Sforge.App.Core.Hub.RepositoryOpened(A, Now));
+        h.Hub.Apply(new RepositoryOpened(A, Now));
     }
 
     private static WorkspacesView Show(OneListHarness h)
@@ -191,7 +290,7 @@ public sealed class WorkspacesViewTests
         return view;
     }
 
-    private static void Layout(WorkspacesView view, double width = 1100)
+    private static void Layout(UserControl view, double width = 1100)
     {
         view.Measure(new Size(width, 6000));
         view.Arrange(new Rect(0, 0, width, 6000));
