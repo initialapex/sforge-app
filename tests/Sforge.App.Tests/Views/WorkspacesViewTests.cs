@@ -111,6 +111,59 @@ public sealed class WorkspacesViewTests
         Assert.Equal(h.Workspaces.NewTaskPlaceholder, box.ToolTip);
     });
 
+    [Fact]
+    [Trait("AC", "workspaces.repo-sections")]
+    public void InANarrowPage_TheHeaderShowsTheWholeName_CurrentAndEveryCount() => AppResources.Run(() =>
+    {
+        ViewLoadTests.EnsureAppResources();
+        using var h = new OneListHarness();
+        OpenGroup(h);
+        h.Put(A, new Shop("a-decide") { Questions = 1 }, new Shop("a-run") { Activity = Sforge.App.Core.Hub.AgentActivity.Running }, new Shop("a-idle"));
+        h.Put(B);
+        h.Put(C);
+        var view = new WorkspacesView { DataContext = h.Workspaces };
+        Layout(view, 288);
+        Layout(view, 288);
+
+        var section = h.Workspaces.Repositories[0];
+        var texts = Descendants(Button(view, "WorkspaceRepoToggle-app")).OfType<TextBlock>().ToList();
+        foreach (var expected in (string?[])[section.Key, section.CurrentText, section.WaitingText, section.OtherCountsText])
+        {
+            var text = texts.Single(t => t.Text == expected);
+            AssertDrawnWhole(text);
+            Assert.True(text.ActualWidth >= FullWidth(text) - 0.5, $"{expected} is {text.ActualWidth} of {FullWidth(text)} wide");
+        }
+
+        var name = texts.Single(t => t.Text == section.Key);
+        Assert.Equal((TextTrimming.CharacterEllipsis, section.Key), (name.TextTrimming, name.ToolTip));
+    });
+
+    [Fact]
+    [Trait("AC", "workspaces.finished-group")]
+    public void InANarrowPage_TheSearchBoxHasTheWholeLine() => AppResources.Run(() =>
+    {
+        ViewLoadTests.EnsureAppResources();
+        using var h = new OneListHarness();
+        OpenGroup(h);
+        h.Workspaces.ShowFinished = true;
+        var view = new WorkspacesView { DataContext = h.Workspaces };
+        Layout(view, 288);
+        Layout(view, 288);
+
+        var box = Shown(view).OfType<TextBox>().Single(t => AutomationProperties.GetAutomationId(t) == "FinishedSearch");
+        Assert.Equal((240, (object)h.Workspaces.SearchPlaceholder), (Math.Round(box.ActualWidth), box.ToolTip));
+
+        Layout(view);
+        Assert.Equal(300, Math.Round(box.ActualWidth));
+    });
+
+    private static double FullWidth(TextBlock text)
+    {
+        var whole = new TextBlock { Text = text.Text, FontFamily = text.FontFamily, FontSize = text.FontSize, FontWeight = text.FontWeight };
+        whole.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        return whole.DesiredSize.Width;
+    }
+
     // Nothing around the text cuts it; its own ellipsis may.
     private static void AssertDrawnWhole(TextBlock text)
     {

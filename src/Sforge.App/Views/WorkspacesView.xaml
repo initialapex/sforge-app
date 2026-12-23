@@ -190,14 +190,16 @@
             </Setter>
         </Style>
         <DataTemplate x:Key="RepositoryName">
-            <StackPanel Orientation="Horizontal">
-                <TextBlock FontSize="15" FontWeight="Bold" VerticalAlignment="Center" Text="{Binding Key}"
-                           AutomationProperties.AutomationId="{Binding Key, StringFormat='WorkspaceRepoTitle-{0}'}" />
-                <Border Style="{StaticResource App.Badge}" Margin="10,0,0,0" VerticalAlignment="Center"
+            <!-- The badge keeps its width; a long name ends in an ellipsis. -->
+            <DockPanel HorizontalAlignment="Left">
+                <Border DockPanel.Dock="Right" Style="{StaticResource App.Badge}" Margin="10,0,0,0" VerticalAlignment="Center"
                         Visibility="{Binding CurrentText, Converter={StaticResource PresenceToVisibilityConverter}}">
                     <TextBlock Style="{StaticResource BadgeText}" Text="{Binding CurrentText}" />
                 </Border>
-            </StackPanel>
+                <TextBlock FontSize="15" FontWeight="Bold" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                           Text="{Binding Key}" ToolTip="{Binding Key}"
+                           AutomationProperties.AutomationId="{Binding Key, StringFormat='WorkspaceRepoTitle-{0}'}" />
+            </DockPanel>
         </DataTemplate>
 
         <!-- A new task whose chat has no workspace yet (pending-row): no phase; what happens is its second line. -->
@@ -505,19 +507,22 @@
                                             </Style>
                                         </materialDesign:PackIcon.Style>
                                     </materialDesign:PackIcon>
-                                    <GroupBox DockPanel.Dock="Right" Style="{StaticResource AutomationGroup}" VerticalAlignment="Center"
-                                              AutomationProperties.AutomationId="{Binding Key, StringFormat='WorkspaceRepoState-{0}'}"
-                                              AutomationProperties.Name="{Binding StateText}">
-                                        <StackPanel Orientation="Horizontal">
-                                            <Border CornerRadius="9" Padding="8,1" Background="{DynamicResource App.Brush.AttentionBackground}" VerticalAlignment="Center"
-                                                    Visibility="{Binding WaitingText, Converter={StaticResource PresenceToVisibilityConverter}}">
-                                                <TextBlock FontSize="12" FontWeight="Medium" Foreground="{DynamicResource App.Brush.AttentionSmallText}" Text="{Binding WaitingText}" />
-                                            </Border>
-                                            <TextBlock Style="{StaticResource App.Muted}" FontSize="13" Margin="12,0,2,0" VerticalAlignment="Center" Text="{Binding OtherCountsText}"
-                                                       Visibility="{Binding OtherCountsText, Converter={StaticResource PresenceToVisibilityConverter}}" />
-                                        </StackPanel>
-                                    </GroupBox>
-                                    <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource RepositoryName}" />
+                                    <!-- The counts go below the name when the page is too narrow for both. -->
+                                    <views:TextAndActionsPanel VerticalAlignment="Center">
+                                        <ContentPresenter Margin="0,0,12,0" VerticalAlignment="Center" Content="{Binding}" ContentTemplate="{StaticResource RepositoryName}" />
+                                        <GroupBox Style="{StaticResource AutomationGroup}" VerticalAlignment="Center"
+                                                  AutomationProperties.AutomationId="{Binding Key, StringFormat='WorkspaceRepoState-{0}'}"
+                                                  AutomationProperties.Name="{Binding StateText}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Border CornerRadius="9" Padding="8,1" Background="{DynamicResource App.Brush.AttentionBackground}" VerticalAlignment="Center"
+                                                        Visibility="{Binding WaitingText, Converter={StaticResource PresenceToVisibilityConverter}}">
+                                                    <TextBlock FontSize="12" FontWeight="Medium" Foreground="{DynamicResource App.Brush.AttentionSmallText}" Text="{Binding WaitingText}" />
+                                                </Border>
+                                                <TextBlock Style="{StaticResource App.Muted}" FontSize="13" Margin="12,0,2,0" VerticalAlignment="Center" Text="{Binding OtherCountsText}"
+                                                           Visibility="{Binding OtherCountsText, Converter={StaticResource PresenceToVisibilityConverter}}" />
+                                            </StackPanel>
+                                        </GroupBox>
+                                    </views:TextAndActionsPanel>
                                 </DockPanel>
                             </Button>
                             <!-- Indented as the headers with a chevron. -->
@@ -708,46 +713,46 @@
                        AutomationProperties.AutomationId="WorkspacesLead" />
 
             <!-- 進行中 | 已結束 (finished-design); the search box shows under 已結束 only: Ctrl+F comes here, Esc clears it. -->
-            <DockPanel Margin="0,0,0,12">
-                <Grid DockPanel.Dock="Right" Visibility="{Binding ShowFinished, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
+            <DockPanel Margin="0,0,0,4">
+                <Grid DockPanel.Dock="Right" Margin="0,0,0,8" Visibility="{Binding ShowFinished, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
                     <Button Style="{StaticResource LinkButton}" Content="{Binding ToggleAllText}" Command="{Binding ToggleAllRepositoriesCommand}"
                             Visibility="{Binding ToggleAllText, Converter={StaticResource PresenceToVisibilityConverter}}"
                             AutomationProperties.AutomationId="WorkspaceReposToggleAll" />
                 </Grid>
-                <Border DockPanel.Dock="Left" Background="{DynamicResource App.Brush.Sunken}" CornerRadius="9" Padding="3" VerticalAlignment="Center">
-                    <StackPanel Orientation="Horizontal">
-                        <RadioButton Style="{StaticResource FilterSegment}" IsChecked="{Binding ShowActive}"
-                                     AutomationProperties.AutomationId="WorkspacesFilter-Active"
-                                     AutomationProperties.Name="{Binding ActiveFilterText}">
-                            <TextBlock Text="{Binding ActiveFilterText}" />
-                        </RadioButton>
-                        <RadioButton Style="{StaticResource FilterSegment}" IsChecked="{Binding ShowFinished}"
-                                     AutomationProperties.AutomationId="WorkspacesFilter-Finished"
-                                     AutomationProperties.Name="{Binding FinishedFilterText}">
-                            <TextBlock Text="{Binding FinishedFilterText}" />
-                        </RadioButton>
-                    </StackPanel>
-                </Border>
-                <Grid Margin="16,0,0,0" VerticalAlignment="Center"
-                      Visibility="{Binding ShowFinished, Converter={StaticResource BooleanToVisibilityConverter}}">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition MaxWidth="300" />
-                    </Grid.ColumnDefinitions>
-                    <TextBox x:Name="SearchBox" Style="{StaticResource MaterialDesignOutlinedTextBox}"
-                             Padding="34,7,12,7" FontSize="14"
-                             materialDesign:HintAssist.Hint="{Binding SearchPlaceholder}"
-                             materialDesign:HintAssist.IsFloating="False"
-                             Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
-                             AutomationProperties.AutomationId="FinishedSearch"
-                             AutomationProperties.Name="{Binding SearchPlaceholder}">
-                        <TextBox.InputBindings>
-                            <KeyBinding Key="Escape" Command="{Binding ClearSearchCommand}" />
-                        </TextBox.InputBindings>
-                    </TextBox>
-                    <materialDesign:PackIcon Kind="Magnify" Width="18" Height="18" Margin="10,0,0,0" IsHitTestVisible="False"
-                                             HorizontalAlignment="Left" VerticalAlignment="Center"
-                                             Foreground="{DynamicResource App.Brush.Muted}" />
-                </Grid>
+                <!-- The search box takes the next line, all of it, when the page is too narrow. -->
+                <WrapPanel>
+                    <Border Margin="0,0,16,8" Background="{DynamicResource App.Brush.Sunken}" CornerRadius="9" Padding="3" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton Style="{StaticResource FilterSegment}" IsChecked="{Binding ShowActive}"
+                                         AutomationProperties.AutomationId="WorkspacesFilter-Active"
+                                         AutomationProperties.Name="{Binding ActiveFilterText}">
+                                <TextBlock Text="{Binding ActiveFilterText}" />
+                            </RadioButton>
+                            <RadioButton Style="{StaticResource FilterSegment}" IsChecked="{Binding ShowFinished}"
+                                         AutomationProperties.AutomationId="WorkspacesFilter-Finished"
+                                         AutomationProperties.Name="{Binding FinishedFilterText}">
+                                <TextBlock Text="{Binding FinishedFilterText}" />
+                            </RadioButton>
+                        </StackPanel>
+                    </Border>
+                    <Grid Width="300" MaxWidth="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=WrapPanel}}" Margin="0,0,0,8" VerticalAlignment="Center"
+                          Visibility="{Binding ShowFinished, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <TextBox x:Name="SearchBox" Style="{StaticResource MaterialDesignOutlinedTextBox}"
+                                 Padding="34,7,12,7" FontSize="14"
+                                 materialDesign:HintAssist.Hint="{Binding SearchPlaceholder}"
+                                 materialDesign:HintAssist.IsFloating="False"
+                                 Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" ToolTip="{Binding SearchPlaceholder}"
+                                 AutomationProperties.AutomationId="FinishedSearch"
+                                 AutomationProperties.Name="{Binding SearchPlaceholder}">
+                            <TextBox.InputBindings>
+                                <KeyBinding Key="Escape" Command="{Binding ClearSearchCommand}" />
+                            </TextBox.InputBindings>
+                        </TextBox>
+                        <materialDesign:PackIcon Kind="Magnify" Width="18" Height="18" Margin="10,0,0,0" IsHitTestVisible="False"
+                                                 HorizontalAlignment="Left" VerticalAlignment="Center"
+                                                 Foreground="{DynamicResource App.Brush.Muted}" />
+                    </Grid>
+                </WrapPanel>
             </DockPanel>
 
             <!-- The new-task box (new-task-entry, mockup-v1), under 進行中 only: Enter is a new line, Ctrl+Enter starts. The

@@ -98,7 +98,7 @@ clicked.
      `OverviewCloseConfirm-…` -> 7 within 5 s, `TopBarRepoName` stays alpha/repo, only beta's worktree of D is gone.
 - Evidence: UI trees, screenshots at 1280 and 800 wide, the worktree folders.
 
-### overview-one-list.live-dispatch  [agent]  (not driven yet)
+### overview-one-list.live-dispatch  [agent]
 - One new task over two repositories. Preconditions: a group of two throwaway repositories with sforge set up; a real,
   logged-in claude; a sforge plugin whose forge skill has `reference/dispatch.md`, given with `--claude-args` as
   [chat-panel.md](chat-panel.md) says.
@@ -108,6 +108,8 @@ clicked.
      split and asks for a confirmation; no workspace exists yet.
   2. Confirm in the conversation -> `open_task` ([open-task.md](open-task.md)) opens a task in each repository, each with its row;
      after the turn the first chat's row is gone and the chat is still on the 對話 page.
+- Say only what to change. A request that itself says to open a task in each repository can count as the confirmation:
+  the agent (haiku) then called `open_task` at once.
 - Evidence: the conversation, UI trees, `sforge list --json` of both repositories.
 
 ### groups.store, groups.edit, groups.start-list, groups.open, groups.switch, groups.restart, group-hub.slices, group-hub.same-id, group-hub.feeds, overview.lists, overview.waiting, overview.review-stop, overview.open-item, references.copy, references.source-untouched, references.session, references.which  [auto]
