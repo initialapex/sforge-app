@@ -6,8 +6,9 @@ using Sforge.App.ViewModels;
 namespace Sforge.App.Views;
 
 /// <summary>
-/// The keyboard focus of the question of 收尾 in a row, set on its 取消: each new step of the question, such as a list with
-/// other files than the one just confirmed, starts there while the focus is in the row.
+/// What each new step of the question of 收尾 does to the page, set on the border around its <see cref="TextAndActionsPanel"/>:
+/// the question scrolls into view, and in a row the keyboard focus starts at 取消 while it is in that row. The detail page
+/// moves its focus itself.
 /// </summary>
 public static class CloseQuestion
 {
@@ -20,16 +21,36 @@ public static class CloseQuestion
 
     private static void OnStripChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (e.NewValue is CloseStrip { IsClosing: false } && d is Button cancel)
+        if (e.NewValue is not CloseStrip { IsClosing: false } || d is not Border question)
         {
-            // After the list gave the focus back to the row (KeptItemsControl.RestoreFocus).
-            cancel.Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
-            {
-                if (ItemsControl.ContainerFromElement(null, cancel) is UIElement { IsKeyboardFocusWithin: true })
-                {
-                    cancel.Focus();
-                }
-            });
+            return;
         }
+
+        // A page or a row that is drawn anew shows a question that was already open: no reason to scroll to it.
+        var isNewStep = question.IsLoaded;
+
+        // After the layout, and after the list gave the focus back to the row (KeptItemsControl.RestoreFocus).
+        question.Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+        {
+            if (!question.IsVisible || question.Child is not TextAndActionsPanel { Children: [_, Panel { Children: [Button cancel, ..] } actions] })
+            {
+                return;
+            }
+
+            if (ItemsControl.ContainerFromElement(null, question) is UIElement { IsKeyboardFocusWithin: true })
+            {
+                cancel.Focus();
+            }
+
+            // Not left to the focus: a button that already has it does not scroll when the question grows above it.
+            if (isNewStep)
+            {
+                question.BringIntoView();
+                question.UpdateLayout();
+
+                // In a window lower than the question, its buttons.
+                actions.BringIntoView();
+            }
+        });
     }
 }

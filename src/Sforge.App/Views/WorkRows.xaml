@@ -282,7 +282,7 @@
     <!-- The confirmation of 收尾, or why a button did not work, on its own line. -->
     <DataTemplate x:Key="WorkRowStrips">
         <StackPanel>
-            <Border Style="{StaticResource RowStrip}"
+            <Border Style="{StaticResource RowStrip}" views:CloseQuestion.Strip="{Binding CloseStrip}"
                     Visibility="{Binding IsConfirmingClose, Converter={StaticResource BooleanToVisibilityConverter}}">
                 <views:TextAndActionsPanel MinTextWidth="300">
                     <StackPanel VerticalAlignment="Center">
@@ -291,10 +291,9 @@
                                  Visibility="{Binding CloseStrip.IsDirty, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}"
                                  AutomationProperties.Name="{Binding CloseStrip.Text}" AutomationProperties.AutomationId="{Binding CloseFilesAutomationId}" />
                     </StackPanel>
-                    <WrapPanel ItemHeight="36" HorizontalAlignment="Right" VerticalAlignment="Center"
-                               IsEnabled="{Binding CloseStrip.CanAnswer, FallbackValue=True}">
+                    <views:ActionsWrapPanel ItemHeight="36" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                             IsEnabled="{Binding CloseStrip.CanAnswer, FallbackValue=True}">
                         <Button Style="{StaticResource RowAction}" Content="{Binding DataContext.Actions.CloseCancelLabel, RelativeSource={RelativeSource AncestorType=UserControl}}" Command="{Binding DataContext.CancelCloseCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
-                                views:CloseQuestion.Strip="{Binding CloseStrip}"
                                 AutomationProperties.AutomationId="{Binding CloseCancelAutomationId}" />
                         <Button Style="{StaticResource RowPrimaryAction}" Content="{Binding CloseStrip.ConfirmLabel}" Command="{Binding DataContext.ConfirmCloseCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
                                 Visibility="{Binding CloseStrip.IsClean, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}"
@@ -308,7 +307,7 @@
                         <Button Style="{StaticResource RowPrimaryAction}" Content="{Binding DataContext.Actions.CloseRetryLabel, RelativeSource={RelativeSource AncestorType=UserControl}}" Command="{Binding DataContext.RetryCloseCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
                                 Visibility="{Binding CloseStrip.IsUnreadable, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}"
                                 AutomationProperties.AutomationId="{Binding CloseRetryAutomationId}" />
-                    </WrapPanel>
+                    </views:ActionsWrapPanel>
                 </views:TextAndActionsPanel>
             </Border>
             <Border Style="{StaticResource RowStrip}"

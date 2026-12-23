@@ -268,6 +268,7 @@ public static class Strings
         ("inbox.close.confirmText", "收尾會刪除這個工作區的 worktree 和本機分支。已確認分支合併進 {0}，也沒有還沒提交的檔案。被 git 忽略的檔案（例如建置產出）會一起刪除。", "Closing deletes this workspace's worktree and local branch. The branch is merged into {0}, and there are no files that are not committed. Files that git ignores, such as build output, are deleted too."),
         ("inbox.close.dirty",    "有 {0} 個檔案還沒提交，收尾會刪除它們", "{0} file is not committed; closing deletes it|{0} files are not committed; closing deletes them"),
         ("inbox.close.unreadable", "無法檢查還沒提交的檔案：{0}。沒有這份清單就不能收尾。", "Could not check for files that are not committed: {0}. Without that list the workspace cannot be closed."),
+        ("inbox.close.linkBroken", "這個資料夾的 git 連結可能壞了", "the git link of this folder may be broken"),
         ("inbox.close.discard",  "仍要刪除並收尾",                     "Delete and close anyway"),
         ("inbox.close.retry",    "重試",                               "Retry"),
         ("inbox.close.cancel",   "取消",                               "Cancel"),

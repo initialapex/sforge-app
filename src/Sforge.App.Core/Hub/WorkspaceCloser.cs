@@ -7,7 +7,11 @@ namespace Sforge.App.Core.Hub;
 /// The files of a worktree that no commit has, which a close deletes: each by its path in the worktree, or
 /// <see cref="Error"/> with the reason when they could not be read (<see cref="Files"/> is null then).
 /// </summary>
-public sealed record UncommittedFiles(IReadOnlyList<string>? Files, string? Error);
+public sealed record UncommittedFiles(IReadOnlyList<string>? Files, string? Error)
+{
+    /// <summary>True when the reason is the app's own finding that the .git link is broken: a page says it in its language.</summary>
+    public bool IsLinkBroken { get; init; }
+}
 
 /// <summary>Closes a merged workspace with <c>sforge close</c> (close-section).</summary>
 public interface IWorkspaceCloser
@@ -63,7 +67,7 @@ public sealed class WorkspaceCloser : IWorkspaceCloser
         var (up, error) = await GitAsync(worktree, ["rev-parse", "--show-cdup"], cancellationToken).ConfigureAwait(false);
         if (error is null && up.Trim().Length > 0)
         {
-            error = "The folder is not the top of a git worktree; its .git link may be broken.";
+            return new UncommittedFiles(null, "The folder is not the top of a git worktree; its .git link may be broken.") { IsLinkBroken = true };
         }
 
         if (error is not null)

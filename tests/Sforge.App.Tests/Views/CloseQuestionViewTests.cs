@@ -129,15 +129,116 @@ public sealed class CloseQuestionViewTests
         Assert.False(Has(view, id("CloseCancel")));
     });
 
-    // A merged workspace whose close asks about the many files, after 收尾 was pressed with the keyboard.
-    private static void Show(Place place, double width, Action<OneListHarness, FrameworkElement, Func<string, string>> test) => AppResources.Run(() =>
+    public static TheoryData<Place, bool> Presses() => new()
+    {
+        { Place.Overview, true },
+        { Place.Overview, false },
+        { Place.List, true },
+        { Place.List, false },
+        { Place.Detail, true },
+        { Place.Detail, false },
+    };
+
+    [Theory]
+    [MemberData(nameof(Presses))]
+    public void InALowWindow_EachStepOfTheQuestion_ScrollsIntoView_AndARebuildDoesNot(Place place, bool hasFocus) => Show(
+        place,
+        1000,
+        (h, view, id) =>
+        {
+            AssertInView(view, id, "CloseText", "CloseFiles", "CloseCancel", "CloseDiscard", "CloseOpenFolder");
+
+            // The developer scrolled away: only a new step of the question may move the page.
+            var page = PageOf(Element(view, id("CloseCancel")));
+            page.ScrollToTop();
+            Drain();
+            Assert.Equal(0, page.VerticalOffset);
+            h.Put(B, new Shop("other"));
+            Drain();
+            Assert.Equal(0, page.VerticalOffset);
+
+            h.Closer.Uncommitted = new([.. Many, "new.txt"], null);
+            var discard = (Button)Element(view, id("CloseDiscard"));
+            discard.Command.Execute(discard.CommandParameter);
+            Drain();
+            Assert.Empty(h.Closer.Closed);
+            AssertInView(view, id, "CloseText", "CloseFiles", "CloseCancel", "CloseDiscard", "CloseOpenFolder");
+        },
+        height: place == Place.Detail ? 440 : 400,
+        above: 12,
+        hasFocus: hasFocus);
+
+    [Theory]
+    [InlineData(Place.Overview)]
+    [InlineData(Place.List)]
+    [InlineData(Place.Detail)]
+    public void AQuestionTallerThanTheWindow_ShowsItsButtons(Place place) => Show(
+        place,
+        1000,
+        (_, view, id) =>
+        {
+            var page = PageOf(Element(view, id("CloseCancel")));
+            Assert.True(page.ViewportHeight < Element(view, id("CloseFiles")).ActualHeight + 60, $"{page.ViewportHeight} is not low.");
+            AssertInView(view, id, "CloseCancel", "CloseDiscard", "CloseOpenFolder");
+        },
+        height: place == Place.Detail ? 260 : 150,
+        above: 12);
+
+    [Theory]
+    [InlineData(Place.Overview, 400)]
+    [InlineData(Place.List, 360)]
+    [InlineData(Place.Detail, 330)]
+    public void EveryLineOfButtons_EndsAtTheRightEdge(Place place, double width) => Show(place, width, (_, view, id) =>
+    {
+        var files = Element(view, id("CloseFiles"));
+        var panel = (FrameworkElement)VisualTreeHelper.GetParent(Element(view, id("CloseCancel")));
+        var right = BoxIn(view, panel).Right;
+        var lines = new[] { "CloseCancel", "CloseDiscard", "CloseOpenFolder" }.Select(p => BoxIn(view, Element(view, id(p)))).GroupBy(b => b.Top).ToList();
+        Assert.All(lines, line => Assert.Equal(right, line.Max(b => b.Right), 0.5));
+        Assert.True(lines.Count > 1, $"The buttons fit on one line; the test needs a narrower page: {string.Join(' ', lines.SelectMany(l => l))}");
+        Assert.Equal(BoxIn(view, files).Right, right, 0.5);
+    });
+
+    private static Rect BoxIn(Visual view, FrameworkElement element) => element.TransformToAncestor(view).TransformBounds(new Rect(element.RenderSize));
+
+    // The part of the page that scrolls the question.
+    private static ScrollViewer PageOf(DependencyObject element)
+    {
+        while (element is not ScrollViewer)
+        {
+            element = VisualTreeHelper.GetParent(element);
+        }
+
+        return (ScrollViewer)element;
+    }
+
+    private static void AssertInView(FrameworkElement view, Func<string, string> id, params string[] parts)
+    {
+        var page = PageOf(Element(view, id("CloseCancel")));
+        Assert.True(page.ScrollableHeight > 0, "Nothing scrolls.");
+        foreach (var part in parts)
+        {
+            var box = BoxIn(page, Element(view, id(part)));
+            Assert.True(box.Top >= -0.5 && box.Bottom <= page.ViewportHeight + 0.5, $"{part} {box} is outside {page.ViewportHeight}.");
+        }
+    }
+
+    // A merged workspace whose close asks about the many files, after 收尾 was pressed. It is below the others, and in a low
+    // window at the bottom edge. Without the focus, the developer has gone elsewhere with it, as the mouse can.
+    private static void Show(
+        Place place,
+        double width,
+        Action<OneListHarness, FrameworkElement, Func<string, string>> test,
+        int height = 900,
+        int above = 0,
+        bool hasFocus = true) => AppResources.Run(() =>
     {
         ViewLoadTests.EnsureAppResources();
         using var h = new OneListHarness();
         h.Open.Open(OneListHarness.Group);
         h.Open.Enter(A);
         h.Hub.Apply(new RepositoryOpened(A, Now));
-        h.Put(A, new Shop(Id, "pr") { Merged = true });
+        h.Put(A, [.. Enumerable.Range(1, above).Select(i => new Shop($"above-{i:00}", "pr") { Merged = true }), new Shop(Id, "pr") { Merged = true }]);
         h.Put(B);
         h.Put(C);
         h.Closer.Uncommitted = new(Many, null);
@@ -158,13 +259,25 @@ public sealed class CloseQuestionViewTests
             Place.List => part => $"Workspace{part}-app-{Id}",
             _ => part => "Detail" + part,
         };
-        using var window = new HwndSource(new HwndSourceParameters("close-question", (int)width, 900) { WindowStyle = 0 }) { RootVisual = view };
+        using var window = new HwndSource(new HwndSourceParameters("close-question", (int)width, height) { WindowStyle = 0 }) { RootVisual = view };
         view.Width = width;
+        view.Height = height;
         view.UpdateLayout();
         Drain();
         var close = (Button)Element(view, id("Close"));
         Assert.True(close.Focus());
+        Drain();
+        if (!hasFocus)
+        {
+            Keyboard.ClearFocus();
+        }
+
+        // The short text of the read is drawn before the files are known, as with the real git.
+        var read = h.Closer.ReadGate = new TaskCompletionSource();
         close.Command.Execute(close.CommandParameter);
+        Drain();
+        h.Closer.ReadGate = null;
+        read.SetResult();
         Drain();
         test(h, view, id);
     });

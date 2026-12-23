@@ -1,3 +1,4 @@
+using Sforge.App.Core.Localization;
 using Sforge.App.Tests.Fakes;
 using Sforge.App.ViewModels;
 using static Sforge.App.Tests.Fakes.OneListHarness;
@@ -50,6 +51,18 @@ public sealed class CloseFlowTests : IDisposable
 
         Assert.Equal(CloseStep.Unreadable, Row("one").CloseStrip?.Step);
         Assert.Contains("boom", Row("one").CloseStrip!.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ABrokenGitLink_IsSaidInTheLanguageOfTheApp()
+    {
+        await OpenAsync();
+        _h.Closer.Uncommitted = new(null, "The .git link may be broken.") { IsLinkBroken = true };
+
+        await _h.Overview.CloseCommand.ExecuteAsync(Row("one"));
+
+        Assert.Equal("無法檢查還沒提交的檔案：這個資料夾的 git 連結可能壞了。沒有這份清單就不能收尾。", Row("one").CloseStrip?.Text);
+        Assert.Equal("the git link of this folder may be broken", new Localizer(AppLocale.English).Get("inbox.close.linkBroken"));
     }
 
     [Fact]

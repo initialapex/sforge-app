@@ -81,10 +81,11 @@ internal sealed class CloseFlow(IWorkspaceCloser closer, Localizer localizer, IN
             read = new UncommittedFiles(null, ex.Message);
         }
 
+        var reason = read.IsLinkBroken ? localizer.Get("inbox.close.linkBroken") : read.Error ?? string.Empty;
         return read.Files switch
         {
             // The reason is inside a sentence that goes on after it.
-            null => new(CloseStep.Unreadable, localizer.Format("inbox.close.unreadable", (read.Error ?? string.Empty).Trim().TrimEnd('.', '。'))),
+            null => new(CloseStep.Unreadable, localizer.Format("inbox.close.unreadable", reason.Trim().TrimEnd('.', '。'))),
             [] => new(CloseStep.Clean, localizer.Format("inbox.close.confirmText", target.BaseBranch ?? localizer.Get("inbox.close.baseUnknown")))
             {
                 ConfirmLabel = localizer.Get("inbox.close.confirm"),
