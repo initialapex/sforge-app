@@ -25,6 +25,26 @@ public sealed class RecordingCloser : IWorkspaceCloser
     /// <summary>What a close that succeeded does to the list, as the real one refreshes it.</summary>
     public Action<string?, string>? OnClosed { get; set; }
 
+    /// <summary>The worktrees whose uncommitted files were read, in order.</summary>
+    public List<string> Reads { get; } = [];
+
+    /// <summary>What a read answers from now on.</summary>
+    public UncommittedFiles Uncommitted { get; set; } = new([], null);
+
+    /// <summary>Holds the reads until it completes.</summary>
+    public TaskCompletionSource? ReadGate { get; set; }
+
+    public async Task<UncommittedFiles> ReadUncommittedAsync(string worktree, CancellationToken cancellationToken = default)
+    {
+        Reads.Add(worktree);
+        if (ReadGate is { } gate)
+        {
+            await gate.Task;
+        }
+
+        return Uncommitted;
+    }
+
     public void Use(string repository, string exePath)
     {
     }
@@ -147,13 +167,13 @@ public sealed class OneListHarness : IDisposable
             Time);
         var navigation = new ShellNavigation(this);
         var issues = new FakeIssueSource();
-        Overview = new OverviewViewModel(Hub, Open, new FakeGroupIssues(), Files, Localizer, Time, new FakeLinkOpener(), Closer, Sessions);
+        Overview = new OverviewViewModel(Hub, Open, new FakeGroupIssues(), Files, Localizer, Time, new FakeLinkOpener(), Closer, Sessions, folders: Folders);
         Detail = new WorkspaceDetailViewModel(
-            Hub, new FakeWorkspaceDetailSource(), navigation, new RecordingFolderOpener(), new FakeTerminalLauncher(), Localizer, Time, Panel, null,
+            Hub, new FakeWorkspaceDetailSource(), navigation, Folders, new FakeTerminalLauncher(), Localizer, Time, Panel, null,
             Agents, new FakeNotifications(), null, Archives, null, null, sessions: Sessions, closer: Closer);
         Workspaces = new WorkspacesViewModel(
             Hub, new FakeWorkspaceSource(), Localizer, Time, Detail, Panel, Archives, new FakeLinkOpener(), Agents, Sessions,
-            new FakeClaudeAvailability(isAvailable: true), Open, Closer, new CollapsedRepositories(Data, Files), Files);
+            new FakeClaudeAvailability(isAvailable: true), Open, Closer, new CollapsedRepositories(Data, Files), Files, folders: Folders);
         Chats = new ChatsViewModel(Hub, Agents, Sessions, new FakeClaudeTranscripts(), Localizer, Time, _theme, new FakeLinkOpener(), Detail, navigation);
         Shell = new MainViewModel(navigation, Localizer, new ChatPanelViewModel(_theme, Localizer), Hub, Chats);
         var issuesPage = new IssuesViewModel(Hub, issues, null, Localizer, Time, Detail, Panel, null, null, null, null, null);
@@ -205,6 +225,9 @@ public sealed class OneListHarness : IDisposable
     public Localizer Localizer { get; } = new(AppLocale.TraditionalChinese);
 
     public RecordingCloser Closer { get; } = new();
+
+    /// <summary>The folders that the pages open in File Explorer.</summary>
+    public RecordingFolderOpener Folders { get; } = new();
 
     /// <summary>Restarts for the pages; it starts no claude.</summary>
     public RecordingAgents Sessions { get; } = new();

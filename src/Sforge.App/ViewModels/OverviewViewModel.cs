@@ -63,7 +63,8 @@ public sealed partial class OverviewViewModel : ObservableObject
         ILinkOpener? links = null,
         IWorkspaceCloser? closer = null,
         IAgentSessions? sessions = null,
-        INotificationService? notifications = null)
+        INotificationService? notifications = null,
+        IFolderOpener? folders = null)
     {
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(groups);
@@ -239,8 +240,20 @@ public sealed partial class OverviewViewModel : ObservableObject
     }
 
     /// <summary>OverviewClose-…: the row asks for the confirmation.</summary>
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private Task CloseAsync(OverviewWorkspace row)
+    {
+        Actions.AskToClose(row.AutomationId);
+        return Task.CompletedTask;
+    }
+
+    /// <summary>OverviewCloseRetry-…: reads the uncommitted files again.</summary>
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private Task RetryCloseAsync(OverviewWorkspace row) => throw new NotImplementedException();
+
+    /// <summary>OverviewCloseOpenFolder-…: opens the workspace's folder.</summary>
     [RelayCommand]
-    private void Close(OverviewWorkspace row) => Actions.AskToClose(row.AutomationId);
+    private void OpenCloseFolder(OverviewWorkspace row) => throw new NotImplementedException();
 
     /// <summary>OverviewCloseCancel-….</summary>
     [RelayCommand]

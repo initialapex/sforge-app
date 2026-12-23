@@ -130,7 +130,8 @@ public partial class WorkspacesViewModel : ObservableObject
         IWorkspaceCloser? closer = null,
         ICollapsedRepositories? collapsed = null,
         IFileSystem? files = null,
-        INotificationService? notifications = null)
+        INotificationService? notifications = null,
+        IFolderOpener? folders = null)
     {
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(localizer);
@@ -273,8 +274,20 @@ public partial class WorkspacesViewModel : ObservableObject
     private void FixRepository(WorkspaceRepositoryViewModel section) => OpenRequested?.Invoke(this, new RepositoryTarget(section.Path));
 
     /// <summary>WorkspaceClose-…: the row asks for the confirmation.</summary>
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private Task CloseAsync(WorkspaceRowViewModel row)
+    {
+        Actions.AskToClose(row.ActionKey);
+        return Task.CompletedTask;
+    }
+
+    /// <summary>WorkspaceCloseRetry-…: reads the uncommitted files again.</summary>
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private Task RetryCloseAsync(WorkspaceRowViewModel row) => throw new NotImplementedException();
+
+    /// <summary>WorkspaceCloseOpenFolder-…: opens the workspace's folder.</summary>
     [RelayCommand]
-    private void Close(WorkspaceRowViewModel row) => Actions.AskToClose(row.ActionKey);
+    private void OpenCloseFolder(WorkspaceRowViewModel row) => throw new NotImplementedException();
 
     /// <summary>WorkspaceCloseCancel-….</summary>
     [RelayCommand]

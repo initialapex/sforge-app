@@ -50,6 +50,9 @@ public abstract record WorkRowView
     /// <summary>True between 收尾 and its answer: the row asks for the confirmation.</summary>
     public bool IsConfirmingClose { get; init; }
 
+    /// <summary>The confirmation of 收尾; null when the row does not ask.</summary>
+    public CloseStrip? CloseStrip { get; init; }
+
     /// <summary>True while the close runs: the strip stays and its buttons are off.</summary>
     public bool IsClosing { get; init; }
 

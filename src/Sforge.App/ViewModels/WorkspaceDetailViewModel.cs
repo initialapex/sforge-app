@@ -662,14 +662,24 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
 
     /// <summary>DetailClose: asks for the confirmation.</summary>
     [RelayCommand]
-    private void AskClose()
+    private Task AskCloseAsync()
     {
         if (Banner is { CanClose: true } && !IsClosing)
         {
             CloseError = null;
             IsConfirmingClose = true;
         }
+
+        return Task.CompletedTask;
     }
+
+    /// <summary>The confirmation of 收尾; null when the page does not ask.</summary>
+    [ObservableProperty]
+    private CloseStrip? _closeStrip;
+
+    /// <summary>DetailCloseRetry: reads the uncommitted files again.</summary>
+    [RelayCommand]
+    private Task RetryCloseAsync() => throw new NotImplementedException();
 
     /// <summary>DetailCloseCancel.</summary>
     [RelayCommand]

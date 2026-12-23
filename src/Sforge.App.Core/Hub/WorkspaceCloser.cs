@@ -3,11 +3,20 @@ using Sforge.App.Core.Processes;
 
 namespace Sforge.App.Core.Hub;
 
+/// <summary>
+/// The files of a worktree that no commit has, which a close deletes: each by its path in the worktree, or
+/// <see cref="Error"/> with the reason when they could not be read (<see cref="Files"/> is null then).
+/// </summary>
+public sealed record UncommittedFiles(IReadOnlyList<string>? Files, string? Error);
+
 /// <summary>Closes a merged workspace with <c>sforge close</c> (close-section).</summary>
 public interface IWorkspaceCloser
 {
     /// <summary>The app opened the repository; its closes run the exe its environment check used.</summary>
     void Use(string repository, string exePath);
+
+    /// <summary>Reads what a close of the workspace in the folder <paramref name="worktree"/> would delete; it changes nothing.</summary>
+    Task<UncommittedFiles> ReadUncommittedAsync(string worktree, CancellationToken cancellationToken = default);
 
     /// <summary>Runs <c>sforge close &lt;id&gt; --json</c> in the repository, then refreshes the list; null when closed, else the message.</summary>
     Task<string?> CloseAsync(string workspaceId, CancellationToken cancellationToken = default);
@@ -42,6 +51,9 @@ public sealed class WorkspaceCloser : IWorkspaceCloser
     }
 
     public void Use(string repository, string exePath) => _exes.Use(repository, exePath);
+
+    public Task<UncommittedFiles> ReadUncommittedAsync(string worktree, CancellationToken cancellationToken = default) =>
+        throw new NotImplementedException();
 
     public Task<string?> CloseAsync(string workspaceId, CancellationToken cancellationToken = default) =>
         CloseAsync(null, workspaceId, cancellationToken);
