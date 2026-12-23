@@ -42,9 +42,11 @@ public class ConversationKeyTests
     {
         Assert.Equal(new DraftMessage("look"), BridgeSerializer.Parse("""{"type":"draft","text":"look"}"""));
         Assert.Equal(new RetryMessage("chat-1"), BridgeSerializer.Parse("""{"type":"retry","conversation":"chat-1"}"""));
+        Assert.Equal(new DismissFailureMessage("chat-1"), BridgeSerializer.Parse("""{"type":"dismiss-failure","conversation":"chat-1"}"""));
         Assert.Equal(new NewChatMessage(), BridgeSerializer.Parse("""{"type":"new-chat"}"""));
         Assert.Equal(new OpenWorkspaceMessage("20261216-x"), BridgeSerializer.Parse("""{"type":"open-workspace","workspaceId":"20261216-x"}"""));
         Assert.Null(BridgeSerializer.Parse("""{"type":"retry"}"""));
+        Assert.Null(BridgeSerializer.Parse("""{"type":"dismiss-failure"}"""));
         Assert.Null(BridgeSerializer.Parse("""{"type":"open-workspace"}"""));
     }
 

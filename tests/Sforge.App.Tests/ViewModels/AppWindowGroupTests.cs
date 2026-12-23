@@ -33,12 +33,12 @@ public sealed class AppWindowGroupTests : IDisposable
 
         Assert.True(window.IsShellVisible);
         Assert.Equal((A, "a", "g1"), (window.RepositoryPath, window.RepositoryName, window.Group?.Id));
-        Assert.Equal(["NavOverview", "NavInbox", "NavWorkspaces", "NavIssues", "NavChat", "NavNotes"], Rail);
+        Assert.Equal(["NavOverview", "NavWorkspaces", "NavIssues", "NavChat", "NavNotes"], Rail);
         Assert.Equal("NavOverview", _h.Shell.SelectedNavigationItem?.AutomationId);
         Assert.Equal(typeof(OverviewViewModel), _h.Navigation.Requested[^1]);
         Assert.Equal([B, C], _h.Feeds.Where(f => !f.Value.Disposed).Select(f => f.Key).Order());
 
-        // The first full read must not move the developer to the inbox: the overview shows what waits.
+        // The first full read must not move the developer: the overview shows what waits.
         _h.Hub.Apply(new WorkspacesListed([GroupHarness.Ws(A, "a1")], GroupHarness.Now));
         _h.Hub.Apply(new DetailsRead("a1", GroupHarness.Asks("a1", 1).Req, null, GroupHarness.Now));
         Assert.Equal("NavOverview", _h.Shell.SelectedNavigationItem?.AutomationId);
@@ -81,7 +81,7 @@ public sealed class AppWindowGroupTests : IDisposable
         await window.OpenFolderAsync(B);
 
         Assert.Null(window.Group);
-        Assert.Equal(["NavInbox", "NavWorkspaces", "NavIssues", "NavChat", "NavNotes"], Rail);
+        Assert.Equal(["NavWorkspaces", "NavIssues", "NavChat", "NavNotes"], Rail);
         Assert.Equal("NavWorkspaces", _h.Shell.SelectedNavigationItem?.AutomationId);
         Assert.All(_h.Feeds.Values, f => Assert.True(f.Disposed));
         Assert.Empty(window.RepoMenu!.Repositories);
@@ -223,13 +223,10 @@ public sealed class AppWindowGroupTests : IDisposable
         await OpenedAsync();
         _h.Read(B, [GroupHarness.Ws(B, "b1")], [GroupHarness.Asks("b1", 1)]);
 
-        Assert.Single(_h.Overview.Waiting).OpenCommand.Execute(null);
+        Assert.Single(_h.Overview.Workspaces).OpenCommand.Execute(null);
 
         Assert.Equal(B, _h.Hub.State.RepositoryPath);
-        Assert.Equal([new InboxTarget(B, InboxSectionKey.Decide, "b1", null)], _h.Targets.Shown);
-
-        Assert.Single(_h.Overview.Workspaces).OpenCommand.Execute(null);
-        Assert.Equal(new WorkspaceTarget(B, "b1"), _h.Targets.Shown[^1]);
+        Assert.Equal([new DetailTarget(B, "b1", DetailTab.Spec)], _h.Targets.Shown);
     }
 
     [Fact]

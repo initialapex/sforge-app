@@ -9,11 +9,23 @@ public abstract record OverviewTarget(string Repository);
 /// <summary>The repository only; the page stays.</summary>
 public sealed record RepositoryTarget(string Repository) : OverviewTarget(Repository);
 
-/// <summary>The item in the repository's inbox; <see cref="SessionId"/> names it when it has no workspace.</summary>
-public sealed record InboxTarget(string Repository, InboxSectionKey Section, string? WorkspaceId, Guid? SessionId) : OverviewTarget(Repository);
-
 /// <summary>The workspace's detail page.</summary>
 public sealed record WorkspaceTarget(string Repository, string WorkspaceId) : OverviewTarget(Repository);
+
+/// <summary>The workspace's detail page at the tab where its most urgent matter is handled (row-target).</summary>
+public sealed record DetailTarget(string Repository, string WorkspaceId, DetailTab Tab) : OverviewTarget(Repository);
+
+/// <summary>The finished workshop, read-only.</summary>
+public sealed record FinishedTarget(string Repository, string TaskId) : OverviewTarget(Repository);
+
+/// <summary>The 對話 page with the session selected (row-target).</summary>
+public sealed record ChatTarget(string Repository, Guid SessionId) : OverviewTarget(Repository);
+
+/// <summary>The workspace's conversation in the chat panel (對話 of a row).</summary>
+public sealed record WorkspaceChatTarget(string Repository, string WorkspaceId) : OverviewTarget(Repository);
+
+/// <summary>The conversation of a session in the chat panel (對話 of a new task's row); the page stays.</summary>
+public sealed record SessionChatTarget(string Repository, Guid SessionId) : OverviewTarget(Repository);
 
 /// <summary>The issue on the Issues page, selected.</summary>
 public sealed record IssueTarget(string Repository, int Number) : OverviewTarget(Repository);
@@ -24,14 +36,9 @@ public interface IOverviewTargets
     void Show(OverviewTarget target);
 }
 
-/// <summary>What the overview's lists show; <see cref="AutomationId"/> tells a row apart across updates.</summary>
-public interface IOverviewRow
+/// <summary>A row of the overview's lists.</summary>
+public interface IOverviewRow : IListRow
 {
-    string AutomationId { get; }
-
-    /// <summary>What a screen reader says of the row.</summary>
-    string AccessibleName { get; }
-
     IRelayCommand OpenCommand { get; }
 }
 
@@ -55,38 +62,48 @@ public sealed record OverviewRepository(
     public string AccessibleName => DetailText.Length > 0 ? $"{Key}, {StateText}, {DetailText}" : $"{Key}, {StateText}";
 }
 
-/// <summary>A row of 等你處理.</summary>
-public sealed record OverviewWaiting(
-    string Repository, InboxSectionKey Section, string AutomationId, string Title, string KindText, string Detail, bool IsError, string Ago, IRelayCommand OpenCommand) : IOverviewRow
-{
-    /// <summary>True for 可以收尾, whose mark is green.</summary>
-    public bool IsClose => Section == InboxSectionKey.Close;
-
-    /// <summary>"開啟 PR #n ↗" or "開啟 MR !n ↗" on the row of a waiting PR / MR card; null otherwise.</summary>
-    public string? OpenPrText { get; init; }
-
-    /// <summary>Opens the PR / MR page; answers nothing and stays on the overview. Null without <see cref="OpenPrText"/>.</summary>
-    public IRelayCommand? OpenPrCommand { get; init; }
-
-    /// <summary>OverviewWaitingOpenPr-…, with the ending of the row's own id.</summary>
-    public string OpenPrAutomationId => "OverviewWaitingOpenPr-" + AutomationId["OverviewWaiting-".Length..];
-
-    /// <summary>What a screen reader says of the button: also whose PR / MR it opens.</summary>
-    public string OpenPrAccessibleName => $"{OpenPrText}, {Title}";
-
-    public string AccessibleName => $"{Title}, {Repository}, {KindText}, {Detail}";
-}
-
-/// <summary>A row of 工作區; <see cref="Phase"/> is "verify · 4/6", <see cref="StateText"/> "等你 · 審查規格" when it can say what waits.</summary>
+/// <summary>
+/// A row of the work list: a workspace, a new task or a chat that waits (<see cref="Kind"/>). <see cref="Phase"/> is
+/// "verify · 4/6", empty without a workspace.
+/// </summary>
 public sealed record OverviewWorkspace(
-    string Repository, string Id, string AutomationId, string Title, string Phase, SessionActivity Activity, string StateText, string Ago, IRelayCommand OpenCommand) : IOverviewRow
+    string Repository, string Id, string AutomationId, string Title, string Phase, SessionActivity Activity, string Ago, IRelayCommand OpenCommand) : WorkRowView, IOverviewRow
 {
-    /// <summary>running, waiting, failed, or idle: the color of the dot.</summary>
-    public string StateKey { get; init; } = "idle";
-
     public IReadOnlyList<PhaseSegment> Segments { get; init; } = [];
 
-    public string AccessibleName => $"{Title}, {Repository}, {Phase}, {StateText}";
+    public WorkRowKind Kind { get; init; }
+
+    /// <summary>The session of a chat or a new task; null for a workspace.</summary>
+    public Guid? SessionId { get; init; }
+
+    /// <summary>The repository's folder, which every action of the row passes on.</summary>
+    public string RepositoryPath { get; init; } = string.Empty;
+
+    /// <summary>對話 · 沒有工作區 or 新工作; null for a workspace.</summary>
+    public string? KindText { get; init; }
+
+    /// <summary>正在建立工作區… of a new task at work; null otherwise.</summary>
+    public string? StatusText { get; init; }
+
+    public override string ReasonAutomationId => $"Overview{NameOf(Kind)}Reason-{Suffix}";
+
+    public override string OtherAutomationId => $"Overview{NameOf(Kind)}Other-{Suffix}";
+
+    protected override string Page => "Overview";
+
+    // "<repo>-<id>", also with the "-2" of a row that is listed twice.
+    protected override string Suffix => AutomationId[$"Overview{NameOf(Kind)}-".Length..];
+
+    public string AccessibleName =>
+        string.Join(", ", new[] { Title, Repository, KindText, Phase, StatusText, StateText, ReasonText, OtherText }.Where(t => !string.IsNullOrEmpty(t)));
+
+    /// <summary>What the AutomationIds of the row and its parts name the kind.</summary>
+    internal static string NameOf(WorkRowKind kind) => kind switch
+    {
+        WorkRowKind.Chat => "Chat",
+        WorkRowKind.NewTask => "Pending",
+        _ => "Workspace",
+    };
 }
 
 /// <summary>A row of Issues.</summary>

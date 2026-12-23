@@ -108,37 +108,6 @@ public sealed class ChatsSelectionTests : IDisposable
     }
 
     [Fact]
-    public void ShowWorkspace_SelectsTheWorkspaceRow_AndClearsTheSearch()
-    {
-        OpenChat(C1, "Fix login", 30);
-        _h.Hub.Apply(new AgentSessionOpened(SA, A, A + "-lead", Now.AddMinutes(-15)));
-        _h.Hub.Apply(new MessageSent(SA, "/sforge:forge", Now.AddMinutes(-15)));
-        var chats = Create();
-        _h.List([Ws(A, "量測匯出")]);
-        chats.SearchText = "login";
-
-        Assert.True(chats.ShowWorkspace(A));
-
-        Assert.Equal(string.Empty, chats.SearchText);
-        Assert.Equal("ChatRow-ws-" + A, chats.Selected?.Key);
-        Assert.False(chats.ShowWorkspace(B));
-        Assert.Equal("ChatRow-ws-" + A, chats.Selected?.Key);
-    }
-
-    [Fact]
-    public void TheShell_TellsThePage_WhetherItIsShown()
-    {
-        var chats = Create();
-        var shell = new MainViewModel(new FakeNavigationService(), new Localizer(AppLocale.TraditionalChinese), _h.Panel, _h.Hub, chats);
-
-        shell.CurrentViewModel = chats;
-        Assert.True(chats.IsShown);
-
-        shell.CurrentViewModel = new object();
-        Assert.False(chats.IsShown);
-    }
-
-    [Fact]
     public void TheSelectedChat_StaysSelected_AsTheSameRow_WhileItsStateChanges_AndItMovesToTheTop()
     {
         OpenChat(C1, "Fix login", 30);
@@ -188,7 +157,7 @@ public sealed class ChatsSelectionTests : IDisposable
         _web.Receive(new DraftMessage(string.Empty));
 
         // The window keeps the 對話 page (Chats) and shows another page beside it hidden (OtherPage).
-        shell.SelectedNavigationItem = shell.NavigationItems[1];
+        shell.SelectedNavigationItem = shell.NavigationItems[0];
         Assert.Equal(nameof(WorkspacesViewModel), shell.OtherPage);
         Assert.Same(chats, shell.Chats);
         Reply(C1, "done");

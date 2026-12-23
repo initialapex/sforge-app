@@ -536,8 +536,9 @@
                                         <!-- Wide enough for "Workspaces" in English. -->
                                         <Setter Property="Width" Value="96" />
                                         <Setter Property="AutomationProperties.AutomationId" Value="{Binding AutomationId}" />
-                                        <!-- "收件匣，9 件待處理" while the inbox has items (rail-count). -->
+                                        <!-- "總覽，6 件等你" while something waits (count-scope). -->
                                         <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+                                        <Setter Property="ToolTip" Value="{Binding ToolTipText}" />
                                         <!-- A click on the selected item shows its page again (from the workspace detail). -->
                                         <EventSetter Event="PreviewMouseLeftButtonDown" Handler="OnRailItemPreviewMouseLeftButtonDown" />
                                     </Style>
@@ -549,13 +550,25 @@
                                                 <materialDesign:PackIcon Kind="{Binding Icon}" Width="24" Height="24" HorizontalAlignment="Center" />
                                                 <TextBlock Text="{Binding Title}" HorizontalAlignment="Center" />
                                             </StackPanel>
-                                            <!-- The inbox count at the icon's top right; none at 0 (rail-count). -->
+                                            <!-- What waits, at the icon's top right; none at 0. Hollow when another item's number has it already. -->
                                             <Border MinWidth="18" Height="18" CornerRadius="9" Padding="5,0" Margin="0,-4,-10,0"
-                                                    HorizontalAlignment="Right" VerticalAlignment="Top"
-                                                    Background="{DynamicResource App.Brush.Attention}"
+                                                    HorizontalAlignment="Right" VerticalAlignment="Top" BorderThickness="1"
+                                                    BorderBrush="{DynamicResource App.Brush.Attention}"
                                                     Visibility="{Binding HasCount, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Background" Value="{DynamicResource App.Brush.Attention}" />
+                                                        <Setter Property="TextElement.Foreground" Value="{DynamicResource App.Brush.Surface}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsCountIncluded}" Value="True">
+                                                                <Setter Property="Background" Value="{DynamicResource App.Brush.Surface}" />
+                                                                <Setter Property="TextElement.Foreground" Value="{DynamicResource App.Brush.AttentionSmallText}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
                                                 <TextBlock FontSize="11" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                           Foreground="{DynamicResource App.Brush.Surface}" Text="{Binding Count}"
+                                                           Foreground="{Binding (TextElement.Foreground), RelativeSource={RelativeSource AncestorType=Border}}" Text="{Binding Count}"
                                                            AutomationProperties.AutomationId="{Binding AutomationId, StringFormat='{}{0}Count'}" />
                                             </Border>
                                         </Grid>

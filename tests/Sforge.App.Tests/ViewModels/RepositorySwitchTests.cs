@@ -66,53 +66,62 @@ public sealed class RepositorySwitchTests : IDisposable
     }
 
     [Fact]
-    public async Task AConfirmedClose_RunsInTheRepositoryOfItsItem()
+    public async Task AConfirmedClose_RunsInTheRepositoryOfItsPage()
     {
-        using var h = new SwitchHarness("pr");
-        var item = Assert.IsType<CloseItemViewModel>(Assert.Single(h.Inbox().Sections, s => s.Key == "close").Items[0]);
-        item.CloseCommand.Execute(null);
+        using var h = new SwitchHarness("pr", asks: 0);
+        var page = h.DetailPage();
+        page.Open(Id);
+        page.AskCloseCommand.Execute(null);
+        Assert.True(page.IsConfirmingClose);
         h.Switch(B);
 
-        await item.ConfirmCommand.ExecuteAsync(null);
+        await page.ConfirmCloseCommand.ExecuteAsync(null);
 
         Assert.Equal([(A, Exe(A), "close")], h.Runner.Cli);
     }
 
+    [Fact]
+    public void AConfirmation_IsNeverOneOfTheWorkspaceOfTheSameIdElsewhere()
+    {
+        using var h = new SwitchHarness("pr", asks: 0);
+        var page = h.DetailPage();
+        page.Open(Id);
+        page.AskCloseCommand.Execute(null);
+
+        h.Switch(B);
+        page.Open(Id);
+
+        Assert.Equal(("b " + Id, true, false), (page.Title, page.Banner!.CanClose, page.IsConfirmingClose));
+    }
+
     // ---------- the answers of the decision cards ----------
 
-    private static DecisionGroupViewModel Group(InboxViewModel inbox) =>
-        Assert.IsType<DecisionGroupViewModel>(Assert.Single(Assert.Single(inbox.Sections, s => s.Key == "decide").Items));
-
-    private async Task<(InboxViewModel Inbox, Task Running)> AnswerInAAsync()
+    // The page of A with an answer picked and its send running until the gate completes; both repositories have an agent.
+    private async Task<(WorkspaceDetailViewModel Page, TaskCompletionSource Gate, Task Running)> AnswerInAAsync()
     {
         await _h.Sessions.SendAsync(A, Id, "hi");
         await _h.Sessions.SendAsync(B, Id, "hi");
-        var inbox = _h.Inbox();
-        var group = Group(inbox);
-        group.Cards[0].Options[0].IsSelected = true;
-        return (inbox, group.SendCommand.ExecuteAsync(null));
+        var gate = new TaskCompletionSource();
+        _h.Claudes[0].NextGate = gate;
+        var page = _h.DetailPage();
+        page.Open(Id);
+        page.OpenGroup!.Cards[0].Options[0].IsSelected = true;
+        return (page, gate, page.Review.ConfirmSubmitCommand.ExecuteAsync(null));
     }
 
     [Fact]
     public async Task AnswersSentBeforeTheSwitch_CountAsSentInTheirRepositoryOnly()
     {
-        _h.SendGate = new TaskCompletionSource();
-        var first = _h.Sessions.SendAsync(A, Id, "hi");
-        _h.SendGate.SetResult();
-        await first;
-        var held = new TaskCompletionSource();
-        _h.Claudes[0].NextGate = held;
-        var inbox = _h.Inbox();
-        Group(inbox).Cards[0].Options[0].IsSelected = true;
-        var running = Group(inbox).SendCommand.ExecuteAsync(null);
+        var (page, gate, running) = await AnswerInAAsync();
 
         _h.Switch(B);
-        held.SetResult();
+        page.Open(Id);
+        gate.SetResult();
         await running;
 
         Assert.NotNull(_h.DraftIn(A)?.Sent);
         Assert.Null(_h.DraftIn(B));
-        Assert.Null(Group(inbox).SentText);
+        Assert.All(page.OpenGroup!.Cards, c => Assert.False(c.IsSent));
 
         // 看對話 would look for the conversation in B.
         Assert.Empty(_h.Notifications.WithAction);
@@ -122,7 +131,8 @@ public sealed class RepositorySwitchTests : IDisposable
     [Fact]
     public async Task TheLinkOfASentMessage_DoesNothing_OnceTheDeveloperIsElsewhere()
     {
-        var (_, running) = await AnswerInAAsync();
+        var (_, gate, running) = await AnswerInAAsync();
+        gate.SetResult();
         await running;
         var link = Assert.Single(_h.Notifications.WithAction);
         _h.Switch(B);
@@ -135,20 +145,15 @@ public sealed class RepositorySwitchTests : IDisposable
     [Fact]
     public async Task ASendThatFailsAfterTheSwitch_NamesTheFailureOfItsOwnAgent()
     {
-        await _h.Sessions.SendAsync(A, Id, "hi");
-        var held = new TaskCompletionSource();
-        _h.Claudes[0].NextGate = held;
-        var inbox = _h.Inbox();
-        var group = Group(inbox);
-        group.Cards[0].Options[0].IsSelected = true;
-        var running = group.SendCommand.ExecuteAsync(null);
+        var (page, gate, running) = await AnswerInAAsync();
         _h.Switch(B);
+        page.Open(Id);
         _h.Hub.Apply(new AgentSessionEnded(_h.Claudes[0].SessionId, false, 1, "boom in a", SwitchHarness.Now));
-        held.SetException(new IOException("gone"));
+        gate.SetException(new IOException("gone"));
         await running;
 
         Assert.Contains("boom in a", Assert.Single(_h.Notifications.Shown), StringComparison.Ordinal);
-        Assert.Null(Group(inbox).SendErrorText);
+        Assert.Null(page.Review.ErrorText);
     }
 
     // ---------- the review of the 規格 tab ----------
@@ -246,24 +251,6 @@ public sealed class RepositorySwitchTests : IDisposable
         Assert.Equal(string.Empty, page.Review.Line("Goal").NewText);
     }
 
-    // ---------- the inbox's items ----------
-
-    [Fact]
-    public void AnItem_IsNeverReusedForTheWorkspaceOfTheSameIdElsewhere()
-    {
-        using var h = new SwitchHarness("pr");
-        var inbox = h.Inbox();
-        CloseItemViewModel Item() => Assert.IsType<CloseItemViewModel>(Assert.Single(inbox.Sections, s => s.Key == "close").Items[0]);
-        var ofA = Item();
-        ofA.CloseCommand.Execute(null);
-
-        h.Switch(B);
-        Assert.Equal(("b " + Id, false), (Item().WorkspaceTitle, Item().IsConfirming));
-
-        h.Switch(A);
-        Assert.Same(ofA, Item());
-    }
-
     // ---------- the detail page ----------
 
     [Fact]
@@ -296,8 +283,7 @@ public sealed class RepositorySwitchTests : IDisposable
         _h.Switch(B);
         Assert.Equal("a " + Id, page.Title);
 
-        // The thread is one of B's workspace of the same id.
-        page.OpenThread(Id, "c1");
+        page.Open(Id, DetailTab.Spec);
         Assert.Equal("b " + Id, page.Title);
     }
 

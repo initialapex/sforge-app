@@ -29,8 +29,8 @@ Before a step that copies, save the developer's clipboard in every format it hol
   another thread, RepoMenuTests, CloneViewModelTests, EnvironmentCheckViewModelTests).
 
 ### clipboard.live  [agent]
-- Preconditions: an unlocked screen; the default fixture of inbox.md, entered. For step 2 the repository of
-  envcheck.fresh-repo after its step 3. (The inbox's answers are sent to the app's agent now, not copied.)
+- Preconditions: an unlocked screen; the default fixture of waiting.md, entered. For step 2 the repository of
+  envcheck.fresh-repo after its step 3.
 - Steps:
   1. Hold the clipboard, click `RepoMenuCopyPath` -> the failure text in the tree, never 已複製; the sequence number
      is unchanged. After `RELEASED` click again -> 已複製路徑 and the path on the clipboard.

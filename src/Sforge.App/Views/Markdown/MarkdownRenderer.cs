@@ -13,7 +13,7 @@ using WpfInline = System.Windows.Documents.Inline;
 namespace Sforge.App.Views.Markdown;
 
 /// <summary>
-/// Turns the markdown of req texts and inbox cards into WPF blocks (markdown-sections, markdown-subset): bold,
+/// Turns the markdown of req texts and decision cards into WPF blocks (markdown-sections, markdown-subset): bold,
 /// italic, inline code in the mono font on the code background, lists, and http/https links that open through
 /// <see cref="ILinkOpener"/> (markdown-links); anything else shows as its plain text.
 /// </summary>

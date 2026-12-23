@@ -5,8 +5,8 @@
 
 # sforge-app
 
-The Windows desktop app of the [sforge](https://github.com/initialapex/sforge) Claude Code plugin: an inbox
-of the developer's decisions and a view of every workshop (task), its spec, its screens, and its acceptance,
+The Windows desktop app of the [sforge](https://github.com/initialapex/sforge) Claude Code plugin: one list
+of every workshop (task), what waits for the developer first, and a view of each one, its spec, its screens, and its acceptance,
 with the agents of each workshop running in the background.
 
 It reads everything through the sforge CLI (`sforge ... --json`, from

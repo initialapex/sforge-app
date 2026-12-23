@@ -440,7 +440,7 @@ public partial class AppWindowViewModel(
         // The list runs the exe the check used (exe-for-the-list); the source reports its own failures on the page.
         _ = workspaces.OpenAsync(check.Folder, check.ExePath ?? string.Empty);
 
-        // The inbox's 可以收尾: the merge check fetches the base branch now and then on its triggers, and 收尾 runs
+        // 可以收尾: the merge check fetches the base branch now and then on its triggers, and 收尾 runs
         // sforge close with the same exe in this repository (close-section); 放棄 runs sforge abandon and 已結束 reads
         // sforge archive the same way, and the Issues page sforge issue.
         closer?.Use(check.Folder, check.ExePath ?? string.Empty);

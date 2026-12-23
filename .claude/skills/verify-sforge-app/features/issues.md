@@ -81,7 +81,7 @@ count. Source: `src/Sforge.App/ViewModels/IssuesViewModel.cs`, `src/Sforge.App/V
   (Issues*Tests, IssueSettingsTests).
 
 ### shell.issues-nav  [auto]
-- The rail is 收件匣, 工作區, Issues, 對話, 筆記; Issues has no count and shows the page. Evidence: MainViewModelTests.
+- The rail is 工作區, Issues, 對話, 筆記; Issues has no count and shows the page. Evidence: MainViewModelTests.
 
 ### issues.live  [agent]
 - Preconditions: Release build; `--sforge` a CLI with the issue command (for example `.sforge/scratch/cli/sforge.exe`

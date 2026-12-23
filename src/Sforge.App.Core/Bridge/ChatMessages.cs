@@ -254,6 +254,9 @@ public sealed record DraftMessage(string Text, string? Conversation = null) : Br
 /// <summary>Page to app: 再試一次 on the failure card of the conversation.</summary>
 public sealed record RetryMessage(string Conversation) : BridgeMessage;
 
+/// <summary>Page to app: 不用處理 on the failure card of the conversation, next to 再試一次 (chat-failure-dismiss).</summary>
+public sealed record DismissFailureMessage(string Conversation) : BridgeMessage;
+
 /// <summary>Page to app: 開新對話 under a read-only chat.</summary>
 public sealed record NewChatMessage : BridgeMessage;
 

@@ -39,16 +39,17 @@ selection, a composer's unsent text, opened tool outputs and the draft's prompt 
 - A failed chat shows 失敗 and 再試一次 (resumes the same session; when its claude did not start or ended before it
   answered, it sends the first message again, which the chat still holds once); a chat whose Claude Code transcript is gone is
   read-only: the composer is replaced by a note and 開新對話.
-- The inbox's permission or failure of a chat without a workspace carries the chat's title; that title opens the chat
-  here (`InboxItemChat-<session id>`). Chats are kept across restarts (`<data folder>\sessions\<session id>\`).
-- While this page shows, an inbox link to a workspace's conversation (the 已送出給 agent Snackbar's 看對話 included)
+- A chat without a workspace that waits (a permission, a question, a failure) is counted in `NavChatCount`; with a group it
+  also has a row on 總覽 (`OverviewChat-<r>-<session id>`) that opens it here. 不用處理 (`chat-dismiss`, beside 再試一次 of a failed
+  chat) takes it out of both; the chat stays. Chats are kept across restarts (`<data folder>\sessions\<session id>\`).
+- While this page shows, a link to a workspace's conversation (the 已送出給 agent Snackbar's 看對話 included)
   selects that workspace's row here instead of opening the hidden panel.
 - The shell's Snackbar (`MainSnackbar`) keeps to the bottom of the list pane on this page, as wide as the pane, its
   action on its own line below the text: the middle is a WebView2, which covers native overlays. Elsewhere it spans
   the main area. Closing or restarting the app counts a working chat as an agent at work.
 
 ## Entry points
-- `NavChat` (rail), Ctrl+N anywhere, `InboxItemChat-<session id>` (inbox item of a chat without a workspace).
+- `NavChat` (rail), Ctrl+N anywhere, `OverviewChat-<r>-<session id>` (a waiting chat without a workspace).
 
 ## Native AutomationIds
 
@@ -75,9 +76,12 @@ them with `[System.Windows.Forms.SendKeys]::SendWait('^n')` after `Add-Type -Ass
 
 ### chats.new-in-main, chats.link-workspace, chats.list, chats.draft, chats.draft-new-empty, chats.draft-switch, chats.draft-order, chats.draft-delete, chats.draft-send, chats.kept, chats.delete, chats.search, chats.search-without-chats, chats.failed-readonly  [auto]
 - `dotnet test -c Release --filter "AC=<case id>"` (ChatsTests, ChatsViewModelTests, ChatHistoryTests,
-  ClaudeTranscriptsTests). The page client, the bridge's conversation key and the inbox link have their own tests
-  (ChatPageViewModelTests, ConversationKeyTests, InboxChatLinkTests, ChatStartFailureTests). Several drafts:
+  ClaudeTranscriptsTests). The page client, the bridge's conversation key and the row's link have their own tests
+  (ChatPageViewModelTests, ConversationKeyTests, ChatOfRowTests, ChatStartFailureTests). Several drafts:
   ChatsDraftsTests.
+
+### chats.dismiss-failure  [auto]
+- `dotnet test -c Release --filter "AC=chats.dismiss-failure"` (OneListActionsTests, ChatPageViewModelTests).
 
 ### chats.enter-parse / chats.link-on-enter / chats.link-on-enter-later / chats.link-only-chats  [auto]
 - `dotnet test -c Release --filter "AC=<case id>"` (WorktreeEnteredParseTests, WorktreeLinkTests,

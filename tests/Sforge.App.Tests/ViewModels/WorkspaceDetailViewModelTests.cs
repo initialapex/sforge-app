@@ -68,10 +68,10 @@ public sealed class WorkspaceDetailViewModelTests
         var page = _h.Create();
         page.Open("w1");
 
-        main.ShowNavigationItemCommand.Execute(main.NavigationItems[1]);
+        main.ShowNavigationItemCommand.Execute(main.NavigationItems[0]);
 
         Assert.Equal(typeof(WorkspacesViewModel), _h.Navigation.Requested[^1]);
-        Assert.Same(main.NavigationItems[1], main.SelectedNavigationItem);
+        Assert.Same(main.NavigationItems[0], main.SelectedNavigationItem);
     }
 
     // ---------- detail.default-tab ----------

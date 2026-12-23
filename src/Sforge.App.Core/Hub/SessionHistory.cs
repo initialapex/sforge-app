@@ -81,6 +81,7 @@ public sealed class SessionHistory : IDisposable
             AgentSessionOpened opened => () => Open(opened, state),
             ChatHidden hidden => () => Append(hidden.SessionId, hidden),
             PendingTaskRemoved removed => () => Append(removed.SessionId, removed),
+            TaskDispatched dispatched => () => Append(dispatched.SessionId, dispatched),
             ChatDeleted deleted => () => Forget(deleted.SessionId),
             AgentSessionEnded ended => () => Append(ended.SessionId, ended),
             AgentFailureDismissed dismissed => () => Append(dismissed.SessionId, dismissed),
@@ -326,6 +327,7 @@ public sealed class SessionHistory : IDisposable
                     new JsonDerivedType(typeof(PermissionResolved), "answer"),
                     new JsonDerivedType(typeof(ChatHidden), "hidden"),
                     new JsonDerivedType(typeof(PendingTaskRemoved), "pendingRemoved"),
+                    new JsonDerivedType(typeof(TaskDispatched), "dispatched"),
                 },
             };
         }

@@ -65,7 +65,7 @@ public partial class App : Application
         await _host.StartAsync();
 
         // Permission prompts of the claude sessions this app starts arrive on this pipe (APP-22). AgentSessions
-        // subscribes to the broker when it is created: create it first, so every prompt reaches the hub (inbox). It also
+        // subscribes to the broker when it is created: create it first, so every prompt reaches the hub. It also
         // opens the tasks that those sessions ask the broker for (open_task); it needs the broker, so it is given here.
         var sessions = _host.Services.GetRequiredService<AgentSessions>();
         var broker = _host.Services.GetRequiredService<PermissionBroker>();
@@ -281,10 +281,11 @@ public partial class App : Application
             new RepositoryWatcher(),
             sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton<OpenGroup>();
+        services.AddSingleton<ICollapsedRepositories>(sp => new CollapsedRepositories(options.DataRoot, sp.GetRequiredService<IFileSystem>()));
         services.AddSingleton<IOpenGroup>(sp => sp.GetRequiredService<OpenGroup>());
         services.AddSingleton<IReferenceSource>(sp => sp.GetRequiredService<OpenGroup>());
 
-        // The inbox's services (APP-15, APP-22): the app's agent sessions and their permission prompts, the merge
+        // The services behind what waits (APP-15, APP-22): the app's agent sessions and their permission prompts, the merge
         // check of workspaces in phase pr, and sforge close.
         services.AddSingleton(sp => new AgentSessions(
             sp.GetRequiredService<ForgeHub>(),
@@ -311,14 +312,14 @@ public partial class App : Application
         services.AddSingleton<Func<string, WorkspaceAbandonDialogViewModel>>(sp => workspaceId =>
             ActivatorUtilities.CreateInstance<WorkspaceAbandonDialogViewModel>(sp, workspaceId));
         // 已結束 of the workspace list and its read-only detail read the archive with sforge archive (archive-reads).
-        services.AddSingleton<IArchiveReader, ArchiveReader>();
+        services.AddSingleton<IArchiveReader>(sp => new ArchiveReader(
+            sp.GetRequiredService<IProcessRunner>(),
+            async (repository, cancellationToken) => (await sp.GetRequiredService<SforgeExeLocator>().LocateAsync(options.Sforge, repository, cancellationToken)).Path));
         // The Issues page reads and creates the tracker's issues with sforge issue; issues.json keeps 只看指派給我.
         services.AddSingleton<IIssueSource, IssueSource>();
         services.AddSingleton(sp => new IssueSettings(options.DataRoot, sp.GetRequiredService<IFileSystem>()));
 
-        // Pages. The inbox subscribes to the hub once, so it lives as long as the app.
-        services.AddSingleton<InboxViewModel>();
-        // The workspace list subscribes to the hub once, so it lives as long as the app. Its new-task box starts chats
+        // Pages. The workspace list subscribes to the hub once, so it lives as long as the app. Its new-task box starts chats
         // only where the environment check found Claude Code.
         services.AddSingleton<ClaudeAvailability>();
         services.AddSingleton<IClaudeAvailability>(sp => sp.GetRequiredService<ClaudeAvailability>());
@@ -333,7 +334,12 @@ public partial class App : Application
             sp.GetRequiredService<ILinkOpener>(),
             sp.GetRequiredService<IConversations>(),
             sp.GetRequiredService<IAgentSessions>(),
-            sp.GetRequiredService<IClaudeAvailability>()));
+            sp.GetRequiredService<IClaudeAvailability>(),
+            sp.GetRequiredService<IOpenGroup>(),
+            sp.GetRequiredService<IWorkspaceCloser>(),
+            sp.GetRequiredService<ICollapsedRepositories>(),
+            sp.GetRequiredService<IFileSystem>(),
+            sp.GetRequiredService<INotificationService>()));
         // The workspace detail (screen D) shows one workspace at a time and subscribes once, like the list. Its 規格
         // tab keeps line comments in the worktree's .sforge/review.json (feature F).
         services.AddSingleton<IReviewStore, ReviewStore>();
@@ -346,10 +352,6 @@ public partial class App : Application
         services.AddSingleton<IMockupCapture, MockupCapture>();
         services.AddSingleton<WorkspaceDetailViewModel>();
         services.AddSingleton<IWorkspaceOpener>(sp => sp.GetRequiredService<WorkspaceDetailViewModel>());
-        // An inbox card from a line comment opens the comment's thread on the 規格 tab (inbox-source).
-        services.AddSingleton<ISpecThreadOpener>(sp => sp.GetRequiredService<WorkspaceDetailViewModel>());
-        // An inbox item of a review stop opens the tab where the stop is answered (stop-in-inbox).
-        services.AddSingleton<IReviewStopOpener>(sp => sp.GetRequiredService<WorkspaceDetailViewModel>());
         // The 對話 page subscribes once too; Claude Code's transcripts tell which chats can only be read.
         services.AddSingleton<IClaudeTranscripts>(_ => new ClaudeTranscripts(new SystemEnvironmentSource()));
         services.AddSingleton<ChatsViewModel>();
@@ -383,7 +385,8 @@ public partial class App : Application
                 sp.GetRequiredService<IFileSystem>(),
                 sp.GetRequiredService<Localizer>()),
             sp.GetRequiredService<OverviewViewModel>(),
-            sp.GetRequiredService<IOverviewTargets>()));
+            sp.GetRequiredService<IOverviewTargets>(),
+            sp.GetRequiredService<WorkspacesViewModel>()));
 
         return builder.Build();
     }

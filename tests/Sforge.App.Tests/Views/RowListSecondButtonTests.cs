@@ -20,9 +20,9 @@ namespace Sforge.App.Tests.Views;
 [Collection(nameof(KeyboardFocusCollection))]
 public sealed class RowListSecondButtonTests
 {
-    private const string FirstRow = "OverviewWaiting-b-stops-b1";
-    private const string FirstButton = "OverviewWaitingOpenPr-b-stops-b1";
-    private const string SecondRow = "OverviewWaiting-b-stops-b1-2";
+    private const string FirstRow = "OverviewWorkspace-b-b1";
+    private const string FirstButton = "OverviewOpenPr-b-b1";
+    private const string SecondRow = "OverviewWorkspace-b-b2";
 
     [Fact]
     public void Right_OnTheSecondButton_GoesToTheNextRow() => OnTheButton((_, _) =>
@@ -34,24 +34,24 @@ public sealed class RowListSecondButtonTests
     [Fact]
     public void ACardThatWasAnswered_LeavesTheFocusOnItsRow() => OnTheButton((h, _) =>
     {
-        // The plain question takes the place and the name of the PR card's row, without its button.
+        // The next question of the same agent is the reason of the row now, without a button.
         h.Hub.Apply(new PermissionResolved("pr", GroupHarness.Now) { Answer = PermissionAnswer.AllowOnce });
         Drain();
 
-        Assert.Null(Assert.Single(h.Overview.Waiting).OpenPrText);
+        Assert.Null(h.Overview.Workspaces.Single(w => w.AutomationId == FirstRow).OpenPrText);
         Assert.Equal(FirstRow, Focused());
     });
 
     [Fact]
     public void ARowThatMoves_KeepsTheFocusOnItsButton() => OnTheButton((h, list) =>
     {
-        list.Rows = h.Overview.Waiting.Reverse().ToList();
+        list.Rows = h.Overview.Workspaces.Reverse().ToList();
         Drain();
 
         Assert.Equal(FirstButton, Focused());
     });
 
-    // b1's agent waits on a PR card and then on a plain question; the focus is on the PR card's button.
+    // b1's agent waits on a PR card and then on a plain question, b2's on a question; the focus is on the PR card's button.
     private static void OnTheButton(Action<GroupHarness, RowList> test) => AppResources.Run(() =>
     {
         ViewLoadTests.EnsureAppResources();
@@ -59,18 +59,21 @@ public sealed class RowListSecondButtonTests
         h.Open.Open(GroupHarness.Group);
         h.Open.Enter(GroupHarness.A);
         h.Hub.Apply(new RepositoryOpened(GroupHarness.A, GroupHarness.Now));
-        h.Read(GroupHarness.B, [GroupHarness.Ws(GroupHarness.B, "b1", "pr")]);
+        h.Read(GroupHarness.B, [GroupHarness.Ws(GroupHarness.B, "b1", "pr"), GroupHarness.Ws(GroupHarness.B, "b2")]);
         var session = Guid.NewGuid();
         h.Hub.Apply(new AgentSessionOpened(session, "b1", "b1-lead", GroupHarness.Now) { Repository = GroupHarness.B });
         h.Hub.Apply(new PermissionRequested(PrCardAsk(session, "pr"), GroupHarness.Now));
         h.Hub.Apply(new PermissionRequested(Card(session, "q", "範圍", "Which scope?", "小", "大"), GroupHarness.Now));
-        Assert.Equal([FirstRow, SecondRow], h.Overview.Waiting.Select(w => w.AutomationId));
+        var other = Guid.NewGuid();
+        h.Hub.Apply(new AgentSessionOpened(other, "b2", "b2-lead", GroupHarness.Now) { Repository = GroupHarness.B });
+        h.Hub.Apply(new PermissionRequested(Card(other, "q2", "範圍", "Which scope?", "小", "大"), GroupHarness.Now));
+        Assert.Equal([FirstRow, SecondRow], h.Overview.Workspaces.Select(w => w.AutomationId));
 
         var view = new OverviewView { DataContext = h.Overview };
         using var window = new HwndSource(new HwndSourceParameters("row-list", 1100, 900) { WindowStyle = 0 }) { RootVisual = view };
         view.UpdateLayout();
         Drain();
-        var list = (RowList)view.FindName("WaitingList");
+        var list = (RowList)view.FindName("WorkspaceList");
         Assert.True(list.FocusRow(0));
         Press(Key.Right);
         Assert.Equal(FirstButton, Focused());

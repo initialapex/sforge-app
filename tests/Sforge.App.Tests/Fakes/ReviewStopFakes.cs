@@ -105,14 +105,6 @@ public sealed class FakeSketchRenderer : ISketchRenderer
     }
 }
 
-/// <summary>Records the threads the inbox asked to open on a workspace's 規格 tab.</summary>
-public sealed class FakeSpecThreadOpener : ISpecThreadOpener
-{
-    public List<(string WorkspaceId, string CommentId)> Opened { get; } = [];
-
-    public void OpenThread(string workspaceId, string commentId) => Opened.Add((workspaceId, commentId));
-}
-
 /// <summary>
 /// The detail page of workspace w1 with the review stop and sketch stores: a <see cref="DetailHarness"/>, a chat
 /// panel, conversations, the review, stop and sketch stores and the renderer. The hub gets the stop files with the

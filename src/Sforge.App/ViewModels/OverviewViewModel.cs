@@ -13,17 +13,18 @@ using Sforge.App.Services;
 namespace Sforge.App.ViewModels;
 
 /// <summary>
-/// 總覽: what waits, the workspaces and the issues of every repository of the open group (overview-page decision). It
-/// handles nothing itself: a click raises <see cref="OpenRequested"/>, except 開啟 PR, which opens the web page.
+/// 總覽: one list of the work of every repository of the open group, what waits on top (overview-list), and the issues. A
+/// click on a row raises <see cref="OpenRequested"/>; its buttons close a merged workspace, restart or dismiss a failed
+/// agent, and open the PR / MR page, all without leaving the page (overview-row-actions).
 /// </summary>
 /// <remarks>
 /// Every hub change that is not a conversation's own derives the rows again, so relative times stay current as on the
 /// other pages. The rows are records told apart by <see cref="IOverviewRow.AutomationId"/>; the View keeps the focus and
-/// the scroll position by it.
+/// the scroll position by it, and what the developer began on a row (a confirmation, an error) is kept here by it.
 /// </remarks>
 public sealed partial class OverviewViewModel : ObservableObject
 {
-    /// <summary>How many workspaces show before "show more".</summary>
+    /// <summary>How many rows that do not wait show before "show more".</summary>
     public const int WorkspacesShown = 8;
 
     /// <summary>How many issues show before "show more".</summary>
@@ -37,7 +38,6 @@ public sealed partial class OverviewViewModel : ObservableObject
     private readonly IFileSystem _files;
     private readonly Localizer _localizer;
     private readonly TimeProvider _time;
-    private readonly ILinkOpener? _links;
 
     // What the last read of the issues gave, by repository; one without an entry was not read yet.
     private readonly Dictionary<string, CliResult<IssueList>> _issueResults = new(RepositoryPaths.Comparer);
@@ -60,7 +60,10 @@ public sealed partial class OverviewViewModel : ObservableObject
         IFileSystem files,
         Localizer localizer,
         TimeProvider time,
-        ILinkOpener? links = null)
+        ILinkOpener? links = null,
+        IWorkspaceCloser? closer = null,
+        IAgentSessions? sessions = null,
+        INotificationService? notifications = null)
     {
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(groups);
@@ -71,7 +74,7 @@ public sealed partial class OverviewViewModel : ObservableObject
         _files = files;
         _localizer = localizer;
         _time = time;
-        _links = links;
+        Actions = new WorkRowActions(hub, localizer, time, () => Build(_hub.State), closer, sessions, links, notifications);
         hub.Changed += (_, e) =>
         {
             if (!e.IsConversationOnly)
@@ -101,13 +104,14 @@ public sealed partial class OverviewViewModel : ObservableObject
 
     public string CurrentText => _localizer.Get("overview.current");
 
-    public string WaitingTitle => _localizer.Get("overview.waiting");
-
-    public string WorkspacesTitle => _localizer.Get("nav.workspaces");
+    public string WorkspacesTitle => _localizer.Get("overview.work");
 
     public string IssuesTitle => _localizer.Get("nav.issues");
 
-    /// <summary>「X」的 N 個 repo 裡要你處理的事、工作區和 issue。</summary>
+    /// <summary>The buttons of the rows; what was begun on one is kept by its AutomationId.</summary>
+    public WorkRowActions Actions { get; }
+
+    /// <summary>「X」的 N 個 repo：等你的排在最上面，再來是執行中和閒置。</summary>
     [ObservableProperty]
     private string _lead = string.Empty;
 
@@ -118,12 +122,17 @@ public sealed partial class OverviewViewModel : ObservableObject
     [ObservableProperty]
     private IReadOnlyList<OverviewRepository> _repositories = [];
 
-    [ObservableProperty]
-    private IReadOnlyList<OverviewWaiting> _waiting = [];
-
-    /// <summary>The sum of the inbox counts.</summary>
+    /// <summary>How many rows of the group wait.</summary>
     [ObservableProperty]
     private int _waitingCount;
+
+    /// <summary>"N 件等你" (OverviewWaitingCount); null when nothing waits.</summary>
+    [ObservableProperty]
+    private string? _waitingText;
+
+    /// <summary>"✓ 沒有事等你。…" (OverviewNothingWaiting); null while something waits, is still read, or there is no row at all.</summary>
+    [ObservableProperty]
+    private string? _nothingWaitingText;
 
     /// <summary>"不含讀不到的 X" or "還在讀 X…"; null when every repository was read.</summary>
     [ObservableProperty]
@@ -133,18 +142,14 @@ public sealed partial class OverviewViewModel : ObservableObject
     [ObservableProperty]
     private string? _loadingText;
 
-    /// <summary>The same for 等你處理, which also needs what each workspace says: a list alone would read as "nothing waits".</summary>
-    [ObservableProperty]
-    private string? _waitingLoadingText;
-
-    /// <summary>沒有要你處理的事 when no repository has anything; null otherwise.</summary>
-    [ObservableProperty]
-    private string? _waitingEmptyText;
-
-    /// <summary>The first <see cref="WorkspacesShown"/>, or all after <see cref="ShowAllWorkspacesCommand"/>.</summary>
+    /// <summary>
+    /// Every row that waits, then the first <see cref="WorkspacesShown"/> of the others, or all after
+    /// <see cref="ShowAllWorkspacesCommand"/>.
+    /// </summary>
     [ObservableProperty]
     private IReadOnlyList<OverviewWorkspace> _workspaces = [];
 
+    /// <summary>How many rows there are, also those behind <see cref="MoreWorkspacesText"/>.</summary>
     [ObservableProperty]
     private int _workspaceCount;
 
@@ -233,6 +238,26 @@ public sealed partial class OverviewViewModel : ObservableObject
         Build(_hub.State);
     }
 
+    /// <summary>OverviewClose-…: the row asks for the confirmation.</summary>
+    [RelayCommand]
+    private void Close(OverviewWorkspace row) => Actions.AskToClose(row.AutomationId);
+
+    /// <summary>OverviewCloseCancel-….</summary>
+    [RelayCommand]
+    private void CancelClose(OverviewWorkspace row) => Actions.CancelClose(row.AutomationId);
+
+    /// <summary>OverviewCloseConfirm-…: closes the workspace in the row's repository; the app stays where it is.</summary>
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private Task ConfirmCloseAsync(OverviewWorkspace row) => Actions.CloseAsync(row.AutomationId, row.RepositoryPath, row.Id, row.Title);
+
+    /// <summary>OverviewRestart-…: starts the row's failed agent again.</summary>
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private Task RestartAsync(OverviewWorkspace row) => Actions.RestartAsync(row.AutomationId, row.FailedSessionId);
+
+    /// <summary>OverviewDismiss-…: the row's failure needs nothing.</summary>
+    [RelayCommand]
+    private void Dismiss(OverviewWorkspace row) => Actions.Dismiss(row.FailedSessionId);
+
     [RelayCommand]
     private void Edit() => EditRequested?.Invoke(this, EventArgs.Empty);
 
@@ -259,6 +284,7 @@ public sealed partial class OverviewViewModel : ObservableObject
         _isShown = false;
         _showsAllWorkspaces = false;
         _showsAllIssues = false;
+        Actions.Clear();
     }
 
     private Task ReadIssuesAsync()
@@ -267,7 +293,7 @@ public sealed partial class OverviewViewModel : ObservableObject
         _issuesBeingRead.Clear();
 
         // The card of a repository without sforge says so; its tracker is not known, so there is nothing to read.
-        var reads = (_groups.Current?.Folders ?? []).Where(IsSetUp).ToList().ConvertAll(ReadIssuesAsync);
+        var reads = (_groups.Current?.Folders ?? []).Where(f => GroupRepository.IsSetUpIn(f, _files)).ToList().ConvertAll(ReadIssuesAsync);
         Build(_hub.State);
         return Task.WhenAll(reads);
     }
@@ -312,8 +338,6 @@ public sealed partial class OverviewViewModel : ObservableObject
         }
     }
 
-    private bool IsSetUp(string repository) => _files.FileExists(Path.Combine(repository, ".sforge.json"));
-
     private void ReadBaseBranches()
     {
         _baseBranches.Clear();
@@ -355,18 +379,18 @@ public sealed partial class OverviewViewModel : ObservableObject
             return;
         }
 
-        var parts = Parts(state, group);
+        var parts = GroupRepository.Of(state, group, _files);
         Lead = _localizer.Format("overview.lead", parts.Count, group.Name);
-        BuildWaiting(state, group, parts);
-        BuildWorkspaces(parts);
+        BuildWorkspaces(state, group, parts);
         BuildIssues(parts);
         Repositories = [.. parts.Select(Card)];
         Note = NoteOf(parts, p => p.IsReading, p => p.IsUnreadable);
         LoadingText = LoadingOf(parts, p => p.IsReading, p => p.IsUnreadable);
-        var unsettled = parts.Count(p => p.IsReading || p.IsUnsettled);
-        WaitingLoadingText = LoadingText
-            ?? (Waiting.Count == 0 && unsettled > 0 ? _localizer.Format("overview.loading", unsettled) : null);
-        WaitingEmptyText = WaitingLoadingText is null && Waiting.Count == 0 ? _localizer.Get("inbox.empty") : null;
+
+        // A list alone, without what each workspace says, would read as "nothing waits".
+        NothingWaitingText = LoadingText is null && WaitingCount == 0 && WorkspaceCount > 0 && !parts.Any(p => p.IsReading || p.IsUnsettled)
+            ? _localizer.Get("overview.nothingWaiting")
+            : null;
         WorkspacesEmptyText = LoadingText is null && WorkspaceCount == 0 ? _localizer.Get("overview.workspacesEmpty") : null;
         RefreshText = RefreshTextOf(state, parts);
         BuildAgentsRead(group, parts);
@@ -375,66 +399,18 @@ public sealed partial class OverviewViewModel : ObservableObject
     private void Clear()
     {
         Repositories = [];
-        Waiting = [];
         WaitingCount = 0;
+        WaitingText = null;
         Workspaces = [];
         WorkspaceCount = 0;
         Issues = [];
         IssueCount = 0;
-        WaitingLoadingText = null;
-        (Note, LoadingText, WaitingEmptyText, WorkspacesEmptyText, MoreWorkspacesText) = (null, null, null, null, null);
+        (Note, LoadingText, NothingWaitingText, WorkspacesEmptyText, MoreWorkspacesText) = (null, null, null, null, null);
         (IssuesNote, IssuesLoadingText, IssuesEmptyText, MoreIssuesText, IssuesError) = (null, null, null, null, null);
         (Lead, RefreshText, AgentsReadText, AgentsReadTip) = (string.Empty, string.Empty, string.Empty, null);
     }
 
-    private List<Part> Parts(HubState state, RepositoryGroup group)
-    {
-        var keys = RepositoryNames.Keys(group.Folders);
-        return [.. group.Folders.Select((folder, i) =>
-        {
-            var slice = state.In(folder);
-            var inbox = slice is null ? null : InboxBuilder.Build(slice);
-
-            // A list that fails later keeps the rows it had; only what makes every later read fail too takes them away.
-            var isMissing = slice?.Error is not null && !_files.DirectoryExists(folder);
-
-            // Without sforge, sforge list does not fail: it is empty, which would read as "nothing to do".
-            var isSetUp = IsSetUp(folder);
-            return new Part(
-                keys[i],
-                folder,
-                i,
-                slice,
-                IsCurrent: RepositoryPaths.Same(folder, state.RepositoryPath),
-                IsReading: slice is null or { Loaded: false, Error: null },
-                IsUnreadable: isMissing || slice is { Loaded: true } && !isSetUp || slice is { Loaded: false, Error: not null },
-                isMissing,
-                isSetUp,
-                inbox?.Count ?? 0,
-                inbox?.ByWorkspace,
-                IsUnsettled: slice is { Loaded: true } && !isMissing && isSetUp && inbox is { IsReady: false, Count: 0 });
-        })];
-    }
-
-    private void BuildWaiting(HubState state, RepositoryGroup group, List<Part> parts)
-    {
-        var inbox = GroupInbox.Build(state, group.Folders);
-        WaitingCount = inbox.Count;
-        var rows = new List<OverviewWaiting>();
-        foreach (var item in inbox.Items)
-        {
-            if (parts.FirstOrDefault(p => RepositoryPaths.Same(p.Path, item.Repository)) is not { State: { } slice } part)
-            {
-                continue;
-            }
-
-            rows.Add(WaitingRow(part, slice, item));
-        }
-
-        Waiting = Named(rows, (row, id) => row with { AutomationId = id });
-    }
-
-    // Several prompts of one workspace, or a workspace that is listed twice: each row still needs a name of its own,
+    // A workspace or an issue that is listed twice: each row still needs a name of its own,
     // which the list keeps its control and the focus by.
     private static List<T> Named<T>(IEnumerable<T> rows, Func<T, string, T> rename)
         where T : IOverviewRow
@@ -455,114 +431,58 @@ public sealed partial class OverviewViewModel : ObservableObject
         return named;
     }
 
-    private OverviewWaiting WaitingRow(Part part, HubState state, GroupInboxItem item)
+    private void BuildWorkspaces(HubState state, RepositoryGroup group, List<GroupRepository> parts)
     {
-        var (detail, isError, at) = Describe(item.Item);
-        var session = item.Item.WorkspaceId is null ? SessionOf(state, item.Item) : null;
-        var workspace = state.Workspaces.FirstOrDefault(w => w.Id == item.Item.WorkspaceId);
-        var section = item.Section.ToString().ToLowerInvariant();
-        var card = item.Item is PermissionItem { Permission.Ask.Questions: { } questions } ? PrCard.Read(questions) : null;
-        return new OverviewWaiting(
-            part.Key,
-            item.Section,
-            $"OverviewWaiting-{part.Key}-{section}-{item.Item.WorkspaceId ?? session?.SessionId.ToString("D")}",
-            workspace?.Title ?? (session is not null ? ChatsViewModel.TitleOf(state, session) : item.Item.WorkspaceId ?? string.Empty),
-            _localizer.Get("inbox.section." + section),
-            detail,
-            isError,
-            Ago(at ?? (workspace is null ? null : WorkspaceStatus.Of(state, workspace).At)),
-            Open(new InboxTarget(part.Path, item.Section, item.Item.WorkspaceId, session?.SessionId)))
-        {
-            OpenPrText = QuestionItemViewModel.OpenPrTextOf(card, _localizer),
-            OpenPrCommand = card?.Url is { } url ? new RelayCommand(() => _links?.Open(url)) : null,
-        };
-    }
-
-    // The one line of a row: what the inbox item says first.
-    private (string Detail, bool IsError, DateTimeOffset? At) Describe(InboxItem item) => item switch
-    {
-        PermissionItem { Permission: { Ask.Questions: { } questions } asked } => (_localizer.Format("ask.title", questions.Count), false, asked.At),
-        PermissionItem permission => (
-            _localizer.Format("overview.permission", FirstLine(ConversationText.Permission(permission.Permission.Ask, _localizer).CommandText)),
-            false,
-            permission.Permission.At),
-        FailedSessionItem failed => (_localizer.Format("overview.runFailed", failed.Session.ExitCode ?? 0), true, failed.Session.At),
-        TerminalWaitItem terminal => (_localizer.Get("inbox.terminal.title"), false, terminal.At),
-        ReviewStopItem stop => (ReviewStopTexts.Sentence(_localizer, stop.Stop, stop.LowConfidenceCount), false, ReviewStopTexts.RequestedAt(stop.Stop)),
-        DecisionGroupItem group => (_localizer.Format("inbox.decide.count", group.Cards.Count), false, group.Workspace.ActivityUpdatedAt),
-        VerifyItem verify => (_localizer.Format("overview.verify", verify.ManualCaseIds.Count), false, verify.Workspace.ActivityUpdatedAt),
-        CloseItem close => (
-            _localizer.Format("overview.merged", close.BaseBranch ?? _localizer.Get("inbox.close.baseUnknown")),
-            false,
-            close.Workspace.ActivityUpdatedAt),
-        _ => throw new ArgumentException($"The overview does not know the item {item.GetType().Name}.", nameof(item)),
-    };
-
-    private static AgentSessionInfo? SessionOf(HubState state, InboxItem item) => item switch
-    {
-        PermissionItem permission => state.Sessions.FirstOrDefault(s => s.SessionId == permission.Permission.Ask.SessionId),
-        FailedSessionItem failed => failed.Session,
-        _ => null,
-    };
-
-    private void BuildWorkspaces(List<Part> parts)
-    {
-        var all = Named(parts
-            .Where(p => p is { State: not null, IsUnreadable: false })
-            .SelectMany(p => p.State!.Workspaces.Select(w => (Part: p, Workspace: w, Attention: WorkspaceAttention.Of(p.State, w, p.State.Details.GetValueOrDefault(w.Id)))))
-            .Select(x => (x.Part, x.Workspace, x.Attention, At: x.Attention.Status.At ?? x.Workspace.ActivityUpdatedAt))
-            .OrderBy(x => Rank(x.Attention.Activity))
-            .ThenByDescending(x => x.At ?? DateTimeOffset.MinValue)
-            .Select(x => WorkspaceRow(x.Part, x.Workspace, x.Attention, x.At)),
+        var listed = WorkRows.Of(state, group.Folders);
+        var all = Named(
+            from row in listed
+            let part = parts.First(p => RepositoryPaths.Same(p.Path, row.Repository))
+            where part.State is not null && part.Shows(row.Row)
+            select RowOf(part, part.State!, row.Row),
             (row, id) => row with { AutomationId = id });
+        Actions.KeepOnly(all, r => r.AutomationId);
+        all = all.ConvertAll(r => Actions.WithState(r.AutomationId, r));
+        var waiting = all.Count(r => r.IsWaiting);
+        WaitingCount = waiting;
+        WaitingText = waiting > 0 ? _localizer.Format("overview.waits", waiting) : null;
         WorkspaceCount = all.Count;
-        Workspaces = _showsAllWorkspaces ? all : [.. all.Take(WorkspacesShown)];
-        MoreWorkspacesText = MoreText(all.Count, WorkspacesShown, _showsAllWorkspaces);
+        Workspaces = _showsAllWorkspaces ? all : [.. all.Take(waiting + WorkspacesShown)];
+        MoreWorkspacesText = MoreText(all.Count - waiting, WorkspacesShown, _showsAllWorkspaces);
     }
 
-    private static int Rank(SessionActivity activity) => activity switch
+    private OverviewWorkspace RowOf(GroupRepository part, HubState state, WorkRow row)
     {
-        SessionActivity.Working => 0,
-        SessionActivity.Waiting => 1,
-        SessionActivity.Failed => 2,
-        _ => 3,
-    };
-
-    private OverviewWorkspace WorkspaceRow(Part part, WorkspaceInfo workspace, WorkspaceAttention attention, DateTimeOffset? at)
-    {
-        var key = WorkspacesViewModel.StateKey(attention.Activity);
-        var state = _localizer.Get("workspaces.state." + key);
-        return new OverviewWorkspace(
+        var workspace = row.WorkspaceId is null ? null : state.Workspaces.First(w => w.Id == row.WorkspaceId);
+        var session = row.SessionId is { } id ? state.Sessions.FirstOrDefault(s => s.SessionId == id) : null;
+        var last = workspace is not null ? row.Attention?.Status.At ?? workspace.ActivityUpdatedAt
+            : session is not null ? WorkspaceSessions.LastActivityAt(state, session)
+            : null;
+        var key = row.WorkspaceId ?? row.SessionId?.ToString("D") ?? string.Empty;
+        return Actions.Describe(new OverviewWorkspace(
             part.Key,
-            workspace.Id,
-            $"OverviewWorkspace-{part.Key}-{workspace.Id}",
-            workspace.Title,
-            WorkspacesViewModel.PhaseText(workspace.Phase),
-            attention.Activity,
-            ReasonOf(attention, part.ByWorkspace?.GetValueOrDefault(workspace.Id)) is { } reason ? state + " · " + reason : state,
-            Ago(at),
-            Open(new WorkspaceTarget(part.Path, workspace.Id)))
+            key,
+            $"Overview{OverviewWorkspace.NameOf(row.Kind)}-{part.Key}-{key}",
+            workspace?.Title ?? (session is null ? string.Empty : ChatsViewModel.TitleOf(state, session)),
+            workspace is null ? string.Empty : WorkspacesViewModel.PhaseText(workspace.Phase),
+            row.Activity,
+            Ago(WorkRowTexts.Since(row) ?? last),
+            Open(WorkRowTexts.Target(part.Path, row)))
         {
-            StateKey = key,
-            Segments = WorkspacesViewModel.Segments(workspace.Phase),
-        };
+            Kind = row.Kind,
+            SessionId = row.SessionId,
+            RepositoryPath = part.Path,
+            KindText = row.Kind switch
+            {
+                WorkRowKind.Chat => _localizer.Get("overview.kind.chat"),
+                WorkRowKind.NewTask => _localizer.Get("overview.kind.newTask"),
+                _ => null,
+            },
+            StatusText = row is { Kind: WorkRowKind.NewTask, IsWaiting: false } ? _localizer.Get("workspaces.pending.creating") : null,
+            Segments = workspace is null ? [] : WorkspacesViewModel.Segments(workspace.Phase),
+        }, row);
     }
 
-    // What a workspace waits for, as the badge of the workspace list says it (stop-reason-place, overview-other-reasons);
-    // null when no badge does.
-    private string? ReasonOf(WorkspaceAttention attention, WorkspaceInboxCounts? counts) => attention.Rule switch
-    {
-        AttentionRule.Prompt => Count("workspaces.badge.permission", counts?.Permissions),
-        AttentionRule.MockupStop => ReviewStopTexts.Badge(_localizer, attention.MockupStop!, attention.LowConfidence),
-        AttentionRule.SpecStop => ReviewStopTexts.Badge(_localizer, attention.SpecStop!, attention.LowConfidence),
-        AttentionRule.Open => Count("workspaces.badge.decide", counts?.Decisions),
-        AttentionRule.ManualCases => Count("workspaces.badge.verify", counts?.ManualCases),
-        _ => null,
-    };
-
-    private string? Count(string key, int? count) => count > 0 ? _localizer.Format(key, count) : null;
-
-    private void BuildIssues(List<Part> parts)
+    private void BuildIssues(List<GroupRepository> parts)
     {
         var all = Named(parts
             .Where(p => !p.IsUnreadable)
@@ -580,9 +500,9 @@ public sealed partial class OverviewViewModel : ObservableObject
         Issues = _showsAllIssues ? all : [.. all.Take(IssuesShown)];
         MoreIssuesText = MoreText(all.Count, IssuesShown, _showsAllIssues);
 
-        bool IsReading(Part part) => !part.IsUnreadable && !_issueResults.ContainsKey(part.Path);
-        bool IsFailed(Part part) => !part.IsUnreadable && _issueResults.TryGetValue(part.Path, out var result) && result.Value is null;
-        bool IsWithout(Part part) => part.IsUnreadable || IsFailed(part);
+        bool IsReading(GroupRepository part) => !part.IsUnreadable && !_issueResults.ContainsKey(part.Path);
+        bool IsFailed(GroupRepository part) => !part.IsUnreadable && _issueResults.TryGetValue(part.Path, out var result) && result.Value is null;
+        bool IsWithout(GroupRepository part) => part.IsUnreadable || IsFailed(part);
         var errors = parts.Where(IsFailed).Select(p => _localizer.Format("overview.issuesFailed", p.Key, _issueResults[p.Path].Message)).ToList();
         IssuesError = errors.Count > 0 ? string.Join(Environment.NewLine, errors) : null;
         IssuesNote = NoteOf(parts, IsReading, IsWithout);
@@ -590,9 +510,9 @@ public sealed partial class OverviewViewModel : ObservableObject
         IssuesEmptyText = IssuesLoadingText is null && all.Count == 0 ? _localizer.Get("overview.issuesEmpty") : null;
     }
 
-    private OverviewRepository Card(Part part)
+    private OverviewRepository Card(GroupRepository part)
     {
-        var isWaiting = part is { IsReading: false, IsUnreadable: false, Count: > 0 };
+        var isWaiting = part is { IsReading: false, IsUnreadable: false, WaitingCount: > 0 };
         var switchText = part.Place < 9
             ? _localizer.Format("overview.switchKey", part.Key, "Ctrl+" + (part.Place + 1))
             : _localizer.Format("overview.switch", part.Key);
@@ -602,27 +522,22 @@ public sealed partial class OverviewViewModel : ObservableObject
             part.IsCurrent,
             part.IsUnreadable,
             part.IsMissing,
-            part.Count,
-            part.IsUnreadable ? UnreadableText(part)
+            part.WaitingCount,
+            part.IsUnreadable ? part.UnreadableText(_localizer)
                 : part.IsReading || part.IsUnsettled ? _localizer.Get("overview.reading")
-                : isWaiting ? _localizer.Format("overview.waits", part.Count)
+                : isWaiting ? _localizer.Format("overview.waits", part.WaitingCount)
                 : _localizer.Get("overview.noWaits"),
             part.IsReading || part.IsUnreadable ? string.Empty : CountsText(part),
             part.IsMissing ? new RelayCommand(Edit) : Open(new RepositoryTarget(part.Path)))
         {
             IsReading = part.IsReading || part.IsUnsettled,
             IsWaiting = isWaiting,
-            GoToText = !part.IsUnreadable ? null : _localizer.Get(part.IsMissing ? "overview.toEdit" : "overview.toCheck"),
+            GoToText = part.FixText(_localizer),
             ToolTipText = part.IsUnreadable ? part.Path : switchText,
         };
     }
 
-    private string UnreadableText(Part part) =>
-        part.IsMissing ? _localizer.Get("overview.missing")
-        : !part.IsSetUp ? _localizer.Get("overview.notSetUp")
-        : _localizer.Format("overview.failed", part.State?.Error ?? string.Empty);
-
-    private string CountsText(Part part)
+    private string CountsText(GroupRepository part)
     {
         var count = part.State!.Workspaces.Count;
         var workspaces = count > 0 ? _localizer.Format("start.workshops", count) : _localizer.Get("start.noWorkshops");
@@ -631,13 +546,13 @@ public sealed partial class OverviewViewModel : ObservableObject
     }
 
     // A repository that is still read comes before one that cannot be read: its numbers are about to change.
-    private string? NoteOf(List<Part> parts, Func<Part, bool> isReading, Func<Part, bool> isWithout) =>
+    private string? NoteOf(List<GroupRepository> parts, Func<GroupRepository, bool> isReading, Func<GroupRepository, bool> isWithout) =>
         LoadingOf(parts, isReading, isWithout) is not null ? null
         : parts.Any(isReading) ? _localizer.Format("overview.late", Names(parts.Where(isReading)))
         : parts.Any(isWithout) ? _localizer.Format("overview.without", Names(parts.Where(isWithout)))
         : null;
 
-    private string? LoadingOf(List<Part> parts, Func<Part, bool> isReading, Func<Part, bool> isWithout)
+    private string? LoadingOf(List<GroupRepository> parts, Func<GroupRepository, bool> isReading, Func<GroupRepository, bool> isWithout)
     {
         var reading = parts.Count(isReading);
         return reading > 0 && parts.All(p => isReading(p) || isWithout(p)) ? _localizer.Format("overview.loading", reading) : null;
@@ -648,21 +563,12 @@ public sealed partial class OverviewViewModel : ObservableObject
         : showsAll ? _localizer.Format("overview.less", shown)
         : _localizer.Format("overview.more", count - shown);
 
-    // The oldest read counts: the page is no newer than that. A read that failed after a good one says so.
-    private string RefreshTextOf(HubState state, List<Part> parts)
-    {
-        if (_isRefreshing || _issuesBeingRead.Count > 0 || state.Refreshing || parts.Any(p => p.IsReading))
-        {
-            return _localizer.Get("workspaces.refreshing");
-        }
+    private string RefreshTextOf(HubState state, List<GroupRepository> parts) =>
+        _isRefreshing || _issuesBeingRead.Count > 0 || state.Refreshing || parts.Any(p => p.IsReading)
+            ? _localizer.Get("workspaces.refreshing")
+            : GroupRepository.RefreshText(parts, _localizer, _time);
 
-        var readable = parts.Where(p => p is { IsUnreadable: false, State: not null }).Select(p => p.State!).ToList();
-        return readable.Min(s => s.RefreshedAt) is { } at
-            ? _localizer.Format(readable.Any(s => s.Error is not null) ? "issues.refreshFailed" : "workspaces.refreshed", Ago(at))
-            : string.Empty;
-    }
-
-    private void BuildAgentsRead(RepositoryGroup group, List<Part> parts)
+    private void BuildAgentsRead(RepositoryGroup group, List<GroupRepository> parts)
     {
         var others = parts.Where(p => p is { IsCurrent: false, IsMissing: false }).ToList();
         var bases = others.Select(p => _baseBranches.GetValueOrDefault(p.Path, DefaultBase)).ToList();
@@ -677,30 +583,9 @@ public sealed partial class OverviewViewModel : ObservableObject
 
     private RelayCommand Open(OverviewTarget target) => new(() => OpenRequested?.Invoke(this, target));
 
-    private string Names(IEnumerable<Part> parts) => Join(parts.Select(p => p.Key));
+    private string Names(IEnumerable<GroupRepository> parts) => Join(parts.Select(p => p.Key));
 
     private string Join(IEnumerable<string> names) => string.Join(_localizer.Get("inbox.verify.separator"), names);
 
     private string Ago(DateTimeOffset? at) => at is { } time ? WorkspacesViewModel.Ago(_localizer, _time, time) : string.Empty;
-
-    private static string FirstLine(string? text) => text?.Split('\n', 2)[0].TrimEnd() ?? string.Empty;
-
-    // One repository of the group as this build of the page sees it; State is null while the hub does not hold it.
-    private sealed record Part(
-        string Key,
-        string Path,
-        int Place,
-        HubState? State,
-        bool IsCurrent,
-        bool IsReading,
-        bool IsUnreadable,
-        bool IsMissing,
-        bool IsSetUp,
-        int Count,
-
-        // What the badges of the workspace list count.
-        IReadOnlyDictionary<string, WorkspaceInboxCounts>? ByWorkspace,
-
-        // Listed, but the workspaces are still being read and nothing has shown up that waits.
-        bool IsUnsettled);
 }

@@ -2,7 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace Sforge.App.ViewModels;
 
-/// <summary>One destination of the navigation rail, with an optional count (the inbox's, rail-count decision).</summary>
+/// <summary>One destination of the navigation rail, with an optional count of what waits (count-scope).</summary>
 public sealed partial class NavigationItem(string title, string icon, string automationId, Action navigate) : ObservableObject
 {
     public string Title { get; } = title;
@@ -17,14 +17,22 @@ public sealed partial class NavigationItem(string title, string icon, string aut
     [NotifyPropertyChangedFor(nameof(HasCount))]
     private int _count;
 
-    /// <summary>The name screen readers read: the title, plus the count when there is one ("收件匣，9 件待處理").</summary>
+    /// <summary>The name screen readers read: the title, plus the count when there is one ("總覽，6 件等你").</summary>
     [ObservableProperty]
     private string _accessibleName = title;
 
     public bool HasCount => Count > 0;
 
-    /// <summary>The shortcut that shows the page; null when it has none.</summary>
-    public string? ToolTipText { get; init; }
+    /// <summary>
+    /// True when another item's number includes this one's: it is drawn hollow, so that nobody adds the two up
+    /// (count-scope).
+    /// </summary>
+    [ObservableProperty]
+    private bool _isCountIncluded;
+
+    /// <summary>What the count means, and the shortcut that shows the page; null when there is neither.</summary>
+    [ObservableProperty]
+    private string? _toolTipText;
 
     public void Navigate() => navigate();
 }

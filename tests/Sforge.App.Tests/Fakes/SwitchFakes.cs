@@ -25,7 +25,7 @@ public sealed class SwitchHarness : IDisposable
 
     private readonly ThemeService _theme = new(new FakeWindowsThemeSource(appsUseLightTheme: true), new NullThemeApplier());
 
-    public SwitchHarness(string phase = "implement")
+    public SwitchHarness(string phase = "implement", int asks = 2)
     {
         Sessions = new AgentSessions(Hub, spec => Add(new HeldClaude(spec) { SendGate = SendGate, StopGate = StopGate, StartError = StartError }), new NoPermissions(), Time);
         Abandoner = new WorkspaceAbandoner(Runner, new FakeWorkspaceSource());
@@ -33,17 +33,16 @@ public sealed class SwitchHarness : IDisposable
         Hub.Apply(new GroupOpened([A, B], Now));
         Switch(A);
         Hub.Apply(new WorkspacesListed([Ws(A, phase)], Now));
-        Hub.Apply(new DetailsRead(Id, Detail.Req, Detail.Verify, Now));
+        var detail = GroupHarness.Asks(Id, asks);
+        Hub.Apply(new DetailsRead(Id, detail.Req, detail.Verify, Now));
         Hub.Apply(new MergesChecked(phase == "pr" ? [Id] : [], Now));
-        Hub.Apply(new RepositoryRead(B, [Ws(B, phase)], true, Now, null, new Dictionary<string, WorkspaceDetail> { [Id] = Detail }, phase == "pr" ? [Id] : [], Now));
+        Hub.Apply(new RepositoryRead(B, [Ws(B, phase)], true, Now, null, new Dictionary<string, WorkspaceDetail> { [Id] = detail }, phase == "pr" ? [Id] : [], Now));
         _theme.Start();
         Panel = new ChatPanelViewModel(_theme, Localizer, Hub, Sessions, Sessions, new FakeLinkOpener(), Time);
         Panel.Attach(Page);
         Page.Receive(new ReadyMessage());
         Page.Receive(new InitAckMessage(AppTheme.Light, "zh-TW", 1));
     }
-
-    private static WorkspaceDetail Detail { get; } = GroupHarness.Asks(Id, 2);
 
     public ForgeHub Hub { get; } = new(null);
 
@@ -102,8 +101,10 @@ public sealed class SwitchHarness : IDisposable
 
     public ReviewDraft? DraftIn(string repository) => Hub.State.In(repository)!.Drafts.GetValueOrDefault(Id);
 
-    public InboxViewModel Inbox() =>
-        new(Hub, Sessions, Closer, new FakeClipboard(), Notifications, new FakeFolderOpener(), Localizer, Time, Panel, Sessions);
+    public WorkspaceDetailViewModel DetailPage() =>
+        new(
+            Hub, new FakeWorkspaceDetailSource(), Navigation, new RecordingFolderOpener(), new FakeTerminalLauncher(), Localizer, Time, Panel, null,
+            Sessions, Notifications, null, null, null, null, sessions: Sessions, closer: Closer);
 
     public void Dispose() => _theme.Dispose();
 

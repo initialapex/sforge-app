@@ -5,8 +5,7 @@
                     xmlns:vm="clr-namespace:Sforge.App.ViewModels"
                     xmlns:md="clr-namespace:Sforge.App.Views.Markdown">
 
-    <!-- The decision cards of one workspace and the actions under them, shared by the inbox and the 規格 tab
-         (open-reuses-inbox-card, open-group-shared). DecisionGroupBody shows a DecisionGroupViewModel. -->
+    <!-- The decision cards of one workspace and the hint above them, on the 規格 tab (open-group-shared). DecisionGroupBody shows a DecisionGroupViewModel. -->
 
     <!-- A container UI Automation can see (a Grid or StackPanel has no automation peer), drawing only its content. -->
     <Style x:Key="DecisionCard.AutomationGroup" TargetType="GroupBox">
@@ -86,18 +85,6 @@
         <Setter Property="Padding" Value="14,0" />
         <Setter Property="Margin" Value="8,0,0,0" />
     </Style>
-    <!-- The default button of the group: Enter presses it while the focus is inside the group (its GroupBox), so the
-         items of a page never compete for Enter. -->
-    <Style x:Key="DecisionCard.DefaultAction" TargetType="Button" BasedOn="{StaticResource MaterialDesignRaisedButton}">
-        <Setter Property="Height" Value="36" />
-        <Setter Property="Padding" Value="14,0" />
-        <Setter Property="Margin" Value="8,0,0,0" />
-        <Style.Triggers>
-            <DataTrigger Binding="{Binding IsKeyboardFocusWithin, RelativeSource={RelativeSource AncestorType=GroupBox}}" Value="True">
-                <Setter Property="IsDefault" Value="True" />
-            </DataTrigger>
-        </Style.Triggers>
-    </Style>
 
     <!-- A small text link of a card: 來自留言 c<n> · <line> ›, 也在 待決定 ›. -->
     <Style x:Key="DecisionCard.Link" TargetType="Button" BasedOn="{StaticResource MaterialDesignFlatButton}">
@@ -143,7 +130,7 @@
                                 <TextBlock Text="{Binding StateText}"
                                            AutomationProperties.AutomationId="{Binding Key, StringFormat='InboxCardState-{0}'}" />
                             </Border>
-                            <!-- An entry from a line comment (line-question, inbox-source): the comment and its line, a link
+                            <!-- An entry from a line comment (line-question): the comment and its line, a link
                                  to its thread on the 規格 tab. -->
                             <Button DockPanel.Dock="Right" Style="{StaticResource DecisionCard.Link}" Margin="8,0,8,0"
                                     Content="{Binding SourceText}" ContentStringFormat="{}{0} ›" Command="{Binding OpenSourceCommand}"
@@ -351,8 +338,7 @@
     </DataTemplate>
 
     <!-- The cards of a DecisionGroupViewModel with what goes with them: without an app session the hint where to
-         answer before the cards; with one, 已送出 or 無法送出 and 送出回答 after them, or the confirmation beside a
-         terminal's agent. -->
+         answer before the cards. The answers go with 送出 review. -->
     <DataTemplate x:Key="DecisionGroupBody" DataType="{x:Type vm:DecisionGroupViewModel}">
         <StackPanel>
             <!-- Read-only: where to answer, before the cards. -->
@@ -377,47 +363,6 @@
                     </Style>
                 </ItemsControl.ItemContainerStyle>
             </ItemsControl>
-            <StackPanel Visibility="{Binding ShowsActions, Converter={StaticResource BooleanToVisibilityConverter}}">
-                <!-- Beside a terminal's agent: the composer's warning in place of the actions row. 取消 is the
-                     default, as in the composer, and Esc cancels. -->
-                <Border CornerRadius="8" Margin="0,0,0,12" Padding="12,8" BorderThickness="1"
-                        BorderBrush="{DynamicResource App.Brush.Line}" Background="{DynamicResource App.Brush.Surface}"
-                        Visibility="{Binding IsConfirming, Converter={StaticResource BooleanToVisibilityConverter}}">
-                    <Border.InputBindings>
-                        <KeyBinding Key="Escape" Command="{Binding CancelConfirmCommand}" />
-                    </Border.InputBindings>
-                    <DockPanel>
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button Style="{StaticResource DecisionCard.Action}" Height="32" Content="{Binding ConfirmSendLabel}" Command="{Binding ConfirmSendCommand}"
-                                    AutomationProperties.AutomationId="{Binding WorkspaceId, StringFormat='InboxDecisionConfirmSend-{0}'}" />
-                            <Button Style="{StaticResource DecisionCard.DefaultAction}" Height="32" Content="{Binding ConfirmCancelLabel}" Command="{Binding CancelConfirmCommand}"
-                                    AutomationProperties.AutomationId="{Binding WorkspaceId, StringFormat='InboxDecisionConfirmCancel-{0}'}"
-                                    IsVisibleChanged="OnFocusWhenShown" />
-                        </StackPanel>
-                        <TextBlock FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center" Text="{Binding ConfirmText}"
-                                   AutomationProperties.AutomationId="{Binding WorkspaceId, StringFormat='InboxDecisionConfirm-{0}'}" />
-                    </DockPanel>
-                </Border>
-
-                <!-- 已送出 or 無法送出 on the left, 送出回答 on the right; Enter inside the group sends. -->
-                <DockPanel Margin="0,0,0,12"
-                           Visibility="{Binding IsConfirming, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
-                    <Button DockPanel.Dock="Right" Style="{StaticResource DecisionCard.DefaultAction}" Content="{Binding SendLabel}" Command="{Binding SendCommand}"
-                            AutomationProperties.AutomationId="{Binding WorkspaceId, StringFormat='InboxSendAnswers-{0}'}" />
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center"
-                                Visibility="{Binding SentText, Converter={StaticResource PresenceToVisibilityConverter}}">
-                        <materialDesign:PackIcon Kind="Check" Width="16" Height="16" Margin="0,0,4,0" VerticalAlignment="Center"
-                                                 Foreground="{DynamicResource App.Brush.Ok}" />
-                        <TextBlock FontSize="13" VerticalAlignment="Center" Foreground="{DynamicResource App.Brush.Ok}" Text="{Binding SentText}"
-                                   AutomationProperties.AutomationId="{Binding WorkspaceId, StringFormat='InboxDecisionSent-{0}'}" />
-                    </StackPanel>
-                    <TextBlock FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center" Margin="8,0,0,0"
-                               Foreground="{DynamicResource App.Brush.Error}" Text="{Binding SendErrorText}"
-                               Visibility="{Binding SendErrorText, Converter={StaticResource PresenceToVisibilityConverter}}"
-                               AutomationProperties.AutomationId="{Binding WorkspaceId, StringFormat='InboxDecisionSendError-{0}'}" />
-                </DockPanel>
-            </StackPanel>
-
             <!-- Read-only: the cards end the group. -->
             <Border Height="2" Visibility="{Binding IsAnswerable, Converter={StaticResource InverseBooleanToVisibilityConverter}}" />
         </StackPanel>

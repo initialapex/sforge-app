@@ -143,11 +143,11 @@ public sealed class KeptTextsTests : IDisposable
         await _h.Sessions.SendAsync(B, Id, "hi");
         var web = new FakeWebBridge();
         var chats = Chats(web);
-        Assert.True(chats.ShowWorkspace(Id));
+        chats.Selected = chats.Rows.Single(r => r.WorkspaceId == Id);
         var ofA = Key(web);
 
         _h.Switch(B);
-        Assert.True(chats.ShowWorkspace(Id));
+        chats.Selected = chats.Rows.Single(r => r.WorkspaceId == Id);
         Assert.NotEqual(ofA, Key(web));
         web.Receive(new SendMessage(Id, "for a", false, ofA));
         web.Receive(new SendMessage(Id, "for b", false, Key(web)));
