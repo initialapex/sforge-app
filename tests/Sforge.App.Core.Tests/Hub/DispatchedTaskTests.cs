@@ -81,7 +81,7 @@ public sealed class DispatchedTaskTests : IDisposable
 
     [Fact]
     [Trait("AC", "new-task.dispatched")]
-    public async Task ARefusedTask_KeepsTheRowWaiting_UntilALaterTurnOpensIt()
+    public async Task ARefusedTask_KeepsTheRow_UntilALaterTurnOpensIt()
     {
         var (hub, sessions, launcher, _) = StartApp();
         var id = Assert.NotNull(await sessions.StartNewTaskAsync("Change both repositories"));
@@ -100,7 +100,8 @@ public sealed class DispatchedTaskTests : IDisposable
 
         Assert.True(SessionOf(hub, id).HiddenFromPending);
         var row = Assert.Single(WorkRows.Of(refused), r => r.SessionId == id);
-        Assert.Equal((WorkRowKind.NewTask, true), (row.Kind, row.IsWaiting));
+        Assert.Equal((WorkRowKind.NewTask, false), (row.Kind, row.IsWaiting));
+        Assert.NotNull(row.Pause);
         Assert.DoesNotContain(WorkRows.Of(hub.State), r => r.SessionId == id);
     }
 }
