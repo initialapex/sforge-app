@@ -20,7 +20,7 @@ public enum PhaseSegment
 
 /// <summary>
 /// The workspace list (screen B, APP-15). In a group it has a section per repository in the group's order
-/// (workspaces-multi-repo); without one the three groups 等你 / 執行中 / 閒置. What waits, its order and its words come from
+/// (workspaces-multi-repo); without one the groups 等你 / 停下來了 / 執行中 / 閒置. What waits, its order and its words come from
 /// <see cref="WorkRows"/>, as on 總覽. A singleton that subscribes to the hub once (threading-and-lifetime decision).
 /// </summary>
 /// <remarks>
@@ -33,7 +33,7 @@ public partial class WorkspacesViewModel : ObservableObject
     internal static readonly string[] Phases =["spec", "target", "implement", "verify", "integrate", "pr"];
 
     /// <summary>The groups in the order the page shows them.</summary>
-    private static readonly string[] GroupOrder = ["waiting", "running", "idle"];
+    private static readonly string[] GroupOrder = ["waiting", "paused", "running", "idle"];
 
     /// <summary>A section with more idle rows than this shows only the first <see cref="IdleShown"/>.</summary>
     private const int IdleAllowed = 3;
@@ -228,7 +228,7 @@ public partial class WorkspacesViewModel : ObservableObject
     [ObservableProperty]
     private string _emptyText;
 
-    /// <summary>The groups that have workspaces, in the order 等你, 執行中, 閒置; empty in a group of repositories.</summary>
+    /// <summary>The groups that have workspaces, in the order 等你, 停下來了, 執行中, 閒置; empty in a group of repositories.</summary>
     [ObservableProperty]
     private IReadOnlyList<WorkspaceGroupViewModel> _groups = [];
 
@@ -236,7 +236,7 @@ public partial class WorkspacesViewModel : ObservableObject
     [ObservableProperty]
     private IReadOnlyList<WorkspaceRepositoryViewModel> _repositories = [];
 
-    /// <summary>"✓ 沒有事等你。…" (WorkspacesNothingWaiting) of a single repository; null while something waits.</summary>
+    /// <summary>"✓ 沒有事等你。…" (WorkspacesNothingWaiting) of a single repository; null while something waits or an agent stopped.</summary>
     [ObservableProperty]
     private string? _nothingWaitingText;
 
@@ -302,9 +302,9 @@ public partial class WorkspacesViewModel : ObservableObject
     [RelayCommand(AllowConcurrentExecutions = true)]
     private Task RestartAsync(WorkspaceRowViewModel row) => Actions.RestartAsync(row.ActionKey, row.FailedSessionId);
 
-    /// <summary>WorkspaceDismiss-…: the row's failure needs nothing.</summary>
+    /// <summary>WorkspaceDismiss-…: the row's failure, or its agent that stopped, needs nothing.</summary>
     [RelayCommand]
-    private void Dismiss(WorkspaceRowViewModel row) => Actions.Dismiss(row.FailedSessionId);
+    private void Dismiss(WorkspaceRowViewModel row) => Actions.Dismiss(row);
 
     /// <summary>The number of workspaces of the selected filter (the rows the search leaves), shown next to the title.</summary>
     [ObservableProperty]
@@ -639,8 +639,8 @@ public partial class WorkspacesViewModel : ObservableObject
         _liveEmpty = state.Loaded && rows.Count == 0;
         _liveError = state.Error is { } error ? _localizer.Format("workspaces.error", error) : null;
 
-        // A list alone, without what each workspace says, would read as "nothing waits".
-        NothingWaitingText = state.Loaded && rows.Count > 0 && !rows.Exists(r => r.IsWaiting) && state.Workspaces.All(w => state.Details.ContainsKey(w.Id))
+        // A list alone, without what each workspace says, would read as "nothing waits"; so would an agent that stopped.
+        NothingWaitingText = state.Loaded && rows.Count > 0 && !rows.Exists(r => r.GroupKey is "waiting" or "paused") && state.Workspaces.All(w => state.Details.ContainsKey(w.Id))
             ? _localizer.Get("overview.nothingWaiting")
             : null;
         RefreshText = state.Refreshing ? _localizer.Get("workspaces.refreshing")
@@ -671,7 +671,7 @@ public partial class WorkspacesViewModel : ObservableObject
         var idle = CountOf("idle");
         var hidden = idle > IdleAllowed && !_showsIdle.Contains(part.Path) ? idle - IdleShown : 0;
         var waiting = CountText("waiting");
-        var others = string.Join(" · ", new[] { CountText("running"), CountText("idle") }.OfType<string>());
+        var others = string.Join(" · ", new[] { CountText("paused"), CountText("running"), CountText("idle") }.OfType<string>());
         var message = part.IsReading ? _localizer.Get("overview.reading")
             : part.IsUnreadable ? part.UnreadableText(_localizer)
             : rows.Count == 0 ? _localizer.Get("workspaces.noWork")
@@ -735,8 +735,8 @@ public partial class WorkspacesViewModel : ObservableObject
     // The workspaces and the new tasks in the order of the rule. A chat that waits is on 總覽 and in the number of 對話.
     private List<LiveRow> RowsOf(HubState state, string? path, string? repository, IEnumerable<WorkRow> rows) =>
         [.. rows.Where(r => r.Kind != WorkRowKind.Chat).Select(row => new LiveRow(
-            row.IsWaiting ? "waiting" : row.Activity == SessionActivity.Working ? "running" : "idle",
-            row.Kind == WorkRowKind.Workspace ? Row(state.Workspaces.First(w => w.Id == row.WorkspaceId), row, path, repository) : null,
+            row.IsWaiting ? "waiting" : row.Pause is not null ? "paused" : row.Activity == SessionActivity.Working ? "running" : "idle",
+            row.Kind == WorkRowKind.Workspace ? Row(state, state.Workspaces.First(w => w.Id == row.WorkspaceId), row, path, repository) : null,
             row.Kind == WorkRowKind.NewTask ? PendingRow(state, state.Sessions.First(s => s.SessionId == row.SessionId), row, path) : null))];
 
     private List<WorkspaceGroupViewModel> GroupsOf(List<LiveRow> rows, string? repository, int hiddenIdle = 0)
@@ -762,7 +762,7 @@ public partial class WorkspacesViewModel : ObservableObject
         return groups;
     }
 
-    private WorkspaceRowViewModel Row(WorkspaceInfo workspace, WorkRow row, string? path, string? repository) => Actions.Describe(
+    private WorkspaceRowViewModel Row(HubState state, WorkspaceInfo workspace, WorkRow row, string? path, string? repository) => Actions.Describe(
         new WorkspaceRowViewModel(
             workspace.Id,
             workspace.Title,
@@ -771,15 +771,16 @@ public partial class WorkspacesViewModel : ObservableObject
             _localizer.Get("workspaces.terminal"),
             PhaseText(workspace.Phase),
             Segments(workspace.Phase),
-            row.Attention?.Status.At is { } active ? _localizer.Format("workspaces.updated", Ago(active)) : null)
+            row.IsWaiting ? WorkRowTexts.Waited(_localizer, _time, row.WaitingSince)
+                : row.Attention?.Status.At is { } active ? _localizer.Format("workspaces.updated", Ago(active)) : null)
         {
             Key = repository is null ? workspace.Id : $"{repository}-{workspace.Id}",
             Repository = path,
             Target = WorkRowTexts.Target(path ?? string.Empty, row),
         },
-        row);
+        row,
+        state);
 
-    // It waits unless its turn runs (pending-model): claude did not start, or it answered without a workspace.
     private PendingRowViewModel PendingRow(HubState state, AgentSessionInfo session, WorkRow row, string? path)
     {
         var first = state.Transcripts.GetValueOrDefault(session.SessionId)?.Entries.OfType<DeveloperMessage>().FirstOrDefault();
@@ -794,6 +795,7 @@ public partial class WorkspacesViewModel : ObservableObject
             Sent(first?.At ?? session.At))
         {
             Repository = path,
+            LastText = row.Pause is { } pause ? AgentPauseTexts.InList(_localizer, _time, pause) : null,
         };
     }
 
@@ -823,8 +825,6 @@ public partial class WorkspacesViewModel : ObservableObject
     /// <summary>A row of 進行中 with the key of its group: a workspace or a new task.</summary>
     private sealed record LiveRow(string GroupKey, WorkspaceRowViewModel? Workspace, PendingRowViewModel? NewTask)
     {
-        public bool IsWaiting => GroupKey == "waiting";
-
         public string? Repository => Workspace?.Repository ?? NewTask?.Repository;
     }
 

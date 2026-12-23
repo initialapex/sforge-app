@@ -25,7 +25,7 @@ namespace Sforge.App.ViewModels;
 /// </remarks>
 public sealed partial class OverviewViewModel : ObservableObject
 {
-    /// <summary>How many rows that do not wait show before "show more".</summary>
+    /// <summary>How many rows that neither wait nor have an agent that stopped show before "show more".</summary>
     public const int WorkspacesShown = 8;
 
     /// <summary>How many issues show before "show more".</summary>
@@ -112,7 +112,7 @@ public sealed partial class OverviewViewModel : ObservableObject
     /// <summary>The buttons of the rows; what was begun on one is kept by its AutomationId.</summary>
     public WorkRowActions Actions { get; }
 
-    /// <summary>「X」的 N 個 repo：等你的排在最上面，再來是執行中和閒置。</summary>
+    /// <summary>「X」的 N 個 repo：等你的排在最上面，再來是停下來的、執行中和閒置。</summary>
     [ObservableProperty]
     private string _lead = string.Empty;
 
@@ -145,7 +145,7 @@ public sealed partial class OverviewViewModel : ObservableObject
     [ObservableProperty]
     private string? _waitingText;
 
-    /// <summary>"✓ 沒有事等你。…" (OverviewNothingWaiting); null while something waits, is still read, or there is no row at all.</summary>
+    /// <summary>"✓ 沒有事等你。…" (OverviewNothingWaiting); null while something waits or an agent stopped, while it is still read, or without any row.</summary>
     [ObservableProperty]
     private string? _nothingWaitingText;
 
@@ -158,8 +158,8 @@ public sealed partial class OverviewViewModel : ObservableObject
     private string? _loadingText;
 
     /// <summary>
-    /// Every row that waits, then the first <see cref="WorkspacesShown"/> of the others, or all after
-    /// <see cref="ShowAllWorkspacesCommand"/>.
+    /// Every row that waits or whose agent stopped, then the first <see cref="WorkspacesShown"/> of the others, or all
+    /// after <see cref="ShowAllWorkspacesCommand"/>.
     /// </summary>
     [ObservableProperty]
     private IReadOnlyList<OverviewWorkspace> _workspaces = [];
@@ -273,9 +273,9 @@ public sealed partial class OverviewViewModel : ObservableObject
     [RelayCommand(AllowConcurrentExecutions = true)]
     private Task RestartAsync(OverviewWorkspace row) => Actions.RestartAsync(row.AutomationId, row.FailedSessionId);
 
-    /// <summary>OverviewDismiss-…: the row's failure needs nothing.</summary>
+    /// <summary>OverviewDismiss-…: the row's failure, or its agent that stopped, needs nothing.</summary>
     [RelayCommand]
-    private void Dismiss(OverviewWorkspace row) => Actions.Dismiss(row.FailedSessionId);
+    private void Dismiss(OverviewWorkspace row) => Actions.Dismiss(row);
 
     [RelayCommand]
     private void Edit() => EditRequested?.Invoke(this, EventArgs.Empty);
@@ -406,8 +406,8 @@ public sealed partial class OverviewViewModel : ObservableObject
         Note = NoteOf(parts, p => p.IsReading, p => p.IsUnreadable);
         LoadingText = LoadingOf(parts, p => p.IsReading, p => p.IsUnreadable);
 
-        // A list alone, without what each workspace says, would read as "nothing waits".
-        NothingWaitingText = LoadingText is null && WaitingCount == 0 && WorkspaceCount > 0 && !parts.Any(p => p.IsReading || p.IsUnsettled)
+        // A list alone, without what each workspace says, would read as "nothing waits"; so would an agent that stopped.
+        NothingWaitingText = LoadingText is null && WaitingCount == 0 && WorkspaceCount > 0 && !Workspaces.Any(NeedsALook) && !parts.Any(p => p.IsReading || p.IsUnsettled)
             ? _localizer.Get("overview.nothingWaiting")
             : null;
         WorkspacesEmptyText = LoadingText is null && WorkspaceCount == 0 ? _localizer.Get("overview.workspacesEmpty") : null;
@@ -423,7 +423,7 @@ public sealed partial class OverviewViewModel : ObservableObject
         Workspaces = [];
         WorkspaceCount = 0;
         Issues = [];
-        IssueCount = 0;
+        (IssueCount, IssueCountText) = (0, null);
         (Note, LoadingText, NothingWaitingText, WorkspacesEmptyText, MoreWorkspacesText) = (null, null, null, null, null);
         (IssuesNote, IssuesLoadingText, IssuesEmptyText, MoreIssuesText, IssuesError) = (null, null, null, null, null);
         (Lead, RefreshText, AgentsReadText, AgentsReadTip) = (string.Empty, string.Empty, string.Empty, null);
@@ -465,9 +465,13 @@ public sealed partial class OverviewViewModel : ObservableObject
         WaitingCount = waiting;
         WaitingText = waiting > 0 ? _localizer.Format("overview.waits", waiting) : null;
         WorkspaceCount = all.Count;
-        Workspaces = _showsAllWorkspaces ? all : [.. all.Take(waiting + WorkspacesShown)];
-        MoreWorkspacesText = MoreText(all.Count - waiting, WorkspacesShown, _showsAllWorkspaces);
+        var others = all.Count(r => !NeedsALook(r));
+        Workspaces = _showsAllWorkspaces ? all : [.. all.Take(all.Count - others + WorkspacesShown)];
+        MoreWorkspacesText = MoreText(others, WorkspacesShown, _showsAllWorkspaces);
     }
+
+    // What waits, and an agent that stopped: "show more" never hides them.
+    private static bool NeedsALook(OverviewWorkspace row) => row.IsWaiting || row.PausedSessionId is not null;
 
     private OverviewWorkspace RowOf(GroupRepository part, HubState state, WorkRow row)
     {
@@ -484,7 +488,7 @@ public sealed partial class OverviewViewModel : ObservableObject
             workspace?.Title ?? (session is null ? string.Empty : ChatsViewModel.TitleOf(state, session)),
             workspace is null ? string.Empty : WorkspacesViewModel.PhaseText(workspace.Phase),
             row.Activity,
-            Ago(row.WaitingSince ?? last),
+            row.IsWaiting ? WorkRowTexts.Waited(_localizer, _time, row.WaitingSince) ?? string.Empty : Ago(last),
             Open(WorkRowTexts.Target(part.Path, row)))
         {
             Kind = row.Kind,
@@ -498,7 +502,7 @@ public sealed partial class OverviewViewModel : ObservableObject
             },
             StatusText = row is { Kind: WorkRowKind.NewTask, Activity: SessionActivity.Working } ? _localizer.Get("workspaces.pending.creating") : null,
             Segments = workspace is null ? [] : WorkspacesViewModel.Segments(workspace.Phase),
-        }, row);
+        }, row, state);
     }
 
     private void BuildIssues(List<GroupRepository> parts)
@@ -526,8 +530,10 @@ public sealed partial class OverviewViewModel : ObservableObject
         IssuesError = errors.Count > 0 ? string.Join(Environment.NewLine, errors) : null;
         IssuesNote = NoteOf(parts, IsReading, IsWithout);
         IssuesLoadingText = LoadingOf(parts, IsReading, IsWithout);
-        IssueCountText = IssuesLoadingText is null ? all.Count.ToString(CultureInfo.CurrentCulture) : null;
-        IssuesEmptyText = IssuesLoadingText is null && all.Count == 0 ? _localizer.Get("overview.issuesEmpty") : null;
+
+        // issues-truth: what was not read is not said to be empty, and no number stands for it.
+        IssueCountText = parts.Exists(p => !IsReading(p) && !IsWithout(p)) ? all.Count.ToString(CultureInfo.CurrentCulture) : null;
+        IssuesEmptyText = all.Count == 0 && !parts.Exists(p => IsReading(p) || IsWithout(p)) ? _localizer.Get("overview.issuesEmpty") : null;
     }
 
     private OverviewRepository Card(GroupRepository part)
@@ -546,6 +552,7 @@ public sealed partial class OverviewViewModel : ObservableObject
             part.IsUnreadable ? part.UnreadableText(_localizer)
                 : part.IsReading || part.IsUnsettled ? _localizer.Get("overview.reading")
                 : isWaiting ? _localizer.Format("overview.waits", part.WaitingCount)
+                : part.PausedCount > 0 ? _localizer.Format("overview.paused", part.PausedCount)
                 : _localizer.Get("overview.noWaits"),
             part.IsReading || part.IsUnreadable ? string.Empty : CountsText(part),
             part.IsMissing ? new RelayCommand(Edit) : Open(new RepositoryTarget(part.Path)))

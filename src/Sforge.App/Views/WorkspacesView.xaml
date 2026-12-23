@@ -129,6 +129,9 @@
                     <Setter Property="Background" Value="{DynamicResource App.Brush.Sunken}" />
                     <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Sunken}" />
                 </MultiDataTrigger>
+                <DataTrigger Binding="{Binding StateKey}" Value="paused">
+                    <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Muted}" />
+                </DataTrigger>
             </Style.Triggers>
         </Style>
         <!-- The parts of a row in a compact list: the text over the whole width, then its state or time. -->
@@ -205,7 +208,7 @@
         <!-- A new task whose chat has no workspace yet (pending-row): no phase; what happens is its second line. -->
         <DataTemplate x:Key="PendingRow" DataType="{x:Type views:RowHolder}">
             <GroupBox Style="{StaticResource AutomationGroup}" DataContext="{Binding Row}"
-                      AutomationProperties.AutomationId="{Binding AutomationId}" AutomationProperties.Name="{Binding Title}">
+                      AutomationProperties.AutomationId="{Binding AutomationId}" AutomationProperties.Name="{Binding AccessibleName}">
                 <views:RoundedBorder Style="{StaticResource RowCard}">
                     <Border Style="{StaticResource WorkRowTint}">
                         <Grid Margin="10,9,14,9">
@@ -226,9 +229,10 @@
                                 <DockPanel Margin="0,3,0,0" HorizontalAlignment="Left">
                                     <ProgressBar DockPanel.Dock="Left" Style="{StaticResource PendingSpinner}" />
                                     <ContentPresenter DockPanel.Dock="Left" Margin="0,0,8,0" Content="{Binding}" ContentTemplate="{StaticResource WorkRowGlyph}"
-                                                      Visibility="{Binding IsWaiting, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                                      Visibility="{Binding CanRemove, Converter={StaticResource BooleanToVisibilityConverter}}" />
                                     <TextBlock Style="{StaticResource PendingStatus}" Text="{Binding StatusText}"
                                                AutomationProperties.AutomationId="{Binding SessionId, StringFormat='PendingStatus-{0}'}" />
+                                    <TextBlock Style="{StaticResource WorkRowLastText}" />
                                 </DockPanel>
                             </StackPanel>
 
@@ -293,7 +297,7 @@
 
         <DataTemplate x:Key="WorkspaceRow" DataType="{x:Type views:RowHolder}">
             <GroupBox Style="{StaticResource AutomationGroup}" DataContext="{Binding Row}"
-                      AutomationProperties.AutomationId="{Binding AutomationId}" AutomationProperties.Name="{Binding Title}">
+                      AutomationProperties.AutomationId="{Binding AutomationId}" AutomationProperties.Name="{Binding AccessibleName}">
                 <views:RoundedBorder Style="{StaticResource RowCard}">
                     <Border Style="{StaticResource ClickableRow}">
                         <Border.InputBindings>
@@ -351,7 +355,7 @@
                                 </StackPanel>
                                 <TextBlock Style="{StaticResource WorkRowMuted}" Margin="0,2,0,0" Text="{Binding TimeText}"
                                            Visibility="{Binding TimeText, Converter={StaticResource PresenceToVisibilityConverter}}"
-                                           AutomationProperties.AutomationId="{Binding Key, StringFormat='WorkspaceTime-{0}'}" />
+                                           AutomationProperties.AutomationId="{Binding TimeAutomationId}" />
                             </StackPanel>
 
                             <!-- 收尾, 重新啟動 agent, …: beside the text; on a line of their own in a narrow list. -->

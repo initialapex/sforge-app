@@ -22,7 +22,7 @@ public abstract record WorkRowView
 {
     public abstract string Title { get; init; }
 
-    /// <summary>waiting, failed, close, running, or idle: the color of the row, its mark and its dot.</summary>
+    /// <summary>waiting, failed, close, paused, running, or idle: the color of the row, its mark and its dot.</summary>
     public string StateKey { get; init; } = "idle";
 
     public string StateText { get; init; } = string.Empty;
@@ -30,10 +30,10 @@ public abstract record WorkRowView
     /// <summary>True when the row waits for the developer: it is tinted and says why.</summary>
     public bool IsWaiting { get; init; }
 
-    /// <summary>The most urgent matter; null when nothing waits.</summary>
+    /// <summary>The most urgent matter, or that the agent stopped; null when neither is.</summary>
     public string? ReasonText { get; init; }
 
-    /// <summary>"另有 …"; null when nothing else waits.</summary>
+    /// <summary>"另有 …", and answers that the agent did not take; null without either.</summary>
     public string? OtherText { get; init; }
 
     /// <summary>The last line of what the agent said when it stopped, or its usage limit; null otherwise (paused-in-lists decision).</summary>
@@ -45,8 +45,11 @@ public abstract record WorkRowView
 
     public bool CanDismiss { get; init; }
 
-    /// <summary>The session that <see cref="CanRestart"/> and <see cref="CanDismiss"/> are about; null without a failure.</summary>
+    /// <summary>The session that failed, for <see cref="CanRestart"/> and <see cref="CanDismiss"/>; null without a failure.</summary>
     public Guid? FailedSessionId { get; init; }
+
+    /// <summary>The session that stopped, for <see cref="CanDismiss"/>; null unless the row says so.</summary>
+    public Guid? PausedSessionId { get; init; }
 
     public bool IsRestarting { get; init; }
 
@@ -77,12 +80,16 @@ public abstract record WorkRowView
 
     public bool CanAnswerClose => !IsClosing;
 
-    /// <summary>The title and the reason, which the row may cut.</summary>
-    public string ToolTipText => ReasonText is null ? Title : Title + Environment.NewLine + ReasonText;
+    /// <summary>The title, the reason and the last line, which the row may cut.</summary>
+    public string ToolTipText => string.Join(Environment.NewLine, new[] { Title, ReasonText, LastText }.OfType<string>());
 
     public virtual string ReasonAutomationId => $"{Page}Reason-{Suffix}";
 
     public virtual string OtherAutomationId => $"{Page}Other-{Suffix}";
+
+    public string LastTextAutomationId => $"{Page}LastText-{Suffix}";
+
+    public string TimeAutomationId => $"{Page}Time-{Suffix}";
 
     public string CloseAutomationId => $"{Page}Close-{Suffix}";
 
@@ -137,12 +144,16 @@ public sealed class WorkRowActions(
 
     public string DismissLabel => localizer.Get("inbox.failed.dismiss");
 
-    /// <summary>The view with what the row says and offers.</summary>
-    internal T Describe<T>(T view, WorkRow row)
+    /// <summary>順序有更新 of the list (reorder-hold decision).</summary>
+    public string NewOrderLabel => localizer.Get("overview.newOrder");
+
+    /// <summary>The view with what the row says and offers; <paramref name="state"/> is that of the row's repository.</summary>
+    internal T Describe<T>(T view, WorkRow row, HubState state)
         where T : WorkRowView
     {
         WorkRowView plain = view;
         var failed = (row.Item as FailedSessionItem)?.Session.SessionId;
+        var paused = row.Pause is null ? null : row.SessionId ?? WorkspaceSessions.Find(state, row.WorkspaceId!)?.SessionId;
         var card = WorkRowTexts.PrCardOf(row);
         return (T)(plain with
         {
@@ -151,11 +162,13 @@ public sealed class WorkRowActions(
             IsWaiting = row.IsWaiting,
             ReasonText = WorkRowTexts.Reason(localizer, row),
             OtherText = WorkRowTexts.Others(localizer, row),
+            LastText = row.Pause is { } pause ? AgentPauseTexts.InList(localizer, time, pause) : null,
             CanClose = row.Item is CloseItem,
             CloseConfirmLabel = localizer.Get("inbox.close.confirm"),
             CanRestart = failed is not null,
-            CanDismiss = failed is not null,
+            CanDismiss = failed is not null || paused is not null,
             FailedSessionId = failed,
+            PausedSessionId = paused,
             OpenPrText = QuestionItemViewModel.OpenPrTextOf(card, localizer),
             OpenPrCommand = card?.Url is { } url ? new RelayCommand(() => links?.Open(url)) : null,
         });
@@ -247,12 +260,16 @@ public sealed class WorkRowActions(
         Change(key, _ => new RowState { RestartError = error is null ? null : localizer.Format("inbox.failed.restartError", error) });
     }
 
-    /// <summary>不用處理: the row's failure needs nothing.</summary>
-    public void Dismiss(Guid? failed)
+    /// <summary>不用處理: the row's failure, or its agent that stopped, needs nothing.</summary>
+    public void Dismiss(WorkRowView row)
     {
-        if (failed is { } session)
+        if (row.FailedSessionId is { } failed)
         {
-            hub.Apply(new AgentFailureDismissed(session, time.GetUtcNow()));
+            hub.Apply(new AgentFailureDismissed(failed, time.GetUtcNow()));
+        }
+        else if (row.PausedSessionId is { } paused)
+        {
+            hub.Apply(new AgentPauseDismissed(paused, time.GetUtcNow()));
         }
     }
 
