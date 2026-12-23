@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace Sforge.App.Core.Checks;
 
 /// <summary>
@@ -16,6 +18,7 @@ public interface ICheckHandoffStore
     /// <summary><see cref="CheckHandoff.None"/> when there is no file or it cannot be read.</summary>
     CheckHandoff Read(string worktree);
 
+    /// <summary>Replaces the file; <see cref="CheckHandoff.None"/> removes it. Throws when the disk refuses it.</summary>
     void Write(string worktree, CheckHandoff handoff);
 }
 
@@ -24,7 +27,48 @@ public sealed class CheckHandoffStore : ICheckHandoffStore
 {
     public const string FileName = "check-handoff.json";
 
-    public CheckHandoff Read(string worktree) => throw new NotImplementedException();
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
-    public void Write(string worktree, CheckHandoff handoff) => throw new NotImplementedException();
+    public CheckHandoff Read(string worktree)
+    {
+        var path = PathOf(worktree);
+        try
+        {
+            return File.Exists(path) && JsonSerializer.Deserialize<CheckHandoff>(File.ReadAllText(path), Json) is { Head.Length: > 0 } handoff
+                ? handoff
+                : CheckHandoff.None;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return CheckHandoff.None;
+        }
+    }
+
+    public void Write(string worktree, CheckHandoff handoff)
+    {
+        ArgumentNullException.ThrowIfNull(handoff);
+        var path = PathOf(worktree);
+        if (handoff.Head is null)
+        {
+            // Also when the worktree is gone: nothing is left to tell then either.
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+
+            return;
+        }
+
+        // Write beside the file, then replace it, so a crash never leaves half a handoff.
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var temp = path + ".tmp";
+        File.WriteAllText(temp, JsonSerializer.Serialize(handoff, Json));
+        File.Move(temp, path, overwrite: true);
+    }
+
+    private static string PathOf(string worktree)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(worktree);
+        return Path.Combine(worktree, ".sforge", FileName);
+    }
 }

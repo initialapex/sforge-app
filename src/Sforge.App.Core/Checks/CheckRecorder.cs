@@ -1,3 +1,6 @@
+using System.Text.Json;
+using Sforge.App.Core.Cli;
+using Sforge.App.Core.Hub;
 using Sforge.App.Core.Processes;
 
 namespace Sforge.App.Core.Checks;
@@ -47,14 +50,75 @@ public interface ICheckRecorder
 /// <inheritdoc />
 public sealed class CheckRecorder(IProcessRunner runner) : ICheckRecorder
 {
-    /// <summary>Runs the exe; the members use it once they are implemented.</summary>
-    internal IProcessRunner Runner { get; } = runner;
+    // The exit code of a record that the CLI refused because of its data.reason.
+    private const int RefusedExitCode = 4;
 
-    public void Use(string repository, string exePath) => throw new NotImplementedException();
+    // Recording takes well under a second; the limit only stops a hung exe.
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
 
-    public Task<bool> IsSupportedAsync(string? repository, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+    private readonly RepositoryExes _exes = new();
 
-    public Task<CheckRecordResult> RecordAsync(
-        string? repository, string worktree, string caseId, CheckVerdict verdict, string commit, string? note, CancellationToken cancellationToken = default) =>
-        throw new NotImplementedException();
+    public void Use(string repository, string exePath) => _exes.Use(repository, exePath);
+
+    public async Task<bool> IsSupportedAsync(string? repository, CancellationToken cancellationToken = default) =>
+        _exes.OfOrLast(repository) is { } use
+        && KnowsCommit(await HelpAsync(use.ExePath, cancellationToken).ConfigureAwait(false));
+
+    public async Task<CheckRecordResult> RecordAsync(
+        string? repository, string worktree, string caseId, CheckVerdict verdict, string commit, string? note, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(worktree);
+        ArgumentException.ThrowIfNullOrEmpty(caseId);
+        ArgumentException.ThrowIfNullOrEmpty(commit);
+        if (_exes.OfOrLast(repository) is not { } use)
+        {
+            return Failed("No sforge.exe is known for this repository.");
+        }
+
+        // Asked before every record: another version may have replaced the exe since the last one.
+        var help = await HelpAsync(use.ExePath, cancellationToken).ConfigureAwait(false);
+        if (!help.Started || help.TimedOut)
+        {
+            return Failed(help.Started ? $"{use.ExePath} timed out after {Timeout.TotalSeconds:0} s." : $"{use.ExePath} could not be started.");
+        }
+
+        if (!KnowsCommit(help))
+        {
+            return new CheckRecordResult(CheckRecordStatus.CliTooOld);
+        }
+
+        List<string> arguments = ["verify", "record", caseId, verdict == CheckVerdict.Pass ? "PASS" : "FAIL", "--by", "developer", "--commit", commit];
+        if (!string.IsNullOrWhiteSpace(note))
+        {
+            arguments.AddRange(["--note", note]);
+        }
+
+        var run = await new SforgeCli(use.ExePath, runner, Timeout).RunAsync(worktree, arguments, cancellationToken).ConfigureAwait(false);
+        if (run.Value is not { } response)
+        {
+            return Failed(run.Message);
+        }
+
+        if (response.ExitCode == 0)
+        {
+            return new CheckRecordResult(CheckRecordStatus.Recorded);
+        }
+
+        return response.ExitCode == RefusedExitCode && Text(response.Data, "reason") == "head-moved" && Text(response.Data, "head") is { Length: > 0 } head
+            ? new CheckRecordResult(CheckRecordStatus.HeadMoved, head, response.Message)
+            : Failed(string.IsNullOrWhiteSpace(response.Message) ? $"sforge verify record exited with code {response.ExitCode}." : response.Message);
+    }
+
+    // The help is plain text, not the JSON envelope.
+    private Task<ProcessResult> HelpAsync(string exePath, CancellationToken cancellationToken) =>
+        runner.RunAsync(new ProcessRequest(exePath, ["verify", "--help"], null, Timeout), cancellationToken);
+
+    private static bool KnowsCommit(ProcessResult help) => help.StdOut.Contains("--commit <sha>", StringComparison.Ordinal);
+
+    private static CheckRecordResult Failed(string message) => new(CheckRecordStatus.Failed, Message: message);
+
+    private static string? Text(JsonElement? data, string name) =>
+        data is { ValueKind: JsonValueKind.Object } values && values.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
 }
