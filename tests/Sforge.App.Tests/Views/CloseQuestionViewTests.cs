@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -18,6 +19,14 @@ namespace Sforge.App.Tests.Views;
 public sealed class CloseQuestionViewTests
 {
     private const string Id = "same";
+
+    /// <summary>Milliseconds after which the question takes a click for sure.</summary>
+    private const int Settled = 600;
+
+    private const int MouseMove = 0x0200;
+
+    // When the files became known, just before the question stood in its place: a slow computer may take long to draw it.
+    private static int _answered;
     private static readonly string[] Many = [.. Enumerable.Range(1, 400).Select(i => $"src/a-folder-with-a-long-name/another-folder-with-a-long-name/File{i:000}.cs")];
 
     public enum Place
@@ -199,6 +208,93 @@ public sealed class CloseQuestionViewTests
         Assert.Equal(BoxIn(view, files).Right, right, 0.5);
     });
 
+    [Theory]
+    [InlineData(Place.Overview, "CloseDiscard")]
+    [InlineData(Place.Overview, "CloseConfirm")]
+    [InlineData(Place.List, "CloseDiscard")]
+    [InlineData(Place.List, "CloseConfirm")]
+    [InlineData(Place.Detail, "CloseDiscard")]
+    [InlineData(Place.Detail, "CloseConfirm")]
+    public void TheSecondClickOfADoubleClick_ClosesNothing_AndALaterClickDoes(Place place, string answer) => Show(
+        place,
+        1000,
+        (h, view, id) =>
+        {
+            var shown = Environment.TickCount;
+            var button = (Button)Element(view, id(answer));
+            Click(button, _answered);
+            Click(button, _answered + 300);
+            Assert.Empty(h.Closer.Closed);
+
+            // Pressed too early and released late.
+            Raise(button, _answered + 300, isDown: true);
+            Raise(button, shown + Settled, isDown: false);
+            Assert.Empty(h.Closer.Closed);
+            Assert.True(button.IsVisible && button.IsEnabled);
+
+            Click(button, shown + Settled);
+            Assert.Single(h.Closer.Closed);
+        },
+        files: answer == "CloseConfirm" ? [] : Many);
+
+    [Theory]
+    [InlineData(Place.Overview)]
+    [InlineData(Place.List)]
+    [InlineData(Place.Detail)]
+    public void ANewListOfFiles_WaitsAgain_AndARebuildDoesNot(Place place) => Show(place, 1000, (h, view, id) =>
+    {
+        h.Closer.Uncommitted = new([.. Many, "new.txt"], null);
+        var discard = (Button)Element(view, id("CloseDiscard"));
+        Click(discard, Environment.TickCount + Settled, isDrawn: false);
+        var answered = Environment.TickCount;
+
+        // The new list is not in its place yet, however long that takes.
+        Click(discard, Environment.TickCount + 5000, isDrawn: false);
+        Assert.Empty(h.Closer.Closed);
+        Drain();
+        var shown = Environment.TickCount;
+        Click(discard, answered + 300);
+        Assert.Empty(h.Closer.Closed);
+
+        // Long enough that a wait that starts again with the rebuild would still run.
+        Thread.Sleep(100);
+        h.Put(B, new Shop("other"));
+        Drain();
+        Click(discard, shown + 520);
+        Assert.Single(h.Closer.Closed);
+    });
+
+    // 收尾 goes away with the first click: what is under the pointer then may be the row itself.
+    [Theory]
+    [InlineData(Place.Overview)]
+    [InlineData(Place.List)]
+    public void TheSecondClickOfADoubleClick_DoesNotOpenTheRow(Place place) => Show(place, 1000, (h, view, id) =>
+    {
+        var opened = 0;
+        h.Overview.OpenRequested += (_, _) => opened++;
+        h.Workspaces.OpenRequested += (_, _) => opened++;
+        var row = ItemsControl.ContainerFromElement(null, Element(view, id("CloseText")))!;
+        UIElement part = place == Place.Overview
+            ? Descendants(row).OfType<Button>().First()
+            : Descendants(row).OfType<TextBlock>().First(t => t.Text.Length > 0);
+        var shown = Environment.TickCount;
+        Click(part, _answered + 300);
+        Assert.Equal(0, opened);
+        Click(part, shown + Settled);
+        Assert.Equal(1, opened);
+    });
+
+    [Fact]
+    public void WhenTheQuestionIsTakenBackAtOnce_TheRowOpensAtOnce() => Show(Place.List, 1000, (h, view, id) =>
+    {
+        var opened = 0;
+        h.Workspaces.OpenRequested += (_, _) => opened++;
+        var row = ItemsControl.ContainerFromElement(null, Element(view, id("CloseText")))!;
+        Press(Key.Escape);
+        Click(Descendants(row).OfType<TextBlock>().First(t => t.Text.Length > 0), Environment.TickCount);
+        Assert.Equal(1, opened);
+    });
+
     private static Rect BoxIn(Visual view, FrameworkElement element) => element.TransformToAncestor(view).TransformBounds(new Rect(element.RenderSize));
 
     // The part of the page that scrolls the question.
@@ -231,7 +327,8 @@ public sealed class CloseQuestionViewTests
         Action<OneListHarness, FrameworkElement, Func<string, string>> test,
         int height = 900,
         int above = 0,
-        bool hasFocus = true) => AppResources.Run(() =>
+        bool hasFocus = true,
+        string[]? files = null) => AppResources.Run(() =>
     {
         ViewLoadTests.EnsureAppResources();
         using var h = new OneListHarness();
@@ -241,7 +338,7 @@ public sealed class CloseQuestionViewTests
         h.Put(A, [.. Enumerable.Range(1, above).Select(i => new Shop($"above-{i:00}", "pr") { Merged = true }), new Shop(Id, "pr") { Merged = true }]);
         h.Put(B);
         h.Put(C);
-        h.Closer.Uncommitted = new(Many, null);
+        h.Closer.Uncommitted = new(files ?? Many, null);
         if (place == Place.Detail)
         {
             h.Detail.Open(Id);
@@ -277,6 +374,7 @@ public sealed class CloseQuestionViewTests
         close.Command.Execute(close.CommandParameter);
         Drain();
         h.Closer.ReadGate = null;
+        _answered = Environment.TickCount;
         read.SetResult();
         Drain();
         test(h, view, id);
@@ -297,6 +395,54 @@ public sealed class CloseQuestionViewTests
 
         Drain();
     }
+
+    private static void Click(UIElement element, int time, bool isDrawn = true)
+    {
+        // Without a window under the mouse WPF takes every button as released: the capture lets this one, which is not on the screen,
+        // take a move, and it has the mouse from then on.
+        var window = ((HwndSource)PresentationSource.FromVisual(element)!).Handle;
+        SetCapture(window);
+        SendMessage(window, MouseMove, 0, 0);
+        ReleaseCapture();
+        Raise(element, time, isDown: true);
+        Raise(element, time + 20, isDown: false);
+        if (isDrawn)
+        {
+            Drain();
+        }
+    }
+
+    // The route of a press or a release as WPF raises it, at a time of the system clock. The state of the button is that of this
+    // thread, which nothing else reads: the mouse of the computer is not touched.
+    private static void Raise(UIElement element, int time, bool isDown)
+    {
+        var keys = new byte[256];
+        keys[1] = (byte)(isDown ? 0x80 : 0);
+        Assert.True(SetKeyboardState(keys));
+        foreach (var route in isDown ? [Mouse.PreviewMouseDownEvent, Mouse.MouseDownEvent] : (RoutedEvent[])[Mouse.PreviewMouseUpEvent, Mouse.MouseUpEvent])
+        {
+            var e = new MouseButtonEventArgs(Mouse.PrimaryDevice, time, MouseButton.Left) { RoutedEvent = route };
+            element.RaiseEvent(e);
+            if (e.Handled)
+            {
+                break;
+            }
+        }
+    }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetKeyboardState(byte[] keys);
+
+    [DllImport("user32.dll")]
+    private static extern nint SetCapture(nint window);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool ReleaseCapture();
+
+    [DllImport("user32.dll")]
+    private static extern nint SendMessage(nint window, int message, nint wParam, nint lParam);
 
     private static string? Focused() =>
         Keyboard.FocusedElement is DependencyObject element ? AutomationProperties.GetAutomationId(element) : null;
