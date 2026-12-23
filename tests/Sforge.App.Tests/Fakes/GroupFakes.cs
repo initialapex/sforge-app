@@ -94,7 +94,7 @@ public sealed class GroupHarness : IDisposable
         Store = new GroupStore(Data, Files);
         Store.Save(Group);
         Open = new OpenGroup(Hub, r => Feeds[r] = new SilentFeed(), new NoReferenceCopies(), Time);
-        Overview = new OverviewViewModel(Hub, Open, Issues, Files, Localizer, Time);
+        Overview = new OverviewViewModel(Hub, Open, Issues, Files, Localizer, Time, Links);
         Sforge.Then(Doctor.AllOk(A));
         Shell = new MainViewModel(Navigation, Localizer, new ChatPanelViewModel(_theme, Localizer), Hub);
     }
@@ -118,6 +118,8 @@ public sealed class GroupHarness : IDisposable
     public FakeWorkspaceCloser Closer { get; } = new();
 
     public FakeOverviewTargets Targets { get; } = new();
+
+    public FakeLinkOpener Links { get; } = new();
 
     public FakeRelauncher Relauncher { get; } = new();
 

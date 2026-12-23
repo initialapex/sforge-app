@@ -49,7 +49,8 @@ internal static class ConversationText
             IsDenyDefault: risky,
             localizer.Get(risky ? "inbox.permission.allowAnyway" : "inbox.permission.allowOnce"),
             rule is null ? null : localizer.Format("inbox.permission.allowSession", rule),
-            rule);
+            rule,
+            IsShell(ask.ToolName));
     }
 
     /// <summary>A subagent's name without its plugin prefix, as the workspace banner and the typing line show it (subagent-name).</summary>
@@ -69,8 +70,12 @@ internal static class ConversationText
             ToolCallState.Done => (tool.Name == AskUserQuestion.ToolName ? "chat.ask.toolAnswered" : "chat.tool.done", EntryTone.Good),
             _ => (tool.Name == AskUserQuestion.ToolName ? "chat.ask.toolWithdrawn" : "chat.tool.failed", EntryTone.Bad),
         };
-        return new(tool.Id, EntryKind.Tool, ToolLine(tool.Name, tool.Argument), Detail(tool, localizer), localizer.Get(result), tone);
+        return new(tool.Id, EntryKind.Tool, ToolLine(tool.Name, tool.Argument), Detail(tool, localizer), localizer.Get(result), tone,
+            Argument: tool.Argument, IsCommand: IsShell(tool.Name), IsDetailCut: tool.IsOutputCut);
     }
+
+    // The tools whose argument is a command to run (argument-copy decision).
+    private static bool IsShell(string toolName) => toolName is "Bash" or "PowerShell";
 
     // The steps of the subagent an Agent call started, one line each, above the call's own output (fold-shape decision).
     private static string? Detail(ToolCallEntry tool, Localizer localizer)

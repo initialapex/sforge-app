@@ -10,8 +10,10 @@ the app is as before: no 總覽, no group part in the menu.
   group until it is located again or removed. Delete asks once and deletes the list only.
 - 總覽 (`NavOverview`, Ctrl+0, first in the rail, no chat panel): a card per repository, what agents can read, 等你處理
   (the inbox items of all repositories in the inbox's order, its count is the sum of the inbox counts), 工作區 (running,
-  waiting, stopped, idle; the first 8) and Issues (newest first; the first 6). A row of another repository switches there
-  and shows the item. F5 or 重新整理 reads everything again.
+  waiting with the reason behind it (等你 · 審查規格), stopped, idle; the first 8) and Issues (newest first; the first 6). A row of another repository switches there
+  and shows the item. The row of a waiting PR / MR card has 「開啟 PR #n ↗」 / 「開啟 MR !n ↗」 at its right, which only opens the
+  web page. Keys: a list is one Tab stop; the arrows move between the rows, and on a row with that button Right goes to it
+  and Left back. F5 or 重新整理 reads everything again.
 - A card that cannot be read says why: no `.sforge.json` -> its environment check (Back returns to 總覽); folder gone ->
   the editor.
 - Switch: the title bar's menu, a card, or Ctrl+1 to 9 in the group's order, also from the chat web page. The page stays;
@@ -38,6 +40,7 @@ the app is as before: no 總覽, no group part in the menu.
 | `NavOverview`, `NavOverviewCount`, `OverviewPage`, `OverviewRefresh`, `OverviewRefreshText`, `OverviewAgentReads`, `OverviewEditGroup`, `OverviewLead`, `OverviewRepos` | 總覽 |
 | `OverviewRepo-<r>`, `OverviewRepoState-<r>`, `OverviewCurrent` | Cards |
 | `OverviewWaiting-<r>-<stops\|decide\|verify\|close>-<workspace or session>`, `OverviewWorkspace-<r>-<id>`, `OverviewIssue-<r>-<number>` | Rows |
+| `OverviewWaitingOpenPr-<r>-stops-<workspace or session>` | 開啟 PR / MR beside the row with the same ending |
 | `Overview{Waiting,Workspaces,Issues}{Title,Count,Note,List,Loading,Empty}`, `OverviewWorkspacesMore`, `OverviewIssuesMore`, `OverviewIssuesError` | The three lists |
 | `RepoMenuGroupName`, `RepoMenuRepo-<r>`, `RepoMenuAgentReads`, `RepoMenuEditGroup` | Title bar menu, with a group only |
 
@@ -49,7 +52,7 @@ the app is as before: no 總覽, no group part in the menu.
 
 ## Cases
 
-### groups.store, groups.edit, groups.start-list, groups.open, groups.switch, groups.restart, group-hub.slices, group-hub.same-id, group-hub.feeds, overview.waiting, overview.lists, overview.open-item, references.copy, references.source-untouched, references.session, references.which  [auto]
+### groups.store, groups.edit, groups.start-list, groups.open, groups.switch, groups.restart, group-hub.slices, group-hub.same-id, group-hub.feeds, overview.waiting, overview.lists, overview.review-stop, overview.open-item, references.copy, references.source-untouched, references.session, references.which  [auto]
 - `dotnet test -c Release --filter "AC=<case id>"` (the copy cases run real git in a temporary folder).
 
 ### groups.e2e  [agent]
@@ -66,6 +69,19 @@ the app is as before: no 總覽, no group part in the menu.
   8. Change the language and restart from the Snackbar -> the same group and repository, and the Issues list loads.
   9. Open the title bar's menu and make a count of another repository change -> the menu stays open, the count is new.
 - Evidence: UI trees, screenshots, `groups.json`.
+
+### overview.pr-link, overview.pr-link-only-pr, overview.pr-link-keyboard  [auto]
+- `dotnet test -c Release --filter "AC=<case id>"` (OverviewPrLinkTests, PrLinkViewTests).
+
+### overview.live-pr-link  [agent]
+- Preconditions: a group; the Live preconditions of [chat-panel.md](chat-panel.md); a haiku agent asked for one
+  AskUserQuestion question with header `PR` and a public pull request URL. The buttons open the default browser.
+- Steps:
+  1. 總覽 in both themes at 1280x800 and 800x500 -> the button right of the row, nothing cut or covered.
+  2. Click it -> one new browser tab with the page; the app stays on 總覽.
+  3. Click the row -> the inbox card with the link, the button and the note; each opens the page.
+  4. The card still waits: no answer in the session's `events.jsonl`.
+- Evidence: UI trees, screenshots, browser tab titles, `events.jsonl`.
 
 ### references.e2e  [agent]
 - Preconditions: a live claude; repository B's remote has a commit that B's checkout does not have.

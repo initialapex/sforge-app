@@ -65,9 +65,12 @@ public partial class App : Application
         await _host.StartAsync();
 
         // Permission prompts of the claude sessions this app starts arrive on this pipe (APP-22). AgentSessions
-        // subscribes to the broker when it is created: create it first, so every prompt reaches the hub (inbox).
-        _host.Services.GetRequiredService<IAgentSessions>();
-        _host.Services.GetRequiredService<PermissionBroker>().Start();
+        // subscribes to the broker when it is created: create it first, so every prompt reaches the hub (inbox). It also
+        // opens the tasks that those sessions ask the broker for (open_task); it needs the broker, so it is given here.
+        var sessions = _host.Services.GetRequiredService<AgentSessions>();
+        var broker = _host.Services.GetRequiredService<PermissionBroker>();
+        broker.Tasks = sessions;
+        broker.Start();
 
         // Answers a PR card once the merge check sees the merge (auto-answer-on-merge). Created here, on the UI
         // thread, so its answers are posted there after the hub change that triggered them.
@@ -167,6 +170,10 @@ public partial class App : Application
         services.AddSingleton(language);
         services.AddSingleton(new Localizer(language.Run));
         services.AddSingleton<LanguageMenuViewModel>();
+
+        // One model setting for the app: the title bar's menu changes what the next agent of AgentSessions starts with.
+        services.AddSingleton(new AgentModelSetting(settings, options.ClaudeArguments));
+        services.AddSingleton<ModelMenuViewModel>();
         services.AddSingleton(_ => new AppRelauncher());
         services.AddSingleton<IAppRelauncher>(sp => sp.GetRequiredService<AppRelauncher>());
         services.AddSingleton<IWindowsThemeSource, WindowsThemeSource>();
@@ -287,7 +294,8 @@ public partial class App : Application
             options.ClaudeArguments,
             settings,
             sp.GetRequiredService<ISforgeFinder>(),
-            sp.GetRequiredService<IReferenceSource>()));
+            sp.GetRequiredService<IReferenceSource>(),
+            sp.GetRequiredService<AgentModelSetting>()));
         services.AddSingleton<IAgentSessions>(sp => sp.GetRequiredService<AgentSessions>());
         services.AddSingleton<IConversations>(sp => sp.GetRequiredService<AgentSessions>());
         services.AddSingleton(sp => new SessionHistory(
@@ -340,6 +348,8 @@ public partial class App : Application
         services.AddSingleton<IWorkspaceOpener>(sp => sp.GetRequiredService<WorkspaceDetailViewModel>());
         // An inbox card from a line comment opens the comment's thread on the 規格 tab (inbox-source).
         services.AddSingleton<ISpecThreadOpener>(sp => sp.GetRequiredService<WorkspaceDetailViewModel>());
+        // An inbox item of a review stop opens the tab where the stop is answered (stop-in-inbox).
+        services.AddSingleton<IReviewStopOpener>(sp => sp.GetRequiredService<WorkspaceDetailViewModel>());
         // The 對話 page subscribes once too; Claude Code's transcripts tell which chats can only be read.
         services.AddSingleton<IClaudeTranscripts>(_ => new ClaudeTranscripts(new SystemEnvironmentSource()));
         services.AddSingleton<ChatsViewModel>();

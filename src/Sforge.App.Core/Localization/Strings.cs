@@ -198,6 +198,9 @@ public static class Strings
         ("workspaces.badge.permission", "{0} 權限確認",                "{0} permission request|{0} permission requests"),
         ("workspaces.badge.verify", "{0} 要驗收",                      "{0} to check"),
         ("workspaces.badge.merged", "已合併",                          "Merged"),
+        ("workspaces.badge.specFinal", "審查規格",                     "Review the spec"),
+        ("workspaces.badge.mockup", "審查 mockup v{0}",                "Review mockup v{0}"),
+        ("workspaces.badge.specMid", "確認 {0} 項",                    "{0} item to confirm|{0} items to confirm"),
 
         // Workspace list: the new-task box and the rows of new tasks without a workspace yet (mockup-v1)
         ("workspaces.newTask.placeholder", "開一個新工作：用一句話說要做什麼，類型和名稱由 agent 判斷", "Start a new task: say what to do in one sentence; the agent picks the type and name"),
@@ -388,6 +391,7 @@ public static class Strings
         ("wsDetail.loading",     "正在讀取工作區內容…",                "Reading the workspace…"),
         ("wsDetail.error",       "無法讀取工作區內容：{0}",            "The workspace could not be read: {0}"),
         ("wsDetail.gone",        "這個工作區已經結束（不在 sforge list 裡）", "This workspace has ended (sforge list no longer shows it)"),
+        ("wsDetail.ended",       "{0} 已結束",                         "{0} has ended"),
 
         // Workspace detail: 放棄 and its confirmation (abandon-mockup)
         ("detail.abandon",       "放棄",                               "Abandon"),
@@ -401,6 +405,8 @@ public static class Strings
         ("detail.abandon.agentNote", "這個工作區有 app 的 agent 對話，放棄前會先停止它。", "The app's agent session in this workspace is stopped before abandoning."),
         ("detail.abandon.terminalWorking", "終端機裡的 agent 正在這個工作區工作。app 不會停止它；先在終端機結束它，否則刪除資料夾可能失敗，或它之後會寫進已刪除的資料夾。", "A terminal's agent is working in this workspace. The app does not stop it; end it in the terminal first, or the folder delete may fail, or the agent writes into a deleted folder."),
         ("detail.abandon.terminalWaiting", "終端機裡的 agent 正在這個工作區等你回覆。app 不會停止它；先在終端機結束它，否則刪除資料夾可能失敗，或它之後會寫進已刪除的資料夾。", "A terminal's agent is waiting for you in this workspace. The app does not stop it; end it in the terminal first, or the folder delete may fail, or the agent writes into a deleted folder."),
+        ("detail.abandon.visitorWorking", "app 的另一個對話正在這個工作區工作。放棄不會停止它；先在那個對話停止它，否則刪除資料夾可能失敗，或它之後會寫進已刪除的資料夾。", "Another chat of the app is working in this workspace. Abandoning does not stop it; stop it in that chat first, or the folder delete may fail, or the agent writes into a deleted folder."),
+        ("detail.abandon.visitorWaiting", "app 的另一個對話正在這個工作區等你回覆。放棄不會停止它；先在那個對話停止它，否則刪除資料夾可能失敗，或它之後會寫進已刪除的資料夾。", "Another chat of the app is waiting for you in this workspace. Abandoning does not stop it; stop it in that chat first, or the folder delete may fail, or the agent writes into a deleted folder."),
         ("detail.abandon.reason", "原因（選填）",                       "Reason (optional)"),
         ("detail.abandon.reasonHelp", "填寫時，會先把這個任務連同原因封存再刪除；留空就不封存任何紀錄。", "With a reason, the task is archived with it before the delete; left empty, nothing is archived."),
         ("detail.abandon.busy",  "正在放棄…（停止 agent、封存、刪除 worktree 和分支）", "Abandoning… (stopping the agent, archiving, deleting the worktree and branch)"),
@@ -419,6 +425,7 @@ public static class Strings
 
         // Workspace detail: summary tab
         ("wsSummary.now.terminalWaiting", "agent 在終端機等你回覆，請回到終端機", "The agent is waiting for your reply in its terminal. Go back to the terminal."),
+        ("wsSummary.now.visitorWaiting", "app 的另一個對話在這個工作區等你回覆", "Another chat of the app is waiting for your reply in this workspace"),
         ("wsSummary.now.open",   "等你決定 {0} 項",                    "{0} question waits for your decision|{0} questions wait for your decision"),
         ("wsSummary.now.goToSpec", "到規格",                           "Go to Spec"),
         ("wsSummary.now.manual", "等你手動檢查 {0} 個 case",           "{0} case waits for your check|{0} cases wait for your check"),
@@ -489,6 +496,9 @@ public static class Strings
         ("review.status.sent",   "已送出 {0} · 等 agent 回覆",         "Sent {0} · waiting for the agent"),
         ("review.status.replied", "agent 已回覆",                      "The agent replied"),
         ("review.status.empty",  "滑過任一行，按 + 留言",              "Hover a line and press + to comment"),
+        ("review.resolved.send", "留言都已解決，可以送出 review 讓 agent 繼續", "All comments are resolved; submit the review so the agent goes on"),
+        ("review.resolved.approve", "留言都已解決，沒問題就按「{0}」", "All comments are resolved; if it is fine, press {0}"),
+        ("review.resolved.blocked", "留言都已解決，{0}",              "All comments are resolved; {0}"),
         ("review.count.answers", "{0} 個回答",                         "{0} answer|{0} answers"),
         ("review.submit",        "送出 review",                        "Submit review"),
         ("review.submitTip",     "Ctrl+Shift+Enter",                   "Ctrl+Shift+Enter"),
@@ -498,6 +508,7 @@ public static class Strings
         ("review.submit.hint",   "Ctrl+Enter 送出 · Esc 取消",         "Ctrl+Enter sends · Esc cancels"),
         ("review.submit.send",   "送出",                               "Send"),
         ("review.submit.answers", "{0} 個 Open 回答",                  "{0} Open answer|{0} Open answers"),
+        ("review.submit.resolved", "{0} 則留言已解決，沒有新留言",    "{0} comment resolved, no new comments|{0} comments resolved, no new comments"),
         ("review.submit.clears", "送出後，這次的變更標記會清掉",       "After the submit, these change marks clear"),
         ("review.error",         "review 沒送出：{0}。留言和回答都還是草稿，沒有遺失。", "The review was not sent: {0}. The comments and answers are still drafts; nothing is lost."),
         ("review.retry",         "重試",                               "Retry"),
@@ -520,8 +531,10 @@ public static class Strings
         ("review.send.line",     "[{0}] {1}「{2}」：{3}",              "[{0}] {1} \"{2}\": {3}"),
         ("review.send.followUp", "[{0}]（回覆 {1}）{2}「{3}」：{4}",   "[{0}] (reply to {1}) {2} \"{3}\": {4}"),
         ("review.send.answers",  "Open 的回答：",                      "Answers to Open:"),
+        ("review.send.resolved", "留言 {0} 已解決，沒有新留言。",     "Resolved comments: {0}. There are no new comments."),
         ("review.send.overall",  "整體留言：{0}",                      "Overall: {0}"),
         ("review.send.instruction", "請視需要更新規格，然後把每則留言的回覆寫進 {0}，每則留言一個標題「## <留言 id>」（例如 ## c1）；接在檔案後面，保留之前的回覆。", "Update the spec where needed, then write one reply per comment into {0} under a heading \"## <comment id>\" (for example ## c1); append, and keep the earlier replies."),
+        ("review.send.goOn",     "請接著做下一步；如果需要核可規格，就再停下來等。", "Go on with the next step; if the spec needs an approval, stop again and wait for it."),
 
         // Workspace detail: checks tab (read-only in v0.1)
         ("wsChecks.manual",      "手動",                               "Manual"),
@@ -633,7 +646,9 @@ public static class Strings
         ("chat.notStarted",      "lead 還沒啟動。",                    "The lead has not started."),
         ("chat.gone",            "這個工作區已經結束（不在 sforge list 裡）", "This workspace has ended (it is not in sforge list)"),
         ("chat.terminalWarning", "終端機裡已有 agent 在這個工作區工作，再啟動一個會兩個同時改檔案。", "An agent in a terminal already works in this workspace. If you start another one, both change the files at the same time."),
+        ("chat.visitorWarning",  "app 的另一個對話正在這個工作區工作，再啟動一個會兩個同時改檔案。", "Another chat of the app already works in this workspace. If you start another agent, both change the files at the same time."),
         ("chat.confirm.question", "終端機裡已有 agent 在這個工作區工作，仍要再啟動一個？", "An agent in a terminal already works in this workspace. Start another one?"),
+        ("chat.confirm.visitorQuestion", "app 的另一個對話正在這個工作區工作，仍要再啟動一個？", "Another chat of the app already works in this workspace. Start another agent?"),
         ("chat.confirm.yes",     "仍要啟動",                           "Start anyway"),
         ("chat.confirm.no",      "取消",                               "Cancel"),
         ("chat.start",           "啟動",                               "Start"),
@@ -701,6 +716,25 @@ public static class Strings
         ("chat.me.showAll",      "顯示全部",                           "Show all"),
         ("chat.me.collapse",     "收合",                               "Collapse"),
         ("chat.me.chars",        "{0} 字",                             "{0} character|{0} characters"),
+
+        // The copy buttons: chat.copy.* names one, chat.copied.* is what it says after a write that worked. A refused
+        // one says clipboard.failed. The 200 lines are TranscriptReducer.MaxOutputLines.
+        ("chat.copy.code",       "複製程式碼",                         "Copy code"),
+        ("chat.copied.code",     "已複製程式碼",                       "Code copied"),
+        ("chat.copy.command",    "複製指令",                           "Copy command"),
+        ("chat.copied.command",  "已複製指令",                         "Command copied"),
+        ("chat.copy.argument",   "複製參數",                           "Copy argument"),
+        ("chat.copied.argument", "已複製參數",                         "Argument copied"),
+        ("chat.copy.output",     "複製輸出",                           "Copy output"),
+        ("chat.copied.output",   "已複製輸出",                         "Output copied"),
+        ("chat.copy.outputCut",  "複製輸出的最後 200 行",              "Copy the last 200 lines of the output"),
+        ("chat.copied.outputCut", "已複製輸出的最後 200 行",           "Last 200 lines of the output copied"),
+        ("chat.copy.message",    "複製訊息",                           "Copy message"),
+        ("chat.copied.message",  "已複製訊息",                         "Message copied"),
+        ("chat.copy.wholeMessage", "複製整則訊息（{0} 字）",           "Copy the whole message ({0} characters)"),
+        ("chat.copied.wholeMessage", "已複製整則訊息（{0} 字）",       "Whole message copied ({0} characters)"),
+        ("chat.copy.error",      "複製錯誤輸出",                       "Copy error output"),
+        ("chat.copied.error",    "已複製錯誤輸出",                     "Error output copied"),
 
         // The permission mode button at the composer's bottom left and its menu (gui-design).
         ("chat.mode.label",      "權限",                               "Permissions"),
@@ -804,6 +838,7 @@ public static class Strings
         ("chats.waiting",        "等你允許",                           "Waiting for your permission"),
         ("chats.waitingAnswer",  "等你回答",                           "Waiting for your answer"),
         ("chats.readOnly",       "只能閱讀",                           "Read only"),
+        ("chats.workspaceEnded", "已結束",                             "Ended"),
         ("chats.delete",         "刪除",                               "Delete"),
         ("chats.delete.cancel",  "取消",                               "Cancel"),
         ("chats.delete.question", "刪除「{0}」？",                     "Delete \"{0}\"?"),
@@ -844,6 +879,17 @@ public static class Strings
         ("language.saved",       "已儲存介面語言設定。",               "UI language setting saved."),
         ("language.restartNow",  "立即重新啟動",                       "Restart now"),
         ("language.saveFailed",  "沒有儲存介面語言：{0}",              "The UI language was not saved: {0}"),
+
+        // The model button on the title bar and its menu; the models' names are not translated (gui-design).
+        ("model.button",         "新 agent：{0}",                      "New agents: {0}"),
+        ("model.buttonName",     "新開 agent 的模型：{0}",             "Model of new agents: {0}"),
+        ("model.header",         "新開 agent 的模型",                  "Model of new agents"),
+        ("model.scope",          "已啟動的 agent 和舊對話不變",        "Started agents and old chats keep theirs"),
+        ("model.default",        "預設",                               "Default"),
+        ("model.defaultDetail",  "跟隨 Claude Code 設定",              "Follows your Claude Code settings"),
+        ("model.noteArgs",       "這次啟動用 --claude-args 指定了 --model {0}，新開的 agent 都用它。這裡的選擇會儲存，等啟動時不再指定才生效。", "This run was started with --model {0} in --claude-args, so new agents use it. A choice here is saved and applies once a launch does not set a model."),
+        ("model.savedArgs",      "已儲存 {0}。這次啟動仍使用 --claude-args 指定的 {1}。", "{0} saved. This run still uses {1} from --claude-args."),
+        ("model.saveFailed",     "沒有儲存模型設定，新開的 agent 仍用「{0}」：{1}", "The model setting was not saved; new agents still use \"{0}\": {1}"),
 
         // Restart now while claude sessions the app started are running.
         ("restart.title",        "重新啟動 app？",                     "Restart the app?"),

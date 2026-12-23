@@ -23,6 +23,8 @@ namespace Sforge.App.Core.Bridge;
 [JsonDerivedType(typeof(AnswerMessage), "answer")]
 [JsonDerivedType(typeof(AskAnswerMessage), "ask-answer")]
 [JsonDerivedType(typeof(OpenLinkMessage), "open-link")]
+[JsonDerivedType(typeof(CopyMessage), "copy")]
+[JsonDerivedType(typeof(CopyResultMessage), "copy-result")]
 [JsonDerivedType(typeof(DraftMessage), "draft")]
 [JsonDerivedType(typeof(RetryMessage), "retry")]
 [JsonDerivedType(typeof(NewChatMessage), "new-chat")]

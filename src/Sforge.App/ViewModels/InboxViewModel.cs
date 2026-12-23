@@ -36,6 +36,8 @@ public sealed partial class InboxViewModel : ObservableObject
     private readonly IChatsPage? _chats;
     private readonly IReviewStore? _reviews;
     private readonly ISpecThreadOpener? _threads;
+    private readonly IReviewStopOpener? _stops;
+    private readonly ILinkOpener? _links;
 
     private readonly Dictionary<InboxSectionKey, InboxSectionViewModel> _sections = [];
 
@@ -63,7 +65,9 @@ public sealed partial class InboxViewModel : ObservableObject
         IConversations? conversations = null,
         IChatsPage? chats = null,
         IReviewStore? reviews = null,
-        ISpecThreadOpener? threads = null)
+        ISpecThreadOpener? threads = null,
+        IReviewStopOpener? stops = null,
+        ILinkOpener? links = null)
     {
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(localizer);
@@ -79,6 +83,8 @@ public sealed partial class InboxViewModel : ObservableObject
         _chats = chats;
         _reviews = reviews;
         _threads = threads;
+        _stops = stops;
+        _links = links;
         Title = localizer.Get("nav.inbox");
         Lead = localizer.Get("inbox.lead");
         LoadingText = localizer.Get("inbox.loading");
@@ -226,7 +232,7 @@ public sealed partial class InboxViewModel : ObservableObject
         {
             case PermissionItem { Permission.Ask.Questions: not null } question:
                 // ask-no-permission: an AskUserQuestion prompt is a question item, never a permission item.
-                view = Reuse(home, next, "question:" + question.Permission.Ask.RequestId, () => new QuestionItemViewModel(question, _sessions, _localizer));
+                view = Reuse(home, next, "question:" + question.Permission.Ask.RequestId, () => new QuestionItemViewModel(question, _sessions, _localizer, QuestionPlace.Inbox, null, _links));
                 time = Ago(question.Permission.At);
                 break;
             case PermissionItem permission:
@@ -241,6 +247,14 @@ public sealed partial class InboxViewModel : ObservableObject
             case TerminalWaitItem terminal:
                 view = Reuse(home, next, "terminal:" + terminal.Workspace.Id, () => new TerminalItemViewModel(terminal.Workspace, _folders, _localizer));
                 time = terminal.At is { } updated ? _localizer.Format("workspaces.updated", Ago(updated)) : null;
+                break;
+            case ReviewStopItem stop:
+                // The next round of a stop is a new item. The mockup and the spec may both wait in one workspace.
+                var isSecond = next.Values.Any(v => v is ReviewStopItemViewModel && v.WorkspaceId == stop.Workspace.Id);
+                var review = (ReviewStopItemViewModel)Reuse(home, next, $"review:{stop.Workspace.Id}:{stop.Stop.Id}:{stop.Stop.Round}", () => new ReviewStopItemViewModel(stop.Workspace.Id, _stops, _localizer));
+                review.Update(stop, isSecond);
+                view = review;
+                time = ReviewStopTexts.RequestedAt(stop.Stop) is { } requested ? Ago(requested) : null;
                 break;
             case DecisionGroupItem group:
                 var cards = (DecisionGroupViewModel)Reuse(home, next, "decide:" + group.Workspace.Id, () => new DecisionGroupViewModel(group.Workspace.Id, _hub, _conversations, _folders, _notifications, _localizer, _time));
@@ -665,6 +679,57 @@ public sealed partial class TerminalItemViewModel : InboxItemViewModel
     private void OpenFolder() => _folders.Open(_path);
 }
 
+/// <summary>A review stop that waits for the developer (stop-in-inbox decision); 開啟 shows the tab where it is answered.</summary>
+public sealed partial class ReviewStopItemViewModel : InboxItemViewModel
+{
+    /// <inheritdoc />
+    public override string Heading => TitleText;
+
+    private readonly IReviewStopOpener? _opener;
+    private readonly Localizer _localizer;
+    private ReviewStopKind _kind;
+
+    public ReviewStopItemViewModel(string workspaceId, IReviewStopOpener? opener, Localizer localizer)
+    {
+        ArgumentNullException.ThrowIfNull(localizer);
+        _opener = opener;
+        _localizer = localizer;
+        WorkspaceId = workspaceId;
+        _automationKey = workspaceId;
+        OpenLabel = localizer.Get("workspaces.open");
+    }
+
+    /// <summary>What waits, in the words of the detail page's banner.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AccessibleName))]
+    private string _titleText = string.Empty;
+
+    /// <summary>The suffix of the item's AutomationIds: the workspace id, with "-2" on the second stop of one workspace.</summary>
+    [ObservableProperty]
+    private string _automationKey;
+
+    /// <summary>開啟.</summary>
+    public string OpenLabel { get; }
+
+    /// <summary>Takes the stop from a new snapshot: how many items a spec-mid stop asks about changes with the req.</summary>
+    internal void Update(ReviewStopItem item, bool isSecond)
+    {
+        _kind = item.Stop.Kind;
+        TitleText = ReviewStopTexts.Sentence(_localizer, item.Stop, item.LowConfidenceCount);
+        AutomationKey = isSecond ? WorkspaceId + "-2" : WorkspaceId!;
+    }
+
+    [RelayCommand]
+    private void Open()
+    {
+        // Another repository may have a workspace of this id.
+        if (Home is not { IsCurrent: false })
+        {
+            _opener?.OpenStop(WorkspaceId!, _kind);
+        }
+    }
+}
+
 /// <summary>
 /// The decision cards of one workspace: with an app session they are answered and sent to the app's agent as one
 /// message (send-to-app-agent); without one they are read-only (answerable-rule, read-only-card).
@@ -695,7 +760,7 @@ public sealed partial class DecisionGroupViewModel : InboxItemViewModel
         _localizer = localizer;
         _time = time;
         WorkspaceId = workspaceId;
-        ConfirmText = localizer.Get("chat.confirm.question");
+        _confirmText = OtherAgentTexts.Question(localizer, OtherAgent.Terminal);
         ConfirmSendLabel = localizer.Get("inbox.confirm.send");
         ConfirmCancelLabel = localizer.Get("chat.confirm.no");
         OpenFolderLabel = localizer.Get("inbox.terminal.openFolder");
@@ -746,13 +811,14 @@ public sealed partial class DecisionGroupViewModel : InboxItemViewModel
     [ObservableProperty]
     private string? _sendErrorText;
 
-    /// <summary>True while the confirmation beside a terminal's agent is shown in place of the send button.</summary>
+    /// <summary>True while the confirmation beside another agent is shown in place of the send button.</summary>
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SendCommand))]
     private bool _isConfirming;
 
-    /// <summary>The composer's warning (chat.confirm.question).</summary>
-    public string ConfirmText { get; }
+    /// <summary>The composer's question, which names whose agent works there already.</summary>
+    [ObservableProperty]
+    private string _confirmText;
 
     /// <summary>仍要送出.</summary>
     public string ConfirmSendLabel { get; }
@@ -786,7 +852,7 @@ public sealed partial class DecisionGroupViewModel : InboxItemViewModel
         Collections.Sync(Cards, cards);
         foreach (var (card, entry) in cards.Zip(open))
         {
-            var waitsFor = WaitsFor(entry, open);
+            var waitsFor = WorkspaceAttention.WaitsFor(entry, open);
             card.IsLocked = waitsFor is not null;
             card.LockedText = waitsFor is null ? null : _localizer.Format("wsSpec.locked", waitsFor);
             card.IsReadOnly = !IsAnswerable || card.IsLocked;
@@ -799,13 +865,6 @@ public sealed partial class DecisionGroupViewModel : InboxItemViewModel
         Refresh();
     }
 
-    // open-card-rule: the name of another Open entry that this entry's after: waits for; null when it waits for none.
-    private static string? WaitsFor(OpenView entry, IReadOnlyList<OpenView> open) =>
-        entry.After?.Trim() is { Length: > 0 } after
-        && open.Any(o => !ReferenceEquals(o, entry) && string.Equals(o.Name, after, StringComparison.Ordinal))
-            ? after
-            : null;
-
     // The draft lives in the hub (draft-store): the card reads its answer back from there.
     private void SetAnswer(string slug, CardAnswer answer) =>
         _hub.Apply(new DraftAnswerSet(WorkspaceId!, slug, answer, _time.GetUtcNow()) { Repository = Home?.Repository });
@@ -814,12 +873,13 @@ public sealed partial class DecisionGroupViewModel : InboxItemViewModel
     private bool CanSend() =>
         IsAnswerable && !_isSending && !IsConfirming && AnsweredCount > 0 && !IsSent(Answered());
 
-    // send-beside-terminal: beside a terminal's agent the developer confirms first, as in the chat composer.
+    // send-beside-terminal: beside another agent the developer confirms first, as in the chat composer.
     [RelayCommand(CanExecute = nameof(CanSend))]
     private async Task SendAsync()
     {
-        if ((Home ?? RepositoryHome.Of(_hub)).IsTerminalAgentActive(WorkspaceId!))
+        if ((Home ?? RepositoryHome.Of(_hub)).OtherAgentActiveIn(WorkspaceId!) is not OtherAgent.None and var other)
         {
+            ConfirmText = OtherAgentTexts.Question(_localizer, other);
             IsConfirming = true;
             return;
         }

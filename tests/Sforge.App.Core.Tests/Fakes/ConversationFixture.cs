@@ -10,12 +10,12 @@ public sealed class ConversationFixture
 {
     public const string SforgeExe = @"C:\tools\sforge.exe";
 
-    public ConversationFixture(IReadOnlyList<string>? extraArguments = null, AgentActivity activity = AgentActivity.Idle, IPermissionModeStore? modes = null, ISforgeFinder? sforge = null)
+    public ConversationFixture(IReadOnlyList<string>? extraArguments = null, AgentActivity activity = AgentActivity.Idle, IPermissionModeStore? modes = null, ISforgeFinder? sforge = null, AgentModelSetting? model = null)
     {
         W = InboxFixture.Ws("20261212-demo", "implement", activity, activity == AgentActivity.Idle ? null : InboxFixture.Now);
         Hub.Apply(new RepositoryOpened(InboxFixture.Repo, InboxFixture.Now));
         Hub.Apply(new WorkspacesListed([W], InboxFixture.Now));
-        var sessions = new AgentSessions(Hub, Launcher.Create, Permissions, Time, extraArguments, modes, sforge);
+        var sessions = new AgentSessions(Hub, Launcher.Create, Permissions, Time, extraArguments, modes, sforge, model: model);
         Sessions = sessions;
         Conversations = sessions;
         Conversations.Use(SforgeExe);

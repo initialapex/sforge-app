@@ -24,6 +24,7 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
     private readonly IAgentSessions? _sessions;
     private readonly IConversations? _conversations;
     private readonly ILinkOpener? _links;
+    private readonly IClipboardService? _clipboard;
     private readonly SynchronizationContext? _context = SynchronizationContext.Current;
     private readonly ITimer? _textTimer;
     private IWebBridge? _page;
@@ -45,7 +46,8 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
     private readonly IReadOnlyList<PermissionModeChoice> _modeChoices;
 
     protected ConversationPageClient(
-        ThemeService theme, Localizer localizer, ForgeHub? hub, IAgentSessions? sessions, ILinkOpener? links, TimeProvider? time, IConversations? conversations = null)
+        ThemeService theme, Localizer localizer, ForgeHub? hub, IAgentSessions? sessions, ILinkOpener? links, TimeProvider? time, IConversations? conversations = null,
+        IClipboardService? clipboard = null)
     {
         ArgumentNullException.ThrowIfNull(localizer);
         _theme = theme;
@@ -55,6 +57,7 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
         _conversations = conversations;
         _modeChoices = [.. Enum.GetValues<PermissionMode>().Select(m => new PermissionModeChoice(m, ConversationText.ModeName(m, localizer), ConversationText.ModeDetail(m, localizer)))];
         _links = links;
+        _clipboard = clipboard;
         _status = localizer.Get("chatPanel.connecting");
         if (hub is not null && time is not null)
         {
@@ -204,6 +207,9 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
                 break;
             case OpenLinkMessage link:
                 _links?.Open(link.Url);
+                break;
+            case CopyMessage copy:
+                Post(new CopyResultMessage(copy.Id, _clipboard?.TrySetText(copy.Text) ?? false));
                 break;
             default:
                 Receive(message);

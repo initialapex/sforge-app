@@ -1087,7 +1087,7 @@
                                         Content="{Binding Texts.Submit}" Command="{Binding SubmitCommand}"
                                         ToolTip="{Binding SubmitTip}" ToolTipService.ShowOnDisabled="True"
                                         AutomationProperties.AutomationId="ReviewSubmit">
-                                    <!-- At a stop SpecApprove is the primary button, unless drafts or answers wait (IsSubmitPrimary). -->
+                                    <!-- At a stop SpecApprove is the primary button, unless the review is the next step (IsSubmitPrimary). -->
                                     <Button.Style>
                                         <Style TargetType="Button" BasedOn="{StaticResource MaterialDesignRaisedButton}">
                                             <Style.Triggers>
@@ -1174,7 +1174,7 @@
                         </Border>
                     </GroupBox>
 
-                    <!-- Beside a terminal's agent: the composer's warning first, as the inbox's send. -->
+                    <!-- Beside another agent: the composer's warning first, as the inbox's send. -->
                     <Border Style="{StaticResource AbandonNote}" Margin="0,8,0,0" Background="{DynamicResource App.Brush.AttentionBackground}"
                             Visibility="{Binding IsConfirming, Converter={StaticResource BooleanToVisibilityConverter}}">
                         <DockPanel>
@@ -1184,7 +1184,7 @@
                                 <Button Style="{StaticResource SpecReview.PrimaryAction}" Content="{Binding Texts.ConfirmCancel}" Command="{Binding CancelConfirmCommand}"
                                         AutomationProperties.AutomationId="ReviewConfirmCancel" />
                             </StackPanel>
-                            <TextBlock Style="{StaticResource AbandonNoteText}" VerticalAlignment="Center" Text="{Binding Texts.ConfirmText}"
+                            <TextBlock Style="{StaticResource AbandonNoteText}" VerticalAlignment="Center" Text="{Binding ConfirmText}"
                                        AutomationProperties.AutomationId="ReviewConfirm" />
                         </DockPanel>
                     </Border>

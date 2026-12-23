@@ -43,9 +43,10 @@ public sealed partial class QuestionItemViewModel : InboxItemViewModel
     }
 
     /// <summary>
-    /// A question item at <paramref name="place"/>. On the workshop: one single-select question sends on its pick
-    /// (one-click), a PR / MR card adds 開啟 PR (via <paramref name="links"/>) and the auto-answer line, and a Merge card
-    /// confirms option 1 with 確定合併到 the base of <paramref name="merge"/>, naming the merge of its branch (class-a-two-steps).
+    /// A question item at <paramref name="place"/>. A PR / MR card adds 開啟 PR (via <paramref name="links"/>) and the
+    /// auto-answer line at both places. On the workshop only: one single-select question sends on its pick (one-click), and
+    /// a Merge card confirms option 1 with 確定合併到 the base of <paramref name="merge"/>, naming the merge of its branch
+    /// (class-a-two-steps).
     /// </summary>
     public QuestionItemViewModel(PermissionItem item, IAgentSessions sessions, Localizer localizer, QuestionPlace place, MergeTarget? merge, ILinkOpener? links)
     {
@@ -65,11 +66,11 @@ public sealed partial class QuestionItemViewModel : InboxItemViewModel
         var workshop = place == QuestionPlace.Workshop;
         _oneClick = workshop && questions.Count == 1 && !questions[0].MultiSelect;
         var isMerge = workshop && PrCard?.Kind == PrCardKind.LocalMerge;
-        if (workshop && PrCard is { Url: not null, Number: { } number } link)
+        OpenPrText = OpenPrTextOf(PrCard, localizer);
+        if (OpenPrText is not null && PrCard is { } card)
         {
-            var gitLab = link.Kind == PrCardKind.MergeRequest;
-            OpenPrText = localizer.Format(gitLab ? "detailCard.openMr" : "detailCard.openPr", number);
-            AutoNoteText = localizer.Format(gitLab ? "detailCard.autoNote.gitlab" : "detailCard.autoNote.github", link.MergedLabel);
+            var gitLab = card.Kind == PrCardKind.MergeRequest;
+            AutoNoteText = localizer.Format(gitLab ? "detailCard.autoNote.gitlab" : "detailCard.autoNote.github", card.MergedLabel);
         }
 
         if (isMerge)
@@ -110,10 +111,10 @@ public sealed partial class QuestionItemViewModel : InboxItemViewModel
     /// <summary>The PR, MR or Merge card the prompt is; null for any other question.</summary>
     public PrCard? PrCard { get; }
 
-    /// <summary>"開啟 PR #n ↗" of a PR / MR card on the workshop; null otherwise.</summary>
+    /// <summary>"開啟 PR #n ↗" of a PR / MR card; null otherwise.</summary>
     public string? OpenPrText { get; }
 
-    /// <summary>"在 GitHub 合併後不用回來點：…" of a PR / MR card on the workshop; null otherwise.</summary>
+    /// <summary>"在 GitHub 合併後不用回來點：…" of a PR / MR card; null otherwise.</summary>
     public string? AutoNoteText { get; }
 
     /// <summary>"確定合併到 &lt;base&gt;" of a Merge card on the workshop; null otherwise.</summary>
@@ -143,6 +144,12 @@ public sealed partial class QuestionItemViewModel : InboxItemViewModel
     /// <summary>The class A confirm panel of a Merge card is open: option 1 is picked, nothing is sent yet.</summary>
     [ObservableProperty]
     private bool _isConfirming;
+
+    /// <summary>"開啟 PR #n ↗" or "開啟 MR !n ↗" for a card with a link; null for any other question.</summary>
+    internal static string? OpenPrTextOf(PrCard? card, Localizer localizer) =>
+        card is { Url: not null, Number: { } number }
+            ? localizer.Format(card.Kind == PrCardKind.MergeRequest ? "detailCard.openMr" : "detailCard.openPr", number)
+            : null;
 
     /// <summary>Opens the PR / MR link; answers nothing.</summary>
     [RelayCommand]
@@ -181,7 +188,7 @@ public sealed partial class QuestionItemViewModel : InboxItemViewModel
         Cards[0].Options[0].IsSelected = false;
     }
 
-    // The PR / MR URL in the question of a PR / MR card on the workshop, as a link that opens it (pr-card-extra).
+    // The PR / MR URL in the question of a PR / MR card, as a link that opens it (pr-card-extra).
     private QuestionLink? LinkOf(string question)
     {
         if (OpenPrText is null || PrCard?.Url is not { } url)
@@ -303,7 +310,7 @@ public sealed partial class QuestionCardViewModel : ObservableObject
 
     public string Question { get; }
 
-    /// <summary>The question split around its PR / MR link on a workshop PR / MR card; null for a plain question.</summary>
+    /// <summary>The question split around its PR / MR link on a PR / MR card; null for a plain question.</summary>
     public QuestionLink? Link { get; init; }
 
     public bool MultiSelect { get; }

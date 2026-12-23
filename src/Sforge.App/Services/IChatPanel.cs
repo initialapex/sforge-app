@@ -12,6 +12,12 @@ public interface IChatPanel
     void Show(string workspaceId, ChatFocus focus = ChatFocus.None);
 
     /// <summary>
+    /// Expands the panel at the workspace's own conversation, where its lead starts (啟動 lead), also while another chat
+    /// of the app is there, which <see cref="Show"/> would open.
+    /// </summary>
+    void ShowToStart(string workspaceId) => Show(workspaceId);
+
+    /// <summary>
     /// True while the panel is expanded; 放大畫面 of the 草圖 tab folds it and unfolds it again. A panel that cannot fold
     /// stays as it is.
     /// </summary>

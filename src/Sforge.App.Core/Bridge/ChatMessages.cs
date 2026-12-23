@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Sforge.App.Core.Chat;
 
 namespace Sforge.App.Core.Bridge;
@@ -41,7 +42,8 @@ public enum EntryTone
 /// <summary>
 /// The waiting permission card, with the inbox's texts and rules (permission-card-shared). A prompt that offers
 /// "allow for this session" has <see cref="AllowSessionLabel"/> (這段 session 都允許 &lt;rule&gt;) and the rule alone in
-/// <see cref="SessionRuleText"/>; both are null when it offers allow once only.
+/// <see cref="SessionRuleText"/>; both are null when it offers allow once only. <see cref="IsCommand"/> is false when
+/// <see cref="CommandText"/> is another tool's input instead of a shell command.
 /// </summary>
 public sealed record PermissionView(
     string RequestId,
@@ -53,12 +55,15 @@ public sealed record PermissionView(
     bool IsDenyDefault,
     string AllowLabel,
     string? AllowSessionLabel = null,
-    string? SessionRuleText = null);
+    string? SessionRuleText = null,
+    bool IsCommand = true);
 
 /// <summary>
 /// One entry as the page shows it. <see cref="Result"/> and <see cref="Tone"/> are a tool's result side;
 /// <see cref="At"/> is set when the page adds the relative time to the text. <see cref="DataId"/> names a line the checks look
 /// for (chat-mode-line, perm-answer-&lt;request&gt;: gui-design); the page names other entries by their id.
+/// <see cref="Argument"/> is a tool's argument without the tool's name, for its copy button; <see cref="IsCommand"/> says
+/// that it is a shell command. <see cref="IsDetailCut"/> says that <see cref="Detail"/> has only the output's last lines.
 /// </summary>
 public sealed record EntryView(
     int Id,
@@ -70,7 +75,10 @@ public sealed record EntryView(
     DateTimeOffset? At = null,
     PermissionView? Permission = null,
     string? DataId = null,
-    AskView? Ask = null);
+    AskView? Ask = null,
+    string? Argument = null,
+    bool IsCommand = false,
+    bool IsDetailCut = false);
 
 /// <summary>
 /// The question card of an AskUserQuestion prompt (ask-mockup): <see cref="Title"/> is agent 問你 N 個問題 while it
@@ -149,7 +157,12 @@ public sealed record ChatPageView(bool IsNew = false, bool IsChat = false, Opene
 /// The workspace a chat opened: its header chip and the green 已開工作區 card, which follows entry
 /// <see cref="AfterEntry"/> (at the end when null). <see cref="IsNew"/> is green until the conversation is opened.
 /// </summary>
-public sealed record OpenedWorkspaceView(string Id, string Title, string Detail, bool IsNew, int? AfterEntry);
+public sealed record OpenedWorkspaceView(string Id, string Title, string Detail, bool IsNew, int? AfterEntry)
+{
+    /// <summary>已結束 once the workspace has ended: the chip and the card show it and open nothing; null while it is listed.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? EndedText { get; init; }
+}
 
 /// <summary>Where the page scrolls to and what it focuses.</summary>
 public enum ChatFocus
@@ -219,6 +232,15 @@ public sealed record PermissionModeMessage(string? WorkspaceId, PermissionMode M
 
 /// <summary>Page to app: 再試一次 on the failed switch line: the switch that failed is sent again.</summary>
 public sealed record PermissionModeRetryMessage(string? WorkspaceId, string? Conversation = null) : BridgeMessage;
+
+/// <summary>
+/// Page to app: a copy button was pressed; <see cref="Text"/> goes on the clipboard as it is. Every copy gets exactly one
+/// <see cref="CopyResultMessage"/> with the same <see cref="Id"/>.
+/// </summary>
+public sealed record CopyMessage(string Id, string Text) : BridgeMessage;
+
+/// <summary>App to page: whether the text of the <see cref="CopyMessage"/> reached the clipboard.</summary>
+public sealed record CopyResultMessage(string Id, bool Copied) : BridgeMessage;
 
 /// <summary>Page to app: a link in agent text was clicked (markdown-links).</summary>
 public sealed record OpenLinkMessage(string Url) : BridgeMessage;

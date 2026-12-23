@@ -40,9 +40,10 @@ public interface IAgentSessions
 /// <summary>
 /// Owns the app's agent sessions for the hub: applies their opening, their events, the sent messages and their end,
 /// and feeds the broker's permission prompts into the hub (<see cref="PermissionRequested"/>,
-/// <see cref="PermissionResolved"/>). What a session can continue with comes back out of its transcript.
+/// <see cref="PermissionResolved"/>). What a session can continue with comes back out of its transcript. An agent of one
+/// of them opens new tasks with <see cref="OpenTaskAsync"/>.
 /// </summary>
-public sealed class AgentSessions : IAgentSessions, IConversations
+public sealed class AgentSessions : IAgentSessions, IConversations, ITaskOpener
 {
     private static readonly TimeSpan StopAllLimit = TimeSpan.FromSeconds(5);
 
@@ -54,6 +55,7 @@ public sealed class AgentSessions : IAgentSessions, IConversations
     private readonly IPermissionModeStore? _modes;
     private readonly ISforgeFinder? _sforge;
     private readonly IReferenceSource? _references;
+    private readonly AgentModelSetting? _model;
     private readonly ConcurrentDictionary<Guid, Started> _sessions = new();
 
     // The mode each started claude runs in: its spec's, then the last one it switched to (PermissionModeChanged).
@@ -73,6 +75,7 @@ public sealed class AgentSessions : IAgentSessions, IConversations
     /// <param name="modes">Where the default permission mode of new sessions is kept; null: always auto, nothing saved.</param>
     /// <param name="sforge">Checks the sforge.exe before each start; null: the known one is taken as it is.</param>
     /// <param name="references">Gives the copies that the started claude may read (reference-copy); null: none.</param>
+    /// <param name="model">The model of the agents started from now on (agent-scope); null: claude's own default.</param>
     public AgentSessions(
         ForgeHub hub,
         Func<ClaudeSessionSpec, IClaudeSession> create,
@@ -81,7 +84,8 @@ public sealed class AgentSessions : IAgentSessions, IConversations
         IReadOnlyList<string>? extraArguments = null,
         IPermissionModeStore? modes = null,
         ISforgeFinder? sforge = null,
-        IReferenceSource? references = null)
+        IReferenceSource? references = null,
+        AgentModelSetting? model = null)
     {
         ArgumentNullException.ThrowIfNull(permissions);
         _hub = hub;
@@ -92,6 +96,7 @@ public sealed class AgentSessions : IAgentSessions, IConversations
         _modes = modes;
         _sforge = sforge;
         _references = references;
+        _model = model;
         _defaultMode = modes?.LoadPermissionMode() ?? PermissionMode.Auto;
         permissions.PermissionAsked += (_, asked) => _hub.Apply(new PermissionRequested(asked, _time.GetUtcNow()));
         permissions.PermissionWithdrawn += (_, withdrawn) => _hub.Apply(new PermissionResolved(withdrawn.RequestId, _time.GetUtcNow()));
@@ -221,27 +226,86 @@ public sealed class AgentSessions : IAgentSessions, IConversations
     public Task<Guid?> StartIssueTaskAsync(string? repository, int number, string title, CancellationToken cancellationToken = default) =>
         StartChatAsync(repository, NewTaskPrompt.ComposeForIssue(number, title), newTask: true, cancellationToken);
 
+    // Called from the broker's thread. One snapshot decides, and what follows only posts to the hub and never reads back
+    // what it posted. No screen follows a session that opens here: only the screen that sent a request shows its answer
+    // (open-task-quiet). The reasons are read by claude, so they are English.
+    public async Task<OpenTaskResult> OpenTaskAsync(Guid caller, string request, string? repository, CancellationToken cancellationToken = default)
+    {
+        var state = _hub.State;
+        if (state.Sessions.FirstOrDefault(s => s.SessionId == caller) is not { } session)
+        {
+            return Refused("This session was not started by this sforge-app.");
+        }
+
+        if (string.IsNullOrWhiteSpace(request))
+        {
+            return Refused("The request is empty: give the full request of the task.");
+        }
+
+        if ((session.Repository ?? state.RepositoryPath) is not { } own)
+        {
+            return Refused("No repository is open in sforge-app.");
+        }
+
+        var target = own;
+        if (repository is not null)
+        {
+            var allowed = RepositoriesFor(state, own);
+            var named = allowed.Where(r => IsNamed(r, repository)).ToList();
+            if (named.Count != 1)
+            {
+                return Refused(named.Count == 0
+                    ? $"A task cannot be opened in '{repository}'. Allowed repositories: {string.Join(", ", allowed)}."
+                    : $"'{repository}' names more than one repository; give the path of one: {string.Join(", ", named)}.");
+            }
+
+            target = named[0];
+        }
+
+        var (opened, error) = await OpenChatAsync(target, NewTaskPrompt.Compose(request), newTask: true, cancellationToken).ConfigureAwait(false);
+        return opened is null ? Refused(error) : new OpenTaskResult(opened, target, null);
+
+        static OpenTaskResult Refused(string? reason) => new(null, null, reason);
+    }
+
+    // spawn-repositories: the caller's own repository, and those of the open group when it is one of them.
+    private static IReadOnlyList<string> RepositoriesFor(HubState state, string own)
+    {
+        string[] group = state is { InGroup: true, RepositoryPath: { } current } ? [current, .. state.Others.Keys] : [.. state.Others.Keys];
+        return group.Contains(own, RepositoryPaths.Comparer) ? group : [own];
+    }
+
+    // By its full path, or by its folder's name. A relative path is no path here: it would depend on the app's own folder.
+    private static bool IsNamed(string repository, string name) =>
+        Path.IsPathFullyQualified(name)
+            ? string.Equals(RepositoryPaths.FullPathOf(repository), RepositoryPaths.FullPathOf(name), StringComparison.OrdinalIgnoreCase)
+            : string.Equals(Path.GetFileName(Path.TrimEndingDirectorySeparator(repository)), name.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    private async Task<Guid?> StartChatAsync(string? home, string text, bool newTask, CancellationToken cancellationToken) =>
+        (await OpenChatAsync(home, text, newTask, cancellationToken).ConfigureAwait(true)).SessionId;
+
     // A chat in the root of the repository (null: the current one); a new task's chat is marked so the workspaces page shows it until it links.
-    private async Task<Guid?> StartChatAsync(string? home, string text, bool newTask, CancellationToken cancellationToken)
+    // Either its session or why it did not start.
+    private async Task<(Guid? SessionId, string? Error)> OpenChatAsync(string? home, string text, bool newTask, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(text) || (home ?? _hub.State.RepositoryPath) is not { } repository)
         {
-            return null;
+            return (null, "There is no text to send, or no repository is open.");
         }
 
         var name = "chat-" + _time.GetLocalNow().ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
-        var spec = ClaudeSessionSpec.New(Guid.NewGuid(), name, repository, ExeOf(repository), _extraArguments) with { PermissionMode = _defaultMode };
+        var spec = AsNew(ClaudeSessionSpec.New(Guid.NewGuid(), name, repository, ExeOf(repository), _extraArguments));
         try
         {
             var session = await LaunchAsync(repository, null, spec, cancellationToken, chat: true, firstMessage: text, newTask: newTask).ConfigureAwait(true);
             await session.SendAsync(text, cancellationToken).ConfigureAwait(true);
             _hub.Apply(new MessageSent(spec.SessionId, text, _time.GetUtcNow()));
-            return spec.SessionId;
+            return (spec.SessionId, null);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
             // A start that failed is on the hub already, and so is the end of a claude that went away meanwhile.
-            return null;
+            return (null, ex.Message);
         }
     }
 
@@ -479,8 +543,12 @@ public sealed class AgentSessions : IAgentSessions, IConversations
 
         return WorkspaceSessions.Find(state, workspaceId) is { } session
             ? Continue(ClaudeSessionSpec.New(session.SessionId, session.Name, session.WorkingDirectory ?? workspace.Path, ExeOf(repository), _extraArguments))
-            : ClaudeSessionSpec.New(Guid.NewGuid(), workspaceId + "-lead", workspace.Path, ExeOf(repository), _extraArguments) with { PermissionMode = _defaultMode };
+            : AsNew(ClaudeSessionSpec.New(Guid.NewGuid(), workspaceId + "-lead", workspace.Path, ExeOf(repository), _extraArguments));
     }
+
+    // A session without a conversation yet: the settings as they are at this start (agent-scope).
+    private ClaudeSessionSpec AsNew(ClaudeSessionSpec spec) =>
+        spec with { PermissionMode = _defaultMode, Model = _model?.Saved.ToCliValue() };
 
     // What continues an ended session: the same session in its own folder, else its workspace's; null when neither is known.
     private ClaudeSessionSpec? ContinueSpec(AgentSessionInfo session)
@@ -497,11 +565,13 @@ public sealed class AgentSessions : IAgentSessions, IConversations
 
     // retry-without-resume: claude keeps nothing to resume before it has answered once. It resumes the id claude
     // reported last, the conversation after a /clear (current-id decision). It starts in the current default mode,
-    // as a new session does (resume-mode).
+    // as a new session does (resume-mode), but with its own model: after a /clear claude would fall back to its default
+    // (resume-argument).
     private ClaudeSessionSpec Continue(ClaudeSessionSpec spec) =>
-        (_hub.State.Transcripts.GetValueOrDefault(spec.SessionId) is { HasConversation: true } transcript
+        _hub.State.Transcripts.GetValueOrDefault(spec.SessionId) is { HasConversation: true } transcript
             ? ClaudeSessionSpec.ResumeOf(spec.SessionId, spec.Name, spec.WorkingDirectory, spec.SforgeExe, transcript.LastTotalCostUsd, spec.ExtraArguments, transcript.CurrentId)
-            : ClaudeSessionSpec.New(spec.SessionId, spec.Name, spec.WorkingDirectory, spec.SforgeExe, spec.ExtraArguments)) with { PermissionMode = _defaultMode };
+                with { PermissionMode = _defaultMode, Model = transcript.Model }
+            : AsNew(ClaudeSessionSpec.New(spec.SessionId, spec.Name, spec.WorkingDirectory, spec.SforgeExe, spec.ExtraArguments));
 
     // The sforge.exe comes first (guard-find-or-refuse): without one no claude is created. The hub does not see the session
     // open while it is looked for: an open session without its claude in _sessions would let a message start another one.

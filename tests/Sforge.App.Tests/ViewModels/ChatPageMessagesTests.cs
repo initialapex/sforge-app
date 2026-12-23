@@ -59,8 +59,8 @@ public sealed class ChatPageMessagesTests
 
         var entries = h.Page.Posted.OfType<EntryMessage>().Select(m => m.Entry).ToList();
         Assert.Equal(3, entries.Count);
-        Assert.Equal(new EntryView(entries[0].Id, EntryKind.Tool, "Bash dotnet test", null, "執行中", EntryTone.Busy), entries[0]);
-        Assert.Equal(new EntryView(entries[0].Id, EntryKind.Tool, "Bash dotnet test", "all green", "完成", EntryTone.Good), entries[1]);
+        Assert.Equal(new EntryView(entries[0].Id, EntryKind.Tool, "Bash dotnet test", null, "執行中", EntryTone.Busy, Argument: "dotnet test", IsCommand: true), entries[0]);
+        Assert.Equal(new EntryView(entries[0].Id, EntryKind.Tool, "Bash dotnet test", "all green", "完成", EntryTone.Good, Argument: "dotnet test", IsCommand: true), entries[1]);
         Assert.Equal(new EntryView(entries[2].Id, EntryKind.Line, "這一輪結束", At: Now), entries[2]);
         Assert.NotEqual(entries[0].Id, entries[2].Id);
         Assert.DoesNotContain(h.Page.Posted, m => m is ConversationMessage);
@@ -220,7 +220,7 @@ public sealed class ChatPageMessagesTests
 
         var agent = Assert.Single(LastSent(h));
         Assert.Equal(
-            new EntryView(agent.Id, EntryKind.Tool, "Agent Child probe", "Async agent launched successfully.", "完成", EntryTone.Good),
+            new EntryView(agent.Id, EntryKind.Tool, "Agent Child probe", "Async agent launched successfully.", "完成", EntryTone.Good, Argument: "Child probe"),
             agent);
     }
 }

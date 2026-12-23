@@ -14,11 +14,13 @@ namespace Sforge.App.Core.Permissions;
 /// permission tool (<c>sforge-app.exe --mcp-permission</c>) hands over one request at a time. For Bash and PowerShell
 /// commands it asks <c>sforge guard --json</c> for reasons and risk, raises <see cref="PermissionAsked"/>, and returns
 /// the developer's <see cref="Answer"/> to the tool. A request whose tool disconnects first raises
-/// <see cref="PermissionWithdrawn"/>.
+/// <see cref="PermissionWithdrawn"/>. An <c>open_task</c> call comes the same way and goes to <see cref="Tasks"/>.
 /// </summary>
 public sealed class PermissionBroker(string pipeName, IProcessRunner runner, TimeSpan guardTimeout) : IPermissionRegistry, IPermissionEvents, IAsyncDisposable
 {
     internal const string UnknownSessionMessage = "This session was not started by this sforge-app.";
+
+    private const string NoTasksMessage = "This sforge-app cannot open tasks.";
 
     private const string CouldNotCheck = "sforge guard could not check: ";
 
@@ -34,6 +36,9 @@ public sealed class PermissionBroker(string pipeName, IProcessRunner runner, Tim
     private bool _disposed;
 
     public string PipeName { get; } = pipeName;
+
+    /// <summary>Opens the tasks that agents ask for with <c>open_task</c>; null refuses them.</summary>
+    public ITaskOpener? Tasks { get; set; }
 
     public event EventHandler<PermissionAsked>? PermissionAsked;
 
@@ -161,6 +166,14 @@ public sealed class PermissionBroker(string pipeName, IProcessRunner runner, Tim
             using var reader = new StreamReader(pipe, PermissionWire.Encoding, false, 4096, leaveOpen: true);
             await using var writer = new StreamWriter(pipe, PermissionWire.Encoding, 4096, leaveOpen: true);
             var line = await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false);
+            if (PermissionWire.ReadOpenTask(line) is { } openTask)
+            {
+                // A call that claude cancels meanwhile still opens the task: its lead may run already, and the developer sees it.
+                await PermissionWire.WriteAsync(writer, await OpenTaskAsync(openTask, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
+                await WaitForReadAsync(WaitForHangUpAsync(reader, cancellationToken), cancellationToken).ConfigureAwait(false);
+                return;
+            }
+
             var request = PermissionWire.ReadRequest(line);
             if (request is null)
             {
@@ -171,6 +184,14 @@ public sealed class PermissionBroker(string pipeName, IProcessRunner runner, Tim
             if (!_sessions.TryGetValue(request.SessionId, out var session))
             {
                 await PermissionWire.WriteAsync(writer, new PermissionWire.Reply(false, UnknownSessionMessage), cancellationToken).ConfigureAwait(false);
+                return;
+            }
+
+            // open-task-allowed: the developer confirmed the split in the conversation already.
+            if (request.ToolName == OpenTaskTool.ClaudeName)
+            {
+                await PermissionWire.WriteAsync(writer, new PermissionWire.Reply(true, null), cancellationToken).ConfigureAwait(false);
+                await WaitForReadAsync(WaitForHangUpAsync(reader, cancellationToken), cancellationToken).ConfigureAwait(false);
                 return;
             }
 
@@ -200,9 +221,7 @@ public sealed class PermissionBroker(string pipeName, IProcessRunner runner, Tim
 
             var answer = await waiting.Task.ConfigureAwait(false);
             await PermissionWire.WriteAsync(writer, new PermissionWire.Reply(answer.Allow, answer.Message, answer.Allow ? answer.Rule : null, answer.Allow ? answer.Answers : null), cancellationToken).ConfigureAwait(false);
-
-            // Close only after the tool has read the answer and hung up (or a short grace).
-            await Task.WhenAny(hungUp, Task.Delay(AnswerReadGrace, cancellationToken)).ConfigureAwait(false);
+            await WaitForReadAsync(hungUp, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception e) when (e is IOException or ObjectDisposedException or OperationCanceledException)
         {
@@ -214,6 +233,15 @@ public sealed class PermissionBroker(string pipeName, IProcessRunner runner, Tim
             await pipe.DisposeAsync().ConfigureAwait(false);
         }
     }
+
+    private Task<OpenTaskResult> OpenTaskAsync(PermissionWire.OpenTaskRequest request, CancellationToken cancellationToken) =>
+        !_sessions.ContainsKey(request.SessionId) ? Task.FromResult(new OpenTaskResult(null, null, UnknownSessionMessage))
+        : Tasks is not { } tasks ? Task.FromResult(new OpenTaskResult(null, null, NoTasksMessage))
+        : tasks.OpenTaskAsync(request.SessionId, request.OpenTask, request.Repository, cancellationToken);
+
+    // The pipe closes only after the tool has read the answer and hung up (or a short grace).
+    private static Task WaitForReadAsync(Task hungUp, CancellationToken cancellationToken) =>
+        Task.WhenAny(hungUp, Task.Delay(AnswerReadGrace, cancellationToken));
 
     private static async Task WaitForHangUpAsync(StreamReader reader, CancellationToken cancellationToken)
     {
@@ -271,7 +299,8 @@ public sealed class PermissionBroker(string pipeName, IProcessRunner runner, Tim
 
 /// <summary>
 /// What the permission tool and the broker say on the pipe: one JSON line each way. The tool sends a
-/// <see cref="Request"/>; the broker answers with one <see cref="Reply"/>.
+/// <see cref="Request"/> and the broker answers with one <see cref="Reply"/>, or an <see cref="OpenTaskRequest"/> that an
+/// <see cref="OpenTaskResult"/> answers.
 /// </summary>
 internal static class PermissionWire
 {
@@ -280,6 +309,11 @@ internal static class PermissionWire
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public static Request? ReadRequest(string? line) => Read<Request>(line) is { ToolName: not null } request ? request : null;
+
+    /// <summary>Null for a permission request: it has no <see cref="OpenTaskRequest.OpenTask"/>.</summary>
+    public static OpenTaskRequest? ReadOpenTask(string? line) => Read<OpenTaskRequest>(line) is { OpenTask: not null } request ? request : null;
+
+    public static OpenTaskResult? ReadOpenTaskResult(string? line) => Read<OpenTaskResult>(line);
 
     public static Reply? ReadReply(string? line) => Read<Reply>(line);
 
@@ -308,6 +342,9 @@ internal static class PermissionWire
     }
 
     public sealed record Request(Guid SessionId, string ToolName, string? ToolUseId, JsonElement Input);
+
+    /// <summary>A call of <c>open_task</c>; <see cref="OpenTask"/> is the task's request.</summary>
+    public sealed record OpenTaskRequest(Guid SessionId, string OpenTask, string? Repository);
 
     /// <summary>
     /// The answer; <see cref="Rule"/> goes with an allow for the rest of the session, <see cref="Answers"/> with the

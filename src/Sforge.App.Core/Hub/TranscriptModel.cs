@@ -43,6 +43,9 @@ public sealed record ToolCallEntry(int Id, DateTimeOffset At, string ToolUseId, 
     /// lead's turn end (row-state decision).
     /// </summary>
     public bool Background { get; init; }
+
+    /// <summary>True when the result had more lines than <see cref="Output"/> keeps.</summary>
+    public bool IsOutputCut { get; init; }
 }
 
 /// <summary>
@@ -94,8 +97,14 @@ public sealed record Transcript(
     /// <summary>The id of the last init line, the conversation a resume continues; null before one (current-id decision).</summary>
     public string? CurrentId { get; init; }
 
+    /// <summary>The model that an init line reported last, which a resume passes on; null when none did (resume-argument).</summary>
+    public string? Model { get; init; }
+
     /// <summary>The background subagents of its claude that still run, oldest first (stream-lines decision).</summary>
     public ImmutableList<RunningSubagent> Subagents { get; init; } = [];
+
+    /// <summary>True once the developer answered an AskUserQuestion prompt of the current turn, until that turn is over (after-answer decision).</summary>
+    public bool QuestionAnsweredInTurn { get; init; }
 }
 
 /// <summary>An event of an app session's claude (permission prompts and the session's end have their own inputs).</summary>
@@ -215,7 +224,7 @@ public static class TranscriptReducer
         }
 
         edit.Settle(processEnded: true);
-        edit.Transcript = edit.Transcript with { TurnRunning = false };
+        edit.Transcript = edit.Transcript with { TurnRunning = false, QuestionAnsweredInTurn = false };
         var session = RestoredSession(restored) with { Repository = RepositoryPaths.Same(restored.Repository, state.RepositoryPath) ? null : restored.Repository };
         return (With(state, edit.Transcript) with { Sessions = [.. state.Sessions, session] }, [new AgentSessionChanged(null, session)]);
     }
@@ -253,13 +262,13 @@ public static class TranscriptReducer
         {
             case AgentSessionOpened:
                 edit.Settle(processEnded: true);
-                edit.Transcript = edit.Transcript with { TurnRunning = false, Subagents = [] };
+                edit.Transcript = edit.Transcript with { TurnRunning = false, QuestionAnsweredInTurn = false, Subagents = [] };
                 break;
 
             case AgentSessionEnded ended:
                 // The subagents run inside its claude and end with it (stream-lines decision).
                 edit.Settle(processEnded: true);
-                edit.Transcript = edit.Transcript with { TurnRunning = false, Subagents = [] };
+                edit.Transcript = edit.Transcript with { TurnRunning = false, QuestionAnsweredInTurn = false, Subagents = [] };
                 if (!ended.Stopped)
                 {
                     edit.Add(id => new SessionFailedEntry(id, at, ended.ExitCode, ended.StdErrTail));
@@ -289,6 +298,11 @@ public static class TranscriptReducer
                         Answers = resolved.Answer is { Allow: true } answered ? answered.Answers : null,
                         ByApp = resolved.Answer is { ByApp: true },
                     });
+                if (resolved.Answer is { Allow: true, Answers: not null })
+                {
+                    edit.Transcript = edit.Transcript with { QuestionAnsweredInTurn = true };
+                }
+
                 break;
 
             case ChatEventReceived { Event: SessionStarted }:
@@ -339,6 +353,7 @@ public static class TranscriptReducer
                     TurnRunning = true,
                     ReportedIds = edit.Transcript.ReportedIds.Add(init.ReportedSessionId),
                     CurrentId = string.IsNullOrEmpty(init.ReportedSessionId) ? edit.Transcript.CurrentId : init.ReportedSessionId,
+                    Model = string.IsNullOrEmpty(init.Model) ? edit.Transcript.Model : init.Model,
                 };
                 break;
 
@@ -366,9 +381,14 @@ public static class TranscriptReducer
             case ToolResult result:
                 edit.Update<ToolCallEntry>(
                     t => t.ToolUseId == result.ToolUseId,
-                    t => result.Background
-                        ? t with { Output = LastLines(result.Content), Background = true }
-                        : t with { State = result.IsError ? ToolCallState.Failed : ToolCallState.Done, Output = LastLines(result.Content) });
+                    t =>
+                    {
+                        var output = LastLines(result.Content);
+                        var kept = t with { Output = output, IsOutputCut = output.Length < result.Content.Length };
+                        return result.Background
+                            ? kept with { Background = true }
+                            : kept with { State = result.IsError ? ToolCallState.Failed : ToolCallState.Done };
+                    });
                 break;
 
             case SubagentEnded ended:
@@ -387,7 +407,7 @@ public static class TranscriptReducer
                     edit.Add(id => new TurnEndEntry(id, at, turn.Interrupted, turn.IsError && !turn.Interrupted ? turn.Result ?? turn.Subtype : null));
                 }
 
-                edit.Transcript = edit.Transcript with { TurnRunning = false, LastTotalCostUsd = turn.TotalCostUsd };
+                edit.Transcript = edit.Transcript with { TurnRunning = false, QuestionAnsweredInTurn = false, LastTotalCostUsd = turn.TotalCostUsd };
                 break;
         }
     }
@@ -545,6 +565,16 @@ public enum SessionActivity
 /// <summary>What a terminal's agent does in a workspace; <see cref="At"/> is when it was last active, null when the list does not say.</summary>
 public sealed record TerminalAgent(AgentActivity Activity, DateTimeOffset? At);
 
+/// <summary>An agent that already works in a workspace beside the one the next message would start (visiting-agent-link).</summary>
+public enum OtherAgent
+{
+    None,
+    Terminal,
+
+    /// <summary>The app's chat of another workspace.</summary>
+    AppChat,
+}
+
 /// <summary>Reads the app's sessions out of a snapshot: one rule for the panel, the sessions page and <see cref="WorkspaceStatus"/>.</summary>
 public static class WorkspaceSessions
 {
@@ -564,6 +594,18 @@ public static class WorkspaceSessions
         return latest;
     }
 
+    /// <summary>
+    /// True when the session belongs to a workspace that has ended: the list of its repository was read and does not have
+    /// it. Of another repository's session this snapshot cannot tell.
+    /// </summary>
+    public static bool IsOfEnded(HubState state, AgentSessionInfo session)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(session);
+        return session.WorkspaceId is { } id && state.Loaded && state.Owns(session)
+            && !state.Workspaces.Any(w => string.Equals(w.Id, id, StringComparison.Ordinal));
+    }
+
     public static SessionActivity ActivityOf(HubState state, string workspaceId) =>
         Find(state, workspaceId) is { } session ? ActivityOf(state, session) : SessionActivity.None;
 
@@ -577,8 +619,9 @@ public static class WorkspaceSessions
 
     /// <summary>
     /// What a terminal's agent does in the workspace; null when the list shows none. The sessions that are not the app's
-    /// are the terminal's (by-session), merged as the CLI does it. A CLI that does not name them leaves only the time to
-    /// tell whose the one state is (who-wrote-the-list).
+    /// are the terminal's (by-session), merged as the CLI does it; an app's chat of another workspace that came here is not
+    /// one of them (visiting-agent-label). A CLI that does not name them leaves only the time to tell whose the one state
+    /// is (who-wrote-the-list).
     /// </summary>
     public static TerminalAgent? TerminalAgentOf(HubState state, WorkspaceInfo workspace)
     {
@@ -606,14 +649,45 @@ public static class WorkspaceSessions
     /// second-agent-warning); never while the app's agent works or waits (warning-at-work). For a stopped session any
     /// activity of the list counts, also one that <see cref="TerminalAgentOf"/> takes for the app's own: that one only
     /// chooses what to show, while here a missing warning means two agents in the same files and a needless one costs a
-    /// click.
+    /// click. What an app's chat of another workspace wrote is not a terminal's in either case.
     /// </summary>
     public static bool IsTerminalAgentActive(HubState state, string workspaceId) =>
         state.Workspaces.FirstOrDefault(w => string.Equals(w.Id, workspaceId, StringComparison.Ordinal)) is { } workspace
         && ActivityOf(state, workspaceId) is not (SessionActivity.Working or SessionActivity.Waiting)
         && (Find(state, workspaceId) is { State: AgentSessionState.Stopped }
-            ? workspace.Activity
+            ? workspace.Sessions?.Where(s => ChatFromElsewhere(state, workspaceId, s) is null).Select(s => s.Activity).DefaultIfEmpty().Max() ?? workspace.Activity
             : TerminalAgentOf(state, workspace)?.Activity ?? AgentActivity.Idle) != AgentActivity.Idle;
+
+    /// <summary>
+    /// The app's chat of another workspace that came to this one last and is still here (visiting-agent-label); null when
+    /// there is none. One that a terminal resumed is the terminal's.
+    /// </summary>
+    /// <remarks>The sforge hooks write only where the chat is: what it left in another workspace is older and stays as it was.</remarks>
+    public static AgentSessionInfo? VisitorOf(HubState state, WorkspaceInfo workspace)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(workspace);
+        foreach (var listed in (workspace.Sessions ?? Enumerable.Empty<ListedSession>()).OrderByDescending(s => s.UpdatedAt))
+        {
+            if (ChatFromElsewhere(state, workspace.Id, listed) is { } chat
+                && !state.Workspaces.Any(w => w.Sessions?.Any(s => s.Id is { } id && s.UpdatedAt > listed.UpdatedAt && IsIdOf(state, chat, id)) == true))
+            {
+                return chat;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Whose agent already works in the workspace when the next message would start a second one (visiting-agent-link).</summary>
+    /// <remarks>None while the workspace's own agent works or waits: the message reaches that one (warning-at-work).</remarks>
+    public static OtherAgent OtherAgentActiveIn(HubState state, string workspaceId) =>
+        IsTerminalAgentActive(state, workspaceId) ? OtherAgent.Terminal
+        : ActivityOf(state, workspaceId) is not (SessionActivity.Working or SessionActivity.Waiting)
+            && state.Workspaces.FirstOrDefault(w => string.Equals(w.Id, workspaceId, StringComparison.Ordinal)) is { } workspace
+            && VisitorOf(state, workspace) is { } visitor
+            && TurnActivityOf(state, visitor) is SessionActivity.Working or SessionActivity.Waiting ? OtherAgent.AppChat
+        : OtherAgent.None;
 
     /// <summary>
     /// What the session's agent is doing; a chat without a workspace has no other state (chat-page-layout). An idle agent
@@ -642,6 +716,18 @@ public static class WorkspaceSessions
     }
 
     /// <summary>
+    /// True while the app's agent of the workspace waits on a question, or works on in the turn the developer answered one
+    /// in: its Open entries are not asked a second time (hide-style, after-answer decisions).
+    /// </summary>
+    public static bool AsksInTurn(HubState state, string workspaceId)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        return state.Sessions.Any(s => IsOf(state, s, workspaceId)
+            && (state.Transcripts.GetValueOrDefault(s.SessionId)?.QuestionAnsweredInTurn == true
+                || state.Permissions.Any(p => p.Ask.SessionId == s.SessionId && p.Ask.Questions is not null)));
+    }
+
+    /// <summary>
     /// The running subagents of the workspace's terminal sessions (the ones <see cref="TerminalAgentOf"/> counts), oldest
     /// first; empty when the list does not name its sessions (terminal-sessions decision).
     /// </summary>
@@ -656,12 +742,24 @@ public static class WorkspaceSessions
                 .OrderBy(r => r.StartedAt ?? DateTimeOffset.MaxValue)];
     }
 
-    // Not an id of the app's sessions of this workspace, or one of them that a terminal resumed (resumed-in-a-terminal).
-    // An agent of the app that came here from another workspace must not be left out: no state of this one shows it.
+    // Not an id of the app's sessions, or one of them that a terminal resumed (resumed-in-a-terminal). A chat of the app
+    // that came here from another workspace is VisitorOf's, also after it went on (visiting-agent-label).
     private static bool IsTerminals(HubState state, string workspaceId, ListedSession listed) =>
         string.IsNullOrEmpty(listed.Id)
-        || state.Sessions.FirstOrDefault(s => IsOf(state, s, workspaceId) && IsIdOf(state, s, listed.Id)) is not { } own
-        || (listed.Activity != AgentActivity.Idle && IsAfter(state, own, listed.UpdatedAt));
+        || (state.Sessions.FirstOrDefault(s => IsOf(state, s, workspaceId) && IsIdOf(state, s, listed.Id)) is { } own
+            ? IsResumedInTerminal(state, own, listed)
+            : ChatFromElsewhere(state, workspaceId, listed) is null);
+
+    // The app's session of another workspace of this repository that the entry names; null when a terminal resumed it.
+    private static AgentSessionInfo? ChatFromElsewhere(HubState state, string workspaceId, ListedSession listed) =>
+        !string.IsNullOrEmpty(listed.Id)
+        && state.Sessions.FirstOrDefault(s => s.WorkspaceId is { } home && home != workspaceId && state.Owns(s) && IsIdOf(state, s, listed.Id)) is { } chat
+        && !IsResumedInTerminal(state, chat, listed)
+            ? chat
+            : null;
+
+    private static bool IsResumedInTerminal(HubState state, AgentSessionInfo session, ListedSession listed) =>
+        listed.Activity != AgentActivity.Idle && IsAfter(state, session, listed.UpdatedAt);
 
     /// <summary>True when the session is of that workspace of the current repository.</summary>
     internal static bool IsOf(HubState state, AgentSessionInfo session, string workspaceId) =>

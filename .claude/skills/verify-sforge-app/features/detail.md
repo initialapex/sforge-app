@@ -23,16 +23,18 @@ that applies: a prompt of the app's agent -> 等你 "agent 等你允許：<tool>
 「到卡片」 (its card on 概要, see Agent cards); the app's agent failed -> 失敗 "agent 意外結束了，等你處理" 「看記錄」 (the conversation at its end); a
 mockup stop waits -> 等你 "等你審查 mockup v<N>" 「看 mockup」 (the newest waiting version); a spec stop waits -> 等你
 "等你審查規格，準備定稿" (spec-final) or "等你確認 N 個低信心項目" (spec-mid) 「到規格」 (規格 at the first item to
-check); a terminal's agent waits -> 等你 "agent 在終端機等你回覆，請回到終端機", no button; Open entries not locked by `after:`
+check); a terminal's agent waits -> 等你 "agent 在終端機等你回覆，請回到終端機", no button; a visiting chat of the
+app waits ([workspaces.md](workspaces.md)) -> 等你 "app 的另一個對話在這個工作區等你回覆" 「看對話」 (that chat); Open entries not locked by `after:`
 -> 等你 "等你決定 N 項" 「到規格」, even while an agent works; phase verify with manual cases without a result at HEAD
--> 等你 "等你手動檢查 N 個 case" 「開始驗收」; the app's agent works -> 執行中 "agent 正在工作" 「看對話」 (outlined); a
+-> 等你 "等你手動檢查 N 個 case" 「開始驗收」; the app's agent, or a visiting chat, works -> 執行中 "agent 正在工作" 「看對話」 (outlined); a
 terminal's works -> 執行中 "agent 正在工作（終端機）", no button; neither agent runs a turn but a background subagent of
 the app's session, else of a terminal's session, still runs -> 執行中 "subagent 正在工作" (the app's: 「看對話」; a
 terminal's: no button, timed) and line 2 reads phase · "subagent: <name after the last ':'> - <the Agent call's
 description>", plus " (另 N 個)" when more run, the oldest named; the workspace is in the inbox's merged list ->
 已完成 "PR 已合併", no button; else 閒置 "agent 閒置中，沒有等你的事" with 「看對話」 only when the app has a session
-of the workspace. When a rule before the Open rule (a stop included) wins while Open entries wait, the chip "另有 N 項待決定 ›"
-(`DetailBannerOpenCount`) opens 規格.
+of the workspace or a chat visits it. When a rule before the Open rule (a stop included) wins while Open entries wait, the chip "另有 N 項待決定 ›"
+(`DetailBannerOpenCount`) opens 規格. While the app's agent waits on a question, and after the answer until that turn
+ends, the banner counts no Open entries: neither the chip nor "等你決定 N 項".
 
 - 概要: 目標 (Goal, 16 px), three numbers (Decisions, 待決定 — orange while > 0 —, 驗收 case 通過
   "passed at HEAD / all"; Decisions and 待決定 open 規格, the last opens 驗收), and Progress in a bordered list
@@ -66,8 +68,12 @@ decision cards (question, options, why) and Acceptance (given, steps), through `
 (`Views/Markdown`, Markdig); UI Automation reads the words without the markdown symbols.
 
 Page states: "正在讀取工作區內容…" before the first read; "無法讀取工作區內容：<message>" above the last content after
-a failed read; when the workspace leaves the list (close, abandon) "這個工作區已經結束（不在 sforge list 裡）" above
-the last content, the two header buttons disabled, and no error line.
+a failed read.
+
+When the shown page's workspace ends, whoever ended it (a terminal, an agent, the app), the app goes to the workspace
+list with one Snackbar "<title> 已結束"; an abandon confirmed on the page says only 已放棄 <title>. The chat panel keeps the
+conversation with its ended note and a disabled composer until another workspace opens. While another page shows,
+nothing moves and nothing is said.
 
 ## Agent cards (概要)
 
@@ -102,13 +108,14 @@ would be lost: `sforge abandon <id> --json` without --yes in the main checkout (
 per commit (short sha + subject; scrolls after 6) or "沒有會遺失的 commit：分支上的 commit 都已經在 <base> 裡。",
 "另有 N 個檔案的修改還沒 commit，也會遺失。" when git status lists files (the CLI removes the worktree with --force), a
 note when the app has a running agent session there (stopped before the delete), an amber warning when a terminal's
-agent works or waits there (abandon stays allowed), and 原因（選填）. A failed read shows the message with 重試 and keeps
+agent, or a visiting chat of the app, works or waits there (abandon stays allowed and stops neither), and 原因（選填）. A failed read shows the message with 重試 and keeps
 放棄工作區 disabled. Focus starts on 取消; Esc cancels; there is no default button.
 
 放棄工作區 ends the app's claude of the workspace (`IAgentSessions.EndWorkspaceSessionAsync`: Windows refuses to delete
 a folder a process runs in), then runs `sforge abandon <id> --yes [--reason <trimmed>] --json` in the main checkout;
 a reason makes the CLI archive the task first, an empty one keeps nothing. Meanwhile everything is disabled and Esc
-does nothing. A failure keeps the dialog and the reason and shows 無法放棄：<message>。…; success refreshes the list,
+does nothing. A failure keeps the dialog and the reason and shows 無法放棄：<message>。…; success takes the workspace
+out of every screen at once (the hub input `WorkspaceEnded`, also after 收尾), reads its repository again,
 shows the workspace list and the Snackbar 已放棄 <title>. The app must be on the main checkout: from inside a workshop
 folder the CLI refuses abandon, which shows as a read failure.
 
@@ -149,12 +156,20 @@ overall comment, and the instruction to reply under "## c<n>" in `.sforge/review
 drafts read 已送出 · 等 agent 回覆, the round and the spec at that moment (the snapshot) are saved, the Open answers count
 as sent (as the inbox's send), and a Snackbar offers 看對話; a failed send keeps every draft and shows `ReviewError`.
 The watcher treats `review-replies.md` like req.md, so a write by the agent refreshes the tab: each "## c<n>" text is a
-reply block under that comment; a reply over 6 lines shows its first 4 with 展開（共 N 行） / 收合 (screen only). 解決 (developer only, never sent) folds a thread to one dashed line; replying to it
+reply block under that comment; a reply over 6 lines shows its first 4 with 展開（共 N 行） / 收合 (screen only). 解決 (developer only, sends nothing by itself) folds a thread to one dashed line; replying to it
 opens it again as a draft follow-up for the next review. Since the last submit, lines are marked against the snapshot:
 新 (green bar), 改 (orange bar, word diff: inserted green, deleted red struck through; Chinese per character), 已刪
 (a ghost line, its threads marked 過時, no new comment; after the next submit unresolved outdated threads move to
 過時的留言 at the bottom). 只看變更 (n) hides lines without a change or a new reply, with HiddenCount lines; the next
 submit clears the marks. Section chips show unresolved threads and changes per section.
+
+All resolved: no draft, no unsent answer, every thread resolved, and at least one the agent was not told about
+(`resolvedTold` in review.json; a file without it reads as not told). Without a waiting stop 送出 review is enabled and
+`ReviewStatus` reads "留言都已解決，可以送出 review 讓 agent 繼續"; the panel says "N 則留言已解決，沒有新留言" and the message
+lists the comment ids and asks the agent to go on, without a reply per comment. At a waiting stop 送出 review stays
+disabled, and `ReviewStatus` and its tooltip point to the approve ("留言都已解決，沒問題就按「規格 OK，開始」") or name what
+blocks it ("留言都已解決，還有 1 項待決定"). A successful send or approve marks the threads as told, also across a restart;
+opening a thread again clears it. A review with drafts or answers does not mention resolved threads.
 
 ## Review stops and line questions (規格)
 
@@ -165,7 +180,7 @@ sketch, round, at). Only the newest stop waits, while no answer names it: the hi
 version, and of the spec stops (`spec-final` and `spec-mid` together) the latest requestedAt, at the same time the later
 one in the file; an older unanswered stop is superseded. A spec stop only takes answers of its round, and the newest one
 stays in the stop row once it is answered. The watcher
-treats review-stop.json like req.md. The app never edits req.md. An answer the app cannot read (an unknown state, no
+treats both files like req.md, and every page that says what waits follows ([workspaces.md](workspaces.md)). The app never edits req.md. An answer the app cannot read (an unknown state, no
 stopId) is skipped and the others still count; when an answer is appended and the rewrite would drop anything (a file
 that is not JSON, or a skipped answer), the old file is first copied byte for byte to
 `review-stop-answers.json.bad-<yyyyMMddHHmmss>` (`-2`, `-3`… within the same second) and a Snackbar says
@@ -256,7 +271,7 @@ in 待決定 (one hub draft) and goes with 送出 review. Its card in 待決定 
 | `SpecReviewBar`, `SpecSectionChips`, `SectionNav-<Goal\|Open\|Decisions\|Acceptance>`, `SpecSection_Open` | 規格: the two-row review bar, the chip strip of its first row, its section chips, the 待決定 heading |
 | `ChangesOnlyToggle`, `ReviewStatus`, `ReviewDraftCount`, `ReviewSubmit`, `SpecTabDraftCount` | 只看變更 (n), status text, "N 則留言 · N 個回答", 送出 review, the "N 草稿" tab badge (its Name: "N 草稿：N 則留言 · N 個回答") |
 | `ReviewSubmitPanel`, `ReviewOverallComment`, `ReviewSubmitConfirm`, `ReviewSubmitCancel` | The submit panel |
-| `ReviewConfirm`, `ReviewConfirmSend`, `ReviewConfirmCancel` | The confirmation beside a terminal's agent |
+| `ReviewConfirm`, `ReviewConfirmSend`, `ReviewConfirmCancel` | The confirmation beside a terminal's agent or a visiting chat |
 | `ReviewError`, `ReviewRetry`, `ReviewNoSession`, `ReviewStartSession` | Send failed + 重試; no session + 啟動 lead (opens the chat panel) |
 | `CommentAdd-<anchor>`, `CommentBox-<anchor>`, `CommentBoxAdd-<anchor>`, `CommentBoxCancel-<anchor>` | The + of a line and its comment box |
 | `Thread-<c>`, `CommentText-<c>`, `CommentState-<c>`, `CommentEdit-<c>`, `CommentDelete-<c>`, `CommentEditBox-<c>`, `CommentEditSave-<c>`, `CommentEditCancel-<c>` | A thread and its root comment (`<c>` = c1, c2, … of review.json) |
@@ -332,6 +347,9 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
   5. `DetailBack`, open S -> 規格 selected.
 - Evidence: tree.txt per step, the JSON of both commands, screenshots.
 
+### banner.question-no-open-count  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=banner.question-no-open-count"` (BannerQuestionTests).
+
 ### detail.banner-ui  [agent]
 - Preconditions: a fixture workshop with 2 Open entries (phase implement, a doing step); the app launched as in
   detail.open. The app follows the Windows theme: capture the theme Windows has; the light colors are covered by
@@ -364,9 +382,8 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
   1. `progress set 2 done`, `progress set 3 doing --note "測試卡住"` inside I -> within 3 s `ProgressMark-3` ▶ with
      `ProgressNote-3` "測試卡住", `ProgressMark-2` ☑ (`sforge ui wait ... --timeout 3`).
   2. `state set idle` inside I -> within 3 s `DetailState` 等你 and `NowText` "等你決定 1 項" (open questions win over the agent state).
-  3. `abandon <I> --yes --reason verify` in the fixture -> within 3 s `DetailGone` shows, no `DetailError`, and
-     `DetailOpenFolder` / `DetailOpenTerminal` are disabled.
-  4. Click `DetailBack` -> the list has no `WorkspaceRow-<I>`.
+  3. `abandon <I> --yes --reason verify` in the fixture -> within 3 s `WorkspacesPageTitle` shows, the list has no
+     `WorkspaceRow-<I>`, and the Snackbar says "<title> 已結束" once.
 - Evidence: tree.txt and a screenshot per step.
 
 ### subagent.stream-events / subagent.transcript / subagent.app-banner / subagent.several / subagent.terminal-banner / subagent.other-screens  [auto]
@@ -416,6 +433,20 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
 
 ### spec-review.answered-hint  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=spec-review.answered-hint"` (SupersededStopTests, StopDetailTests).
+
+### spec-review.all-resolved-send / spec-review.all-resolved-approve / spec-review.all-resolved-limits / spec-review.normal-submit-kept / spec-review.resolved-told-file  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (SpecReviewAllResolvedTests, ReviewStoreTests).
+
+### spec-review.all-resolved-app  [agent]
+- Preconditions: as spec-review.app, with c1 sent and answered in review-replies.md, and no review-stop.json.
+- Steps:
+  1. `ThreadResolve-c1` -> `ReviewSubmit` enabled, nothing sent; `ReviewSubmit`, `ReviewSubmitConfirm` -> the chat shows
+     the message with c1, `ReviewSubmit` disabled, also after a restart with a session.
+  2. A new comment, sent and answered; write a spec-final stop; resolve it -> `ReviewSubmit` disabled, `ReviewStatus`
+     points to 規格 OK，開始, `SpecApprove` enabled.
+- Evidence: trees, screenshots, review.json copies.
+- Gotcha: tell the agent to use no tools, or it writes its own replies and stops. `sforge ui close` during a turn can
+  leave that session's claude running in the worktree: stop it by its process id.
 
 ### spec-review.answers-backup  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=spec-review.answers-backup"` (ReviewStopAnswersBackupTests); the
@@ -470,6 +501,18 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
 - Evidence: screenshots and trees per step; review.json copies.
 - Gotcha: a real agent in 自動 mode may write its own replies and change the req before you do; keep its file as
   evidence and write yours after it.
+
+### delete-sync.page-leaves / delete-sync.panel-kept / delete-sync.chat-ended-label  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (EndedWorkspaceScreensTests).
+
+### delete-sync.page-leaves-live  [agent]
+- Preconditions: a fixture repository; the page of C open, and a chat linked to C (it can be seeded, see inbox.md).
+- Steps:
+  1. `sforge abandon <C> --yes` in a terminal -> within 3 s the workspace list and the Snackbar "<title> 已結束"; the
+     chat panel keeps the conversation with a disabled composer.
+  2. `NavChat` -> the chat is there; its chip reads 已結束 and is disabled; in the page `chat-workspace` is disabled and
+     `chat-workspace-go` is not visible. A chat of a listed workspace has both enabled again.
+- Evidence: UI trees, the page's DOM, screenshots.
 
 ### cli.abandon / abandon.preview / abandon.run / agent-sessions.end-workspace / detail.abandon-button / detail.abandon-dialog / detail.abandon-confirm  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (SforgeCliAbandonTests, WorkspaceAbandonerTests,

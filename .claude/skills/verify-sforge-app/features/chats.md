@@ -28,6 +28,8 @@ selection, a composer's unsent text, opened tool outputs and the draft's prompt 
   detail. The chat keeps its own working directory when it resumes.
 - A chat started from the workspaces page's new-task box ([workspaces.md](workspaces.md)) is titled with the request's
   first line, without the `/sforge:forge` line and instruction sent ahead of it.
+- When its workspace ends the chat stays; the row's chip reads 已結束, muted and disabled, and so do the header chip and
+  the card, which loses 到工作區.
 - Delete (hover, selected row or the Delete key; chats only, not workspace conversations): the row turns into
   刪除「title」? with focus on 刪除; Enter deletes, Esc cancels. A running chat is stopped first. A deleted linked chat
   leaves the list; its workspace keeps the conversation as `ChatRow-ws-<workspace id>`.

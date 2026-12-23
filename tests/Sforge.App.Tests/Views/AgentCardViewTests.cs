@@ -129,12 +129,12 @@ public sealed class AgentCardViewTests
 
     [Fact]
     [Trait("AC", "answer.pr-extra")]
-    public void APlainQuestion_HasNoLink_AndTheInboxsPrCardNeither() => AppResources.Run(() =>
+    public void APlainQuestion_HasNoLink_OnTheWorkshopAndInTheInbox() => AppResources.Run(() =>
     {
         ViewLoadTests.EnsureAppResources();
         var (page, _, _) = Workshop(Card(S, "q1", "範圍", "See https://github.com/o/r/pull/41 first?", "小", "大"));
         var hub = new InboxHub().Sections();
-        hub.Hub.Apply(new PermissionRequested(PrCardAsk(InboxHub.S2, "pr9"), Now));
+        hub.Hub.Apply(new PermissionRequested(Card(InboxHub.S2, "q9", "範圍", "See https://github.com/o/r/pull/41 first?", "小", "大"), Now));
         var inbox = new InboxViewModel(
             hub.Hub, new FakeAgentSessions(), new FakeWorkspaceCloser(), new FakeClipboard(), new FakeNotifications(), new FakeFolderOpener(),
             new Localizer(AppLocale.TraditionalChinese), TimeProvider.System, new FakeChatPanel());

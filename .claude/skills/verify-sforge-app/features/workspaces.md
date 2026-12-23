@@ -12,7 +12,14 @@ waiting, blue `App.Brush.Running` running, gray idle) and label, "最後更新 <
 failed reads 已停止（錯誤） with a red dot and a red border and sits first in 等你. 「對話」 (`WorkspaceChat-<id>`) shows its conversation in the chat panel ([chat-panel.md](chat-panel.md)); the
 page stays.
 
-Whose state: `WorkspaceStatus.Of` (Sforge.App.Core/Hub) answers it for the row, the detail page's header and its 現在 card.
+The state: `WorkspaceAttention.Of` (Sforge.App.Core/Hub) is the one rule of the row, the 總覽 row and the detail page's
+banner. The first that applies: a prompt of the app's agent, its failure, a mockup stop, a spec stop, a visiting or a
+terminal's agent that waits, Open questions that can be answered now (not while the agent itself asks them), manual cases
+without a result at HEAD in phase verify (all 等你, also while an agent works), then 執行中, else 閒置. A merged workspace
+stays 閒置 with its 已合併 badge; only the banner says 已完成. A review stop that waits has its own badge before the others:
+審查規格, 審查 mockup vN, or 確認 N 項.
+
+Whose agent: `WorkspaceStatus.Of` answers it for that rule, the chip and the time.
 The app's agent while it waits for the developer or has failed, then a terminal's agent that waits, then the app's agent
 while it works, then a terminal's that works. When nobody works, the 終端機 chip and the time are of whoever was active
 last. The row follows the app's agent at once, without a new list. A chat linked on entering the worktree is the
@@ -23,6 +30,11 @@ out its own by claude session id (the id it started, and every id its claude rep
 the most urgent of the rest. Its own id counts as a terminal's only when it is active later than the app's agent was
 (`claude --resume` in a terminal). A list without `sessions` has one state per workspace: with an app session it counts
 as a terminal's only when it is newer than that session's last activity.
+
+A chat of the app that went into another workspace's worktree is that workspace's visitor (`WorkspaceSessions.VisitorOf`)
+while its newest entry in the list is there; it still belongs to its first workspace, whose row shows its state too. In the
+visited one it comes after the workspace's own agent and a terminal's: 執行中 or 等你 without the 終端機 chip and without an
+item in the inbox's terminal waits. 「對話」 opens the visiting chat until the workspace has a conversation of its own.
 
 The header shows "工作區" with the count, the lead line, "<relative time>更新" ("正在更新…" while a list runs) and
 「重新整理」. Before the first list the page reads "正在讀取工作區…"; with no workspace and no new task's row it reads
@@ -81,10 +93,12 @@ whole `sforge req show --json` view and `sforge verify list --json` view (CLI 0.
 TooOld), the time of the last read and the error of the last read when it failed (the views stay). The workspace detail
 ([detail.md](detail.md)) reads them; the inbox (C) will. `WorkspaceDetailSource` runs both commands in the
 workspace's worktree when the workspace is new or its list row changed; `verify list` only for every list of a
-workspace in phase verify, integrate or pr; both 300 ms after the last `.sforge/req.md` event of a burst, only
+workspace in phase verify, integrate or pr; both 300 ms after the last event of a burst of `.sforge/req.md`, `review-replies.md`, `review-stop.json` or
+`review-stop-answers.json`, only
 `verify list` after a `.sforge/verify.json` event (which runs no `sforge list`); both on
 `IWorkspaceDetailSource.RefreshDetailAsync(id)`. At most 4 processes run at once, reads of one workspace never
-overlap and queue one more; there is no periodic re-read. A detail leaves with its workspace or repository.
+overlap and queue one more; there is no periodic re-read. Every read also reads the review stops and their answers
+(`WorkspaceDetail.Stops`, `StopAnswers`), and an answer given in the app reaches the hub at once. A detail leaves with its workspace or repository.
 
 ## Entry points
 - Entering a repository (`--repo`, the start screen) lands here; `NavWorkspaces` in the rail.
@@ -104,7 +118,7 @@ overlap and queue one more; there is no periodic re-read. A detail leaves with i
 | `PendingRow-<sid>` | A new task's row, `<sid>` its chat's session id |
 | `PendingTitle-<sid>`, `PendingStatus-<sid>`, `PendingState-<sid>`, `PendingTime-<sid>` | Request's first line, status line, state, "剛剛送出" |
 | `PendingChat-<sid>`, `PendingRetry-<sid>`, `PendingRemove-<sid>` | 「對話」; 「再試一次」 (failed only); 「移除」 (not while running) |
-| `WorkspaceBadge-<decide\|permission\|verify\|merged>-<id>` | An inbox badge of a row (named by its text) |
+| `WorkspaceBadge-<review\|decide\|permission\|verify\|merged>-<id>` | An inbox badge of a row (named by its text); a second review stop ends in `-2` |
 | `WorkspaceTitle-<id>`, `WorkspaceId-<id>`, `WorkspaceType-<id>` | Title, id, type chip |
 | `WorkspaceTerminal-<id>` | "終端機" chip (only when a terminal's agent was last at work) |
 | `WorkspacePhase-<id>`, `WorkspacePhaseBar-<id>` | "target · 2/6", and the bar |
@@ -164,6 +178,22 @@ Pop-Location
 Abandoning without `--reason` archives nothing: such a task never shows in 已結束.
 
 ## Cases
+
+### workspaces.review-stop / workspaces.same-rule / review-stop.shared-state  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (ReviewStopPlacesTests, which compares the list, 總覽 and the
+  banner; SharedReviewStopTests on a real temporary folder).
+
+### workspaces.review-stop-live  [agent]
+- Preconditions: a group of two fixture repositories ([groups.md](groups.md)), one with a workspace without a stop and
+  without an agent; the app launched with `--group`, `CheckEnter` clicked.
+- Steps:
+  1. Write a spec-final stop into the workspace's `.sforge/review-stop.json` (format in [detail.md](detail.md)) -> within
+     a few seconds the row is in `WorkspaceGroup-waiting` with 審查規格, the 總覽 row reads 等你 · 審查規格, the repository
+     card 1 件待處理, `NavInboxCount` 1, and the banner 等你審查規格，準備定稿.
+  2. `InboxReviewStopOpen-<id>` -> the detail on its 規格 tab.
+  3. Write the answer into `review-stop-answers.json` -> 閒置 again in the list and 總覽, no item in the inbox.
+  4. A mockup stop, in zh-TW and in English -> the state of the 總覽 row is drawn whole.
+- Evidence: UI trees and screenshots of the four pages.
 
 ### cli.archive / finished.filter / finished.list / finished.search / finished.states  [auto]
 `SforgeCliArchiveTests` (Data/archive-*.json) and `WorkspacesFinishedTests`: `dotnet test -c Release --filter "AC=finished.filter|AC=finished.list|AC=finished.search|AC=finished.states"`.
@@ -240,6 +270,17 @@ Abandoning without `--reason` archives nothing: such a task never shows in 已�
 ### agent-state.terminal-sessions / agent-state.own-ids / agent-state.resumed-in-terminal / agent-state.both-active / cli.list-sessions / workspaces.relist-active / workspaces.quiet-relist / workspaces.quiet-after-run  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (TerminalSessionsTests, TerminalSessionsPlacesTests,
   RelistTests, QuietListTests).
+
+### agent-state.visiting-chat / agent-state.real-terminal-kept  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (VisitingChatTests, VisitingChatPlacesTests).
+
+### agent-state.visiting-live  [agent]
+- Preconditions: as agent-state.live-working.
+- Steps:
+  1. One chat runs `sforge start` for C, enters it with EnterWorktree, then does the same for D (no subagents: claude
+     refuses EnterWorktree in one) -> no `WorkspaceTerminal-<C>` or `WorkspaceTerminal-<D>`, idle and at work.
+  2. `WorkspaceChat-<D>` -> the panel shows the chat, titled as C.
+- Evidence: UI trees, screenshots, `sforge list --json` (D names the chat's session).
 
 ### agent-state.live-two-agents  [agent]
 - Preconditions: a workspace A in the probe repository, a CLI whose list has `sessions`, the app launched as for

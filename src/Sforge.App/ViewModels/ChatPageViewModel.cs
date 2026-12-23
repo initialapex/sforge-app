@@ -33,8 +33,9 @@ public sealed class ChatPageViewModel : ConversationPageClient
         IAgentSessions sessions,
         ILinkOpener links,
         TimeProvider time,
-        IWorkspaceOpener? workspaces)
-        : base(theme, localizer, hub, sessions, links, time, conversations)
+        IWorkspaceOpener? workspaces,
+        IClipboardService? clipboard)
+        : base(theme, localizer, hub, sessions, links, time, conversations, clipboard)
     {
         _chats = chats;
         _conversations = conversations;
@@ -69,7 +70,7 @@ public sealed class ChatPageViewModel : ConversationPageClient
                 true,
                 Localizer.Get(atWork ? "chat.composer.working" : "chat.composer.label"),
                 Localizer.Get("chat.send"),
-                Warning: !row.CanDelete && row.WorkspaceId is { } id && WorkspaceSessions.IsTerminalAgentActive(state, id) ? Localizer.Get("chat.terminalWarning") : null,
+                Warning: !row.CanDelete && row.WorkspaceId is { } id ? OtherAgentTexts.Warning(Localizer, WorkspaceSessions.OtherAgentActiveIn(state, id)) : null,
                 Hint: Localizer.Get("chat.page.hint"),
                 Mode: ModeView(row.SessionId));
         var page = new ChatPageView(IsChat: row.CanDelete, Workspace: Opened(state, row), CanRetry: row.IsFailed, IsReadOnly: row.IsReadOnly);
@@ -116,7 +117,7 @@ public sealed class ChatPageViewModel : ConversationPageClient
             case NewChatMessage:
                 _chats.NewChatCommand.Execute(null);
                 break;
-            case OpenWorkspaceMessage open:
+            case OpenWorkspaceMessage open when Shown is not { IsWorkspaceEnded: true }:
                 _workspaces?.Open(open.WorkspaceId);
                 break;
             case PermissionModeMessage pick:
@@ -157,9 +158,10 @@ public sealed class ChatPageViewModel : ConversationPageClient
         }
 
         var row = Shown;
-        if (!message.Confirmed && row is { CanDelete: false, WorkspaceId: { } workspace } && WorkspaceSessions.IsTerminalAgentActive(Hub.State, workspace))
+        if (!message.Confirmed && row is { CanDelete: false, WorkspaceId: { } workspace }
+            && WorkspaceSessions.OtherAgentActiveIn(Hub.State, workspace) is not OtherAgent.None and var other)
         {
-            Post(new ConfirmStartMessage(workspace, Localizer.Get("chat.confirm.question"), key));
+            Post(new ConfirmStartMessage(workspace, OtherAgentTexts.Question(Localizer, other), key));
             return;
         }
 
@@ -208,7 +210,10 @@ public sealed class ChatPageViewModel : ConversationPageClient
 
         var workspace = state.Workspaces.FirstOrDefault(w => string.Equals(w.Id, id, StringComparison.Ordinal));
         var detail = workspace is null ? id : string.Join(" · ", id, workspace.Type, workspace.Phase);
-        return new OpenedWorkspaceView(id, workspace?.Title ?? id, detail, row.IsChipNew, after);
+        return new OpenedWorkspaceView(id, workspace?.Title ?? id, detail, row.IsChipNew, after)
+        {
+            EndedText = row.IsWorkspaceEnded ? row.WorkspaceChip : null,
+        };
     }
 
     private static int? LastEntry(HubState state, Guid session) => state.Transcripts.GetValueOrDefault(session)?.Entries.LastOrDefault()?.Id;

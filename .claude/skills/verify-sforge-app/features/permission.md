@@ -17,6 +17,9 @@ it waits the tool sends an MCP progress notification every 60 s (claude gives up
 cancelled call raises `PermissionWithdrawn`. Without a running app the tool denies at once: "sforge-app is not
 running, so the developer cannot be asked."
 
+The same server has `open_task` ([open-task.md](open-task.md)). claude asks `approve` about it in the modes that ask; the
+broker allows that request at once, without guard or a card.
+
 ## Entry points
 - `PermissionBroker` (DI singleton, started in `App.OnStartup`): `PermissionAsked`, `PermissionWithdrawn`, `Answer`.
 - `sforge-app.exe --mcp-permission ...` (started by claude through the session's MCP config).

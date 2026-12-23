@@ -14,10 +14,10 @@ public interface IWorkspaceSource
 }
 
 /// <summary>
-/// Runs <c>sforge list</c> on open, 300 ms after the last file event of a burst, every 60 s, and on request; runs
-/// never overlap, and triggers during a run queue one more run. While a terminal's agent works or waits it also lists
-/// quietly 10 s after the last run (relist-interval): an interrupt or a kill writes no file. The hub and the details
-/// hear of a quiet run only when it brings something new.
+/// Runs <c>sforge list</c> on open, 300 ms after the last file event of a burst, every 60 s, after the app ended a
+/// workspace, and on request; runs never overlap, and triggers during a run queue one more run. While a terminal's agent
+/// works or waits it also lists quietly 10 s after the last run (relist-interval): an interrupt or a kill writes no
+/// file. The hub and the details hear of a quiet run only when it brings something new.
 /// </summary>
 public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
 {
@@ -62,6 +62,7 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
         _safety = time.CreateTimer(OnTimer, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         _active = time.CreateTimer(OnActiveTimer, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         watcher.Changed += OnFileEvent;
+        hub.Changed += OnHubChanged;
     }
 
     public Task OpenAsync(string repository, string exePath, CancellationToken cancellationToken = default)
@@ -103,6 +104,7 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
             _waiting = [];
         }
 
+        _hub.Changed -= OnHubChanged;
         _watcher.Changed -= OnFileEvent;
         _debounce.Dispose();
         _safety.Dispose();
@@ -213,6 +215,8 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
             _hub.Apply(new ListStarted(_time.GetUtcNow()) { Repository = repository });
         }
 
+        // Null while the hub does not hold the repository yet: nothing of it can end before the hub does.
+        var ends = _hub.State.In(repository)?.Ends;
         SourceInput result;
         IReadOnlyList<string>? paths = null;
         try
@@ -235,8 +239,9 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
             result = new ListFailed(ex.Message, _time.GetUtcNow());
         }
 
-        // Another repository was opened during the run: drop this result, the run queued by that open follows.
-        if (!IsCurrent(repository))
+        // Another repository was opened, or the app ended a workspace, during the run: drop this result, the run queued by
+        // that follows. The hub drops one that an end overtakes from here on.
+        if (!IsCurrent(repository) || (ends is not null && _hub.State.In(repository)?.Ends != ends))
         {
             return;
         }
@@ -252,7 +257,7 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
             return;
         }
 
-        _hub.Apply(result with { Repository = repository });
+        _hub.Apply(result with { Repository = repository, Ends = ends });
         if (listed is not null)
         {
             _details?.Listed(repository, listed.Workspaces);
@@ -282,6 +287,16 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
         lock (_lock)
         {
             return !_disposed && RepositoryPaths.Same(_repository, repository);
+        }
+    }
+
+    // ended-event: the repository is read again. The hub calls this under its own lock, so nothing here may apply an input
+    // while it holds _lock.
+    private void OnHubChanged(object? sender, HubChangedEventArgs e)
+    {
+        if (e.Input is WorkspaceEnded ended && IsCurrent(ended.Repository))
+        {
+            _ = Trigger();
         }
     }
 
