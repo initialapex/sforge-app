@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.5.0 (2026-12-23)
+
+### Breaking changes
+
+- one list of work for every repository, without the inbox (#62)
+
+### Features
+
+- one list of work for every repository, without the inbox (#62)
+
 ## v0.4.0 (2026-12-23)
 
 ### Features
