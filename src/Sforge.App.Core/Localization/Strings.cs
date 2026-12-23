@@ -453,6 +453,7 @@ public static class Strings
         ("wsSummary.now.sent",   "已送出 {0} 個答案，agent 正在工作",  "{0} answer sent; the agent is working|{0} answers sent; the agent is working"),
         ("wsSummary.now.sentMore", "另 {0} 個答案已送出",              "{0} more answer sent|{0} more answers sent"),
         ("wsSummary.now.notTaken", "agent 還沒收下你的答案",           "The agent has not taken your answers"),
+        ("wsSummary.now.answerLine", "{0}：{1}",                       "{0}: {1}"),
         ("wsSummary.now.resend", "再送一次",                           "Send again"),
         ("wsSummary.now.showAll", "顯示全部",                          "Show all"),
         ("wsSummary.now.showEnd", "只看最後幾行",                      "Show only the end"),

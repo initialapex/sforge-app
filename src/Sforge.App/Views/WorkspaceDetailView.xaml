@@ -207,6 +207,7 @@
             <Setter Property="Padding" Value="12,8" />
             <Setter Property="Cursor" Value="Arrow" />
             <Setter Property="Background" Value="{DynamicResource App.Brush.Surface}" />
+            <EventSetter Event="MouseDown" Handler="OnBannerStripMouseDown" />
         </Style>
         <Style x:Key="BannerChip" TargetType="Button">
             <Setter Property="Foreground" Value="{DynamicResource App.Brush.AttentionSmallText}" />
@@ -657,6 +658,9 @@
                                                     <DataTrigger Binding="{Binding Banner.State}" Value="{x:Static vm:BannerState.Waiting}">
                                                         <Setter Property="Text" Value="!" />
                                                     </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Banner.State}" Value="{x:Static vm:BannerState.Paused}">
+                                                        <Setter Property="Text" Value="…" />
+                                                    </DataTrigger>
                                                     <DataTrigger Binding="{Binding Banner.State}" Value="{x:Static vm:BannerState.Idle}">
                                                         <Setter Property="Text" Value="‖" />
                                                     </DataTrigger>
@@ -701,6 +705,10 @@
                                         <TextBlock FontSize="16" FontWeight="Medium" Margin="0,0,10,0" TextWrapping="Wrap" VerticalAlignment="Center"
                                                    Foreground="{DynamicResource App.Brush.Ink}" Text="{Binding Banner.Text}"
                                                    AutomationProperties.AutomationId="NowText" />
+                                        <TextBlock FontSize="13" Margin="0,0,10,0" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource App.Brush.Muted}"
+                                                   Text="{Binding Banner.SentCountText}"
+                                                   Visibility="{Binding Banner.SentCountText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                                   AutomationProperties.AutomationId="DetailSentCount" />
                                         <Button Style="{StaticResource BannerChip}" VerticalAlignment="Center"
                                                 Command="{Binding ShowOpenCommand}"
                                                 Content="{Binding Banner.OpenCountText}" ContentStringFormat="{}{0} ›"
@@ -746,6 +754,13 @@
                                                     <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Muted}" />
                                                     <Setter Property="materialDesign:ElevationAssist.Elevation" Value="Dp0" />
                                                 </DataTrigger>
+                                                <!-- 再送一次 is what is asked for then. -->
+                                                <DataTrigger Binding="{Binding Banner.NotTakenLines.Count, Converter={StaticResource PresenceToVisibilityConverter}}" Value="Visible">
+                                                    <Setter Property="Background" Value="Transparent" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Muted}" />
+                                                    <Setter Property="materialDesign:ElevationAssist.Elevation" Value="Dp0" />
+                                                </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
                                     </Button.Style>
@@ -767,6 +782,70 @@
                                 </Grid>
                             </WrapPanel>
                         </views:TextAndActionsPanel>
+                        <!-- The agent that stopped: what it said last and a reply. No focus of its own: the developer may be reading elsewhere. -->
+                        <StackPanel DataContext="{Binding Paused}"
+                                    Visibility="{Binding DataContext.Paused, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource PresenceToVisibilityConverter}}">
+                            <Border Style="{StaticResource BannerStrip}" Visibility="{Binding Text, Converter={StaticResource PresenceToVisibilityConverter}}">
+                                <StackPanel>
+                                    <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                                  Focusable="{Binding IsExpanded}" IsTabStop="{Binding IsExpanded}"
+                                                  AutomationProperties.Name="{Binding ShownText, Converter={x:Static md:MarkdownPlainTextConverter.Instance}}">
+                                        <TextBlock FontSize="14" TextWrapping="Wrap" Foreground="{DynamicResource App.Brush.Ink}" md:MarkdownText.Text="{Binding ShownText}"
+                                                   AutomationProperties.AutomationId="DetailPausedText" />
+                                    </ScrollViewer>
+                                    <Button Style="{StaticResource MaterialDesignFlatButton}" Height="24" Padding="6,0" Margin="-6,4,0,0" FontSize="12" HorizontalAlignment="Left"
+                                            Content="{Binding ToggleText}" Command="{Binding ToggleCommand}"
+                                            Visibility="{Binding IsCut, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                            AutomationProperties.AutomationId="DetailPausedToggle" />
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource BannerStrip}" Background="Transparent" Padding="0">
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource MaterialDesignRaisedButton}" Height="36" Padding="16,0" Margin="8,0,8,0" VerticalAlignment="Bottom"
+                                            Content="{Binding SendLabel}" Command="{Binding SendCommand}"
+                                            AutomationProperties.AutomationId="DetailPausedSend" />
+                                    <TextBox Style="{StaticResource MaterialDesignOutlinedTextBox}" FontSize="14" Padding="10,7" MinHeight="36" MaxHeight="120"
+                                             AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="{DynamicResource App.Brush.Surface}"
+                                             materialDesign:HintAssist.Hint="{Binding ReplyHint}" materialDesign:HintAssist.IsFloating="False"
+                                             Text="{Binding ReplyText, UpdateSourceTrigger=PropertyChanged}"
+                                             AutomationProperties.Name="{Binding ReplyLabel}"
+                                             AutomationProperties.AutomationId="DetailPausedReply">
+                                        <TextBox.InputBindings>
+                                            <KeyBinding Key="Enter" Modifiers="Control" Command="{Binding SendCommand}" />
+                                        </TextBox.InputBindings>
+                                    </TextBox>
+                                </DockPanel>
+                            </Border>
+                            <Border Style="{StaticResource BannerStrip}" Visibility="{Binding ErrorText, Converter={StaticResource PresenceToVisibilityConverter}}">
+                                <TextBlock FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource App.Brush.Failed}" Text="{Binding ErrorText}"
+                                           AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="DetailPausedError" />
+                            </Border>
+                        </StackPanel>
+                        <!-- The answers that the agent did not take before its turn ended, and the way to send them again. -->
+                        <Border Style="{StaticResource BannerStrip}" Visibility="{Binding Banner.NotTakenText, Converter={StaticResource PresenceToVisibilityConverter}}">
+                            <views:TextAndActionsPanel MinTextWidth="200">
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock FontSize="14" FontWeight="Bold" TextWrapping="Wrap" Foreground="{DynamicResource App.Brush.Ink}" Text="{Binding Banner.NotTakenText}"
+                                               AutomationProperties.AutomationId="DetailNotTaken" />
+                                    <ItemsControl ItemsSource="{Binding Banner.NotTakenLines}" Focusable="False">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Style="{StaticResource App.Muted}" FontSize="13" TextWrapping="Wrap"
+                                                           Text="{Binding Converter={x:Static md:MarkdownPlainTextConverter.Instance}, Mode=OneWay}" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                                <Button Style="{StaticResource MaterialDesignRaisedButton}" Height="32" Padding="12,0" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                        Content="{Binding ResendLabel}" Command="{Binding ResendAnswersCommand}"
+                                        Visibility="{Binding Banner.NotTakenLines.Count, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                        AutomationProperties.AutomationId="DetailResend" />
+                            </views:TextAndActionsPanel>
+                        </Border>
+                        <Border Style="{StaticResource BannerStrip}" Visibility="{Binding ResendError, Converter={StaticResource PresenceToVisibilityConverter}}">
+                            <TextBlock FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource App.Brush.Failed}" Text="{Binding ResendError}"
+                                       AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="DetailResendError" />
+                        </Border>
                         <Border x:Name="CloseStrip" Style="{StaticResource BannerStrip}"
                                 Visibility="{Binding IsConfirmingClose, Converter={StaticResource BooleanToVisibilityConverter}}">
                             <Border.InputBindings>

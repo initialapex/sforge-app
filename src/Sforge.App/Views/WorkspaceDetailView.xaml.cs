@@ -192,6 +192,9 @@ public partial class WorkspaceDetailView : UserControl
 
     private FrameworkElement? Shown(string name) => FindName(name) is FrameworkElement { IsVisible: true } element ? element : null;
 
+    // A click in a strip of the banner is about the strip: it must not run the banner's button.
+    private void OnBannerStripMouseDown(object sender, MouseButtonEventArgs e) => e.Handled = true;
+
     // The submit panel's overall comment takes the focus when the panel opens.
     private void OnFocusWhenShown(object sender, DependencyPropertyChangedEventArgs e)
     {

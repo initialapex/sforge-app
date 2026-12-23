@@ -186,6 +186,7 @@ public sealed partial class DecisionGroupViewModel : ObservableObject
 
     private string? _path;
     private SentAnswers? _sent;
+    private IReadOnlyList<string> _notTaken = [];
 
     public DecisionGroupViewModel(string workspaceId, ForgeHub hub, IFolderOpener folders, Localizer localizer, TimeProvider time)
     {
@@ -220,13 +221,19 @@ public sealed partial class DecisionGroupViewModel : ObservableObject
     /// Takes the workspace's cards, draft and app session from a new snapshot; a card whose entry is unchanged stays.
     /// An entry whose after: names another entry of <paramref name="open"/> is a locked card.
     /// </summary>
-    internal void Update(HubState state, WorkspaceInfo workspace, IReadOnlyList<OpenView> open)
+    internal void Update(HubState state, WorkspaceInfo workspace, IReadOnlyList<OpenView> open, WorkspaceAttention attention)
     {
         Home = new RepositoryHome(_hub, state.RepositoryPath);
         _path = workspace.Path;
         var draft = state.Drafts.GetValueOrDefault(workspace.Id);
         _sent = draft?.Sent;
-        IsAnswerable = WorkspaceSessions.Find(state, workspace.Id) is not null;
+        _notTaken = attention.NotTaken;
+        var session = WorkspaceSessions.Find(state, workspace.Id);
+        IsAnswerable = session is not null;
+
+        // Before the conversation shows the message, nothing tells whether the agent got the answers.
+        var isTold = session is not null && state.Transcripts.GetValueOrDefault(session.SessionId)?.Entries.Any(e => e is DeveloperMessage) == true;
+        var sending = !isTold ? SentState.Sent : attention.AnswersInFlight > 0 ? SentState.InFlight : SentState.NotTaken;
         ReadOnlyText = IsAnswerable ? null : _localizer.Get("inbox.readOnly.text");
         var cards = open
             .Select(entry => Cards.FirstOrDefault(c => c.Shows(entry)) ?? new DecisionCardViewModel(workspace.Id, entry, _localizer, SetAnswer))
@@ -238,8 +245,21 @@ public sealed partial class DecisionGroupViewModel : ObservableObject
             card.IsLocked = waitsFor is not null;
             card.LockedText = waitsFor is null ? null : _localizer.Format("wsSpec.locked", waitsFor);
             card.IsReadOnly = !IsAnswerable || card.IsLocked;
-            card.Sync(draft?.Answers.GetValueOrDefault(card.Slug), _sent?.Answers.GetValueOrDefault(card.Slug));
+            card.Sync(draft?.Answers.GetValueOrDefault(card.Slug), _sent?.Answers.GetValueOrDefault(card.Slug), sending);
         }
+    }
+
+    /// <summary>The sent answers that the agent did not take, by slug; an option that the agent has removed since is not one.</summary>
+    internal Dictionary<string, CardAnswer> NotTaken() =>
+        (_sent?.Answers ?? new Dictionary<string, CardAnswer>())
+            .Where(a => _notTaken.Contains(a.Key, StringComparer.Ordinal) && Cards.Any(c => c.Slug == a.Key && c.TextOf(a.Value) is not null))
+            .ToDictionary(StringComparer.Ordinal);
+
+    /// <summary>The same as "slug：answer" lines, in card order.</summary>
+    internal IReadOnlyList<string> NotTakenLines()
+    {
+        var answers = NotTaken();
+        return [.. Cards.Where(c => answers.ContainsKey(c.Slug)).Select(c => _localizer.Format("wsSummary.now.answerLine", c.Slug, c.TextOf(answers[c.Slug])!))];
     }
 
     // The draft lives in the hub (draft-store): the card reads its answer back from there.
@@ -289,11 +309,16 @@ public sealed partial class DecisionGroupViewModel : ObservableObject
 
     /// <summary>One line per answered card in card order, as a send writes them (message-text).</summary>
     internal IReadOnlyList<string> AnswerLines() =>
-    [
-        .. Cards.Where(c => c.IsAnswered && !c.IsLocked).Select(c => c.Question.Length > 0
-            ? _localizer.Format("inbox.send.line", c.Slug, c.Question, c.AnswerText)
-            : _localizer.Format("inbox.send.lineNoQuestion", c.Slug, c.AnswerText)),
-    ];
+        [.. Cards.Where(c => c.IsAnswered && !c.IsLocked).Select(c => Line(c, c.AnswerText))];
+
+    /// <summary>The same lines for <paramref name="answers"/>.</summary>
+    internal IReadOnlyList<string> LinesOf(IReadOnlyDictionary<string, CardAnswer> answers) =>
+        [.. Cards.Where(c => answers.ContainsKey(c.Slug)).Select(c => Line(c, c.TextOf(answers[c.Slug])!))];
+
+    private string Line(DecisionCardViewModel card, string answer) =>
+        card.Question.Length > 0
+            ? _localizer.Format("inbox.send.line", card.Slug, card.Question, answer)
+            : _localizer.Format("inbox.send.lineNoQuestion", card.Slug, answer);
 
     /// <summary>The answers that count, by slug: what a send sends.</summary>
     internal Dictionary<string, CardAnswer> Answered() =>
@@ -304,6 +329,14 @@ public sealed partial class DecisionGroupViewModel : ObservableObject
         Answered().Count(a => _sent is null || !_sent.Answers.TryGetValue(a.Key, out var was) || was != a.Value);
 }
 
+/// <summary>What became of the answers last sent, as far as the app knows (sent-not-waiting decision).</summary>
+internal enum SentState
+{
+    Sent,
+    InFlight,
+    NotTaken,
+}
+
 /// <summary>One Open entry of a workspace: the question, its options (建議 on the recommended one), 其他, and 理由.</summary>
 public sealed partial class DecisionCardViewModel : ObservableObject
 {
@@ -311,7 +344,7 @@ public sealed partial class DecisionCardViewModel : ObservableObject
     private readonly Action<string, CardAnswer> _answer;
     private readonly string _pickedLabel;
     private readonly string _waitingText;
-    private readonly string _sentLabel;
+    private readonly Localizer _localizer;
 
     // True while the card shows the hub's draft: those changes are not new picks.
     private bool _syncing;
@@ -324,7 +357,7 @@ public sealed partial class DecisionCardViewModel : ObservableObject
         _answer = answer;
         _pickedLabel = localizer.Get("inbox.card.picked");
         _waitingText = localizer.Get("inbox.card.waiting");
-        _sentLabel = localizer.Get("inbox.card.sent");
+        _localizer = localizer;
         WorkspaceId = workspaceId;
         Slug = entry.Name;
         Question = entry.Question ?? string.Empty;
@@ -389,7 +422,7 @@ public sealed partial class DecisionCardViewModel : ObservableObject
     [ObservableProperty]
     private string? _pickedText;
 
-    /// <summary>The chip on the card: "等你決定", "已選，待送出", or "已送出" while its answer is the one last sent.</summary>
+    /// <summary>The chip on the card: "等你決定", "已選，待送出", or for the answer last sent "已送出", "已送出，等 agent 收下" or "agent 還沒收下你的答案：…".</summary>
     [ObservableProperty]
     private string _stateText;
 
@@ -397,9 +430,13 @@ public sealed partial class DecisionCardViewModel : ObservableObject
     [ObservableProperty]
     private bool _isAnswered;
 
-    /// <summary>True while the card's answer is the one last sent (the chip reads 已送出).</summary>
+    /// <summary>True while the card's answer is the one last sent and the agent may still take it (the chip reads 已送出).</summary>
     [ObservableProperty]
     private bool _isSent;
+
+    /// <summary>True once the agent's turn ended without taking the card's answer: it waits again and can be changed.</summary>
+    [ObservableProperty]
+    private bool _isNotTaken;
 
     /// <summary>
     /// For an entry with <c>comment: c&lt;n&gt;</c> (line-question): "來自留言 c&lt;n&gt; · &lt;line&gt;"; null for any other entry.
@@ -441,6 +478,10 @@ public sealed partial class DecisionCardViewModel : ObservableObject
     /// <summary>The picked option's text, or the 其他 text.</summary>
     internal string AnswerText => Options.FirstOrDefault(o => o.IsSelected)?.Text ?? OtherText.Trim();
 
+    /// <summary>The text of <paramref name="answer"/>; null for an option that the card does not have.</summary>
+    internal string? TextOf(CardAnswer answer) =>
+        answer.Option is { } option ? Options.FirstOrDefault(o => o.Index == option)?.Text : answer.Other?.Trim() is { Length: > 0 } other ? other : null;
+
     /// <summary>Whether this card shows the entry as it is now (an edited question or option makes a new card).</summary>
     internal bool Shows(OpenView entry) =>
         string.Equals(entry.Name, _entry.Name, StringComparison.Ordinal)
@@ -449,8 +490,8 @@ public sealed partial class DecisionCardViewModel : ObservableObject
         && string.Equals(entry.Why, _entry.Why, StringComparison.Ordinal)
         && OptionTexts(entry).SequenceEqual(OptionTexts(_entry), StringComparer.Ordinal);
 
-    /// <summary>Shows the hub's draft answer of this card (null: nothing picked) and whether it is the one last sent.</summary>
-    internal void Sync(CardAnswer? answer, CardAnswer? sent)
+    /// <summary>Shows the hub's draft answer of this card (null: nothing picked) and, while it is the one last sent, what became of it.</summary>
+    internal void Sync(CardAnswer? answer, CardAnswer? sent, SentState state)
     {
         _syncing = true;
         try
@@ -469,8 +510,12 @@ public sealed partial class DecisionCardViewModel : ObservableObject
 
             IsAnswered = answer is not null && (answer.Option is not null || !string.IsNullOrWhiteSpace(answer.Other));
             PickedText = IsAnswered ? _pickedLabel : null;
-            IsSent = IsAnswered && answer == sent;
-            StateText = IsSent ? _sentLabel : PickedText ?? _waitingText;
+            var isLastSent = IsAnswered && answer == sent;
+            IsSent = isLastSent && state != SentState.NotTaken;
+            IsNotTaken = isLastSent && !IsSent;
+            StateText = IsNotTaken ? _localizer.Format("inbox.card.notTaken", AnswerText)
+                : IsSent ? _localizer.Get(state == SentState.InFlight ? "inbox.card.inFlight" : "inbox.card.sent")
+                : PickedText ?? _waitingText;
         }
         finally
         {

@@ -1877,6 +1877,10 @@ public sealed partial class ThreadDecisionViewModel(string slug) : ObservableObj
     [ObservableProperty]
     private bool _isPicked;
 
+    /// <summary>True once the agent's turn ended without taking the sent answer (orange).</summary>
+    [ObservableProperty]
+    private bool _isNotTaken;
+
     /// <summary>True while the picked answer is the one last sent (gray).</summary>
     [ObservableProperty]
     private bool _isSent;
@@ -1929,8 +1933,9 @@ public sealed partial class ThreadDecisionViewModel(string slug) : ObservableObj
         IsReadOnly = card.IsReadOnly;
         ReadOnlyText = card.IsReadOnly && !card.IsLocked ? localizer.Get("threadDecision.readOnly") : card.LockedText;
         IsSent = card.IsSent;
-        IsPicked = card.IsAnswered && !card.IsSent;
-        StateText = card.IsSent ? localizer.Get("inbox.card.sent")
+        IsNotTaken = card.IsNotTaken;
+        IsPicked = card.IsAnswered && !card.IsSent && !card.IsNotTaken;
+        StateText = card.IsSent || card.IsNotTaken ? card.StateText
             : card.IsAnswered ? localizer.Get("inbox.card.picked")
             : localizer.Get("threadDecision.waiting");
         _syncing = true;
