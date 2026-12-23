@@ -9,7 +9,12 @@ public static class HubReducer
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(input);
-        return input switch
+        var (after, changes) = ApplyInput(state, input);
+        return (WaitStartsReducer.Follow(state, after, input.At), changes);
+    }
+
+    private static (HubState State, IReadOnlyList<HubChange> Changes) ApplyInput(HubState state, HubInput input) =>
+        input switch
         {
             SourceInput source when source.IsLate(state) => (state, []),
             RepositoryOpened opened => WithPrune(OpenRepository(state, opened)),
@@ -43,9 +48,10 @@ public static class HubReducer
             GroupOpened opened => OpenGroup(state, opened),
             GroupClosed => (state with { Others = HubState.Empty.Others, InGroup = false }, []),
             RepositoryRead read => ReadRepository(state, read),
+            WaitStartsKept => (state with { WaitStarts = state.WaitStarts ?? WaitStartsReducer.Empty }, []),
+            WaitStartsRestored restored => (WaitStartsReducer.Restore(state, restored), []),
             _ => throw new ArgumentException($"The hub does not know the input {input.GetType().Name}.", nameof(input)),
         };
-    }
 
     // Prompts and the opening and end of a session belong to the inbox and to the conversation. The inbox's changes name
     // what happened (the prompt, the session), so the conversation's entry is not listed a second time.

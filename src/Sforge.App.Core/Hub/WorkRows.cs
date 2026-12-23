@@ -164,7 +164,7 @@ public static class WorkRows
                     Activity = first is FailedSessionItem ? SessionActivity.Failed : key == InboxSectionKey.Close ? row.Activity : SessionActivity.Waiting,
                     Item = first,
                     Pause = null,
-                    WaitingSince = Since(first),
+                    WaitingSince = Since(state, first),
                     Others = [.. own.Skip(1).Select(i => i.Item)],
                 },
                 place,
@@ -172,15 +172,23 @@ public static class WorkRows
         }
     }
 
-    // close-no-time: nobody knows when a branch was merged.
-    private static DateTimeOffset? Since(InboxItem item) => item switch
+    // close-no-time: nobody knows when a branch was merged. Of several matters one without a start may be the oldest.
+    private static DateTimeOffset? Since(HubState state, InboxItem item) => item switch
     {
         PermissionItem permission => permission.Permission.At,
         FailedSessionItem failed => failed.Session.At,
         TerminalWaitItem terminal => terminal.At,
         ReviewStopItem { Stop.RequestedAt: var at } => at == default ? null : at,
+        DecisionGroupItem group => Oldest(group.Cards.Select(c => WaitStartsReducer.QuestionStart(state, group.Workspace.Id, c.Name))),
+        VerifyItem verify => Oldest(verify.ManualCaseIds.Select(id => WaitStartsReducer.CaseStart(state, verify.Workspace.Id, id))),
         _ => null,
     };
+
+    private static DateTimeOffset? Oldest(IEnumerable<DateTimeOffset?> starts)
+    {
+        var all = starts.ToList();
+        return all.Contains(null) ? null : all.Min();
+    }
 
     // An item of a session names the session's workspace, and another repository may have one of the same id.
     private static bool IsOf(HubState state, InboxItem item, string workspaceId) =>
