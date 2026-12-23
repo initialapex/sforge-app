@@ -89,21 +89,6 @@ public sealed class ChatPanelFocusTests : IDisposable
 
     [Fact]
     [Trait("AC", "chat.focus")]
-    public void InboxItem_ShowsItsWorkspace()
-    {
-        var hub = new InboxHub().Sections();
-        var chat = new FakeChatPanel();
-        var page = new InboxViewModel(
-            hub.Hub, _h.Sessions, new FakeWorkspaceCloser(), new FakeClipboard(), new FakeNotifications(), new FakeFolderOpener(),
-            new Localizer(AppLocale.TraditionalChinese), _h.Time, chat);
-
-        page.Sections.SelectMany(s => s.Items).OfType<VerifyItemViewModel>().Single().OpenChatCommand.Execute(null);
-
-        Assert.Equal([(InboxHub.W5.Id, ChatFocus.None)], chat.Shown);
-    }
-
-    [Fact]
-    [Trait("AC", "chat.focus")]
     public void WorkspaceThatLeftTheList_KeepsItsConversation_UntilAnotherIsPicked()
     {
         _h.Open(SB, B);

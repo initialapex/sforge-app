@@ -15,11 +15,11 @@
     <UserControl.Resources>
         <ResourceDictionary>
         <ResourceDictionary.MergedDictionaries>
-            <!-- The inbox's decision cards: the Open section answers them in place (open-reuses-inbox-card). -->
+            <!-- The decision cards: the Open section answers them in place. -->
             <views:DecisionCards />
             <!-- The line comments of the 規格 tab (feature F). -->
             <views:SpecReview />
-            <!-- The inbox's question and permission items: the agent's waiting cards on 概要 (workshop-answer-design). -->
+            <!-- The question and permission items: the agent's waiting cards on 概要 (workshop-answer-design). -->
             <views:AgentCards />
         </ResourceDictionary.MergedDictionaries>
         <views:EqualsParameterConverter x:Key="EqualsParameter" />
@@ -1241,7 +1241,7 @@
                         </Border>
                     </GroupBox>
 
-                    <!-- Beside another agent: the composer's warning first, as the inbox's send. -->
+                    <!-- Beside another agent: the composer's warning first. -->
                     <Border Style="{StaticResource AbandonNote}" Margin="0,8,0,0" Background="{DynamicResource App.Brush.AttentionBackground}"
                             Visibility="{Binding IsConfirming, Converter={StaticResource BooleanToVisibilityConverter}}">
                         <DockPanel>
@@ -1323,8 +1323,8 @@
                 <!-- 概要: the goal, the numbers, Progress. Nothing before the details are read. -->
                 <StackPanel Visibility="{Binding SelectedTab, Converter={StaticResource EqualsParameter}, ConverterParameter={x:Static vm:DetailTab.Summary}}">
                     <!-- The agent's waiting cards, oldest first, then the receipt of its last answer, above the goal
-                         (workshop-answer-design, receipt); the inbox's items with Detail ids. 到卡片 focuses a card. -->
-                    <Grid views:AgentCards.IdPrefix="Detail">
+                         (workshop-answer-design, receipt). 到卡片 focuses a card. -->
+                    <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" MaxWidth="820" />
                         </Grid.ColumnDefinitions>
@@ -1721,7 +1721,7 @@
                                        Visibility="{Binding HiddenGoalText, Converter={StaticResource PresenceToVisibilityConverter}}"
                                        AutomationProperties.AutomationId="HiddenCount-Goal" />
 
-                            <!-- Open: the inbox's decision cards answered in place; their answers go with 送出 review
+                            <!-- Open: the decision cards answered in place; their answers go with 送出 review
                                  (open-cards-in-review), so the group shows no send of its own here. -->
                             <StackPanel Visibility="{Binding ShowsOpen, Converter={StaticResource BooleanToVisibilityConverter}}">
                                 <StackPanel DataContext="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}}"

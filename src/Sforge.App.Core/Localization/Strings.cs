@@ -13,7 +13,6 @@ public static class Strings
     private static readonly (string Key, string ZhTw, string En)[] Entries =
     [
         ("app.title",            "sforge",                             "sforge"),
-        ("nav.inbox",            "收件匣",                             "Inbox"),
         ("nav.workspaces",       "工作區",                             "Workspaces"),
         ("nav.chat",             "對話",                               "Chat"),
         ("chatPanel.toggle",     "收合或展開對話面板",                 "Collapse or expand the chat panel"),
@@ -233,15 +232,7 @@ public static class Strings
         ("workspaces.pending.sentHours", "{0} 小時前送出",             "sent {0} hour ago|sent {0} hours ago"),
         ("workspaces.pending.sentDays", "{0} 天前送出",                "sent {0} day ago|sent {0} days ago"),
 
-        // Inbox (screen C) and its rail count
-        ("nav.inboxPending",     "收件匣，{0} 件待處理",               "Inbox, {0} item waiting|Inbox, {0} items waiting"),
-        ("inbox.lead",           "要你處理的事，最急的在最上面。處理完就會消失。", "What needs you, most urgent first. Each item goes once it is handled."),
-        ("inbox.loading",        "正在讀取…",                          "Reading…"),
-        ("inbox.empty",          "沒有要你處理的事。agent 有需要時會出現在這裡。", "Nothing needs you. When an agent needs you, it shows up here."),
-        ("inbox.section.stops",  "agent 停下來了",                     "Agent stopped"),
-        ("inbox.section.decide", "要你決定",                           "Needs your decision"),
-        ("inbox.section.verify", "要你驗收",                           "Needs your check"),
-        ("inbox.section.close",  "可以收尾",                           "Ready to close"),
+        // The cards and rows of what waits
         ("inbox.permission.risky", "有風險的指令，等你允許",           "Risky command, waiting for your permission"),
         ("inbox.permission.normal", "等你允許",                        "Waiting for your permission"),
         ("inbox.permission.reason", "sforge guard：{0}",               "sforge guard: {0}"),
@@ -258,7 +249,6 @@ public static class Strings
         ("inbox.failed.dismiss", "不用處理",                           "Dismiss"),
         ("inbox.failed.restart", "重新啟動 agent",                     "Restart agent"),
         ("inbox.terminal.title", "agent 在終端機等你",                 "An agent waits for you in a terminal"),
-        ("inbox.terminal.text",  "這個 session 是在終端機啟動的，app 不知道它在等什麼，也不能替它回答。請到那個終端機回應。", "This session was started in a terminal: the app does not know what it waits for and cannot answer for it. Answer in that terminal."),
         ("inbox.terminal.openFolder", "開啟工作區資料夾",              "Open the workspace folder"),
         ("inbox.decide.count",   "{0} 題等你決定",                     "{0} question waits for you|{0} questions wait for you"),
         ("inbox.card.recommend", "建議",                               "Recommended"),
@@ -266,10 +256,6 @@ public static class Strings
         ("inbox.card.why",       "理由：{0}",                          "Why: {0}"),
         ("inbox.card.picked",    "已選，待送出",                       "Picked, not sent yet"),
         ("inbox.card.sent",      "已送出",                             "Sent"),
-        ("inbox.send",           "送出回答（{0}）",                    "Send answers ({0})"),
-        ("inbox.sending",        "送出中…",                            "Sending…"),
-        ("inbox.sent",           "已送出 {0}",                         "Sent {0}"),
-        ("inbox.sent.toast",     "已送出給 agent",                     "Sent to the agent"),
         ("inbox.sent.openChat",  "看對話",                             "Show conversation"),
         ("inbox.send.error",     "無法送出：{0}",                      "Could not send: {0}"),
         ("inbox.send.noAnswer",  "agent 沒有收到訊息",                 "The agent did not get the message"),
@@ -277,10 +263,6 @@ public static class Strings
         ("inbox.send.lineNoQuestion", "- {0}：{1}",                     "- {0}: {1}"),
         ("inbox.readOnly.text",  "這個工作區的 agent 在終端機或 Claude Code Desktop 執行，請到那裡回答。", "This workspace's agent runs in a terminal or Claude Code Desktop. Answer there."),
         ("inbox.confirm.send",   "仍要送出",                           "Send anyway"),
-        ("inbox.copy.header",    "我對 {0} 的 Open 問題的回答（請寫進 Decisions，by: developer）：", "My answers to the Open questions of {0} (write them in Decisions, by: developer):"),
-        ("inbox.verify.text",    "還有 {0} 個 case 要你手動檢查：{1}", "{0} case left for you to check by hand: {1}|{0} cases left for you to check by hand: {1}"),
-        ("inbox.close.title",    "已合併 可以收尾",                    "Merged, ready to close"),
-        ("inbox.close.text",     "分支已合併進 {0}。收尾會執行 sforge close。", "The branch is merged into {0}. Closing runs sforge close."),
         ("inbox.close.button",   "收尾",                               "Close"),
         ("inbox.close.confirmText", "收尾會刪除這個工作區的 worktree 和本機分支（分支已合併，程式碼不會遺失）。", "Closing deletes this workspace's worktree and local branch (the branch is merged, so no code is lost)."),
         ("inbox.close.cancel",   "取消",                               "Cancel"),
@@ -713,7 +695,7 @@ public static class Strings
         ("chat.permission.withdrawn", "這個請求已取消",                     "This request was withdrawn"),
         ("chat.permission.allowedSession", "你允許了這段 session 的 {0}",  "You allowed for this session: {0}"),
 
-        // AskUserQuestion's question card, in the conversation and the inbox (ask-mockup).
+        // AskUserQuestion's question card, in the conversation and on the workshop (ask-mockup).
         ("ask.title",            "agent 問你 {0} 個問題",              "The agent asks you {0} question|The agent asks you {0} questions"),
         ("ask.multi",            "可複選",                             "Pick any"),
         ("ask.send",             "送出回答",                           "Send answers"),
@@ -1046,7 +1028,6 @@ public static class Strings
         ("threadDecision.readOnly", "沒有 session，現在不能回答。", "No session: it cannot be answered now."),
         ("threadDecision.resolveBlocked", "還有待決定沒有回答，先回答再解決", "A decision is not answered yet; answer it before resolving"),
         ("openCard.source", "來自留言 {0} · {1}", "From comment {0} · {1}"),
-        ("inbox.card.source", "來自規格留言 {0} · {1}", "From spec comment {0} · {1}"),
     ];
 
     private static readonly FrozenDictionary<string, (string ZhTw, string En)> ByKey =

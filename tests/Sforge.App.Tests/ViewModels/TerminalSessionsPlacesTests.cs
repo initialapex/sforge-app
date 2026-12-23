@@ -8,7 +8,7 @@ using static Sforge.App.Tests.Fakes.DetailHarness;
 
 namespace Sforge.App.Tests.ViewModels;
 
-/// <summary>The row, the status banner and the inbox with a terminal's agent beside the app's, from a list that names the sessions.</summary>
+/// <summary>The row and the status banner with a terminal's agent beside the app's, from a list that names the sessions.</summary>
 public sealed class TerminalSessionsPlacesTests
 {
     private const string Terminal = "9ea63db2-0000-0000-0000-000000000000";
@@ -17,7 +17,6 @@ public sealed class TerminalSessionsPlacesTests
     private readonly DetailHarness _h = new();
     private readonly WorkspacesViewModel _list;
     private readonly WorkspaceDetailViewModel _page;
-    private readonly InboxViewModel _inbox;
 
     public TerminalSessionsPlacesTests()
     {
@@ -26,16 +25,12 @@ public sealed class TerminalSessionsPlacesTests
         var zh = new Localizer(AppLocale.TraditionalChinese);
         _list = new WorkspacesViewModel(_h.Hub, new FakeWorkspaceSource(), zh, _h.Time);
         _page = new WorkspaceDetailViewModel(_h.Hub, _h.Details, _h.Navigation, _h.Folders, _h.Terminal, zh, _h.Time, new FakeChatPanel());
-        _inbox = new InboxViewModel(
-            _h.Hub, new FakeAgentSessions(), new FakeWorkspaceCloser(), new FakeClipboard(), new FakeNotifications(), new FakeFolderOpener(), zh, _h.Time);
         _page.Open("w1");
         _h.Hub.Apply(new AgentSessionOpened(S, "w1", "w1-lead", Now));
         _h.Hub.Apply(new MessageSent(S, "go", Now));
     }
 
     private WorkspaceRowViewModel Row => _list.Groups.SelectMany(g => g.Rows).Single();
-
-    private IEnumerable<TerminalItemViewModel> Waits => _inbox.Sections.SelectMany(s => s.Items).OfType<TerminalItemViewModel>();
 
     // The merged state and time are the CLI's: the newest time is the app's own session's.
     private void ListTerminal(AgentActivity terminal, AgentActivity own) =>
@@ -63,7 +58,7 @@ public sealed class TerminalSessionsPlacesTests
         Assert.Equal(("waiting", "等你", true, "最後更新 8 分鐘前"), (_list.Groups.Single().Key, Row.StateText, Row.ShowTerminal, Row.TimeText));
         Assert.Equal("等你", _page.Banner!.StateText);
         Assert.Equal("agent 在終端機等你回覆，請回到終端機", _page.Banner!.Text);
-        Assert.Equal("最後更新 8 分鐘前", Assert.Single(Waits).TimeText);
+        Assert.Equal("agent 在終端機等你", Row.ReasonText);
     }
 
     [Fact]
@@ -78,7 +73,7 @@ public sealed class TerminalSessionsPlacesTests
         Assert.Equal(("running", "執行中", true, "最後更新 8 分鐘前"), (_list.Groups.Single().Key, Row.StateText, Row.ShowTerminal, Row.TimeText));
         Assert.Equal("執行中", _page.Banner!.StateText);
         Assert.Equal("agent 正在工作（終端機）", _page.Banner!.Text);
-        Assert.Empty(Waits);
+        Assert.Null(Row.ReasonText);
     }
 
     [Fact]
@@ -90,7 +85,7 @@ public sealed class TerminalSessionsPlacesTests
         Assert.Equal(("waiting", "等你", true), (_list.Groups.Single().Key, Row.StateText, Row.ShowTerminal));
         Assert.Equal("等你", _page.Banner!.StateText);
         Assert.Equal("agent 在終端機等你回覆，請回到終端機", _page.Banner!.Text);
-        Assert.Single(Waits);
+        Assert.Equal("agent 在終端機等你", Row.ReasonText);
 
         _h.Hub.Apply(new PermissionRequested(InboxHub.Ask(S, "p", "git push", PermissionRisk.Normal), Now));
 

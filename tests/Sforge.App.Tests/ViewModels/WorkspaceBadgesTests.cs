@@ -61,7 +61,7 @@ public sealed class WorkspaceBadgesTests
 
     [Fact]
     [Trait("AC", "workspaces.badges")]
-    public void FailedAppSession_StoppedWithError_FirstInWaiting()
+    public void FailedAppSession_StoppedWithError_AfterThePromptsInWaiting()
     {
         _fixture.Sections();
 

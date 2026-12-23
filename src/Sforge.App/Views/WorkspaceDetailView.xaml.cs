@@ -35,7 +35,6 @@ public partial class WorkspaceDetailView : UserControl
             old.FocusCardRequested -= OnFocusCard;
             old.PropertyChanged -= OnPageChanged;
             old.Review.ScrollRequested -= OnScrollRequested;
-            old.Review.ClearPendingScroll();
         }
 
         if (e.NewValue is WorkspaceDetailViewModel page)
@@ -43,10 +42,6 @@ public partial class WorkspaceDetailView : UserControl
             page.FocusCardRequested += OnFocusCard;
             page.PropertyChanged += OnPageChanged;
             page.Review.ScrollRequested += OnScrollRequested;
-            if (page.Review.PendingScroll is { } target)
-            {
-                OnScrollRequested(page.Review, target);
-            }
         }
     }
 
@@ -103,12 +98,11 @@ public partial class WorkspaceDetailView : UserControl
     private void ScrollTo(string automationId)
     {
         // A view that left the page must not take the jump of the one that replaced it.
-        if (!IsVisible || DataContext is not WorkspaceDetailViewModel page)
+        if (!IsVisible || DataContext is not WorkspaceDetailViewModel)
         {
             return;
         }
 
-        page.Review.ClearPendingScroll();
         if (Descendants(Scroller).OfType<FrameworkElement>().FirstOrDefault(e =>
                 e.IsVisible && AutomationProperties.GetAutomationId(e) == automationId) is not { } target)
         {

@@ -39,9 +39,10 @@ public sealed class DetailQuestionCardTests
     [Trait("AC", "ask.inbox")]
     public void ThePage_ShowsAQuestionCard_NotAPermissionCard()
     {
-        var item = Item(Asks());
+        var page = Asks();
+        var item = Item(page);
 
-        Assert.Equal(("q", "agent 問你 2 個問題", W1.Id), (item.RequestId, item.KindText, item.WorkspaceId));
+        Assert.Equal(("q", "agent 問你 2 個問題", W1.Id), (item.RequestId, item.KindText, page.WorkspaceId));
         Assert.Equal(
             [("顏色", ChatPanelAskTests.Color, false), ("水果", ChatPanelAskTests.Fruit, true)],
             item.Cards.Select(c => (c.Header, c.Question, c.MultiSelect)));

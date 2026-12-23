@@ -191,7 +191,7 @@ public sealed class ChatsViewModelTests : IDisposable
         var page = Create();
         var navigation = new FakeNavigationService();
         var shell = new MainViewModel(navigation, _localizer, _h.Panel, _h.Hub, page);
-        shell.SelectedNavigationItem = shell.NavigationItems[1];
+        shell.SelectedNavigationItem = shell.NavigationItems[0];
 
         shell.NewChatCommand.Execute(null);
 

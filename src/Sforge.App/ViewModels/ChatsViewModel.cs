@@ -295,7 +295,7 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
     private void ClearSearch() => SearchText = string.Empty;
 
     /// <summary>
-    /// Shows the 對話 page on the session's conversation (the inbox's link of a chat without a workspace); the search
+    /// Shows the 對話 page on the session's conversation (a row of a chat without a workspace); the search
     /// is cleared so the row is in the list.
     /// </summary>
     public void Show(Guid sessionId)
@@ -309,26 +309,6 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
         }
 
         _navigation?.NavigateTo<ChatsViewModel>();
-    }
-
-    /// <summary>True while the 對話 page is the shown page; the shell sets it.</summary>
-    public bool IsShown { get; set; }
-
-    /// <summary>
-    /// Selects the workspace's row (a chat that opened it, or its conversation row) on the 對話 page; the search is
-    /// cleared so the row is in the list.
-    /// </summary>
-    public bool ShowWorkspace(string workspaceId)
-    {
-        SearchText = string.Empty;
-        var row = Rows.FirstOrDefault(r => r.WorkspaceId == workspaceId);
-        if (row is null)
-        {
-            return false;
-        }
-
-        Selected = row;
-        return true;
     }
 
     /// <summary>A row's workspace chip: the workspace's detail page.</summary>

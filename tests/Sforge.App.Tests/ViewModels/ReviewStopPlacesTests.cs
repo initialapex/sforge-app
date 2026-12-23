@@ -10,8 +10,8 @@ using Sforge.App.ViewModels;
 namespace Sforge.App.Tests.ViewModels;
 
 /// <summary>
-/// What waits for the developer reads the same in the workspace list, the overview, the inbox and the detail page
-/// (waiting-scope, stop-in-inbox, stop-reason-place, overview-other-reasons decisions).
+/// What waits for the developer reads the same in the workspace list, the overview and the detail page
+/// (waiting-scope, stop-reason-place, overview-other-reasons decisions).
 /// </summary>
 public sealed class ReviewStopPlacesTests
 {
@@ -128,50 +128,23 @@ public sealed class ReviewStopPlacesTests
 
     [Fact]
     [Trait("AC", "inbox.review-stop")]
-    public void TheInboxItem_SaysWhatToReview_OpensIt_AndGoesWithTheAnswer()
+    public void TwoStops_AreOneRow_WithTheMockupFirst_AndGoWithTheAnswers()
     {
         using var places = new Places();
         places.Show(AgentActivity.Waiting, stops: [Mockup, Final]);
-        var opened = new List<(string, ReviewStopKind)>();
-        var inbox = places.Inbox(new Opener(opened));
 
-        var section = Assert.Single(inbox.Sections);
-        Assert.Equal(("stops", 2), (section.Key, section.Count));
-        var items = section.Items.Cast<ReviewStopItemViewModel>().ToList();
-        Assert.Equal(["等你審查 mockup v2", "等你審查規格，準備定稿"], items.Select(i => i.TitleText));
-        items[0].OpenCommand.Execute(null);
-        items[1].OpenCommand.Execute(null);
-        Assert.Equal([("w1", ReviewStopKind.Mockup), ("w1", ReviewStopKind.SpecFinal)], opened);
+        Assert.Equal(("waiting", 1), (Assert.Single(places.List.Groups).Key, places.H.Overview.WaitingCount));
+        Assert.Equal(("等你審查 mockup v2", "另有 審查規格"), (places.Row.ReasonText, places.Row.OtherText));
 
         places.Show(stops: [Mockup, Final], answers:
         [
             new ReviewStopAnswer("mockup-v2", ReviewStopAnswerState.Accepted, null, null, Now),
             new ReviewStopAnswer("spec-final", ReviewStopAnswerState.Approved, null, 1, Now),
         ]);
-        Assert.Empty(inbox.Sections);
-    }
-
-    [Fact]
-    [Trait("AC", "inbox.review-stop")]
-    public void OpenStop_ShowsTheTabWhereItIsAnswered()
-    {
-        using var places = new Places();
-        places.Show(stops: [Mockup, Final]);
-        var page = places.Page;
-
-        page.OpenStop("w1", ReviewStopKind.Mockup);
-        Assert.Equal(("w1", DetailTab.Sketch), (page.WorkspaceId, page.SelectedTab));
-
-        page.OpenStop("w1", ReviewStopKind.SpecFinal);
-        Assert.Equal(DetailTab.Spec, page.SelectedTab);
+        Assert.Equal((null, null, 0), (places.Row.ReasonText, places.Row.OtherText, places.H.Overview.WaitingCount));
     }
 
     private sealed record Situation(string Name, Action<Places> Arrange, string Key, string? Reason, BannerState Banner);
-
-    private sealed class Opener(List<(string, ReviewStopKind)> opened) : IReviewStopOpener
-    {
-        public void OpenStop(string workspaceId, ReviewStopKind kind) => opened.Add((workspaceId, kind));
-    }
 
     // Workspace w1 of repository a, the current one of an open group, as every page shows it.
     private sealed class Places : IDisposable
@@ -221,10 +194,6 @@ public sealed class ReviewStopPlacesTests
         public void FailLead() => H.Hub.Apply(new AgentSessionEnded(Lead, false, 1, "boom", Now));
 
         public void Merge() => H.Hub.Apply(new MergesChecked(["w1"], Now));
-
-        public InboxViewModel Inbox(IReviewStopOpener opener) =>
-            new(H.Hub, new FakeAgentSessions(), new FakeWorkspaceCloser(), new FakeClipboard(), new FakeNotifications(), new FakeFolderOpener(),
-                H.Localizer, H.Time, stops: opener);
 
         public void Dispose() => H.Dispose();
     }

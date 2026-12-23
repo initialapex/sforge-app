@@ -28,21 +28,6 @@ public interface IWorkspaceOpener
     void OpenFinished(string taskId);
 }
 
-/// <summary>
-/// Opens a workspace's 規格 tab at the thread of a line comment (inbox-source decision: the inbox card of an Open
-/// entry with <c>comment: c&lt;n&gt;</c>).
-/// </summary>
-public interface ISpecThreadOpener
-{
-    void OpenThread(string workspaceId, string commentId);
-}
-
-/// <summary>Opens the tab of a workspace where a review stop is answered: 草圖 for a mockup, 規格 for the spec.</summary>
-public interface IReviewStopOpener
-{
-    void OpenStop(string workspaceId, ReviewStopKind kind);
-}
-
 /// <summary>The tabs of the detail page, in their order.</summary>
 public enum DetailTab
 {
@@ -199,7 +184,7 @@ public sealed record FinishedResultViewModel(
 /// list and details slice. A singleton that subscribes to the hub once and shows one workspace at a time
 /// (page-lifetime decision).
 /// </summary>
-public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpener, ISpecThreadOpener, IReviewStopOpener
+public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpener
 {
     private const string VerifyPhase = "verify";
 
@@ -216,7 +201,6 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     private readonly TimeProvider _time;
     private readonly IChatPanel? _chat;
     private readonly Func<string, WorkspaceAbandonDialogViewModel>? _abandonDialogs;
-    private readonly IConversations? _conversations;
     private readonly INotificationService? _notifications;
     private readonly IMotionPreference? _motion;
     private readonly IArchiveReader? _archive;
@@ -268,7 +252,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
 
     /// <summary>
     /// The container's constructor: <paramref name="conversations"/> and <paramref name="notifications"/> let the
-    /// 規格 tab's Open group send answers as the inbox does (open-group-shared).
+    /// 規格 tab send its review with the answers of the Open group (open-cards-in-review).
     /// </summary>
     public WorkspaceDetailViewModel(
         ForgeHub hub,
@@ -332,7 +316,6 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         _time = time;
         _chat = chat;
         _abandonDialogs = abandonDialogs;
-        _conversations = conversations;
         _notifications = notifications;
         _motion = motion;
         _archive = archive;
@@ -529,8 +512,8 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     private IReadOnlyList<OpenCardViewModel> _openCards = [];
 
     /// <summary>
-    /// The 規格 tab's Open section: the inbox's decision group of this workspace, locked entries included
-    /// (open-reuses-inbox-card, open-group-shared); null while nothing is shown.
+    /// The 規格 tab's Open section: the decision group of this workspace, locked entries included (open-group-shared);
+    /// null while nothing is shown.
     /// </summary>
     [ObservableProperty]
     private DecisionGroupViewModel? _openGroup;
@@ -580,10 +563,10 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     public bool IsProgressLaterShown => _showLater;
 
     /// <summary>
-    /// The prompts the workspace's app session waits on, oldest first, as the inbox's question and permission items
-    /// (card-place, card-scope, permission-in-workshop); empty for a finished workshop.
+    /// The prompts the workspace's app session waits on, oldest first (card-place, card-scope,
+    /// permission-in-workshop); empty for a finished workshop.
     /// </summary>
-    public ObservableCollection<InboxItemViewModel> AgentCards { get; } = [];
+    public ObservableCollection<AgentCardViewModel> AgentCards { get; } = [];
 
     /// <summary>The receipt of the session's last answered question, until its next prompt; null otherwise.</summary>
     [ObservableProperty]
@@ -838,7 +821,6 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     public async Task OpenFinishedAsync(string taskId)
     {
         ArgumentException.ThrowIfNullOrEmpty(taskId);
-        Review.ClearPendingScroll();
         _home = RepositoryHome.Of(_hub);
         _workspace = null;
         _detail = null;
@@ -1061,7 +1043,6 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     public void Open(string workspaceId)
     {
         ArgumentNullException.ThrowIfNull(workspaceId);
-        Review.ClearPendingScroll();
         IsFinished = false;
         Result = null;
         ArchiveNoteText = OpenPrText = null;
@@ -1098,41 +1079,6 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     {
         Open(workspaceId);
         SelectedTab = tab;
-    }
-
-    /// <inheritdoc />
-    public void OpenStop(string workspaceId, ReviewStopKind kind)
-    {
-        ArgumentException.ThrowIfNullOrEmpty(workspaceId);
-        ShowLive(workspaceId);
-        SelectedTab = kind == ReviewStopKind.Mockup ? DetailTab.Sketch : DetailTab.Spec;
-    }
-
-    /// <summary>
-    /// Shows the workspace on its 規格 tab and asks the view to scroll to the thread of <paramref name="commentId"/>
-    /// (Thread-c&lt;n&gt;) through <see cref="SpecReviewViewModel.ScrollRequested"/>, or
-    /// <see cref="SpecReviewViewModel.PendingScroll"/> when the view is created later.
-    /// </summary>
-    public void OpenThread(string workspaceId, string commentId)
-    {
-        ArgumentException.ThrowIfNullOrEmpty(workspaceId);
-        ArgumentException.ThrowIfNullOrEmpty(commentId);
-        ShowLive(workspaceId);
-        SelectedTab = DetailTab.Spec;
-        Review.ScrollToThread(commentId);
-    }
-
-    // Navigates here; the workspace that is already shown stays as it is.
-    private void ShowLive(string workspaceId)
-    {
-        if (IsFinished || _hasLeft || !_home.IsCurrent || !string.Equals(WorkspaceId, workspaceId, StringComparison.Ordinal))
-        {
-            Open(workspaceId);
-        }
-        else
-        {
-            _navigation.NavigateTo<WorkspaceDetailViewModel>();
-        }
     }
 
     // open-page-of-deleted-workspace: the shown page goes to the list and says why. An abandon that runs in the dialog does
@@ -1500,14 +1446,14 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         }
 
         var baseBranch = req.Frontmatter.GetValueOrDefault("base");
-        var shown = AgentCards.ToDictionary(RequestIdOf, StringComparer.Ordinal);
-        List<InboxItemViewModel> cards = [];
+        var shown = AgentCards.ToDictionary(c => c.RequestId, StringComparer.Ordinal);
+        List<AgentCardViewModel> cards = [];
         foreach (var pending in state.Permissions.Where(p => p.Ask.SessionId == session.SessionId))
         {
             var item = new PermissionItem(pending, workspaceId);
             var card = shown.GetValueOrDefault(pending.Ask.RequestId) ?? (pending.Ask.Questions is null
                 ? new PermissionItemViewModel(item, _sessions!, _localizer)
-                : new QuestionItemViewModel(item, _sessions!, _localizer, QuestionPlace.Workshop, new MergeTarget(branch, baseBranch), _links));
+                : new QuestionItemViewModel(item, _sessions!, _localizer, new MergeTarget(branch, baseBranch), _links));
             card.TimeText = WorkspacesViewModel.Ago(_localizer, _time, pending.At);
             cards.Add(card);
         }
@@ -1518,13 +1464,6 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             : Receipt is { } same && same.RequestId == answered.Ask.RequestId ? same
             : ReceiptOf(answered, baseBranch);
     }
-
-    private static string RequestIdOf(InboxItemViewModel card) => card switch
-    {
-        QuestionItemViewModel question => question.RequestId,
-        PermissionItemViewModel permission => permission.RequestId,
-        _ => string.Empty,
-    };
 
     // 你回答了, or app 已替你回答 <header> 卡 with when it saw the merge (receipt decision); one "header → answer" per question.
     private ReceiptViewModel ReceiptOf(AnsweredQuestions answered, string? baseBranch)
@@ -1575,7 +1514,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             waitsFor is null ? null : _localizer.Format("wsSpec.locked", waitsFor));
     }
 
-    // The inbox's decision group of the workspace, locked entries included (open-group-shared); the same group stays
+    // The decision group of the workspace, locked entries included (open-group-shared); the same group stays
     // while the same workspace is shown, so its cards keep their controls.
     private DecisionGroupViewModel? OpenGroupOf(HubState state, WorkspaceInfo workspace, IReadOnlyList<OpenView> open)
     {
@@ -1586,7 +1525,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
 
         var group = OpenGroup is { } shown && RepositoryPaths.Same(shown.Home?.Repository, _home.Repository) && string.Equals(shown.WorkspaceId, workspace.Id, StringComparison.Ordinal)
             ? shown
-            : new DecisionGroupViewModel(workspace.Id, _hub, _conversations, _folders, _notifications, _localizer, _time) { Chat = _chat, ShowsSend = false };
+            : new DecisionGroupViewModel(workspace.Id, _hub, _folders, _localizer, _time);
         group.Update(state, workspace, open);
         return group;
     }

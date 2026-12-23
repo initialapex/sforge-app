@@ -171,19 +171,6 @@ public sealed class DetailAgentCardsTests
         Assert.Equal(new Dictionary<string, string> { ["Which scope?"] = "中" }, Assert.Single(_h.Sessions.Answers).Answer.Answers);
     }
 
-    [Fact]
-    [Trait("AC", "answer.one-click")]
-    public void TheInbox_KeepsIts送出回答_ForTheSameQuestion()
-    {
-        Ask(OneQuestion());
-        var item = new QuestionItemViewModel(
-            new PermissionItem(Assert.Single(_h.Hub.State.Permissions), "w1"), _h.Sessions, new Localizer(AppLocale.TraditionalChinese));
-
-        item.Cards[0].Options[1].IsSelected = true;
-
-        Assert.Empty(_h.Sessions.Answers);
-    }
-
     // ---------- answer.merge-two-step ----------
 
     [Fact]

@@ -19,7 +19,7 @@ namespace Sforge.App.Tests.Views;
 
 /// <summary>
 /// The agent's waiting cards as the views draw them (workshop-answer-design): the workshop's 概要 shows them with the
-/// Detail AutomationIds of the mockup, and the inbox keeps its own ids for the same shared templates.
+/// Detail AutomationIds of the mockup.
 /// </summary>
 public sealed class AgentCardViewTests
 {
@@ -89,21 +89,10 @@ public sealed class AgentCardViewTests
 
         var (page, _, _) = Workshop(ask);
         var workshop = Layout(new WorkspaceDetailView { DataContext = page });
-        var hub = new InboxHub().Sections();
-        hub.Hub.Apply(new PermissionRequested(ask with { SessionId = InboxHub.S2 }, Now));
-        var inbox = Layout(new InboxView
-        {
-            DataContext = new InboxViewModel(
-                hub.Hub, new FakeAgentSessions(), new FakeWorkspaceCloser(), new FakeClipboard(), new FakeNotifications(), new FakeFolderOpener(),
-                new Localizer(AppLocale.TraditionalChinese), TimeProvider.System, new FakeChatPanel()),
-        });
 
-        foreach (var view in new[] { workshop, inbox })
-        {
-            var options = Descendants(view).OfType<ItemsControl>().Single(i => i.ItemsSource is IReadOnlyList<QuestionOptionViewModel>);
-            var peer = UIElementAutomationPeer.CreatePeerForElement(options);
-            Assert.Equal(["小", "大"], peer.GetChildren().Select(c => c.GetName()));
-        }
+        var options = Descendants(workshop).OfType<ItemsControl>().Single(i => i.ItemsSource is IReadOnlyList<QuestionOptionViewModel>);
+        var peer = UIElementAutomationPeer.CreatePeerForElement(options);
+        Assert.Equal(["小", "大"], peer.GetChildren().Select(c => c.GetName()));
     });
 
     [Fact]
@@ -129,42 +118,15 @@ public sealed class AgentCardViewTests
 
     [Fact]
     [Trait("AC", "answer.pr-extra")]
-    public void APlainQuestion_HasNoLink_OnTheWorkshopAndInTheInbox() => AppResources.Run(() =>
+    public void APlainQuestion_HasNoLink() => AppResources.Run(() =>
     {
         ViewLoadTests.EnsureAppResources();
         var (page, _, _) = Workshop(Card(S, "q1", "範圍", "See https://github.com/o/r/pull/41 first?", "小", "大"));
-        var hub = new InboxHub().Sections();
-        hub.Hub.Apply(new PermissionRequested(Card(InboxHub.S2, "q9", "範圍", "See https://github.com/o/r/pull/41 first?", "小", "大"), Now));
-        var inbox = new InboxViewModel(
-            hub.Hub, new FakeAgentSessions(), new FakeWorkspaceCloser(), new FakeClipboard(), new FakeNotifications(), new FakeFolderOpener(),
-            new Localizer(AppLocale.TraditionalChinese), TimeProvider.System, new FakeChatPanel());
+        var view = Layout(new WorkspaceDetailView { DataContext = page });
 
-        foreach (var view in new[] { Layout(new WorkspaceDetailView { DataContext = page }), Layout(new InboxView { DataContext = inbox }) })
-        {
-            var shown = Descendants(view).OfType<TextBlock>().Where(t => AutomationProperties.GetAutomationId(t).Contains("QuestionText-", StringComparison.Ordinal) && t.ActualHeight > 0);
-            Assert.All(shown, t => Assert.Empty(t.Inlines.OfType<Hyperlink>()));
-            Assert.NotEmpty(shown);
-        }
-    });
-
-    [Fact]
-    public void TheInbox_KeepsItsIds() => AppResources.Run(() =>
-    {
-        ViewLoadTests.EnsureAppResources();
-        var hub = new InboxHub().Sections();
-        hub.Hub.Apply(new PermissionRequested(Card(InboxHub.S2, "q9", "範圍", "Which scope?", "小", "大"), Now));
-        var page = new InboxViewModel(
-            hub.Hub, new FakeAgentSessions(), new FakeWorkspaceCloser(), new FakeClipboard(), new FakeNotifications(), new FakeFolderOpener(),
-            new Localizer(AppLocale.TraditionalChinese), TimeProvider.System, new FakeChatPanel());
-
-        var view = Layout(new InboxView { DataContext = page });
-
-        foreach (var id in new[] { "InboxQuestion-q9", "InboxQuestionOption-q9-0-0", "InboxQuestionOther-q9-0", "InboxQuestionSend-q9" })
-        {
-            Assert.True(Shown(view, id), id + " is not shown among " + string.Join(", ", Ids(view)));
-        }
-
-        Assert.DoesNotContain(Ids(view), id => id.StartsWith("Detail", StringComparison.Ordinal));
+        var shown = Descendants(view).OfType<TextBlock>().Where(t => AutomationProperties.GetAutomationId(t).Contains("QuestionText-", StringComparison.Ordinal) && t.ActualHeight > 0);
+        Assert.All(shown, t => Assert.Empty(t.Inlines.OfType<Hyperlink>()));
+        Assert.NotEmpty(shown);
     });
 
     // A pr-phase workshop whose app session waits on the prompts, opened on its 概要.

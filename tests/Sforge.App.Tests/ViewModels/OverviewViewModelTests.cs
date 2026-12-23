@@ -50,7 +50,6 @@ public sealed class OverviewViewModelTests : IDisposable
         Assert.Equal(3, Overview.WaitingCount);
         Assert.Equal((1, 2, 0), (Card(A).WaitingCount, Card(B).WaitingCount, Card(C).WaitingCount));
         Assert.Equal(3, _h.Shell.NavigationItems.Single(i => i.AutomationId == "NavOverview").Count);
-        Assert.Equal(2, _h.Shell.NavigationItems.Single(i => i.AutomationId == "NavInbox").Count);
 
         _h.Hub.Apply(new AgentFailureDismissed(chat, Now));
         _h.Read(B, [GroupHarness.Ws(B, "b1")], [GroupHarness.Asks("b1", 0)]);

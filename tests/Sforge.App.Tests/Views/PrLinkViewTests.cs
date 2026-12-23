@@ -18,7 +18,7 @@ using static Sforge.App.Tests.ViewModels.MergeAnswererTests;
 
 namespace Sforge.App.Tests.Views;
 
-/// <summary>The PR / MR link as the inbox and 總覽 draw it, and the keys that reach it on 總覽 (overview-keyboard).</summary>
+/// <summary>The PR / MR link as 總覽 draws it, and the keys that reach it on 總覽 (overview-keyboard).</summary>
 [Collection(nameof(KeyboardFocusCollection))]
 public sealed class PrLinkViewTests
 {
@@ -27,36 +27,6 @@ public sealed class PrLinkViewTests
     private const string PlainRow = "OverviewWorkspace-c-c1";
     private const string PlainButton = "OverviewOpenPr-c-c1";
     private const string PrUrl = "https://github.com/o/r/pull/41";
-
-    [Fact]
-    [Trait("AC", "inbox.pr-link")]
-    public void TheInboxCard_ShowsTheButtonTheNoteAndTheLink() => AppResources.Run(() =>
-    {
-        ViewLoadTests.EnsureAppResources();
-        var hub = new InboxHub().Sections();
-        hub.Hub.Apply(new PermissionRequested(PrCardAsk(InboxHub.S1, "pr9"), InboxHub.Now));
-        var links = new FakeLinkOpener();
-        var sessions = new FakeAgentSessions();
-        var view = new InboxView
-        {
-            DataContext = new InboxViewModel(
-                hub.Hub, sessions, new FakeWorkspaceCloser(), new FakeClipboard(), new FakeNotifications(), new FakeFolderOpener(),
-                new Localizer(AppLocale.TraditionalChinese), TimeProvider.System, new FakeChatPanel(), links: links),
-        };
-        Layout(view);
-
-        Assert.True(Shown(view, "InboxQuestionOpenPrButton-pr9"));
-        Assert.True(Shown(view, "InboxQuestionAutoNote-pr9"));
-        var text = Descendants(view).OfType<TextBlock>().Single(t => AutomationProperties.GetAutomationId(t) == "InboxQuestionText-pr9-0" && t.ActualHeight > 0);
-        var link = Assert.Single(text.Inlines.OfType<Hyperlink>());
-        Assert.Equal("InboxQuestionLink-pr9", AutomationProperties.GetAutomationId(link));
-        Assert.Equal(PrQuestion, new TextRange(text.ContentStart, text.ContentEnd).Text);
-
-        ((IInvokeProvider)ContentElementAutomationPeer.CreatePeerForElement(link).GetPattern(PatternInterface.Invoke)).Invoke();
-
-        Assert.Equal([PrUrl], links.Opened);
-        Assert.Empty(sessions.Answers);
-    });
 
     [Fact]
     [Trait("AC", "overview.pr-link")]

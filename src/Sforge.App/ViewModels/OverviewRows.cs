@@ -9,9 +9,6 @@ public abstract record OverviewTarget(string Repository);
 /// <summary>The repository only; the page stays.</summary>
 public sealed record RepositoryTarget(string Repository) : OverviewTarget(Repository);
 
-/// <summary>The item in the repository's inbox; <see cref="SessionId"/> names it when it has no workspace.</summary>
-public sealed record InboxTarget(string Repository, InboxSectionKey Section, string? WorkspaceId, Guid? SessionId) : OverviewTarget(Repository);
-
 /// <summary>The workspace's detail page.</summary>
 public sealed record WorkspaceTarget(string Repository, string WorkspaceId) : OverviewTarget(Repository);
 
