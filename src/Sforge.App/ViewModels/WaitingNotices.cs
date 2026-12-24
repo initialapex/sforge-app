@@ -38,7 +38,7 @@ public sealed partial class WaitingNotices(
     // An agent that stopped without asking anything often goes on by itself; after this long it does not (quiet-stop-notice).
     private static readonly TimeSpan Quiet = TimeSpan.FromMinutes(1);
 
-    // A click that has to open the repository first waits this long for its first read, and for the sessions of the last run.
+    // A click on a repository that is not read yet waits this long for its first read, and for the sessions of the last run.
     private static readonly TimeSpan ReadLimit = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan RestoreLimit = TimeSpan.FromSeconds(5);
 
@@ -126,7 +126,6 @@ public sealed partial class WaitingNotices(
         }
 
         DropClicked(about);
-        var wasOpen = _scope is not null && _watches.ContainsKey(about.Repository);
         if (!await window.EnsureOpenAsync(about.Group, about.Repository).ConfigureAwait(true))
         {
             return;
@@ -138,7 +137,8 @@ public sealed partial class WaitingNotices(
             return;
         }
 
-        if (!wasOpen)
+        // Also when the app opened it by itself just now, as at its start.
+        if (_watches.GetValueOrDefault(about.Repository) is not { IsRead: true })
         {
             // The developer may go elsewhere while the repository is read; then the click is over.
             var page = window.Shell.CurrentViewModel;

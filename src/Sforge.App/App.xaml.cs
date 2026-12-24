@@ -329,7 +329,7 @@ public partial class App : Application
             sp.GetRequiredService<RecentFolders>().Load));
         services.AddSingleton<INoteSubmitter>(sp => sp.GetRequiredService<QuickNotes>());
         services.AddSingleton(sp => new QuickNoteSettingsFile(options.DataRoot, sp.GetRequiredService<IFileSystem>()));
-        services.AddSingleton<TrayIcon>();
+        services.AddSingleton(_ => new TrayIcon(options.DataRoot));
         services.AddSingleton<ITrayNotices>(sp => sp.GetRequiredService<TrayIcon>());
         services.AddSingleton<TrayViewModel>();
 

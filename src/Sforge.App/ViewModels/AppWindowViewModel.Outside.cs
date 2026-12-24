@@ -77,6 +77,7 @@ public partial class AppWindowViewModel
         ArgumentNullException.ThrowIfNull(repository);
         if (IsOpen(repository))
         {
+            await HubAtAsync(RepositoryPath!).ConfigureAwait(true);
             return true;
         }
 

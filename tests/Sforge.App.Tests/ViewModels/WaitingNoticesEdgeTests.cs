@@ -103,6 +103,33 @@ public sealed class WaitingNoticesEdgeTests : IDisposable
         Assert.Empty(_h.Messages.Messages);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AClickWhileTheStartedAppStillReads_GoesToTheMatterOnceItIsRead(bool group)
+    {
+        string argument;
+        using (var last = new NoticeHarness())
+        {
+            await (group ? last.StartGroupAsync([], [new Shop("b")]) : last.StartSingleAsync(new Shop("b")));
+            last.App.Put(group ? B : A, new Shop("b") { Stop = ReviewStopKind.SpecFinal });
+            last.Settle();
+            argument = Assert.Single(last.Windows.Popped).Argument;
+        }
+
+        _h.Notices.Start();
+        await (group ? _h.App.OpenGroupAsync() : _h.App.OpenSingleAsync());
+
+        var opened = _h.Notices.OpenAsync(argument);
+        Assert.False(opened.IsCompleted);
+        _h.App.Put(group ? B : A, new Shop("b") { Stop = ReviewStopKind.SpecFinal });
+        await opened.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Same(_h.App.Detail, _h.App.Shell.CurrentViewModel);
+        Assert.Equal("b", _h.App.Detail.WorkspaceId);
+        Assert.Empty(_h.Messages.Messages);
+    }
+
     [Fact]
     public async Task AStop_IsTakenAway_WhenTheAgentGoesOn_AndDoesNotCount()
     {
