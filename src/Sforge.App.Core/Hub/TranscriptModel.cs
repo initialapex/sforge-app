@@ -20,6 +20,9 @@ public enum PermissionOutcome
     Allowed,
     Denied,
     Withdrawn,
+
+    /// <summary>Withdrawn, and the developer's answer came too late: the card stays until 關閉 (refused-in-hub).</summary>
+    Refused,
 }
 
 /// <summary>One line of a session's conversation. <see cref="Id"/> is unique in its transcript and never changes.</summary>

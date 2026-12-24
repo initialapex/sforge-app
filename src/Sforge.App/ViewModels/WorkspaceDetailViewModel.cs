@@ -302,8 +302,10 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         ISketchStore? sketches = null,
         ISketchRenderer? renderer = null,
         IMockupCapture? capture = null,
-        IWorkspaceCloser? closer = null)
+        IWorkspaceCloser? closer = null,
+        IClipboardService? clipboard = null)
     {
+        _ = clipboard;
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(localizer);
         _hub = hub;
@@ -649,6 +651,10 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
 
     /// <summary>重試 (DetailCloseRetry).</summary>
     public string CloseRetryLabel => _localizer.Get("inbox.close.retry");
+
+    /// <summary>What the failed agent left behind (DetailFailure); null while the agent has not failed.</summary>
+    [ObservableProperty]
+    private FailureOutputViewModel? _failure;
 
     /// <summary>重新啟動 agent (DetailRestart).</summary>
     public string RestartLabel => _localizer.Get("inbox.failed.restart");

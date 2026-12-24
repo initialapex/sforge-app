@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Sforge.App.Core.Bridge;
 using Sforge.App.Core.Cli;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Localization;
@@ -61,8 +62,27 @@ public abstract partial class AgentCardViewModel : ObservableObject
 /// 拒絕… then (這段 session 都允許 &lt;rule&gt; when the prompt offers a rule) 允許一次, with allow once the default (the
 /// default button is the last one).
 /// </summary>
-public sealed partial class PermissionItemViewModel : AgentCardViewModel
+public sealed partial class PermissionItemViewModel : AgentCardViewModel, IArriving
 {
+    /// <summary>The card as the chat panel gets it too (permission-card-shared).</summary>
+    public PermissionView View => throw new NotImplementedException();
+
+    public ArrivalClock Arrival => throw new NotImplementedException();
+
+    /// <summary>這張卡剛出現… after a press that did not count; null otherwise.</summary>
+    [ObservableProperty]
+    private string? _hintText;
+
+    /// <summary>True once 顯示全部 was pressed.</summary>
+    [ObservableProperty]
+    private bool _isContentExpanded;
+
+    public void OnEarlyPress() => throw new NotImplementedException();
+
+    /// <summary>關閉 of a card whose answer was refused.</summary>
+    [RelayCommand]
+    private void Close() => throw new NotImplementedException(RequestId);
+
     private readonly IAgentSessions _sessions;
 
     // The rule 這段 session 都允許 adds; null when the prompt offers allow once only.

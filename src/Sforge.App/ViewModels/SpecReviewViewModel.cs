@@ -300,6 +300,10 @@ public sealed partial class SpecReviewViewModel : ObservableObject
     /// <summary>The developer answered the shown stop (approved or reviewed): the page reads the answers again.</summary>
     internal event EventHandler? StopAnswered;
 
+    /// <summary>Why the approve did not reach the agent (SpecApproveError); null otherwise (send-error-places).</summary>
+    [ObservableProperty]
+    private string? _approveErrorText;
+
     /// <summary>SpecApprove: records approved in review-stop-answers.json and tells the agent.</summary>
     [RelayCommand(CanExecute = nameof(CanApprove))]
     private async Task ApproveAsync()

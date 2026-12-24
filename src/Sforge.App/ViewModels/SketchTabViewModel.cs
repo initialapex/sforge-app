@@ -775,6 +775,10 @@ public sealed partial class MockupViewModel : ObservableObject
     /// <summary>The mockup file, relative to the worktree.</summary>
     public string Ref { get; }
 
+    /// <summary>Why the accept did not reach the agent (MockupAcceptError); null otherwise (send-error-places).</summary>
+    [ObservableProperty]
+    private string? _acceptErrorText;
+
     /// <summary>"v&lt;n&gt;" on the chip.</summary>
     [ObservableProperty]
     private string _chipText = string.Empty;

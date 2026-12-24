@@ -33,9 +33,11 @@ public sealed class ChatPanelPermissionTests : IDisposable
         var entry = Ask("p", PermissionRisk.Risky, new GuardFinding("r", "Pushes to develop."));
 
         Assert.Equal(EntryKind.Permission, entry.Kind);
+        var reasons = entry.Permission!.Reasons;
         Assert.Equal(
-            new PermissionView("p", "有風險的指令，等你允許", "agent 想執行 Bash：", "git push", "sforge guard：Pushes to develop.", true, true, "仍要允許一次"),
+            new PermissionView("p", "有風險的指令，等你允許", "agent 想執行 Bash：", "git push", "Pushes to develop.", true, true, "仍要允許一次") { Reasons = reasons },
             entry.Permission);
+        Assert.Equal("Pushes to develop.", Assert.Single(reasons!).Text);
     }
 
     [Fact]

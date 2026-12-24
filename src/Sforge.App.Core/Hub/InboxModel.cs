@@ -87,7 +87,13 @@ public sealed record PermissionRequested(PermissionAsked Ask, DateTimeOffset At)
 public sealed record PermissionResolved(string RequestId, DateTimeOffset At) : HubInput(At)
 {
     public PermissionAnswer? Answer { get; init; }
+
+    /// <summary>The developer answered, but the request was gone already (refused-in-hub).</summary>
+    public bool Refused { get; init; }
 }
+
+/// <summary>關閉 on a permission card whose answer was refused (refused-in-hub).</summary>
+public sealed record RefusedPermissionDismissed(string RequestId, DateTimeOffset At) : HubInput(At);
 
 /// <summary>An app session started or was restarted; <see cref="WorkspaceId"/> is null for a chat without a workspace.</summary>
 public sealed record AgentSessionOpened(Guid SessionId, string? WorkspaceId, string Name, DateTimeOffset At) : HubInput(At)
