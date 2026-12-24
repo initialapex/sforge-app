@@ -10,7 +10,8 @@ namespace Sforge.App.ViewModels;
 /// <summary>The texts of a conversation's entries, and of a permission card wherever it shows (permission-card-shared).</summary>
 internal static class ConversationText
 {
-    private const int CouldNotStart = -1;
+    /// <summary>The exit code of a claude that never ran; its "output" is the app's own reason.</summary>
+    internal const int CouldNotStart = -1;
 
     public static EntryView Entry(TranscriptEntry entry, Localizer localizer) => entry switch
     {
@@ -28,8 +29,7 @@ internal static class ConversationText
         TurnEndEntry => new(entry.Id, EntryKind.Line, localizer.Get("chat.turn.end"), At: entry.At),
         SessionFailedEntry { ExitCode: CouldNotStart } failed =>
             new(entry.Id, EntryKind.Failure, localizer.Format("chat.startFailed", failed.StdErrTail ?? string.Empty)),
-        SessionFailedEntry failed =>
-            new(entry.Id, EntryKind.Failure, localizer.Format("inbox.failed.detail", failed.ExitCode), failed.StdErrTail),
+        SessionFailedEntry failed => Failed(failed, localizer),
         _ => throw new ArgumentException($"The conversation does not know the entry {entry.GetType().Name}.", nameof(entry)),
     };
 
@@ -74,6 +74,17 @@ internal static class ConversationText
 
     /// <summary>The one-line detail of a permission mode in its menu.</summary>
     public static string ModeDetail(PermissionMode mode, Localizer localizer) => localizer.Get("chat.mode." + mode.ToCliValue() + ".detail");
+
+    // failure-last-line: the last line, and the whole kept output behind it.
+    private static EntryView Failed(SessionFailedEntry failed, Localizer localizer)
+    {
+        var last = FailureOutputViewModel.LastLineOf(failed.StdErrTail);
+        return new(failed.Id, EntryKind.Failure, localizer.Format("inbox.failed.detail", failed.ExitCode), last is null ? null : failed.StdErrTail)
+        {
+            LastLine = last,
+            NoOutputText = last is null ? localizer.Get("failure.none") : null,
+        };
+    }
 
     private static EntryView Tool(ToolCallEntry tool, Localizer localizer)
     {

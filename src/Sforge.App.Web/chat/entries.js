@@ -808,21 +808,52 @@ function line() {
 }
 
 /**
+ * What failed. An ended agent shows the last line it wrote, which is not called the cause, and the kept output behind
+ * 顯示更多輸出; any other failure shows its detail at once.
  * @param {EntryView} first
  * @returns {Shown}
  */
 function failure(first) {
   const text = create('p');
-  const detail = create('pre');
+  const lastLine = create('span', { class: 'mono', dataId: `failure-last-line-${first.id}` });
+  const toggle = createButton('', `failure-output-toggle-${first.id}`, () => {
+    isOpen = !isOpen;
+    showOutput();
+  }, 'link');
+  const last = create('div', { class: 'lo' }, create('span', { class: 'k', text: t('failure.last') }), lastLine, toggle);
+  const noOutput = create('p', { dataId: `failure-no-output-${first.id}` });
+  const detail = create('pre', { dataId: `failure-output-${first.id}` });
+  detail.role = 'group';
+  detail.ariaLabel = t('failure.last');
   const copy = createCopyButton(`failure-copy-${first.id}`);
   const detailBox = create('div', { class: 'withcp' }, detail, copy);
+  const kept = create('p', { class: 'k', text: t('failure.kept') });
+  let isOpen = false;
+
+  function showOutput() {
+    const folds = !last.hidden;
+    detailBox.hidden = !detail.textContent || (folds && !isOpen);
+    detailBox.classList.toggle('tail', folds);
+    kept.hidden = !folds || !isOpen;
+    setText(toggle, t(isOpen ? 'chat.me.collapse' : 'failure.more'));
+    toggle.ariaExpanded = String(isOpen);
+    if (folds && isOpen) {
+      // The keyboard scrolls the box, and its end is what was written last.
+      detail.tabIndex = 0;
+      detail.scrollTop = detail.scrollHeight;
+    }
+  }
+
   return {
-    element: create('div', { class: 'ev-fail' }, text, detailBox),
+    element: create('div', { class: 'ev-fail' }, text, last, noOutput, detailBox, kept),
     update(view) {
       showTimed(text, view);
+      last.hidden = !view.lastLine;
+      setText(lastLine, view.lastLine ?? '');
+      showText(noOutput, view.noOutputText);
       setText(detail, view.detail ?? '');
       setCopy(copy, view.detail, 'error');
-      detailBox.hidden = !view.detail;
+      showOutput();
     },
   };
 }

@@ -229,6 +229,11 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     // A merged or released workshop folds every step into one line (finished-design).
     private bool _foldAll;
 
+    private readonly IClipboardService? _clipboard;
+
+    // The failure that Failure shows; the same one keeps its unfolded output over the hub's changes.
+    private (Guid Session, int ExitCode, string? Output)? _failed;
+
     // The developer opens the page: the cards already there do not arrive by themselves (arrival-guard).
     private bool _isOpening;
 
@@ -308,7 +313,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         IWorkspaceCloser? closer = null,
         IClipboardService? clipboard = null)
     {
-        _ = clipboard;
+        _clipboard = clipboard;
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(localizer);
         _hub = hub;
@@ -1227,6 +1232,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             RestartError = null;
         }
 
+        BuildFailure(state, workspace.Id);
         BuildAgentCards(state, workspace.Id, workspace.Branch, req);
         Goal = req.Goal;
         Numbers =
@@ -1318,6 +1324,8 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         _waitingMockup = null;
         Sketch.Clear();
         Banner = null;
+        Failure = null;
+        _failed = null;
         AgentCards.Clear();
         Receipt = null;
         Goal = string.Empty;
@@ -1437,6 +1445,30 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
                 var hasChat = WorkspaceSessions.Find(state, workspace.Id) is not null || WorkspaceSessions.VisitorOf(state, workspace) is not null;
                 return (BannerState.Idle, _localizer.Get("wsSummary.now.idle"), true, hasChat ? ("wsSummary.now.showChat", null, ChatFocus.None, null, null) : null);
         }
+    }
+
+    // failure-places: below the banner of a failed agent. A restart that could not even start claude left no output of its
+    // own, so what the agent left before stays; RestartError says what is new.
+    private void BuildFailure(HubState state, string workspaceId)
+    {
+        (Guid, int, string?)? failed = null;
+        if (Banner is { CanDismiss: true } && WorkspaceSessions.Find(state, workspaceId) is { State: AgentSessionState.Failed } session)
+        {
+            failed = session.ExitCode is { } code && code != ConversationText.CouldNotStart
+                ? (session.SessionId, code, session.StdErrTail)
+                : state.Transcripts.GetValueOrDefault(session.SessionId)?.Entries.OfType<SessionFailedEntry>()
+                    .LastOrDefault(e => e.ExitCode != ConversationText.CouldNotStart) is { } before
+                    ? (session.SessionId, before.ExitCode, before.StdErrTail)
+                    : null;
+        }
+
+        if (failed == _failed)
+        {
+            return;
+        }
+
+        _failed = failed;
+        Failure = failed is var (_, exitCode, output) ? new FailureOutputViewModel(exitCode, output, _localizer, _clipboard) : null;
     }
 
     // The prompts the workspace's app session waits on, oldest first (card-place, card-scope, permission-in-workshop),

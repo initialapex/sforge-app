@@ -73,6 +73,18 @@ public partial class WorkspaceDetailView : UserControl
         }
     }
 
+    // A click on the last output selects text or does nothing; the banner behind it would open the conversation.
+    private void OnFailureMouseDown(object sender, MouseButtonEventArgs e) => e.Handled = true;
+
+    // The end of the output is what was written last.
+    private void OnFailureOutputShown(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is true && sender is TextBox output)
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, output.ScrollToEnd);
+        }
+    }
+
     // 到卡片 (workshop-answer-design): once 概要 is laid out, the card scrolls into view, its border flashes once, and the
     // focus goes to its first option, or to where reading a permission card starts (PermissionFocus).
     private void OnFocusCard(object? sender, string requestId) =>

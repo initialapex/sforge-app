@@ -27,8 +27,9 @@
  */
 /**
  * One entry. `argument` is a tool's argument without the tool's name, and `isCommand` says that it is a shell command;
- * `isDetailCut` says that `detail` has only the output's last lines.
- * @typedef {{ id: number, kind: EntryKind, text: string, detail?: string | null, result?: string | null, tone?: 'busy' | 'good' | 'bad' | null, at?: string | null, permission?: PermissionView | null, dataId?: string | null, ask?: AskView | null, argument?: string | null, isCommand: boolean, isDetailCut: boolean }} EntryView
+ * `isDetailCut` says that `detail` has only the output's last lines. An agent that ended with a failure has `lastLine`, with
+ * all of its kept output in `detail`, or `noOutputText`.
+ * @typedef {{ id: number, kind: EntryKind, text: string, detail?: string | null, result?: string | null, tone?: 'busy' | 'good' | 'bad' | null, at?: string | null, permission?: PermissionView | null, dataId?: string | null, ask?: AskView | null, argument?: string | null, isCommand: boolean, isDetailCut: boolean, lastLine?: string | null, noOutputText?: string | null }} EntryView
  */
 /** @typedef {'manual' | 'acceptEdits' | 'auto'} PermissionMode */
 /** @typedef {{ mode: PermissionMode, text: string, detail: string }} PermissionModeChoice */

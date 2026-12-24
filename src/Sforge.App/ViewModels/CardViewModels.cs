@@ -382,7 +382,7 @@ public sealed partial class DecisionGroupViewModel : ObservableObject
     internal static string FailureReason(RepositoryHome home, string workspaceId, Localizer localizer) =>
         home.State is { } state
         && WorkspaceSessions.Find(state, workspaceId) is { State: AgentSessionState.Failed, StdErrTail: { } tail }
-        && tail.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.Length > 0) is { } line
+        && FailureOutputViewModel.LastLineOf(tail) is { } line
             ? line
             : localizer.Get("inbox.send.noAnswer");
 

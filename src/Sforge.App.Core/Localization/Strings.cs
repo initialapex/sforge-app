@@ -289,6 +289,12 @@ public static class Strings
         ("inbox.failed.detail",  "agent 的工作階段意外結束（exit code {0}）。", "The agent's session ended unexpectedly (exit code {0})."),
         ("inbox.failed.log",     "看記錄",                             "Show log"),
         ("inbox.failed.dismiss", "不用處理",                           "Dismiss"),
+        // failure-last-line: never that the line is the cause. The kept length is ClaudeSession.StdErrTailLength.
+        ("failure.exitCode",     "exit code {0}",                      "exit code {0}"),
+        ("failure.last",         "最後的輸出",                         "Last output"),
+        ("failure.more",         "顯示更多輸出",                       "Show more output"),
+        ("failure.none",         "沒有留下任何輸出。",                 "It left no output."),
+        ("failure.kept",         "最多保留最後 4096 字",               "At most the last 4096 characters are kept"),
         ("inbox.failed.restart", "重新啟動 agent",                     "Restart agent"),
         ("inbox.terminal.title", "agent 在終端機等你",                 "An agent waits for you in a terminal"),
         ("inbox.terminal.openFolder", "開啟工作區資料夾",              "Open the workspace folder"),

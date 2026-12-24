@@ -805,9 +805,54 @@
                                        AutomationProperties.AutomationId="DetailCloseError" />
                         </Border>
                         <Border Style="{StaticResource BannerStrip}" Visibility="{Binding RestartError, Converter={StaticResource PresenceToVisibilityConverter}}">
-                            <TextBlock FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource App.Brush.Failed}" Text="{Binding RestartError}"
-                                       AutomationProperties.AutomationId="DetailRestartError" />
+                            <TextBlock FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource App.Brush.Failed}" views:LiveText.Text="{Binding RestartError}"
+                                       AutomationProperties.LiveSetting="Assertive" AutomationProperties.AutomationId="DetailRestartError" />
                         </Border>
+                        <!-- What the failed agent left behind (failure-last-line). The strip is not part of the banner's click, so its
+                             text can be selected. -->
+                        <GroupBox Style="{StaticResource AutomationGroup}" MouseDown="OnFailureMouseDown" AutomationProperties.Name="{Binding Failure.LastOutputLabel}"
+                                  Visibility="{Binding Failure, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                  AutomationProperties.AutomationId="DetailFailure">
+                            <Border Style="{StaticResource BannerStrip}">
+                                <StackPanel>
+                                    <views:TextAndActionsPanel MinTextWidth="220">
+                                        <StackPanel VerticalAlignment="Center">
+                                            <WrapPanel>
+                                                <TextBlock Style="{StaticResource App.Mono}" Margin="0,0,10,0" VerticalAlignment="Center" Text="{Binding Failure.ExitCodeText}"
+                                                           AutomationProperties.AutomationId="DetailFailureExitCode" />
+                                                <TextBlock FontSize="13" FontWeight="Medium" VerticalAlignment="Center" Text="{Binding Failure.LastOutputLabel}"
+                                                           Visibility="{Binding Failure.LastLine, Converter={StaticResource PresenceToVisibilityConverter}, FallbackValue=Collapsed}" />
+                                                <TextBlock FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center" Text="{Binding Failure.NoOutputText}"
+                                                           Visibility="{Binding Failure.NoOutputText, Converter={StaticResource PresenceToVisibilityConverter}, FallbackValue=Collapsed}"
+                                                           AutomationProperties.AutomationId="DetailFailureNoOutput" />
+                                            </WrapPanel>
+                                            <TextBox Style="{StaticResource App.CommandBox}" Padding="0" Margin="0,2,0,0" BorderThickness="0" Background="Transparent"
+                                                     Text="{Binding Failure.LastLine, Mode=OneWay}"
+                                                     Visibility="{Binding Failure.LastLine, Converter={StaticResource PresenceToVisibilityConverter}, FallbackValue=Collapsed}"
+                                                     AutomationProperties.Name="{Binding Failure.LastOutputLabel}" AutomationProperties.AutomationId="DetailFailureLastLine" />
+                                        </StackPanel>
+                                        <Button Style="{StaticResource MaterialDesignOutlinedButton}" Height="32" Padding="12,0" VerticalAlignment="Center" HorizontalAlignment="Right"
+                                                Foreground="{DynamicResource App.Brush.Ink}" BorderBrush="{DynamicResource App.Brush.Muted}"
+                                                Content="{Binding Failure.ToggleText}" Command="{Binding Failure.ToggleCommand}"
+                                                Visibility="{Binding Failure.Output, Converter={StaticResource PresenceToVisibilityConverter}, FallbackValue=Collapsed}"
+                                                AutomationProperties.AutomationId="DetailFailureOutputToggle" />
+                                    </views:TextAndActionsPanel>
+                                    <StackPanel Margin="0,8,0,0" Visibility="{Binding Failure.IsExpanded, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}">
+                                        <TextBox Style="{StaticResource App.CommandBox}" MaxHeight="240" VerticalScrollBarVisibility="Auto" Background="{DynamicResource App.Brush.Sunken}"
+                                                 Text="{Binding Failure.Output, Mode=OneWay}" IsVisibleChanged="OnFailureOutputShown"
+                                                 AutomationProperties.Name="{Binding Failure.LastOutputLabel}" AutomationProperties.AutomationId="DetailFailureOutput" />
+                                        <WrapPanel Margin="0,6,0,0">
+                                            <Button Style="{StaticResource MaterialDesignOutlinedButton}" Height="32" Padding="12,0" Margin="0,0,10,0"
+                                                    Foreground="{DynamicResource App.Brush.Ink}" BorderBrush="{DynamicResource App.Brush.Muted}"
+                                                    Content="{Binding Failure.CopyLabel}" Command="{Binding Failure.CopyCommand}"
+                                                    AutomationProperties.AutomationId="DetailFailureOutputCopy" />
+                                            <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Margin="0,0,10,0" VerticalAlignment="Center" Text="{Binding Failure.KeptText}" />
+                                            <TextBlock FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" views:LiveText.Text="{Binding Failure.CopyText}" AutomationProperties.LiveSetting="Polite" />
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </GroupBox>
                         </StackPanel>
                     </Border>
                 </GroupBox>
