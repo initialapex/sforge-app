@@ -34,6 +34,7 @@ public partial class AppWindowViewModel
         }
 
         HookPages(groups.Overview, groups.Workspaces);
+        IsWorkOpen &= Group?.Id == group.Id;
         _isInGroup = false;
         var folder = new[] { repository, group.Last }
             .Where(f => f is not null && group.Folders.Any(g => IsSame(g, f)))

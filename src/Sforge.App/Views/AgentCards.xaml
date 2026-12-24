@@ -154,6 +154,7 @@
                             <materialDesign:PackIcon Style="{StaticResource AgentCard.WarnIcon}"
                                                      Visibility="{Binding IsWarning, Converter={StaticResource BooleanToVisibilityConverter}}" />
                             <TextBlock Style="{StaticResource AgentCard.Kind}" Text="{Binding KindText}"
+                                       views:TitleFocus.Of="{Binding RequestId, StringFormat='prompt:{0}'}"
                                        AutomationProperties.AutomationId="{views:CardId PermissionKind-, Path=RequestId}" />
                         </WrapPanel>
                     </DockPanel>
@@ -364,6 +365,7 @@
                         <TextBlock Style="{StaticResource AgentCard.Ago}" Text="{Binding TimeText}" />
                         <WrapPanel>
                             <TextBlock Style="{StaticResource AgentCard.Kind}" Text="{Binding KindText}"
+                                       views:TitleFocus.Of="{Binding RequestId, StringFormat='prompt:{0}'}"
                                        AutomationProperties.AutomationId="{views:CardId QuestionKind-, Path=RequestId}" />
                         </WrapPanel>
                     </DockPanel>

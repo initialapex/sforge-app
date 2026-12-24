@@ -487,7 +487,7 @@ public sealed partial class OverviewViewModel : ObservableObject
             (row, id) => row with { AutomationId = id });
         Actions.KeepOnly(all, r => r.AutomationId);
         all = all.ConvertAll(r => Actions.WithState(r.AutomationId, r));
-        var waiting = all.Count(r => r.IsWaiting);
+        var waiting = WorkRows.CountWaiting(listed.Select(r => r.Row));
         WaitingCount = waiting;
         WaitingText = waiting > 0 ? _localizer.Format("overview.waits", waiting) : null;
         WorkspaceCount = all.Count;
