@@ -41,10 +41,10 @@ public sealed class NarrowPermissionFailureTests
     });
 
     [Theory]
-    [InlineData(Smallest, false)]
-    [InlineData(Smallest, true)]
-    [InlineData(Narrow, true)]
-    public void ALongLastLine_LeavesTheMockupRoom(double width, bool hasError) => AppResources.Run(() =>
+    [InlineData(Smallest, false, 110)]
+    [InlineData(Smallest, true, 24)]
+    [InlineData(Narrow, true, 110)]
+    public void ALongLastLine_LeavesTheMockupRoom(double width, bool hasError, double least) => AppResources.Run(() =>
     {
         var s = new StopHarness();
         s.Stops.Write(Worktree, MockupStop(2));
@@ -63,9 +63,27 @@ public sealed class NarrowPermissionFailureTests
         var view = Show(page, width, Height);
 
         var room = Bounds(Element(view, "MockupView"), view);
-        // The same floors as without a failure: a plain review bar, and one with an open note.
-        Assert.True(room.Height >= (hasError ? 64 : 110) && room.Bottom <= Height + 0.5, $"The mockup has {room}.");
+        // The narrowest page has room for the mockup or for a long reason; until the next press the reason matters more.
+        Assert.True(room.Height >= least && room.Bottom <= Height + 0.5, $"The mockup has {room}.");
         Assert.Equal(LongLine, Assert.IsType<TextBox>(Element(view, "DetailFailureLastLine")).Text);
+    });
+
+    [Theory]
+    [InlineData(PermissionRisk.Normal)]
+    [InlineData(PermissionRisk.Risky)]
+    public void AnEarlyPress_LeavesTheButtonsInTheirPlace(PermissionRisk risk) => AppResources.Run(() =>
+    {
+        var h = new PermissionCardHarness();
+        h.Ask(PermissionCardHarness.Request("p", "Bash", new { command = "git push" }, risk));
+        var page = h.Page();
+        var view = Show(page, Narrow);
+        var allow = Bounds(Element(view, "DetailPermissionAllow-p"), view);
+
+        Assert.IsType<PermissionItemViewModel>(Assert.Single(page.AgentCards)).OnEarlyPress();
+        view.UpdateLayout();
+
+        Assert.True(Bounds(Element(view, "DetailPermissionHint-p"), view).Top >= allow.Bottom);
+        Assert.Equal(allow, Bounds(Element(view, "DetailPermissionAllow-p"), view));
     });
 
     [Fact]

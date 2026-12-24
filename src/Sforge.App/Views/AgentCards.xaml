@@ -477,10 +477,6 @@
                         </DockPanel>
                     </StackPanel>
 
-                    <TextBlock Style="{StaticResource App.Muted}" FontSize="13" TextWrapping="Wrap" HorizontalAlignment="Right" Margin="14,8,14,0"
-                               views:LiveText.Text="{Binding HintText}" AutomationProperties.LiveSetting="Polite"
-                               AutomationProperties.AutomationId="{views:CardId PermissionHint-, Path=RequestId}" />
-
                     <!-- The answer was refused: 關閉 is all that is left. -->
                     <views:FoldingRowPanel Margin="14,10,14,12" Visibility="{Binding IsRefused, Converter={StaticResource BooleanToVisibilityConverter}}">
                         <TextBlock views:FoldingRowPanel.LeastWidth="160" FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center"
@@ -564,6 +560,11 @@
                                     AutomationProperties.AutomationId="{views:CardId PermissionAllow-, Path=RequestId}" />
                         </views:FoldingRowPanel>
                     </StackPanel>
+
+                    <!-- Below the buttons, so they stay where the next press comes (guard-press-hint). -->
+                    <TextBlock Style="{StaticResource App.Muted}" FontSize="13" TextWrapping="Wrap" HorizontalAlignment="Right" Margin="14,-4,14,12"
+                               views:LiveText.Text="{Binding HintText}" AutomationProperties.LiveSetting="Polite"
+                               AutomationProperties.AutomationId="{views:CardId PermissionHint-, Path=RequestId}" />
                 </StackPanel>
             </Border>
         </GroupBox>

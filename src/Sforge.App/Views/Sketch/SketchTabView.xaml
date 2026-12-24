@@ -345,7 +345,7 @@
                             </views:TextAndActionsPanel>
                             <!-- Beside the button that sends it again (send-error-places). A long reason scrolls, so the mockup keeps
                                  its room in a narrow window. -->
-                            <ScrollViewer MaxHeight="60" VerticalScrollBarVisibility="Auto">
+                            <ScrollViewer MaxHeight="100" VerticalScrollBarVisibility="Auto">
                                 <TextBlock FontSize="13" TextWrapping="Wrap" Margin="0,8,0,0" Foreground="{DynamicResource App.Brush.Error}"
                                            views:LiveText.Text="{Binding AcceptErrorText}" AutomationProperties.LiveSetting="Assertive" AutomationProperties.AutomationId="MockupAcceptError" />
                             </ScrollViewer>

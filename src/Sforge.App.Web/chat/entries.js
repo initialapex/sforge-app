@@ -306,7 +306,7 @@ function permission(first) {
     body.append(said);
   }
 
-  const card = create('div', { dataId: `perm-${requestId}` }, head, body, hint, refusal, choice, denial);
+  const card = create('div', { dataId: `perm-${requestId}` }, head, body, refusal, choice, denial, hint);
   card.role = 'group';
   card.setAttribute('aria-labelledby', `${kind.id} ${content.nameId}`);
   if (describedBy.length > 0) {
@@ -318,7 +318,20 @@ function permission(first) {
     }
   }
   const element = create('div', { class: 'ev-perm' }, card);
-  const arrive = guardArrival(card, () => showText(hint, t('inbox.permission.early')));
+  const arrive = guardArrival(card, () => {
+    // The buttons must stay where the next press comes. A list at its end keeps its end in view, so there a line below
+    // the buttons would push them up.
+    const list = element.closest('#stream');
+    if (hint.hidden) {
+      const isAtEnd = !!list && list.scrollHeight > list.clientHeight && list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+      if (isAtEnd) {
+        body.after(hint);
+      } else {
+        card.append(hint);
+      }
+    }
+    showText(hint, t('inbox.permission.early'));
+  });
   if (sessionButton) {
     placeSession(choice, sessionButton);
   }
