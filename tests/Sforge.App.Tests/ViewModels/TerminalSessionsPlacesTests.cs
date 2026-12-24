@@ -55,7 +55,7 @@ public sealed class TerminalSessionsPlacesTests
 
         ListTerminal(AgentActivity.Waiting, AgentActivity.Idle);
 
-        Assert.Equal(("waiting", "等你", true, "最後更新 8 分鐘前"), (_list.Groups.Single().Key, Row.StateText, Row.ShowTerminal, Row.TimeText));
+        Assert.Equal(("waiting", "等你", true, "已等 8 分鐘"), (_list.Groups.Single().Key, Row.StateText, Row.ShowTerminal, Row.TimeText));
         Assert.Equal("等你", _page.Banner!.StateText);
         Assert.Equal("agent 在終端機等你回覆，請回到終端機", _page.Banner!.Text);
         Assert.Equal("agent 在終端機等你", Row.ReasonText);
