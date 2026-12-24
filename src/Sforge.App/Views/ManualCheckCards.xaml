@@ -79,6 +79,14 @@
         </Style.Triggers>
     </Style>
 
+    <!-- The buttons at the end of a part. A line is 8 higher than its buttons: the gap to the next line, not to what stands around them. -->
+    <Style x:Key="ManualCheck.Actions" TargetType="views:ActionsWrapPanel">
+        <Setter Property="ItemHeight" Value="44" />
+        <Setter Property="Margin" Value="0,-4" />
+        <Setter Property="HorizontalAlignment" Value="Right" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
     <!-- 觀察與證據 and 開啟資料夾: text that is pressed. -->
     <ControlTemplate x:Key="ManualCheck.LinkTemplate" TargetType="ButtonBase">
         <Border x:Name="Frame" CornerRadius="4" Padding="6,4" Background="Transparent">
@@ -355,13 +363,13 @@
                                                 <TextBlock Style="{StaticResource ManualCheck.Text}" Text="{Binding ErrorText}" />
                                             </StackPanel>
                                         </DockPanel>
-                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                        <views:ActionsWrapPanel Style="{StaticResource ManualCheck.Actions}">
                                             <Button Style="{StaticResource ManualCheck.Action}" Content="{Binding Texts.Close}" Command="{Binding CloseErrorCommand}"
                                                     Visibility="{Binding CanCloseError, Converter={StaticResource BooleanToVisibilityConverter}}"
                                                     AutomationProperties.AutomationId="{Binding Id, StringFormat='CheckErrorClose-{0}'}" />
                                             <Button Style="{StaticResource ManualCheck.PrimaryAction}" Content="{Binding Texts.Retry}" Command="{Binding RetryCommand}"
                                                     AutomationProperties.AutomationId="{Binding Id, StringFormat='CheckRetry-{0}'}" />
-                                        </StackPanel>
+                                        </views:ActionsWrapPanel>
                                     </views:TextAndActionsPanel>
                                 </Border>
                             </GroupBox>
@@ -389,12 +397,12 @@
                                 <views:TextAndActionsPanel MinTextWidth="220" Visibility="{Binding IsWriting, Converter={StaticResource BooleanToVisibilityConverter}}">
                                     <TextBlock Style="{StaticResource ManualCheck.Label}" VerticalAlignment="Center" Text="{Binding SeenHint}"
                                                AutomationProperties.AutomationId="{Binding Id, StringFormat='CheckSeenHint-{0}'}" />
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <views:ActionsWrapPanel Style="{StaticResource ManualCheck.Actions}">
                                         <Button Style="{StaticResource ManualCheck.Action}" Content="{Binding Texts.Cancel}" Command="{Binding CancelFailCommand}"
                                                 AutomationProperties.AutomationId="{Binding Id, StringFormat='CheckFailCancel-{0}'}" />
                                         <Button Style="{StaticResource ManualCheck.PrimaryAction}" Content="{Binding Texts.Send}" Command="{Binding SendFailCommand}"
                                                 AutomationProperties.AutomationId="{Binding Id, StringFormat='CheckFailSend-{0}'}" />
-                                    </StackPanel>
+                                    </views:ActionsWrapPanel>
                                 </views:TextAndActionsPanel>
                             </StackPanel>
 
@@ -406,7 +414,7 @@
                                                AutomationProperties.AutomationId="{Binding Id, StringFormat='CheckStatus-{0}'}" />
                                     <TextBlock Style="{StaticResource ManualCheck.Label}" Margin="4,0,0,0" VerticalAlignment="Center" Text="{Binding CountdownText}" />
                                 </WrapPanel>
-                                <WrapPanel HorizontalAlignment="Right">
+                                <views:ActionsWrapPanel Style="{StaticResource ManualCheck.Actions}">
                                     <Button x:Name="UndoButton" Style="{StaticResource ManualCheck.Action}" Content="{Binding Texts.Undo}" Command="{Binding UndoCommand}"
                                             Visibility="{Binding IsUndoShown, Converter={StaticResource BooleanToVisibilityConverter}}"
                                             AutomationProperties.AutomationId="{Binding Id, StringFormat='CheckUndo-{0}'}" />
@@ -422,7 +430,7 @@
                                     <Button x:Name="PassButton" Style="{StaticResource ManualCheck.PrimaryAction}" Content="{Binding Texts.Pass}" Command="{Binding PassCommand}"
                                             Visibility="{Binding CanJudge, Converter={StaticResource BooleanToVisibilityConverter}}"
                                             AutomationProperties.AutomationId="{Binding Id, StringFormat='CheckPass-{0}'}" />
-                                </WrapPanel>
+                                </views:ActionsWrapPanel>
                             </views:TextAndActionsPanel>
                         </StackPanel>
                     </Border>
