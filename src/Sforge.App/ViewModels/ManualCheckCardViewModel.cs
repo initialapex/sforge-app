@@ -67,10 +67,10 @@ public sealed partial class ManualCheckCardViewModel : ObservableObject
     // Everything a change of the state may change; not Seen, which only the developer changes while typing.
     private static readonly string[] Shown =
     [
-        nameof(State), nameof(Result), nameof(ResultText), nameof(ByText), nameof(CommitText), nameof(IsCommitShown), nameof(Given), nameof(Steps),
-        nameof(EvidenceKind), nameof(Observation), nameof(ObservationMeta), nameof(EvidenceFiles), nameof(HasEvidence), nameof(EvidenceTitle),
-        nameof(Note), nameof(StaleText), nameof(RepinText), nameof(ErrorTitle), nameof(ErrorText), nameof(StatusText), nameof(CountdownText),
-        nameof(IsNeeded), nameof(CanJudge), nameof(IsWriting), nameof(IsUndoShown), nameof(IsSeenShown), nameof(CanRejudge), nameof(CanCloseError), nameof(HasFooter),
+        nameof(State), nameof(Result), nameof(ResultText), nameof(ByText), nameof(CommitText), nameof(IsCommitShown), nameof(Given), nameof(Steps), nameof(HasSteps),
+        nameof(EvidenceKind), nameof(Observation), nameof(ObservationMeta), nameof(EvidenceFiles), nameof(HasFiles), nameof(HasEvidence), nameof(EvidenceTitle),
+        nameof(Note), nameof(StaleText), nameof(StaleDetail), nameof(RepinText), nameof(ErrorTitle), nameof(ErrorText), nameof(StatusText), nameof(CountdownText),
+        nameof(IsNeeded), nameof(CanJudge), nameof(IsWriting), nameof(IsUndoShown), nameof(IsSeenShown), nameof(CanRejudge), nameof(CanCloseError), nameof(IsRejudging), nameof(HasActions), nameof(HasFooter),
         nameof(AutomationName),
     ];
 
@@ -177,6 +177,8 @@ public sealed partial class ManualCheckCardViewModel : ObservableObject
 
     public IReadOnlyList<ManualStepViewModel> Steps { get; private set; } = [];
 
+    public bool HasSteps => Steps.Count > 0;
+
     /// <summary>The kind of evidence that the case asks for, as the req file names it.</summary>
     public string? EvidenceKind => string.IsNullOrWhiteSpace(_case?.Evidence) ? null : _case.Evidence;
 
@@ -190,6 +192,8 @@ public sealed partial class ManualCheckCardViewModel : ObservableObject
         : null;
 
     public IReadOnlyList<EvidenceFileViewModel> EvidenceFiles { get; private set; } = [];
+
+    public bool HasFiles => EvidenceFiles.Count > 0;
 
     public bool HasEvidence => Observation is not null || EvidenceFiles.Count > 0;
 
@@ -223,10 +227,12 @@ public sealed partial class ManualCheckCardViewModel : ObservableObject
     public string SeenHint => Text(string.IsNullOrWhiteSpace(Seen) ? "manualCheck.seenHint.empty" : "manualCheck.seenHint.keys");
 
     /// <summary>程式已更新 with both short commits; null unless <see cref="ManualCheckState.Stale"/>.</summary>
-    public string? StaleText => State == ManualCheckState.Stale
+    public string? StaleText => StaleDetail is { } detail ? _checks.Desk.Localizer.Format("manualCheck.stale.all", Texts.StaleTitle, detail) : null;
+
+    /// <summary>What became of the check so far, and the two commits; null unless <see cref="ManualCheckState.Stale"/>.</summary>
+    public string? StaleDetail => State == ManualCheckState.Stale
         ? _checks.Desk.Localizer.Format(
             "manualCheck.stale.text",
-            Texts.StaleTitle,
             _step == Step.Writing ? Text("manualCheck.stale.draft")
                 : _hasDroppedPass ? Text("manualCheck.stale.dropped")
                 : OutcomeAt(_pin) is { } old ? _checks.Desk.Localizer.Format("manualCheck.stale.old", OldResultText(old.Result))
@@ -270,6 +276,9 @@ public sealed partial class ManualCheckCardViewModel : ObservableObject
     /// <summary>不通過… and 通過 are offered.</summary>
     public bool CanJudge => State is ManualCheckState.Waiting or ManualCheckState.Rejudging;
 
+    /// <summary>保留原結果 is offered.</summary>
+    public bool IsRejudging => State == ManualCheckState.Rejudging;
+
     /// <summary>取消 and 送出不通過 are offered.</summary>
     public bool IsWriting => State == ManualCheckState.WritingFailure;
 
@@ -283,8 +292,11 @@ public sealed partial class ManualCheckCardViewModel : ObservableObject
 
     public bool CanCloseError => State == ManualCheckState.RecordFailed;
 
+    /// <summary>The line with the state of the verdict and its buttons is shown.</summary>
+    public bool HasActions => CanJudge || CanRejudge || StatusText is not null;
+
     /// <summary>False when nothing can be done on the card.</summary>
-    public bool HasFooter => State is not (ManualCheckState.LaterPhase or ManualCheckState.FailedByAgent) && (State != ManualCheckState.Passed || CanRejudge);
+    public bool HasFooter => HasActions || IsSeenShown || StaleText is not null || ErrorText is not null;
 
     /// <summary>What a screen reader reads for the card.</summary>
     public string AutomationName => _checks.Desk.Localizer.Format("manualCheck.name", Id, ResultText);
@@ -305,8 +317,6 @@ public sealed partial class ManualCheckCardViewModel : ObservableObject
     private bool CanFail => CanJudge && Commit is not null;
 
     private bool CanSendFail => IsWriting && Commit is not null && !string.IsNullOrWhiteSpace(Seen);
-
-    private bool CanCancelRejudge => State == ManualCheckState.Rejudging;
 
     private bool CanRepin => State == ManualCheckState.Stale;
 
@@ -387,10 +397,10 @@ public sealed partial class ManualCheckCardViewModel : ObservableObject
     }
 
     /// <summary>保留原結果.</summary>
-    [RelayCommand(CanExecute = nameof(CanCancelRejudge))]
+    [RelayCommand(CanExecute = nameof(IsRejudging))]
     private void CancelRejudge()
     {
-        if (CanCancelRejudge)
+        if (IsRejudging)
         {
             Finish();
         }
@@ -557,9 +567,7 @@ public sealed partial class ManualCheckCardViewModel : ObservableObject
         StopTimer();
         var commit = Commit!;
         var note = verdict == CheckVerdict.Fail ? Seen.Trim() : null;
-        // The CLI writes whole seconds.
-        var now = _checks.Desk.Time.GetUtcNow();
-        var at = now.AddTicks(-(now.Ticks % TimeSpan.TicksPerSecond));
+        var at = _checks.Desk.Time.GetUtcNow();
         _verdict = verdict;
         _error = null;
         _step = Step.Recording;

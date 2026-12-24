@@ -21,6 +21,8 @@
             <views:SpecReview />
             <!-- The question and permission items: the agent's waiting cards on 概要 (workshop-answer-design). -->
             <views:AgentCards />
+            <!-- The cards of the manual cases and the line about the lead (reusable-card decision). -->
+            <ResourceDictionary Source="ManualCheckCards.xaml" />
         </ResourceDictionary.MergedDictionaries>
         <views:EqualsParameterConverter x:Key="EqualsParameter" />
         <views:OrdinalConverter x:Key="Ordinal" />
@@ -318,7 +320,7 @@
             <Setter Property="RadiusY" Value="12" />
         </Style>
 
-        <!-- A case of 驗收: id, evidence, result chip, by; then the note and, for a case waiting for the developer,
+        <!-- An automatic case of 驗收, or a manual one of a finished workshop: id, evidence, result chip, by; then the note and, for a case waiting for the developer,
              its given and steps. -->
         <DataTemplate x:Key="CheckCaseTemplate" DataType="{x:Type vm:CheckCaseViewModel}">
             <GroupBox Style="{StaticResource AutomationGroup}"
@@ -1812,7 +1814,7 @@
                     </StackPanel>
                     </StackPanel>
 
-                <!-- 驗收 (read-only in v0.1): manual cases above automatic ones, each with its latest result at HEAD. -->
+                <!-- 驗收: manual cases, which the developer judges on their cards, above automatic ones, each with its latest result at HEAD. -->
                 <StackPanel Visibility="{Binding SelectedTab, Converter={StaticResource EqualsParameter}, ConverterParameter={x:Static vm:DetailTab.Checks}}">
                     <StackPanel Visibility="{Binding IsLoading, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
                         <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Margin="0,0,0,10" Text="{Binding ChecksHint}"
@@ -1839,7 +1841,22 @@
                             <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center"
                                        Text="{Binding ManualCases.Count}" />
                         </StackPanel>
-                        <views:VisualItemsControl ItemsSource="{Binding ManualCases}" IsTabStop="False" ItemTemplate="{StaticResource CheckCaseTemplate}" />
+                        <views:VisualItemsControl ItemsSource="{Binding ManualCases}" IsTabStop="False" ItemTemplate="{StaticResource CheckCaseTemplate}">
+                            <views:VisualItemsControl.Style>
+                                <Style TargetType="ItemsControl">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding ManualChecks}" Value="{x:Null}">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </views:VisualItemsControl.Style>
+                        </views:VisualItemsControl>
+                        <StackPanel x:Name="ManualChecksArea" Visibility="{Binding ManualChecks, Converter={StaticResource PresenceToVisibilityConverter}}">
+                            <views:VisualItemsControl ItemsSource="{Binding ManualChecks.Cards}" IsTabStop="False" ItemTemplate="{StaticResource ManualCheckCard}" />
+                            <ContentControl Content="{Binding ManualChecks}" ContentTemplate="{StaticResource ManualChecksHandoff}" Focusable="False" />
+                        </StackPanel>
 
                         <StackPanel Orientation="Horizontal">
                             <StackPanel.Style>

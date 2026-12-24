@@ -32,7 +32,8 @@ public enum CheckHandoffState
 public sealed partial class ManualChecksViewModel : ObservableObject
 {
     private static readonly string[] HandoffProperties =
-        [nameof(HandoffState), nameof(HandoffTitle), nameof(HandoffText), nameof(HandoffMessage), nameof(CopyText), nameof(IsHandoffShown)];
+        [nameof(HandoffState), nameof(HandoffTitle), nameof(HandoffText), nameof(HandoffMessage), nameof(CopyText), nameof(IsHandoffShown),
+        nameof(CanRetryHandoff), nameof(CanStartAgent), nameof(CanCopyHandoff)];
 
     private readonly ManualCheckDesk _desk;
     private readonly RepositoryHome _home;
@@ -138,11 +139,11 @@ public sealed partial class ManualChecksViewModel : ObservableObject
 
     private bool HasSession => _home.State is { } state && WorkspaceSessions.Find(state, WorkspaceId) is not null;
 
-    private bool CanRetryHandoff => HandoffState == CheckHandoffState.NotDelivered;
+    public bool CanRetryHandoff => HandoffState == CheckHandoffState.NotDelivered;
 
-    private bool CanStartAgent => HandoffState == CheckHandoffState.NoSession;
+    public bool CanStartAgent => HandoffState == CheckHandoffState.NoSession;
 
-    private bool CanCopyHandoff => HandoffState == CheckHandoffState.Terminal;
+    public bool CanCopyHandoff => HandoffState == CheckHandoffState.Terminal;
 
     [RelayCommand(CanExecute = nameof(CanRetryHandoff))]
     private Task RetryHandoffAsync() => CanRetryHandoff ? TellAsync(startsAgent: false) : Task.CompletedTask;
