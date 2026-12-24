@@ -40,7 +40,8 @@ public sealed record NoticeIdentity(string Folder, string AppId, string DisplayN
     }
 
     /// <summary>Writes the registration below <paramref name="user"/> (HKEY_CURRENT_USER), also over that of another version.</summary>
-    public void Register(RegistryKey user)
+    /// <param name="icon">The picture on the notices, a file; null shows the one Windows has for any program.</param>
+    public void Register(RegistryKey user, string? icon = null)
     {
         using (var type = user.CreateSubKey($@"{Classes}\{ActivatorId:B}"))
         {
@@ -53,6 +54,10 @@ public sealed record NoticeIdentity(string Folder, string AppId, string DisplayN
         app.SetValue(FolderValue, Folder);
         app.SetValue("DisplayName", DisplayName);
         app.SetValue("CustomActivator", ActivatorId.ToString("B"));
+        if (icon is not null)
+        {
+            app.SetValue("IconUri", icon);
+        }
     }
 
     /// <summary>

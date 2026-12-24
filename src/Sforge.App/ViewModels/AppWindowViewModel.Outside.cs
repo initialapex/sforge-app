@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Sforge.App.Core.Instance;
 
@@ -55,8 +56,8 @@ public partial class AppWindowViewModel
     }
 
     /// <summary>
-    /// Makes sure that the repository is open, in its group when that still exists; false when it cannot be entered, and then
-    /// the window shows why.
+    /// Makes sure that the repository is open, in its group when that still exists. When its environment check has something
+    /// left to fix, this waits for the developer to enter anyway; false when they go back instead.
     /// </summary>
     public async Task<bool> EnsureOpenAsync(string? groupId, string repository)
     {
@@ -68,7 +69,41 @@ public partial class AppWindowViewModel
 
         var group = groupId is null ? null : groups?.Store.Load().FirstOrDefault(g => g.Id == groupId);
         await (group is null ? OpenFolderAsync(repository) : OpenGroupAsync(group, repository)).ConfigureAwait(true);
-        return IsOpen(repository);
+        if (Page is not EnvironmentCheckViewModel check || !IsSame(check.Folder, repository))
+        {
+            return IsOpen(repository);
+        }
+
+        await LeftAsync(check).ConfigureAwait(true);
+        if (!IsOpen(repository))
+        {
+            return false;
+        }
+
+        if (Group is not null)
+        {
+            // The group shows 總覽 once the hub has it; what comes next must not be before that.
+            await HubAtAsync(repository).ConfigureAwait(true);
+        }
+
+        return true;
+    }
+
+    // Completes when another page, or the app, takes the place of the check.
+    private async Task LeftAsync(EnvironmentCheckViewModel check)
+    {
+        var left = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void OnChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (!ReferenceEquals(Page, check))
+            {
+                left.TrySetResult();
+            }
+        }
+
+        PropertyChanged += OnChanged;
+        await left.Task.ConfigureAwait(true);
+        PropertyChanged -= OnChanged;
     }
 
     /// <summary>Opens the target as a click on its row of 總覽 does, and puts the focus on the title.</summary>

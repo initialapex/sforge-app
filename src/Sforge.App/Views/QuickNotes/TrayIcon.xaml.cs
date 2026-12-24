@@ -12,7 +12,8 @@ namespace Sforge.App.Views.QuickNotes;
 /// <summary>The tray icon with its menu and the count of what waits; its Windows notices are the app's <see cref="ITrayNotices"/>.</summary>
 public partial class TrayIcon : TaskbarIcon, ITrayNotices
 {
-    private static readonly Uri BrandIcon = new("pack://application:,,,/sforge-app;component/Assets/sforge.ico");
+    /// <summary>The brand icon in all its sizes.</summary>
+    public static readonly Uri BrandIcon = new("pack://application:,,,/sforge-app;component/Assets/sforge.ico");
 
     private static readonly DependencyProperty BadgeProperty = DependencyProperty.Register(
         nameof(Badge), typeof(string), typeof(TrayIcon), new PropertyMetadata(null, (d, _) => ((TrayIcon)d).Redraw()));

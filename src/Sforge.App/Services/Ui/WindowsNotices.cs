@@ -1,9 +1,11 @@
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Windows.Media.Imaging;
 using System.Xml;
 using System.Xml.Linq;
 using Microsoft.Win32;
+using Sforge.App.Views.QuickNotes;
 using Windows.UI.Notifications;
 
 namespace Sforge.App.Services.Ui;
@@ -32,7 +34,9 @@ public sealed class WindowsNotices(NoticeIdentity identity, Action<Action> post)
     /// <summary>Registers the notices for the current user and takes clicks from now on; on the UI thread, once.</summary>
     public void Start()
     {
-        Try(() => identity.Register(Registry.CurrentUser));
+        string? icon = null;
+        Try(() => icon = SaveIcon(Path.Combine(identity.Folder, "notice-icon.png")));
+        Try(() => identity.Register(Registry.CurrentUser, icon));
         Try(() =>
         {
             Marshal.ThrowExceptionForHR(CoRegisterClassObject(identity.ActivatorId, new ActivatorFactory(OnActivated), LocalServer, MultipleUse, out _registration));
@@ -87,6 +91,22 @@ public sealed class WindowsNotices(NoticeIdentity identity, Action<Action> post)
                     new XElement("text", Clean(notice.Title, TitleLimit)),
                     notice.Text.Length > 0 ? new XElement("text", Clean(notice.Text, TextLimit)) : null)))
         .ToString(SaveOptions.DisableFormatting);
+
+    // Windows takes the picture from a file only. In the data folder it stays when this version of the app is removed.
+    private static string SaveIcon(string path)
+    {
+        if (!File.Exists(path))
+        {
+            var frames = BitmapDecoder.Create(TrayIcon.BrandIcon, BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames;
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(frames.MaxBy(f => f.PixelWidth)!));
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            using var file = File.Create(path);
+            encoder.Save(file);
+        }
+
+        return path;
+    }
 
     // An agent writes these texts: XML has no form for most control characters, and half a surrogate pair is none either.
     private static string Clean(string text, int limit)
