@@ -59,6 +59,9 @@ public sealed class FakeWorkspaceCloser : IWorkspaceCloser
 
     public void Use(string repository, string exePath) => Used.Add((repository, exePath));
 
+    public Task<UncommittedFiles> ReadUncommittedAsync(string worktree, CancellationToken cancellationToken = default) =>
+        Task.FromResult(new UncommittedFiles([], null));
+
     public Task<string?> CloseAsync(string workspaceId, CancellationToken cancellationToken = default)
     {
         Closed.Add(workspaceId);

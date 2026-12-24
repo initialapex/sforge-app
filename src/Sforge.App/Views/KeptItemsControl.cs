@@ -100,7 +100,7 @@ public class KeptItemsControl : ItemsControl
     protected static bool IsFocusAlive(Button? button) =>
         Keyboard.FocusedElement is UIElement { IsVisible: true, IsEnabled: true } and not Window && (button is null || button.IsKeyboardFocused);
 
-    protected static bool IsStop(Button button) => button is { IsVisible: true, IsEnabled: true, Focusable: true };
+    protected static bool IsStop(Control control) => control is { IsVisible: true, IsEnabled: true, Focusable: true };
 
     protected int FocusedIndex()
     {
@@ -121,7 +121,11 @@ public class KeptItemsControl : ItemsControl
     }
 
     protected IEnumerable<Button> ButtonsAt(int index) =>
-        ItemContainerGenerator.ContainerFromIndex(index) is { } container ? FindButtons(container) : [];
+        StopsAt(index).OfType<Button>();
+
+    /// <summary>The buttons of the row, and the lists in it that scroll on their own.</summary>
+    protected IEnumerable<Control> StopsAt(int index) =>
+        ItemContainerGenerator.ContainerFromIndex(index) is { } container ? FindStops(container) : [];
 
     private void Update()
     {
@@ -176,14 +180,14 @@ public class KeptItemsControl : ItemsControl
         return null;
     }
 
-    private static IEnumerable<Button> FindButtons(DependencyObject parent)
+    private static IEnumerable<Control> FindStops(DependencyObject parent)
     {
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
         {
             var child = VisualTreeHelper.GetChild(parent, i);
-            foreach (var button in child is Button found ? [found] : FindButtons(child))
+            foreach (var stop in child is Button or ListBox ? [(Control)child] : FindStops(child))
             {
-                yield return button;
+                yield return stop;
             }
         }
     }
