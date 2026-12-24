@@ -25,17 +25,29 @@ public partial class WorkspaceDetailView : UserControl
     // True while a close runs that was confirmed with the keyboard focus in the question.
     private bool _questionHadFocus;
 
-    // True when an answer was counting down at the last change of the header's height.
-    private bool _wasCounting;
+    // The margin of the page without the room of KeepPlace.
+    private readonly Thickness _pageMargin;
+
+    // What the last layout showed: a header that changes its height together with it does not do so by itself.
+    private object? _shown;
+    private bool _showedCards;
+
+    // How far KeepPlace has scrolled this tab, and the empty room that it needed before and after the page's content.
+    private double _kept;
+    private double _roomAbove;
+    private double _roomBelow;
 
     public WorkspaceDetailView()
     {
         InitializeComponent();
+        _pageMargin = ScrolledContent.Margin;
         DataContextChanged += OnDataContextChanged;
+        LayoutUpdated += (_, _) => (_shown, _showedCards) = (Shown(), ShowsCards());
     }
 
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
+        ForgetPlace();
         if (e.OldValue is WorkspaceDetailViewModel old)
         {
             old.FocusCardRequested -= OnFocusCard;
@@ -57,6 +69,11 @@ public partial class WorkspaceDetailView : UserControl
     // and back to 收尾 when the answer was no or the close failed.
     private void OnPageChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName is nameof(WorkspaceDetailViewModel.SelectedTab) or nameof(WorkspaceDetailViewModel.WorkspaceId))
+        {
+            ForgetPlace();
+        }
+
         if (e.PropertyName != nameof(WorkspaceDetailViewModel.CloseStrip) || sender is not WorkspaceDetailViewModel page)
         {
             return;
@@ -228,37 +245,87 @@ public partial class WorkspaceDetailView : UserControl
 
     private FrameworkElement? Shown(string name) => FindName(name) is FrameworkElement { IsVisible: true } element ? element : null;
 
-    // The banner grows when it has to say a long answer: the page scrolls by the same height, so the option under the
-    // pointer stays there (layout), and back once the countdown is over. What the page cannot scroll, a short one, it is
-    // drawn higher.
+    // The banner changes its height by itself: a question arrives, or a long answer counts down. The page scrolls by the same
+    // height, so the option under the pointer stays there (guards, layout). A resized window, another tab, another workspace
+    // and the arrival of its details lay out the page anew: there is no place to keep. Before Loaded the bindings settle.
     private void OnHeaderSizeChanged(object sender, SizeChangedEventArgs e)
     {
-        var isCounting = DataContext is WorkspaceDetailViewModel { Banner.Countdown: not null };
-        if (isCounting || _wasCounting)
+        if (!IsLoaded || !e.HeightChanged || !Equals(Shown(), _shown))
         {
-            var raised = ScrolledContent.RenderTransform is TranslateTransform { Y: var y } ? -y : 0;
-            var target = Scroller.VerticalOffset + raised + e.NewSize.Height - e.PreviousSize.Height;
-            Scroller.ScrollToVerticalOffset(target);
-            ScrolledContent.RenderTransform = isCounting && target > Scroller.ScrollableHeight
-                ? new TranslateTransform(0, Scroller.ScrollableHeight - target)
-                : Transform.Identity;
+            return;
         }
 
-        _wasCounting = isCounting;
+        if (ShowsCards() == _showedCards)
+        {
+            KeepPlace(e.NewSize.Height - e.PreviousSize.Height);
+        }
+        else
+        {
+            // The first card comes, or the last one goes: 概要 moves with it, and shows its start again.
+            ForgetPlace();
+        }
     }
 
-    // In a very low window the header scrolls: 復原 must be in sight for the few seconds that it works. After them the page is
-    // not drawn higher any more, also when the next banner is as high as this one.
+    private bool ShowsCards() => DataContext is WorkspaceDetailViewModel { SelectedTab: DetailTab.Summary } && AgentCardList.HasItems;
+
+    private object? Shown() =>
+        DataContext is WorkspaceDetailViewModel page ? (RenderSize, page, page.WorkspaceId, page.SelectedTab, page.IsLoading, page.Sketch?.IsFocusMode) : null;
+
+    // Scrolls the page by the height that the header took. Where the page cannot scroll that far, it gets empty room at its
+    // end or its start. The heights are those of the layout that runs: the scroller's own numbers are still the old ones.
+    private void KeepPlace(double height)
+    {
+        var target = Scroller.VerticalOffset - _roomAbove + height;
+        var content = ScrolledContent.DesiredSize.Height - _roomAbove - _roomBelow;
+        SetRoom(Math.Max(0, -target), target > 0 ? Math.Max(0, target + Scroller.ActualHeight - content) : 0);
+        Scroller.ScrollToVerticalOffset(target + _roomAbove);
+        _kept += height;
+    }
+
+    private void SetRoom(double above, double below)
+    {
+        (_roomAbove, _roomBelow) = (above, below);
+        ScrolledContent.Margin = new Thickness(_pageMargin.Left, _pageMargin.Top + above, _pageMargin.Right, _pageMargin.Bottom + below);
+    }
+
+    // Another tab or workspace starts where it would without the kept place.
+    private void ForgetPlace()
+    {
+        if (_kept != 0 || _roomAbove != 0 || _roomBelow != 0)
+        {
+            Scroller.ScrollToVerticalOffset(Math.Max(0, Scroller.VerticalOffset - _roomAbove - _kept));
+            SetRoom(0, 0);
+            _kept = 0;
+        }
+    }
+
+    // The room goes as soon as the developer has scrolled it out of sight.
+    private void OnPageScrolled(object sender, ScrollChangedEventArgs e)
+    {
+        if (e.VerticalChange == 0 || !ReferenceEquals(e.OriginalSource, Scroller))
+        {
+            return;
+        }
+
+        if (_roomBelow > 0 && Scroller.ScrollableHeight - Scroller.VerticalOffset >= _roomBelow)
+        {
+            SetRoom(_roomAbove, 0);
+        }
+
+        if (_roomAbove > 0 && Scroller.VerticalOffset >= _roomAbove)
+        {
+            Scroller.ScrollToVerticalOffset(Scroller.VerticalOffset - _roomAbove);
+            SetRoom(0, _roomBelow);
+        }
+    }
+
+    // In a very low window the header scrolls: 復原 must be in sight for the few seconds that it works.
     private void OnBannerUndoShown(object sender, DependencyPropertyChangedEventArgs e) =>
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
         {
             if (BannerUndoButton.IsVisible)
             {
                 BannerUndoButton.BringIntoView();
-            }
-            else
-            {
-                ScrolledContent.RenderTransform = Transform.Identity;
             }
         });
 

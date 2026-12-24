@@ -1425,7 +1425,7 @@
         <!-- 草圖 fills the area itself (its canvas scales to fit); every other tab scrolls. -->
         <sketch:SketchTabView DataContext="{Binding Sketch}"
                               Visibility="{Binding DataContext.SelectedTab, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource EqualsParameter}, ConverterParameter={x:Static vm:DetailTab.Sketch}}" />
-        <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto">
+        <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" ScrollChanged="OnPageScrolled">
             <ScrollViewer.Style>
                 <Style TargetType="ScrollViewer" BasedOn="{StaticResource {x:Type ScrollViewer}}">
                     <Style.Triggers>
