@@ -142,8 +142,8 @@ button[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
 .ev-ask .sec { display: block; color: var(--need-small); font-size: 13px; }
 .ev-ask .count small { margin-left: 4px; font-size: 11px; opacity: .8; }
 .ev-ask .meter { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--need); }
-/* An option that gets the focus must not lie under the countdown. */
-.ev-ask:has(.count:not([hidden])) :is(.opt, .link, pre) { scroll-margin-bottom: 120px; }
+/* An option that gets the focus must not lie under the countdown: its height, the stream's padding, and the outline. */
+.ev-ask:has(.count:not([hidden])) :is(.opt, .link, pre) { scroll-margin-bottom: calc(var(--bar-height, 110px) + 16px); }
 .ev-ask.sending :is(.opt, .other) { opacity: .6; pointer-events: none; }
 /* Withdrawn questions with the answers that were begun. */
 .ev-withdrawn { max-width: 720px; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 14px; background: var(--sunk); overflow-wrap: anywhere; }

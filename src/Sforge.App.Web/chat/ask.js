@@ -67,6 +67,9 @@ export function ask(first) {
     create('span', { class: 'what' }, countText, countSeconds), undoButton, nowButton, meter);
   // The seconds are not read out; the app says the start and the end.
   bar.ariaLive = 'off';
+  // A long answer makes the bar high: what gets the focus scrolls clear of all of it (chat.css).
+  const barSize = new ResizeObserver(() => element.style.setProperty('--bar-height', `${bar.offsetHeight}px`));
+  barSize.observe(bar);
 
   const foot = create('div', { class: 'foot' }, errorLine, row, bar);
   const element = create('div', { class: 'ev-ask' }, title, index, ...cards.map((card) => card.element), foot);
@@ -263,6 +266,7 @@ export function ask(first) {
       countdown = null;
       release();
       listening.abort();
+      barSize.disconnect();
       clearTimeout(tickTimer);
       clearTimeout(sendTimer);
       cards.forEach((card) => card.dispose());
