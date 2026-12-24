@@ -1,6 +1,7 @@
 // @ts-check
 // The entries of the conversation: one element per entry, updated in place.
 import { send, t } from '../shared/bridge.js';
+import { guardArrival } from './arrival.js';
 import { createCopyButton, setCopy } from './copy.js';
 import { create, createButton, setText, showText } from './dom.js';
 import { renderInto } from './markdown.js';
@@ -9,7 +10,11 @@ import { renderInto } from './markdown.js';
 /** @typedef {import('../shared/bridge.js').PermissionView} PermissionView */
 /** @typedef {import('../shared/bridge.js').AskView} AskView */
 /** @typedef {import('../shared/bridge.js').AskQuestionView} AskQuestionView */
-/** @typedef {{ element: HTMLElement, update(view: EntryView): void }} Shown */
+/**
+ * An entry's element. `focus` puts the focus where reading the card starts; `arrive` says that the card appeared or moved
+ * by itself (arrival.js).
+ * @typedef {{ element: HTMLElement, update(view: EntryView): void, focus?(): void, arrive?(): void }} Shown
+ */
 
 /** @type {Record<import('../shared/bridge.js').EntryKind, (view: EntryView) => Shown>} */
 const KINDS = { me, agent, tool, permission, ask, answered, line, failure };
@@ -214,34 +219,49 @@ function tool(first) {
   };
 }
 
+// A permission card's content is at most twelve lines high until 顯示全部, one field of it six (content-layout). The fold
+// ends below a line, so a text that is only its lower padding higher is not cut.
+const PADDING = 7;
+const CONTENT_HEIGHT = PADDING + 12 * 18;
+const FIELD_HEIGHT = 6 * 18;
+const SIGNS = { removed: '−', added: '+', same: '' };
+
 /**
- * The inbox's permission card. Risky: allow, then 拒絕… as the default; normal: 拒絕…, 這段 session 都允許 <rule> when
- * the prompt offers a rule, then allow once as the default.
+ * The inbox's permission card, in one order: the kind, why to be careful, what the call does, the agent's own words, the
+ * buttons. Risky: allow, then 拒絕… as the default; normal: 拒絕…, 這段 session 都允許 <rule> when the prompt offers a rule,
+ * then allow once as the default; a tool guard did not check has no default. A refused answer leaves 關閉 only.
  * @param {EntryView} first
  * @returns {Shown}
  */
 function permission(first) {
-  const { requestId, isDenyDefault, isRisky, allowSessionLabel, sessionRuleText } = /** @type {PermissionView} */ (first.permission);
+  const prompt = /** @type {PermissionView} */ (first.permission);
+  const { requestId, isDenyDefault, isRisky, isUnchecked, allowSessionLabel, sessionRuleText } = prompt;
   const plain = 'btn small';
   const primary = 'btn small pri';
   let isAnswered = false;
+  let isRefused = false;
 
-  const allowButton = createButton('', `perm-allow-${requestId}`, () => answer(true, null), isDenyDefault ? plain : primary);
+  /** @param {string} name */
+  const id = (name) => `perm-${name}-${requestId}`;
+
+  const allowButton = createButton(prompt.allowLabel, id('allow'), () => answer(true, null), isDenyDefault || isUnchecked ? plain : primary);
   const sessionButton = allowSessionLabel && sessionRuleText && !isRisky
     ? createSessionButton(requestId, allowSessionLabel, sessionRuleText, () => answer(true, null, true))
     : null;
-  const denyButton = createButton(t('inbox.permission.deny'), `perm-deny-${requestId}`, () => showDenial(true), isDenyDefault ? primary : plain);
-  (isDenyDefault ? denyButton : allowButton).dataset.default = '';
+  const denyButton = createButton(t('inbox.permission.deny'), id('deny'), () => showDenial(true), isDenyDefault ? primary : plain);
+  if (!isUnchecked) {
+    (isDenyDefault ? denyButton : allowButton).dataset.default = '';
+  }
   const buttons = isDenyDefault ? [allowButton, denyButton] : [denyButton, ...(sessionButton ? [sessionButton] : []), allowButton];
   const choice = create('div', { class: 'a' }, ...buttons);
 
-  const reason = create('input', { dataId: `perm-reason-${requestId}` });
+  const reason = create('input', { dataId: id('reason') });
   reason.type = 'text';
   reason.placeholder = t('inbox.permission.denyPlaceholder');
   reason.ariaLabel = reason.placeholder;
   const denial = create('div', { class: 'a' }, reason,
-    createButton(t('inbox.permission.denyCancel'), `perm-deny-cancel-${requestId}`, () => showDenial(false)),
-    createButton(t('inbox.permission.denyConfirm'), `perm-deny-confirm-${requestId}`, confirmDenial, primary));
+    createButton(t('inbox.permission.denyCancel'), id('deny-cancel'), () => showDenial(false)),
+    createButton(t('inbox.permission.denyConfirm'), id('deny-confirm'), confirmDenial, primary));
   denial.hidden = true;
   denial.addEventListener('keydown', (event) => {
     // While an input method composes, Enter and Esc belong to it.
@@ -257,18 +277,56 @@ function permission(first) {
     }
   });
 
-  const kind = create('b');
-  const call = create('span');
-  const command = create('code');
-  const copy = createCopyButton(`perm-copy-${requestId}`);
-  const commandBox = create('div', { class: 'cmd withcp' }, command, copy);
-  const why = create('p', { class: 'r' });
-  const card = create('div', { dataId: `perm-${requestId}` }, kind, call, commandBox, why, choice, denial);
+  const sendError = create('span', { class: 'err', dataId: id('send-error') });
+  sendError.role = 'alert';
+  const closeButton = createButton(t('inbox.permission.close'), id('close'), () => send({ type: 'dismiss-permission', requestId }), primary);
+  const refusal = create('div', { class: 'a' }, sendError, closeButton);
+  refusal.hidden = true;
+
+  const hint = create('p', { class: 'hint', dataId: id('hint') });
+  hint.role = 'status';
+  hint.hidden = true;
+
+  const kind = create('b', { dataId: id('kind') });
+  kind.id = id('kind');
+  const head = create('div', { class: 'ph' }, kind);
+  if (isUnchecked) {
+    head.append(create('span', { class: 'unchecked', text: t('inbox.permission.unchecked'), dataId: id('unchecked') }));
+  }
+  const why = createWhy(prompt, id('why'));
+  const content = createContent(prompt, id);
+  const body = create('div', { class: 'pb' }, why, content.element);
+  const describedBy = why.hidden ? [] : [why.id];
+  if (prompt.descriptionText) {
+    const said = create('p', { class: 'said' },
+      create('span', { class: 'k', text: t('inbox.permission.description') }), ' ',
+      create('span', { text: prompt.descriptionText, dataId: id('description') }));
+    said.id = id('said');
+    describedBy.push(said.id);
+    body.append(said);
+  }
+
+  const card = create('div', { dataId: `perm-${requestId}` }, head, body, hint, refusal, choice, denial);
   card.role = 'group';
+  card.setAttribute('aria-labelledby', `${kind.id} ${content.nameId}`);
+  if (describedBy.length > 0) {
+    card.setAttribute('aria-describedby', describedBy.join(' '));
+  }
+  if (!why.hidden) {
+    for (const button of buttons) {
+      button.setAttribute('aria-describedby', why.id);
+    }
+  }
+  const element = create('div', { class: 'ev-perm' }, card);
+  const arrive = guardArrival(card, () => showText(hint, t('inbox.permission.early')));
+  if (sessionButton) {
+    placeSession(choice, sessionButton);
+  }
 
   /** @param {boolean} isShown */
   function showDenial(isShown) {
     if (!isAnswered) {
+      showText(hint, null);
       choice.hidden = isShown;
       denial.hidden = !isShown;
       (isShown ? reason : denyButton).focus();
@@ -280,7 +338,7 @@ function permission(first) {
   }
 
   /**
-   * The app replaces the card by the answer's line. Copying is no answer and stays possible until then.
+   * The app replaces the card by the answer's line. Copying and reading are no answer and stay possible until then.
    * @param {boolean} allow
    * @param {string | null} text
    * @param {boolean} [forSession] 這段 session 都允許: allow and add the card's rule for the session.
@@ -288,27 +346,221 @@ function permission(first) {
   function answer(allow, text, forSession = false) {
     if (!isAnswered) {
       isAnswered = true;
-      for (const control of card.querySelectorAll('button:not(.cp)')) {
+      showText(hint, null);
+      for (const control of card.querySelectorAll('.a button')) {
         control.ariaDisabled = 'true';
       }
       send({ type: 'answer', requestId, allow, reason: text, forSession });
     }
   }
 
+  /** The prompt was gone before the answer came: only 關閉 is left. */
+  function showRefusal() {
+    const hadFocus = card.contains(document.activeElement);
+    isAnswered = true;
+    choice.hidden = denial.hidden = why.hidden = true;
+    head.querySelector('.unchecked')?.remove();
+    showText(hint, null);
+    refusal.hidden = false;
+    closeButton.ariaDisabled = null;
+    card.removeAttribute('aria-describedby');
+    if (hadFocus) {
+      closeButton.focus();
+    }
+  }
+
   return {
-    element: create('div', { class: isRisky ? 'ev-perm warn' : 'ev-perm' }, card),
+    element,
+    arrive,
+    focus() {
+      (isRefused ? closeButton : !denial.hidden ? reason : isUnchecked ? content.focusTarget : denyButton).focus();
+    },
     update(view) {
-      const prompt = /** @type {PermissionView} */ (view.permission);
-      card.ariaLabel = prompt.kindText;
-      setText(kind, prompt.kindText);
-      setText(call, prompt.toolText);
-      setText(command, prompt.commandText);
-      setCopy(copy, prompt.commandText, prompt.isCommand ? 'command' : 'argument');
-      commandBox.hidden = !prompt.commandText;
-      showText(why, prompt.reasonText);
-      setText(allowButton, prompt.allowLabel);
+      const next = /** @type {PermissionView} */ (view.permission);
+      setText(kind, next.kindText);
+      element.classList.toggle('warn', next.isRisky);
+      element.classList.toggle('open', next.isUnchecked);
+      element.classList.toggle('gone', !!next.sendErrorText);
+      if (next.sendErrorText && !isRefused) {
+        isRefused = true;
+        showRefusal();
+        // The second click of a double click on 允許 must not press 關閉.
+        arrive();
+      }
+      showText(sendError, next.sendErrorText);
     },
   };
+}
+
+/**
+ * Why to be careful: guard's reasons with its own sentences below them, or the reminder of an unchecked tool.
+ * @param {PermissionView} prompt
+ * @param {string} id
+ */
+function createWhy(prompt, id) {
+  const why = create('div', { class: 'why', dataId: id });
+  why.id = id;
+  why.hidden = !prompt.reasons?.length && !prompt.noticeText;
+  if (prompt.noticeText) {
+    why.append(create('p', { text: prompt.noticeText }));
+  }
+  if (prompt.reasons?.length) {
+    why.append(create('ul', { class: prompt.reasons.length > 1 ? 'many' : '' }, ...prompt.reasons.map((reason) =>
+      create('li', {}, create('p', { class: 'rule-text', text: reason.text }), ...reason.originals.map((original) => {
+        const line = create('p', { class: 'orig', text: original });
+        line.lang = 'en';
+        return line;
+      })))));
+  }
+  return why;
+}
+
+/**
+ * What the call does: the action and its file, or the tool; the command, the lines, or the change; then the fields
+ * without a place of their own. The texts are whole also while they are folded.
+ * @param {PermissionView} prompt
+ * @param {(name: string) => string} id
+ */
+function createContent(prompt, id) {
+  const { content } = prompt;
+  const element = create('div');
+  const name = create('div', { class: 'act' });
+  name.id = id('name');
+  if (content?.actionText) {
+    name.append(create('span', { text: content.actionText, dataId: id('action') }), ' ',
+      create('span', { class: 'mono', text: content.path ?? '', dataId: id('path') }));
+  } else {
+    setText(name, prompt.toolText);
+  }
+  element.append(name);
+  if (content?.summaryText) {
+    element.append(create('div', { class: 'sum', text: content.summaryText, dataId: id('summary') }));
+  }
+
+  /** @type {{ box: HTMLElement, inner: HTMLElement, height: number }[]} */
+  const folds = [];
+  let isExpanded = false;
+
+  /**
+   * @param {HTMLElement} inner
+   * @param {number} height
+   */
+  function fold(inner, height) {
+    const box = create('div', { class: 'fold' }, inner);
+    folds.push({ box, inner, height });
+    return box;
+  }
+
+  /** @param {HTMLElement} box What Tab stops at, so the keyboard reaches the text and can scroll the page there. */
+  function readable(box) {
+    box.tabIndex = 0;
+    box.role = 'group';
+    box.ariaLabel = name.textContent;
+    if (prompt.noticeText) {
+      box.setAttribute('aria-describedby', id('why'));
+    }
+  }
+
+  const lines = content && content.kind !== 'fields' ? content.lines : null;
+  const text = prompt.isCommand ? prompt.commandText : lines?.map((line) => line.text).join('\n');
+  /** @type {HTMLElement | null} */
+  let box = null;
+  /** @type {HTMLElement | null} */
+  let frame = null;
+  if (text !== undefined) {
+    const isChange = content?.kind === 'edit';
+    const code = isChange
+      ? create('div', { class: 'code df' }, ...(lines ?? []).map((line) =>
+        create('div', { class: line.kind }, create('i', { text: SIGNS[line.kind] }), create('span', { text: line.text }))))
+      : create('pre', { class: 'code', text });
+    box = fold(code, CONTENT_HEIGHT);
+    box.dataset.id = id('command');
+    readable(box);
+    const copy = createCopyButton(id('copy'));
+    const copied = isChange ? (lines ?? []).map((line) => `${SIGNS[line.kind] || ' '} ${line.text}`).join('\n') : text;
+    setCopy(copy, copied, prompt.isCommand ? 'command' : 'argument');
+    frame = create('div', { class: 'cmd' }, create('div', { class: 'withcp' }, box, copy));
+    element.append(frame);
+  }
+
+  /** @type {HTMLElement | null} */
+  let fields = null;
+  /** @type {HTMLElement | null} */
+  let fieldsFrame = null;
+  if (content?.fields.length) {
+    fields = create('dl', { class: 'kv', dataId: id('fields') }, ...content.fields.flatMap((field) => [
+      create('dt', { text: field.name }),
+      create('dd', {}, fold(create('div', { text: field.value }), FIELD_HEIGHT)),
+    ]));
+    readable(fields);
+    fieldsFrame = create('div', { class: 'cmd' }, fields);
+    if (!frame) {
+      const copy = createCopyButton(id('copy'));
+      setCopy(copy, prompt.commandText, 'argument');
+      fieldsFrame.replaceChildren(create('div', { class: 'withcp' }, fields, copy));
+    }
+    element.append(fieldsFrame);
+  }
+
+  const notAll = create('span', { class: 'size', text: t('inbox.permission.notAllShown') });
+  notAll.id = id('not-all');
+  const toggle = createButton('', id('show-all'), () => {
+    isExpanded = !isExpanded;
+    show();
+    if (!isExpanded) {
+      toggle.scrollIntoView({ block: 'nearest' });
+    }
+  }, 'link');
+  const cut = create('div', { class: 'cut' }, notAll, toggle);
+
+  function show() {
+    let isContentCut = false;
+    let isAnyCut = false;
+    for (const { box: folded, inner, height } of folds) {
+      const isCut = inner.offsetHeight > height + PADDING;
+      isAnyCut ||= isCut;
+      isContentCut ||= isCut && folded === box;
+      folded.style.maxHeight = isExpanded || !isCut ? '' : `${height}px`;
+    }
+    const holder = isContentCut ? frame : fieldsFrame;
+    if (!isAnyCut) {
+      cut.remove();
+    } else if (cut.parentElement !== holder) {
+      holder?.append(cut);
+    }
+    notAll.hidden = isExpanded;
+    setText(toggle, isExpanded ? t('chat.me.collapse')
+      : isContentCut ? t('inbox.permission.showAll', Array.from(text ?? '').length.toLocaleString('en-US'))
+        : t('chat.me.showAll'));
+    toggle.ariaExpanded = String(isExpanded);
+    toggle.setAttribute('aria-describedby', isExpanded ? '' : notAll.id);
+  }
+
+  // Once it is laid out, and again when the width changes the number of lines.
+  const observer = new ResizeObserver(show);
+  for (const { inner } of folds) {
+    observer.observe(inner);
+  }
+  show();
+  return { element, nameId: name.id, focusTarget: /** @type {HTMLElement} */ (box ?? fields ?? toggle) };
+}
+
+/**
+ * When the buttons need a second row, 這段 session 都允許 goes there, so 拒絕… and 允許一次 stay side by side.
+ * @param {HTMLElement} row
+ * @param {HTMLElement} sessionButton
+ */
+function placeSession(row, sessionButton) {
+  let width = -1;
+  new ResizeObserver(() => {
+    if (row.offsetWidth === width || row.offsetWidth === 0) {
+      return;
+    }
+    width = row.offsetWidth;
+    sessionButton.classList.remove('below');
+    const [head, tail] = [row.firstElementChild, row.lastElementChild].map((button) => /** @type {HTMLElement} */ (button).offsetTop);
+    sessionButton.classList.toggle('below', head !== tail || sessionButton.offsetTop !== head);
+  }).observe(row);
 }
 
 /**
