@@ -18,7 +18,7 @@ Status banner (`DetailBanner`, once the details are read; replaces the old state
 tint and a glyph in the state's color: 執行中 blue ▶, 等你 orange !, 停下來了 gray … on white, 閒置 gray ‖, 已完成 green ✓, 失敗 red ✕. Line 1:
 the state word and the message; line 2: phase · "<id> <text>" of the current step (trimmed, absent when every step is
 done) · the update time (failed, terminal waiting or working, finished, idle). At most one of these buttons on the right
-(`DetailBannerAction`), beside it those of a failed or a merged workspace; a mouse click anywhere on the banner runs it, the keyboard uses the button. The first rule
+(`DetailBannerAction`), beside it those of a failed or a merged workspace; a mouse click anywhere on the banner but the output of a failed agent runs it, the keyboard uses the button. The first rule
 that applies: a prompt of the app's agent -> 等你 "agent 等你允許：<tool>" (a question: "agent 等你回答 N 個問題：<headers>")
 「到卡片」 (its card on 概要, see Agent cards); the app's agent failed -> 失敗 "agent 意外結束了，等你處理" 「看記錄」 (the conversation at its end), 「不用處理」 (`DetailDismiss`) and 「重新啟動 agent」 (`DetailRestart`); a
 mockup stop waits -> 等你 "等你審查 mockup v<N>" 「看 mockup」 (the newest waiting version); a spec stop waits -> 等你
@@ -98,8 +98,21 @@ templates are in `Views/AgentCards.xaml`; they are kept in place across hub chan
   A `Merge` card's option 1 carries "class A · 兩步": picking it sends nothing and opens the red confirm panel ("會在本機以
   `git merge --no-ff <branch>` …" in mono, "Esc 返回", 返回, 確定合併到 <base>); 返回 or Esc closes it and puts the focus
   back on option 1; option 2 sends at once.
-- Permission card: 拒絕…, 這段 session 都允許 and 允許一次; the risky form for guard findings has deny as the default and allows once only.
-- 「到卡片」 selects 概要, scrolls the oldest card's top into view, focuses its first option (a permission: 拒絕…) and
+- Permission card, the same in the chat panel, in this order: the kind; why to be careful; what the call does; 「agent 的說明」 (the
+  `description` of a Bash or PowerShell call, no heading without one); 拒絕…, 這段 session 都允許 and 允許一次.
+  - Risky (guard findings): deny is the default, allow once only. The reason is in the interface language by guard's rule code
+    (`GuardReasonText`), guard's own sentence small below; an unknown code shows that sentence only. A guard that could not
+    check says so, with its error below.
+  - 未檢查 (every tool but Bash and PowerShell): a chip and a reminder, no default button, and Enter does nothing.
+  - Edit, Write and NotebookEdit show the action, the file (relative inside the worktree, else the full path), a summary and
+    the lines (Edit with − and +); other tools list their fields; an unknown shape shows the JSON as it is. More than twelve
+    lines fold: 還沒顯示完 and 顯示全部. The text, its copy and what a screen reader reads are whole also while folded.
+  - A card that appears by itself, or moves because another one left, takes no click, Enter or Space on its buttons for 0.5 s
+    (`ArrivalGuard`, `chat/arrival.js`); such a press shows 這張卡剛出現… and the buttons stay in place. It never takes the
+    focus. Cards that are there when the page opens answer at once.
+  - An answer to a prompt that claude withdrew keeps the card as 請求已取消, with 關閉 only; nothing waits for it, and 關閉 in
+    either place removes both cards. A card withdrawn before any press just leaves.
+- 「到卡片」 selects 概要, scrolls the oldest card's top into view, focuses its first option (a permission: 拒絕…, or the content when 未檢查) and
   flashes its border once (a still 3 px border when Windows animations are off).
 - Receipt: after a question is answered the card's place shows a green receipt until the session's next prompt:
   你回答了 with "header → answer" lines, or "app 已替你回答 <header> 卡" plus "HH:mm 看到 PR #n 已合併進 <base>。agent 會自己再確認一次，然後收尾。".
@@ -107,6 +120,10 @@ templates are in `Views/AgentCards.xaml`; they are kept in place across hub chan
 - Auto-answer (`MergeAnswerer`): when the merge check ([waiting.md](waiting.md): window activation and every 5 min) lists
   the workspace merged while its session waits on a PR / MR card, the app answers option 1 once (`PermissionAnswer.ByApp`).
   A squash merge is not seen as merged (the merge check's rule), so its card waits for a click.
+
+Failed agent (`DetailFailure`, below the banner's lines): the exit code, and 最後的輸出 with the last line of stderr that is not blank, at
+most three lines high; it is not called the cause. 顯示更多輸出 opens the kept end (4096 characters) with 複製錯誤輸出. Without
+output it reads 沒有留下任何輸出。 A claude that could not start has no strip. A restart that fails too adds its own message.
 
 ## 放棄 (abandon)
 
@@ -202,7 +219,8 @@ primary button (`SpecApprove`): 「規格 OK，開始」 at spec-final, 「這�
 reason at a time (`SpecApproveBlocked`): drafts or answers not sent ("有 N 則草稿，先送出 review"; 送出 review is then
 the primary button), at spec-final an unanswered Open entry ("還有 N 項待決定 ›", `SpecApproveBlockedLink` goes to
 it), or answers sent but not yet in Decisions ("等 agent 把回答寫進 Decisions"), then no session. Approve sends
-"規格 OK，開始" (or "這幾項 OK，繼續（<names>）") to the session first and records `approved` only after the send; the
+"規格 OK，開始" (or "這幾項 OK，繼續（<names>）") to the session first and records `approved` only after the send;
+a send that fails says why beside the button (`SpecApproveError`) until the next try, or in the Snackbar when another workspace is shown by then. The
 row turns green (`SpecApproveState` "你已核可規格 · HH:mm"), the banner and the badge drop the stop. 送出 review at a
 waiting stop records `reviewed` for its round: the row turns gray ("已送出 review（第 N 輪）· 等 agent 回覆") until the
 lead writes the next round. The row's second line then says what comes next: "agent 接著跑 spec gate，然後寫測試（target）。"
@@ -272,7 +290,10 @@ in 待決定 (one hub draft) and goes with 送出 review. Its card in 待決定 
 | `DetailQuestionOpenPrButton-<r>`, `DetailQuestionAutoNote-<r>` | A PR / MR card's 開啟 PR and auto-answer line |
 | `DetailQuestionConfirmPanel-<r>`, `DetailQuestionConfirmNote-<r>`, `DetailQuestionConfirmEsc-<r>`, `DetailQuestionConfirmBack-<r>`, `DetailQuestionConfirm-<r>` | A Merge card's confirm panel |
 | `DetailQuestionAnswered-<r>`, `DetailQuestionAnsweredBy-<r>`, `DetailQuestionAnsweredText-<r>` | The receipt |
-| `DetailPermission-<r>`, `DetailPermissionCommand-<r>`, `DetailPermissionReason-<r>`, `DetailPermissionAllow-<r>`, `DetailPermissionDeny-<r>`, `DetailPermissionDenyReason-<r>`, `DetailPermissionDenyCancel-<r>`, `DetailPermissionDenyConfirm-<r>` | A permission card |
+| `DetailPermission-<r>`, `DetailPermissionCommand-<r>`, `DetailPermissionReason-<r>`, `DetailPermissionAllow-<r>`, `DetailPermissionDeny-<r>`, `DetailPermissionDenyReason-<r>`, `DetailPermissionDenyCancel-<r>`, `DetailPermissionDenyConfirm-<r>`, `DetailPermissionAllowSession-<r>` | A permission card |
+| `DetailPermissionKind-<r>`, `DetailPermissionUnchecked-<r>`, `DetailPermissionAction-<r>`, `DetailPermissionPath-<r>`, `DetailPermissionSummary-<r>`, `DetailPermissionFields-<r>`, `DetailPermissionShowAll-<r>`, `DetailPermissionDescription-<r>` | Its kind, the 未檢查 chip, what the call does, 顯示全部, the agent's description |
+| `DetailPermissionHint-<r>`, `DetailPermissionSendError-<r>`, `DetailPermissionClose-<r>` | The line after a press that came too early; a refused answer and 關閉 |
+| `DetailFailure`, `DetailFailureExitCode`, `DetailFailureLastLine`, `DetailFailureNoOutput`, `DetailFailureOutputToggle`, `DetailFailureOutput`, `DetailFailureOutputCopy` | What a failed agent left |
 | `SummaryGoal`, `Number-<key>`, `NumberValue-<key>` | Goal; the number buttons and values, key `decisions`, `open`, `passed` |
 | `ProgressList`, `ProgressFoldToggle`, `ProgressTodoToggle` | The Progress list and its two fold buttons (only when something folds) |
 | `ProgressLine-<id>`, `ProgressMark-<id>`, `ProgressNote-<id>` | A Progress line (Name = step text), its mark and note |
@@ -290,7 +311,7 @@ in 待決定 (one hub draft) and goes with 送出 review. Its card in 待決定 
 | `ThreadReply-<c>`, `ThreadResolve-<c>`, `ThreadReopen-<c>`, `ThreadExpand-<c>`, `ThreadReplyBox-<c>`, `ThreadReplyAdd-<c>`, `ThreadReplyCancel-<c>` | Thread actions; a resolved thread is one `ThreadExpand-<c>` line |
 | `FollowupText-<c>-<n>`, `FollowupDelete-<c>-<n>`, `CommentOutdated-<c>` | A follow-up draft of root `<c>`; the 過時 mark |
 | `ChangeMark-<anchor>`, `ChangeDiff-<anchor>`, `HiddenCount-<Goal\|Decisions\|Acceptance>` | 新／改／已刪 (right end of the row), the word diff, what 只看變更 hides |
-| `SpecReviewStop`, `SpecReviewPrompt`, `SpecApprove`, `SpecApproveBlocked`, `SpecApproveBlockedLink`, `SpecApproveState` | The stop row of a spec stop: prompt, approve, its blocked reason (text or the 還有 N 項待決定 › link), the state after an answer |
+| `SpecReviewStop`, `SpecReviewPrompt`, `SpecApprove`, `SpecApproveBlocked`, `SpecApproveBlockedLink`, `SpecApproveState`, `SpecApproveError` | The stop row of a spec stop: prompt, approve, its blocked reason (text or the 還有 N 項待決定 › link), the state after an answer, why an approve was not sent |
 | `LowConfidenceMark-<anchor>`, `LowConfidenceWhy-<anchor>`, `LowConfidenceNext`, `SectionNav-LowConfidence`, `LowConfidenceOnlyToggle` | 要確認 / ✓ 已確認, 為什麼：…, 下一個要確認, the "要確認 N" chip, 只看要確認（N） |
 | `ThreadDecision-<slug>`, `ThreadDecisionState-<slug>`, `ThreadDecisionOption-<slug>-<n>`, `ThreadDecisionOpenLink-<slug>` | An Open entry's card inside its thread (n from 0) and its 也在 待決定 › link |
 | `ThreadDecisionDone-<name>`, `ThreadDecisionDoneLink-<name>`, `OpenCardSource-<slug>` | The receipt in the thread and its link to the Decision; the source link on the card in 待決定 |
@@ -558,6 +579,35 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
 ### answer.pr-card-read / answer.auto-answer / answer.detail-cards / answer.one-click / answer.merge-two-step / answer.pr-extra / answer.banner-to-card / answer.receipt  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (PrCardTests, MergeAnswererTests, DetailAgentCardsTests,
   DetailMergeConfirmTests, ChatPanelAskByAppTests, AgentCardViewTests, DetailFocusCardViewTests).
+
+### permission-card.description / permission-card.guard-reasons / permission-card.unchecked / permission-card.readable-input / permission-card.long-content / permission-card.refused / permission-card.accessible / arrival-guard.timing / failure-output.banner / failure-output.chat / send-error.stays  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (PermissionCardTextTests, PermissionCardStateTests,
+  PermissionCardViewTests, FailureOutputTests, SendErrorStaysTests; narrow windows: NarrowPermissionFailureTests). `chat/arrival.js` has no
+  automated test: check the hold in the chat panel live.
+
+### permission-card.live-keyboard  [agent]
+- Preconditions: a fixture workspace with an app session; real keys and mouse (`sforge ui click` invokes a button and is not held).
+- Steps:
+  1. An unchecked card arrives while the chat's text box has the focus and a draft -> both unchanged.
+  2. 「到卡片」 -> the focus is on `DetailPermissionCommand-<r>`; Enter answers nothing. Tab to 允許一次, Enter -> one allow.
+  3. Send the page the focus message for a permission (no button of the app does) -> the focus is on `perm-deny-<r>`.
+  4. 拒絕…, a reason, Esc -> back on 拒絕…; again and Enter -> denied with the reason.
+- Evidence: the focused element of each step, the answers.
+
+### permission-card.live-layout  [agent]
+- Steps:
+  1. Every state of the card, the failure strip and both send errors at 1280, 985 and 800, chat open and closed -> nothing cut,
+     no horizontal scroll bar, all buttons whole.
+  2. The 草圖 tab with a failed agent and a failed 接受, 985 -> 800 wide, down to the lowest window -> the app keeps running.
+- Evidence: screenshots, UI tree.
+
+### permission-card.live-flow  [agent]
+- Preconditions: a throwaway repository whose remote is a local bare one, haiku, 手動確認.
+- Steps:
+  1. Ask for an edit -> 未檢查 with the change; the file changes only after the allow.
+  2. Ask for `git push --force origin develop` -> the reasons in the interface language above guard's; deny -> the remote did not move.
+  3. End the claude process -> the banner and the chat show the exit code and the last output, or that there is none.
+- Evidence: screenshots, UI tree, events.jsonl.
 
 ### answer.live-question / answer.live-permission / answer.live-pr-auto / answer.live-merge  [agent]
 - Preconditions: Live cases in [chat-panel.md](chat-panel.md) (probe repository, haiku). A plain permission card needs

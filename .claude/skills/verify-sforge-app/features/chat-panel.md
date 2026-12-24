@@ -67,8 +67,10 @@ DOMPurify; a link opens in the browser.
 `data-kind` (me, agent, tool, permission, ask, answered, line, failure), `me-toggle-<n>` (顯示全部 / 收合 of a long own
 message; in the DOM but hidden on a short one), the question card's ids ([ask.md](ask.md)), `tool-toggle-<n>`, `tool-output-<n>`; the copy buttons' ids ([chat-copy.md](chat-copy.md)); `perm-<request>`,
 `perm-allow-<request>`, `perm-deny-<request>`, `perm-reason-<request>`, `perm-deny-confirm-<request>`,
-`perm-deny-cancel-<request>`, `perm-allow-session-<request>` (這段 session 都允許 <rule>), `perm-answer-<request>`
-(the line after the answer); `chat-composer` (the text box), `chat-send`, `chat-warning`, `chat-confirm`,
+`perm-deny-cancel-<request>`, `perm-allow-session-<request>` (這段 session 都允許 <rule>), `perm-kind-`, `perm-unchecked-`, `perm-why-`,
+`perm-action-`, `perm-path-`, `perm-summary-`, `perm-command-`, `perm-fields-`, `perm-show-all-`, `perm-description-`, `perm-hint-`,
+`perm-send-error-` and `perm-close-<request>` (the parts of the card, [detail.md](detail.md)), `perm-answer-<request>`
+(the line after the answer); `failure-last-line-<n>`, `failure-no-output-<n>`, `failure-output-toggle-<n>`, `failure-output-<n>`; `chat-composer` (the text box), `chat-send`, `chat-warning`, `chat-confirm`,
 `chat-confirm-yes`, `chat-confirm-no`; `chat-mode` (the permission mode button, aria-disabled while it switches),
 `chat-mode-menu`, `chat-mode-manual`, `chat-mode-acceptEdits`, `chat-mode-auto` (menuitemradio, aria-checked on the
 current mode), `chat-mode-error` (role=alert) with `chat-mode-retry`, `chat-mode-line` (權限模式改為「X」 in the stream).
@@ -182,7 +184,7 @@ that folder's `events.jsonl`).
 ### chat.failed-session  [agent]
 - Preconditions: `--claude-args "--no-such-option"`.
 - Steps:
-  1. 啟動 -> 失敗 and a line with the exit code and claude's stderr.
+  1. 啟動 -> 失敗 and a card with the exit code and the last line of claude's stderr; 顯示更多輸出 opens the rest.
   2. The detail's banner, 看記錄 -> the panel shows that line at the end.
 - Evidence: DOM dump, screenshot.
 
@@ -197,7 +199,7 @@ that folder's `events.jsonl`).
 
 ## States
 empty: no workspace picked, or the agent not started / working: 執行中 with the typing line / waiting: a card / error:
-失敗 with the exit code and stderr / disabled: the workspace ended / loading: see bridge.md
+失敗 with the exit code and the last output, or 沒有留下任何輸出。 / disabled: the workspace ended / loading: see bridge.md
 
 ## Gotchas
 - A message sent while a tool runs joins the running turn (one 這一輪結束 for both); in a turn without tools it gets its
