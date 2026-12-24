@@ -309,7 +309,6 @@ public static class Strings
         ("issues.starting",      "建立中…",                            "Creating…"),
         ("issues.toWorkspace",   "到工作區",                           "Go to workspace"),
         ("issues.inProgress",    "工作中 · {0}",                       "In progress · {0}"),
-        ("issues.waiting",       "agent 回覆了，還沒建立工作區",       "The agent answered but has not created a workspace yet"),
         ("issues.notStarted",    "沒有開始：{0}",                      "Not started: {0}"),
         ("issues.retry",         "再試一次",                           "Retry"),
         ("issues.chat",          "看對話",                             "Show chat"),

@@ -78,7 +78,11 @@ public sealed record ReviewDraft(IReadOnlyDictionary<string, CardAnswer> Answers
 }
 
 /// <summary>The answers of one send to the app's agent, by Open entry slug, and when they were sent.</summary>
-public sealed record SentAnswers(IReadOnlyDictionary<string, CardAnswer> Answers, DateTimeOffset At);
+public sealed record SentAnswers(IReadOnlyDictionary<string, CardAnswer> Answers, DateTimeOffset At)
+{
+    /// <summary>The answers in words, as they were sent: the agent may change the options that <see cref="Answers"/> counts by.</summary>
+    public IReadOnlyDictionary<string, string> Texts { get; init; } = new Dictionary<string, string>();
+}
 
 /// <summary>The broker asked the developer about a tool call of an app session.</summary>
 public sealed record PermissionRequested(PermissionAsked Ask, DateTimeOffset At) : HubInput(At);
@@ -146,7 +150,11 @@ public sealed record DraftAnswerSet(string WorkspaceId, string Slug, CardAnswer 
 public sealed record DraftAnswerCleared(string WorkspaceId, string Slug, DateTimeOffset At) : DraftInput(At);
 
 /// <summary>The developer's answers of a workspace reached its app agent (send-to-app-agent).</summary>
-public sealed record DraftSent(string WorkspaceId, IReadOnlyDictionary<string, CardAnswer> Answers, DateTimeOffset At) : DraftInput(At);
+public sealed record DraftSent(string WorkspaceId, IReadOnlyDictionary<string, CardAnswer> Answers, DateTimeOffset At) : DraftInput(At)
+{
+    /// <summary>The answers in words, by slug.</summary>
+    public IReadOnlyDictionary<string, string> Texts { get; init; } = new Dictionary<string, string>();
+}
 
 /// <summary>A merge check ended: the workspaces in phase pr whose branch has no commit outside the base branch.</summary>
 public sealed record MergesChecked(IReadOnlyList<string> MergedIds, DateTimeOffset At) : SourceInput(At);
@@ -375,7 +383,7 @@ public static class InboxReducer
 
         var before = state.Drafts.GetValueOrDefault(sent.WorkspaceId);
         var answers = new Dictionary<string, CardAnswer>(sent.Answers, StringComparer.Ordinal);
-        var after = (before ?? new ReviewDraft(answers)) with { Sent = new SentAnswers(answers, sent.At) };
+        var after = (before ?? new ReviewDraft(answers)) with { Sent = new SentAnswers(answers, sent.At) { Texts = sent.Texts } };
         return SetDraft(state, sent.WorkspaceId, before, after);
     }
 

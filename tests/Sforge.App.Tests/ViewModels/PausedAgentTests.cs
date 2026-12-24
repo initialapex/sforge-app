@@ -189,6 +189,21 @@ public sealed class PausedAgentTests
     }
 
     [Fact]
+    public async Task AnOptionThatTheAgentChanged_IsNotSentAgainAsTheAnswer()
+    {
+        var page = Open(DetailHarness.Open("a"), DetailHarness.Open("b"));
+        await Send(page, "a", "b");
+        EndTurn();
+
+        _s.Reread(Req(open: [DetailHarness.Open("a", options: ["y", "z"]), DetailHarness.Open("b")]));
+
+        Assert.Equal(["b：y"], page.Banner!.NotTakenLines);
+        Assert.False(Card(page, "a").IsNotTaken);
+        await page.ResendAnswersCommand.ExecuteAsync(null);
+        Assert.DoesNotContain("- a（", _s.Conversations.Sent[^1].Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task ACardFollowsItsAnswer_SentTakenLater_NotTaken_Changed()
     {
         var page = Open(DetailHarness.Open("a"), DetailHarness.Open("b"));

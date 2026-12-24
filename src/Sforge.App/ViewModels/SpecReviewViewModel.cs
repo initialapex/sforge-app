@@ -677,6 +677,7 @@ public sealed partial class SpecReviewViewModel : ObservableObject
         var round = _review.Rounds.Count + 1;
         var drafts = _review.Comments.Where(c => c.State == CommentState.Draft).ToList();
         var answers = AnswerCount > 0 ? _group?.Answered() : null;
+        var answerTexts = answers is null ? [] : _group!.TextsOf(answers);
         var overall = string.IsNullOrWhiteSpace(OverallComment) ? null : OverallComment.Trim();
         var waiting = _stopAnswer is null ? _stop : null;
         var resolved = waiting is null ? ResolvedToTell() : [];
@@ -756,7 +757,7 @@ public sealed partial class SpecReviewViewModel : ObservableObject
         // The answers count as sent (open-cards-in-review).
         if (answers is { Count: > 0 })
         {
-            _hub.Apply(new DraftSent(id, answers, now) { Repository = home.Repository });
+            _hub.Apply(new DraftSent(id, answers, now) { Repository = home.Repository, Texts = answerTexts });
         }
 
         DecisionGroupViewModel.ShowSent(_notifications, _localizer, _localizer.Get("review.sent.toast"), home, () => _chat?.Show(id, ChatFocus.End));

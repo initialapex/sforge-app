@@ -245,15 +245,26 @@ public sealed partial class DecisionGroupViewModel : ObservableObject
             card.IsLocked = waitsFor is not null;
             card.LockedText = waitsFor is null ? null : _localizer.Format("wsSpec.locked", waitsFor);
             card.IsReadOnly = !IsAnswerable || card.IsLocked;
-            card.Sync(draft?.Answers.GetValueOrDefault(card.Slug), _sent?.Answers.GetValueOrDefault(card.Slug), sending);
+            card.Sync(draft?.Answers.GetValueOrDefault(card.Slug), SentOf(card), sending);
         }
     }
 
-    /// <summary>The sent answers that the agent did not take, by slug; an option that the agent has removed since is not one.</summary>
+    /// <summary>The sent answers that the agent did not take, by slug, without those whose option it has changed since.</summary>
     internal Dictionary<string, CardAnswer> NotTaken() =>
-        (_sent?.Answers ?? new Dictionary<string, CardAnswer>())
-            .Where(a => _notTaken.Contains(a.Key, StringComparer.Ordinal) && Cards.Any(c => c.Slug == a.Key && c.TextOf(a.Value) is not null))
-            .ToDictionary(StringComparer.Ordinal);
+        Cards.Where(c => _notTaken.Contains(c.Slug, StringComparer.Ordinal) && SentOf(c) is not null)
+            .ToDictionary(c => c.Slug, c => SentOf(c)!, StringComparer.Ordinal);
+
+    /// <summary><paramref name="answers"/> in words, by slug.</summary>
+    internal Dictionary<string, string> TextsOf(IReadOnlyDictionary<string, CardAnswer> answers) =>
+        Cards.Where(c => answers.ContainsKey(c.Slug)).ToDictionary(c => c.Slug, c => c.TextOf(answers[c.Slug]) ?? string.Empty, StringComparer.Ordinal);
+
+    // An option is kept by its place. When the agent has written another one there, the sent answer is not that one.
+    private CardAnswer? SentOf(DecisionCardViewModel card) =>
+        _sent?.Answers.GetValueOrDefault(card.Slug) is { } sent
+        && card.TextOf(sent) is { } text
+        && (!_sent.Texts.TryGetValue(card.Slug, out var was) || was == text)
+            ? sent
+            : null;
 
     /// <summary>The same as "slug：answer" lines, in card order.</summary>
     internal IReadOnlyList<string> NotTakenLines()
@@ -326,7 +337,7 @@ public sealed partial class DecisionGroupViewModel : ObservableObject
 
     /// <summary>The answers that count and differ from the ones last sent: what 送出 review would send anew.</summary>
     internal int UnsentCount =>
-        Answered().Count(a => _sent is null || !_sent.Answers.TryGetValue(a.Key, out var was) || was != a.Value);
+        Cards.Count(c => c.IsAnswered && !c.IsLocked && c.Answer is not null && c.Answer != SentOf(c));
 }
 
 /// <summary>What became of the answers last sent, as far as the app knows (sent-not-waiting decision).</summary>

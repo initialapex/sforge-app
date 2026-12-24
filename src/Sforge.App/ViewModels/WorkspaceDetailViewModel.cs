@@ -808,10 +808,11 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         ResendError = null;
         var (home, id) = (_home, group.WorkspaceId);
         var text = string.Join('\n', [_localizer.Get("review.send.answers"), .. group.LinesOf(answers)]);
+        var texts = group.TextsOf(answers);
         var error = await SendAsync(home, id, text).ConfigureAwait(true);
         if (error is null)
         {
-            _hub.Apply(new DraftSent(id, answers, _time.GetUtcNow()) { Repository = home.Repository });
+            _hub.Apply(new DraftSent(id, answers, _time.GetUtcNow()) { Repository = home.Repository, Texts = texts });
         }
         else if (IsOpen(home, id))
         {
