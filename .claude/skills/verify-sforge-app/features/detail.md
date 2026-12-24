@@ -11,8 +11,8 @@ Header (fixed, above every tab): the title, 「開啟資料夾」 (File Explorer
 worktree), 「開終端機」 (Windows Terminal, or PowerShell when wt is missing, in the worktree, no command) and the red-outlined
 「放棄」 (below), the id, the branch, a type chip, the status banner (below), and the six labelled segments spec..pr
 (a phase outside the six fills none; the current one in the banner's state color). Tab badges:
-規格 "N 待決定" (Open entries) and "定稿" / "確認 N" (a spec stop that waits, `DetailBadge-SpecReview`), 驗收 "N 等你檢查" (manual cases without a result at HEAD, phase verify only) and
-"N 未通過" (cases whose latest result at HEAD is FAIL).
+規格 "N 待決定" (Open entries) and "定稿" / "確認 N" (a spec stop that waits, `DetailBadge-SpecReview`), 驗收 "N 等你檢查" (manual cases that the developer has not judged at HEAD, from phase verify on) and
+"N 不通過" (cases whose latest result at HEAD is FAIL).
 
 Status banner (`DetailBanner`, once the details are read; replaces the old state dot and 現在 card): a 5 px bar, a
 tint and a glyph in the state's color: 執行中 blue ▶, 等你 orange !, 閒置 gray ‖, 已完成 green ✓, 失敗 red ✕. Line 1:
@@ -25,8 +25,9 @@ mockup stop waits -> 等你 "等你審查 mockup v<N>" 「看 mockup」 (the new
 "等你審查規格，準備定稿" (spec-final) or "等你確認 N 個低信心項目" (spec-mid) 「到規格」 (規格 at the first item to
 check); a terminal's agent waits -> 等你 "agent 在終端機等你回覆，請回到終端機", no button; a visiting chat of the
 app waits ([workspaces.md](workspaces.md)) -> 等你 "app 的另一個對話在這個工作區等你回覆" 「看對話」 (that chat); Open entries not locked by `after:`
--> 等你 "等你決定 N 項" 「到規格」, even while an agent works; phase verify with manual cases without a result at HEAD
--> 等你 "等你手動檢查 N 個 case" 「開始驗收」; the app's agent, or a visiting chat, works -> 執行中 "agent 正在工作" 「看對話」 (outlined); a
+-> 等你 "等你決定 N 項" 「到規格」, even while an agent works; from phase verify on, manual cases not judged at HEAD
+-> 等你 "等你手動檢查 N 個 case" 「開始驗收」 (the first card to judge); all judged but the lead not told -> 等你
+"驗收都記下來了，但 lead 還沒收到" 「到驗收」 ([manual-checks.md](manual-checks.md)); the app's agent, or a visiting chat, works -> 執行中 "agent 正在工作" 「看對話」 (outlined); a
 terminal's works -> 執行中 "agent 正在工作（終端機）", no button; neither agent runs a turn but a background subagent of
 the app's session, else of a terminal's session, still runs -> 執行中 "subagent 正在工作" (the app's: 「看對話」; a
 terminal's: no button, timed) and line 2 reads phase · "subagent: <name after the last ':'> - <the Agent call's
@@ -54,12 +55,12 @@ ends, the banner counts no Open entries: neither the chip nor "等你決定 N �
   an entry still in Open, locked: muted, 等「<after>」回答後才能決定, options as text, no answer), Decisions (name,
   decision, why, by), Acceptance (id, level, evidence; the given and numbered steps are commentable lines). Req
   section names stay English in both languages (APP-14), except the Open heading, which reads 待決定 like its chip.
-- 驗收 (read-only in v0.1): 手動 above 自動 (auto and agent cases), in req order. Results: 通過 (PASS or PASS+NOTES
-  at HEAD), 未通過 with its note, 無法判定, "舊結果 · <short commit>" for a result of another commit, 還沒執行; a
-  manual case reads 驗證階段才檢查 outside phase verify and 等你檢查 (with its given and steps) in phase verify when it
-  has no result at HEAD. A shown result carries "<by> · <relative time>". Outside phase verify a hint line says
+- 驗收: 手動 (cards to judge: [manual-checks.md](manual-checks.md)) above 自動 (auto and agent cases), in req order. Results: 通過 (PASS or PASS+NOTES
+  at HEAD), 不通過 with its note, 無法判定, "舊結果 · <short commit>" for a result of another commit, 還沒執行; a
+  manual case reads 驗證階段才檢查 before phase verify and 等你檢查 from then on when the developer has not judged it
+  at HEAD. A shown result carries "<by> · <relative time>". Before phase verify a hint line says
   manual cases are checked in phase verify. A
-  case's note is muted, red only when the result is 未通過.
+  case's note is muted, red only when the result is 不通過.
 
 Markdown (bold, italic, inline code, lists, http/https links that open in the browser; other links, tables, code
 blocks and headings as plain text) renders in Goal, Progress step text and note, Decisions (decision, why), the
@@ -282,7 +283,7 @@ in 待決定 (one hub draft) and goes with 送出 review. Its card in 待決定 
 | `ThreadDecision-<slug>`, `ThreadDecisionState-<slug>`, `ThreadDecisionOption-<slug>-<n>`, `ThreadDecisionOpenLink-<slug>` | An Open entry's card inside its thread (n from 0) and its 也在 待決定 › link |
 | `ThreadDecisionDone-<name>`, `ThreadDecisionDoneLink-<name>`, `OpenCardSource-<slug>` | The receipt in the thread and its link to the Decision; the source link on the card in 待決定 |
 | `ChecksManualTitle`, `ChecksAutoTitle`, `ChecksHint` | 驗收 section titles (hidden when the group has no case) and hint |
-| `Check-<id>`, `CheckResult-<id>`, `CheckBy-<id>`, `CheckNote-<id>`, `CheckEvidence-<id>` | 驗收: a case |
+| `Check-<id>`, `CheckResult-<id>`, `CheckBy-<id>`, `CheckNote-<id>`, `CheckEvidence-<id>` | 驗收: a case; the rest of a manual one: [manual-checks.md](manual-checks.md) |
 | `DetailResultBanner`, `DetailResult`, `DetailClosed`, `DetailReason`, `DetailStopped`, `DetailDuration`, `DetailOpenPr` | Finished only: the result banner and its parts |
 | `OpenCard-<name>`, `OpenCardLocked-<name>` | Finished only: a read-only Open card in `SpecOpenGroup` and its "已結束，不能再回答" |
 | `DecisionSource-<name>`, `CheckEvidenceOpen-<case>`, `ChecksArchiveNote` | Finished only: open the archived meeting record or evidence; the note of an archive without results |

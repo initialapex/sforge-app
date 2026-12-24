@@ -24,7 +24,7 @@ that name too, and a line names a repository whose archive could not be read.
 The state: `WorkspaceAttention.Of` (Sforge.App.Core/Hub) is the one rule of the row, the 總覽 row and the detail page's
 banner. The first that applies: a prompt of the app's agent, its failure, a mockup stop, a spec stop, a visiting or a
 terminal's agent that waits, Open questions that can be answered now (not while the agent itself asks them), manual cases
-without a result at HEAD in phase verify (all 等你, also while an agent works), merged (可以收尾, in 等你), then 執行中, else 閒置.
+not judged at HEAD from phase verify on, their results not told to the lead (all 等你, also while an agent works), merged (可以收尾, in 等你), then 執行中, else 閒置.
 
 Whose agent: `WorkspaceStatus.Of` answers it for that rule, the chip and the time.
 The app's agent while it waits for the developer or has failed, then a terminal's agent that waits, then the app's agent
