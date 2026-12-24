@@ -56,10 +56,10 @@ public sealed partial class PausedAgentViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(SendLabel))]
     private bool _isConfirming;
 
-    /// <summary>What DetailPausedText shows now.</summary>
+    /// <summary>What DetailPausedText shows now; folded, the view leaves out what is more than 3 lines at its width.</summary>
     public string? ShownText => IsExpanded ? Text : TailText;
 
-    /// <summary>True when the folded text leaves something out: only then the toggle shows.</summary>
+    /// <summary>True when <see cref="TailText"/> leaves something out; the view may have to leave out more.</summary>
     public bool IsCut => Text is { } text && AgentPauseTexts.IsCut(text);
 
     /// <summary>顯示全部 or 只看最後幾行 (DetailPausedToggle).</summary>

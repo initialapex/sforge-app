@@ -787,15 +787,17 @@
                                     Visibility="{Binding DataContext.Paused, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource PresenceToVisibilityConverter}}">
                             <Border Style="{StaticResource BannerStrip}" Visibility="{Binding Text, Converter={StaticResource PresenceToVisibilityConverter}}">
                                 <StackPanel>
-                                    <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
-                                                  Focusable="{Binding IsExpanded}" IsTabStop="{Binding IsExpanded}"
-                                                  AutomationProperties.Name="{Binding ShownText, Converter={x:Static md:MarkdownPlainTextConverter.Instance}}">
-                                        <TextBlock FontSize="14" TextWrapping="Wrap" Foreground="{DynamicResource App.Brush.Ink}" md:MarkdownText.Text="{Binding ShownText}"
-                                                   AutomationProperties.AutomationId="DetailPausedText" />
-                                    </ScrollViewer>
+                                    <md:FoldedMarkdown x:Name="PausedText" Text="{Binding ShownText}" TailText="{Binding TailText}" IsTailCut="{Binding IsCut}" IsExpanded="{Binding IsExpanded}">
+                                        <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                                      Focusable="{Binding IsExpanded}" IsTabStop="{Binding IsExpanded}"
+                                                      AutomationProperties.Name="{Binding Content.Text, RelativeSource={RelativeSource Self}}">
+                                            <TextBlock FontSize="14" TextWrapping="Wrap" Foreground="{DynamicResource App.Brush.Ink}"
+                                                       AutomationProperties.AutomationId="DetailPausedText" />
+                                        </ScrollViewer>
+                                    </md:FoldedMarkdown>
                                     <Button Style="{StaticResource MaterialDesignFlatButton}" Height="24" Padding="6,0" Margin="-6,4,0,0" FontSize="12" HorizontalAlignment="Left"
                                             Content="{Binding ToggleText}" Command="{Binding ToggleCommand}"
-                                            Visibility="{Binding IsCut, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                            Visibility="{Binding IsCut, ElementName=PausedText, Converter={StaticResource BooleanToVisibilityConverter}}"
                                             AutomationProperties.AutomationId="DetailPausedToggle" />
                                 </StackPanel>
                             </Border>

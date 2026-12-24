@@ -149,4 +149,36 @@ public sealed class ListHoldTests : IDisposable
 
         Assert.Equal(("paused", last), (Assert.Single(_h.Overview.Workspaces).StateKey, _h.Overview.Workspaces[0].LastText));
     }
+
+    // By position only (paused-no-guess): a place that may be no end of a sentence keeps the whole line.
+    [Theory]
+    [InlineData("I read the code. Both pass. Which one do you want?", "… Which one do you want?")]
+    [InlineData("兩種都通過現有的測試。第一種多約 80 行。你要哪一種？", "… 你要哪一種？")]
+    [InlineData("要繼續嗎？我先停在這裡。", "… 我先停在這裡。")]
+    [InlineData("測試通過。 Which one?", "… Which one?")]
+    [InlineData("Really?! Then stop", "… Then stop")]
+    [InlineData("I released v1.2.0. Is that right?", "… Is that right?")]
+    [InlineData("I changed `a.cs`. 要送出嗎？", "… 要送出嗎？")]
+    [InlineData("Which one? 1. Keep it 2. Drop it", "… 1. Keep it 2. Drop it")]
+    [InlineData("Only one question here?", "Only one question here?")]
+    [InlineData("Use v1.2.0 or 3.5 in a.cs?", "Use v1.2.0 or 3.5 in a.cs?")]
+    [InlineData("See https://example.com/a.b?x=1!y for more", "See https://example.com/a.b?x=1!y for more")]
+    [InlineData("Another name, e.g. x, or i.e. Y?", "Another name, e.g. x, or i.e. Y?")]
+    [InlineData("Ask Dr. Smith or J. Doe, etc. Then?", "Ask Dr. Smith or J. Doe, etc. Then?")]
+    [InlineData("It failed. a.cs is missing", "It failed. a.cs is missing")]
+    [InlineData("你說「好。就這樣？」對嗎", "你說「好。就這樣？」對嗎")]
+    [InlineData("He said \"Stop. Now.\" to me", "He said \"Stop. Now.\" to me")]
+    [InlineData("Done (see a.cs. And b.cs)", "Done (see a.cs. And b.cs)")]
+    [InlineData("Done。👍", "Done。👍")]
+    public async Task ALastLineOfSeveralSentences_ShowsItsLast(string text, string last)
+    {
+        await _h.OpenGroupAsync();
+        _h.Put(A, new Shop("one"));
+        var session = _h.Agent(A, "one");
+        _h.Hub.Apply(new MessageSent(session, "go", Now));
+        _h.Hub.Apply(new ChatEventReceived(new AssistantText(session, text), Now));
+        _h.Hub.Apply(new ChatEventReceived(new TurnCompleted(session, "success", false, text, 0.1m, 0.1m), Now));
+
+        Assert.Equal(last, Assert.Single(_h.Overview.Workspaces).LastText);
+    }
 }

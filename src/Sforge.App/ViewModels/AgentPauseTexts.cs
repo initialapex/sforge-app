@@ -14,9 +14,9 @@ internal static class AgentPauseTexts
     // Without HTML, "List<int>" keeps its type name instead of losing it as a tag.
     private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder().DisableHtml().Build();
 
-    /// <summary>The usage limit, else the last line of what it said (paused-in-lists decision); null without either.</summary>
+    /// <summary>The usage limit, else the end of the last line of what it said (paused-in-lists decision); null without either.</summary>
     public static string? InList(Localizer localizer, TimeProvider time, AgentPause pause) =>
-        pause.Limit is { } limit ? Limit(localizer, time, limit) : LastLine(pause.Text);
+        pause.Limit is { } limit ? Limit(localizer, time, limit) : LastLine(pause.Text) is { } line ? LastSentence.Of(line) : null;
 
     /// <summary>
     /// Which limit is reached and when it resets, or that it did reset (usage-limit, limit-after-reset decisions). A kind

@@ -84,6 +84,89 @@ public sealed class PausedBannerViewTests
         Assert.Null(DetailLayout.Find(view, "DetailPausedToggle"));
     });
 
+    public static TheoryData<string, string, string> LongParagraphs => new()
+    {
+        { string.Join(' ', Enumerable.Range(1, 60).Select(i => $"Sentence {i} of one long paragraph without a line break.")), "Sentence 1 of", "Sentence 60 of one long paragraph without a line break." },
+        { string.Concat(Enumerable.Range(1, 60).Select(i => $"這是沒有換行的長段落的第 {i} 句話，後面還有。")), "這是沒有換行的長段落的第 1 句話", "第 60 句話，後面還有。" },
+        { "https://example.com/" + new string('a', 3000) + "?end", "https://example.com/", "a?end" },
+    };
+
+    [Theory]
+    [MemberData(nameof(LongParagraphs))]
+    public void OneLongParagraph_FoldsToItsLastThreeDisplayedLines_AtEveryWidth(string paragraph, string start, string end) => AppResources.Run(() =>
+    {
+        var page = Paused(paragraph);
+        var view = DetailLayout.Show(page, DetailLayout.Default);
+        var text = (TextBlock)DetailLayout.Element(view, "DetailPausedText");
+
+        foreach (var width in new[] { DetailLayout.Default, DetailLayout.Smallest, DetailLayout.Narrow, DetailLayout.Default })
+        {
+            DetailLayout.Place(view, width, 1400);
+            Assert.StartsWith("… ", text.Text, StringComparison.Ordinal);
+            Assert.EndsWith(end, text.Text, StringComparison.Ordinal);
+            Assert.Equal(3, LinesOf(text));
+            Assert.NotNull(DetailLayout.Find(view, "DetailPausedToggle"));
+        }
+
+        page.Paused!.ToggleCommand.Execute(null);
+        DetailLayout.Place(view, DetailLayout.Default, 1401);
+        Assert.StartsWith(start, text.Text, StringComparison.Ordinal);
+        Assert.EndsWith(end, text.Text, StringComparison.Ordinal);
+        Assert.NotNull(DetailLayout.Find(view, "DetailPausedToggle"));
+
+        page.Paused.ToggleCommand.Execute(null);
+        DetailLayout.Place(view, DetailLayout.Default, 1400);
+        Assert.Equal(3, LinesOf(text));
+    });
+
+    [Fact]
+    public void ATextThatFitsOnlyAWidePage_IsWholeThere_AndFoldsOnANarrowOne() => AppResources.Run(() =>
+    {
+        var whole = string.Join(' ', Enumerable.Range(1, 5).Select(i => $"Sentence {i} of one paragraph."));
+        var view = DetailLayout.Show(Paused(whole), DetailLayout.Default);
+        var text = (TextBlock)DetailLayout.Element(view, "DetailPausedText");
+        Assert.Equal((whole, null), (text.Text, DetailLayout.Find(view, "DetailPausedToggle")));
+
+        DetailLayout.Place(view, DetailLayout.Smallest, 1400);
+        Assert.StartsWith("… ", text.Text, StringComparison.Ordinal);
+        Assert.NotNull(DetailLayout.Find(view, "DetailPausedToggle"));
+
+        DetailLayout.Place(view, DetailLayout.Default, 1400);
+        Assert.Equal((whole, null), (text.Text, DetailLayout.Find(view, "DetailPausedToggle")));
+    });
+
+    [Fact]
+    public void AFoldedText_KeepsItsMarkdown_StartsAtAWord_AndIsReadAsItShows() => AppResources.Run(() =>
+    {
+        var view = DetailLayout.Show(
+            Paused("**" + string.Join(' ', Enumerable.Range(100, 200).Select(i => $"word{i}")) + "** `a.cs` or [this](https://example.com)?"), DetailLayout.Default);
+        var text = (TextBlock)DetailLayout.Element(view, "DetailPausedText");
+
+        Assert.Matches("^… word[0-9]{3} ", text.Text);
+        Assert.EndsWith("word299 a.cs or this?", text.Text, StringComparison.Ordinal);
+        Assert.Single(text.Inlines.OfType<System.Windows.Documents.Bold>());
+        Assert.Single(text.Inlines.OfType<System.Windows.Documents.Hyperlink>());
+        Assert.Equal(text.Text, new System.Windows.Automation.Peers.TextBlockAutomationPeer(text).GetName());
+        var scroller = DetailLayout.Descendants(view).OfType<ScrollViewer>().Single(s => ReferenceEquals(s.Content, text));
+        Assert.Equal(text.Text, System.Windows.Automation.AutomationProperties.GetName(scroller));
+    });
+
+    [Fact]
+    public void LinesThatWereLeftOut_ShowAsAnEllipsis() => AppResources.Run(() =>
+    {
+        var view = DetailLayout.Show(Paused("One.\nTwo.\nThree.\nFour?"), DetailLayout.Default);
+
+        var text = (TextBlock)DetailLayout.Element(view, "DetailPausedText");
+        Assert.StartsWith("… Two.", text.Text, StringComparison.Ordinal);
+        Assert.Equal(3, LinesOf(text));
+    });
+
+    private static int LinesOf(TextBlock text)
+    {
+        text.ContentEnd.GetLineStartPosition(-1000, out var before);
+        return 1 - before;
+    }
+
     [Fact]
     public void WithoutAStop_NothingOfItShows() => AppResources.Run(() =>
     {
