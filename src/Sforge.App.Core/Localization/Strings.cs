@@ -856,6 +856,8 @@ public static class Strings
         ("notice.several",       "{0} 個工作區在等你",                 "{0} workspace waits for you|{0} workspaces wait for you"),
         ("notice.questions",     "{0}（共 {1} 題）",                   "{0} ({1} questions)"),
         ("notice.handled",       "這題已處理",                         "This is already handled"),
+        ("notice.interrupted",   "這題不用回答了：sforge 中斷時，提問的 agent 也停止了", "No answer is needed: the agent that asked stopped when sforge was interrupted"),
+        ("notice.unsaved",       "這個專案組還沒儲存，所以沒有換頁。儲存或取消後，再從清單開啟", "This group is not saved, so the page stayed. Save or cancel it, then open the item from the list"),
         ("notice.ended",         "這個工作區已結束",                   "That workspace has ended"),
 
         // One app per data folder

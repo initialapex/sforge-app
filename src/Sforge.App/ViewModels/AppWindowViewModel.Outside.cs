@@ -23,6 +23,9 @@ public partial class AppWindowViewModel
     /// <summary>How many agents work or wait in this app; may be read on any thread.</summary>
     public int AgentsWorking => AgentsAtWork();
 
+    /// <summary>True while the page holds changes that are not saved: nothing from outside may take it away.</summary>
+    public bool HasUnsavedChanges => Page is GroupEditorViewModel { HasChanges: true };
+
     /// <summary>Asks the View to bring the window to the front.</summary>
     public void Show() => ShowRequested?.Invoke(this, EventArgs.Empty);
 
@@ -31,6 +34,16 @@ public partial class AppWindowViewModel
     {
         ArgumentNullException.ThrowIfNull(request);
         Show();
+        if (HasUnsavedChanges)
+        {
+            if (request is not { Repo: null, Group: null })
+            {
+                notifications?.Show(localizer.Get("notice.unsaved"));
+            }
+
+            return;
+        }
+
         if (request.Group is { } id && Group?.Id != id && groups?.Store.Load().FirstOrDefault(g => g.Id == id) is { } group)
         {
             await OpenGroupAsync(group, request.Repo).ConfigureAwait(true);

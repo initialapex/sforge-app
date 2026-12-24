@@ -1,6 +1,7 @@
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Instance;
 using Sforge.App.Core.Review;
+using Sforge.App.Core.Setup;
 using Sforge.App.Tests.Fakes;
 using Sforge.App.ViewModels;
 using static Sforge.App.Tests.Fakes.OneListHarness;
@@ -99,6 +100,46 @@ public sealed class WaitingNoticesEdgeTests : IDisposable
         Assert.Same(_h.App.Detail, _h.App.Shell.CurrentViewModel);
         Assert.Equal(("b", DetailTab.Spec), (_h.App.Detail.WorkspaceId, _h.App.Detail.SelectedTab));
         Assert.Empty(_h.Messages.Messages);
+    }
+
+    [Fact]
+    public async Task AQuestionOfAnInterruptedRun_IsNotCalledHandled()
+    {
+        string argument;
+        using (var last = new NoticeHarness())
+        {
+            await last.StartSingleAsync(new Shop("a"));
+            last.App.AskQuestion(last.App.Agent(A, "a"));
+            last.Settle();
+            argument = Assert.Single(last.Windows.Popped).Argument;
+        }
+
+        await _h.StartSingleAsync(new Shop("a"));
+        await _h.Notices.OpenAsync(argument);
+
+        Assert.Equal("a", _h.App.Detail.WorkspaceId);
+        Assert.Equal(_h.App.Localizer.Get("notice.interrupted"), Assert.Single(_h.Messages.Messages));
+    }
+
+    [Fact]
+    public async Task AGroupThatIsNotSaved_IsNotTakenAway()
+    {
+        await _h.StartSingleAsync(new Shop("a"));
+        _h.App.Put(A, new Shop("a") { Questions = 1 });
+        _h.Settle();
+        var editor = new GroupEditorViewModel(
+            null, _h.App.Store, new RecentFolders(@"C:\data", _h.App.Files), new FakeFolderPicker(), _h.App.Files, _h.App.Localizer);
+        _h.App.Window.Page = editor;
+        Assert.False(_h.App.Window.HasUnsavedChanges);
+        editor.Name = "tools";
+
+        await _h.Notices.OpenAsync(Assert.Single(_h.Windows.Popped).Argument);
+        await _h.App.Window.OpenRequestAsync(new LaunchRequest(B, null));
+
+        Assert.Same(editor, _h.App.Window.Page);
+        Assert.Equal(A, _h.App.Window.RepositoryPath);
+        Assert.Equal(2, _h.WindowShown);
+        Assert.Equal(_h.App.Localizer.Get("notice.unsaved"), Assert.Single(_h.Messages.Messages));
     }
 
     [Fact]

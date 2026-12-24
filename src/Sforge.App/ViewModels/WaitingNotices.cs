@@ -46,6 +46,7 @@ public sealed partial class WaitingNotices(
     private readonly Dictionary<string, Told> _alone = new(StringComparer.Ordinal);
     private readonly List<Told> _several = [];
 
+    private readonly Guid _run = Guid.NewGuid();
     private string? _scope;
     private ITimer? _timer;
     private bool _isFollowing;
@@ -109,6 +110,12 @@ public sealed partial class WaitingNotices(
             return;
         }
 
+        if (window.HasUnsavedChanges)
+        {
+            messages.Show(localizer.Get("notice.unsaved"));
+            return;
+        }
+
         DropClicked(about);
         var wasOpen = _scope is not null && _watches.ContainsKey(about.Repository);
         if (!await window.EnsureOpenAsync(about.Group, about.Repository).ConfigureAwait(true))
@@ -159,7 +166,9 @@ public sealed partial class WaitingNotices(
         await window.OpenTargetAsync(target, matter).ConfigureAwait(true);
         if (!isWaiting)
         {
-            messages.Show(localizer.Get("notice.handled"));
+            // Nobody answered a prompt of an app that was killed: its agent ended with it.
+            var isInterrupted = about.Run != _run && WaitingMatters.IsPrompt(matter);
+            messages.Show(localizer.Get(isInterrupted ? "notice.interrupted" : "notice.handled"));
         }
     }
 
@@ -449,6 +458,7 @@ public sealed partial class WaitingNotices(
                 Workspace = row.WorkspaceId,
                 Session = row.SessionId ?? (matter.Item is null ? null : WorkRows.SessionOf(matter.Item)),
                 Matter = matter.Key,
+                Run = _run,
             }.ToString(),
             isQuiet));
     }

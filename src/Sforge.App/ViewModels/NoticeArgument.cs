@@ -25,6 +25,9 @@ internal sealed record NoticeArgument(string Repository)
 
     public Guid? Session { get; init; }
 
+    /// <summary>The run of the app that showed the notice: the prompts of another run ended with it.</summary>
+    public Guid Run { get; init; }
+
     /// <summary>The key of the matter (<see cref="Core.Hub.WaitingMatter"/>).</summary>
     public string? Matter { get; init; }
 

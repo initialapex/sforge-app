@@ -12,6 +12,8 @@ public sealed record WaitingMatter(string Key, InboxItem? Item);
 /// <summary>Tells the things that wait apart, so that a new one is known from one that was there before (notice-rules-detail decision).</summary>
 public static class WaitingMatters
 {
+    private const string PromptPrefix = "prompt:";
+
     /// <summary>
     /// What waits in the row, most urgent first. A merged branch is left out (merged-notice decision), and so is the wait of
     /// another workspace's chat, which that chat's own row has.
@@ -57,6 +59,13 @@ public static class WaitingMatters
         }
     }
 
+    /// <summary>True for the key of a question or a permission that an agent of the app waits on.</summary>
+    public static bool IsPrompt(string key)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        return key.StartsWith(PromptPrefix, StringComparison.Ordinal);
+    }
+
     /// <summary>The key of one Open entry.</summary>
     public static string CardKey(string workspaceId, OpenView card)
     {
@@ -66,7 +75,7 @@ public static class WaitingMatters
 
     private static IEnumerable<WaitingMatter> Of(InboxItem item) => item switch
     {
-        PermissionItem prompt => [new("prompt:" + prompt.Permission.Ask.RequestId, item)],
+        PermissionItem prompt => [new(PromptPrefix + prompt.Permission.Ask.RequestId, item)],
         FailedSessionItem { Session: var session } => [new(string.Create(CultureInfo.InvariantCulture, $"failed:{session.SessionId:D}:{session.At.UtcTicks}"), item)],
         ReviewStopItem { Stop: var stop } => [new(string.Create(CultureInfo.InvariantCulture, $"stop:{item.WorkspaceId}:{stop.Id}:{stop.Round}"), item)],
         DecisionGroupItem group => group.Cards.Select(c => new WaitingMatter(CardKey(group.Workspace.Id, c), item)),
