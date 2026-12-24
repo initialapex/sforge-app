@@ -820,6 +820,7 @@ public static class Strings
         ("ask.sending",          "送出中…",                            "Sending…"),
         ("ask.missing",          "還有 {0} 題沒回答",                  "{0} question not answered yet|{0} questions not answered yet"),
         ("ask.sendError",        "無法送出：{0}",                      "Could not send: {0}"),
+        ("ask.notReceived",      "agent 沒有收到",                     "the agent did not get it"),
         ("ask.headerSep",        "、",                                 ", "),
         ("ask.headersMore",      "{0}等",                              "{0}, …"),
         ("chat.ask.answered",    "你回答了",                           "You answered"),

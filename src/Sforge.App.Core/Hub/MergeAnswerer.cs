@@ -6,11 +6,12 @@ namespace Sforge.App.Core.Hub;
 /// Answers a PR or MR card for the developer (auto-answer-on-merge): once the merge check lists the workspace merged
 /// while its app session waits on the card, it answers option 1 once, marked <see cref="PermissionAnswer.ByApp"/>.
 /// <paramref name="post"/> runs the answer after the hub change that triggered it, never inside it.
+/// With <paramref name="desk"/> the answer goes through it, so one that the developer picked at the same time is not sent too.
 /// </summary>
 public sealed class MergeAnswerer : IDisposable
 {
     private readonly ForgeHub _hub;
-    private readonly IAgentSessions _sessions;
+    private readonly Func<string, PermissionAnswer, bool> _answer;
     private readonly Action<Action> _post;
 
     // The requests answered once already: a merged list that arrives again while the answer is out answers nothing.
@@ -21,9 +22,8 @@ public sealed class MergeAnswerer : IDisposable
     {
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(sessions);
-        _ = desk;
         _hub = hub;
-        _sessions = sessions;
+        _answer = desk is null ? sessions.AnswerPermission : desk.Answer;
         _post = post ?? DefaultPost(SynchronizationContext.Current);
         hub.Changed += OnHubChanged;
         Observe(hub.State);
@@ -84,7 +84,7 @@ public sealed class MergeAnswerer : IDisposable
 
                 var requestId = pending.Ask.RequestId;
                 var answer = PermissionAnswer.Answered(new Dictionary<string, string>(StringComparer.Ordinal) { [card.Question] = card.MergedLabel }) with { ByApp = true };
-                _post(() => _sessions.AnswerPermission(requestId, answer));
+                _post(() => _answer(requestId, answer));
             }
         }
     }
