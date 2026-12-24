@@ -887,6 +887,7 @@ public static class Strings
 
         // Windows notices of what begins to wait
         ("notice.several",       "{0} 個工作區在等你",                 "{0} workspace waits for you|{0} workspaces wait for you"),
+        ("notice.severalStopped", "{0} 個工作區在等你或停下來了",       "{0} workspace waits for you or stopped|{0} workspaces wait for you or stopped"),
         ("notice.questions",     "{0}（共 {1} 題）",                   "{0} ({1} questions)"),
         ("notice.handled",       "這題已處理",                         "This is already handled"),
         ("notice.interrupted",   "這題不用回答了：sforge 中斷時，提問的 agent 也停止了", "No answer is needed: the agent that asked stopped when sforge was interrupted"),

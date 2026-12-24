@@ -35,11 +35,17 @@ public sealed partial class WaitingNotices(
     // Workspaces that begin to wait within this time share one notice.
     private static readonly TimeSpan Together = TimeSpan.FromSeconds(2);
 
+    // An agent that stopped without asking anything often goes on by itself; after this long it does not (quiet-stop-notice).
+    private static readonly TimeSpan Quiet = TimeSpan.FromMinutes(1);
+
     // A click that has to open the repository first waits this long for its first read, and for the sessions of the last run.
     private static readonly TimeSpan ReadLimit = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan RestoreLimit = TimeSpan.FromSeconds(5);
 
     private readonly Dictionary<string, Watch> _watches = new(RepositoryPaths.Comparer);
+
+    // The agents that stopped without asking anything, and since when, the longest first.
+    private readonly List<(Told Stop, long Since)> _stopped = [];
 
     // What began to wait and is not told yet, what has a notice of its own (by tag), and what the notice of several is about.
     private readonly List<Told> _begun = [];
@@ -49,6 +55,7 @@ public sealed partial class WaitingNotices(
     private readonly Guid _run = Guid.NewGuid();
     private string? _scope;
     private ITimer? _timer;
+    private ITimer? _quietTimer;
     private bool _isFollowing;
 
     // Completes at the next change of what is watched.
@@ -71,7 +78,8 @@ public sealed partial class WaitingNotices(
         }
 
         _isFollowing = true;
-        _timer = time.CreateTimer(_ => (post ?? (action => action()))(TellBegun), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        _timer = TimerFor(TellBegun);
+        _quietTimer = TimerFor(TellQuiet);
         hub.Changed += OnHubChanged;
         window.PropertyChanged += OnWindowChanged;
         window.CloseConfirmed += OnCloseConfirmed;
@@ -97,6 +105,7 @@ public sealed partial class WaitingNotices(
         window.CloseConfirmed -= OnCloseConfirmed;
         notices.Clicked -= OnClicked;
         _timer?.Dispose();
+        _quietTimer?.Dispose();
         Forget();
         notices.Clear();
     }
@@ -172,7 +181,11 @@ public sealed partial class WaitingNotices(
         }
     }
 
-    partial void OnIsPausedChanged(bool value) => _begun.Clear();
+    partial void OnIsPausedChanged(bool value)
+    {
+        _begun.Clear();
+        _stopped.Clear();
+    }
 
     partial void OnNamesOnlyChanged(bool value)
     {
@@ -185,6 +198,9 @@ public sealed partial class WaitingNotices(
             // The choice holds for this run.
         }
     }
+
+    private ITimer TimerFor(Action action) =>
+        time.CreateTimer(_ => (post ?? (a => a()))(action), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
 
     private static bool IsRead(HubState state) => state.Loaded && state.Workspaces.All(w => w.Path.Length == 0 || state.Details.ContainsKey(w.Id));
 
@@ -299,19 +315,83 @@ public sealed partial class WaitingNotices(
                 }
             }
 
-            if (tells && begun.Count > 0 && !IsPaused && !IsVisible(repository, slice, row))
+            // A stop behind something that waits is no news either, and no wait: its notice goes.
+            if (row is { IsWaiting: true, Pause: null } && StopBehind(slice, row) is { } stop)
+            {
+                known.Add(stop);
+            }
+
+            if (!tells || begun.Count == 0 || IsPaused)
+            {
+                continue;
+            }
+
+            if (row.Pause is not null)
+            {
+                BeginStop(new Told(RowKey(repository, row), repository, [.. begun.Where(k => !watch.ToldStops.Contains(k))]));
+            }
+            else if (!IsVisible(repository, slice, row))
             {
                 Begin(RowKey(repository, row), repository, begun);
             }
-
-            // quiet-stop-notice: a row in waiting-truth's neutral state (its agent stopped without a stop point) starts its
-            // 60 s here, and ends them when it leaves that state. Not there yet: it needs the state of fix/waiting-truth.
         }
 
         (watch.Known, watch.Waiting) = (known, waiting);
         watch.IsListed |= IsListOf(input, state, repository);
         watch.IsRead |= watch.IsListed && IsRead(slice);
     }
+
+    // The stop that the row would show if nothing waited in it.
+    private static string? StopBehind(HubState slice, WorkRow row)
+    {
+        var session = row.SessionId ?? (row.WorkspaceId is { } id ? WorkspaceSessions.Find(slice, id)?.SessionId : null);
+        return session is { } key && slice.Transcripts.GetValueOrDefault(key)?.Pause is { } pause
+            ? WaitingMatters.Of(row with { Section = null, Item = null, Others = [], Pause = pause })[0].Key
+            : null;
+    }
+
+    private void BeginStop(Told stop)
+    {
+        if (stop.Matters.Count == 0)
+        {
+            return;
+        }
+
+        _stopped.Add((stop, time.GetTimestamp()));
+        if (_stopped.Count == 1)
+        {
+            _quietTimer?.Change(Quiet + Together, Timeout.InfiniteTimeSpan);
+        }
+    }
+
+    // Tells the agents that stayed stopped for the whole time, once each. It comes a little later than the first one's minute,
+    // so that those that stopped together share one notice.
+    private void TellQuiet()
+    {
+        if (_isFollowing && _stopped.Count > 0 && LeftOf(_stopped[0].Since) <= TimeSpan.Zero)
+        {
+            foreach (var (stop, _) in _stopped.Where(s => time.GetElapsedTime(s.Since) >= Quiet).ToList())
+            {
+                _watches[stop.Repository].ToldStops.UnionWith(stop.Matters);
+                Begin(stop.Row, stop.Repository, [.. stop.Matters]);
+            }
+
+            _stopped.RemoveAll(s => time.GetElapsedTime(s.Since) >= Quiet);
+            TellBegun();
+        }
+
+        if (_isFollowing && _stopped.Count > 0)
+        {
+            // A timer counts whole milliseconds.
+            _quietTimer?.Change(LeftOf(_stopped[0].Since) + TimeSpan.FromMilliseconds(1), Timeout.InfiniteTimeSpan);
+        }
+    }
+
+    private TimeSpan LeftOf(long since) => Quiet + Together - time.GetElapsedTime(since);
+
+    // A stop is told only while the main window is not in front, whatever its page shows (quiet-stop-notice decision).
+    private bool IsSeen(string repository, HubState slice, WorkRow row) =>
+        row.Pause is not null ? foreground.IsForeground : IsVisible(repository, slice, row);
 
     // 看得到: the main window is in front and its page shows the row, or its workspace or chat (notice-rules-detail decision).
     private bool IsVisible(string repository, HubState slice, WorkRow row)
@@ -353,7 +433,7 @@ public sealed partial class WaitingNotices(
 
     private void TellBegun()
     {
-        var begun = _begun.Where(b => Find(b) is { } found && !IsVisible(b.Repository, found.State, found.Row)).ToList();
+        var begun = _begun.Where(b => Find(b) is { } found && !IsSeen(b.Repository, found.State, found.Row)).ToList();
         _begun.Clear();
         if (!_isFollowing || begun.Count == 0)
         {
@@ -386,6 +466,7 @@ public sealed partial class WaitingNotices(
 
     private void TakeAwayHandled()
     {
+        _stopped.RemoveAll(s => IsHandled(s.Stop));
         _begun.RemoveAll(IsHandled);
         foreach (var tag in _alone.Where(p => IsHandled(p.Value)).Select(p => p.Key).ToList())
         {
@@ -433,7 +514,7 @@ public sealed partial class WaitingNotices(
         var names = string.Join(localizer.Get("ask.headerSep"), _several.Take(NamesShown).Select(NameOf));
         notices.Show(new WindowsNotice(
             SeveralTag,
-            localizer.Format("notice.several", _several.Count),
+            localizer.Format(_several.Exists(s => s.Matters.Any(WaitingMatters.IsStop)) ? "notice.severalStopped" : "notice.several", _several.Count),
             _several.Count > NamesShown ? localizer.Format("ask.headersMore", names) : names,
             new NoticeArgument(_several[0].Repository) { Group = window.Group?.Id }.ToString(),
             isQuiet));
@@ -491,6 +572,7 @@ public sealed partial class WaitingNotices(
     private void Forget()
     {
         _watches.Clear();
+        _stopped.Clear();
         _begun.Clear();
         _alone.Clear();
         _several.Clear();
@@ -535,6 +617,9 @@ public sealed partial class WaitingNotices(
         public HashSet<string> Known { get; set; } = [];
 
         public HashSet<string> Waiting { get; set; } = [];
+
+        /// <summary>The stops whose minute is over: the same one is not told again after the agent was at work in between.</summary>
+        public HashSet<string> ToldStops { get; } = [];
 
         /// <summary>True once a list arrived after the repository was opened.</summary>
         public bool IsListed { get; set; }

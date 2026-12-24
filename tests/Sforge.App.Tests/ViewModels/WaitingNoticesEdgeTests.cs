@@ -1,3 +1,4 @@
+using Sforge.App.Core.Chat;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Instance;
 using Sforge.App.Core.Review;
@@ -100,6 +101,114 @@ public sealed class WaitingNoticesEdgeTests : IDisposable
         Assert.Same(_h.App.Detail, _h.App.Shell.CurrentViewModel);
         Assert.Equal(("b", DetailTab.Spec), (_h.App.Detail.WorkspaceId, _h.App.Detail.SelectedTab));
         Assert.Empty(_h.Messages.Messages);
+    }
+
+    [Fact]
+    public async Task AStop_IsTakenAway_WhenTheAgentGoesOn_AndDoesNotCount()
+    {
+        await _h.StartSingleAsync(new Shop("a"));
+        var session = Working("a");
+        Stop(session);
+        Assert.Equal(_h.App.Localizer.Get("wsSummary.now.stopped"), Assert.Single(_h.Windows.Current).Text);
+        Assert.Equal(0, _h.Count.Count);
+
+        _h.App.Hub.Apply(new MessageSent(session, "go on", Now));
+        Assert.Empty(_h.Windows.Current);
+
+        // The end of the next turn is another stop.
+        _h.App.Hub.Apply(new ChatEventReceived(new TurnCompleted(session, "success", false, "ok", 0.1m, 0.1m), Now.AddMinutes(5)));
+        _h.App.Time.Advance(TimeSpan.FromSeconds(63));
+        Assert.Equal(2, _h.Windows.Popped.Count);
+    }
+
+    [Fact]
+    public async Task AStopThatBecomesAQuestion_IsToldAsTheQuestionOnly()
+    {
+        await _h.StartSingleAsync(new Shop("a"));
+        _h.App.EndTurn(Working("a"));
+        _h.App.Time.Advance(TimeSpan.FromSeconds(30));
+
+        _h.App.Put(A, new Shop("a") { Stop = ReviewStopKind.SpecFinal });
+        _h.App.Time.Advance(TimeSpan.FromMinutes(2));
+        Assert.NotEqual(_h.App.Localizer.Get("wsSummary.now.stopped"), Assert.Single(_h.Windows.Popped).Text);
+
+        // The old stop shows again once the review is over; it is no news.
+        _h.App.Put(A, new Shop("a"));
+        _h.App.Time.Advance(TimeSpan.FromMinutes(2));
+        Assert.Single(_h.Windows.Popped);
+    }
+
+    [Fact]
+    public async Task StopsAtDifferentTimes_HaveAMinuteEach()
+    {
+        await _h.StartSingleAsync(new Shop("a"), new Shop("b"));
+        _h.App.EndTurn(Working("a"));
+        _h.App.Time.Advance(TimeSpan.FromSeconds(30));
+        _h.App.EndTurn(Working("b"));
+
+        _h.App.Time.Advance(TimeSpan.FromSeconds(33));
+        Assert.Equal("Title a", Assert.Single(_h.Windows.Popped).Title);
+        _h.App.Time.Advance(TimeSpan.FromSeconds(30));
+        Assert.Equal(["Title a", "Title b"], _h.Windows.Popped.Select(n => n.Title));
+    }
+
+    [Fact]
+    public async Task StopsTogether_AreNotSaidToWait_AndTheClickOpensTheWorkspace()
+    {
+        await _h.StartSingleAsync(new Shop("a"), new Shop("b"));
+        _h.App.EndTurn(Working("a"));
+        var b = Working("b");
+        Stop(b);
+        Assert.Equal(_h.App.Localizer.Format("notice.severalStopped", 2), Assert.Single(_h.Windows.Popped).Title);
+
+        _h.App.Hub.Apply(new MessageSent(b, "go on", Now));
+        await _h.Notices.OpenAsync(Assert.Single(_h.Windows.Current).Argument);
+
+        Assert.Equal("a", _h.App.Detail.WorkspaceId);
+        Assert.Empty(_h.Messages.Messages);
+        Assert.Empty(_h.Windows.Current);
+    }
+
+    [Fact]
+    public async Task AStopWhilePaused_IsNotTold()
+    {
+        await _h.StartSingleAsync(new Shop("a"));
+        _h.App.EndTurn(Working("a"));
+        _h.Notices.IsPaused = true;
+        _h.App.Time.Advance(TimeSpan.FromSeconds(30));
+        _h.Notices.IsPaused = false;
+
+        _h.App.Time.Advance(TimeSpan.FromMinutes(2));
+
+        Assert.Empty(_h.Windows.Popped);
+    }
+
+    [Fact]
+    public async Task AStopThatWasTold_IsNotToldAgain_AfterATurnThatOnlyTookANotification()
+    {
+        await _h.StartSingleAsync(new Shop("a"));
+        var session = Working("a");
+        Stop(session);
+
+        _h.App.Hub.Apply(new ChatEventReceived(new SessionInitialized(session, session.ToString("D"), "model"), Now));
+        Assert.Empty(_h.Windows.Current);
+        _h.App.Hub.Apply(new ChatEventReceived(new TurnCompleted(session, "success", false, null, 0.1m, 0.1m) { Empty = true }, Now.AddMinutes(5)));
+        _h.App.Time.Advance(TimeSpan.FromMinutes(2));
+
+        Assert.Single(_h.Windows.Popped);
+    }
+
+    private Guid Working(string workspace)
+    {
+        var session = _h.App.Agent(A, workspace);
+        _h.App.Hub.Apply(new MessageSent(session, "go", Now));
+        return session;
+    }
+
+    private void Stop(Guid session)
+    {
+        _h.App.EndTurn(session);
+        _h.App.Time.Advance(TimeSpan.FromSeconds(63));
     }
 
     [Fact]
