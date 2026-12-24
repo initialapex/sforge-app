@@ -375,8 +375,18 @@
                                                 <Setter Property="Grid.Row" Value="2" />
                                                 <Setter Property="Margin" Value="0,6,0,0" />
                                             </DataTrigger>
+                                            <!-- 復原 is short and stays beside the text: the rows below do not move when a countdown starts. -->
+                                            <DataTrigger Binding="{Binding Countdown, Converter={StaticResource PresenceToVisibilityConverter}}" Value="Visible">
+                                                <Setter Property="Grid.Column" Value="2" />
+                                                <Setter Property="Grid.ColumnSpan" Value="1" />
+                                                <Setter Property="Grid.Row" Value="0" />
+                                                <Setter Property="Margin" Value="0" />
+                                            </DataTrigger>
                                             <!-- The space before the first button is not needed on its own line, and here two long ones need it. -->
                                             <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=views:KeptItemsControl}}" Value="True">
+                                                <Setter Property="Grid.Column" Value="0" />
+                                                <Setter Property="Grid.ColumnSpan" Value="4" />
+                                                <Setter Property="Grid.Row" Value="2" />
                                                 <Setter Property="Margin" Value="-8,6,0,0" />
                                             </DataTrigger>
                                         </Style.Triggers>

@@ -33,6 +33,9 @@ public abstract record WorkRowView
     /// <summary>The most urgent matter, or that the agent stopped; null when neither is.</summary>
     public string? ReasonText { get; init; }
 
+    /// <summary>The reason is an answer that did not reach the agent.</summary>
+    public bool HasSendError { get; init; }
+
     /// <summary>"另有 …", and answers that the agent did not take; null without either.</summary>
     public string? OtherText { get; init; }
 
@@ -183,6 +186,7 @@ public sealed class WorkRowActions(
             StateText = countdown is null ? WorkRowTexts.State(localizer, row) : localizer.Get("ask.willSendState"),
             IsWaiting = row.IsWaiting,
             ReasonText = error is null ? WorkRowTexts.Reason(localizer, row) : localizer.Format("ask.rowError", localizer.Get(error)),
+            HasSendError = error is not null,
             Countdown = countdown,
             OtherText = WorkRowTexts.Others(localizer, row),
             LastText = row.Pause is { } pause ? AgentPauseTexts.InList(localizer, time, pause) : null,
