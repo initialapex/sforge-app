@@ -1454,13 +1454,26 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         var baseBranch = req.Frontmatter.GetValueOrDefault("base");
         var shown = AgentCards.ToDictionary(c => c.RequestId, StringComparer.Ordinal);
         List<AgentCardViewModel> cards = [];
-        foreach (var pending in state.Permissions.Where(p => p.Ask.SessionId == session.SessionId))
+        var hasNewRefusal = false;
+        foreach (var pending in state.Permissions.Concat(state.Refused).Where(p => p.Ask.SessionId == session.SessionId).OrderBy(p => p.At))
         {
             var item = new PermissionItem(pending, workspaceId);
             var card = shown.GetValueOrDefault(pending.Ask.RequestId) ?? (pending.Ask.Questions is null
-                ? new PermissionItemViewModel(item, _sessions!, _localizer, _time)
+                ? new PermissionItemViewModel(item, _sessions!, _localizer, _time, DismissRefused)
                 : new QuestionItemViewModel(item, _sessions!, _localizer, new MergeTarget(branch, baseBranch), _links));
             card.TimeText = WorkspacesViewModel.Ago(_localizer, _time, pending.At);
+            if (card is PermissionItemViewModel { IsRefused: false } prompt && state.Refused.Contains(pending))
+            {
+                prompt.MarkRefused();
+                hasNewRefusal = !_isOpening;
+            }
+
+            if (hasNewRefusal && card is IArriving moved)
+            {
+                // The second click of a double click on 允許 must not press 關閉, nor a card below that moved with the change.
+                moved.Arrival.Arrive();
+            }
+
             cards.Add(card);
         }
 
@@ -1475,6 +1488,9 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             : Receipt is { } same && same.RequestId == answered.Ask.RequestId ? same
             : ReceiptOf(answered, baseBranch);
     }
+
+    // 關閉: the prompt leaves this page and the chat panel (refused-in-hub).
+    private void DismissRefused(string requestId) => _hub.Apply(new RefusedPermissionDismissed(requestId, _time.GetUtcNow()));
 
     // 你回答了, or app 已替你回答 <header> 卡 with when it saw the merge (receipt decision); one "header → answer" per question.
     private ReceiptViewModel ReceiptOf(AnsweredQuestions answered, string? baseBranch)
