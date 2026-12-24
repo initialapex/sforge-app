@@ -39,4 +39,72 @@ public sealed class NarrowPermissionFailureTests
 
         Assert.True(browser.ActualWidth >= 1 && browser.ActualHeight >= 1, $"The browser has {browser.RenderSize}.");
     });
+
+    [Theory]
+    [InlineData(Smallest, false)]
+    [InlineData(Smallest, true)]
+    [InlineData(Narrow, true)]
+    public void ALongLastLine_LeavesTheMockupRoom(double width, bool hasError) => AppResources.Run(() =>
+    {
+        var s = new StopHarness();
+        s.Stops.Write(Worktree, MockupStop(2));
+        s.Workspace(Req());
+        s.Hub.Apply(new AgentSessionEnded(S1, false, 3, "first\n" + LongLine, Now));
+        var page = s.Page();
+        page.SelectTabCommand.Execute(DetailTab.Sketch);
+        if (hasError)
+        {
+            Assert.IsType<MockupViewModel>(page.Sketch.SelectedMockup).AcceptErrorText = new Localizer(AppLocale.TraditionalChinese).Format(
+                "mockup.accept.error",
+                @"claude could not be started: An error occurred trying to start process 'claude' with working directory 'C:\a\folder\with\a\long\name\.claude\worktrees\20261224-waiting'. The system cannot find the file specified",
+                2, "接受 v2");
+        }
+
+        var view = Show(page, width, Height);
+
+        var room = Bounds(Element(view, "MockupView"), view);
+        // The same floors as without a failure: a plain review bar, and one with an open note.
+        Assert.True(room.Height >= (hasError ? 64 : 110) && room.Bottom <= Height + 0.5, $"The mockup has {room}.");
+        Assert.Equal(LongLine, Assert.IsType<TextBox>(Element(view, "DetailFailureLastLine")).Text);
+    });
+
+    [Fact]
+    public void TheFailureOutput_IsLeftAligned() => AppResources.Run(() =>
+    {
+        var h = new PermissionCardHarness();
+        h.H.Hub.Apply(new AgentSessionEnded(PermissionCardHarness.S, false, 3, LongLine + "\n" + LongLine, Now));
+        var page = h.Page();
+        page.Failure!.ToggleCommand.Execute(null);
+        var view = Show(page, Smallest);
+
+        AssertLeftAligned(Element(view, "DetailFailureLastLine"));
+        AssertLeftAligned(Element(view, "DetailFailureOutput"));
+    });
+
+    [Fact]
+    public void TheContentOfACard_IsLeftAligned() => AppResources.Run(() =>
+    {
+        var h = new PermissionCardHarness();
+        h.Ask(PermissionCardHarness.Request("p", "Bash", new { command = LongLine }, PermissionRisk.Normal));
+        h.Ask(PermissionCardHarness.Request("w", "Write", new { file_path = "a.txt", content = LongLine }, PermissionRisk.Unchecked));
+        h.Ask(PermissionCardHarness.Request("f", "mcp__mail__send", new { body = LongLine }, PermissionRisk.Unchecked));
+        var view = Show(h.Page(), Smallest);
+
+        AssertLeftAligned(Element(view, "DetailPermissionCommand-p"));
+        AssertLeftAligned(Element(view, "DetailPermissionCommand-w"));
+        AssertLeftAligned(Descendants(Element(view, "DetailPermissionFields-f")).OfType<TextBox>().Single());
+    });
+
+    // Of the same font, every letter of a wrapped line takes the same width; a justified line stretches its spaces.
+    private static void AssertLeftAligned(FrameworkElement element)
+    {
+        var box = Assert.IsType<TextBox>(element);
+        Assert.True(box.LineCount > 1, "The text does not wrap.");
+        var line = box.GetLineText(0).TrimEnd();
+        var (space, start) = (line.IndexOf(' ', StringComparison.Ordinal), box.GetCharacterIndexFromLineIndex(0));
+        var free = new TextBlock { Text = " ", FontFamily = box.FontFamily, FontSize = box.FontSize };
+        free.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        var width = box.GetRectFromCharacterIndex(start + space + 1).X - box.GetRectFromCharacterIndex(start + space).X;
+        Assert.InRange(width, 0, free.DesiredSize.Width + 0.5);
+    }
 }
