@@ -400,9 +400,9 @@ public sealed class AgentSessions : IAgentSessions, IConversations, ITaskOpener
     {
         var answered = _permissions.Answer(requestId, answer);
 
-        // A refused answer means the request is gone already (answered or withdrawn): the item goes either way, but
-        // the conversation must not say that the developer decided it.
-        _hub.Apply(new PermissionResolved(requestId, _time.GetUtcNow()) { Answer = answered ? answer : null });
+        // A refused answer means the request is gone already: answered in the other place, which the hub knows, or
+        // withdrawn, and then the card says that the answer was not sent (refused-permission).
+        _hub.Apply(new PermissionResolved(requestId, _time.GetUtcNow()) { Answer = answered ? answer : null, Refused = !answered });
         return answered;
     }
 
