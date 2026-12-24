@@ -408,13 +408,14 @@ public sealed partial class DecisionGroupViewModel : ObservableObject
 
     /// <summary>
     /// Why a send did not reach the agent: the last line of the stderr tail of an app session the send left failed;
-    /// otherwise the agent just did not get it. The 規格 tab's review says it the same way.
+    /// otherwise the agent just did not get it. The 規格 tab's review says it the same way. Without its full stop: the
+    /// sentence it goes into has one.
     /// </summary>
     internal static string FailureReason(RepositoryHome home, string workspaceId, Localizer localizer) =>
         home.State is { } state
         && WorkspaceSessions.Find(state, workspaceId) is { State: AgentSessionState.Failed, StdErrTail: { } tail }
         && FailureOutputViewModel.LastLineOf(tail) is { } line
-            ? line
+            ? line.TrimEnd('.', '。')
             : localizer.Get("inbox.send.noAnswer");
 
     /// <summary>One line per answered card in card order, as a send writes them (message-text).</summary>

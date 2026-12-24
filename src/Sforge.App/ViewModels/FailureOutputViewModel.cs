@@ -18,7 +18,7 @@ public sealed partial class FailureOutputViewModel : ObservableObject
         _localizer = localizer;
         _clipboard = clipboard;
         LastLine = LastLineOf(output);
-        Output = LastLine is null ? null : output;
+        Output = OutputOf(output);
         ExitCodeText = localizer.Format("failure.exitCode", exitCode.ToString(CultureInfo.InvariantCulture));
         LastOutputLabel = localizer.Get("failure.last");
         NoOutputText = LastLine is null ? localizer.Get("failure.none") : null;
@@ -57,6 +57,9 @@ public sealed partial class FailureOutputViewModel : ObservableObject
 
     /// <summary>The last line of an output that is not blank; null when there is none.</summary>
     internal static string? LastLineOf(string? output) => output?.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.Length > 0);
+
+    /// <summary>The kept output up to its last line that is not blank; null when there is none.</summary>
+    internal static string? OutputOf(string? output) => output?.TrimEnd() is { Length: > 0 } kept ? kept : null;
 
     [RelayCommand]
     private void Toggle()

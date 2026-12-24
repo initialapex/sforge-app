@@ -84,7 +84,7 @@ internal static class ConversationText
     private static EntryView Failed(SessionFailedEntry failed, Localizer localizer)
     {
         var last = FailureOutputViewModel.LastLineOf(failed.StdErrTail);
-        return new(failed.Id, EntryKind.Failure, localizer.Format("inbox.failed.detail", failed.ExitCode), last is null ? null : failed.StdErrTail)
+        return new(failed.Id, EntryKind.Failure, localizer.Format("inbox.failed.detail", failed.ExitCode), FailureOutputViewModel.OutputOf(failed.StdErrTail))
         {
             LastLine = last,
             NoOutputText = last is null ? localizer.Get("failure.none") : null,
