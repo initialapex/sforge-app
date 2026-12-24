@@ -164,7 +164,7 @@ public sealed class WorkspacesPendingRowTests
 
     [Fact]
     [Trait("AC", "workspaces.pending-waiting")]
-    public void AFirstTurnWithoutAWorkspace_WaitsForYou_WithChatAndRemove_AndNothingInTheInbox()
+    public void AFirstTurnWithoutAWorkspace_SaysSo_WithChatAndRemove_AndDoesNotWait()
     {
         _h.List(W2);
         _h.OpenNewTask(P1, Request1, Now.AddMinutes(-2));
@@ -172,11 +172,12 @@ public sealed class WorkspacesPendingRowTests
 
         var page = _h.Create();
 
-        var row = Assert.Single(Group(page, "waiting").PendingRows);
+        Assert.DoesNotContain(page.Groups, g => g.Key == "waiting");
+        var row = Assert.Single(Group(page, "paused").PendingRows);
         Assert.Equal(
-            (P1, "waiting", "等你", "agent 回覆了，但還沒有建立工作區。看對話了解原因。"),
+            (P1, "paused", "停下來了", "agent 停下來了，還沒有建立工作區"),
             (row.SessionId, row.StateKey, row.StateText, row.StatusText));
-        Assert.Equal((false, true), (row.CanRetry, row.CanRemove));
+        Assert.Equal((false, false, true), (row.IsWaiting, row.CanRetry, row.CanRemove));
         Assert.Empty(InboxBuilder.Build(_h.Hub.State).Sections.SelectMany(s => s.Items));
     }
 

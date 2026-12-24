@@ -11,11 +11,11 @@ Header (fixed, above every tab): the title, 「開啟資料夾」 (File Explorer
 worktree), 「開終端機」 (Windows Terminal, or PowerShell when wt is missing, in the worktree, no command) and the red-outlined
 「放棄」 (below), the id, the branch, a type chip, the status banner (below), and the six labelled segments spec..pr
 (a phase outside the six fills none; the current one in the banner's state color). Tab badges:
-規格 "N 待決定" (Open entries) and "定稿" / "確認 N" (a spec stop that waits, `DetailBadge-SpecReview`), 驗收 "N 等你檢查" (manual cases that the developer has not judged at HEAD, from phase verify on) and
+規格 "N 待決定" (Open entries that can be answered now) and "定稿" / "確認 N" (a spec stop that waits, `DetailBadge-SpecReview`), 驗收 "N 等你檢查" (manual cases that the developer has not judged at HEAD, from phase verify on) and
 "N 不通過" (cases whose latest result at HEAD is FAIL).
 
 Status banner (`DetailBanner`, once the details are read; replaces the old state dot and 現在 card): a 5 px bar, a
-tint and a glyph in the state's color: 執行中 blue ▶, 等你 orange !, 閒置 gray ‖, 已完成 green ✓, 失敗 red ✕. Line 1:
+tint and a glyph in the state's color: 執行中 blue ▶, 等你 orange !, 停下來了 gray … on white, 閒置 gray ‖, 已完成 green ✓, 失敗 red ✕. Line 1:
 the state word and the message; line 2: phase · "<id> <text>" of the current step (trimmed, absent when every step is
 done) · the update time (failed, terminal waiting or working, finished, idle). At most one of these buttons on the right
 (`DetailBannerAction`), beside it those of a failed or a merged workspace; a mouse click anywhere on the banner runs it, the keyboard uses the button. The first rule
@@ -32,12 +32,22 @@ terminal's works -> 執行中 "agent 正在工作（終端機）", no button; ne
 the app's session, else of a terminal's session, still runs -> 執行中 "subagent 正在工作" (the app's: 「看對話」; a
 terminal's: no button, timed) and line 2 reads phase · "subagent: <name after the last ':'> - <the Agent call's
 description>", plus " (另 N 個)" when more run, the oldest named; the workspace is merged ([waiting.md](waiting.md)) ->
-可以收尾 "PR 已合併進 <base>" 「收尾」 (`DetailClose`, asks first: [close.md](close.md)); else 閒置 "agent 閒置中，沒有等你的事" with 「看對話」 only when the app has a session
+可以收尾 "PR 已合併進 <base>" 「收尾」 (`DetailClose`, asks first: [close.md](close.md)); the app's agent ended its turn by itself ->
+停下來了 "agent 停下來了，最後說：" 「不用處理」 (`DetailDismiss`), with the stopped strip below; else 閒置 "agent 閒置中，沒有等你的事" with 「看對話」 only when the app has a session
 of the workspace or a chat visits it. When a rule before the Open rule (a stop included) wins while Open entries wait, the chip "另有 N 項待決定 ›"
 (`DetailBannerOpenCount`) opens 規格. While the app's agent waits on a question, and after the answer until that turn
 ends, the banner counts no Open entries: neither the chip nor "等你決定 N 項".
 
-- 概要: 目標 (Goal, 16 px), three numbers (Decisions, 待決定 — orange while > 0 —, 驗收 case 通過
+The stopped strip: the last text folded to its last 3 lines at this width behind "… " (`DetailPausedToggle` 顯示全部 / 只看最後幾行,
+only when something is left out; open it is at most 240 high and scrolls), and a reply box that never takes the focus by itself
+(`DetailPausedSend` or Ctrl+Enter; what could not be sent stays, with `DetailPausedError`). After a usage limit the message is that
+limit and its reset time, without claude's own text. Clicks in the strip do not run the banner.
+
+Sent answers: while the turn that got them runs they do not count ("已送出 N 個答案，agent 正在工作"; `DetailSentCount` "另 N 個答案已送出"
+when others still wait). Questions still in Open after it count again, with `DetailNotTaken` "agent 還沒收下你的答案", the answers, and
+`DetailResend` 再送一次. It leaves out an answer whose option the agent has changed since.
+
+- 概要: 目標 (Goal, 16 px), three numbers (Decisions, 待決定 — what can be answered now, orange while > 0 —, 驗收 case 通過
   "passed at HEAD / all"; Decisions and 待決定 open 規格, the last opens 驗收), and Progress in a bordered list
   (`ProgressList`): the top-level steps, the current step's top-level step expanded; current = the first step marked
   doing, else the req's next step; ☑ done, — n/a, ☐ todo, ▶ current with the step's note in orange. Short Progress:
@@ -255,6 +265,8 @@ in 待決定 (one hub draft) and goes with 送出 review. Its card in 待決定 
 | `DetailState`, `NowText`, `NowTime` | The banner's state word, message and update time |
 | `DetailBannerPhase`, `DetailBannerStep` | Line 2: the phase and the current step |
 | `DetailBannerAction`, `DetailBannerOpenCount` | The banner's one button; the "另有 N 項待決定" chip |
+| `DetailPausedText`, `DetailPausedToggle`, `DetailPausedReply`, `DetailPausedSend`, `DetailPausedError` | The stopped strip |
+| `DetailSentCount`, `DetailNotTaken`, `DetailResend`, `DetailResendError` | Sent answers |
 | `AgentCardList`, `DetailQuestion-<r>`, `DetailQuestionKind-<r>`, `DetailQuestionCard-<r>-<q>`, `DetailQuestionState-<r>-<q>`, `DetailQuestionText-<r>-<q>`, `DetailQuestionLink-<r>` | 概要's waiting cards; a question card and its parts (r = request id, q and o from 0) |
 | `DetailQuestionOption-<r>-<q>-<o>`, `DetailQuestionOther-<r>-<q>`, `DetailQuestionOtherText-<r>-<q>`, `DetailQuestionSend-<r>`, `DetailQuestionMissing-<r>`, `DetailQuestionSendError-<r>` | Options (Name = label), 其他, 送出回答 and its texts |
 | `DetailQuestionOpenPrButton-<r>`, `DetailQuestionAutoNote-<r>` | A PR / MR card's 開啟 PR and auto-answer line |
@@ -405,7 +417,7 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
      -> after the turn ends: `DetailState` 執行中, `NowText` "subagent 正在工作", `DetailBannerStep` "subagent:
      general-purpose - Wait a minute"; the list row in `WorkspaceGroup-running`; the chat header 執行中 with the
      composer enabled and no stop button.
-  2. Wait for the subagent and claude's follow-up turn -> 閒置 everywhere.
+  2. Wait for the subagent and claude's follow-up turn -> 停下來了 everywhere.
 - Evidence: tree dumps and window captures at both moments.
 
 ### subagent.live-terminal  [agent]

@@ -236,6 +236,12 @@ public sealed record HubState(
     public string? MergeError { get; init; }
 
     /// <summary>
+    /// When what waits in the workspaces began to, by repository and workspace, also of repositories that are not open
+    /// (question-start decision); null while no <see cref="Hub.WaitStarts"/> keeps them. <see cref="WaitStartsReducer"/> reads it.
+    /// </summary>
+    internal ImmutableDictionary<string, ImmutableDictionary<string, ImmutableDictionary<string, DateTimeOffset>>>? WaitStarts { get; init; }
+
+    /// <summary>
     /// The running background subagents of sessions the app did not start, by their session id as <c>sforge list</c>
     /// names it; a session without one has no entry (terminal-sessions decision).
     /// </summary>

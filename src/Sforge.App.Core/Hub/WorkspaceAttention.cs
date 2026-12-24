@@ -38,6 +38,9 @@ public enum AttentionRule
     /// <summary>The PR is merged.</summary>
     Merged,
 
+    /// <summary>The app's agent ended its turn and left nothing formal to answer: neutral, it does not count as waiting (paused-state decision).</summary>
+    Paused,
+
     Idle,
 }
 
@@ -66,6 +69,15 @@ public sealed record WorkspaceAttention(AttentionRule Rule, WorkspaceStatus Stat
     /// <summary>The Open entries that can be answered now; 0 while the agent's own question already asks for them (detail-banner decision).</summary>
     public int UnlockedOpen { get; init; }
 
+    /// <summary>How the app's agent stopped, while <see cref="Rule"/> is <see cref="AttentionRule.Paused"/>; null otherwise.</summary>
+    public AgentPause? Pause { get; init; }
+
+    /// <summary>The sent answers of open questions while the turn that got them runs: they do not wait (sent-not-waiting decision).</summary>
+    public int AnswersInFlight { get; init; }
+
+    /// <summary>The open questions whose sent answer the agent did not take before its turn ended, in Open order (sent-not-waiting decision).</summary>
+    public IReadOnlyList<string> NotTaken { get; init; } = [];
+
     /// <summary>The manual cases for which <see cref="IsManualCaseWaiting"/> is true.</summary>
     public int ManualCases { get; init; }
 
@@ -77,7 +89,7 @@ public sealed record WorkspaceAttention(AttentionRule Rule, WorkspaceStatus Stat
     {
         AttentionRule.Failed => SessionActivity.Failed,
         AttentionRule.Working => SessionActivity.Working,
-        AttentionRule.Merged or AttentionRule.Idle => SessionActivity.Idle,
+        AttentionRule.Merged or AttentionRule.Paused or AttentionRule.Idle => SessionActivity.Idle,
         _ => SessionActivity.Waiting,
     };
 
@@ -89,16 +101,38 @@ public sealed record WorkspaceAttention(AttentionRule Rule, WorkspaceStatus Stat
         var status = WorkspaceStatus.Of(state, workspace);
         var session = WorkspaceSessions.Find(state, workspace.Id);
         var req = detail?.Req;
+        var sent = SentOpen(state, workspace.Id, req);
+        var isWorking = IsAtWork(state, session);
+        var isMerged = state.Merged.Contains(workspace.Id, StringComparer.Ordinal);
         var attention = new WorkspaceAttention(AttentionRule.Idle, status)
         {
             Prompt = session is null ? null : state.Permissions.FirstOrDefault(p => p.Ask.SessionId == session.SessionId),
             Stops = detail is null ? [] : ReviewStops.Waiting(detail.Stops, detail.StopAnswers),
             LowConfidence = LowConfidenceCount(req),
-            UnlockedOpen = WorkspaceSessions.AsksInTurn(state, workspace.Id) ? 0 : req?.Open.Count(o => WaitsFor(o, req.Open) is null) ?? 0,
+            UnlockedOpen = WorkspaceSessions.AsksInTurn(state, workspace.Id) ? 0 : ToAnswer(state, workspace.Id, req).Count,
+            AnswersInFlight = isWorking ? sent.Count : 0,
+            NotTaken = isWorking ? [] : sent,
             ManualCases = ManualCasesToCheck(workspace.Phase, detail).Count,
             HasUndeliveredChecks = detail is { Handoff.Head: { } told, Verify.Head: { } head } && told == head,
         };
-        return attention with { Rule = attention.FirstRule(state.Merged.Contains(workspace.Id, StringComparer.Ordinal)) };
+        var pause = PauseOf(state, workspace, session, status);
+        var rule = attention.FirstRule(isMerged, pause is not null);
+        return attention with { Rule = rule, Pause = rule == AttentionRule.Paused ? pause : null };
+    }
+
+    /// <summary>The Open entries that no other one locks, in Open order.</summary>
+    public static IReadOnlyList<OpenView> Unlocked(ReqView? req) =>
+        req is null ? [] : [.. req.Open.Where(o => WaitsFor(o, req.Open) is null)];
+
+    /// <summary>
+    /// The Open entries that the developer can answer now (one-count decision): not locked, and not answered in a turn that
+    /// still runs. The agent's own question may ask for them already (<see cref="WorkspaceSessions.AsksInTurn"/>).
+    /// </summary>
+    public static IReadOnlyList<OpenView> ToAnswer(HubState state, string workspaceId, ReqView? req)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        var sent = IsAtWork(state, WorkspaceSessions.Find(state, workspaceId)) ? SentOpen(state, workspaceId, req) : [];
+        return [.. Unlocked(req).Where(o => !sent.Contains(o.Name, StringComparer.Ordinal))];
     }
 
     /// <summary>The ids of the manual cases that wait for the developer, by <see cref="IsManualCaseWaiting"/>.</summary>
@@ -112,6 +146,26 @@ public sealed record WorkspaceAttention(AttentionRule Rule, WorkspaceStatus Stat
             .. verified.Where(v => IsManualCaseWaiting(phase, v.Level, v) && !acceptance.Any(c => c.Id == v.Id)).Select(v => v.Id),
         ];
     }
+
+    // The questions still in Open that have an answer sent to the app's agent.
+    private static IReadOnlyList<string> SentOpen(HubState state, string workspaceId, ReqView? req) =>
+        req is not null && state.Drafts.GetValueOrDefault(workspaceId)?.Sent is { } sent
+            ? [.. req.Open.Select(o => o.Name).Where(sent.Answers.ContainsKey)]
+            : [];
+
+    // Its turn runs, also while a prompt waits in it, or its background subagents do.
+    private static bool IsAtWork(HubState state, AgentSessionInfo? session) =>
+        session is not null && state.Transcripts.GetValueOrDefault(session.SessionId) is { TurnRunning: true } or { Subagents.Count: > 0 };
+
+    // paused-when-done: what the app's agent said last is not how things are once a terminal's agent was active after it.
+    // The end of claude is newer than both, so the stop itself is compared where the list names the sessions.
+    private static AgentPause? PauseOf(HubState state, WorkspaceInfo workspace, AgentSessionInfo? session, WorkspaceStatus status) =>
+        session is not null
+        && state.Transcripts.GetValueOrDefault(session.SessionId)?.Pause is { } pause
+        && !status.IsTerminal
+        && !(workspace.Sessions is not null && WorkspaceSessions.TerminalAgentOf(state, workspace)?.At > pause.At)
+            ? pause
+            : null;
 
     /// <summary>
     /// The name of the other Open entry that this entry's <c>after:</c> waits for, which locks it (open-card-rule); null
@@ -137,10 +191,7 @@ public sealed record WorkspaceAttention(AttentionRule Rule, WorkspaceStatus Stat
     }
 
     private static bool IsManualCaseWaiting(string phase, string? level, CaseVerification? verification) =>
-        IsVerifying(phase) && IsManual(level) && (verification is not { Latest: { } latest, AtHead: true } || IsObservation(latest));
-
-    /// <summary>True once manual cases can be judged: phase verify, integrate or pr (manual-phases decision).</summary>
-    public static bool IsVerifying(string phase) => VerifyPhases.Contains(phase);
+        HasVerificationStarted(phase) && IsManual(level) && (verification is not { Latest: { } latest, AtHead: true } || IsObservation(latest));
 
     /// <summary>True for what an agent saw of a manual case, which is no verdict (observation-source decision).</summary>
     public static bool IsObservation(LatestResult result)
@@ -154,6 +205,9 @@ public sealed record WorkspaceAttention(AttentionRule Rule, WorkspaceStatus Stat
         ArgumentNullException.ThrowIfNull(result);
         return string.Equals(result.By, "developer", StringComparison.OrdinalIgnoreCase);
     }
+
+    /// <summary>True from phase verify on: manual cases wait for the developer then, who can judge them (manual-phases decision).</summary>
+    public static bool HasVerificationStarted(string phase) => VerifyPhases.Contains(phase);
 
     public static bool IsManual(string? level) => string.Equals(level, "manual", StringComparison.OrdinalIgnoreCase);
 
@@ -169,7 +223,7 @@ public sealed record WorkspaceAttention(AttentionRule Rule, WorkspaceStatus Stat
 
     // banner-order: the review stop the lead waits on comes after the app agent's prompts and failure, before a terminal
     // agent that waits; a mockup before the spec.
-    private AttentionRule FirstRule(bool isMerged) =>
+    private AttentionRule FirstRule(bool isMerged, bool isPaused) =>
         Prompt is not null ? AttentionRule.Prompt
         : Status.Activity == SessionActivity.Failed ? AttentionRule.Failed
         : MockupStop is not null ? AttentionRule.MockupStop
@@ -181,5 +235,6 @@ public sealed record WorkspaceAttention(AttentionRule Rule, WorkspaceStatus Stat
         : HasUndeliveredChecks ? AttentionRule.ChecksUndelivered
         : Status.Activity == SessionActivity.Working ? AttentionRule.Working
         : isMerged ? AttentionRule.Merged
+        : isPaused ? AttentionRule.Paused
         : AttentionRule.Idle;
 }

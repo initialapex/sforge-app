@@ -52,6 +52,15 @@ public sealed class CheckHandoffHubTests : IDisposable
     }
 
     [Fact]
+    public void AWorkspaceWhoseLeadWasNotTold_WaitsSinceTheLastVerdict()
+    {
+        OpenWithDetails(A);
+        _hub.Apply(new CheckHandoffChanged(A, "w", Handoff, Now.AddMinutes(5)));
+
+        Assert.Equal((true, Now), (WorkRows.Of(_hub.State).Single().IsWaiting, WorkRows.Of(_hub.State).Single().WaitingSince));
+    }
+
+    [Fact]
     public void AnUnreadableHandoffFile_IsNoHandoff()
     {
         Directory.CreateDirectory(Path.Combine(_worktree.FullName, ".sforge"));

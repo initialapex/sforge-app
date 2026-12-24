@@ -216,7 +216,7 @@ public partial class AppWindowViewModel(
     [ObservableProperty]
     private string? _repositoryPath;
 
-    /// <summary>"環境正常", or "N 項待處理" when items are left to fix.</summary>
+    /// <summary>"環境正常", or "環境：N 項要修" when items are left to fix.</summary>
     [ObservableProperty]
     private string _environmentText = string.Empty;
 

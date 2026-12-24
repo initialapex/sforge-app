@@ -1,19 +1,19 @@
 # Workspace list (screen B) and the state hub
 
 The 工作區 item of the rail; a single repository starts here and stays here ([shell.md](shell.md)). The page shows every
-unfinished workspace that `sforge list --json` reports, grouped 等你 (waiting), 執行中 (running), 閒置 (idle) in that order,
-each group with its count; an empty group is left out. In 等你 the most urgent matter is first and a merged workspace last
-([waiting.md](waiting.md)). A row shows the title, for one that waits the reason and 另有 … on a tint (green when merged), a
+unfinished workspace that `sforge list --json` reports, grouped 等你 (waiting), 停下來了 (paused), 執行中 (running), 閒置 (idle) in that order,
+each group with its count; an empty group is left out. In 等你 the most urgent matter is first, within one urgency the longest wait, and
+a merged workspace last; the rows stay while the list is in use, with 順序有更新 ([waiting.md](waiting.md)). A row shows the title, for one that waits the reason and 另有 … on a tint (green when merged), a
 six-segment phase bar spec..pr with "phase · n/6" (a phase outside the six shows its name and no filled segment), a type chip,
 a "終端機" chip when a terminal's agent was the last one at work (not for the app's own), the id (cut with … and a tooltip; on
 its own line in a narrow page), the state dot (orange waiting, blue `App.Brush.Running` running, gray idle, green 可以收尾, red
-已停止（錯誤）) and label, "最後更新 <relative time>" when an agent ever ran there, and its buttons: 「開啟」
+已停止（錯誤）) and label, "已等 …" for one that waits when its start is known, else "最後更新 <relative time>" when an agent ever ran there, and its buttons: 「開啟」
 (`WorkspaceOpen-<id>`) shows the workspace detail ([detail.md](detail.md)), for a row that waits on the tab where its matter
-is handled; 「收尾」 with a confirmation in the row; 「重新啟動 agent」 and 「不用處理」 after a failure; 「開啟 PR #n ↗」 of a PR card.
+is handled; 「收尾」 with a confirmation in the row; 「重新啟動 agent」 and 「不用處理」 after a failure, 「不用處理」 when the agent stopped; 「開啟 PR #n ↗」 of a PR card.
 「對話」 (`WorkspaceChat-<id>`) shows its conversation in the chat panel ([chat-panel.md](chat-panel.md)); the
-page stays. When nothing waits, a line says ✓ 沒有事等你 (`WorkspacesNothingWaiting`).
+page stays. When nothing waits and no agent stopped, a line says ✓ 沒有事等你 (`WorkspacesNothingWaiting`).
 
-With a repository group open ([groups.md](groups.md)) every repository has a section in the group's order, with the same three
+With a repository group open ([groups.md](groups.md)) every repository has a section in the group's order, with the same
 groups in it. Its header is a button that folds the section: name, 目前 on the current one, "2 等你 · 1 閒置", also while folded;
 全部收合 / 全部展開 (`WorkspaceReposToggleAll`) does all. What is folded is kept over a restart. A repository without work or that
 cannot be read takes one line, the latter with a way to fix it. Of many idle rows only the first show, behind 再顯示 N 個閒置. An action
@@ -24,7 +24,8 @@ that name too, and a line names a repository whose archive could not be read.
 The state: `WorkspaceAttention.Of` (Sforge.App.Core/Hub) is the one rule of the row, the 總覽 row and the detail page's
 banner. The first that applies: a prompt of the app's agent, its failure, a mockup stop, a spec stop, a visiting or a
 terminal's agent that waits, Open questions that can be answered now (not while the agent itself asks them), manual cases
-not judged at HEAD from phase verify on, their results not told to the lead (all 等你, also while an agent works), merged (可以收尾, in 等你), then 執行中, else 閒置.
+not judged at HEAD from phase verify on, their results not told to the lead (all 等你, also while an agent works), then 執行中, merged (可以收尾, in
+等你), then 停下來了 when the app's agent ended its turn by itself, else 閒置.
 
 Whose agent: `WorkspaceStatus.Of` answers it for that rule, the chip and the time.
 The app's agent while it waits for the developer or has failed, then a terminal's agent that waits, then the app's agent
@@ -69,7 +70,8 @@ the workspaces of its group, newest first, counted in the group and the header. 
 running while a turn runs and nothing waits for an answer (執行中, a spinner and 正在建立工作區…); claude failed to start
 (first in 等你, red border, 已停止（錯誤）, "無法建立工作區：<claude's last stderr line>", 「再試一次」 restarts the same
 session and, since its claude never answered, sends the first message again, which the chat still holds once);
-otherwise 等你 (orange, "agent 回覆了，但還沒有建立工作區。看對話了解原因。"). 「移除」 (failed and 等你 rows) drops only the row, without asking; the chat stays on the 對話 page. Once the chat is linked and the list has
+a prompt -> 等你; its turn ended -> 停下來了 (neutral, "agent 停下來了，還沒有建立工作區" and the end of its text); after 停止 閒置
+("還沒有建立工作區。看對話了解原因。"). 「移除」 (not while running) drops only the row, without asking; the chat stays on the 對話 page. Once the chat is linked and the list has
 the workspace, the row is replaced by `WorkspaceRow-<id>` in place. `IsNewTask` and 移除 (`PendingTaskRemoved`) are
 kept in the session history, so the rows survive a restart.
 
@@ -121,7 +123,7 @@ overlap and queue one more; there is no periodic re-read. Every read also reads 
 | `WorkspacesPageTitle`, `WorkspacesCount`, `WorkspacesLead` | Header: "工作區", the number of workspaces, the lead line |
 | `WorkspacesRefreshText`, `WorkspacesRefresh` | "剛剛更新" / "N 分鐘前更新" / "正在更新…", and the 「重新整理」 button |
 | `WorkspacesLoading`, `WorkspacesEmpty`, `WorkspacesError` | The three page states (only the one shown is in the tree) |
-| `WorkspaceGroup-<key>` | A group, key `waiting`, `running` or `idle`; `WorkspaceGroupTitle-<key>`, `WorkspaceGroupCount-<key>` its label and count |
+| `WorkspaceGroup-<key>` | A group, key `waiting`, `paused`, `running` or `idle`; `WorkspaceGroupTitle-<key>`, `WorkspaceGroupCount-<key>` its label and count |
 | `NewTaskPanel`, `NewTaskBox`, `NewTaskStart` | 進行中 only: the new-task area, its box and 「開始」 |
 | `NewTaskHint`, `NewTaskUnavailableText` | The hint, or (without Claude Code) the red reason in its place |
 | `WorkspaceRow-<id>` | A row, `<id>` the workspace id |
@@ -130,14 +132,16 @@ overlap and queue one more; there is no periodic re-read. Every read also reads 
 | `PendingChat-<sid>`, `PendingRetry-<sid>`, `PendingRemove-<sid>` | 「對話」; 「再試一次」 (failed only); 「移除」 (not while running) |
 | `WorkspaceReason-<id>`, `WorkspaceOther-<id>` | Why a row waits, and 另有 … |
 | `Workspace{Close,CloseError}-<id>`, `Workspace{Restart,RestartError,Dismiss,OpenPr}-<id>` | The buttons of a row and its errors; the question of 收尾: [close.md](close.md) |
+| `WorkspaceLastText-<id>` | The end of what a stopped agent said, or its usage limit |
 | `WorkspacesNothingWaiting` | ✓ 沒有事等你, single repository only |
+| `WorkspacesApplyOrder` | 順序有更新, only while a list in use hides a new order |
 | `WorkspaceRepo-<r>`, `WorkspaceRepo{Title,Toggle,State,Fix,More}-<r>`, `WorkspacesError-<r>`, `WorkspaceReposToggleAll` | Group only: a section and its parts (the Name of the toggle ends in 已展開 / 已收合) |
 | `WorkspaceGroup-<r>-<key>`, `WorkspaceRow-<r>-<id>`, … | Group only: the ids of this table with the repository in front |
 | `NewTaskRepoLabel`, `NewTaskRepoComboBox` | Group only: where a new task starts (`sforge ui select`, items named by the repository, the current one "<r>（目前）") |
 | `WorkspaceTitle-<id>`, `WorkspaceId-<id>`, `WorkspaceType-<id>` | Title, id, type chip |
 | `WorkspaceTerminal-<id>` | "終端機" chip (only when a terminal's agent was last at work) |
 | `WorkspacePhase-<id>`, `WorkspacePhaseBar-<id>` | "target · 2/6", and the bar |
-| `WorkspaceState-<id>`, `WorkspaceTime-<id>` | 等你 / 執行中 / 閒置 / 已停止（錯誤）, and "最後更新 …" (only when an agent ever ran) |
+| `WorkspaceState-<id>`, `WorkspaceTime-<id>` | 等你 / 停下來了 / 執行中 / 閒置 / 已停止（錯誤）, and "已等 …" (waits, known start) or "最後更新 …" (an agent ever ran) |
 | `WorkspacesFilter-Active`, `WorkspacesFilter-Finished` | The 進行中 / 已結束 radio buttons (UIA SelectionItemPattern.IsSelected) |
 | `FinishedSearch`, `FinishedNoMatch`, `FinishedSearchClear` | 已結束 only: the search box, the no-match text and its 「清除搜尋」 |
 | `WorkspaceGroup-<today\|yesterday\|week\|yyyy-MM>` | A closing-day group of 已結束, with `WorkspaceGroupTitle-<key>` and `WorkspaceGroupCount-<key>` |
@@ -387,7 +391,7 @@ Abandoning without `--reason` archives nothing: such a task never shows in 已�
   2. Groups -> `sforge ui tree --id WorkspaceGroup-waiting` holds `WorkspaceRow-<B>`, `WorkspaceGroup-idle` holds
      `WorkspaceRow-<A>`; `sforge ui read WorkspaceGroup-running` fails with "No control".
   3. Row B -> title, id, "feat", `WorkspaceTerminal-<B>` "終端機", `WorkspacePhase-<B>` "target · 2/6",
-     `WorkspaceState-<B>` "等你", `WorkspaceTime-<B>` "最後更新 剛剛" (or "N 分鐘前"). Row A -> "spec · 1/6",
+     `WorkspaceState-<B>` "等你", `WorkspaceTime-<B>` "剛剛開始等" (or "已等 N 分鐘"). Row A -> "spec · 1/6",
      "閒置", no `WorkspaceTerminal-<A>` and no `WorkspaceTime-<A>`.
   4. Compare with `sforge list --json` run in the fixture in the same run.
 - Evidence: tree.txt of the page, `list.json`, a screenshot.

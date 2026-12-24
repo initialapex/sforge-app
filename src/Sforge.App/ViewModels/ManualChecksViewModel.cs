@@ -294,7 +294,7 @@ public sealed partial class ManualChecksViewModel : ObservableObject
         var workspace = state?.Workspaces.FirstOrDefault(w => string.Equals(w.Id, WorkspaceId, StringComparison.Ordinal));
         var detail = Detail;
         _worktree = workspace?.Path ?? _worktree;
-        IsVerifying = workspace is not null && WorkspaceAttention.IsVerifying(workspace.Phase);
+        IsVerifying = workspace is not null && WorkspaceAttention.HasVerificationStarted(workspace.Phase);
         ReadHead = detail?.Verify?.Head is { Length: > 0 } head ? head : null;
         if (_moved is { } moved && moved.From != ReadHead)
         {

@@ -83,6 +83,19 @@
         <Setter Property="materialDesign:ElevationAssist.Elevation" Value="Dp0" />
         <Setter Property="FocusVisualStyle" Value="{StaticResource ActionFocus}" />
     </Style>
+    <!-- 順序有更新 in the title line of a list. It takes no focus, so the row that has it keeps it; the key is F5. -->
+    <Style x:Key="NewOrderButton" TargetType="Button" BasedOn="{StaticResource MaterialDesignOutlinedButton}">
+        <Setter Property="Height" Value="24" />
+        <Setter Property="Padding" Value="10,0" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="ToolTip" Value="F5" />
+        <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Ink}" />
+        <Setter Property="Background" Value="{DynamicResource App.Brush.Surface}" />
+        <Setter Property="materialDesign:ButtonAssist.CornerRadius" Value="12" />
+    </Style>
     <!-- What deletes work: a red outline, as 放棄 of the detail page. -->
     <Style x:Key="RowDangerAction" TargetType="Button" BasedOn="{StaticResource RowAction}">
         <Setter Property="Foreground" Value="{DynamicResource App.Brush.Error}" />
@@ -134,10 +147,14 @@
             </DataTrigger>
         </Style.Triggers>
     </Style>
-    <!-- The color of what waits: orange, red after a failure, green when it can be closed. -->
+    <!-- The color of what waits: orange, red after a failure, green when it can be closed; gray for what does not wait, such
+         as an agent that stopped (paused-state). -->
     <Style x:Key="WorkRowMark" TargetType="Border">
         <Setter Property="Background" Value="{DynamicResource App.Brush.AttentionSmallText}" />
         <Style.Triggers>
+            <DataTrigger Binding="{Binding IsWaiting}" Value="False">
+                <Setter Property="Background" Value="{DynamicResource App.Brush.Muted}" />
+            </DataTrigger>
             <DataTrigger Binding="{Binding StateKey}" Value="failed">
                 <Setter Property="Background" Value="{DynamicResource App.Brush.Failed}" />
             </DataTrigger>
@@ -147,13 +164,21 @@
         </Style.Triggers>
     </Style>
 
+    <!-- The last line of the agent goes beside it; below it in a compact list. -->
     <Style x:Key="WorkRowReasonText" TargetType="TextBlock">
+        <Setter Property="DockPanel.Dock" Value="Left" />
         <Setter Property="FontSize" Value="13" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="TextTrimming" Value="CharacterEllipsis" />
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="Foreground" Value="{DynamicResource App.Brush.AttentionSmallText}" />
         <Style.Triggers>
+            <DataTrigger Binding="{Binding IsWaiting}" Value="False">
+                <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=views:KeptItemsControl}}" Value="True">
+                <Setter Property="DockPanel.Dock" Value="Top" />
+            </DataTrigger>
             <DataTrigger Binding="{Binding StateKey}" Value="failed">
                 <Setter Property="Foreground" Value="{DynamicResource App.Brush.Failed}" />
             </DataTrigger>
@@ -163,7 +188,7 @@
         </Style.Triggers>
     </Style>
 
-    <!-- The tint and the bar of a row that waits, in the color of its mark. -->
+    <!-- The tint and the bar of a row that waits, in the color of its mark; a gray bar alone when the agent stopped. -->
     <Style x:Key="WorkRowTint" TargetType="Border">
         <Setter Property="BorderThickness" Value="4,0,0,0" />
         <Setter Property="BorderBrush" Value="Transparent" />
@@ -180,6 +205,9 @@
                 <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Ok}" />
                 <Setter Property="Background" Value="{DynamicResource App.Brush.OkBackground}" />
             </DataTrigger>
+            <DataTrigger Binding="{Binding StateKey}" Value="paused">
+                <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Muted}" />
+            </DataTrigger>
         </Style.Triggers>
     </Style>
     <Style x:Key="WorkRowDot" TargetType="Ellipse" BasedOn="{StaticResource App.StateDot}">
@@ -188,10 +216,15 @@
             <DataTrigger Binding="{Binding StateKey}" Value="close">
                 <Setter Property="Fill" Value="{DynamicResource App.Brush.Ok}" />
             </DataTrigger>
+            <DataTrigger Binding="{Binding StateKey}" Value="paused">
+                <Setter Property="Fill" Value="Transparent" />
+                <Setter Property="Stroke" Value="{DynamicResource App.Brush.Muted}" />
+                <Setter Property="StrokeThickness" Value="1.5" />
+            </DataTrigger>
         </Style.Triggers>
     </Style>
 
-    <!-- ! waits, ✕ failed, ✓ can be closed: the color never says it alone. -->
+    <!-- ! waits, ✕ failed, ✓ can be closed, … stopped: the color never says it alone. -->
     <DataTemplate x:Key="WorkRowGlyph">
         <Border Style="{StaticResource WorkRowMark}" Width="16" Height="16" CornerRadius="8" VerticalAlignment="Center">
             <TextBlock FontSize="11" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -200,6 +233,9 @@
                     <Style TargetType="TextBlock">
                         <Setter Property="Text" Value="!" />
                         <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsWaiting}" Value="False">
+                                <Setter Property="Text" Value="…" />
+                            </DataTrigger>
                             <DataTrigger Binding="{Binding StateKey}" Value="failed">
                                 <Setter Property="Text" Value="✕" />
                             </DataTrigger>
@@ -212,6 +248,24 @@
             </TextBlock>
         </Border>
     </DataTemplate>
+
+    <!-- What the agent said last, or its usage limit, beside why the row is in the list. -->
+    <Style x:Key="WorkRowLastText" TargetType="TextBlock" BasedOn="{StaticResource App.Muted}">
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="Margin" Value="8,0,0,0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="TextWrapping" Value="NoWrap" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        <Setter Property="Text" Value="{Binding LastText}" />
+        <Setter Property="ToolTip" Value="{Binding LastText}" />
+        <Setter Property="Visibility" Value="{Binding LastText, Converter={StaticResource PresenceToVisibilityConverter}}" />
+        <Setter Property="AutomationProperties.AutomationId" Value="{Binding LastTextAutomationId}" />
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=views:KeptItemsControl}}" Value="True">
+                <Setter Property="Margin" Value="0" />
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
 
     <!-- Why the row waits, and what else does. -->
     <DataTemplate x:Key="WorkRowReason">
@@ -227,6 +281,7 @@
             </Border>
             <TextBlock x:Name="Reason" Style="{StaticResource WorkRowReasonText}" Text="{Binding ReasonText}" ToolTip="{Binding ReasonText}"
                        AutomationProperties.AutomationId="{Binding ReasonAutomationId}" />
+            <TextBlock Style="{StaticResource WorkRowLastText}" />
         </DockPanel>
     </DataTemplate>
 
