@@ -25,7 +25,7 @@ public static class DecisionKeys
 
     /// <summary>True on an option and on 其他, not on the toggles that unfold something.</summary>
     public static readonly DependencyProperty IsOptionProperty = DependencyProperty.RegisterAttached(
-        "IsOption", typeof(bool), typeof(DecisionKeys), new PropertyMetadata(false));
+        "IsOption", typeof(bool), typeof(DecisionKeys), new PropertyMetadata(false, OnIsOptionChanged));
 
     /// <summary>True on a control that takes the focus when it appears on a pick made in its card.</summary>
     public static readonly DependencyProperty TakesFocusProperty = DependencyProperty.RegisterAttached(
@@ -118,6 +118,30 @@ public static class DecisionKeys
             }
         }
     }
+
+    private static void OnIsOptionChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ToggleButton option)
+        {
+            option.PreviewMouseLeftButtonDown -= OnOptionPressed;
+            if (e.NewValue is true)
+            {
+                option.PreviewMouseLeftButtonDown += OnOptionPressed;
+            }
+        }
+    }
+
+    // The press gives the option the focus, and the focus scrolls one that is partly out of sight: under the pointer it has
+    // to stay where it is. It takes the focus here first, without the scroll.
+    private static void OnOptionPressed(object sender, MouseButtonEventArgs e)
+    {
+        var option = (ToggleButton)sender;
+        option.RequestBringIntoView += StayHere;
+        option.Focus();
+        option.RequestBringIntoView -= StayHere;
+    }
+
+    private static void StayHere(object sender, RequestBringIntoViewEventArgs e) => e.Handled = true;
 
     // While an input method composes, the key is ImeProcessed, so its Enter does not come here.
     private static void OnKey(object sender, KeyEventArgs e)

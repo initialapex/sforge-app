@@ -25,6 +25,9 @@ public partial class WorkspaceDetailView : UserControl
     // True while a close runs that was confirmed with the keyboard focus in the question.
     private bool _questionHadFocus;
 
+    // True when an answer was counting down at the last change of the header's height.
+    private bool _wasCounting;
+
     public WorkspaceDetailView()
     {
         InitializeComponent();
@@ -224,6 +227,40 @@ public partial class WorkspaceDetailView : UserControl
     }
 
     private FrameworkElement? Shown(string name) => FindName(name) is FrameworkElement { IsVisible: true } element ? element : null;
+
+    // The banner grows when it has to say a long answer: the page scrolls by the same height, so the option under the
+    // pointer stays there (layout), and back once the countdown is over. What the page cannot scroll, a short one, it is
+    // drawn higher.
+    private void OnHeaderSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var isCounting = DataContext is WorkspaceDetailViewModel { Banner.Countdown: not null };
+        if (isCounting || _wasCounting)
+        {
+            var raised = ScrolledContent.RenderTransform is TranslateTransform { Y: var y } ? -y : 0;
+            var target = Scroller.VerticalOffset + raised + e.NewSize.Height - e.PreviousSize.Height;
+            Scroller.ScrollToVerticalOffset(target);
+            ScrolledContent.RenderTransform = isCounting && target > Scroller.ScrollableHeight
+                ? new TranslateTransform(0, Scroller.ScrollableHeight - target)
+                : Transform.Identity;
+        }
+
+        _wasCounting = isCounting;
+    }
+
+    // In a very low window the header scrolls: 復原 must be in sight for the few seconds that it works. After them the page is
+    // not drawn higher any more, also when the next banner is as high as this one.
+    private void OnBannerUndoShown(object sender, DependencyPropertyChangedEventArgs e) =>
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+        {
+            if (BannerUndoButton.IsVisible)
+            {
+                BannerUndoButton.BringIntoView();
+            }
+            else
+            {
+                ScrolledContent.RenderTransform = Transform.Identity;
+            }
+        });
 
     // 復原 of the banner is gone after its press: the option it took back takes the focus when 概要 shows it, else the button
     // that comes in its place.

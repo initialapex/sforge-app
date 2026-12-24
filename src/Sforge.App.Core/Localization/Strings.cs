@@ -840,6 +840,7 @@ public static class Strings
         ("ask.willSendState",    "將送出",                             "Will be sent"),
         ("ask.sendsIn",          "{0} 秒後送出",                       "Sends in {0} s"),
         ("ask.held",             "已暫停，移開後繼續 · 還剩 {0} 秒",   "Paused, goes on when you move away · {0} s left"),
+        ("ask.bannerCountdown",  "{0}：{1}",                           "{0}: {1}"),
         ("ask.undo",             "復原",                               "Undo"),
         ("ask.sendNow",          "立即送出",                           "Send now"),
         ("ask.undone",           "已復原，沒有送出。",                 "Undone; nothing was sent."),

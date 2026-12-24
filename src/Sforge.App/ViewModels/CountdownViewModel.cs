@@ -47,9 +47,17 @@ public sealed partial class CountdownViewModel : ObservableObject
     /// <summary>立即送出.</summary>
     public string SendNowLabel { get; }
 
-    /// <summary>The picked option alone, for the banner.</summary>
+    /// <summary>The picked option alone.</summary>
     [ObservableProperty]
     private string _answerText = string.Empty;
+
+    /// <summary>"N 秒後送出：&lt;option&gt;", for the banner; <see cref="RemainingText"/> in front, so a long option does not push it out.</summary>
+    [ObservableProperty]
+    private string _bannerText = string.Empty;
+
+    /// <summary>The longest that <see cref="BannerText"/> gets: the banner keeps room for it, so a hold does not change its height.</summary>
+    [ObservableProperty]
+    private string _bannerRoomText = string.Empty;
 
     /// <summary>"將送出：&lt;option&gt;".</summary>
     [ObservableProperty]
@@ -110,6 +118,9 @@ public sealed partial class CountdownViewModel : ObservableObject
         AnswerText = DecisionTexts.PickText(DecisionFormat.Of(questions[0]), draft.Picks[0], _localizer) ?? string.Empty;
         Text = _localizer.Format("ask.willSend", AnswerText);
         RemainingText = _localizer.Format(countdown.IsHeld ? "ask.held" : "ask.sendsIn", (int)Math.Ceiling(left.TotalSeconds));
+        BannerText = _localizer.Format("ask.bannerCountdown", RemainingText, AnswerText);
+        BannerRoomText = _localizer.Format(
+            "ask.bannerCountdown", _localizer.Format("ask.held", (int)QuestionDesk.Delay.TotalSeconds), AnswerText);
         Fraction = left / QuestionDesk.Delay;
         IsHeld = countdown.IsHeld;
     }

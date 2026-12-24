@@ -552,7 +552,7 @@
         <!-- The header leaves the tab's content at least 80 px (the margins that cancel out): in a window too small for both the
              header scrolls. -->
         <Border DockPanel.Dock="Top" Margin="0,0,0,80" BorderBrush="{DynamicResource App.Brush.Line}" BorderThickness="0,0,0,1">
-            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" AutomationProperties.AutomationId="DetailHeader">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" SizeChanged="OnHeaderSizeChanged" AutomationProperties.AutomationId="DetailHeader">
             <ScrollViewer.Resources>
                 <Style TargetType="ScrollBar" BasedOn="{StaticResource App.ThinScrollBar}" />
             </ScrollViewer.Resources>
@@ -680,23 +680,20 @@
                                 </Border>
                                 <StackPanel VerticalAlignment="Center">
                                     <Grid>
-                                    <!-- While an answer counts down, line 1 says so in the place that the message keeps: the tabs below do not move. -->
-                                    <DockPanel VerticalAlignment="Center"
+                                    <!-- While an answer counts down, line 1 says so in the place that the message keeps. The whole answer
+                                         shows, also a long one in a narrow window: the banner grows at the start and not again (the
+                                         unseen text keeps the room of the longest wording), and OnHeaderSizeChanged keeps the options
+                                         where they are. -->
+                                    <WrapPanel VerticalAlignment="Top"
                                                Visibility="{Binding Banner.Countdown, Converter={StaticResource PresenceToVisibilityConverter}}">
-                                        <TextBlock DockPanel.Dock="Left" FontSize="13" FontWeight="Bold" Margin="0,0,10,0" VerticalAlignment="Center"
+                                        <TextBlock FontSize="13" FontWeight="Bold" Margin="0,0,10,0" VerticalAlignment="Center"
                                                    Foreground="{DynamicResource App.Brush.AttentionSmallText}" Text="{Binding Banner.StateText}" />
-                                        <TextBlock FontSize="16" FontWeight="Medium" VerticalAlignment="Center" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
-                                                   MaxHeight="{Binding ActualHeight, ElementName=BannerMessage}"
-                                                   Foreground="{DynamicResource App.Brush.Ink}" ToolTip="{Binding Banner.Countdown.Text}"
-                                                   AutomationProperties.AutomationId="DetailBannerCountdown">
-                                            <TextBlock.Text>
-                                                <MultiBinding StringFormat="{}{0} · {1}">
-                                                    <Binding Path="Banner.Countdown.RemainingText" />
-                                                    <Binding Path="Banner.Countdown.AnswerText" />
-                                                </MultiBinding>
-                                            </TextBlock.Text>
-                                        </TextBlock>
-                                    </DockPanel>
+                                        <Grid VerticalAlignment="Center" TextElement.FontSize="16" TextElement.FontWeight="Medium">
+                                            <TextBlock Visibility="Hidden" TextWrapping="Wrap" Text="{Binding Banner.Countdown.BannerRoomText}" />
+                                            <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource App.Brush.Ink}" Text="{Binding Banner.Countdown.BannerText}"
+                                                       AutomationProperties.AutomationId="DetailBannerCountdown" />
+                                        </Grid>
+                                    </WrapPanel>
                                     <WrapPanel x:Name="BannerMessage">
                                         <WrapPanel.Style>
                                             <Style TargetType="WrapPanel">
@@ -768,6 +765,7 @@
                             <WrapPanel VerticalAlignment="Center">
                                 <!-- 復原 is here too: the foot of a long card may be out of sight (layout). -->
                                 <Button x:Name="BannerUndoButton" Style="{StaticResource MaterialDesignOutlinedButton}" Height="36" Padding="16,0" Margin="0,2,8,2"
+                                        IsVisibleChanged="OnBannerUndoShown"
                                         Foreground="{DynamicResource App.Brush.Ink}" BorderBrush="{DynamicResource App.Brush.Muted}" Background="{DynamicResource App.Brush.Surface}"
                                         Content="{Binding Banner.Countdown.UndoLabel}" Command="{Binding Banner.Countdown.UndoCommand}" Click="OnBannerUndo"
                                         Visibility="{Binding Banner.Countdown, Converter={StaticResource PresenceToVisibilityConverter}}"
@@ -1438,7 +1436,7 @@
                 </Style>
             </ScrollViewer.Style>
             <!-- The bottom room lets a jump to the last item lift it above the Snackbar. -->
-            <StackPanel Margin="24,18,24,80">
+            <StackPanel x:Name="ScrolledContent" Margin="24,18,24,80">
                 <!-- The workspace left the list: the last content stays below this line. -->
                 <Border CornerRadius="10" Padding="12,8" Margin="0,0,0,12" Background="{DynamicResource App.Brush.Sunken}"
                         BorderBrush="{DynamicResource App.Brush.Line}" BorderThickness="1"

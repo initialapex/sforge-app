@@ -22,6 +22,7 @@ public sealed class DecisionCardInputTests
     private const string B = "DetailQuestionOption-q-0-1";
     private const string Other = "DetailQuestionOther-q-0";
     private const string OtherText = "DetailQuestionOtherText-q-0";
+    private const string LongLabel = "保留使用者目前的捲動位置與選取，並在背景逐列比對每一台裝置的最後回應時間，只替換真正有變動的列（包含狀態、最後回應與韌體版本三個欄位）";
 
     private static void WithPage(Action<DecisionBench, ViewHost> test, params AskedQuestion[] questions) => AppResources.Run(() =>
     {
@@ -262,7 +263,7 @@ public sealed class DecisionCardInputTests
         Assert.False(view.Shows("DetailBannerUndo"));
         b.Card.Cards[0].Options[1].IsSelected = true;
         ViewHost.Drain();
-        Assert.Equal("5 秒後送出 · 更新整份清單", ((TextBlock)view["DetailBannerCountdown"]).Text);
+        Assert.Equal("5 秒後送出：更新整份清單", ((TextBlock)view["DetailBannerCountdown"]).Text);
         Assert.False(view.Shows("DetailBannerAction"));
         var undo = (Button)view["DetailBannerUndo"];
         undo.Focus();
@@ -383,6 +384,83 @@ public sealed class DecisionCardInputTests
         Assert.Equal(banner, view["DetailBanner"].ActualHeight);
         Assert.Equal(card, view["DetailQuestion-q"].ActualHeight, 1.0);
     }, Scope);
+
+    // 380 is the page beside the chat panel in the smallest window (800), 660 in the default one (1280).
+    [Theory]
+    [InlineData(380, 754, 0)]
+    [InlineData(380, 754, 1)]
+    [InlineData(380, 1600, 0)]
+    [InlineData(380, 454, 0)]
+    [InlineData(660, 754, 0)]
+    public void ALongAnswer_ShowsWholeInTheBanner_AndMovesNoOption(int width, int height, int option) => AppResources.Run(() =>
+    {
+        ViewLoadTests.EnsureAppResources();
+        using var b = new DecisionBench();
+        b.Page.IsShown = true;
+        b.Ask("q", Scope with { Options = [new(LongLabel), new("更新整份清單")] });
+        using var view = new ViewHost(new WorkspaceDetailView { DataContext = b.Page }, width, height);
+        double[] Tops() => [.. new[] { A, B, Other }.Select(id => view[id].TransformToAncestor(view.View).Transform(new Point(0, 0)).Y)];
+        var before = Tops();
+        var banner = view["DetailBanner"].ActualHeight;
+
+        b.Card.Cards[0].Options[option].IsSelected = true;
+        ViewHost.Drain();
+        Assert.Equal(before, Tops(), (x, y) => Math.Abs(x - y) < 0.6);
+
+        var text = (TextBlock)view["DetailBannerCountdown"];
+        Assert.EndsWith(option == 0 ? LongLabel : "更新整份清單", text.Text, StringComparison.Ordinal);
+        AssertWhole(text);
+        var counting = view["DetailBanner"].ActualHeight;
+        var undo = view["DetailBannerUndo"];
+        var header = view["DetailHeader"];
+        Assert.InRange(undo.TransformToAncestor(header).Transform(new Point(0, undo.ActualHeight)).Y, undo.ActualHeight, header.ActualHeight + 0.5);
+
+        // Neither the seconds nor a hold change the height.
+        foreach (var step in new Action[] { () => b.Pass(1), () => b.Pass(3), () => b.Page.Banner!.Countdown!.Hold(true) })
+        {
+            step();
+            ViewHost.Drain();
+            Assert.Equal(counting, view["DetailBanner"].ActualHeight);
+            AssertWhole((TextBlock)view["DetailBannerCountdown"]);
+            Assert.Equal(before, Tops(), (x, y) => Math.Abs(x - y) < 0.6);
+        }
+
+        b.Page.Banner!.Countdown!.UndoCommand.Execute(null);
+        ViewHost.Drain();
+        Assert.Equal(banner, view["DetailBanner"].ActualHeight);
+        Assert.Equal(before, Tops(), (x, y) => Math.Abs(x - y) < 0.6);
+
+        static void AssertWhole(TextBlock text)
+        {
+            Assert.Equal((TextWrapping.Wrap, TextTrimming.None), (text.TextWrapping, text.TextTrimming));
+            Assert.Null(LayoutInformation.GetLayoutClip(text));
+            var free = new TextBlock { Text = text.Text, FontSize = text.FontSize, FontWeight = text.FontWeight, FontFamily = text.FontFamily, TextWrapping = TextWrapping.Wrap };
+            free.Measure(new Size(text.ActualWidth, double.PositiveInfinity));
+            Assert.True(text.ActualHeight >= free.DesiredSize.Height - 0.5, "The answer is cut.");
+        }
+    });
+
+    // The focus would scroll an option that is partly out of sight, under the pointer that presses it.
+    [Fact]
+    public void PressingAnOptionThatIsPartlyOutOfSight_DoesNotMoveIt() => AppResources.Run(() =>
+    {
+        ViewLoadTests.EnsureAppResources();
+        using var b = new DecisionBench();
+        b.Page.IsShown = true;
+        b.Ask("q", Scope with { Options = [new("只更新一列"), new(LongLabel)] });
+        using var view = new ViewHost(new WorkspaceDetailView { DataContext = b.Page }, 380, 600);
+        double Top() => view[B].TransformToAncestor(view.View).Transform(new Point(0, 0)).Y;
+        var before = Top();
+        Assert.InRange(before, 300, 599);
+        Assert.True(before + view[B].ActualHeight > 600);
+
+        view[B].RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.PreviewMouseDownEvent });
+        view[B].RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseDownEvent });
+        ViewHost.Drain();
+
+        Assert.Equal(B, ViewHost.Focused);
+        Assert.Equal(before, Top());
+    });
 
     [Fact]
     public void AnOption_SaysItsAdvice_AndItsProsAndCons() => WithPage((b, view) =>
