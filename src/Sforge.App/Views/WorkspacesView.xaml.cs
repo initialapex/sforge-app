@@ -21,13 +21,7 @@ public partial class WorkspacesView : UserControl
     public WorkspacesView()
     {
         InitializeComponent();
-        ListUse.Follow(LiveList, isInUse =>
-        {
-            if (DataContext is WorkspacesViewModel page)
-            {
-                page.IsListInUse = isInUse;
-            }
-        });
+        ListUse<WorkspacesViewModel>.Follow(LiveList, (page, isInUse) => page.IsListInUse = isInUse);
     }
 
     // Ctrl+F moves to the search box of 已結束 (finished-search); 進行中 has none.

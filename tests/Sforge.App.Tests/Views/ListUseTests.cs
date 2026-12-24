@@ -60,6 +60,69 @@ public sealed class ListUseTests
         Assert.Null(DetailLayout.Find(view, "OverviewApplyOrder"));
     });
 
+    // Navigation makes a new view for every showing of a page and takes the view model away from the old one.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AViewThatIsReplaced_EndsItsUse_AndTheNextOneBeginsItsOwn(bool isOverview) => AppResources.Run(() =>
+    {
+        ViewLoadTests.EnsureAppResources();
+        using var h = Opened();
+        object page = isOverview ? h.Overview : h.Workspaces;
+        bool IsInUse() => isOverview ? h.Overview.IsListInUse : h.Workspaces.IsListInUse;
+        var host = new ContentControl { Content = page };
+        using var window = Show(host);
+
+        var first = ListIn(host, isOverview);
+        Point(first, Mouse.MouseEnterEvent);
+        Assert.True(IsInUse());
+
+        host.Content = "another page";
+        Drain();
+        Assert.False(IsInUse());
+
+        host.Content = page;
+        Drain();
+        var second = ListIn(host, isOverview);
+        Assert.NotSame(first, second);
+        Assert.False(IsInUse());
+        Point(second, Mouse.MouseEnterEvent);
+        Assert.True(IsInUse());
+        Point(second, Mouse.MouseLeaveEvent);
+        Assert.False(IsInUse());
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnOldViewThatGoesLate_DoesNotEndTheUseOfTheNewOne(bool isOverview) => AppResources.Run(() =>
+    {
+        ViewLoadTests.EnsureAppResources();
+        using var h = Opened();
+        object page = isOverview ? h.Overview : h.Workspaces;
+        bool IsInUse() => isOverview ? h.Overview.IsListInUse : h.Workspaces.IsListInUse;
+        var old = new ContentControl { Content = page };
+        using var oldWindow = Show(old);
+        Point(ListIn(old, isOverview), Mouse.MouseEnterEvent);
+        var next = new ContentControl { Content = page };
+        using var window = Show(next);
+        Point(ListIn(next, isOverview), Mouse.MouseEnterEvent);
+
+        old.Content = "another page";
+        Drain();
+        Assert.True(IsInUse());
+
+        Point(ListIn(next, isOverview), Mouse.MouseLeaveEvent);
+        Assert.False(IsInUse());
+    });
+
+    private static UIElement ListIn(ContentControl host, bool isOverview) => isOverview
+        ? (UIElement)DetailLayout.Descendants(host).OfType<OverviewView>().Single().FindName("WorkspaceList")
+        : (UIElement)DetailLayout.Descendants(host).OfType<WorkspacesView>().Single().FindName("LiveList");
+
+    private static void Point(UIElement list, RoutedEvent at) =>
+        list.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = at });
+
     private static OneListHarness Opened()
     {
         var h = new OneListHarness();

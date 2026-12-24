@@ -21,13 +21,7 @@ public partial class OverviewView : UserControl
     public OverviewView()
     {
         InitializeComponent();
-        ListUse.Follow(WorkspaceList, isInUse =>
-        {
-            if (DataContext is OverviewViewModel page)
-            {
-                page.IsListInUse = isInUse;
-            }
-        });
+        ListUse<OverviewViewModel>.Follow(WorkspaceList, (page, isInUse) => page.IsListInUse = isInUse);
     }
 
     private void OnSizeChanged(object sender, SizeChangedEventArgs e)

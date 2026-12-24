@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Threading;
@@ -9,15 +10,21 @@ namespace Sforge.App.Views;
 /// while the pointer is over it, and while the focus is in it once a key or a mouse button was pressed there. A focus that
 /// the page sets by itself is no use of it.
 /// </summary>
-internal sealed class ListUse
+/// <typeparam name="TPage">The view model of the page. It outlives its views: navigation makes a new one for every showing.</typeparam>
+internal sealed class ListUse<TPage>
+    where TPage : class
 {
-    private readonly UIElement _list;
-    private readonly Action<bool> _changed;
+    // The view that uses the list of a page now. An old view that goes late must not end the use of the new one.
+    private static readonly ConditionalWeakTable<TPage, ListUse<TPage>> Users = [];
+
+    private readonly FrameworkElement _list;
+    private readonly Action<TPage, bool> _changed;
+    private TPage? _page;
     private bool _isPointerOver;
     private bool _isFocusUsed;
     private bool _isInUse;
 
-    private ListUse(UIElement list, Action<bool> changed)
+    private ListUse(FrameworkElement list, Action<TPage, bool> changed)
     {
         _list = list;
         _changed = changed;
@@ -37,8 +44,8 @@ internal sealed class ListUse
         };
     }
 
-    /// <summary>Calls <paramref name="changed"/> whenever the use of <paramref name="list"/> begins or ends.</summary>
-    public static void Follow(UIElement list, Action<bool> changed) => _ = new ListUse(list, changed);
+    /// <summary>Tells the page, the DataContext of <paramref name="list"/>, whenever the use of the list begins or ends.</summary>
+    public static void Follow(FrameworkElement list, Action<TPage, bool> changed) => _ = new ListUse<TPage>(list, changed);
 
     private void OnPressed() => Set(_isPointerOver, isFocusUsed: true);
 
@@ -71,7 +78,30 @@ internal sealed class ListUse
         if (_isInUse != (isPointerOver || isFocusUsed))
         {
             _isInUse = !_isInUse;
-            _changed(_isInUse);
+            Tell();
+        }
+    }
+
+    // A view that is replaced has lost its DataContext when it goes: the page that heard of the begin also hears of the end.
+    private void Tell()
+    {
+        if (_isInUse)
+        {
+            _page = _list.DataContext as TPage;
+            if (_page is not null)
+            {
+                Users.AddOrUpdate(_page, this);
+                _changed(_page, true);
+            }
+        }
+        else if (_page is { } page)
+        {
+            _page = null;
+            if (Users.TryGetValue(page, out var user) && user == this)
+            {
+                Users.Remove(page);
+                _changed(page, false);
+            }
         }
     }
 }
