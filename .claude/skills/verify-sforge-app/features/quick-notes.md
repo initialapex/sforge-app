@@ -37,7 +37,7 @@ first while an agent works (停止並結束 / 取消).
 - `sforge ui type NoteBoxText` sets the text without keys; only real Enter saves it.
 - A pending note left in `Unsorted.md` is sorted at the next start (resume): a way to drive the sorter without keys.
 - `sforge ui tree --id FloatingNoteWindow` does not find a top-level window by its own id; read the full tree.
-- The tray menu and Windows notices are outside UI Automation: their case is manual.
+- The tray menu is outside UI Automation: its case is manual. Notices about agents: [notices.md](notices.md).
 - `sforge ui close` cannot close the app (the window only hides), so it force-ends the process: OnExit does not run
   and a stale tray icon may stay until the mouse passes over it.
 
@@ -74,7 +74,8 @@ first while an agent works (停止並結束 / 取消).
 - Evidence: file contents and the folder's changes over time, window captures (scripts/window.ps1), the UI tree.
 
 ### quick-notes.tray  [manual]
-- The developer: right-click the tray icon (開啟 sforge, 快速筆記 Ctrl+Alt+N, 顯示浮動圖示 checked, 結束); left
+- The developer: right-click the tray icon (開啟 sforge, 快速筆記 Ctrl+Alt+N, 顯示浮動圖示 checked, 暫停通知,
+  通知只顯示工作區名稱, 結束); left
   click opens the main window; unchecking hides the floating icon and checking shows it at the same place; a drag
   does not open the box and the place is kept after a restart; 結束 ends the process and the tray icon goes.
 - Observe: `Get-Process sforge-app`, `<data-dir>\quick-notes.json`.
