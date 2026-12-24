@@ -10,9 +10,9 @@ the app is as before: no 總覽, no group part in the menu.
   group until it is located again or removed. Delete asks once and deletes the list only.
 - 總覽 (`NavOverview`, Ctrl+0, first in the rail, no chat panel): a card per repository (件等你, workspaces, issues), what agents
   can read, 工作 and Issues (newest first; the first 6). 工作 is one list with one row per workspace: those that wait first and
-  tinted, with the reason and 另有 … for the rest ([waiting.md](waiting.md)), merged ones last of them and green; then running and
-  idle. A waiting chat without a workspace (對話 · 沒有工作區) and a new task have a row too. 再顯示 N 個 folds only rows that do not
-  wait (the first 8 show). A row switches to its repository and opens where its matter is handled. On the row, for its own
+  tinted, with the reason, 另有 … for the rest and 已等 … ([waiting.md](waiting.md)), merged ones last of them and green; then those whose
+  agent stopped (neutral, with the end of its text and 不用處理), running and idle. The rows do not move while the list is in use. A waiting chat without a workspace (對話 · 沒有工作區) and a new task have a row too. 再顯示 N 個 folds only running and
+  idle rows (the first 8 show). A row switches to its repository and opens where its matter is handled. On the row, for its own
   repository and without switching: 收尾 with its confirmation, 重新啟動 agent, 不用處理, and 「開啟 PR #n ↗」 / 「開啟 MR !n ↗」 of a
   PR / MR card, which only opens the web page. Keys: a list is one Tab stop; the arrows move between the rows, Right goes to a
   row's buttons and Left back. F5 or 重新整理 reads everything again.
@@ -44,8 +44,10 @@ the app is as before: no 總覽, no group part in the menu.
 | `OverviewRepo-<r>`, `OverviewRepoState-<r>`, `OverviewCurrent` | Cards |
 | `OverviewWorkspace-<r>-<id>`, `OverviewChat-<r>-<session>`, `OverviewPending-<r>-<session>`, `OverviewIssue-<r>-<number>` | Rows |
 | `Overview{Workspace,Chat,Pending}{Reason,Other}-<r>-<id or session>` | A row's reason and 另有 … |
+| `OverviewLastText-<r>-<id or session>`, `OverviewTime-<r>-<id or session>` | The end of what a stopped agent said, or its usage limit; 已等 … or 最後更新 … |
+| `OverviewApplyOrder` | 順序有更新 beside 工作, only while a list in use hides a new order |
 | `Overview{OpenPr,Dismiss,Restart,RestartError,Close,CloseError}-<r>-<id or session>` | The buttons of a row and its errors; the question of 收尾: [close.md](close.md) |
-| `Overview{Workspaces,Issues}{Title,Count,Note,List,Loading,Empty,More}`, `OverviewWaitingCount`, `OverviewNothingWaiting`, `OverviewIssuesError` | The two lists; N 件等你 beside 工作, and ✓ 沒有事等你 |
+| `Overview{Workspaces,Issues}{Title,Count,Note,List,Loading,Empty,More}`, `OverviewWaitingCount`, `OverviewNothingWaiting`, `OverviewIssuesError` | The two lists; N 件等你 beside 工作, and ✓ 沒有事等你 (neither while an agent only stopped; the card of its repository then says N 件停下來了). `OverviewIssuesEmpty` only when every repository was read, `OverviewIssuesCount` when at least one was |
 | `RepoMenuGroupName`, `RepoMenuRepo-<r>`, `RepoMenuAgentReads`, `RepoMenuEditGroup` | Title bar menu, with a group only |
 
 ## Driving notes
