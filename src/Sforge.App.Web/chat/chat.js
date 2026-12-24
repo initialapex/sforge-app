@@ -7,6 +7,7 @@ import { clearCopyResult, onCopyResult } from './copy.js';
 import { byId, create, createButton, setText, showText } from './dom.js';
 import { createEntry, keyOf, refreshTimes } from './entries.js';
 import { isWebLink } from './markdown.js';
+import { createPlace } from './place.js';
 
 /** @typedef {import('../shared/bridge.js').HeaderView} HeaderView */
 /** @typedef {import('../shared/bridge.js').EntryView} EntryView */
@@ -32,20 +33,49 @@ let header = null;
 // Whether the end was in view before a change; then it stays in view.
 let isPinned = true;
 
+// While a waiting card is in use the page keeps the card's place instead (guards).
+const place = createPlace(stream, () => followEnd());
+
+const toEnd = () => stream.scrollHeight - stream.scrollTop - stream.clientHeight;
+
 function readPinned() {
-  isPinned = stream.scrollHeight - stream.scrollTop - stream.clientHeight < 40;
+  const isAtEnd = toEnd() < 40;
+  // What comes below a card that keeps its place is no wish to leave the end; a scroll up is.
+  if (place.read() > 0 || isAtEnd || !place.isHeld()) {
+    isPinned = isAtEnd;
+  }
 }
 
-function followEnd() {
-  if (isPinned) {
+/** @param {boolean} [isNews] False for a change that the end does not follow. */
+function followEnd(isNews = true) {
+  if (place.take()) {
+    place.keep();
+  } else if (isNews && isPinned) {
     stream.scrollTop = stream.scrollHeight;
   }
 }
 
-// Messages read the position themselves; these two keep it current for a change of the panel's or the box's size.
+// The developer asked for the end, wherever the pointer is.
+function goToEnd() {
+  place.free();
+  isPinned = true;
+  stream.scrollTop = stream.scrollHeight;
+}
+
+// Messages read the position themselves; these keep it current for a change of the panel's or the box's size.
 stream.addEventListener('scroll', readPinned);
-stream.addEventListener('click', readPinned);
-new ResizeObserver(followEnd).observe(stream);
+let toEndBefore = 0;
+stream.addEventListener('click', () => { toEndBefore = toEnd(); }, true);
+stream.addEventListener('click', () => {
+  readPinned();
+  if (toEnd() > toEndBefore) {
+    // The click opened something: that stays in view.
+    isPinned = toEnd() < 40;
+  }
+});
+new ResizeObserver(() => followEnd()).observe(stream);
+// An entry can change its height without a message, such as a long message that collapses once it is laid out.
+const entrySizes = new ResizeObserver(() => place.keep());
 
 // ---------- the 對話 page's parts ----------
 
@@ -189,12 +219,14 @@ function showEntry(view) {
   }
   const entry = createEntry(view);
   entries.set(view.id, entry);
+  entrySizes.observe(entry.element, { box: 'border-box' });
   if (!shown) {
     typing.before(entry.element);
     return false;
   }
   const hadFocus = shown.element.contains(document.activeElement);
   shown.dispose?.();
+  entrySizes.unobserve(shown.element);
   if (view.ask) {
     // The app says what became of a question, on whichever screen it was answered; the log would say it a second time.
     entry.element.ariaLive = 'off';
@@ -222,6 +254,7 @@ function showConversation(nextHeader, views) {
   for (const [id, { element, dispose }] of entries) {
     if (!kept.has(id)) {
       dispose?.();
+      entrySizes.unobserve(element);
       element.remove();
       entries.delete(id);
     }
@@ -229,6 +262,7 @@ function showConversation(nextHeader, views) {
   if (!isSame) {
     wsCard.remove();
     clearCopyResult();
+    place.free();
   }
   isPinned ||= !isSame;
   views.forEach((view) => showEntry(view));
@@ -237,7 +271,9 @@ function showConversation(nextHeader, views) {
 
 /** @param {'none' | 'permission' | 'end' | 'composer'} target */
 function focusOn(target) {
-  isPinned ||= target === 'end';
+  if (target === 'end') {
+    goToEnd();
+  }
   if (target === 'composer') {
     focusComposer();
     return;
@@ -245,6 +281,7 @@ function focusOn(target) {
   // A waiting permission card or question card, whichever comes first.
   const card = target === 'permission' && stream.querySelector('[data-kind="permission"], [data-kind="ask"]');
   if (card) {
+    place.free();
     card.scrollIntoView({ block: 'center' });
     if (card.matches('[data-kind="ask"]')) {
       // The question card: its first option tile.
@@ -314,10 +351,15 @@ connect(
       case 'header':
         showHeader(message.header);
         break;
-      case 'entry':
+      case 'entry': {
+        const isNew = !entries.has(message.entry.id);
         isAskUpdate = showEntry(message.entry) && message.entry.kind === 'ask';
         showNotice();
+        if (isNew && isPinned && message.entry.kind === 'me') {
+          goToEnd();
+        }
         break;
+      }
       case 'focus':
         focusOn(message.target);
         break;
@@ -330,8 +372,6 @@ connect(
     }
     placeFailureActions();
     // A question card changes under the pointer that picks: its options stay where they are (its countdown is sticky).
-    if (!isAskUpdate) {
-      followEnd();
-    }
+    followEnd(!isAskUpdate);
   },
 );

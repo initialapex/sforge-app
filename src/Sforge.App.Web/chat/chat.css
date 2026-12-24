@@ -33,9 +33,14 @@ button[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
 @media (prefers-reduced-motion: reduce) { .sdot.working, .typing { animation: none; } }
 
 /* stream */
-.stream { flex: 1; overflow: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.stream { flex: 1; overflow: auto; scrollbar-gutter: stable; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
 .stream:focus-visible { outline-offset: -2px; }
 .stream > * { flex: none; }
+/* The room that place.js needs to keep a card where it is; the margins take back the gap. The page scrolls itself then. */
+.stream::before, .stream::after { content: ""; flex: none; }
+.stream::before { height: var(--room-above, 0); margin-bottom: -8px; }
+.stream::after { height: var(--room-below, 0); margin-top: -8px; }
+.stream.held { overflow-anchor: none; }
 .empty { margin: 0; padding: 20px; text-align: center; color: var(--mute); font-size: 14px; }
 .typing { font-size: 13px; color: var(--mute); }
 
