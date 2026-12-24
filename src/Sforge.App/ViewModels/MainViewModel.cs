@@ -259,7 +259,7 @@ public partial class MainViewModel : ObservableObject
         var isGroup = state.Others.Count > 0;
         if (isGroup)
         {
-            var all = own.Count + state.Others.Keys.Sum(r => state.In(r) is { } other ? WorkRows.Of(other).Count(row => row.IsWaiting) : 0);
+            var all = WorkRows.CountWaiting(state);
             Show(_overview, all, "nav.overviewPending", all > 0 ? _localizer.Format("nav.overviewTip", all) : "Ctrl+0");
             Show(Chat, chats, "nav.chatPending", _localizer.Format("nav.chatGroupTip", chats, FolderName(state.RepositoryPath), all));
         }

@@ -29,6 +29,26 @@ internal static class WorkRowTexts
         _ => localizer.Get("wsSummary.now.visitorWaiting"),
     };
 
+    /// <summary>
+    /// What a Windows notice says of a matter of the row (notice-on-new-wait decision): the question itself, only the tool's
+    /// name of a permission prompt, and the row's own words for everything else.
+    /// </summary>
+    /// <param name="told">The keys of the matters that the notice is about.</param>
+    public static string Notice(Localizer localizer, WorkRow row, WaitingMatter matter, IReadOnlySet<string> told)
+    {
+        switch (matter.Item)
+        {
+            case PermissionItem { Permission.Ask.Questions: { Count: > 0 } questions }:
+                return questions.Count == 1 ? questions[0].Question : localizer.Format("notice.questions", questions[0].Question, questions.Count);
+            case PermissionItem permission:
+                return localizer.Format("overview.permission", permission.Permission.Ask.ToolName);
+            case DecisionGroupItem group when group.Cards.Where(c => told.Contains(WaitingMatters.CardKey(group.Workspace.Id, c))).ToList() is [{ Question: { Length: > 0 } question }]:
+                return question;
+            default:
+                return Reason(localizer, row with { Item = matter.Item }) ?? string.Empty;
+        }
+    }
+
     /// <summary>"另有 …": what else waits in the row, one short text per kind; null when nothing does.</summary>
     public static string? Others(Localizer localizer, WorkRow row)
     {

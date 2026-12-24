@@ -253,6 +253,7 @@ public partial class AppWindowViewModel(
     private async Task OpenAsync(string folder, string? gitRepoNote)
     {
         // A repository opened on its own leaves the group; a check that still runs for the group is late.
+        IsWorkOpen = false;
         CloseGroup();
         var opening = _opening;
         var check = createCheck(folder);
@@ -365,6 +366,7 @@ public partial class AppWindowViewModel(
 
     private async Task ShowStartAsync()
     {
+        IsWorkOpen = false;
         CloseGroup();
         var start = createStart();
         // An event cannot await: the open runs on its own, and its check turns any failure into text on the page.
@@ -427,6 +429,7 @@ public partial class AppWindowViewModel(
 
         RepositoryName = KeyInGroup(check.Folder) ?? check.Name;
         RepositoryPath = check.Folder;
+        IsWorkOpen = true;
         UpdateTopBar(check);
 
         // The workspaces page starts new tasks only where the check found Claude Code (new-task-unavailable).

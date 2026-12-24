@@ -7,14 +7,15 @@ namespace Sforge.App.Core.Localization;
 
 /// <summary>
 /// The app's own settings, kept in <c>&lt;data-dir&gt;\settings.json</c>: the UI language (<c>locale</c>), the
-/// permission mode of new sessions (<c>permissionMode</c>, settings-file), and the model of new agents (<c>model</c>,
-/// settings-key). Saving one key keeps the others.
+/// permission mode of new sessions (<c>permissionMode</c>, settings-file), the model of new agents (<c>model</c>,
+/// settings-key), and what the Windows notices show (<c>noticeNamesOnly</c>, tray-options). Saving one key keeps the others.
 /// </summary>
 public sealed class AppSettings(string dataRoot, IFileSystem files) : IPermissionModeStore
 {
     private const string LocaleKey = "locale";
     private const string PermissionModeKey = "permissionMode";
     private const string ModelKey = "model";
+    private const string NoticeNamesOnlyKey = "noticeNamesOnly";
     private const string SystemValue = "system";
     private const string DefaultModelValue = "default";
 
@@ -54,11 +55,19 @@ public sealed class AppSettings(string dataRoot, IFileSystem files) : IPermissio
     /// <summary>Saves the model of new agents; a failed write throws the file system's exception.</summary>
     public void SaveModel(AgentModel model) => WriteString(ModelKey, model.ToCliValue() ?? DefaultModelValue);
 
+    /// <summary>Whether the Windows notices show only the workspace's name; false when nothing is saved.</summary>
+    public bool LoadNoticeNamesOnly() => ReadObject() is { } settings && settings[NoticeNamesOnlyKey] is JsonValue value && value.TryGetValue<bool>(out var only) && only;
+
+    /// <summary>Saves whether the Windows notices show only the workspace's name; a failed write throws the file system's exception.</summary>
+    public void SaveNoticeNamesOnly(bool only) => Write(NoticeNamesOnlyKey, only);
+
     private string? ReadString(string key) =>
         ReadObject() is { } settings && settings[key] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
 
+    private void WriteString(string key, string value) => Write(key, value);
+
     // Sets one key and keeps every other key the file holds; an unreadable file starts over.
-    private void WriteString(string key, string value)
+    private void Write(string key, JsonNode value)
     {
         var settings = ReadObject() ?? [];
         settings[key] = value;

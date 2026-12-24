@@ -1,0 +1,119 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using Sforge.App.Core.Instance;
+
+namespace Sforge.App.ViewModels;
+
+/// <summary>What reaches the window from outside it: a second start of the app, a newer version, and the click on a Windows notice.</summary>
+public partial class AppWindowViewModel
+{
+    /// <summary>
+    /// True while a repository or a group is open, also behind a full-window page such as the environment check; false on the
+    /// start screen and until the first repository was entered.
+    /// </summary>
+    [ObservableProperty]
+    private bool _isWorkOpen;
+
+    /// <summary>The page was opened from outside: the focus belongs on its title, or on the title of the card that waits.</summary>
+    public event EventHandler? TitleFocusRequested;
+
+    /// <summary>How many agents work or wait in this app; may be read on any thread.</summary>
+    public int AgentsWorking => AgentsAtWork();
+
+    /// <summary>Asks the View to bring the window to the front.</summary>
+    public void Show() => ShowRequested?.Invoke(this, EventArgs.Empty);
+
+    /// <summary>Opens what a second start asked for; the same repository or group again only shows the window.</summary>
+    public async Task OpenRequestAsync(LaunchRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        Show();
+        if (request.Group is { } id && Group?.Id != id && groups?.Store.Load().FirstOrDefault(g => g.Id == id) is { } group)
+        {
+            await OpenGroupAsync(group, request.Repo).ConfigureAwait(true);
+        }
+        else if (request.Repo is { } repository && !(IsWorkOpen && IsSame(RepositoryPath, repository)))
+        {
+            await (IsOpen(repository) ? SwitchRepositoryAsync(repository) : OpenFolderAsync(repository)).ConfigureAwait(true);
+        }
+    }
+
+    /// <summary>Ends the app as 結束 does once it is confirmed: a newer version has asked the developer already.</summary>
+    public async Task EndAsync()
+    {
+        _exiting = true;
+        if (conversations is not null)
+        {
+            await conversations.StopAllTurnsAsync().ConfigureAwait(true);
+        }
+
+        CloseQuestion = null;
+        _closeConfirmed = true;
+        CloseConfirmed?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// Makes sure that the repository is open, in its group when that still exists; false when it cannot be entered, and then
+    /// the window shows why.
+    /// </summary>
+    public async Task<bool> EnsureOpenAsync(string? groupId, string repository)
+    {
+        ArgumentNullException.ThrowIfNull(repository);
+        if (IsOpen(repository))
+        {
+            return true;
+        }
+
+        var group = groupId is null ? null : groups?.Store.Load().FirstOrDefault(g => g.Id == groupId);
+        await (group is null ? OpenFolderAsync(repository) : OpenGroupAsync(group, repository)).ConfigureAwait(true);
+        return IsOpen(repository);
+    }
+
+    /// <summary>Opens the target as a click on its row of 總覽 does, and puts the focus on the title.</summary>
+    public async Task OpenTargetAsync(OverviewTarget target)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        if (IsSame(target.Repository, RepositoryPath))
+        {
+            LeaveFullPage();
+        }
+
+        if (Group is null)
+        {
+            ShowTarget(target);
+        }
+        else
+        {
+            await SwitchAsync(target.Repository, target).ConfigureAwait(true);
+        }
+
+        TitleFocusRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Shows the list of all work: 總覽 of a group, the workspaces of a single repository.</summary>
+    public void ShowWork()
+    {
+        LeaveFullPage();
+        if (Group is null)
+        {
+            Shell.Show("NavWorkspaces");
+        }
+        else
+        {
+            Shell.ShowOverview();
+        }
+
+        TitleFocusRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    private bool IsOpen(string repository) =>
+        IsWorkOpen && (Group is { } group ? group.Folders.Any(f => IsSame(f, repository)) : IsSame(RepositoryPath, repository));
+
+    // The environment check or the group editor in front of the app.
+    private void LeaveFullPage()
+    {
+        if (Page is not null)
+        {
+            ShowShell();
+        }
+    }
+}

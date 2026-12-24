@@ -840,6 +840,10 @@ public static class Strings
         ("floating.menu.open",   "開啟 sforge",                        "Open sforge"),
         ("floating.menu.hide",   "隱藏浮動圖示",                       "Hide floating icon"),
         ("tray.tooltip",         "sforge",                             "sforge"),
+        ("tray.waiting",         "sforge：{0} 件等你",                 "sforge: {0} waits for you|sforge: {0} wait for you"),
+        ("tray.paused",          "{0}（通知已暫停）",                  "{0} (notices paused)"),
+        ("tray.pauseNotices",    "暫停通知",                           "Pause notices"),
+        ("tray.namesOnly",       "通知只顯示工作區名稱",               "Show only workspace names in notices"),
         ("tray.open",            "開啟 sforge",                        "Open sforge"),
         ("tray.newNote",         "快速筆記",                           "Quick note"),
         ("tray.floatingIcon",    "顯示浮動圖示",                       "Show floating icon"),
@@ -847,6 +851,20 @@ public static class Strings
         ("tray.hotkeyTaken",     "Ctrl+Alt+N 已被其他程式使用。請按浮動圖示記筆記。", "Ctrl+Alt+N is used by another program. Click the floating icon to take a note."),
         ("tray.stillRunning",    "sforge 還在通知區域執行。按它的圖示開啟，右鍵選「結束」關閉。", "sforge keeps running in the notification area. Click its icon to open it; right-click and choose Exit to quit."),
         ("tray.iconHidden",      "浮動圖示已隱藏。要再顯示，在通知區域的 sforge 圖示按右鍵，勾選「顯示浮動圖示」。", "The floating icon is hidden. To show it again, right-click the sforge icon in the notification area and check Show floating icon."),
+
+        // Windows notices of what begins to wait
+        ("notice.several",       "{0} 個工作區在等你",                 "{0} workspace waits for you|{0} workspaces wait for you"),
+        ("notice.questions",     "{0}（共 {1} 題）",                   "{0} ({1} questions)"),
+        ("notice.handled",       "這題已處理",                         "This is already handled"),
+        ("notice.ended",         "這個工作區已結束",                   "That workspace has ended"),
+
+        // One app per data folder
+        ("instance.older.title", "舊版的 sforge 還在執行",             "An older sforge is still running"),
+        ("instance.older.text",  "要結束舊版，改用新版 {0} 嗎？",      "End it and use the new version {0}?"),
+        ("instance.older.agents", "舊版有 {0} 個 agent 正在工作，結束後會停止。", "{0} agent works in it and will stop.|{0} agents work in it and will stop."),
+        ("instance.older.end",   "結束舊版",                           "End the older version"),
+        ("instance.older.cancel", "取消",                              "Cancel"),
+        ("instance.noAnswer",    "另一個 sforge 正在使用同一個資料夾，但沒有回應。請先結束它，再開啟一次。", "Another sforge uses the same data folder and does not answer. End it, then open sforge again."),
 
         // The chat list of the 對話 page (chat-page-layout).
         ("chats.new",            "新對話",                             "New chat"),
