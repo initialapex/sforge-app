@@ -59,8 +59,10 @@ public sealed partial class ManualChecksViewModel : ObservableObject
     private bool _hasNews;
     private bool _isSending;
 
-    // The HEAD at which the lead was told, the sentence was copied, or the disk refused the handoff file.
-    private string? _toldAt;
+    // What the lead was told last; null while it waits to be told, and once it turned out that nobody heard it.
+    private Told? _told;
+
+    // The HEAD at which the sentence was copied, or the disk refused the handoff file.
     private string? _copiedAt;
     private string? _unsavedAt;
     private bool _copyFailed;
@@ -133,7 +135,7 @@ public sealed partial class ManualChecksViewModel : ObservableObject
         CheckHandoffState.Terminal => Text("manualCheck.handoff.terminal"),
         CheckHandoffState.TerminalIdle => Text("manualCheck.handoff.terminalIdle"),
         // Results of an earlier run of the app: whether the lead heard them is not known.
-        _ => _desk.Localizer.Format(_toldAt == Head ? "manualCheck.handoff.delivered" : "manualCheck.handoff.done", Tally()),
+        _ => _desk.Localizer.Format(_told?.Head == Head ? "manualCheck.handoff.delivered" : "manualCheck.handoff.done", Tally()),
     };
 
     /// <summary>The sentence to copy for a lead in a terminal; null otherwise.</summary>
@@ -187,6 +189,7 @@ public sealed partial class ManualChecksViewModel : ObservableObject
         if (!_copyFailed)
         {
             _copiedAt = Head;
+            _told = null;
             Settle();
         }
 
@@ -279,6 +282,14 @@ public sealed partial class ManualChecksViewModel : ObservableObject
     /// <summary>Follows the hub, then tells the lead when the last case was judged.</summary>
     internal void Update()
     {
+        if (_told is { } told && DiedUnheard(told))
+        {
+            // Only the developer sends it again: a lead that cannot start would die over and over.
+            _told = null;
+            var handoff = Store(told.Head);
+            _desk.Hub.Apply(new CheckHandoffChanged(Repository, WorkspaceId, handoff, handoff.At));
+        }
+
         var state = _home.State;
         var workspace = state?.Workspaces.FirstOrDefault(w => string.Equals(w.Id, WorkspaceId, StringComparison.Ordinal));
         var detail = Detail;
@@ -330,10 +341,11 @@ public sealed partial class ManualChecksViewModel : ObservableObject
     private async Task TellAsync(bool startsAgent)
     {
         _hasNews = _copyFailed = false;
-        _toldAt = _copiedAt = null;
+        _told = null;
+        _copiedAt = null;
         var head = Head!;
-        var handoff = new CheckHandoff(head, _desk.Time.GetUtcNow());
-        _unsavedAt = _worktree is { } worktree && _desk.TryStore(worktree, handoff) ? null : head;
+        var handoff = Store(head);
+        var report = Report(head);
         var sent = false;
         if (startsAgent || (!_desk.IsEnding && HasSession && !IsLeadInTerminal))
         {
@@ -341,7 +353,7 @@ public sealed partial class ManualChecksViewModel : ObservableObject
             ShowHandoff();
             try
             {
-                sent = await _desk.Conversations.SendAsync(Repository, WorkspaceId, Report(head)).ConfigureAwait(true);
+                sent = await _desk.Conversations.SendAsync(Repository, WorkspaceId, report).ConfigureAwait(true);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -351,9 +363,11 @@ public sealed partial class ManualChecksViewModel : ObservableObject
             _isSending = false;
         }
 
-        if (sent)
+        // A claude that is just ending still takes the message.
+        var told = new Told(head, report, _home.State is { } state ? WorkspaceSessions.Find(state, WorkspaceId)?.SessionId : null);
+        if (sent && !DiedUnheard(told))
         {
-            _toldAt = head;
+            _told = told;
             Settle();
         }
         else
@@ -362,6 +376,29 @@ public sealed partial class ManualChecksViewModel : ObservableObject
         }
 
         Update();
+    }
+
+    // agent-dies decision: the session that took the message failed, and its claude said nothing after it. A message that
+    // reached a claude as it ended stands behind the failure in the conversation. An ended workspace has nobody left to tell.
+    private bool DiedUnheard(Told told)
+    {
+        var state = _desk.Hub.State;
+        if (state.Sessions.FirstOrDefault(s => s.SessionId == told.SessionId) is not { State: AgentSessionState.Failed } session
+            || WorkspaceSessions.IsOfEnded(_home.State ?? state, session)
+            || state.Transcripts.GetValueOrDefault(session.SessionId)?.Entries is not { } entries)
+        {
+            return false;
+        }
+
+        var at = entries.FindLastIndex(e => e is DeveloperMessage message && message.Text == told.Report);
+        return at >= 0 && !entries.Skip(at + 1).Any(e => e is AgentMessage or ToolCallEntry or PermissionEntry);
+    }
+
+    private CheckHandoff Store(string head)
+    {
+        var handoff = new CheckHandoff(head, _desk.Time.GetUtcNow());
+        _unsavedAt = _worktree is { } worktree && _desk.TryStore(worktree, handoff) ? null : head;
+        return handoff;
     }
 
     // The lead knows: the workspace does not wait for the developer any more because of this.
@@ -405,4 +442,7 @@ public sealed partial class ManualChecksViewModel : ObservableObject
         StartAgentCommand.NotifyCanExecuteChanged();
         CopyHandoffCommand.NotifyCanExecuteChanged();
     }
+
+    // The message that a session took, and the HEAD it is about.
+    private sealed record Told(string Head, string Report, Guid? SessionId);
 }
