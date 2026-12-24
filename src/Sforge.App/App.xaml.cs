@@ -77,6 +77,10 @@ public partial class App : Application
         broker.Tasks = sessions;
         broker.Start();
 
+        // Sends the answers of questions, whichever page they were picked on (countdown-owner). Created here, on the UI
+        // thread, so its timers run there.
+        _host.Services.GetRequiredService<QuestionDesk>();
+
         // Answers a PR card once the merge check sees the merge (auto-answer-on-merge). Created here, on the UI
         // thread, so its answers are posted there after the hub change that triggered them.
         _host.Services.GetRequiredService<MergeAnswerer>();
@@ -129,6 +133,9 @@ public partial class App : Application
         AppRelauncher? relauncher = null;
         if (_host is { } host)
         {
+            // First: an answer that still counts down is not sent, also not while the line below waits (countdown-owner).
+            host.Services.GetRequiredService<QuestionDesk>().Dispose();
+
             // A pending 通過 is written before the services that write it go (leave-scope decision).
             WaitOnThisThread(host.Services.GetRequiredService<ManualCheckDesk>().LeaveAllAsync(isEnd: true), ChecksWait);
             relauncher = host.Services.GetRequiredService<AppRelauncher>();
@@ -328,7 +335,10 @@ public partial class App : Application
         services.AddSingleton(sp => new WaitStarts(sp.GetRequiredService<ForgeHub>(), options.DataRoot));
         services.AddSingleton<MergeSource>();
         services.AddSingleton<IMergeSource>(sp => sp.GetRequiredService<MergeSource>());
-        services.AddSingleton(sp => new MergeAnswerer(sp.GetRequiredService<ForgeHub>(), sp.GetRequiredService<IAgentSessions>()));
+        services.AddSingleton(sp => new QuestionDesk(
+            sp.GetRequiredService<ForgeHub>(), sp.GetRequiredService<IAgentSessions>(), sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton(sp => new MergeAnswerer(
+            sp.GetRequiredService<ForgeHub>(), sp.GetRequiredService<IAgentSessions>(), desk: sp.GetRequiredService<QuestionDesk>()));
         services.AddSingleton<IClaudeSubagents>(sp => new ClaudeSubagents(new SystemEnvironmentSource(), sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton<TerminalSubagentSource>();
         services.AddSingleton<IWorkspaceCloser, WorkspaceCloser>();
@@ -365,7 +375,8 @@ public partial class App : Application
             sp.GetRequiredService<ICollapsedRepositories>(),
             sp.GetRequiredService<IFileSystem>(),
             sp.GetRequiredService<INotificationService>(),
-            sp.GetRequiredService<IFolderOpener>()));
+            sp.GetRequiredService<IFolderOpener>(),
+            sp.GetRequiredService<QuestionDesk>()));
         // The workspace detail (screen D) shows one workspace at a time and subscribes once, like the list. Its 規格
         // tab keeps line comments in the worktree's .sforge/review.json (feature F).
         services.AddSingleton<IReviewStore, ReviewStore>();
