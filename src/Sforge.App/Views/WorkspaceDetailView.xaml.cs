@@ -36,6 +36,7 @@ public partial class WorkspaceDetailView : UserControl
         if (e.OldValue is WorkspaceDetailViewModel old)
         {
             old.FocusCardRequested -= OnFocusCard;
+            old.FocusCheckRequested -= OnFocusCheck;
             old.PropertyChanged -= OnPageChanged;
             old.Review.ScrollRequested -= OnScrollRequested;
         }
@@ -43,6 +44,7 @@ public partial class WorkspaceDetailView : UserControl
         if (e.NewValue is WorkspaceDetailViewModel page)
         {
             page.FocusCardRequested += OnFocusCard;
+            page.FocusCheckRequested += OnFocusCheck;
             page.PropertyChanged += OnPageChanged;
             page.Review.ScrollRequested += OnScrollRequested;
         }
@@ -117,6 +119,27 @@ public partial class WorkspaceDetailView : UserControl
     // open reason box. A refused card has 關閉 only.
     private static string[] PermissionFocus(PermissionItemViewModel prompt) =>
         prompt.IsRefused ? ["Close"] : prompt.IsDenying ? ["DenyReason"] : prompt.IsUnchecked ? ["Command", "Fields"] : ["Deny"];
+
+    // 開始驗收 (start-button decision): the card itself takes the focus, not 通過, so another Enter judges nothing. It
+    // flashes, because it may have the focus already.
+    private void OnFocusCheck(object? sender, ManualCheckCardViewModel? card) =>
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => FocusCheck(card is null ? "ChecksHandoff" : "Check-" + card.Id));
+
+    private void FocusCheck(string automationId)
+    {
+        if (Descendants(ManualChecksArea).OfType<GroupBox>().FirstOrDefault(g => g.IsVisible && AutomationProperties.GetAutomationId(g) == automationId) is not { } target)
+        {
+            return;
+        }
+
+        if (Descendants(target).OfType<Border>().FirstOrDefault() is { } frame)
+        {
+            Flash(frame);
+        }
+
+        target.Focus();
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, () => ShowTop(target));
+    }
 
     // 到規格, 下一個要確認, a source link or 也在 待決定 › of the 規格 tab: once the tab is laid out, the element of that
     // AutomationId (a line, a thread, an Open card) scrolls into view and flashes once.

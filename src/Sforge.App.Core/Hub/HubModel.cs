@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Immutable;
 using Sforge.App.Core.Chat;
+using Sforge.App.Core.Checks;
 using Sforge.App.Core.Cli;
 using Sforge.App.Core.Review;
 
@@ -79,6 +80,9 @@ public sealed record WorkspaceDetail(string WorkspaceId, ReqView? Req, VerifyLis
 
     /// <summary>The developer's answers to <see cref="Stops"/>, in file order.</summary>
     public IReadOnlyList<ReviewStopAnswer> StopAnswers { get; init; } = [];
+
+    /// <summary>The recorded manual checks that the lead has not heard of (undelivered-place decision).</summary>
+    public CheckHandoff Handoff { get; init; } = CheckHandoff.None;
 }
 
 /// <summary>
@@ -308,6 +312,9 @@ public sealed record DetailsRead(string WorkspaceId, ReqView? Req, VerifyList? V
 
     /// <summary>The answers read with the details; null keeps the previous ones.</summary>
     public IReadOnlyList<ReviewStopAnswer>? StopAnswers { get; init; }
+
+    /// <summary>The handoff read with the details; null keeps the previous one.</summary>
+    public CheckHandoff? Handoff { get; init; }
 }
 
 /// <summary>
@@ -316,6 +323,12 @@ public sealed record DetailsRead(string WorkspaceId, ReqView? Req, VerifyList? V
 /// </summary>
 public sealed record ReviewStopsRead(
     string WorkspaceId, IReadOnlyList<ReviewStop> Stops, IReadOnlyList<ReviewStopAnswer> StopAnswers, DateTimeOffset At) : SourceInput(At);
+
+/// <summary>
+/// The app wrote or cleared the handoff of a workspace (handoff-state decision), so every page follows at once and not with
+/// the next read. <see cref="Repository"/> is the workspace's own: the developer may have switched since.
+/// </summary>
+public sealed record CheckHandoffChanged(string? Repository, string WorkspaceId, CheckHandoff Handoff, DateTimeOffset At) : HubInput(At);
 
 /// <summary>A read of one workspace failed; its previous views stay.</summary>
 public sealed record DetailsFailed(string WorkspaceId, string Message, DateTimeOffset At) : SourceInput(At);

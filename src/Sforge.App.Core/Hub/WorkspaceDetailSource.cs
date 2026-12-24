@@ -1,3 +1,4 @@
+using Sforge.App.Core.Checks;
 using Sforge.App.Core.Cli;
 using Sforge.App.Core.Processes;
 using Sforge.App.Core.Review;
@@ -19,7 +20,7 @@ public interface IWorkspaceDetailSource
 /// Runs <c>sforge req show</c> and <c>sforge verify list</c> in a workspace's worktree when the workspace is new, its list
 /// row changed, a file of its <c>.sforge</c> folder that <see cref="IRepositoryWatcher"/> reports changed, or a screen asks; re-runs <c>verify list</c> on every
 /// list for workspaces in phase verify, integrate, or pr. Every read also reads the review stops and their answers
-/// (stop-data-flow decision). At most <see cref="MaxProcesses"/> processes run at once,
+/// (stop-data-flow decision), and the handoff of the manual checks (handoff-state decision). At most <see cref="MaxProcesses"/> processes run at once,
 /// reads of one workspace never overlap, and triggers during a read queue one more.
 /// </summary>
 public sealed class WorkspaceDetailSource : IWorkspaceDetailSource, IDisposable
@@ -37,6 +38,7 @@ public sealed class WorkspaceDetailSource : IWorkspaceDetailSource, IDisposable
     private readonly IRepositoryWatcher _watcher;
     private readonly TimeProvider _time;
     private readonly IReviewStopStore _stops;
+    private readonly ICheckHandoffStore _handoffs;
     private readonly ITimer _debounce;
     private readonly SemaphoreSlim _slots = new(MaxProcesses, MaxProcesses);
     private readonly object _lock = new();
@@ -57,7 +59,8 @@ public sealed class WorkspaceDetailSource : IWorkspaceDetailSource, IDisposable
     private int _generation;
     private bool _disposed;
 
-    public WorkspaceDetailSource(ForgeHub hub, IProcessRunner runner, IRepositoryWatcher watcher, TimeProvider time, IReviewStopStore? stops = null)
+    public WorkspaceDetailSource(
+        ForgeHub hub, IProcessRunner runner, IRepositoryWatcher watcher, TimeProvider time, IReviewStopStore? stops = null, ICheckHandoffStore? handoffs = null)
     {
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(runner);
@@ -68,6 +71,7 @@ public sealed class WorkspaceDetailSource : IWorkspaceDetailSource, IDisposable
         _watcher = watcher;
         _time = time;
         _stops = stops ?? new ReviewStopStore(time);
+        _handoffs = handoffs ?? new CheckHandoffStore();
         _debounce = time.CreateTimer(OnTimer, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         watcher.Changed += OnFileEvent;
     }
@@ -297,7 +301,12 @@ public sealed class WorkspaceDetailSource : IWorkspaceDetailSource, IDisposable
 
             var verify = await InSlotAsync(() => cli.VerifyListAsync(path)).ConfigureAwait(false);
             return verify.Status == CliStatus.Ok
-                ? new DetailsRead(id, req, verify.Value, _time.GetUtcNow()) { Stops = _stops.ReadStops(path), StopAnswers = _stops.ReadAnswers(path) }
+                ? new DetailsRead(id, req, verify.Value, _time.GetUtcNow())
+                {
+                    Stops = _stops.ReadStops(path),
+                    StopAnswers = _stops.ReadAnswers(path),
+                    Handoff = _handoffs.Read(path),
+                }
                 : new DetailsFailed(id, verify.Message, _time.GetUtcNow());
         }
         catch (Exception ex)

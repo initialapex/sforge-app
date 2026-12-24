@@ -1,4 +1,5 @@
 using Sforge.App.Core.Chat;
+using Sforge.App.Core.Checks;
 
 namespace Sforge.App.Core.Hub;
 
@@ -28,16 +29,19 @@ public static class HubReducer
             {
                 Stops = read.Stops ?? before?.Stops ?? [],
                 StopAnswers = read.StopAnswers ?? before?.StopAnswers ?? [],
+                Handoff = read.Handoff ?? before?.Handoff ?? CheckHandoff.None,
             })),
             DetailsFailed failed => SetDetail(state, failed.WorkspaceId, before => new WorkspaceDetail(
                 failed.WorkspaceId, before?.Req, before?.Verify, failed.At, failed.Message)
             {
                 Stops = before?.Stops ?? [],
                 StopAnswers = before?.StopAnswers ?? [],
+                Handoff = before?.Handoff ?? CheckHandoff.None,
             }),
             ReviewStopsRead read => state.Details.ContainsKey(read.WorkspaceId)
                 ? SetDetail(state, read.WorkspaceId, before => before! with { Stops = read.Stops, StopAnswers = read.StopAnswers })
                 : (state, []),
+            CheckHandoffChanged changed => SetHandoff(state, changed),
             PermissionRequested or PermissionResolved or RefusedPermissionDismissed or AgentSessionOpened or AgentSessionEnded => ApplyToBoth(state, input),
             ChatEventReceived { Event: WorktreeEntered entered } => EnterWorktree(state, entered),
             ChatEventReceived { Event: TurnCompleted } => EndTurn(state, input),
@@ -94,6 +98,21 @@ public static class HubReducer
         }
 
         return (state.WithSlice(repository, applied.State.Slice), [new SliceChanged(home.RepositoryPath!)]);
+    }
+
+    // It changes nothing before the workspace has details: the first read brings it.
+    private static (HubState, IReadOnlyList<HubChange>) SetHandoff(HubState state, CheckHandoffChanged changed)
+    {
+        var home = changed.Repository is { } repository ? state.In(repository) : state;
+        if (home?.Details.ContainsKey(changed.WorkspaceId) != true)
+        {
+            return (state, []);
+        }
+
+        var applied = SetDetail(home, changed.WorkspaceId, before => before! with { Handoff = changed.Handoff });
+        return ReferenceEquals(home, state)
+            ? applied
+            : (state.WithSlice(changed.Repository!, applied.State.Slice), [new SliceChanged(home.RepositoryPath!)]);
     }
 
     // A new list or new details may take drafts and merges with them; their changes follow the list's and details'.
@@ -315,7 +334,7 @@ public static class HubReducer
     }
 
     // A detail input for a workspace that is not listed (gone, or of another repository) changes nothing.
-    private static (HubState, IReadOnlyList<HubChange>) SetDetail(HubState state, string id, Func<WorkspaceDetail?, WorkspaceDetail> update)
+    private static (HubState State, IReadOnlyList<HubChange> Changes) SetDetail(HubState state, string id, Func<WorkspaceDetail?, WorkspaceDetail> update)
     {
         if (!state.Workspaces.Any(w => string.Equals(w.Id, id, StringComparison.Ordinal)))
         {
