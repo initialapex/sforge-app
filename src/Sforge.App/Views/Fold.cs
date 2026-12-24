@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 
 namespace Sforge.App.Views;
 
@@ -61,11 +62,23 @@ public static class Fold
 
         box.RemoveHandler(ScrollViewer.ScrollChangedEvent, (ScrollChangedEventHandler)OnScrollChanged);
         box.AddHandler(ScrollViewer.ScrollChangedEvent, (ScrollChangedEventHandler)OnScrollChanged);
+        box.PreviewMouseWheel -= OnPreviewMouseWheel;
+        box.PreviewMouseWheel += OnPreviewMouseWheel;
         Refresh(box);
     }
 
     // Raised when the text or the width makes the text higher or lower.
     private static void OnScrollChanged(object sender, ScrollChangedEventArgs e) => Refresh((TextBoxBase)sender);
+
+    // A text box takes the wheel also when it cannot scroll, and the page under the pointer would stand still.
+    private static void OnPreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (((FrameworkElement)sender).Parent is UIElement parent)
+        {
+            e.Handled = true;
+            parent.RaiseEvent(new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta) { RoutedEvent = UIElement.MouseWheelEvent });
+        }
+    }
 
     private static void Refresh(TextBoxBase? box)
     {
