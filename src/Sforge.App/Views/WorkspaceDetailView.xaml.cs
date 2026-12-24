@@ -22,6 +22,9 @@ public partial class WorkspaceDetailView : UserControl
     // Room a jump keeps clear at the bottom of the page for the Snackbar, which lies over it.
     private const double SnackbarRoom = 72;
 
+    // What had the focus last in a waiting card.
+    private IInputElement? _cardFocus;
+
     // True while a close runs that was confirmed with the keyboard focus in the question.
     private bool _questionHadFocus;
 
@@ -345,6 +348,24 @@ public partial class WorkspaceDetailView : UserControl
 
     // A click in a strip of the banner is about the strip: it must not run the banner's button.
     private void OnBannerStripMouseDown(object sender, MouseButtonEventArgs e) => e.Handled = true;
+
+    private void OnCardFocused(object sender, KeyboardFocusChangedEventArgs e) => _cardFocus = e.NewFocus;
+
+    // A card goes with the focus in it: the answer was sent, or the question is over. WPF gives the focus to the window then;
+    // the title takes it, where an Enter that is still held presses nothing. A focus that the developer took elsewhere stays.
+    private void OnCardFocusLost(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is false && _cardFocus is UIElement { IsVisible: false })
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+            {
+                if (IsVisible && Keyboard.FocusedElement is Visual fallen && fallen.IsAncestorOf(this))
+                {
+                    TitleFocus.Move(this, null);
+                }
+            });
+        }
+    }
 
     // The submit panel's overall comment takes the focus when the panel opens.
     private void OnFocusWhenShown(object sender, DependencyPropertyChangedEventArgs e)

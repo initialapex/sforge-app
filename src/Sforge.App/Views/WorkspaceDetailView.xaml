@@ -1464,7 +1464,8 @@
                             <ColumnDefinition Width="*" MaxWidth="820" />
                         </Grid.ColumnDefinitions>
                         <StackPanel>
-                            <ItemsControl x:Name="AgentCardList" ItemsSource="{Binding ShownCards}" IsTabStop="False" Focusable="False">
+                            <ItemsControl x:Name="AgentCardList" ItemsSource="{Binding ShownCards}" IsTabStop="False" Focusable="False"
+                                          GotKeyboardFocus="OnCardFocused" IsKeyboardFocusWithinChanged="OnCardFocusLost">
                                 <ItemsControl.ItemContainerStyle>
                                     <Style TargetType="ContentPresenter">
                                         <Setter Property="AutomationProperties.Name" Value="{Binding KindText}" />

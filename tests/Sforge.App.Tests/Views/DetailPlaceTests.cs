@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using Sforge.App.Tests.Brand;
 using Sforge.App.Tests.Fakes;
 using Sforge.App.ViewModels;
@@ -10,7 +11,7 @@ namespace Sforge.App.Tests.Views;
 
 /// <summary>
 /// What is under the pointer on the detail stays there while the header above it changes its height by itself, and only
-/// then.
+/// then; and where the focus goes when its card has gone.
 /// </summary>
 [Collection(nameof(KeyboardFocusCollection))]
 public sealed class DetailPlaceTests
@@ -225,6 +226,55 @@ public sealed class DetailPlaceTests
 
         Assert.True(Math.Abs(view["DetailHeader"].ActualHeight - header) > 10, "The header does not change.");
         Assert.Equal(0, Scroller(view).VerticalOffset);
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ACardThatGoes_GivesTheFocusToTheTitle(bool isSentNow) => WithPage(1100, 900, (b, view) =>
+    {
+        b.Ask("q", Scope);
+        b.Ask("r", Notice);
+        ViewHost.Drain();
+        view[Options[0]].Focus();
+        ViewHost.Press(Key.Enter);
+        if (isSentNow)
+        {
+            ViewHost.Press(Key.Enter, ModifierKeys.Control);
+        }
+        else
+        {
+            b.Pass(6);
+            ViewHost.Drain();
+        }
+
+        Assert.Single(b.Agents.Answers);
+        Assert.Equal("DetailTitle", ViewHost.Focused);
+        ViewHost.Press(Key.Enter, ModifierKeys.Control);
+        ViewHost.Press(Key.Space);
+        Assert.Single(b.Agents.Answers);
+        Assert.Equal("r", Assert.Single(b.Page.AgentCards).RequestId);
+    });
+
+    [Fact]
+    public void ACardThatGoes_LeavesTheFocusThatIsElsewhere() => WithPage(1100, 900, (b, view) =>
+    {
+        b.Ask("q", Scope);
+        ViewHost.Drain();
+        view[Options[0]].Focus();
+        ViewHost.Press(Key.Enter);
+        view["DetailTab-Spec"].Focus();
+        b.Pass(6);
+        ViewHost.Drain();
+        Assert.Single(b.Agents.Answers);
+        Assert.Equal("DetailTab-Spec", ViewHost.Focused);
+
+        b.Ask("r", Notice);
+        ViewHost.Drain();
+        Keyboard.ClearFocus();
+        b.Withdraw("r");
+        ViewHost.Drain();
+        Assert.NotEqual("DetailTitle", ViewHost.Focused);
     });
 
     private static readonly Core.Cli.OpenView[] Open = [DetailHarness.Open("a", "哪一種格式？", ["CSV", "Excel"]), DetailHarness.Open("b", "哪一種檔名？", ["日期", "批號"])];
