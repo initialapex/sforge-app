@@ -26,6 +26,9 @@ public enum CheckHandoffState
 
     /// <summary>The lead runs in a terminal: a sentence to copy, no start button (terminal-lead decision).</summary>
     Terminal,
+
+    /// <summary>The lead was last in a terminal and is idle, or its terminal is closed: the sentence first, starting an agent second (idle-terminal-lead decision).</summary>
+    TerminalIdle,
 }
 
 /// <summary>The manual cases of one workspace and what the lead was told; one instance serves every screen that shows them.</summary>
@@ -138,6 +141,9 @@ public sealed partial class ManualChecksViewModel : ObservableObject
     private bool IsLeadInTerminal => _home.State is { } state && WorkspaceSessions.IsTerminalAgentActive(state, WorkspaceId);
 
     private bool HasSession => _home.State is { } state && WorkspaceSessions.Find(state, WorkspaceId) is not null;
+
+    /// <summary>What the button that starts an agent says.</summary>
+    public string StartAgentText => Texts.StartAgent;
 
     public bool CanRetryHandoff => HandoffState == CheckHandoffState.NotDelivered;
 

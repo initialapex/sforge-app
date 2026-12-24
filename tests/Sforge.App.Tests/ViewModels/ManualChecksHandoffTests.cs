@@ -115,6 +115,43 @@ public sealed class ManualChecksHandoffTests
     }
 
     [Fact]
+    [Trait("AC", "manual-check.idle-terminal-lead")]
+    public void AnIdleLeadInATerminal_MayStillBeOpen_SoTheSentenceComesFirst()
+    {
+        _h.Listed(lead: false);
+        _h.H.List(Ws(ChecksHarness.Id, "verify", AgentActivity.Idle, Now) with { Sessions = new ListedSessions([new ListedSession("terminal-1", AgentActivity.Idle, Now)]) });
+        _h.Read();
+        var checks = JudgeBoth();
+
+        Assert.Equal(CheckHandoffState.TerminalIdle, checks.HandoffState);
+        Assert.Contains("終端機", checks.HandoffText);
+        Assert.Contains("可能還開著", checks.HandoffText);
+        Assert.False(string.IsNullOrWhiteSpace(checks.HandoffMessage));
+        Assert.True(checks.CopyHandoffCommand.CanExecute(null));
+        Assert.Empty(_h.Conversations.Sent);
+
+        Assert.Equal("終端機已關閉，改由 app 啟動", checks.StartAgentText);
+        checks.StartAgentCommand.Execute(null);
+        Assert.Contains("The text is cut", Assert.Single(_h.Conversations.Sent).Text);
+    }
+
+    [Fact]
+    [Trait("AC", "manual-check.one-countdown")]
+    public void PassingAnotherCase_WritesThePendingPassAtOnce()
+    {
+        _h.Listed();
+        var checks = _h.Shown();
+        checks.Cards[0].PassCommand.Execute(null);
+        checks.Cards[1].PassCommand.Execute(null);
+
+        Assert.Equal(("m1", CheckVerdict.Pass), (_h.Recorder.Calls.Single().CaseId, _h.Recorder.Calls.Single().Verdict));
+        Assert.Equal(ManualCheckState.PassPending, checks.Cards[1].State);
+
+        _h.WaitForTheUndo();
+        Assert.Equal(["m1", "m2"], _h.Recorder.Calls.Select(c => c.CaseId));
+    }
+
+    [Fact]
     [Trait("AC", "manual-check.rejudge")]
     public void AJudgedCase_CanBeJudgedAgain_AndTheLeadHearsIt()
     {
