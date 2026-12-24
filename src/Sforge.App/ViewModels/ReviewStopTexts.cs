@@ -21,7 +21,4 @@ internal static class ReviewStopTexts
         ReviewStopKind.SpecFinal => localizer.Get("workspaces.badge.specFinal"),
         _ => localizer.Format("workspaces.badge.specMid", lowConfidence),
     };
-
-    /// <summary>When the lead asked; null when the stop does not say.</summary>
-    public static DateTimeOffset? RequestedAt(ReviewStop stop) => stop.RequestedAt == default ? null : stop.RequestedAt;
 }

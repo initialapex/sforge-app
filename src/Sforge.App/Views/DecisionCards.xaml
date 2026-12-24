@@ -19,8 +19,10 @@
         </Setter>
     </Style>
 
-    <!-- A card's state: 等你決定 and 已選，待送出 as attention, 已送出 as success. -->
+    <!-- A card's state: 等你決定, 已選，待送出 and an answer that the agent did not take as attention, 已送出 as success. That last
+         one names the answer, so it gets a line of its own and wraps. -->
     <Style x:Key="DecisionCard.StateChip" TargetType="Border">
+        <Setter Property="DockPanel.Dock" Value="Right" />
         <Setter Property="CornerRadius" Value="4" />
         <Setter Property="Padding" Value="6,0" />
         <Setter Property="VerticalAlignment" Value="Center" />
@@ -32,6 +34,12 @@
             <DataTrigger Binding="{Binding IsSent}" Value="True">
                 <Setter Property="Background" Value="{DynamicResource App.Brush.OkBackground}" />
                 <Setter Property="TextElement.Foreground" Value="{DynamicResource App.Brush.Ok}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsNotTaken}" Value="True">
+                <Setter Property="DockPanel.Dock" Value="Bottom" />
+                <Setter Property="HorizontalAlignment" Value="Left" />
+                <Setter Property="Margin" Value="0,4,0,0" />
+                <Setter Property="Padding" Value="6,2" />
             </DataTrigger>
         </Style.Triggers>
     </Style>
@@ -125,9 +133,9 @@
                 <StackPanel>
                     <Border BorderThickness="0,0,0,1" BorderBrush="{DynamicResource App.Brush.Line}" Padding="12,6">
                         <DockPanel>
-                            <Border Style="{StaticResource DecisionCard.StateChip}" DockPanel.Dock="Right"
+                            <Border Style="{StaticResource DecisionCard.StateChip}"
                                     Visibility="{Binding IsLocked, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
-                                <TextBlock Text="{Binding StateText}"
+                                <TextBlock TextWrapping="Wrap" Text="{Binding StateText, Converter={x:Static md:MarkdownPlainTextConverter.Instance}}"
                                            AutomationProperties.AutomationId="{Binding Key, StringFormat='InboxCardState-{0}'}" />
                             </Border>
                             <!-- An entry from a line comment (line-question): the comment and its line, a link
@@ -271,8 +279,14 @@
                                     Content="{Binding OpenLinkText}" ContentStringFormat="{}{0} ›" Command="{Binding OpenLinkCommand}"
                                     AutomationProperties.Name="{Binding OpenLinkText}"
                                     AutomationProperties.AutomationId="{Binding Slug, StringFormat='ThreadDecisionOpenLink-{0}'}" />
-                            <Border DockPanel.Dock="Left" Style="{StaticResource DecisionCard.StateChip}" Margin="0,0,8,0">
-                                <TextBlock Text="{Binding StateText}"
+                            <Border>
+                                <Border.Style>
+                                    <Style TargetType="Border" BasedOn="{StaticResource DecisionCard.StateChip}">
+                                        <Setter Property="DockPanel.Dock" Value="Left" />
+                                        <Setter Property="Margin" Value="0,0,8,0" />
+                                    </Style>
+                                </Border.Style>
+                                <TextBlock TextWrapping="Wrap" Text="{Binding StateText, Converter={x:Static md:MarkdownPlainTextConverter.Instance}}"
                                            AutomationProperties.AutomationId="{Binding Slug, StringFormat='ThreadDecisionState-{0}'}" />
                             </Border>
                             <TextBlock FontFamily="{StaticResource App.Font.Mono}" FontSize="13" VerticalAlignment="Center"

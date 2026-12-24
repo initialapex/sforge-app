@@ -2,12 +2,14 @@
 
 There is no inbox page. What waits is listed where the work is listed and handled where it belongs:
 
-- With a repository group open, on 總覽 ([groups.md](groups.md)): one row per workspace, chat or new task, those that wait first.
+- With a repository group open, on 總覽 ([groups.md](groups.md)): one row per workspace, chat or new task, those that wait first,
+  then those whose agent stopped (below).
 - With a single repository, in 等你 of the workspace list ([workspaces.md](workspaces.md)); a chat without a workspace on
   the 對話 page ([chats.md](chats.md)).
 
-A row says the most urgent matter as its reason ("2 題等你決定") and the rest as 另有 ….  Rows are ordered by that matter, and
-opening a row (which first switches to its repository) lands where the matter is handled:
+A row says the most urgent matter as its reason ("2 題等你決定"), the rest as 另有 …, and since when it waits (已等 …). Rows are
+ordered by urgency (an agent that is held up, to decide, to check, ready to close), within one urgency the longest wait first,
+across repositories; a wait whose start is unknown shows no time and comes last there. Opening a row (which first switches to its repository) lands where the matter is handled:
 
 | Matter, most urgent first | Row opens | Handled with |
 |---|---|---|
@@ -16,22 +18,36 @@ opening a row (which first switches to its repository) lands where the matter is
 | A mockup or a spec review stop | 草圖 or 規格 | [sketch.md](sketch.md), [detail.md](detail.md) |
 | A terminal's agent waits | 概要 | In that terminal; the app cannot answer it |
 | Open questions that can be answered now | 規格 | Pick on the cards of 待決定, then 送出 review |
-| Manual cases without a result at HEAD | 驗收 | Check, then the agent or `sforge verify record <case> ... --by developer` records it |
+| Manual cases without a result at HEAD, in phase verify, integrate or pr | 驗收 | Check, then the agent or `sforge verify record <case> ... --by developer` records it |
 | Merged into the base branch | 概要 | 收尾 of the banner or the row, with a confirmation |
-| A chat without a workspace; a new task that opened none | 對話 | The conversation; 不用處理 for a failed chat |
+| A chat without a workspace; a new task that failed or asks | 對話 | The conversation; 不用處理 for a failed chat |
 
 Counts: `NavOverviewCount` (group only) is the number of waiting rows, equal to `OverviewWaitingCount` and to the sum of the
 repository cards. `NavWorkspacesCount` (single repository only) counts workspaces and new tasks, `NavChatCount` the waiting
-chats of the current repository. At 0 a number is absent. Nothing that waits ever changes the page.
+chats of the current repository. At 0 a number is absent. Nothing that waits ever changes the page. The number of questions is
+the same everywhere (banner, `DetailBadge-Spec`, `NumberValue-open`, the rows): those that can be answered now.
+
+agent 停下來了 (neutral, never counted): the app's agent ended its turn and none of the matters above applies. Nothing guesses
+whether its text asks something. The row shows the end of what it said, the banner all of it with a reply box
+([detail.md](detail.md)); 不用處理 makes this one stop idle, also after a restart. After a usage limit it says which limit and when
+it resets (`rate_limit_event`), later that it has reset. Not after 停止 by the developer, not while a background subagent runs,
+not when merged, and not when a terminal's agent was active later. A new task that only got a text is stopped too.
 
 Rules of the matters:
 
 - While the workspace's app agent waits on an AskUserQuestion prompt, and after the answer until that turn ends, its Open
   questions are not counted: the question is the one place to answer. A permission prompt alone keeps them.
 - An Open question whose `after` entry is still open is not counted; 規格 shows it locked.
+- A sent answer is not counted while the turn that got it runs. Still in Open after the turn, its question counts again, with
+  agent 還沒收下你的答案 and 再送一次, which sends the same answers of the questions still in Open.
+- 已等 of a question or a manual case is counted from when the app saw it appear (`<data-dir>\wait-starts.json`); one that was there at the
+  first read has no known start. A merged workspace shows no time.
+- While the pointer is on a list, or the developer uses it with the keys, its rows keep their places: a new one goes last. 順序有更新
+  (`OverviewApplyOrder`, `WorkspacesApplyOrder`) or F5 applies the new order, and so does leaving the list or its page.
 - Open cards are answerable only when the app has a session of its own in the workspace; without one they are read-only with
   a hint and 開啟工作區資料夾. A pick is a draft in the hub: it survives a page change, not an app restart. The answers go with
-  送出 review as lines `- <slug>（<question>）：<answer>`; a card then reads 已送出, a changed one 已選，待送出.
+  送出 review as lines `- <slug>（<question>）：<answer>`; a card then reads 已送出，等 agent 收下, after a turn that
+  did not take it agent 還沒收下你的答案：… (可以改選), a changed one 已選，待送出.
 - An Open entry not written as `- question:` / `- options:` shows its slug and the hint 這題沒有照 req 格式寫….
 - A failure survives an app restart and goes when the agent runs again, with 不用處理, or when the workspace ends.
 - Merged: a workspace in phase pr whose branch has no commit outside the base branch, locally or on the remote after a
@@ -74,6 +90,33 @@ writes your session's state file. Delete the fixture folder afterwards. A group 
 
 ### waiting.counts / waiting.no-inbox  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (OneListCountsTests, OverviewViewModelTests, WorkRowsTests).
+
+### waiting-truth.text-question / waiting-truth.not-paused / waiting-truth.dismiss / waiting-truth.usage-limit / waiting-truth.sent / waiting-truth.partial-sent / waiting-truth.new-task / waiting-truth.manual-cases / waiting-truth.first-seen / waiting-truth.one-count / waiting-truth.order / waiting-truth.no-reorder / waiting-truth.issues-unread / waiting-truth.quiet-texts  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"`
+
+### waiting-truth.live  [agent]
+- Preconditions: the group fixture of [groups.md](groups.md) with one repository of the four kinds and one workspace more whose
+  app chat ended with a text question. It needs no claude: write its `session.json` and `events.jsonl` as delete-sync.live
+  says, the last event a completed turn. The issues of both repositories cannot be read.
+- Steps:
+  1. 總覽 -> `NavOverviewCount` 4; the row of the text question reads agent 停下來了 after those that wait, with
+     `OverviewLastText-…`; no `OverviewIssuesEmpty`, no `OverviewIssuesCount`; `TopBarEnvironment` is not orange.
+  2. Open that row -> `DetailPausedText`, `DetailPausedReply` (without the focus) and `DetailDismiss`; `DetailPausedToggle` when
+     the text is longer than 3 lines at this width.
+  3. Open A -> `NowText`, `DetailBadge-Spec` and `NumberValue-open` all say 2.
+  4. On 總覽 and on 工作區: the pointer on the list, then change the order (`sforge state set`) -> the rows stay and 順序有更新
+     shows; click a row, go back with the pointer elsewhere -> the new order, and later changes apply at once.
+  5. `DetailDismiss`, restart the app with the same data folder -> 閒置.
+- Evidence: UI trees, screenshots.
+
+### waiting-truth.live-reply  [agent]
+- Preconditions: the Live preconditions of [chat-panel.md](chat-panel.md) (haiku), a workspace with two Open questions for step 3.
+- Steps:
+  1. Ask the agent to ask one question as plain text and end its turn -> agent 停下來了 with that text.
+  2. Type into `DetailPausedReply`, `DetailPausedSend` (or Ctrl+Enter) -> 執行中; the conversation holds the reply.
+  3. Send a review that tells the agent not to change the req -> not counted while the turn runs (`DetailSentCount` for a part);
+     after it `DetailNotTaken` and `DetailResend`.
+- Evidence: UI trees, the conversation, screenshots.
 
 ### overview-one-list.live-single  [agent]
 - Preconditions: the default fixture, the app entered with `--repo`.
@@ -128,7 +171,7 @@ writes your session's state file. Delete the fixture folder afterwards. A group 
   2. Send A a short message from the chat panel and wait for the reply -> `InboxCardOther-<A>-a` exists.
   3. Click `InboxCardOption-<A>-a-0` and `InboxCardOther-<A>-b`, type `my text` into `InboxCardOtherText-<A>-b` ->
      `ReviewDraftCount` counts 2 answers.
-  4. `ReviewSubmit`, `ReviewSubmitConfirm` -> the cards' chips read 已送出; A's conversation holds `- a（` and the option.
+  4. `ReviewSubmit`, `ReviewSubmitConfirm` -> the cards' chips read 已送出，等 agent 收下; A's conversation holds `- a（` and the option.
   5. Move `### b` from Open to Decisions in A's `.sforge/req.md` -> within 3 s c is no longer locked.
 - Evidence: the trees after each step, the conversation text, screenshots.
 - Gotcha: the agent then edits A's req.md and waits for that permission; answer or deny it before closing the app,

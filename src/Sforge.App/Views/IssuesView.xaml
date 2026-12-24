@@ -83,8 +83,8 @@
             </Setter>
         </Style>
 
-        <!-- The task state of an issue: running blue while it works, attention while the agent waits, red when claude
-             did not start. -->
+        <!-- The task state of an issue: running blue while it works, attention while the agent waits, muted when it only
+             stopped, red when claude did not start. -->
         <Style x:Key="IssueStatus" TargetType="TextBlock">
             <Setter Property="FontSize" Value="12" />
             <Setter Property="TextWrapping" Value="Wrap" />
@@ -93,6 +93,9 @@
             <Style.Triggers>
                 <DataTrigger Binding="{Binding StateKey}" Value="waiting">
                     <Setter Property="Foreground" Value="{DynamicResource App.Brush.AttentionSmallText}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding StateKey}" Value="paused">
+                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.Muted}" />
                 </DataTrigger>
                 <DataTrigger Binding="{Binding StateKey}" Value="failed">
                     <Setter Property="Foreground" Value="{DynamicResource App.Brush.Error}" />

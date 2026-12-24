@@ -92,7 +92,7 @@ public sealed class AppWindowViewModelTests : IDisposable
         check.EnterCommand.Execute(null);
 
         Assert.Null(window.Page);
-        Assert.Equal("2 項待處理", window.EnvironmentText);
+        Assert.Equal("環境：2 項要修", window.EnvironmentText);
         Assert.True(window.EnvironmentNeedsAttention);
         Assert.Equal([Root], new RecentFolders(Data, _files).Load());
     }

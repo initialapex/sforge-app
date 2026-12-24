@@ -63,11 +63,12 @@ public enum CaseResult
 /// <summary>One labelled segment of the header's phase bar.</summary>
 public sealed record PhaseStepViewModel(string Name, PhaseSegment Segment);
 
-/// <summary>The status banner's state, which picks its color: running blue, waiting orange, idle gray, finished green, failed red.</summary>
+/// <summary>The status banner's state, which picks its color: running blue, waiting orange, paused and idle gray, finished green, failed red.</summary>
 public enum BannerState
 {
     Running,
     Waiting,
+    Paused,
     Idle,
     Finished,
     Failed,
@@ -96,13 +97,22 @@ public sealed record BannerViewModel(BannerState State, string StateText, string
 
     public string? OpenCountText { get; init; }
 
+    /// <summary>"另 N 個答案已送出" while other questions still wait (DetailSentCount); null otherwise.</summary>
+    public string? SentCountText { get; init; }
+
+    /// <summary>"agent 還沒收下你的答案" (DetailNotTaken), with 再送一次; null when there is none.</summary>
+    public string? NotTakenText { get; init; }
+
+    /// <summary>One "question：answer" line for each answer that 再送一次 sends.</summary>
+    public IReadOnlyList<string> NotTakenLines { get; init; } = [];
+
     /// <summary>True when the workspace is merged: 收尾 shows (DetailClose).</summary>
     public bool CanClose { get; init; }
 
     /// <summary>True when its agent failed: 重新啟動 agent shows (DetailRestart).</summary>
     public bool CanRestart { get; init; }
 
-    /// <summary>True when its agent failed: 不用處理 shows (DetailDismiss).</summary>
+    /// <summary>True when its agent failed or only stopped: 不用處理 shows (DetailDismiss).</summary>
     public bool CanDismiss { get; init; }
 }
 
@@ -207,6 +217,16 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     private readonly IFileOpener? _files;
     private readonly ILinkOpener? _links;
     private readonly IAgentSessions? _sessions;
+    private readonly IConversations? _conversations;
+
+    // The limit's reset comes from a timer thread; the page changes on the thread that made it.
+    private readonly SynchronizationContext? _context = SynchronizationContext.Current;
+
+    // The reply box of the open workspace: it outlives the stop it was made for, so what is typed is never lost to a change.
+    private PausedAgentViewModel? _reply;
+
+    // Runs out when the shown usage limit resets.
+    private ITimer? _limitReset;
 
     /// <summary>The line comments of the 規格 tab (feature F).</summary>
     public SpecReviewViewModel Review { get; }
@@ -322,6 +342,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         _files = files;
         _links = links;
         _sessions = sessions;
+        _conversations = conversations;
         _closer = closer;
         _stops = stops;
         Review = new SpecReviewViewModel(hub, reviews, conversations, notifications, chat, localizer, time, stops);
@@ -456,7 +477,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     [ObservableProperty]
     private DetailTab _selectedTab;
 
-    /// <summary>"N 待決定" on the 規格 tab; null when Open is empty.</summary>
+    /// <summary>"N 待決定" on the 規格 tab; null when no question can be answered now (one-count decision).</summary>
     [ObservableProperty]
     private string? _specBadge;
 
@@ -745,13 +766,139 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         }
     }
 
-    /// <summary>DetailDismiss: the failure needs nothing.</summary>
+    /// <summary>What the agent said when it stopped, with the reply box; null when the banner is not about a stop.</summary>
+    [ObservableProperty]
+    private PausedAgentViewModel? _paused;
+
+    /// <summary>無法送出：… (DetailResendError), or the question before a send beside another agent; null otherwise.</summary>
+    [ObservableProperty]
+    private string? _resendError;
+
+    /// <summary>True while another agent works there and the next press of 再送一次 sends anyway.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ResendLabel))]
+    private bool _isConfirmingResend;
+
+    /// <summary>再送一次, or 仍要送出 beside another agent (DetailResend).</summary>
+    public string ResendLabel => _localizer.Get(IsConfirmingResend ? "inbox.confirm.send" : "wsSummary.now.resend");
+
+    /// <summary>DetailResend: sends the answers that the agent did not take again (resend-scope decision).</summary>
+    [RelayCommand]
+    private async Task ResendAnswersAsync()
+    {
+        if (OpenGroup is not { } group || group.NotTaken() is not { Count: > 0 } answers)
+        {
+            return;
+        }
+
+        if (!IsConfirmingResend && OtherAgentQuestion() is { } question)
+        {
+            ResendError = question;
+            IsConfirmingResend = true;
+            return;
+        }
+
+        IsConfirmingResend = false;
+        ResendError = null;
+        var (home, id) = (_home, group.WorkspaceId);
+        var text = string.Join('\n', [_localizer.Get("review.send.answers"), .. group.LinesOf(answers)]);
+        var texts = group.TextsOf(answers);
+        var error = await SendAsync(home, id, text).ConfigureAwait(true);
+        if (error is null)
+        {
+            _hub.Apply(new DraftSent(id, answers, _time.GetUtcNow()) { Repository = home.Repository, Texts = texts });
+        }
+        else if (IsOpen(home, id))
+        {
+            ResendError = error;
+        }
+        else
+        {
+            _notifications?.Show(error);
+        }
+    }
+
+    // Why the agent did not get the message; null when it did.
+    private async Task<string?> SendAsync(RepositoryHome home, string id, string text) =>
+        _conversations is not null && await _conversations.SendAsync(home.Repository, id, text).ConfigureAwait(true)
+            ? null
+            : _localizer.Format("inbox.send.error", DecisionGroupViewModel.FailureReason(home, id, _localizer));
+
+    // send-beside-terminal: the question before a message starts a second agent; null when none works there.
+    private string? OtherAgentQuestion() =>
+        WorkspaceId is { } id && _home.OtherAgentActiveIn(id) is not OtherAgent.None and var other ? OtherAgentTexts.Question(_localizer, other) : null;
+
+    private bool IsOpen(RepositoryHome home, string id) =>
+        !IsFinished && string.Equals(WorkspaceId, id, StringComparison.Ordinal) && RepositoryPaths.Same(home.Repository, _home.Repository);
+
+    private PausedAgentViewModel ReplyBox(string id)
+    {
+        var home = _home;
+        return new PausedAgentViewModel(_localizer, OtherAgentQuestion, async text =>
+        {
+            var error = await SendAsync(home, id, text).ConfigureAwait(true);
+            if (error is not null && !IsOpen(home, id))
+            {
+                _notifications?.Show(error);
+            }
+
+            return error;
+        });
+    }
+
+    // The strip of the stopped agent. It also stays over a reply that is on its way or did not get there: a start that
+    // fails makes the agent failed, and the reply would go with the strip.
+    private void ShowPaused(string id, WorkspaceAttention attention)
+    {
+        _limitReset?.Dispose();
+        _limitReset = null;
+        if (attention.Pause is not { } pause)
+        {
+            if (attention.Rule == AttentionRule.Working)
+            {
+                _reply?.ForgetError();
+            }
+
+            Paused = attention.Rule is AttentionRule.Failed or AttentionRule.Idle && _reply is { HoldsReply: true } ? _reply : null;
+            return;
+        }
+
+        _reply ??= ReplyBox(id);
+        _reply.Show(pause);
+        Paused = _reply;
+
+        // limit-after-reset: the page turns over by itself. A timer takes no more than some weeks, so a longer wait goes in steps.
+        if (pause.Limit?.ResetsAt - _time.GetUtcNow() is { } left && left > TimeSpan.Zero)
+        {
+            var due = left < TimeSpan.FromDays(30) ? left : TimeSpan.FromDays(30);
+            _limitReset = _time.CreateTimer(_ => Post(() => Build(_hub.State)), null, due, Timeout.InfiniteTimeSpan);
+        }
+    }
+
+    private void Post(Action action)
+    {
+        if (_context is null)
+        {
+            action();
+        }
+        else
+        {
+            _context.Post(_ => action(), null);
+        }
+    }
+
+    /// <summary>DetailDismiss: the failure, or this one stop of the agent, needs nothing (paused-dismiss decision).</summary>
     [RelayCommand]
     private void DismissFailure()
     {
         if (FailedSession() is { } session)
         {
             _hub.Apply(new AgentFailureDismissed(session, _time.GetUtcNow()));
+        }
+        else if (Banner is { State: BannerState.Paused } && WorkspaceId is { } id && _home.State is { } state && WorkspaceSessions.Find(state, id) is { } stopped)
+        {
+            _reply = null;
+            _hub.Apply(new AgentPauseDismissed(stopped.SessionId, _time.GetUtcNow()));
         }
     }
 
@@ -763,8 +910,8 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     // Another page starts without what was begun on the one before.
     private void ResetActions()
     {
-        RestartError = null;
-        IsRestarting = false;
+        RestartError = ResendError = null;
+        IsRestarting = IsConfirmingResend = false;
         _close = _closing is { Target: var closing } && closing.Id == WorkspaceId && RepositoryPaths.Same(closing.Repository, _home.Repository) ? _closing : null;
         ShowClose();
     }
@@ -1038,11 +1185,17 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     public void Open(string workspaceId)
     {
         ArgumentNullException.ThrowIfNull(workspaceId);
+        var home = RepositoryHome.Of(_hub);
+        if (!IsOpen(home, workspaceId))
+        {
+            Paused = _reply = null;
+        }
+
         IsFinished = false;
         Result = null;
         ArchiveNoteText = OpenPrText = null;
         _foldAll = _hasLeft = false;
-        _home = RepositoryHome.Of(_hub);
+        _home = home;
         _workspace = null;
         _detail = null;
         _showEarlier = _showLater = false;
@@ -1189,7 +1342,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         var checks = Checks(workspace.Phase, req, _detail?.Verify);
         var waiting = checks.Count(c => c.Result == CaseResult.WaitingForYou);
         var failed = checks.Count(c => c.Result == CaseResult.Fail);
-        var open = req.Open.Count;
+        var open = attention.UnlockedOpen;
         SpecBadge = open > 0 ? _localizer.Format("wsDetail.badge.open", open) : null;
         ChecksWaitingBadge = waiting > 0 ? _localizer.Format("wsDetail.badge.waiting", waiting) : null;
         ChecksFailedBadge = failed > 0 ? _localizer.Format("wsDetail.badge.failed", failed) : null;
@@ -1204,7 +1357,15 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         _waitingMockup = mockupStop is null ? null : mockupStop.Version ?? 0;
         UpdateSketchBadge();
 
+        OpenGroup = OpenGroupOf(state, workspace, attention, req.Open);
         Banner = BannerOf(state, workspace, attention, req);
+        ShowPaused(workspace.Id, attention);
+        if (Banner.NotTakenText is null)
+        {
+            ResendError = null;
+            IsConfirmingResend = false;
+        }
+
         if (!Banner.CanClose && _close is { IsClosing: false })
         {
             _close = null;
@@ -1221,13 +1382,12 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         Numbers =
         [
             new("decisions", req.Decisions.Count.ToString(CultureInfo.InvariantCulture), _localizer.Get("wsSummary.decisions"), DetailTab.Spec),
-            new("open", open.ToString(CultureInfo.InvariantCulture), _localizer.Get("wsSummary.open"), DetailTab.Spec) { IsAttention = true },
+            new("open", open.ToString(CultureInfo.InvariantCulture), _localizer.Get("wsSummary.open"), DetailTab.Spec) { IsAttention = open > 0 },
             new("passed", $"{checks.Count(c => c.Result == CaseResult.Pass)}/{checks.Count}", _localizer.Get("wsSummary.passed"), DetailTab.Checks),
         ];
         _allProgress = ProgressLines(req.Progress, CurrentLineText(Banner.State));
         FoldProgress();
         OpenCards = [.. req.Open.Select(o => OpenCard(o, req.Open))];
-        OpenGroup = OpenGroupOf(state, workspace, req.Open);
         // The 規格 tab keeps showing the newest spec stop after its answer (its green or gray state).
         var shownSpec = ReviewStops.NewestSpec(detail.Stops);
         Review.Update(state, workspace, detail, req, OpenGroup, shownSpec, shownSpec is null ? null : ReviewStops.AnswerOf(shownSpec, detail.StopAnswers));
@@ -1235,7 +1395,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         Cases = [.. req.Acceptance.Select(c => new CaseItemViewModel(c.Id, c.Level, c.Given, Numbered(c.Steps), c.Evidence))];
         ManualCases = [.. checks.Where(c => WorkspaceAttention.IsManual(c.Level))];
         AutoCases = [.. checks.Where(c => !WorkspaceAttention.IsManual(c.Level))];
-        ChecksHint = workspace.Phase == VerifyPhase ? null : _localizer.Format("wsChecks.hint", workspace.Phase);
+        ChecksHint = WorkspaceAttention.HasVerificationStarted(workspace.Phase) ? null : _localizer.Format("wsChecks.hint", workspace.Phase);
     }
 
     private void BuildHeader(WorkspaceInfo? workspace)
@@ -1307,6 +1467,9 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         _waitingMockup = null;
         Sketch.Clear();
         Banner = null;
+        Paused = null;
+        _limitReset?.Dispose();
+        _limitReset = null;
         AgentCards.Clear();
         Receipt = null;
         Goal = string.Empty;
@@ -1327,14 +1490,16 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     {
         var status = attention.Status;
         var (bannerState, text, timed, action) = Rule(state, workspace, attention, req);
-        var time = timed && status.At is { } at
-            ? _localizer.Format("workspaces.updated", WorkspacesViewModel.Ago(_localizer, _time, at))
+        // What waits says how long; a terminal's wait keeps the time of the list, which is the same moment.
+        var time = timed && status.At is { } at ? _localizer.Format("workspaces.updated", WorkspacesViewModel.Ago(_localizer, _time, at))
+            : bannerState == BannerState.Waiting ? WorkRowTexts.Waited(_localizer, _time, WorkRows.Of(state).FirstOrDefault(r => r.WorkspaceId == workspace.Id)?.WaitingSince)
             : null;
         var step = CurrentStep(req.Progress);
         var stateKey = bannerState switch
         {
             BannerState.Running => "workspaces.state.running",
             BannerState.Waiting => "workspaces.state.waiting",
+            BannerState.Paused => "workspaces.state.paused",
             BannerState.Idle => "workspaces.state.idle",
             BannerState.Finished => "workspaces.state.close",
             _ => "wsBanner.state.failed",
@@ -1355,13 +1520,16 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         {
             ActionTab = action?.Tab,
             ActionFocus = action?.Focus,
-            ActionSession = action?.Focus is null ? null : status.VisitorId,
+            ActionSession = action?.Focus is null || attention.Rule == AttentionRule.Paused ? null : status.VisitorId,
             ActionCard = action?.Card,
             ActionStop = action?.Stop,
             CanClose = attention.Rule == AttentionRule.Merged && _closer is not null,
             CanRestart = attention.Rule == AttentionRule.Failed && _sessions is not null,
-            CanDismiss = attention.Rule == AttentionRule.Failed,
+            CanDismiss = attention.Rule is AttentionRule.Failed or AttentionRule.Paused,
             OpenCountText = !isOpenRule && attention.UnlockedOpen > 0 ? _localizer.Format("wsBanner.openCount", attention.UnlockedOpen) : null,
+            SentCountText = isOpenRule && attention.AnswersInFlight > 0 ? _localizer.Format("wsSummary.now.sentMore", attention.AnswersInFlight) : null,
+            NotTakenText = attention.NotTaken.Count > 0 ? _localizer.Get("wsSummary.now.notTaken") : null,
+            NotTakenLines = OpenGroup?.NotTakenLines() ?? [],
         };
     }
 
@@ -1414,7 +1582,8 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
                 var text = status.Subagents.Count > 0 ? _localizer.Get("wsSummary.now.subagent") : null;
                 return status.IsTerminal
                     ? (BannerState.Running, text ?? _localizer.Get("wsSummary.now.running"), true, null)
-                    : (BannerState.Running, text ?? _localizer.Get("wsSummary.now.working"), false, ("wsSummary.now.showChat", null, ChatFocus.None, null, null));
+                    : (BannerState.Running,
+                        text ?? (attention.AnswersInFlight > 0 ? _localizer.Format("wsSummary.now.sent", attention.AnswersInFlight) : _localizer.Get("wsSummary.now.working")), false, ("wsSummary.now.showChat", null, ChatFocus.None, null, null));
             case AttentionRule.Merged:
                 // The PR is merged, as the merge check reports (finished-source decision); its button is 收尾.
                 return (
@@ -1422,11 +1591,17 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
                     _localizer.Format("wsBanner.merged", req.Frontmatter.GetValueOrDefault("base") ?? _localizer.Get("inbox.close.baseUnknown")),
                     true,
                     null);
+            case AttentionRule.Paused:
+                return (BannerState.Paused, PausedText(attention.Pause!), true, ("wsSummary.now.showChat", null, ChatFocus.None, null, null));
             default:
                 var hasChat = WorkspaceSessions.Find(state, workspace.Id) is not null || WorkspaceSessions.VisitorOf(state, workspace) is not null;
                 return (BannerState.Idle, _localizer.Get("wsSummary.now.idle"), true, hasChat ? ("wsSummary.now.showChat", null, ChatFocus.None, null, null) : null);
         }
     }
+
+    private string PausedText(AgentPause pause) =>
+        pause.Limit is { } limit ? AgentPauseTexts.Limit(_localizer, _time, limit)
+        : _localizer.Get(string.IsNullOrWhiteSpace(pause.Text) ? "wsSummary.now.stoppedSilent" : "wsSummary.now.stoppedSaid");
 
     // The prompts the workspace's app session waits on, oldest first (card-place, card-scope, permission-in-workshop),
     // each kept while it waits so its picks and reason box stay; then the receipt of its last answered question.
@@ -1491,6 +1666,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     {
         BannerState.Running => _localizer.Get("wsSummary.progress.running"),
         BannerState.Waiting => _localizer.Get("workspaces.state.waiting"),
+        BannerState.Paused => _localizer.Get("workspaces.state.paused"),
         BannerState.Idle => _localizer.Get("wsSummary.progress.idle"),
         BannerState.Failed => _localizer.Get("wsBanner.state.failed"),
         _ => _localizer.Get("wsBanner.state.finished"),
@@ -1511,7 +1687,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
 
     // The decision group of the workspace, locked entries included (open-group-shared); the same group stays
     // while the same workspace is shown, so its cards keep their controls.
-    private DecisionGroupViewModel? OpenGroupOf(HubState state, WorkspaceInfo workspace, IReadOnlyList<OpenView> open)
+    private DecisionGroupViewModel? OpenGroupOf(HubState state, WorkspaceInfo workspace, WorkspaceAttention attention, IReadOnlyList<OpenView> open)
     {
         if (open.Count == 0)
         {
@@ -1521,7 +1697,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         var group = OpenGroup is { } shown && RepositoryPaths.Same(shown.Home?.Repository, _home.Repository) && string.Equals(shown.WorkspaceId, workspace.Id, StringComparison.Ordinal)
             ? shown
             : new DecisionGroupViewModel(workspace.Id, _hub, _folders, _localizer, _time);
-        group.Update(state, workspace, open);
+        group.Update(state, workspace, open, attention);
         return group;
     }
 

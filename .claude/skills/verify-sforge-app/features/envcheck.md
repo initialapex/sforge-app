@@ -6,7 +6,7 @@ this clone, sforge.exe of this clone). Each row has a status mark (✓ ok, orang
 app's title, a detail built from the doctor's facts (otherwise the CLI's English text), and the reason when the item
 is not ok. When every item is ok the app opens at once; otherwise the check page stays, and "進入 <name>" is enabled
 as long as no item is red. In the app the top bar shows the repository name and path and the environment button:
-"環境正常", or "N 項待處理" in orange; it opens the last check again.
+"環境正常", or "環境：N 項要修" in a white frame with a wrench (orange is only for what waits); it opens the last check again.
 
 Fixes come from the doctor. An app fix runs its PowerShell commands (spinner on the row, then the check runs again;
 rows with the same commands share one button, the others say "和「<title>」一起處理"). Setting up a repository
@@ -86,7 +86,7 @@ message instead of rows.
      repository has branch chore/sforge-setup.
   4. Click `CheckCopy_sforge-config` -> the clipboard holds the two commands; `CheckCopyMessage_sforge-config` reads
      已複製指令.
-  5. Click `CheckEnter` -> the app; `TopBarEnvironment` "1 項待處理".
+  5. Click `CheckEnter` -> the app; `TopBarEnvironment` "環境：1 項要修".
 - Evidence: tree.txt per step, screenshots, `git -C <scratch> branch`, the clipboard text.
 
 ### envcheck.not-a-repo  [agent]

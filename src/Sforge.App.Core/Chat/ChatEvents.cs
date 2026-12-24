@@ -65,6 +65,13 @@ public sealed record TurnCompleted(Guid SessionId, string Subtype, bool IsError,
 }
 
 /// <summary>
+/// claude refused the turn because a usage limit is reached (its <c>rate_limit_event</c> with status rejected; usage-limit
+/// decision). <paramref name="LimitType"/> is claude's name of the limit, such as five_hour or seven_day;
+/// <paramref name="ResetsAt"/> is null when claude does not say when it ends.
+/// </summary>
+public sealed record UsageLimitReached(Guid SessionId, string? LimitType, DateTimeOffset? ResetsAt) : ChatEvent(SessionId);
+
+/// <summary>
 /// The background subagent that the lead's Agent call <paramref name="ToolUseId"/> started ended with claude's
 /// <paramref name="Status"/> (completed, failed, stopped, killed; row-state decision).
 /// </summary>
