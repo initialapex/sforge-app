@@ -13,8 +13,11 @@ public partial class AppWindowViewModel
     [ObservableProperty]
     private bool _isWorkOpen;
 
-    /// <summary>The page was opened from outside: the focus belongs on its title, or on the title of the card that waits.</summary>
-    public event EventHandler? TitleFocusRequested;
+    /// <summary>
+    /// The page was opened from outside: the focus belongs on the title of the card or chat with this key, or on the page's
+    /// title when none shows it.
+    /// </summary>
+    public event EventHandler<string?>? TitleFocusRequested;
 
     /// <summary>How many agents work or wait in this app; may be read on any thread.</summary>
     public int AgentsWorking => AgentsAtWork();
@@ -69,7 +72,8 @@ public partial class AppWindowViewModel
     }
 
     /// <summary>Opens the target as a click on its row of 總覽 does, and puts the focus on the title.</summary>
-    public async Task OpenTargetAsync(OverviewTarget target)
+    /// <param name="matter">The key of what waits there (<see cref="Core.Hub.WaitingMatter"/>).</param>
+    public async Task OpenTargetAsync(OverviewTarget target, string matter)
     {
         ArgumentNullException.ThrowIfNull(target);
         if (IsSame(target.Repository, RepositoryPath))
@@ -86,7 +90,7 @@ public partial class AppWindowViewModel
             await SwitchAsync(target.Repository, target).ConfigureAwait(true);
         }
 
-        TitleFocusRequested?.Invoke(this, EventArgs.Empty);
+        TitleFocusRequested?.Invoke(this, target is ChatTarget chat ? "chat:" + chat.SessionId.ToString("D") : matter);
     }
 
     /// <summary>Shows the list of all work: 總覽 of a group, the workspaces of a single repository.</summary>
@@ -102,7 +106,7 @@ public partial class AppWindowViewModel
             Shell.ShowOverview();
         }
 
-        TitleFocusRequested?.Invoke(this, EventArgs.Empty);
+        TitleFocusRequested?.Invoke(this, null);
     }
 
     private bool IsOpen(string repository) =>

@@ -327,6 +327,7 @@ public sealed partial class DecisionCardViewModel : ObservableObject
         _sentLabel = localizer.Get("inbox.card.sent");
         WorkspaceId = workspaceId;
         Slug = entry.Name;
+        Matter = WaitingMatters.CardKey(workspaceId, entry);
         Question = entry.Question ?? string.Empty;
         var recommend = entry.Recommend?.Trim();
         var recommendText = localizer.Get("inbox.card.recommend");
@@ -346,6 +347,9 @@ public sealed partial class DecisionCardViewModel : ObservableObject
     public string WorkspaceId { get; }
 
     public string Slug { get; }
+
+    /// <summary>The key of what waits here (<see cref="WaitingMatter"/>): a click on its Windows notice finds the card by it.</summary>
+    public string Matter { get; }
 
     /// <summary>"{workspace id}-{slug}": the suffix of the card's AutomationIds.</summary>
     public string Key => $"{WorkspaceId}-{Slug}";

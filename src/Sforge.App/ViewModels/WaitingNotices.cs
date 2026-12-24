@@ -156,7 +156,7 @@ public sealed partial class WaitingNotices(
             return;
         }
 
-        await window.OpenTargetAsync(target).ConfigureAwait(true);
+        await window.OpenTargetAsync(target, matter).ConfigureAwait(true);
         if (!isWaiting)
         {
             messages.Show(localizer.Get("notice.handled"));
@@ -234,7 +234,13 @@ public sealed partial class WaitingNotices(
         if (scope != _scope)
         {
             Forget();
-            notices.Clear();
+
+            // Before the first one, the notices are those that an app that was killed left: their click still leads here.
+            if (_scope is not null)
+            {
+                notices.Clear();
+            }
+
             _scope = scope;
         }
 

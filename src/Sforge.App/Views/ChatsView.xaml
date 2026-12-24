@@ -4,6 +4,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
+             xmlns:views="clr-namespace:Sforge.App.Views"
              xmlns:vm="clr-namespace:Sforge.App.ViewModels"
              xmlns:web="clr-namespace:Sforge.App.Views.Web"
              mc:Ignorable="d"
@@ -226,7 +227,8 @@
                                                         </Style>
                                                     </TextBlock.Style>
                                                 </TextBlock>
-                                                <TextBlock FontSize="14" FontWeight="Medium" TextTrimming="CharacterEllipsis" Text="{Binding Title}" ToolTip="{Binding Title}">
+                                                <TextBlock FontSize="14" FontWeight="Medium" TextTrimming="CharacterEllipsis" Text="{Binding Title}" ToolTip="{Binding Title}"
+                                                           views:TitleFocus.Of="{Binding Id, StringFormat='chat:{0}'}">
                                                     <TextBlock.Style>
                                                         <Style TargetType="TextBlock">
                                                             <Style.Triggers>

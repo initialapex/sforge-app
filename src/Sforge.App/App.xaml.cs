@@ -11,6 +11,7 @@ using Sforge.App.Core.Cli;
 using Sforge.App.Core.Clone;
 using Sforge.App.Core.Groups;
 using Sforge.App.Core.Hub;
+using Sforge.App.Core.Instance;
 using Sforge.App.Core.Issues;
 using Sforge.App.Core.Localization;
 using Sforge.App.Core.Notes;
@@ -36,6 +37,10 @@ public partial class App : Application
 {
     private IHost? _host;
     private QuickNoteWindows? _quickNoteWindows;
+    private AppInstance? _instance;
+
+    // Done once the window shows and has opened what this start asked for: only then it can open something else.
+    private readonly TaskCompletionSource _ready = new();
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -54,6 +59,12 @@ public partial class App : Application
             // A WinExe has no console to print to: show the bad start-up argument, then exit with code 2.
             MessageBox.Show(ex.Message, "sforge-app", MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown(2);
+            return;
+        }
+
+        // Before anything reads or writes the data folder: another app may have it (single-instance decision).
+        if (!await ClaimDataFolderAsync(options))
+        {
             return;
         }
 
@@ -90,6 +101,14 @@ public partial class App : Application
         // Apply the Windows theme before the window shows, so it does not flash in the wrong one.
         _host.Services.GetRequiredService<ThemeService>().Start();
 
+        // The counts on the icons are pictures: they are drawn again in the colors that ThemeService has just applied.
+        TaskbarCount? taskbarCount = null;
+        _host.Services.GetRequiredService<IWindowsThemeSource>().Changed += (_, _) =>
+        {
+            _host.Services.GetRequiredService<TrayIcon>().Redraw();
+            taskbarCount?.Update();
+        };
+
         // The links of rendered markdown open through the app's link opener; templates cannot take it any other way.
         MarkdownText.Links = _host.Services.GetRequiredService<ILinkOpener>();
 
@@ -97,6 +116,12 @@ public partial class App : Application
         var app = _host.Services.GetRequiredService<AppWindowViewModel>();
         window.DataContext = app;
         MainWindow = window;
+        _instance!.AgentsAtWork = () => app.AgentsWorking;
+
+        // Before the first repository opens: what it holds then is known, and only what comes later is told.
+        _host.Services.GetRequiredService<WaitingNotices>().Start();
+        _host.Services.GetRequiredService<WindowsNotices>().Start();
+        taskbarCount = TaskbarCount.Attach(window, _host.Services.GetRequiredService<WaitingCount>());
         window.Show();
 
         // The quick notes: the tray icon, the floating icon, the note box, and Ctrl+Alt+N. They do not depend on an
@@ -111,10 +136,62 @@ public partial class App : Application
 
         // The start screen, or the environment check of --repo; the shell starts once a folder is entered.
         await app.StartAsync();
+        _ready.TrySetResult();
     }
+
+    // False when this start ends here: another app took over what it was asked for, or the developer keeps the older version.
+    private async Task<bool> ClaimDataFolderAsync(AppOptions options)
+    {
+        var version = AppVersion.Of(typeof(App).Assembly);
+        _instance = new AppInstance(options.DataRoot, version);
+        _instance.Requested += (_, request) => WhenReady(app => app.OpenRequestAsync(request));
+        _instance.EndRequested += (_, _) => WhenReady(app => app.EndAsync());
+
+        // The saved language is in the data folder, which is not this start's yet.
+        var localizer = new Localizer(options.Locale ?? AppLocales.FromCulture(CultureInfo.CurrentUICulture));
+        try
+        {
+            var outcome = await _instance.StartAsync(
+                new LaunchRequest(options.Repo, options.Group),
+                agents => Dispatcher.InvokeAsync(() => AskToEndOlder(new OlderVersionQuestion(localizer, version, agents))).Task);
+            if (outcome == InstanceOutcome.First)
+            {
+                return true;
+            }
+
+            Shutdown(0);
+        }
+        catch (TimeoutException)
+        {
+            MessageBox.Show(localizer.Get("instance.noAnswer"), "sforge-app", MessageBoxButton.OK, MessageBoxImage.Error);
+            Shutdown(1);
+        }
+
+        return false;
+    }
+
+    private static bool AskToEndOlder(OlderVersionQuestion question)
+    {
+        using (var windows = new WindowsThemeSource())
+        {
+            new MaterialThemeApplier().Apply(windows.AppsUseLightTheme ? AppTheme.Light : AppTheme.Dark);
+        }
+
+        return new OlderVersionWindow { DataContext = question }.ShowDialog() == true;
+    }
+
+    // From any thread, for what comes from outside the app: other starts and clicked notices.
+    private void WhenReady(Func<AppWindowViewModel, Task> action) => Dispatcher.InvokeAsync(async () =>
+    {
+        await _ready.Task;
+        await action(_host!.Services.GetRequiredService<AppWindowViewModel>());
+    });
 
     protected override void OnExit(ExitEventArgs e)
     {
+        // A start from now on waits for the data folder instead of asking this app to open something.
+        _instance?.BeginEnd();
+
         // The tray icon goes at once (no stale icon in the notification area), and the hotkey is given back.
         _quickNoteWindows?.Dispose();
 
@@ -122,6 +199,8 @@ public partial class App : Application
         if (_host is { } host)
         {
             relauncher = host.Services.GetRequiredService<AppRelauncher>();
+            host.Services.GetRequiredService<WaitingNotices>().Stop();
+            host.Services.GetRequiredService<WindowsNotices>().Dispose();
             host.Services.GetRequiredService<OpenGroup>().Dispose();
             host.Services.GetRequiredService<WorkspaceSource>().Dispose();
             host.Services.GetRequiredService<WorkspaceDetailSource>().Dispose();
@@ -143,13 +222,15 @@ public partial class App : Application
         }
 
         base.OnExit(e);
+        _instance?.Dispose();
 
         // "Restart now": the new run starts only now, after the sessions, the pipe and the history above are done
-        // (or their wait timed out), because it reads the same data folder.
+        // (or their wait timed out), because it reads the same data folder
+        // and would hand over to this one while this one has it.
         relauncher?.StartPending();
     }
 
-    private static IHost BuildHost(AppOptions options)
+    private IHost BuildHost(AppOptions options)
     {
         var builder = Host.CreateApplicationBuilder();
 
@@ -247,6 +328,20 @@ public partial class App : Application
         services.AddSingleton<TrayIcon>();
         services.AddSingleton<ITrayNotices>(sp => sp.GetRequiredService<TrayIcon>());
         services.AddSingleton<TrayViewModel>();
+
+        // The Windows notices and the counts of what waits. Windows answers a click only once the app can open its target.
+        services.AddSingleton(new WindowsNotices(
+            NoticeIdentity.Of(options.DataRoot, AppOptions.DefaultDataRoot(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)), Environment.ProcessPath ?? "sforge-app.exe"),
+            click => WhenReady(_ =>
+            {
+                click();
+                return Task.CompletedTask;
+            })));
+        services.AddSingleton<IWindowsNotices>(sp => sp.GetRequiredService<WindowsNotices>());
+        services.AddSingleton<IWindowForeground, WindowForeground>();
+        services.AddSingleton<Action<Action>>(action => Dispatcher.BeginInvoke(action));
+        services.AddSingleton<WaitingNotices>();
+        services.AddSingleton<WaitingCount>();
         services.AddSingleton<NoteBoxViewModel>();
         // The Notes page follows the store; created with the main window, on the UI thread, where it shows the changes.
         services.AddSingleton<NotesViewModel>();
