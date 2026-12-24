@@ -19,9 +19,9 @@ before that the cards read 驗證階段才檢查.
 - `CheckRejudge-<id>` 改判… for the developer's own results; `CheckRejudgeCancel-<id>` keeps the result.
 - A button that has just appeared takes no click, Enter or Space for 0.5 s.
 
-`ChecksHandoff`, the line below the cards, once all are judged: the lead's app session is told by itself; not delivered ->
+`ChecksHandoff`, the line below the cards, once all are judged: the lead's app session is told by itself; not delivered, also when it ends before it answers ->
 `ChecksHandoffRetry`; no session -> `ChecksHandoffStart` 啟動 agent 繼續; a lead at work or waiting in a terminal -> the
-sentence (`ChecksHandoffMessage`) and `ChecksHandoffCopy`; an idle one, which the app cannot tell from a closed terminal ->
+sentence (the value of `ChecksHandoffMessage`, not its name) and `ChecksHandoffCopy`; an idle one, which the app cannot tell from a closed terminal ->
 the same, with a quiet `ChecksHandoffStart` 終端機已關閉，改由 app 啟動. Until the lead was told or the sentence copied, the
 workspace waits (驗收都記下來了，但 lead 還沒收到, 到驗收); `.sforge/check-handoff.json` keeps that over a restart.
 
@@ -76,5 +76,5 @@ manual cases, `verify record <case> INCONCLUSIVE --by verifier --note "..."`, an
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (CheckRecorderTests, ManualCheckWaitTests,
   ManualCheckCardTests, ManualChecksHandoffTests, ManualCheckCardViewTests).
 
-### manual-check.notify-lead / manual-check.notify-failed / manual-check.no-session / manual-check.terminal-lead / manual-check.idle-terminal-lead / manual-check.undelivered-waits  [auto]
+### manual-check.notify-lead / manual-check.notify-failed / manual-check.agent-dies / manual-check.no-session / manual-check.terminal-lead / manual-check.idle-terminal-lead / manual-check.undelivered-waits  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (ManualChecksHandoffTests, ManualCheckWaitTests).

@@ -1,3 +1,4 @@
+using Sforge.App.Core.Chat;
 using Sforge.App.Core.Checks;
 using Sforge.App.Core.Hub;
 using Sforge.App.Tests.Fakes;
@@ -149,6 +150,59 @@ public sealed class ManualChecksHandoffTests
 
         _h.WaitForTheUndo();
         Assert.Equal(["m1", "m2"], _h.Recorder.Calls.Select(c => c.CaseId));
+    }
+
+    [Fact]
+    [Trait("AC", "manual-check.agent-dies")]
+    public void ALeadThatDiesBeforeItAnswers_DidNotHearIt()
+    {
+        _h.Listed();
+        var checks = JudgeBoth();
+        _h.H.Hub.Apply(new MessageSent(ChecksHarness.Lead, _h.Conversations.Sent[^1].Text, Now));
+        _h.H.Hub.Apply(new AgentSessionEnded(ChecksHarness.Lead, false, 1, "option needs a value", Now));
+
+        Assert.Equal(CheckHandoffState.NotDelivered, checks.HandoffState);
+        Assert.Contains("沒有收到", checks.HandoffText);
+        Assert.Contains("option needs a value", checks.HandoffText);
+        Assert.Equal(ChecksHarness.A, _h.Handoffs.Read(ChecksHarness.Worktree).Head);
+        Assert.Single(_h.Conversations.Sent);
+
+        _h.H.Hub.Apply(new AgentSessionOpened(ChecksHarness.Lead, ChecksHarness.Id, ChecksHarness.Id + "-lead", Now));
+        checks.RetryHandoffCommand.Execute(null);
+        Assert.Equal((2, 2), (_h.Conversations.Sent.Count, _h.Recorder.Calls.Count));
+        Assert.Equal(CheckHandoffState.Delivered, checks.HandoffState);
+        Assert.Equal(CheckHandoff.None, _h.Handoffs.Read(ChecksHarness.Worktree));
+    }
+
+    [Fact]
+    [Trait("AC", "manual-check.agent-dies")]
+    public void ALeadThatDiesWhileTheMessageIsSent_DidNotHearIt()
+    {
+        _h.Listed();
+        _h.Conversations.SendGate = new TaskCompletionSource<bool>();
+        var checks = JudgeBoth();
+        Assert.Equal(CheckHandoffState.Sending, checks.HandoffState);
+
+        _h.H.Hub.Apply(new AgentSessionEnded(ChecksHarness.Lead, false, 1, "option needs a value", Now));
+        _h.H.Hub.Apply(new MessageSent(ChecksHarness.Lead, _h.Conversations.Sent[^1].Text, Now));
+        _h.Conversations.SendGate.SetResult(true);
+
+        Assert.Equal(CheckHandoffState.NotDelivered, checks.HandoffState);
+        Assert.Equal(ChecksHarness.A, _h.Handoffs.Read(ChecksHarness.Worktree).Head);
+    }
+
+    [Fact]
+    [Trait("AC", "manual-check.agent-dies")]
+    public void ALeadThatAnsweredBeforeItDied_HeardIt()
+    {
+        _h.Listed();
+        var checks = JudgeBoth();
+        _h.H.Hub.Apply(new MessageSent(ChecksHarness.Lead, _h.Conversations.Sent[^1].Text, Now));
+        _h.H.Hub.Apply(new ChatEventReceived(new AssistantText(ChecksHarness.Lead, "Going on"), Now));
+        _h.H.Hub.Apply(new AgentSessionEnded(ChecksHarness.Lead, false, 1, "crash", Now));
+
+        Assert.Equal(CheckHandoffState.Delivered, checks.HandoffState);
+        Assert.Equal(CheckHandoff.None, _h.Handoffs.Read(ChecksHarness.Worktree));
     }
 
     [Fact]
