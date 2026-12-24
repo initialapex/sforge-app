@@ -565,7 +565,7 @@
                 <!-- The buttons go below the title in a window too narrow for both. -->
                 <views:TextAndActionsPanel MinTextWidth="160">
                     <TextBlock FontSize="21" FontWeight="Medium" TextWrapping="Wrap" VerticalAlignment="Center" Text="{Binding Title}"
-                               AutomationProperties.AutomationId="DetailTitle" />
+                               views:TitleFocus.Of="page" AutomationProperties.AutomationId="DetailTitle" />
                     <!-- A finished workshop has no worktree or branch left: no folder, terminal or 放棄 (finished-design). -->
                     <WrapPanel VerticalAlignment="Center" Margin="-8,-8,0,0"
                                Visibility="{Binding IsFinished, Converter={StaticResource InverseBooleanToVisibilityConverter}}">

@@ -1,0 +1,28 @@
+<!-- Before the main window: an older version runs on the same data folder (old-version-running). -->
+<Window x:Class="Sforge.App.Views.OlderVersionWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:vm="clr-namespace:Sforge.App.ViewModels"
+        mc:Ignorable="d" d:DataContext="{d:DesignInstance Type=vm:OlderVersionQuestion}"
+        Title="sforge" Width="460" SizeToContent="Height" ResizeMode="NoResize" WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource App.Brush.Surface}" TextElement.Foreground="{DynamicResource App.Brush.Ink}"
+        AutomationProperties.AutomationId="OlderVersionDialog">
+    <StackPanel Margin="24">
+        <TextBlock FontSize="18" FontWeight="Medium" TextWrapping="Wrap" Margin="0,0,0,12" Text="{Binding TitleText}" />
+        <TextBlock FontSize="14" TextWrapping="Wrap" Text="{Binding QuestionText}"
+                   AutomationProperties.AutomationId="OlderVersionText" />
+        <TextBlock FontSize="14" FontWeight="Medium" TextWrapping="Wrap" Margin="0,8,0,0" Text="{Binding AgentsText}"
+                   Visibility="{Binding AgentsText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                   AutomationProperties.AutomationId="OlderVersionAgents" />
+        <!-- 取消 is drawn last but comes first: it has the focus, Enter and Esc. -->
+        <DockPanel HorizontalAlignment="Right" Margin="0,20,0,0">
+            <Button x:Name="CancelButton" DockPanel.Dock="Right" Style="{StaticResource MaterialDesignRaisedButton}" Margin="8,0,0,0"
+                    IsDefault="True" IsCancel="True" Content="{Binding CancelText}"
+                    AutomationProperties.AutomationId="OlderVersionCancel" />
+            <Button Style="{StaticResource MaterialDesignOutlinedButton}" Content="{Binding EndText}" Click="OnEndClick"
+                    AutomationProperties.AutomationId="OlderVersionEnd" />
+        </DockPanel>
+    </StackPanel>
+</Window>

@@ -217,6 +217,7 @@ data folder under `.sforge/scratch/` is ignored by git.
 - [scripts/terminal-claude.ps1](scripts/terminal-claude.ps1): a real interactive claude as in a terminal, without a window
   (its help has an example), for the cases where a terminal's agent works beside the app. It costs tokens: use haiku, and
   only the probe repository. End it with `/exit`, or stop the process of its `pid.txt`.
+- [scripts/click-notice.ps1](scripts/click-notice.ps1) `-Text <part>`: clicks a Windows notice (features/notices.md).
 - A folder that must not be a git repository (for example for `envcheck.not-a-repo`) has to be outside this
   worktree: a folder under `.sforge/scratch/` is inside the repository and doctor sees it as one.
 

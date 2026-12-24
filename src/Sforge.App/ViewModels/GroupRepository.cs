@@ -35,7 +35,7 @@ internal sealed record GroupRepository(
         {
             var slice = state.In(folder);
             var rows = slice is null ? [] : WorkRows.Of(slice);
-            var waiting = rows.Count(r => r.IsWaiting);
+            var waiting = WorkRows.CountWaiting(rows);
 
             // A list that fails later keeps the rows it had; only what makes every later read fail too takes them away.
             var isMissing = slice?.Error is not null && !files.DirectoryExists(folder);
