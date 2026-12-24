@@ -409,9 +409,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             if (!e.IsConversationOnly)
             {
                 var wasListed = _workspace is not null && !IsGone;
-                var asked = AgentCards.OfType<QuestionItemViewModel>().Select(c => c.RequestId).ToHashSet(StringComparer.Ordinal);
                 Build(e.State);
-                SayStatus(asked, e);
                 if (wasListed && IsGone && _home.In(e.State) is { Loaded: true })
                 {
                     LeaveEnded(_workspace!.Title);
@@ -643,13 +641,6 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     /// question is cancelled, and a new one goes below, so none moves under the pointer (shared-guards).
     /// </summary>
     public ObservableCollection<object> ShownCards { get; } = [];
-
-    /// <summary>
-    /// What a screen reader says once when a countdown starts or is undone, and when the answers were sent, could not be, or
-    /// were cancelled; never the seconds. Null before the first.
-    /// </summary>
-    [ObservableProperty]
-    private string? _questionStatus;
 
     /// <summary>The receipt of the session's last answered question, until its next prompt; null otherwise.</summary>
     [ObservableProperty]
@@ -1760,31 +1751,6 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         Collections.Sync(ShownCards, wanted);
 
         static string IdOf(object card) => card is AgentCardViewModel agent ? agent.RequestId : ((CancelledQuestionsViewModel)card).RequestId;
-    }
-
-    // Each start, undo, send and failure once: a hold or a second that passes is none of them.
-    private void SayStatus(IReadOnlySet<string> asked, HubChangedEventArgs e)
-    {
-        var text = e.Changes.Select(change => change switch
-        {
-            QuestionDraftChanged c when !asked.Contains(c.RequestId) => null,
-            QuestionDraftChanged { After: { Countdown: not null } after } c when c.Before?.Countdown is null || !c.Before.Picks.SequenceEqual(after.Picks) =>
-                AgentCards.OfType<QuestionItemViewModel>().FirstOrDefault(q => q.RequestId == c.RequestId)?.Countdown is { } countdown
-                    ? $"{countdown.Text} · {_localizer.Format("ask.sendsIn", (int)QuestionDesk.Delay.TotalSeconds)}"
-                    : null,
-            QuestionDraftChanged { After.SendError: { } error } c when c.Before?.SendError != error => _localizer.Format("ask.sendError", _localizer.Get(error)),
-            QuestionDraftChanged { Before.Countdown: not null, After: null } c when AgentCards.Any(a => a.RequestId == c.RequestId) => _localizer.Get("ask.undone"),
-            PermissionRemoved { Permission.Ask.RequestId: var id } when asked.Contains(id) =>
-                e.State.Receipts.Any(r => r.Ask.RequestId == id && !r.Answer.ByApp) ? _localizer.Get("inbox.card.sent")
-                : CancelledCards.FirstOrDefault(c => c.RequestId == id)?.TitleText,
-            _ => null,
-        }).FirstOrDefault(t => t is not null);
-        if (text is not null && IsShown)
-        {
-            // The same text twice is said twice.
-            QuestionStatus = null;
-            QuestionStatus = text;
-        }
     }
 
     // The page shows something else now: a countdown that the pointer was on goes on (undo-on-leave).

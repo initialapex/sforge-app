@@ -197,8 +197,7 @@ button[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
 /* Copied: beside the button, over the page. Otherwise only a screen reader gets the text. */
 .copystatus { position: fixed; }
 .copystatus.shown { z-index: 4; padding: 2px 8px; border-radius: 6px; background: var(--pri); color: var(--on-pri); font-size: 12px; white-space: nowrap; pointer-events: none; }
-.unseen { position: fixed; }
-.copystatus:not(.shown), .unseen { width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.copystatus:not(.shown) { width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 /* Refused: a line under the block. */
 p.cperr { display: flex; gap: 6px; margin: 4px 0 0; padding: 0 2px; color: var(--del-ink); font: 13px/1.5 Roboto, "Microsoft JhengHei UI", "Noto Sans TC", sans-serif; overflow-wrap: anywhere; }
 .cperr::before { content: "!" / ""; flex: none; width: 16px; height: 16px; margin-top: 2px; border: 1.5px solid currentColor; border-radius: 50%; font: 700 11px/13px sans-serif; text-align: center; }

@@ -5,7 +5,6 @@ import { connect, send, t } from '../shared/bridge.js';
 import { focusComposer, initComposer, keyOfHeader, onConfirmStart, onSendResult, showComposer } from './composer.js';
 import { clearCopyResult, onCopyResult } from './copy.js';
 import { byId, create, createButton, setText, showText } from './dom.js';
-import { announce } from './ask.js';
 import { createEntry, keyOf, refreshTimes } from './entries.js';
 import { isWebLink } from './markdown.js';
 
@@ -196,10 +195,9 @@ function showEntry(view) {
   }
   const hadFocus = shown.element.contains(document.activeElement);
   shown.dispose?.();
-  if (view.kind === 'answered') {
-    // The log would read out the whole summary.
+  if (view.ask) {
+    // The app says what became of a question, on whichever screen it was answered; the log would say it a second time.
     entry.element.ariaLive = 'off';
-    announce(t('inbox.card.sent'));
   }
   shown.element.replaceWith(entry.element);
   if (hadFocus) {

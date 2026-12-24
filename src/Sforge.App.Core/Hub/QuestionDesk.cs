@@ -232,6 +232,9 @@ public sealed class QuestionDesk : IDisposable
         }
 
         Reopen(requestId);
+
+        // Refused once more: the same reason is news again, and only a change reaches the screens and the screen reader.
+        Edit(requestId, draft => draft?.SendError is null ? draft : draft with { SendError = null });
         Edit(requestId, draft => draft is null ? null : draft with { Countdown = null, SendError = NotReceived });
         return false;
     }

@@ -396,29 +396,6 @@ public sealed class DecisionCardInputTests
     }, new AskedQuestion("格式", "哪一種？", new("CSV", "優點：快；小。缺點：醜。建議：夠用。"), new("Excel", "好看但是慢")));
 
     [Fact]
-    public void AStart_AnUndo_AndASend_AreSaidOnceEach() => WithPage((b, _) =>
-    {
-        List<string> said = [];
-        b.Page.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName == nameof(b.Page.QuestionStatus) && b.Page.QuestionStatus is { } text)
-            {
-                said.Add(text);
-            }
-        };
-
-        b.Card.Cards[0].Options[0].IsSelected = true;
-        b.Pass(2);
-        b.Countdown.Hold(true);
-        b.Countdown.Hold(false);
-        b.Countdown.UndoCommand.Execute(null);
-        b.Card.Cards[0].Options[1].IsSelected = true;
-        b.Pass(6);
-
-        Assert.Equal(["將送出：只更新一列 · 5 秒後送出", "已復原，沒有送出。", "將送出：更新整份清單 · 5 秒後送出", "已送出"], said);
-    }, Scope);
-
-    [Fact]
     public void ACancelledCard_KeepsItsPlace_AndItsAnswers() => WithPage((b, view) =>
     {
         b.Card.Cards[0].Options[0].IsSelected = true;

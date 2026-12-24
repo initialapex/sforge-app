@@ -132,6 +132,21 @@ public sealed class QuestionDeskTests : IDisposable
     }
 
     [Fact]
+    public void EachRefusedSend_IsAChangeOfItsOwn()
+    {
+        _sessions.Refuses = true;
+        Ask("q", "One?");
+        List<string> errors = [];
+        _hub.Changed += (_, e) => errors.AddRange(e.Changes.OfType<QuestionDraftChanged>().Select(c => c.After?.SendError).OfType<string>());
+        _desk.Pick("q", 0, new QuestionPick([0]));
+
+        _desk.Send("q");
+        _desk.Send("q");
+
+        Assert.Equal(2, errors.Count);
+    }
+
+    [Fact]
     public void ARefusedSend_KeepsThePick_UntilItIsPickedAnew()
     {
         _sessions.Refuses = true;

@@ -381,6 +381,7 @@ public partial class App : Application
 
         // Shell: one instance for the application's lifetime.
         services.AddSingleton<MainWindow>();
+        services.AddSingleton<QuestionStatusViewModel>();
         services.AddSingleton<AppWindowViewModel>();
         services.AddSingleton<Func<StartViewModel>>(sp => () => ActivatorUtilities.CreateInstance<StartViewModel>(
             sp, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)));

@@ -2,7 +2,7 @@
 // The waiting question card of an AskUserQuestion prompt. It shows the same content and the same picks as the card on
 // the workshop: every pick goes to the app, and the draft that comes back is what the card shows (drafts-in-hub).
 import { send, t } from '../shared/bridge.js';
-import { byId, create, createButton, setText, showText } from './dom.js';
+import { create, createButton, setText, showText } from './dom.js';
 
 /** @typedef {import('../shared/bridge.js').EntryView} EntryView */
 /** @typedef {import('../shared/bridge.js').AskView} AskView */
@@ -18,14 +18,6 @@ const REPLY_MS = 3000;
 
 /** @type {Pick} */
 const NO_PICK = { options: [], other: null };
-
-/**
- * Says something once to a screen reader. It is outside the stream, which is a log and would say it a second time.
- * @param {string} text
- */
-export function announce(text) {
-  setText(byId('ask-status'), text);
-}
 
 /**
  * The card: per question the cause, the question, the options and the advice, then one row that holds 送出回答 or, on a
@@ -73,7 +65,7 @@ export function ask(first) {
   addKey(nowButton, 'Ctrl+Enter', 'Control+Enter');
   const bar = create('div', { class: 'count', dataId: `ask-countdown-${requestId}` },
     create('span', { class: 'what' }, countText, countSeconds), undoButton, nowButton, meter);
-  // The seconds are not read out; announce says the start and the end.
+  // The seconds are not read out; the app says the start and the end.
   bar.ariaLive = 'off';
 
   const foot = create('div', { class: 'foot' }, errorLine, row, bar);
@@ -102,6 +94,12 @@ export function ask(first) {
 
   // Shows the row that belongs to the picks. The focus never falls off the card with a control that goes.
   function refresh() {
+    // The log reads the card out when it comes. After that it stays silent about it: what becomes of an answer is said by
+    // the app, and by it alone, whichever screens show the question.
+    if (isShown) {
+      element.ariaLive = 'off';
+    }
+    isShown = true;
     const open = cards.filter((card) => !card.isAnswered());
     const isCountingNow = isCounting();
     const needsSend = !isOneClick || isMerge || isSending || cards[0].isOther() || (open.length === 0 && !cards[0].isSettling());
@@ -259,17 +257,6 @@ export function ask(first) {
       }
       counted = countdown ? draft?.options[0] : undefined;
       refresh();
-
-      if (isShown) {
-        if (countdown && countdown.text !== before?.text) {
-          announce(`${countdown.text} · ${t('ask.sendsIn', COUNTDOWN_MS / 1000)}`);
-        } else if (error && before) {
-          announce(error);
-        } else if (before && !countdown && !draft) {
-          announce(t('ask.undone'));
-        }
-      }
-      isShown = true;
     },
     /** The card goes: what it held goes on. */
     dispose() {
