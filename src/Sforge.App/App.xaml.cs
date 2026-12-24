@@ -344,7 +344,8 @@ public partial class App : Application
             sp.GetRequiredService<IWorkspaceCloser>(),
             sp.GetRequiredService<ICollapsedRepositories>(),
             sp.GetRequiredService<IFileSystem>(),
-            sp.GetRequiredService<INotificationService>()));
+            sp.GetRequiredService<INotificationService>(),
+            sp.GetRequiredService<IFolderOpener>()));
         // The workspace detail (screen D) shows one workspace at a time and subscribes once, like the list. Its 規格
         // tab keeps line comments in the worktree's .sforge/review.json (feature F).
         services.AddSingleton<IReviewStore, ReviewStore>();

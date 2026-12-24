@@ -40,11 +40,25 @@ public partial class WorkspacesView : UserControl
     {
         if (e.Key == Key.Escape
             && DataContext is WorkspacesViewModel page
-            && Keyboard.FocusedElement is FrameworkElement { DataContext: WorkspaceRowViewModel { IsConfirmingClose: true } row })
+            && AskingRowOf(Keyboard.FocusedElement as DependencyObject) is { } row)
         {
             e.Handled = true;
             page.CancelCloseCommand.Execute(row);
         }
+    }
+
+    // The focus may be on a file of the question, whose DataContext is not the row.
+    private static WorkspaceRowViewModel? AskingRowOf(DependencyObject? element)
+    {
+        for (; element is Visual; element = VisualTreeHelper.GetParent(element))
+        {
+            if (element is FrameworkElement { DataContext: WorkspaceRowViewModel row })
+            {
+                return row.IsConfirmingClose ? row : null;
+            }
+        }
+
+        return null;
     }
 
     // A click beside the answers of the question must not open the row.

@@ -44,7 +44,7 @@ the app is as before: no 總覽, no group part in the menu.
 | `OverviewRepo-<r>`, `OverviewRepoState-<r>`, `OverviewCurrent` | Cards |
 | `OverviewWorkspace-<r>-<id>`, `OverviewChat-<r>-<session>`, `OverviewPending-<r>-<session>`, `OverviewIssue-<r>-<number>` | Rows |
 | `Overview{Workspace,Chat,Pending}{Reason,Other}-<r>-<id or session>` | A row's reason and 另有 … |
-| `Overview{OpenPr,Dismiss,Restart,RestartError,Close,CloseConfirm,CloseCancel,CloseError}-<r>-<id or session>` | The buttons of a row, its confirmation and errors |
+| `Overview{OpenPr,Dismiss,Restart,RestartError,Close,CloseError}-<r>-<id or session>` | The buttons of a row and its errors; the question of 收尾: [close.md](close.md) |
 | `Overview{Workspaces,Issues}{Title,Count,Note,List,Loading,Empty,More}`, `OverviewWaitingCount`, `OverviewNothingWaiting`, `OverviewIssuesError` | The two lists; N 件等你 beside 工作, and ✓ 沒有事等你 |
 | `RepoMenuGroupName`, `RepoMenuRepo-<r>`, `RepoMenuAgentReads`, `RepoMenuEditGroup` | Title bar menu, with a group only |
 

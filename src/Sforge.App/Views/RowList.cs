@@ -9,7 +9,8 @@ namespace Sforge.App.Views;
 /// <summary>
 /// A list of rows that open something, as one Tab stop: the arrows, Home and End move between the rows, and Enter presses
 /// the one with the focus. The first button of the item template is the row. A row may show more buttons, its actions:
-/// Right goes through them and Left back, and the other keys move between the rows from there too.
+/// Right goes through them and Left back, and the other keys move between the rows from there too. A list in the row is on
+/// that way as well; the other keys scroll it.
 /// </summary>
 public sealed class RowList : KeptItemsControl
 {
@@ -44,14 +45,19 @@ public sealed class RowList : KeptItemsControl
         // Through the row and its actions; past them, Left and Right move between the rows.
         if (e.Key is Key.Left or Key.Right)
         {
-            Button[] stops = [.. ButtonsAt(at).Take(1), .. ActionsAt(at)];
-            var next = Array.FindIndex(stops, b => b.IsKeyboardFocused) + (e.Key == Key.Right ? 1 : -1);
+            Control[] stops = [.. ButtonsAt(at).Take(1), .. StopsAt(at).Skip(1).Where(IsStop)];
+            var next = Array.FindIndex(stops, s => s.IsKeyboardFocusWithin) + (e.Key == Key.Right ? 1 : -1);
             if (next >= 0 && next < stops.Length)
             {
                 e.Handled = true;
                 stops[next].Focus();
                 return;
             }
+        }
+
+        if (StopsAt(at).Any(s => s is ListBox { IsKeyboardFocusWithin: true }))
+        {
+            return;
         }
 
         int? to = e.Key switch

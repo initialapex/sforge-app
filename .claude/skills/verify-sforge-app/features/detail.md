@@ -31,7 +31,7 @@ terminal's works -> 執行中 "agent 正在工作（終端機）", no button; ne
 the app's session, else of a terminal's session, still runs -> 執行中 "subagent 正在工作" (the app's: 「看對話」; a
 terminal's: no button, timed) and line 2 reads phase · "subagent: <name after the last ':'> - <the Agent call's
 description>", plus " (另 N 個)" when more run, the oldest named; the workspace is merged ([waiting.md](waiting.md)) ->
-可以收尾 "PR 已合併進 <base>" 「收尾」 (`DetailClose`, asks first); else 閒置 "agent 閒置中，沒有等你的事" with 「看對話」 only when the app has a session
+可以收尾 "PR 已合併進 <base>" 「收尾」 (`DetailClose`, asks first: [close.md](close.md)); else 閒置 "agent 閒置中，沒有等你的事" with 「看對話」 only when the app has a session
 of the workspace or a chat visits it. When a rule before the Open rule (a stop included) wins while Open entries wait, the chip "另有 N 項待決定 ›"
 (`DetailBannerOpenCount`) opens 規格. While the app's agent waits on a question, and after the answer until that turn
 ends, the banner counts no Open entries: neither the chip nor "等你決定 N 項".

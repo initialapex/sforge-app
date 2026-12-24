@@ -635,9 +635,13 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         }
     }
 
-    /// <summary>True between 收尾 of the banner and its answer.</summary>
+    /// <summary>The confirmation of 收尾; null when the page does not ask.</summary>
     [ObservableProperty]
-    private bool _isConfirmingClose;
+    [NotifyPropertyChangedFor(nameof(IsConfirmingClose))]
+    private CloseStrip? _closeStrip;
+
+    /// <summary>True between 收尾 of the banner and its answer.</summary>
+    public bool IsConfirmingClose => CloseStrip is not null;
 
     /// <summary>無法收尾：… (DetailCloseError); null otherwise.</summary>
     [ObservableProperty]
@@ -651,29 +655,21 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     [ObservableProperty]
     private string? _repositoryText;
 
-    /// <summary>True while the close runs: the strip stays and its buttons are off.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CloseConfirmLabel), nameof(CanAnswerClose))]
-    private bool _isClosing;
-
-    public bool CanAnswerClose => !IsClosing;
-
     /// <summary>True while the failed agent starts again: its button is off.</summary>
     [ObservableProperty]
     private bool _isRestarting;
 
-    // The workspace whose close runs, also after another one was opened.
-    private (string? Repository, string Id)? _closing;
+    // What was begun on 收尾 of the shown workspace, and the close that runs, also after another workspace was opened.
+    private CloseFlow? _close;
+    private CloseFlow? _closing;
 
     /// <summary>收尾 (DetailClose).</summary>
     public string CloseLabel => _localizer.Get("inbox.close.button");
 
-    public string CloseConfirmText => _localizer.Get("inbox.close.confirmText");
-
-    /// <summary>確定收尾, or 收尾中… while the close runs (DetailCloseConfirm).</summary>
-    public string CloseConfirmLabel => _localizer.Get(IsClosing ? "inbox.close.closing" : "inbox.close.confirm");
-
     public string CloseCancelLabel => _localizer.Get("inbox.close.cancel");
+
+    /// <summary>重試 (DetailCloseRetry).</summary>
+    public string CloseRetryLabel => _localizer.Get("inbox.close.retry");
 
     /// <summary>重新啟動 agent (DetailRestart).</summary>
     public string RestartLabel => _localizer.Get("inbox.failed.restart");
@@ -681,66 +677,64 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     /// <summary>不用處理 (DetailDismiss).</summary>
     public string DismissLabel => _localizer.Get("inbox.failed.dismiss");
 
-    /// <summary>DetailClose: asks for the confirmation.</summary>
-    [RelayCommand]
-    private void AskClose()
+    /// <summary>DetailClose: reads the uncommitted files and asks for the confirmation.</summary>
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private Task AskCloseAsync()
     {
-        if (Banner is { CanClose: true } && !IsClosing)
+        if (_closer is null || _workspace is not { } workspace || Banner is not { CanClose: true } || _close is { IsClosing: true })
         {
-            CloseError = null;
-            IsConfirmingClose = true;
+            return Task.CompletedTask;
         }
+
+        var target = new CloseTarget(_home.Repository, workspace.Id, workspace.Path, Title, _detail?.Req?.Frontmatter.GetValueOrDefault("base"));
+        _close = new CloseFlow(_closer, _localizer, _notifications, target, ShowClose);
+        return _close.AskAsync();
     }
+
+    /// <summary>DetailCloseRetry: reads the uncommitted files again.</summary>
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private Task RetryCloseAsync() => AskCloseAsync();
 
     /// <summary>DetailCloseCancel.</summary>
     [RelayCommand]
     private void CancelClose()
     {
-        if (!IsClosing)
+        if (_close is { IsClosing: false })
         {
-            IsConfirmingClose = false;
+            _close = null;
+            ShowClose();
         }
     }
 
-    /// <summary>DetailCloseConfirm: closes the workspace in its own repository, then the page goes back to the list.</summary>
+    /// <summary>
+    /// DetailCloseConfirm and DetailCloseDiscard: closes the workspace in its own repository, then the page goes back to
+    /// the list. One close of the page runs at a time.
+    /// </summary>
     [RelayCommand]
     private async Task ConfirmCloseAsync()
     {
-        if (_closer is null || WorkspaceId is not { } id || Banner is not { CanClose: true } || _closing is not null)
+        if (_close is not { } close || Banner is not { CanClose: true } || _closing is not null)
         {
             return;
         }
 
-        var title = Title;
-        var repository = _home.Repository;
-        _closing = (repository, id);
-        ShowClosing();
-        string? error;
+        _closing = close;
         try
         {
-            error = await _closer.CloseAsync(repository, id).ConfigureAwait(true);
+            await close.ConfirmAsync().ConfigureAwait(true);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        finally
         {
-            error = ex.Message;
-        }
-
-        var isShown = IsClosing;
-        _closing = null;
-        ShowClosing();
-        if (error is null)
-        {
-            _notifications?.Show(_localizer.Format("inbox.close.done", title));
-        }
-        else if (isShown)
-        {
-            CloseError = _localizer.Format("inbox.close.error", error);
+            _closing = null;
         }
     }
 
-    // The close belongs to one workspace; another one that is shown meanwhile does not take part in it.
-    private void ShowClosing() =>
-        IsClosing = IsConfirmingClose = _closing is { } closing && closing.Id == WorkspaceId && RepositoryPaths.Same(closing.Repository, _home.Repository);
+    // A close belongs to one workspace; another one that is shown meanwhile does not take part in it.
+    private void ShowClose()
+    {
+        CloseStrip = _close?.Strip;
+        CloseError = _close?.Error;
+    }
 
     /// <summary>DetailRestart: starts the failed agent again.</summary>
     [RelayCommand]
@@ -916,9 +910,10 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     // Another page starts without what was begun on the one before.
     private void ResetActions()
     {
-        CloseError = RestartError = ResendError = null;
+        RestartError = ResendError = null;
         IsRestarting = IsConfirmingResend = false;
-        ShowClosing();
+        _close = _closing is { Target: var closing } && closing.Id == WorkspaceId && RepositoryPaths.Same(closing.Repository, _home.Repository) ? _closing : null;
+        ShowClose();
     }
 
     /// <summary>The banner's "另有 N 項待決定" chip: opens 規格.</summary>
@@ -1253,7 +1248,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         _navigation.NavigateTo<WorkspacesViewModel>();
 
         // A close that this page runs says itself that it is done.
-        if (!IsClosing)
+        if (_close is not { IsClosing: true })
         {
             _notifications?.Show(_localizer.Format("wsDetail.ended", title));
         }
@@ -1371,10 +1366,10 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             IsConfirmingResend = false;
         }
 
-        if (!Banner.CanClose && !IsClosing)
+        if (!Banner.CanClose && _close is { IsClosing: false })
         {
-            IsConfirmingClose = false;
-            CloseError = null;
+            _close = null;
+            ShowClose();
         }
 
         if (!Banner.CanRestart)

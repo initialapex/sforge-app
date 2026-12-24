@@ -39,7 +39,10 @@ public abstract record WorkRowView
     /// <summary>The last line of what the agent said when it stopped, or its usage limit; null otherwise (paused-in-lists decision).</summary>
     public string? LastText { get; init; }
 
-    public bool CanClose { get; init; }
+    /// <summary>The merged workspace of the row, which 收尾 closes; null when there is nothing to close.</summary>
+    public CloseItem? ToClose { get; init; }
+
+    public bool CanClose => ToClose is not null;
 
     public bool CanRestart { get; init; }
 
@@ -54,13 +57,10 @@ public abstract record WorkRowView
     public bool IsRestarting { get; init; }
 
     /// <summary>True between 收尾 and its answer: the row asks for the confirmation.</summary>
-    public bool IsConfirmingClose { get; init; }
+    public bool IsConfirmingClose => CloseStrip is not null;
 
-    /// <summary>True while the close runs: the strip stays and its buttons are off.</summary>
-    public bool IsClosing { get; init; }
-
-    /// <summary>確定收尾, or 收尾中… while the close runs.</summary>
-    public string CloseConfirmLabel { get; init; } = string.Empty;
+    /// <summary>The confirmation of 收尾; null when the row does not ask.</summary>
+    public CloseStrip? CloseStrip { get; init; }
 
     /// <summary>無法收尾：…; null otherwise.</summary>
     public string? CloseError { get; init; }
@@ -78,8 +78,6 @@ public abstract record WorkRowView
 
     public bool CanRestartNow => !IsRestarting;
 
-    public bool CanAnswerClose => !IsClosing;
-
     /// <summary>The title, the reason and the last line, which the row may cut.</summary>
     public string ToolTipText => string.Join(Environment.NewLine, new[] { Title, ReasonText, LastText }.OfType<string>());
 
@@ -96,6 +94,16 @@ public abstract record WorkRowView
     public string CloseConfirmAutomationId => $"{Page}CloseConfirm-{Suffix}";
 
     public string CloseCancelAutomationId => $"{Page}CloseCancel-{Suffix}";
+
+    public string CloseTextAutomationId => $"{Page}CloseText-{Suffix}";
+
+    public string CloseFilesAutomationId => $"{Page}CloseFiles-{Suffix}";
+
+    public string CloseDiscardAutomationId => $"{Page}CloseDiscard-{Suffix}";
+
+    public string CloseOpenFolderAutomationId => $"{Page}CloseOpenFolder-{Suffix}";
+
+    public string CloseRetryAutomationId => $"{Page}CloseRetry-{Suffix}";
 
     public string CloseErrorAutomationId => $"{Page}CloseError-{Suffix}";
 
@@ -130,15 +138,18 @@ public sealed class WorkRowActions(
     IWorkspaceCloser? closer,
     IAgentSessions? sessions,
     ILinkOpener? links,
-    INotificationService? notifications)
+    INotificationService? notifications,
+    IFolderOpener? folders)
 {
     private readonly Dictionary<string, RowState> _states = new(StringComparer.Ordinal);
 
     public string CloseLabel => localizer.Get("inbox.close.button");
 
-    public string CloseConfirmText => localizer.Get("inbox.close.confirmText");
-
     public string CloseCancelLabel => localizer.Get("inbox.close.cancel");
+
+    public string CloseRetryLabel => localizer.Get("inbox.close.retry");
+
+    public string OpenFolderLabel => localizer.Get("wsDetail.openFolder");
 
     public string RestartLabel => localizer.Get("inbox.failed.restart");
 
@@ -163,8 +174,7 @@ public sealed class WorkRowActions(
             ReasonText = WorkRowTexts.Reason(localizer, row),
             OtherText = WorkRowTexts.Others(localizer, row),
             LastText = row.Pause is { } pause ? AgentPauseTexts.InList(localizer, time, pause) : null,
-            CanClose = row.Item is CloseItem,
-            CloseConfirmLabel = localizer.Get("inbox.close.confirm"),
+            ToClose = row.Item as CloseItem,
             CanRestart = failed is not null,
             CanDismiss = failed is not null || paused is not null,
             FailedSessionId = failed,
@@ -186,20 +196,18 @@ public sealed class WorkRowActions(
         WorkRowView plain = view;
         return (T)(plain with
         {
-            IsConfirmingClose = view.CanClose && state.IsConfirmingClose,
-            IsClosing = state.IsClosing,
-            CloseConfirmLabel = localizer.Get(state.IsClosing ? "inbox.close.closing" : "inbox.close.confirm"),
+            CloseStrip = view.CanClose ? state.Close?.Strip : null,
             IsRestarting = state.IsRestarting,
-            CloseError = view.CanClose ? state.CloseError : null,
+            CloseError = view.CanClose ? state.Close?.Error : null,
             RestartError = view.CanRestart ? state.RestartError : null,
         });
     }
 
-    /// <summary>A row that is gone, or whose button is, forgets what was begun on it.</summary>
+    /// <summary>A row that is gone, or whose button is, forgets what was begun on it, but not a close that runs.</summary>
     internal void KeepOnly<T>(IEnumerable<T> rows, Func<T, string> keyOf)
         where T : WorkRowView
     {
-        foreach (var gone in _states.Keys.Except(rows.Where(r => r.CanClose || r.CanRestart).Select(keyOf)).ToList())
+        foreach (var gone in _states.Keys.Except(rows.Where(r => r.CanClose || r.CanRestart).Select(keyOf)).Where(k => !IsClosing(k)).ToList())
         {
             _states.Remove(gone);
         }
@@ -207,34 +215,31 @@ public sealed class WorkRowActions(
 
     public void Clear() => _states.Clear();
 
-    /// <summary>收尾: the row asks for the confirmation.</summary>
-    public void AskToClose(string key) => Change(key, state => state.IsClosing ? state : new RowState { IsConfirmingClose = true });
-
-    public void CancelClose(string key) => Change(key, state => state.IsClosing ? state : new RowState());
-
-    /// <summary>確定收尾: closes the workspace in its own repository; the app stays where it is.</summary>
-    public async Task CloseAsync(string key, string? repository, string workspaceId, string title)
+    /// <summary>收尾 and 重試: reads the uncommitted files of the row's workspace and asks for the confirmation in the row.</summary>
+    internal Task AskToCloseAsync(string key, string? repository, WorkRowView row)
     {
-        if (closer is null || StateOf(key).IsClosing)
+        if (closer is null || row.ToClose is not { } item || IsClosing(key))
         {
-            return;
+            return Task.CompletedTask;
         }
 
-        Change(key, state => state with { IsConfirmingClose = true, IsClosing = true });
-        string? error;
-        try
-        {
-            error = await closer.CloseAsync(repository, workspaceId).ConfigureAwait(true);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            error = ex.Message;
-        }
+        var workspace = item.Workspace;
+        var flow = new CloseFlow(closer, localizer, notifications, new(repository, workspace.Id, workspace.Path, row.Title, item.BaseBranch), changed);
+        _states[key] = new RowState { Close = flow };
+        return flow.AskAsync();
+    }
 
-        Change(key, _ => new RowState { CloseError = error is null ? null : localizer.Format("inbox.close.error", error) });
-        if (error is null)
+    public void CancelClose(string key) => Change(key, state => state.Close is { IsClosing: true } ? state : new RowState());
+
+    /// <summary>確定收尾 and 仍要刪除並收尾: closes the workspace in its own repository; the app stays where it is.</summary>
+    public Task ConfirmCloseAsync(string key) => StateOf(key).Close?.ConfirmAsync() ?? Task.CompletedTask;
+
+    /// <summary>開啟資料夾 of the confirmation, which stays.</summary>
+    public void OpenFolder(WorkRowView row)
+    {
+        if (row.ToClose is { } item)
         {
-            notifications?.Show(localizer.Format("inbox.close.done", title));
+            folders?.Open(item.Workspace.Path);
         }
     }
 
@@ -273,6 +278,8 @@ public sealed class WorkRowActions(
         }
     }
 
+    private bool IsClosing(string key) => StateOf(key).Close is { IsClosing: true };
+
     private RowState StateOf(string key) => _states.GetValueOrDefault(key) ?? new RowState();
 
     private void Change(string key, Func<RowState, RowState> change)
@@ -283,13 +290,9 @@ public sealed class WorkRowActions(
 
     private sealed record RowState
     {
-        public bool IsConfirmingClose { get; init; }
-
-        public bool IsClosing { get; init; }
+        public CloseFlow? Close { get; init; }
 
         public bool IsRestarting { get; init; }
-
-        public string? CloseError { get; init; }
 
         public string? RestartError { get; init; }
     }
