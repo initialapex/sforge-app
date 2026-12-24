@@ -68,7 +68,8 @@ public sealed partial class OverviewViewModel : ObservableObject
         IWorkspaceCloser? closer = null,
         IAgentSessions? sessions = null,
         INotificationService? notifications = null,
-        IFolderOpener? folders = null)
+        IFolderOpener? folders = null,
+        QuestionDesk? desk = null)
     {
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(groups);
@@ -79,7 +80,7 @@ public sealed partial class OverviewViewModel : ObservableObject
         _files = files;
         _localizer = localizer;
         _time = time;
-        Actions = new WorkRowActions(hub, localizer, time, () => Build(_hub.State), closer, sessions, links, notifications, folders);
+        Actions = new WorkRowActions(hub, localizer, time, () => Build(_hub.State), closer, sessions, links, notifications, folders, desk);
         hub.Changed += (_, e) =>
         {
             if (!e.IsConversationOnly)

@@ -106,6 +106,8 @@ public sealed record HubState(
     private static readonly IReadOnlyDictionary<string, WorkspaceDetail> NoDetails = new Dictionary<string, WorkspaceDetail>(StringComparer.Ordinal);
     private static readonly IReadOnlyDictionary<string, ReviewDraft> NoDrafts = new Dictionary<string, ReviewDraft>(StringComparer.Ordinal);
 
+    private static readonly IReadOnlyDictionary<string, QuestionDraft> NoQuestionDrafts = new Dictionary<string, QuestionDraft>(StringComparer.Ordinal);
+
     private static readonly IReadOnlyDictionary<Guid, Transcript> NoTranscripts = new Dictionary<Guid, Transcript>();
     private static readonly IReadOnlyDictionary<string, IReadOnlyList<RunningSubagent>> NoTerminalSubagents =
         new Dictionary<string, IReadOnlyList<RunningSubagent>>(StringComparer.OrdinalIgnoreCase);
@@ -219,6 +221,12 @@ public sealed record HubState(
     /// a withdrawn question or an answered permission leaves none.
     /// </summary>
     public IReadOnlyList<AnsweredQuestions> Receipts { get; init; } = [];
+
+    /// <summary>The answers begun for waiting AskUserQuestion prompts, by request id (question-draft-store).</summary>
+    public IReadOnlyDictionary<string, QuestionDraft> QuestionDrafts { get; init; } = NoQuestionDrafts;
+
+    /// <summary>The prompts that were withdrawn with an answer begun, until the developer closes them (cancelled-leaves).</summary>
+    public IReadOnlyList<CancelledQuestions> CancelledQuestions { get; init; } = [];
 
     /// <summary>The agent sessions the app started, in open order.</summary>
     public IReadOnlyList<AgentSessionInfo> Sessions { get; init; } = [];

@@ -47,8 +47,9 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
 
     protected ConversationPageClient(
         ThemeService theme, Localizer localizer, ForgeHub? hub, IAgentSessions? sessions, ILinkOpener? links, TimeProvider? time, IConversations? conversations = null,
-        IClipboardService? clipboard = null)
+        IClipboardService? clipboard = null, QuestionDesk? desk = null)
     {
+        _ = desk;
         ArgumentNullException.ThrowIfNull(localizer);
         _theme = theme;
         Localizer = localizer;

@@ -17,10 +17,11 @@ public sealed class MergeAnswerer : IDisposable
     private readonly HashSet<string> _answered = new(StringComparer.Ordinal);
     private bool _disposed;
 
-    public MergeAnswerer(ForgeHub hub, IAgentSessions sessions, Action<Action>? post = null)
+    public MergeAnswerer(ForgeHub hub, IAgentSessions sessions, Action<Action>? post = null, QuestionDesk? desk = null)
     {
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(sessions);
+        _ = desk;
         _hub = hub;
         _sessions = sessions;
         _post = post ?? DefaultPost(SynchronizationContext.Current);

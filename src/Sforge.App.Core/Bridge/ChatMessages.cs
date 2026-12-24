@@ -84,10 +84,50 @@ public sealed record EntryView(
 /// The question card of an AskUserQuestion prompt (ask-mockup): <see cref="Title"/> is agent 問你 N 個問題 while it
 /// waits and 你回答了 once answered.
 /// </summary>
-public sealed record AskView(string RequestId, string Title, IReadOnlyList<AskQuestionView> Questions);
+public sealed record AskView(string RequestId, string Title, IReadOnlyList<AskQuestionView> Questions)
+{
+    /// <summary>The countdown of the picked answer; null when none runs.</summary>
+    public AskCountdownView? Countdown { get; init; }
+
+    /// <summary>Why the last send did not reach the agent; null otherwise.</summary>
+    public string? SendErrorText { get; init; }
+}
+
+/// <summary>"將送出：X" and when it is sent; <see cref="HeldSeconds"/> is what is left while it is held (undo-on-leave).</summary>
+public sealed record AskCountdownView(string Text, DateTimeOffset EndsAt, int? HeldSeconds = null);
+
+/// <summary>What the card of one question shows, the same as the workshop's card (shared-layout).</summary>
+public sealed record AskContentView(string Question, IReadOnlyList<AskOptionContentView> Options)
+{
+    public string? Cause { get; init; }
+
+    /// <summary>What the agent wrote before it asked, when the question has no cause.</summary>
+    public string? Background { get; init; }
+
+    public string? Why { get; init; }
+
+    /// <summary>The recommendation as written, when no option can be marked with it.</summary>
+    public string? RecommendText { get; init; }
+
+    /// <summary>Says that the format cannot be read; null when it can.</summary>
+    public string? HintText { get; init; }
+}
+
+/// <summary>What one option tile shows; the page answers with its place.</summary>
+public sealed record AskOptionContentView(string Label, IReadOnlyList<string> Pros, IReadOnlyList<string> Cons, string? Description, bool IsRecommended, string? Preview);
 
 /// <summary>One question; <see cref="Answer"/> is the developer's answer once the prompt is answered.</summary>
-public sealed record AskQuestionView(string Header, string Question, bool MultiSelect, IReadOnlyList<AskOptionView> Options, string? Answer = null);
+public sealed record AskQuestionView(string Header, string Question, bool MultiSelect, IReadOnlyList<AskOptionView> Options, string? Answer = null)
+{
+    /// <summary>What the card shows; null once the prompt is answered.</summary>
+    public AskContentView? Content { get; init; }
+
+    /// <summary>The answer begun on any screen (drafts-in-hub); null when there is none.</summary>
+    public AskDraftView? Draft { get; init; }
+}
+
+/// <summary>The places of the picked options, and the text of 其他, null when it is not picked.</summary>
+public sealed record AskDraftView(IReadOnlyList<int> Options, string? Other = null);
 
 /// <summary>One option tile: the label in bold, the description under it.</summary>
 public sealed record AskOptionView(string Label, string? Description);
@@ -220,6 +260,18 @@ public sealed record AnswerMessage(string RequestId, bool Allow, string? Reason 
 /// From the page: 送出回答 on a question card. <see cref="Answers"/> has one entry per question, in the card's order.
 /// </summary>
 public sealed record AskAnswerMessage(string RequestId, IReadOnlyList<AskPick> Answers) : BridgeMessage;
+
+/// <summary>From the page: the pick of one question changed; <see cref="Question"/> and <see cref="Options"/> are places.</summary>
+public sealed record AskPickMessage(string RequestId, int Question, IReadOnlyList<int> Options, string? Other = null) : BridgeMessage;
+
+/// <summary>From the page: 復原 of the countdown.</summary>
+public sealed record AskUndoMessage(string RequestId) : BridgeMessage;
+
+/// <summary>From the page: 立即送出.</summary>
+public sealed record AskSendNowMessage(string RequestId) : BridgeMessage;
+
+/// <summary>From the page: the pointer or the focus came to the countdown, or left it (pause-area).</summary>
+public sealed record AskHoldMessage(string RequestId, bool Held) : BridgeMessage;
 
 /// <summary>What the developer chose for one question: the picked labels, and 其他's text when 其他 is picked.</summary>
 public sealed record AskPick(IReadOnlyList<string> Picked, string? Other = null);

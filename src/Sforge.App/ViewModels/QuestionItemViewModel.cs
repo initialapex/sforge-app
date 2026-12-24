@@ -84,6 +84,12 @@ public sealed partial class QuestionItemViewModel : AgentCardViewModel
     /// <summary>agent 問你 N 個問題.</summary>
     public override string KindText { get; }
 
+    /// <summary>The countdown of the picked answer; null when none runs (undo-on-leave).</summary>
+    public CountdownViewModel? Countdown => null;
+
+    /// <summary>"點選項後 5 秒送出，期間可以復原。" on a card that sends on its pick; null otherwise.</summary>
+    public string? SendHintText => null;
+
     /// <summary>送出回答.</summary>
     public string SendLabel { get; }
 
@@ -284,6 +290,15 @@ public sealed partial class QuestionCardViewModel : ObservableObject
     public string Header { get; }
 
     public string Question { get; }
+
+    /// <summary>What the card shows (shared-layout); <see cref="Question"/> stays the text the agent knows.</summary>
+    public DecisionContent Content => throw new NotImplementedException();
+
+    /// <summary>What the agent wrote before it asked, when the question has no cause; null otherwise (background-fallback).</summary>
+    public string? BackgroundText => null;
+
+    /// <summary>The answer in the overview of several questions (DetailQuestionIndex-…); null while there is none.</summary>
+    public string? AnswerText => null;
 
     /// <summary>The question split around its PR / MR link on a PR / MR card; null for a plain question.</summary>
     public QuestionLink? Link { get; init; }

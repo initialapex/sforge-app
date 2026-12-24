@@ -97,6 +97,9 @@ public sealed record BannerViewModel(BannerState State, string StateText, string
 
     public string? OpenCountText { get; init; }
 
+    /// <summary>The countdown of the picked answer (DetailBannerCountdown); null when none runs.</summary>
+    public CountdownViewModel? Countdown { get; init; }
+
     /// <summary>"另 N 個答案已送出" while other questions still wait (DetailSentCount); null otherwise.</summary>
     public string? SentCountText { get; init; }
 
@@ -326,8 +329,11 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         ISketchRenderer? renderer = null,
         IMockupCapture? capture = null,
         IWorkspaceCloser? closer = null,
-        ManualCheckDesk? checkDesk = null)
+        ManualCheckDesk? checkDesk = null,
+        QuestionDesk? desk = null,
+        IClipboardService? clipboard = null)
     {
+        _ = (desk, clipboard);
         _checkDesk = checkDesk;
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(localizer);
@@ -608,6 +614,9 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     /// permission-in-workshop); empty for a finished workshop.
     /// </summary>
     public ObservableCollection<AgentCardViewModel> AgentCards { get; } = [];
+
+    /// <summary>The questions that were cancelled with an answer begun, until 關閉 (cancelled-leaves).</summary>
+    public ObservableCollection<CancelledQuestionsViewModel> CancelledCards { get; } = [];
 
     /// <summary>The receipt of the session's last answered question, until its next prompt; null otherwise.</summary>
     [ObservableProperty]

@@ -14,7 +14,7 @@ namespace Sforge.App.Tests.ViewModels;
 
 /// <summary>
 /// The agent's waiting cards on the workshop's 概要 (workshop-answer-design): the session's question and permission
-/// prompts under the banner, one click for one single-select question, the PR card's extras, the Merge card's two steps,
+/// prompts under the banner, one click and 5 seconds for one single-select question, the PR card's extras, the Merge card's two steps,
 /// 到卡片, and the receipt after an answer.
 /// </summary>
 public sealed class DetailAgentCardsTests
@@ -37,7 +37,8 @@ public sealed class DetailAgentCardsTests
         _h.Hub.Apply(new MessageSent(S, "go", Now));
         var page = new WorkspaceDetailViewModel(
             _h.Hub, _h.Details, _h.Navigation, _h.Folders, _h.Terminal, new Localizer(AppLocale.TraditionalChinese), _h.Time, _chat,
-            null, null, _h.Notifications, _h.Motion, _archive, null, _links, null, sessions ?? _h.Sessions);
+            null, null, _h.Notifications, _h.Motion, _archive, null, _links, null, sessions ?? _h.Sessions,
+            desk: new QuestionDesk(_h.Hub, sessions ?? _h.Sessions, _h.Time, run => run()));
         page.Open("w1");
         return page;
     }
@@ -126,12 +127,14 @@ public sealed class DetailAgentCardsTests
 
     [Fact]
     [Trait("AC", "answer.one-click")]
-    public void OneSingleSelectQuestion_SendsOnItsPick()
+    public void OneSingleSelectQuestion_SendsItsPickAfter5Seconds()
     {
         var page = OpenPage();
         Ask(OneQuestion());
 
         Question(page).Cards[0].Options[1].IsSelected = true;
+        Assert.Empty(_h.Sessions.Answers);
+        _h.Time.Advance(TimeSpan.FromSeconds(5));
 
         var (requestId, answer) = Assert.Single(_h.Sessions.Answers);
         Assert.Equal("q1", requestId);
@@ -215,7 +218,7 @@ public sealed class DetailAgentCardsTests
 
     [Fact]
     [Trait("AC", "answer.merge-two-step")]
-    public void MergeOption2_SendsAtOnce()
+    public void MergeOption2_NeedsNoConfirm()
     {
         var page = OpenPage();
         Ask(MergeCard());
@@ -224,6 +227,7 @@ public sealed class DetailAgentCardsTests
         card.Cards[0].Options[1].IsSelected = true;
 
         Assert.False(card.IsConfirming);
+        _h.Time.Advance(TimeSpan.FromSeconds(5));
         Assert.Equal(new Dictionary<string, string> { ["Merge feat/w1 into develop now?"] = "先不要" }, Assert.Single(_h.Sessions.Answers).Answer.Answers);
     }
 

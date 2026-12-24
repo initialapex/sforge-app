@@ -73,6 +73,11 @@ public abstract record WorkRowView
 
     public IRelayCommand? OpenPrCommand { get; init; }
 
+    /// <summary>The countdown of an answer picked in the row's workspace, with 復原; null when none runs (undo-on-leave).</summary>
+    public CountdownViewModel? Countdown { get; init; }
+
+    public string UndoAutomationId => $"{Page}Undo-{Suffix}";
+
     /// <summary>True when a button shows beside the text; the confirmation has its own line.</summary>
     public bool HasActions => (CanClose && !IsConfirmingClose) || CanRestart || CanDismiss || OpenPrText is not null;
 
@@ -139,8 +144,11 @@ public sealed class WorkRowActions(
     IAgentSessions? sessions,
     ILinkOpener? links,
     INotificationService? notifications,
-    IFolderOpener? folders)
+    IFolderOpener? folders,
+    QuestionDesk? desk = null)
 {
+    private readonly QuestionDesk? _desk = desk;
+
     private readonly Dictionary<string, RowState> _states = new(StringComparer.Ordinal);
 
     public string CloseLabel => localizer.Get("inbox.close.button");
