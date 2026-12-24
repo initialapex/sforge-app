@@ -33,5 +33,8 @@ public partial class TrayIcon : TaskbarIcon, ITrayNotices
         return new Icon(stream, side, side);
     }
 
+    /// <summary>The brand icon of <see cref="LoadBrandIcon"/> with <paramref name="badge"/> on it; null adds nothing.</summary>
+    public static Icon LoadCountIcon(int pixels, string? badge) => throw new NotImplementedException();
+
     public void Show(string text) => ShowNotification("sforge", text, NotificationIcon.Info);
 }
