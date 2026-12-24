@@ -319,18 +319,23 @@ function permission(first) {
   }
   const element = create('div', { class: 'ev-perm' }, card);
   const arrive = guardArrival(card, () => {
-    // The buttons must stay where the next press comes. A list at its end keeps its end in view, so there a line below
-    // the buttons would push them up.
+    // The buttons must stay where the next press comes, or it presses another one. Below them the hint moves nothing, but
+    // at the end of a list that scrolls it would be out of sight: there it goes above them, and the list scrolls by its height.
     const list = element.closest('#stream');
-    if (hint.hidden) {
-      const isAtEnd = !!list && list.scrollHeight > list.clientHeight && list.scrollHeight - list.scrollTop - list.clientHeight < 40;
-      if (isAtEnd) {
-        body.after(hint);
-      } else {
-        card.append(hint);
-      }
+    if (!hint.hidden || !list) {
+      return;
     }
+    const isAtEnd = list.scrollHeight > list.clientHeight && list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+    const row = [refusal, denial].find((shown) => !shown.hidden) ?? choice;
+    const before = row.offsetTop;
+    if (isAtEnd) {
+      body.after(hint);
+    } else {
+      card.append(hint);
+    }
+    element.dispatchEvent(new CustomEvent('keep-place', { bubbles: true }));
     showText(hint, t('inbox.permission.early'));
+    list.scrollTop += row.offsetTop - before;
   });
   if (sessionButton) {
     placeSession(choice, sessionButton);

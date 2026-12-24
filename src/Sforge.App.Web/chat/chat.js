@@ -36,8 +36,13 @@ function readPinned() {
   isPinned = stream.scrollHeight - stream.scrollTop - stream.clientHeight < 40;
 }
 
+// An entry is about to change its height and keeps its own place (keep-place): the list does not follow that change.
+let isPlaceKept = false;
+
 function followEnd() {
-  if (isPinned) {
+  if (isPlaceKept) {
+    isPlaceKept = false;
+  } else if (isPinned) {
     stream.scrollTop = stream.scrollHeight;
   }
 }
@@ -45,6 +50,7 @@ function followEnd() {
 // Messages read the position themselves; these two keep it current for a change of the panel's or the box's size.
 stream.addEventListener('scroll', readPinned);
 stream.addEventListener('click', readPinned);
+stream.addEventListener('keep-place', () => { isPlaceKept = true; });
 const sizes = new ResizeObserver(followEnd);
 sizes.observe(stream);
 
