@@ -600,6 +600,11 @@
                      the button's action with the mouse; the keyboard uses the button. A failed agent and a merged workspace have
                      their own buttons (detail-banner-actions); the confirmation of 收尾 and an error are a strip below. BannerBox and BannerStateWord hold the
                      state's colors for the phase bar and the current Progress row. -->
+                <!-- What happened to an answer, for a screen reader: read once, seen by nobody. -->
+                <TextBlock Width="1" Height="1" Opacity="0" HorizontalAlignment="Left" IsHitTestVisible="False" Text="{Binding QuestionStatus}"
+                           AutomationProperties.LiveSetting="Polite" views:ManualCheckBehavior.Announces="{Binding QuestionStatus}"
+                           AutomationProperties.AutomationId="DetailQuestionStatus" />
+
                 <GroupBox Style="{StaticResource AutomationGroup}" Margin="0,12,0,0"
                           Visibility="{Binding Banner, Converter={StaticResource PresenceToVisibilityConverter}}"
                           AutomationProperties.AutomationId="DetailBanner">
@@ -609,7 +614,8 @@
                             <Binding Path="Banner.Text" />
                         </MultiBinding>
                     </AutomationProperties.Name>
-                    <Border x:Name="BannerBox" CornerRadius="10" BorderThickness="5,0,0,0" Padding="14,10,12,10">
+                    <Border x:Name="BannerBox" CornerRadius="10" BorderThickness="5,0,0,0" Padding="14,10,12,10"
+                            views:CountdownArea.Countdown="{Binding Banner.Countdown}">
                         <Border.InputBindings>
                             <MouseBinding MouseAction="LeftClick" Command="{Binding RunBannerActionCommand}" />
                         </Border.InputBindings>
@@ -678,7 +684,35 @@
                                     </TextBlock>
                                 </Border>
                                 <StackPanel VerticalAlignment="Center">
-                                    <WrapPanel>
+                                    <Grid>
+                                    <!-- While an answer counts down, line 1 says so in the place that the message keeps: the tabs below do not move. -->
+                                    <DockPanel VerticalAlignment="Center"
+                                               Visibility="{Binding Banner.Countdown, Converter={StaticResource PresenceToVisibilityConverter}}">
+                                        <TextBlock DockPanel.Dock="Left" FontSize="13" FontWeight="Bold" Margin="0,0,10,0" VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource App.Brush.AttentionSmallText}" Text="{Binding Banner.StateText}" />
+                                        <TextBlock FontSize="16" FontWeight="Medium" VerticalAlignment="Center" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                                                   MaxHeight="{Binding ActualHeight, ElementName=BannerMessage}"
+                                                   Foreground="{DynamicResource App.Brush.Ink}" ToolTip="{Binding Banner.Countdown.Text}"
+                                                   AutomationProperties.AutomationId="DetailBannerCountdown">
+                                            <TextBlock.Text>
+                                                <MultiBinding StringFormat="{}{0} · {1}">
+                                                    <Binding Path="Banner.Countdown.RemainingText" />
+                                                    <Binding Path="Banner.Countdown.AnswerText" />
+                                                </MultiBinding>
+                                            </TextBlock.Text>
+                                        </TextBlock>
+                                    </DockPanel>
+                                    <WrapPanel x:Name="BannerMessage">
+                                        <WrapPanel.Style>
+                                            <Style TargetType="WrapPanel">
+                                                <Setter Property="Visibility" Value="Hidden" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Banner.Countdown}" Value="{x:Null}">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </WrapPanel.Style>
                                         <TextBlock x:Name="BannerStateWord" FontSize="13" FontWeight="Bold" Margin="0,0,10,0" VerticalAlignment="Center"
                                                    Text="{Binding Banner.StateText}" AutomationProperties.AutomationId="DetailState">
                                             <TextBlock.Style>
@@ -718,6 +752,7 @@
                                                 AutomationProperties.Name="{Binding Banner.OpenCountText}"
                                                 AutomationProperties.AutomationId="DetailBannerOpenCount" />
                                     </WrapPanel>
+                                    </Grid>
                                     <!-- Line 2 stays one line: a long step text is trimmed, the time keeps its place on the right. -->
                                     <DockPanel Margin="0,2,0,0" TextElement.FontSize="13" TextElement.Foreground="{DynamicResource App.Brush.Muted}">
                                         <TextBlock DockPanel.Dock="Left" FontFamily="{StaticResource App.Font.Mono}" FontSize="12" VerticalAlignment="Center"
@@ -736,14 +771,24 @@
                                 </StackPanel>
                             </DockPanel>
                             <WrapPanel VerticalAlignment="Center">
-                                <Button Height="36" Padding="16,0" Margin="0,2,8,2"
+                                <!-- 復原 is here too: the foot of a long card may be out of sight (layout). -->
+                                <Button x:Name="BannerUndoButton" Style="{StaticResource MaterialDesignOutlinedButton}" Height="36" Padding="16,0" Margin="0,2,8,2"
+                                        Foreground="{DynamicResource App.Brush.Ink}" BorderBrush="{DynamicResource App.Brush.Muted}" Background="{DynamicResource App.Brush.Surface}"
+                                        Content="{Binding Banner.Countdown.UndoLabel}" Command="{Binding Banner.Countdown.UndoCommand}" Click="OnBannerUndo"
+                                        Visibility="{Binding Banner.Countdown, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                        AutomationProperties.HelpText="{Binding Banner.Countdown.Text}"
+                                        AutomationProperties.AutomationId="DetailBannerUndo" />
+                                <Button x:Name="BannerActionButton" Height="36" Padding="16,0" Margin="0,2,8,2"
                                         Content="{Binding Banner.ActionText}" Command="{Binding RunBannerActionCommand}"
-                                        Visibility="{Binding Banner.ActionText, Converter={StaticResource PresenceToVisibilityConverter}}"
                                         AutomationProperties.AutomationId="DetailBannerAction">
                                     <Button.Style>
                                         <!-- Raised for what needs the developer; outlined for 看對話, and for 看記錄 beside 重新啟動 agent (workshop-banner-v1). -->
                                         <Style TargetType="Button" BasedOn="{StaticResource MaterialDesignRaisedButton}">
+                                            <Setter Property="Visibility" Value="{Binding Banner.ActionText, Converter={StaticResource PresenceToVisibilityConverter}}" />
                                             <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Banner.Countdown, Converter={StaticResource PresenceToVisibilityConverter}}" Value="Visible">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                </DataTrigger>
                                                 <DataTrigger Binding="{Binding Banner.CanRestart}" Value="True">
                                                     <Setter Property="Background" Value="Transparent" />
                                                     <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
@@ -1426,10 +1471,10 @@
                             <ColumnDefinition Width="*" MaxWidth="820" />
                         </Grid.ColumnDefinitions>
                         <StackPanel>
-                            <ItemsControl x:Name="AgentCardList" ItemsSource="{Binding AgentCards}" IsTabStop="False" Focusable="False">
+                            <ItemsControl x:Name="AgentCardList" ItemsSource="{Binding ShownCards}" IsTabStop="False" Focusable="False">
                                 <ItemsControl.ItemContainerStyle>
                                     <Style TargetType="ContentPresenter">
-                                        <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+                                        <Setter Property="AutomationProperties.Name" Value="{Binding KindText}" />
                                     </Style>
                                 </ItemsControl.ItemContainerStyle>
                             </ItemsControl>

@@ -97,7 +97,7 @@ public partial class WorkspaceDetailView : UserControl
         // to the top of the page, so its kind and question show above the focused option.
         var deny = "DetailPermissionDeny-" + requestId;
         var target = Descendants(card).OfType<Control>().FirstOrDefault(c =>
-            c.IsVisible && (c is ToggleButton || (c is Button && AutomationProperties.GetAutomationId(c) == deny)));
+            c.IsVisible && ((c is ToggleButton && DecisionKeys.GetIsOption(c)) || (c is Button && AutomationProperties.GetAutomationId(c) == deny)));
         target?.Focus();
         Dispatcher.BeginInvoke(DispatcherPriority.Background, () => ShowTop(card));
     }
@@ -224,6 +224,20 @@ public partial class WorkspaceDetailView : UserControl
     }
 
     private FrameworkElement? Shown(string name) => FindName(name) is FrameworkElement { IsVisible: true } element ? element : null;
+
+    // 復原 of the banner is gone after its press: the option it took back takes the focus when 概要 shows it, else the button
+    // that comes in its place.
+    private void OnBannerUndo(object sender, RoutedEventArgs e)
+    {
+        if (DecisionKeys.Options(AgentCardList).Any(o => o.IsChecked == true))
+        {
+            DecisionKeys.ReturnFocus(AgentCardList);
+        }
+        else
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, () => BannerActionButton.Focus());
+        }
+    }
 
     // A click in a strip of the banner is about the strip: it must not run the banner's button.
     private void OnBannerStripMouseDown(object sender, MouseButtonEventArgs e) => e.Handled = true;

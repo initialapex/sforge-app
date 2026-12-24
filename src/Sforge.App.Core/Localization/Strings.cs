@@ -842,6 +842,7 @@ public static class Strings
         ("ask.held",             "已暫停，移開後繼續 · 還剩 {0} 秒",   "Paused, goes on when you move away · {0} s left"),
         ("ask.undo",             "復原",                               "Undo"),
         ("ask.sendNow",          "立即送出",                           "Send now"),
+        ("ask.undone",           "已復原，沒有送出。",                 "Undone; nothing was sent."),
         ("ask.rowError",         "回答沒送出：{0}。你的選擇還在，開啟後可再送一次。", "Answer not sent: {0}. Your choice is still there; open it to send it again."),
         ("ask.cancelled",        "這些問題已取消，你的回答沒有送出。", "These questions were cancelled; your answers were not sent."),
         ("ask.cancelledNote",    "agent 在 {0} 停止了這次提問。內容留在這裡，直到你關閉。", "The agent stopped asking at {0}. The content stays here until you close it."),
