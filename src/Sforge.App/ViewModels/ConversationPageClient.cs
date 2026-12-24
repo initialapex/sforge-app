@@ -406,7 +406,7 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
         }
 
         return answer.ForSession
-            && Hub?.State.Permissions.FirstOrDefault(p => p.Ask.RequestId == answer.RequestId)?.Ask is { Risk: PermissionRisk.Normal, SessionRule: { } rule }
+            && Hub?.State.Permissions.FirstOrDefault(p => p.Ask.RequestId == answer.RequestId)?.Ask is { Risk: not PermissionRisk.Risky, SessionRule: { } rule }
                 ? PermissionAnswer.AllowForSession(rule)
                 : PermissionAnswer.AllowOnce;
     }
