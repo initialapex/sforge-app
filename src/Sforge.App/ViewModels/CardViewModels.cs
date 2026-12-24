@@ -386,6 +386,7 @@ public sealed partial class DecisionCardViewModel : ObservableObject
             : Question.Length == 0 && Options.Count == 0 ? localizer.Get("inbox.card.unformatted")
             : Content.IsUnread ? localizer.Get("decision.unread")
             : null;
+        RecommendNote = Content.RecommendText is null ? null : Texts.Unmatched;
         _stateText = _waitingText;
     }
 
@@ -425,6 +426,9 @@ public sealed partial class DecisionCardViewModel : ObservableObject
     /// <see cref="DecisionContent.Raw"/>, or of one whose tradeoffs cannot be read; null otherwise.
     /// </summary>
     public string? HintText { get; }
+
+    /// <summary>Why the recommendation is under the options and not marked on one; null when it is not there.</summary>
+    public string? RecommendNote { get; }
 
     /// <summary>True when the card only shows the entry: no pick, no 其他 (read-only-card).</summary>
     [ObservableProperty]

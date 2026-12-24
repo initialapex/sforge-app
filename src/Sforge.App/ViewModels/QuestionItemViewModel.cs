@@ -291,6 +291,7 @@ public sealed partial class QuestionCardViewModel : ObservableObject
         Content = content;
         Texts = texts;
         HintText = content.IsUnread ? localizer.Get("decision.unread") : null;
+        RecommendNote = content.RecommendText is null ? null : localizer.Get("decision.severalRecommended");
         MultiSelect = question.MultiSelect;
         MultiText = question.MultiSelect ? localizer.Get("ask.multi") : null;
         OtherLabel = localizer.Get("inbox.card.other");
@@ -320,6 +321,9 @@ public sealed partial class QuestionCardViewModel : ObservableObject
 
     /// <summary>優缺點的格式看不懂，選項說明照原文顯示。 when it is so; null otherwise.</summary>
     public string? HintText { get; }
+
+    /// <summary>Why the recommendations are under the options and not marked on them; null when they are not there.</summary>
+    public string? RecommendNote { get; }
 
     /// <summary>What the agent wrote before it asked, when the question has no cause; null otherwise (background-fallback).</summary>
     [ObservableProperty]

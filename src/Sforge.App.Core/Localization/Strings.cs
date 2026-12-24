@@ -833,6 +833,7 @@ public static class Strings
         ("ask.send",             "送出回答",                           "Send answers"),
         ("ask.sending",          "送出中…",                            "Sending…"),
         ("ask.missing",          "還有 {0} 題沒回答",                  "{0} question not answered yet|{0} questions not answered yet"),
+        ("decision.severalRecommended", "不只一個選項標了建議，所以沒有標在選項上。", "More than one option is recommended, so none is marked."),
         ("ask.missingNamed",     "還有 {0} 題沒回答：{1}",             "{0} question not answered yet: {1}|{0} questions not answered yet: {1}"),
         ("ask.sendHint",         "點選項後 5 秒送出，期間可以復原。",  "Sent 5 seconds after you pick an option; you can undo it until then."),
         ("ask.willSend",         "將送出：{0}",                        "Will send: {0}"),

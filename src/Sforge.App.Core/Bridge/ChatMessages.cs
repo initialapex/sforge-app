@@ -82,7 +82,8 @@ public sealed record EntryView(
 
 /// <summary>
 /// The question card of an AskUserQuestion prompt (ask-mockup): <see cref="Title"/> is agent 問你 N 個問題 while it
-/// waits and 你回答了 once answered.
+/// waits and 你回答了 once answered. A withdrawn prompt whose answers were begun has it too, on its line, until the
+/// developer closes it: the title says that they were not sent (cancelled-kept).
 /// </summary>
 public sealed record AskView(string RequestId, string Title, IReadOnlyList<AskQuestionView> Questions)
 {
@@ -109,6 +110,9 @@ public sealed record AskContentView(string Question, IReadOnlyList<AskOptionCont
     /// <summary>The recommendation as written, when no option can be marked with it.</summary>
     public string? RecommendText { get; init; }
 
+    /// <summary>Why no option is marked with <see cref="RecommendText"/>; null without it.</summary>
+    public string? RecommendNote { get; init; }
+
     /// <summary>Says that the format cannot be read; null when it can.</summary>
     public string? HintText { get; init; }
 }
@@ -116,7 +120,7 @@ public sealed record AskContentView(string Question, IReadOnlyList<AskOptionCont
 /// <summary>What one option tile shows; the page answers with its place.</summary>
 public sealed record AskOptionContentView(string Label, IReadOnlyList<string> Pros, IReadOnlyList<string> Cons, string? Description, bool IsRecommended, string? Preview);
 
-/// <summary>One question; <see cref="Answer"/> is the developer's answer once the prompt is answered.</summary>
+/// <summary>One question; <see cref="Answer"/> is the developer's answer once the prompt is answered, or the one begun when it was withdrawn.</summary>
 public sealed record AskQuestionView(string Header, string Question, bool MultiSelect, IReadOnlyList<AskOptionView> Options, string? Answer = null)
 {
     /// <summary>What the card shows; null once the prompt is answered.</summary>

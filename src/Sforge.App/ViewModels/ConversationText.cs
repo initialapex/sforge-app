@@ -102,7 +102,8 @@ internal static class ConversationText
     private static string FirstLine(string text) => text.Split('\n', 2)[0].TrimEnd('\r');
 
     // An AskUserQuestion prompt (ask-mockup): the question card while it waits, 你回答了 (app 已替你回答 … when the app
-    // answered it) with each answer once answered, and 這些問題已取消 once withdrawn or denied.
+    // answered it) with each answer once answered, and 這些問題已取消 once withdrawn or denied. That line keeps the answers
+    // that were begun until the developer closes them (cancelled-kept).
     private static EntryView Asked(PermissionEntry prompt, IReadOnlyList<AskQuestion> questions, Localizer localizer, HubState state)
     {
         var request = prompt.Ask.RequestId;
@@ -118,7 +119,8 @@ internal static class ConversationText
                     : localizer.Get("chat.ask.answered");
                 return new(prompt.Id, EntryKind.Answered, answered, DataId: "ask-answered-" + request, Ask: AskCard(request, answered, questions, answers));
             default:
-                return new(prompt.Id, EntryKind.Line, localizer.Get("chat.ask.withdrawn"), At: prompt.At, DataId: "ask-withdrawn-" + request);
+                return new(prompt.Id, EntryKind.Line, localizer.Get("chat.ask.withdrawn"), At: prompt.At, DataId: "ask-withdrawn-" + request,
+                    Ask: state.CancelledQuestions.FirstOrDefault(c => c.Ask.RequestId == request) is { } kept ? CancelledCard(kept, questions, localizer) : null);
         }
     }
 
@@ -129,6 +131,21 @@ internal static class ConversationText
             q.MultiSelect,
             [.. q.Options.Select(o => new AskOptionView(o.Label, o.Description))],
             answers is not null && answers.TryGetValue(q.Question, out var answer) ? answer : null))]);
+
+    private static AskView CancelledCard(CancelledQuestions kept, IReadOnlyList<AskQuestion> questions, Localizer localizer)
+    {
+        var card = AskCard(kept.Ask.RequestId, localizer.Get("ask.cancelled"), questions, null);
+        return card with
+        {
+            Questions =
+            [
+                .. card.Questions.Select((question, index) => question with
+                {
+                    Answer = DecisionTexts.PickText(DecisionFormat.Of(questions[index]), kept.Draft.Picks[index], localizer),
+                }),
+            ],
+        };
+    }
 
     // What the card shows while it waits: the same content and the same draft as on the workshop (drafts-in-hub).
     private static AskView WaitingCard(AskView card, PermissionAsked ask, IReadOnlyList<AskQuestion> questions, Localizer localizer, HubState state)
@@ -164,6 +181,7 @@ internal static class ConversationText
         Background = content.Cause is null ? background : null,
         Why = content.Why,
         RecommendText = content.RecommendText,
+        RecommendNote = content.RecommendText is null ? null : localizer.Get("decision.severalRecommended"),
         HintText = content.IsUnread ? localizer.Get("decision.unread") : null,
     };
 

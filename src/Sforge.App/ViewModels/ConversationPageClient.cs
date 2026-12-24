@@ -34,6 +34,9 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
     private Transcript? _transcript;
     private HeaderView? _header;
 
+    // The withdrawn questions whose answers the page shows.
+    private IReadOnlyList<CancelledQuestions> _cancelled = [];
+
     // The prompt whose countdown the pointer or the focus of the page is on; null when it is on none.
     private string? _heldPrompt;
 
@@ -136,6 +139,7 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
         }
 
         _transcript = TranscriptOf(state);
+        _cancelled = state.CancelledQuestions;
         _header = Header(state);
         Post(new ConversationMessage(_header, [.. (_transcript?.Entries ?? []).Select(e => ConversationText.Entry(e, Localizer, state))]));
     }
@@ -188,6 +192,7 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
         var before = _transcript;
         _transcript = transcript;
         var changed = ChangedEntries(before, transcript, e).ToList();
+        changed.AddRange(ChangedCancelled(changed, transcript, state.CancelledQuestions));
         foreach (var entry in changed.Concat(ChangedQuestions(changed, transcript, e)))
         {
             SendEntry(entry, state);
@@ -461,6 +466,20 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
         return e.IsConversationOnly
             ? e.Changes.OfType<TranscriptEntryChanged>().Select(c => c.Entry)
             : after.Entries.Where((entry, at) => before is null || at >= before.Entries.Count || !ReferenceEquals(entry, before.Entries[at]));
+    }
+
+    // 關閉 on withdrawn questions, on any screen, leaves their entry the plain line.
+    private List<TranscriptEntry> ChangedCancelled(IReadOnlyList<TranscriptEntry> changed, Transcript? transcript, IReadOnlyList<CancelledQuestions> now)
+    {
+        var before = _cancelled;
+        _cancelled = now;
+        if (transcript is null || ReferenceEquals(before, now))
+        {
+            return [];
+        }
+
+        var differ = before.Except(now).Concat(now.Except(before)).Select(c => c.Ask.RequestId).ToHashSet(StringComparer.Ordinal);
+        return [.. transcript.Entries.Where(entry => entry is PermissionEntry prompt && differ.Contains(prompt.Ask.RequestId) && !changed.Contains(entry))];
     }
 
     // The waiting questions that show something new although their entries are the same: their draft changed, or the text
