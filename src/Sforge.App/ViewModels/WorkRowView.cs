@@ -79,7 +79,7 @@ public abstract record WorkRowView
     public string UndoAutomationId => $"{Page}Undo-{Suffix}";
 
     /// <summary>True when a button shows beside the text; the confirmation has its own line.</summary>
-    public bool HasActions => (CanClose && !IsConfirmingClose) || CanRestart || CanDismiss || OpenPrText is not null;
+    public bool HasActions => (CanClose && !IsConfirmingClose) || CanRestart || CanDismiss || OpenPrText is not null || Countdown is not null;
 
     public bool CanRestartNow => !IsRestarting;
 
@@ -147,7 +147,7 @@ public sealed class WorkRowActions(
     IFolderOpener? folders,
     QuestionDesk? desk = null)
 {
-    private readonly QuestionDesk? _desk = desk;
+    private readonly Countdowns? _countdowns = desk is null ? null : new Countdowns(desk, hub, time, localizer);
 
     private readonly Dictionary<string, RowState> _states = new(StringComparer.Ordinal);
 
@@ -174,12 +174,16 @@ public sealed class WorkRowActions(
         var failed = (row.Item as FailedSessionItem)?.Session.SessionId;
         var paused = row.Pause is null ? null : row.SessionId ?? WorkspaceSessions.Find(state, row.WorkspaceId!)?.SessionId;
         var card = WorkRowTexts.PrCardOf(row);
+        string[] prompts = [.. row.Others.Prepend(row.Item).OfType<PermissionItem>().Select(p => p.Permission.Ask.RequestId)];
+        var countdown = prompts.Select(id => _countdowns?.Of(state, id, view.UndoAutomationId)).FirstOrDefault(c => c is not null);
+        var error = prompts.Select(id => state.QuestionDrafts.GetValueOrDefault(id)?.SendError).FirstOrDefault(e => e is not null);
         return (T)(plain with
         {
             StateKey = WorkRowTexts.StateKey(row),
-            StateText = WorkRowTexts.State(localizer, row),
+            StateText = countdown is null ? WorkRowTexts.State(localizer, row) : localizer.Get("ask.willSendState"),
             IsWaiting = row.IsWaiting,
-            ReasonText = WorkRowTexts.Reason(localizer, row),
+            ReasonText = error is null ? WorkRowTexts.Reason(localizer, row) : localizer.Format("ask.rowError", localizer.Get(error)),
+            Countdown = countdown,
             OtherText = WorkRowTexts.Others(localizer, row),
             LastText = row.Pause is { } pause ? AgentPauseTexts.InList(localizer, time, pause) : null,
             ToClose = row.Item as CloseItem,
@@ -221,7 +225,11 @@ public sealed class WorkRowActions(
         }
     }
 
-    public void Clear() => _states.Clear();
+    public void Clear()
+    {
+        _states.Clear();
+        _countdowns?.Release();
+    }
 
     /// <summary>收尾 and 重試: reads the uncommitted files of the row's workspace and asks for the confirmation in the row.</summary>
     internal Task AskToCloseAsync(string key, string? repository, WorkRowView row)

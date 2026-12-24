@@ -372,18 +372,20 @@ public sealed partial class DecisionCardViewModel : ObservableObject
         WorkspaceId = workspaceId;
         Slug = entry.Name;
         Question = entry.Question ?? string.Empty;
-        var recommend = entry.Recommend?.Trim();
-        var recommendText = localizer.Get("inbox.card.recommend");
+        Content = DecisionFormat.Of(entry);
+        Texts = new DecisionTexts(localizer);
         Options =
         [
-            .. OptionTexts(entry).Select((text, index) => new CardOptionViewModel(
-                index, text, string.Equals(text, recommend, StringComparison.Ordinal), recommendText,
-                $"InboxCardOption-{workspaceId}-{entry.Name}-{index}", Pick)),
+            .. Content.Options.Select((option, index) => new CardOptionViewModel(
+                index, option, Content.Recommended == index, Texts, "InboxCardOption-", $"{Key}-{index}", Pick)),
         ];
         OtherLabel = localizer.Get("inbox.card.other");
         OtherPlaceholder = localizer.Get("inbox.card.otherPlaceholder");
         WhyText = string.IsNullOrWhiteSpace(entry.Why) ? null : localizer.Format("inbox.card.why", entry.Why);
-        HintText = Question.Length == 0 && Options.Count == 0 ? localizer.Get("inbox.card.unformatted") : null;
+        HintText = Content.Raw is not null ? localizer.Get("decision.raw")
+            : Question.Length == 0 && Options.Count == 0 ? localizer.Get("inbox.card.unformatted")
+            : Content.IsUnread ? localizer.Get("decision.unread")
+            : null;
         _stateText = _waitingText;
     }
 
@@ -400,7 +402,10 @@ public sealed partial class DecisionCardViewModel : ObservableObject
     public string Question { get; }
 
     /// <summary>What the card shows, the same as a question card (shared-layout).</summary>
-    public DecisionContent Content => throw new NotImplementedException();
+    public DecisionContent Content { get; }
+
+    /// <summary>The titles of the parts.</summary>
+    public DecisionTexts Texts { get; }
 
     /// <summary>What a screen reader reads for the card: the question, or the slug of an entry without one.</summary>
     public string AccessibleName => Question.Length > 0 ? Question : Slug;
@@ -416,7 +421,8 @@ public sealed partial class DecisionCardViewModel : ObservableObject
     public string? WhyText { get; }
 
     /// <summary>
-    /// The hint of an entry that came without question and options (unformatted-open-entry); null otherwise.
+    /// The hint of an entry that came without question and options (unformatted-open-entry), whose original text is then in
+    /// <see cref="DecisionContent.Raw"/>, or of one whose tradeoffs cannot be read; null otherwise.
     /// </summary>
     public string? HintText { get; }
 
@@ -496,13 +502,15 @@ public sealed partial class DecisionCardViewModel : ObservableObject
     internal string? TextOf(CardAnswer answer) =>
         answer.Option is { } option ? Options.FirstOrDefault(o => o.Index == option)?.Text : answer.Other?.Trim() is { Length: > 0 } other ? other : null;
 
-    /// <summary>Whether this card shows the entry as it is now (an edited question or option makes a new card).</summary>
+    /// <summary>Whether this card shows the entry as it is now: any field that was edited makes a new card.</summary>
     internal bool Shows(OpenView entry) =>
         string.Equals(entry.Name, _entry.Name, StringComparison.Ordinal)
         && string.Equals(entry.Question, _entry.Question, StringComparison.Ordinal)
         && string.Equals(entry.Recommend, _entry.Recommend, StringComparison.Ordinal)
         && string.Equals(entry.Why, _entry.Why, StringComparison.Ordinal)
-        && OptionTexts(entry).SequenceEqual(OptionTexts(_entry), StringComparer.Ordinal);
+        && string.Equals(entry.Evidence, _entry.Evidence, StringComparison.Ordinal)
+        && DecisionFormat.OptionsOf(entry).SequenceEqual(DecisionFormat.OptionsOf(_entry), StringComparer.Ordinal)
+        && SameFields(entry.Fields, _entry.Fields);
 
     /// <summary>Shows the hub's draft answer of this card (null: nothing picked) and, while it is the one last sent, what became of it.</summary>
     internal void Sync(CardAnswer? answer, CardAnswer? sent, SentState state)
@@ -563,26 +571,34 @@ public sealed partial class DecisionCardViewModel : ObservableObject
 
     private bool CanAnswer => !IsReadOnly && !IsLocked;
 
-    // open-card-rule: the options split at "|", in order.
-    private static IEnumerable<string> OptionTexts(OpenView entry) =>
-        entry.Options.SelectMany(o => o.Split('|')).Select(o => o.Trim()).Where(o => o.Length > 0);
+    private static bool SameFields(IReadOnlyDictionary<string, string>? one, IReadOnlyDictionary<string, string>? other) =>
+        (one?.Count ?? 0) == (other?.Count ?? 0) && (one is null || one.All(f => other!.TryGetValue(f.Key, out var value) && value == f.Value));
 }
 
 /// <summary>One option of a decision card; checking it sets the card's draft answer.</summary>
-public sealed partial class CardOptionViewModel(int index, string text, bool isRecommended, string recommendText, string automationId, Action<int> picked)
+public sealed partial class CardOptionViewModel(int index, DecisionOption option, bool isRecommended, DecisionTexts texts, string idStart, string key, Action<int> picked)
     : ObservableObject
 {
     public int Index { get; } = index;
 
-    public string Text { get; } = text;
+    /// <summary>What the tile shows.</summary>
+    public DecisionOption Option { get; } = option;
+
+    public DecisionTexts Texts { get; } = texts;
+
+    /// <summary>The option as the entry has it.</summary>
+    public string Text => Option.Original;
 
     public bool IsRecommended { get; } = isRecommended;
 
     /// <summary>建議.</summary>
-    public string RecommendText { get; } = recommendText;
+    public string RecommendText => Texts.Recommend;
 
-    /// <summary>InboxCardOption-{workspace id}-{slug}-{index}.</summary>
-    public string AutomationId { get; } = automationId;
+    /// <summary>"{workspace id}-{slug}-{index}": the suffix of the AutomationIds of its parts.</summary>
+    public string Key { get; } = key;
+
+    /// <summary>InboxCardOption-{workspace id}-{slug}-{index}, or ThreadDecisionOption-{slug}-{index} in a thread.</summary>
+    public string AutomationId { get; } = idStart + key;
 
     [ObservableProperty]
     private bool _isSelected;

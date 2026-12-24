@@ -19,32 +19,43 @@ public sealed record QuestionLink(string Before, string Url, string After, strin
 /// <summary>
 /// An AskUserQuestion prompt of an app session on the workshop's 概要 (ask-mockup,
 /// workshop-answer-design): agent 問你 N 個問題, one card per question with option tiles and 其他, and 送出回答, which
-/// is enabled once every question has an answer.
+/// is enabled once every question has an answer. The picks live in the hub (drafts-in-hub): the card shows them with
+/// <see cref="Sync"/> and gives each pick to the desk, which sends it.
 /// </summary>
 public sealed partial class QuestionItemViewModel : AgentCardViewModel
 {
-    private readonly IAgentSessions _sessions;
+    private readonly QuestionDesk _desk;
+    private readonly ForgeHub _hub;
     private readonly Localizer _localizer;
     private readonly ILinkOpener? _links;
+    private readonly Countdowns _countdowns;
+    private readonly Guid _sessionId;
 
-    // One single-select question sends on its pick (one-click).
+    // One single-select question sends on its pick, after the countdown (one-click).
     private readonly bool _oneClick;
 
     /// <summary>
     /// A PR / MR card adds 開啟 PR (via <paramref name="links"/>) and the auto-answer line. One single-select question
-    /// sends on its pick (one-click), and a Merge card confirms option 1 with 確定合併到 the base of <paramref name="merge"/>, naming the merge of its branch
+    /// sends its pick after the countdown (one-click), and a Merge card confirms option 1 with 確定合併到 the base of <paramref name="merge"/>, naming the merge of its branch
     /// (class-a-two-steps).
     /// </summary>
-    public QuestionItemViewModel(PermissionItem item, IAgentSessions sessions, Localizer localizer, MergeTarget? merge, ILinkOpener? links)
+    public QuestionItemViewModel(
+        PermissionItem item, QuestionDesk desk, ForgeHub hub, Localizer localizer, TimeProvider time, MergeTarget? merge, ILinkOpener? links)
     {
         ArgumentNullException.ThrowIfNull(item);
+        ArgumentNullException.ThrowIfNull(desk);
+        ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(localizer);
-        _sessions = sessions;
+        _desk = desk;
+        _hub = hub;
+        _countdowns = new Countdowns(desk, hub, time, localizer);
         _localizer = localizer;
         _links = links;
         var ask = item.Permission.Ask;
         var questions = ask.Questions ?? throw new ArgumentException("The prompt has no questions.", nameof(item));
         RequestId = ask.RequestId;
+        _sessionId = ask.SessionId;
+        Texts = new DecisionTexts(localizer);
         KindText = localizer.Format("ask.title", questions.Count);
         SendLabel = localizer.Get("ask.send");
         PrCard = PrCard.Read(questions);
@@ -71,12 +82,16 @@ public sealed partial class QuestionItemViewModel : AgentCardViewModel
             ConfirmEscText = localizer.Get("detailCard.confirmEsc");
         }
 
-        Cards = [.. questions.Select((q, index) => new QuestionCardViewModel(
-            q, $"{RequestId}-{index}", localizer, Changed, isMerge ? localizer.Get("detailCard.classA") : null, OnPicked)
+        Cards = [.. questions.Select((q, index) =>
         {
-            Link = index == 0 ? LinkOf(q.Question) : null,
+            var content = DecisionFormat.Of(q);
+            return new QuestionCardViewModel(
+                q, content, $"{RequestId}-{index}", localizer, Texts, isMerge ? localizer.Get("detailCard.classA") : null, pick => Pick(index, pick))
+            {
+                Link = index == 0 ? LinkOf(content.Question) : null,
+            };
         })];
-        Changed();
+        Sync(hub.State);
     }
 
     public override string RequestId { get; }
@@ -84,11 +99,22 @@ public sealed partial class QuestionItemViewModel : AgentCardViewModel
     /// <summary>agent 問你 N 個問題.</summary>
     public override string KindText { get; }
 
-    /// <summary>The countdown of the picked answer; null when none runs (undo-on-leave).</summary>
-    public CountdownViewModel? Countdown => null;
+    /// <summary>The titles that the cards share with those of 規格.</summary>
+    public DecisionTexts Texts { get; }
 
-    /// <summary>"點選項後 5 秒送出，期間可以復原。" on a card that sends on its pick; null otherwise.</summary>
-    public string? SendHintText => null;
+    /// <summary>The countdown of the picked answer; null when none runs (undo-on-leave).</summary>
+    [ObservableProperty]
+    private CountdownViewModel? _countdown;
+
+    /// <summary>
+    /// "點選項後 5 秒送出，期間可以復原。" while a card that sends on its pick waits for it; null once the countdown or
+    /// 送出回答 takes its place, and on a Merge card, whose option 1 asks for the confirmation.
+    /// </summary>
+    [ObservableProperty]
+    private string? _sendHintText;
+
+    /// <summary>True for several questions: the overview of their answers shows above them.</summary>
+    public bool HasIndex => Cards.Count > 1;
 
     /// <summary>送出回答.</summary>
     public string SendLabel { get; }
@@ -125,7 +151,7 @@ public sealed partial class QuestionItemViewModel : AgentCardViewModel
     /// <summary>The muted "Esc 返回" hint of the confirm panel; null without one.</summary>
     public string? ConfirmEscText { get; }
 
-    /// <summary>True when the card sends on its pick: one single-select question on the workshop (one-click).</summary>
+    /// <summary>True when the card sends on its pick: one single-select question (one-click).</summary>
     public bool IsOneClick => _oneClick;
 
     /// <summary>The class A confirm panel of a Merge card is open: option 1 is picked, nothing is sent yet.</summary>
@@ -152,13 +178,10 @@ public sealed partial class QuestionItemViewModel : AgentCardViewModel
     [RelayCommand]
     private void Confirm()
     {
-        if (!IsConfirming)
+        if (IsConfirming)
         {
-            return;
+            _desk.Send(RequestId);
         }
-
-        IsConfirming = false;
-        Send();
     }
 
     /// <summary>返回: closes the confirm panel and unpicks option 1; sends nothing.</summary>
@@ -166,13 +189,10 @@ public sealed partial class QuestionItemViewModel : AgentCardViewModel
     private void ConfirmBack()
     {
         // Esc reaches here on any question card: only an open confirm panel has something to take back.
-        if (!IsConfirming)
+        if (IsConfirming)
         {
-            return;
+            Pick(0, QuestionPick.None);
         }
-
-        IsConfirming = false;
-        Cards[0].Options[0].IsSelected = false;
     }
 
     // The PR / MR URL in the question of a PR / MR card, as a link that opens it (pr-card-extra).
@@ -187,11 +207,11 @@ public sealed partial class QuestionItemViewModel : AgentCardViewModel
         return at < 0 ? null : new QuestionLink(question[..at], url, question[(at + url.Length)..], RequestId, OpenPrCommand);
     }
 
-    /// <summary>還有 N 題沒回答, or null when every question has an answer.</summary>
+    /// <summary>"還有 N 題沒回答：&lt;names&gt;" (without the names for a single question), or null when every question has an answer.</summary>
     [ObservableProperty]
     private string? _missingText;
 
-    /// <summary>送出回答 shows: always, except on a one-click card until 其他 is picked (one-click).</summary>
+    /// <summary>送出回答 shows: always, except on a one-click card, where it is for 其他 and for a pick whose send failed.</summary>
     [ObservableProperty]
     private bool _showsSend = true;
 
@@ -199,50 +219,48 @@ public sealed partial class QuestionItemViewModel : AgentCardViewModel
     [ObservableProperty]
     private string? _sendErrorText;
 
-    private bool CanSend() => Cards.All(c => c.IsAnswered);
+    private bool CanSend() => !IsConfirming && Cards.All(c => c.IsAnswered);
 
-    // The item leaves once the hub resolves the request; a request that is already gone cannot be answered.
+    // The item leaves once the hub resolves the request; a send that failed is in the draft, which Sync shows.
     [RelayCommand(CanExecute = nameof(CanSend))]
-    private void Send()
-    {
-        var answers = Cards.ToDictionary(c => c.Question, c => c.Answer!, StringComparer.Ordinal);
-        SendErrorText = _sessions.AnswerPermission(RequestId, PermissionAnswer.Answered(answers))
-            ? null
-            : _localizer.Format("ask.sendError", _localizer.Get("chat.ask.withdrawn"));
-    }
+    private void Send() => _desk.Send(RequestId);
 
-    // One-click: an option picked on a one-question workshop card sends it, except option 1 of a Merge card, which
-    // opens the class A confirm instead (class-a-two-steps). 其他 keeps 送出回答.
-    private void OnPicked(QuestionOptionViewModel option)
+    /// <summary>Shows the draft that the hub has now, and what became of its countdown and its send.</summary>
+    internal void Sync(HubState state)
     {
-        if (!_oneClick)
+        var draft = state.QuestionDrafts.GetValueOrDefault(RequestId);
+        var background = Cards.Any(c => c.Content.Cause is null) ? QuestionBackground.Of(state, _sessionId, RequestId) : null;
+        Countdown = _countdowns.Of(state, RequestId, "DetailQuestionCountdown");
+        foreach (var (card, index) in Cards.Select((c, i) => (c, i)))
         {
-            return;
+            card.Sync(draft?.Picks[index] ?? QuestionPick.None, background, Countdown is not null);
         }
 
-        if (ConfirmText is not null && ReferenceEquals(option, Cards[0].Options[0]))
-        {
-            IsConfirming = true;
-            return;
-        }
-
-        IsConfirming = false;
-        Send();
-    }
-
-    private void Changed()
-    {
-        var missing = Cards.Count(c => !c.IsAnswered);
-        // A one-click card needs no count until 其他 brings 送出回答 back.
-        ShowsSend = !_oneClick || Cards[0].IsOtherSelected;
-        MissingText = missing > 0 && ShowsSend ? _localizer.Format("ask.missing", missing) : null;
+        // The confirm panel belongs to a picked option 1, on whichever screen it was picked (class-a-two-steps).
+        IsConfirming = ConfirmText is not null && Cards[0].Options[0].IsSelected;
+        SendErrorText = draft?.SendError is { } error ? _localizer.Format("ask.sendError", _localizer.Get(error)) : null;
+        ShowsSend = !_oneClick || Cards[0].IsOtherSelected || (Cards[0].IsAnswered && Countdown is null && !IsConfirming);
+        SendHintText = _oneClick && ConfirmText is null && !ShowsSend && Countdown is null ? _localizer.Get("ask.sendHint") : null;
+        MissingText = ShowsSend ? Missing() : null;
         SendCommand.NotifyCanExecuteChanged();
+    }
 
-        // The confirm panel belongs to a picked option 1: 其他 or another pick closes it.
-        if (IsConfirming && !Cards[0].Options[0].IsSelected)
-        {
-            IsConfirming = false;
-        }
+    /// <summary>The card leaves the page: the pointer is not on its countdown any more, which goes on.</summary>
+    internal void Release() => _countdowns.Release();
+
+    private string? Missing()
+    {
+        List<string> missing = [.. Cards.Where(c => !c.IsAnswered).Select(c => c.Header)];
+        return missing.Count == 0 ? null
+            : HasIndex ? _localizer.Format("ask.missingNamed", missing.Count, string.Join(_localizer.Get("ask.headerSep"), missing))
+            : _localizer.Format("ask.missing", missing.Count);
+    }
+
+    // The hub's answer comes back through the page; a pick that it did not take is taken back here.
+    private void Pick(int question, QuestionPick pick)
+    {
+        _desk.Pick(RequestId, question, pick);
+        Sync(_hub.State);
     }
 }
 
@@ -252,33 +270,36 @@ public sealed partial class QuestionItemViewModel : AgentCardViewModel
 /// </summary>
 public sealed partial class QuestionCardViewModel : ObservableObject
 {
-    private readonly Action _changed;
-    private readonly Action<QuestionOptionViewModel>? _onPicked;
-    private readonly string _waitingText;
-    private readonly string _pickedText;
+    private readonly Action<QuestionPick> _pick;
+    private readonly Localizer _localizer;
+
+    // True while the card shows the hub's draft: those changes are not new picks.
+    private bool _syncing;
 
     /// <summary>
-    /// <paramref name="classAText"/> marks option 1, and <paramref name="picked"/> hears every option the developer picks.
+    /// <paramref name="classAText"/> marks option 1, and <paramref name="pick"/> hears every choice of the developer.
     /// </summary>
-    internal QuestionCardViewModel(AskQuestion question, string key, Localizer localizer, Action changed, string? classAText, Action<QuestionOptionViewModel>? picked)
+    internal QuestionCardViewModel(
+        AskQuestion question, DecisionContent content, string key, Localizer localizer, DecisionTexts texts, string? classAText, Action<QuestionPick> pick)
     {
-        _changed = changed;
-        _onPicked = picked;
+        _pick = pick;
+        _localizer = localizer;
         GroupName = "DetailQuestion|" + key;
-        _waitingText = localizer.Get("inbox.card.waiting");
-        _pickedText = localizer.Get("inbox.card.picked");
         Key = key;
         Header = question.Header;
         Question = question.Question;
+        Content = content;
+        Texts = texts;
+        HintText = content.IsUnread ? localizer.Get("decision.unread") : null;
         MultiSelect = question.MultiSelect;
         MultiText = question.MultiSelect ? localizer.Get("ask.multi") : null;
         OtherLabel = localizer.Get("inbox.card.other");
         OtherPlaceholder = localizer.Get("inbox.card.otherPlaceholder");
-        Options = [.. question.Options.Select((o, index) => new QuestionOptionViewModel(o.Label, o.Description, $"DetailQuestionOption-{key}-{index}", Picked)
+        Options = [.. content.Options.Select((o, index) => new QuestionOptionViewModel(o, $"{key}-{index}", content.Recommended == index, texts, Picked)
         {
             ClassAText = index == 0 ? classAText : null,
         })];
-        _stateText = _waitingText;
+        _stateText = localizer.Get("inbox.card.waiting");
     }
 
     /// <summary>"{request}-{question index}": the suffix of the card's AutomationIds.</summary>
@@ -292,13 +313,21 @@ public sealed partial class QuestionCardViewModel : ObservableObject
     public string Question { get; }
 
     /// <summary>What the card shows (shared-layout); <see cref="Question"/> stays the text the agent knows.</summary>
-    public DecisionContent Content => throw new NotImplementedException();
+    public DecisionContent Content { get; }
+
+    /// <summary>The titles of the parts.</summary>
+    public DecisionTexts Texts { get; }
+
+    /// <summary>優缺點的格式看不懂，選項說明照原文顯示。 when it is so; null otherwise.</summary>
+    public string? HintText { get; }
 
     /// <summary>What the agent wrote before it asked, when the question has no cause; null otherwise (background-fallback).</summary>
-    public string? BackgroundText => null;
+    [ObservableProperty]
+    private string? _backgroundText;
 
     /// <summary>The answer in the overview of several questions (DetailQuestionIndex-…); null while there is none.</summary>
-    public string? AnswerText => null;
+    [ObservableProperty]
+    private string? _answerText;
 
     /// <summary>The question split around its PR / MR link on a PR / MR card; null for a plain question.</summary>
     public QuestionLink? Link { get; init; }
@@ -326,85 +355,96 @@ public sealed partial class QuestionCardViewModel : ObservableObject
     [ObservableProperty]
     private bool _isAnswered;
 
-    /// <summary>The chip on the card: 等你決定, or 已選，待送出 once it has an answer.</summary>
+    /// <summary>The chip on the card: 等你決定, 已選，待送出 once it has an answer, or 將送出 while that counts down.</summary>
     [ObservableProperty]
     private string _stateText;
 
-    /// <summary>
-    /// The answer text claude gets (ask-multi-wire); null while the question has none. 其他 picked without text is no
-    /// answer, also beside picked options of a multiSelect question (ask-mockup), as the conversation's card counts it.
-    /// </summary>
-    internal string? Answer =>
-        IsOtherSelected && string.IsNullOrWhiteSpace(OtherText)
-            ? null
-            : AskUserQuestion.AnswerText([.. Options.Where(o => o.IsSelected).Select(o => o.Label)], IsOtherSelected ? OtherText : null);
-
-    partial void OnIsOtherSelectedChanged(bool value)
+    /// <summary>Shows the hub's draft of this question.</summary>
+    internal void Sync(QuestionPick pick, string? background, bool countsDown)
     {
-        if (value && !MultiSelect)
+        _syncing = true;
+        try
         {
-            Clear(null);
+            foreach (var (option, index) in Options.Select((o, i) => (o, i)))
+            {
+                option.IsSelected = pick.Options.Contains(index);
+            }
+
+            // The text stays while 其他 is not picked, for when it is picked again.
+            OtherText = pick.Other ?? OtherText;
+            IsOtherSelected = pick.Other is not null;
+            IsAnswered = pick.HasContent && (pick.Other is null || !string.IsNullOrWhiteSpace(pick.Other));
+            AnswerText = IsAnswered ? DecisionTexts.PickText(Content, pick, _localizer) : null;
+            StateText = _localizer.Get(countsDown ? "ask.willSendState" : IsAnswered ? "inbox.card.picked" : "inbox.card.waiting");
+            BackgroundText = Content.Cause is null ? background : null;
         }
-
-        Update();
-    }
-
-    partial void OnOtherTextChanged(string value) => Update();
-
-    private void Picked(QuestionOptionViewModel option, bool selected)
-    {
-        if (selected && !MultiSelect)
+        finally
         {
-            Clear(option);
-            IsOtherSelected = false;
-        }
-
-        Update();
-        if (selected)
-        {
-            _onPicked?.Invoke(option);
+            _syncing = false;
         }
     }
 
-    // Unselects every option but keep.
-    private void Clear(QuestionOptionViewModel? keep)
+    partial void OnIsOtherSelectedChanged(bool value) => Picked(value);
+
+    partial void OnOtherTextChanged(string value)
     {
-        foreach (var other in Options.Where(o => o != keep))
+        if (IsOtherSelected)
         {
-            other.IsSelected = false;
+            Picked(true);
         }
     }
 
-    private void Update()
+    private void Picked(QuestionOptionViewModel option, bool selected) => Picked(selected, option);
+
+    // A radio button loses its check because another one got it, which is the pick; only a check box takes its own back.
+    private void Picked(bool selected, QuestionOptionViewModel? option = null)
     {
-        IsAnswered = Answer is not null;
-        StateText = IsAnswered ? _pickedText : _waitingText;
-        _changed();
+        if (_syncing || (!selected && !MultiSelect))
+        {
+            return;
+        }
+
+        _pick(MultiSelect ? new QuestionPick([.. Enumerable.Range(0, Options.Count).Where(i => Options[i].IsSelected)], IsOtherSelected ? OtherText : null)
+            : option is null ? new QuestionPick([], OtherText)
+            : new QuestionPick([Options.ToList().IndexOf(option)]));
     }
 }
 
-/// <summary>One option tile: label, description, and whether it is picked.</summary>
+/// <summary>One option tile: its name, its pros and cons or its description, and whether it is picked.</summary>
 public sealed partial class QuestionOptionViewModel : ObservableObject
 {
     private readonly Action<QuestionOptionViewModel, bool> _picked;
 
-    internal QuestionOptionViewModel(string label, string? description, string automationId, Action<QuestionOptionViewModel, bool> picked)
+    internal QuestionOptionViewModel(DecisionOption option, string key, bool isRecommended, DecisionTexts texts, Action<QuestionOptionViewModel, bool> picked)
     {
-        Label = label;
-        Description = description;
-        AutomationId = automationId;
+        Option = option;
+        Key = key;
+        IsRecommended = isRecommended;
+        Texts = texts;
         _picked = picked;
     }
 
-    public string Label { get; }
+    /// <summary>What the tile shows; the agent gets its <see cref="DecisionOption.Original"/>.</summary>
+    public DecisionOption Option { get; }
 
-    public string? Description { get; }
+    public DecisionTexts Texts { get; }
+
+    public string Label => Option.Label;
+
+    /// <summary>The explanation as written; null when it is in the pros and cons of <see cref="Option"/>.</summary>
+    public string? Description => Option.Description;
+
+    /// <summary>建議 shows on it (recommend-visible).</summary>
+    public bool IsRecommended { get; }
+
+    /// <summary>"{request}-{question}-{option}": the suffix of the AutomationIds of its parts.</summary>
+    public string Key { get; }
 
     /// <summary>"class A · 兩步" on option 1 of a Merge card on the workshop; null otherwise.</summary>
     public string? ClassAText { get; init; }
 
     /// <summary>DetailQuestionOption-{request}-{question}-{option}.</summary>
-    public string AutomationId { get; }
+    public string AutomationId => "DetailQuestionOption-" + Key;
 
     [ObservableProperty]
     private bool _isSelected;
