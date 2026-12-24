@@ -1400,7 +1400,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         Cases = [.. req.Acceptance.Select(c => new CaseItemViewModel(c.Id, c.Level, c.Given, Numbered(c.Steps), c.Evidence))];
         ManualCases = [.. checks.Where(c => WorkspaceAttention.IsManual(c.Level))];
         AutoCases = [.. checks.Where(c => !WorkspaceAttention.IsManual(c.Level))];
-        ChecksHint = workspace.Phase == VerifyPhase ? null : _localizer.Format("wsChecks.hint", workspace.Phase);
+        ChecksHint = WorkspaceAttention.HasVerificationStarted(workspace.Phase) ? null : _localizer.Format("wsChecks.hint", workspace.Phase);
     }
 
     private void BuildHeader(WorkspaceInfo? workspace)

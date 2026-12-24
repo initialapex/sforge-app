@@ -183,8 +183,11 @@ public sealed record WorkspaceAttention(AttentionRule Rule, WorkspaceStatus Stat
         return IsManualCaseWaiting(phase, item.Level ?? verification?.Level, verification);
     }
 
+    /// <summary>True from phase verify on: manual cases wait for the developer then.</summary>
+    public static bool HasVerificationStarted(string phase) => VerifyPhases.Contains(phase);
+
     private static bool IsManualCaseWaiting(string phase, string? level, CaseVerification? verification) =>
-        VerifyPhases.Contains(phase) && IsManual(level) && verification is not { Latest: not null, AtHead: true };
+        HasVerificationStarted(phase) && IsManual(level) && verification is not { Latest: not null, AtHead: true };
 
     public static bool IsManual(string? level) => string.Equals(level, "manual", StringComparison.OrdinalIgnoreCase);
 
