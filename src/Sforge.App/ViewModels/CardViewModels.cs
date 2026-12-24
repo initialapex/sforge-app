@@ -67,7 +67,7 @@ public sealed partial class PermissionItemViewModel : AgentCardViewModel, IArriv
     /// <summary>The card as the chat panel gets it too (permission-card-shared).</summary>
     public PermissionView View { get; }
 
-    public ArrivalClock Arrival => throw new NotImplementedException();
+    public ArrivalClock Arrival { get; }
 
     /// <summary>這張卡剛出現… after a press that did not count; null otherwise.</summary>
     [ObservableProperty]
@@ -77,22 +77,25 @@ public sealed partial class PermissionItemViewModel : AgentCardViewModel, IArriv
     [ObservableProperty]
     private bool _isContentExpanded;
 
-    public void OnEarlyPress() => throw new NotImplementedException();
+    public void OnEarlyPress() => HintText = _localizer.Get("inbox.permission.early");
 
     /// <summary>關閉 of a card whose answer was refused.</summary>
     [RelayCommand]
     private void Close() => throw new NotImplementedException(RequestId);
 
     private readonly IAgentSessions _sessions;
+    private readonly Localizer _localizer;
 
     // The rule 這段 session 都允許 adds; null when the prompt offers allow once only.
     private readonly SessionRule? _sessionRule;
 
-    public PermissionItemViewModel(PermissionItem item, IAgentSessions sessions, Localizer localizer)
+    public PermissionItemViewModel(PermissionItem item, IAgentSessions sessions, Localizer localizer, TimeProvider time)
     {
         ArgumentNullException.ThrowIfNull(item);
         ArgumentNullException.ThrowIfNull(localizer);
         _sessions = sessions;
+        _localizer = localizer;
+        Arrival = new ArrivalClock(time);
         var ask = item.Permission.Ask;
         var card = ConversationText.Permission(ask, localizer);
         View = card;
@@ -181,7 +184,11 @@ public sealed partial class PermissionItemViewModel : AgentCardViewModel, IArriv
     }
 
     [RelayCommand]
-    private void Deny() => IsDenying = true;
+    private void Deny()
+    {
+        HintText = null;
+        IsDenying = true;
+    }
 
     [RelayCommand]
     private void DenyConfirm()

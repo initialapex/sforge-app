@@ -229,6 +229,9 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     // A merged or released workshop folds every step into one line (finished-design).
     private bool _foldAll;
 
+    // The developer opens the page: the cards already there do not arrive by themselves (arrival-guard).
+    private bool _isOpening;
+
     // Keeps the developer's answers; the stops of a live workspace come with the hub's details (stop-data-flow).
     private readonly IReviewStopStore? _stops;
 
@@ -1061,7 +1064,9 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
 
         WorkspaceId = workspaceId;
         ResetActions();
+        _isOpening = true;
         Build(_hub.State);
+        _isOpening = false;
         SelectedTab = _workspace?.Phase switch
         {
             "spec" => DetailTab.Spec,
@@ -1453,10 +1458,15 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         {
             var item = new PermissionItem(pending, workspaceId);
             var card = shown.GetValueOrDefault(pending.Ask.RequestId) ?? (pending.Ask.Questions is null
-                ? new PermissionItemViewModel(item, _sessions!, _localizer)
+                ? new PermissionItemViewModel(item, _sessions!, _localizer, _time)
                 : new QuestionItemViewModel(item, _sessions!, _localizer, new MergeTarget(branch, baseBranch), _links));
             card.TimeText = WorkspacesViewModel.Ago(_localizer, _time, pending.At);
             cards.Add(card);
+        }
+
+        if (!_isOpening)
+        {
+            ArrivalClock.Mark(AgentCards, cards);
         }
 
         Collections.Sync(AgentCards, cards);

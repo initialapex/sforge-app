@@ -246,7 +246,7 @@
 
     <!-- agent 停下來了: a permission prompt of an app session. -->
     <DataTemplate DataType="{x:Type vm:PermissionItemViewModel}">
-        <GroupBox Style="{StaticResource AgentCard.AutomationGroup}"
+        <GroupBox Style="{StaticResource AgentCard.AutomationGroup}" views:ArrivalGuard.IsOn="True"
                   AutomationProperties.AutomationId="{views:CardId Permission-, Path=RequestId}"
                   AutomationProperties.Name="{Binding KindText}">
             <Border Style="{StaticResource AgentCard.Item}">
@@ -280,6 +280,10 @@
                             </TextBlock.Style>
                         </TextBlock>
                     </StackPanel>
+
+                    <TextBlock Style="{StaticResource App.Muted}" FontSize="13" TextWrapping="Wrap" HorizontalAlignment="Right" Margin="14,8,14,0"
+                               views:LiveText.Text="{Binding HintText}" AutomationProperties.LiveSetting="Polite"
+                               AutomationProperties.AutomationId="{views:CardId PermissionHint-, Path=RequestId}" />
 
                     <!-- 拒絕…: the reason box, then 取消 and 確定拒絕. -->
                     <StackPanel Visibility="{Binding IsDenying, Converter={StaticResource BooleanToVisibilityConverter}}">
