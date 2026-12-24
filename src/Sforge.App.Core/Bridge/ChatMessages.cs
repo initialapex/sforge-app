@@ -70,7 +70,7 @@ public sealed record PermissionView(
     /// <summary>The agent's own description of the call, as it wrote it; null without one (agent-description).</summary>
     public string? DescriptionText { get; init; }
 
-    /// <summary>What the call does when it is not a command (readable-input); null for a command.</summary>
+    /// <summary>What the call does (readable-input). For a command: the input's other fields, or null without any.</summary>
     public PermissionContent? Content { get; init; }
 
     /// <summary>這個請求已經取消，你的回答沒有送出。 once an answer was refused; null otherwise.</summary>
