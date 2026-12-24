@@ -79,7 +79,7 @@ public static class AskUserQuestion
                 return null;
             }
 
-            read.Add(new AskOption(label, Text(option, "description")));
+            read.Add(new AskOption(label, Text(option, "description")) { Preview = Text(option, "preview") });
         }
 
         var multi = question.TryGetProperty("multiSelect", out var m) && m.ValueKind == JsonValueKind.True;
