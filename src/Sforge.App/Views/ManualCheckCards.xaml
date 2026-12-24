@@ -178,7 +178,7 @@
         <Button Style="{StaticResource ManualCheck.File}" CommandParameter="{Binding}"
                 Command="{Binding DataContext.OpenEvidenceFileCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                 ToolTip="{Binding DataContext.Texts.OpenFile, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                AutomationProperties.Name="{Binding Name}">
+                AutomationProperties.Name="{Binding AutomationName}">
             <AutomationProperties.AutomationId>
                 <MultiBinding StringFormat="CheckEvidenceFile-{0}-{1}">
                     <Binding Path="DataContext.Id" RelativeSource="{RelativeSource AncestorType=ItemsControl}" />

@@ -61,6 +61,9 @@ public sealed record EvidenceFileViewModel(string Name, string Path)
 
     /// <summary>The line below the name: "截圖", or "記錄檔 · 14 KB".</summary>
     public string Detail { get; init; } = string.Empty;
+
+    /// <summary>The name and the line below it, for UI Automation.</summary>
+    public string AutomationName { get; init; } = Name;
 }
 
 /// <summary>
@@ -677,12 +680,10 @@ public sealed partial class ManualCheckCardViewModel : ObservableObject
     private EvidenceFileViewModel FileOf(string path, int index)
     {
         var file = new EvidenceFileViewModel(Path.GetFileName(path), path) { Number = index + 1 };
-        return file with
-        {
-            Detail = file.IsImage ? Text("manualCheck.evidence.image")
-                : _checks.Desk.Evidence.SizeOf(path) is { } size ? _checks.Desk.Localizer.Format("manualCheck.evidence.fileSize", SizeText(size))
-                : Text("manualCheck.evidence.file"),
-        };
+        var detail = file.IsImage ? Text("manualCheck.evidence.image")
+            : _checks.Desk.Evidence.SizeOf(path) is { } size ? _checks.Desk.Localizer.Format("manualCheck.evidence.fileSize", SizeText(size))
+            : Text("manualCheck.evidence.file");
+        return file with { Detail = detail, AutomationName = _checks.Desk.Localizer.Format("manualCheck.name", file.Name, detail) };
     }
 
     // Rounded up, as Explorer does: a file with content is never 0 KB.
