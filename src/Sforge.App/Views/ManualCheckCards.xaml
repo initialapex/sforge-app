@@ -413,7 +413,8 @@
                                                views:ManualCheckBehavior.Announces="{Binding StatusText}"
                                                Visibility="{Binding StatusText, Converter={StaticResource PresenceToVisibilityConverter}}"
                                                AutomationProperties.AutomationId="{Binding Id, StringFormat='CheckStatus-{0}'}" />
-                                    <TextBlock Style="{StaticResource ManualCheck.Label}" Margin="4,0,0,0" VerticalAlignment="Center" Text="{Binding CountdownText}" />
+                                    <TextBlock Style="{StaticResource ManualCheck.Label}" Margin="4,0,0,0" VerticalAlignment="Center" Text="{Binding CountdownText}"
+                                               Visibility="{Binding CountdownText, Converter={StaticResource PresenceToVisibilityConverter}}" />
                                 </WrapPanel>
                                 <views:ActionsWrapPanel Style="{StaticResource ManualCheck.Actions}">
                                     <Button x:Name="UndoButton" Style="{StaticResource ManualCheck.Action}" Content="{Binding Texts.Undo}" Command="{Binding UndoCommand}"
