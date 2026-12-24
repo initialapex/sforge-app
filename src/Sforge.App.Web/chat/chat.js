@@ -5,6 +5,7 @@ import { connect, send, t } from '../shared/bridge.js';
 import { focusComposer, initComposer, keyOfHeader, onConfirmStart, onSendResult, showComposer } from './composer.js';
 import { clearCopyResult, onCopyResult } from './copy.js';
 import { byId, create, createButton, setText, showText } from './dom.js';
+import { announce } from './ask.js';
 import { createEntry, keyOf, refreshTimes } from './entries.js';
 import { isWebLink } from './markdown.js';
 
@@ -177,24 +178,34 @@ function showNotice() {
   showText(notice, header?.notice);
 }
 
-/** @param {EntryView} view */
+/**
+ * @param {EntryView} view
+ * @returns {boolean} True when it was updated in place.
+ */
 function showEntry(view) {
   const shown = entries.get(view.id);
   if (shown?.key === keyOf(view)) {
     shown.update(view);
-    return;
+    return true;
   }
   const entry = createEntry(view);
   entries.set(view.id, entry);
   if (!shown) {
     typing.before(entry.element);
-    return;
+    return false;
   }
   const hadFocus = shown.element.contains(document.activeElement);
+  shown.dispose?.();
+  if (view.kind === 'answered') {
+    // The log would read out the whole summary.
+    entry.element.ariaLive = 'off';
+    announce(t('inbox.card.sent'));
+  }
   shown.element.replaceWith(entry.element);
   if (hadFocus) {
     focusComposer();
   }
+  return false;
 }
 
 /**
@@ -205,8 +216,9 @@ function showEntry(view) {
 function showConversation(nextHeader, views) {
   const isSame = keyOfHeader(header) === keyOfHeader(nextHeader);
   const kept = new Set(isSame ? views.map((view) => view.id) : []);
-  for (const [id, { element }] of entries) {
+  for (const [id, { element, dispose }] of entries) {
     if (!kept.has(id)) {
+      dispose?.();
       element.remove();
       entries.delete(id);
     }
@@ -216,7 +228,7 @@ function showConversation(nextHeader, views) {
     clearCopyResult();
   }
   isPinned ||= !isSame;
-  views.forEach(showEntry);
+  views.forEach((view) => showEntry(view));
   showHeader(nextHeader);
 }
 
@@ -291,6 +303,7 @@ connect(
       onCopyResult(message.id, message.copied);
       return;
     }
+    let isAskUpdate = false;
     switch (message.type) {
       case 'conversation':
         showConversation(message.header, message.entries);
@@ -299,7 +312,7 @@ connect(
         showHeader(message.header);
         break;
       case 'entry':
-        showEntry(message.entry);
+        isAskUpdate = showEntry(message.entry) && message.entry.kind === 'ask';
         showNotice();
         break;
       case 'focus':
@@ -313,6 +326,9 @@ connect(
         break;
     }
     placeFailureActions();
-    followEnd();
+    // A question card changes under the pointer that picks: its options stay where they are (its countdown is sticky).
+    if (!isAskUpdate) {
+      followEnd();
+    }
   },
 );
