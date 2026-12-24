@@ -203,7 +203,12 @@ function showEntry(view) {
   }
   shown.element.replaceWith(entry.element);
   if (hadFocus) {
-    focusComposer();
+    const target = /** @type {HTMLElement | null} */ (entry.element.querySelector('[data-focus]'));
+    if (target) {
+      target.focus();
+    } else {
+      focusComposer();
+    }
   }
   return false;
 }

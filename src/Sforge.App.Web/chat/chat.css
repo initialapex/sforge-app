@@ -141,6 +141,14 @@ button[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
 /* An option that gets the focus must not lie under the countdown. */
 .ev-ask:has(.count:not([hidden])) :is(.opt, .link, pre) { scroll-margin-bottom: 120px; }
 .ev-ask.sending :is(.opt, .other) { opacity: .6; pointer-events: none; }
+/* Withdrawn questions with the answers that were begun. */
+.ev-withdrawn { max-width: 720px; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 14px; background: var(--sunk); overflow-wrap: anywhere; }
+.ev-withdrawn p { margin: 0; font-size: 12px; color: var(--mute); text-align: center; }
+.ev-withdrawn b { outline: 0; }
+.ev-withdrawn .qa { margin-top: 6px; padding: 6px 10px; border: 1px solid var(--line); border-left: 4px solid var(--mute); border-radius: 6px; background: var(--surface); }
+.ev-withdrawn .qt { color: var(--mute); font-size: 13px; white-space: pre-line; }
+.ev-withdrawn .qv { font-weight: 700; white-space: pre-wrap; }
+.ev-withdrawn .a { display: flex; justify-content: flex-end; margin-top: 8px; }
 /* The answered summary that replaces the card. */
 .ev-asked { max-width: 720px; border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; font-size: 13px; background: var(--sunk); overflow-wrap: anywhere; }
 .ev-asked .k { color: var(--mute); }

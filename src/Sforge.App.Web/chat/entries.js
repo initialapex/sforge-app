@@ -2,7 +2,7 @@
 // The entries of the conversation: one element per entry, updated in place.
 import { send, t } from '../shared/bridge.js';
 import { ask } from './ask.js';
-import { createCopyButton, setCopy } from './copy.js';
+import { createCopyButton, createCopyTextButton, setCopy } from './copy.js';
 import { create, createButton, setText, showText } from './dom.js';
 import { renderInto } from './markdown.js';
 
@@ -346,10 +346,39 @@ function answered() {
   };
 }
 
-/** @returns {Shown} */
-function line() {
+/**
+ * @param {EntryView} first
+ * @returns {Shown}
+ */
+function line(first) {
+  if (first.ask) {
+    return withdrawn(first.ask);
+  }
   const element = create('div', { class: 'ev-done' });
   return { element, update: (view) => showTimed(element, view) };
+}
+
+/**
+ * Withdrawn questions whose answers were begun: the line, and what the developer wrote, to read and to copy
+ * (cancelled-kept).
+ * @param {AskView} view
+ * @returns {Shown}
+ */
+function withdrawn({ requestId, title, questions }) {
+  const text = create('p');
+  const heading = create('b', { text: title });
+  // Whoever typed in the card when it went gets the focus here: the rest of the word must not land in the message box.
+  heading.tabIndex = -1;
+  heading.dataset.focus = '';
+  const begun = questions.flatMap((question, index) => question.answer ? [{ ...question, answer: question.answer, index }] : []);
+  const answers = begun.map(({ question, content, answer, index }) => create('div', { class: 'qa', dataId: `ask-cancelled-answer-${requestId}-${index}` },
+    create('div', { class: 'qt', text: content?.question ?? question }), create('div', { class: 'qv', text: answer })));
+  const copy = createCopyTextButton(`ask-copy-answer-${requestId}`, t('ask.copyAnswer'),
+    begun.map(({ question, answer }) => `${question}\n${answer}`).join('\n\n'), t('ask.copied'));
+  return {
+    element: create('div', { class: 'ev-withdrawn' }, text, heading, ...answers, create('div', { class: 'a' }, copy)),
+    update: (view) => showTimed(text, view),
+  };
 }
 
 /**
