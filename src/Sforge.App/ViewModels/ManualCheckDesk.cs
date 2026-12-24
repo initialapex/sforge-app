@@ -185,4 +185,6 @@ public sealed class ManualCheckTexts(Localizer localizer)
     public string TellAgain { get; } = localizer.Get("manualCheck.handoff.again");
 
     public string StartAgent { get; } = localizer.Get("manualCheck.handoff.start");
+
+    public string StartAgentInstead { get; } = localizer.Get("manualCheck.handoff.startInstead");
 }

@@ -460,6 +460,9 @@
                             <DataTrigger Binding="{Binding HandoffState}" Value="{x:Static vm:CheckHandoffState.Terminal}">
                                 <Setter Property="Background" Value="{DynamicResource App.Brush.AttentionBackground}" />
                             </DataTrigger>
+                            <DataTrigger Binding="{Binding HandoffState}" Value="{x:Static vm:CheckHandoffState.TerminalIdle}">
+                                <Setter Property="Background" Value="{DynamicResource App.Brush.AttentionBackground}" />
+                            </DataTrigger>
                         </Style.Triggers>
                     </Style>
                 </Border.Style>
@@ -471,11 +474,12 @@
                             <TextBlock Style="{StaticResource ManualCheck.Text}" Text="{Binding HandoffText}" AutomationProperties.LiveSetting="Polite"
                                        views:ManualCheckBehavior.Announces="{Binding HandoffText}" AutomationProperties.AutomationId="ChecksHandoffText" />
                         </StackPanel>
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                    Visibility="{Binding CanCopyHandoff, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
                             <Button Style="{StaticResource ManualCheck.PrimaryAction}" Content="{Binding Texts.TellAgain}" Command="{Binding RetryHandoffCommand}"
                                     Visibility="{Binding CanRetryHandoff, Converter={StaticResource BooleanToVisibilityConverter}}"
                                     AutomationProperties.AutomationId="ChecksHandoffRetry" />
-                            <Button Style="{StaticResource ManualCheck.PrimaryAction}" Content="{Binding Texts.StartAgent}" Command="{Binding StartAgentCommand}"
+                            <Button Style="{StaticResource ManualCheck.PrimaryAction}" Content="{Binding StartAgentText}" Command="{Binding StartAgentCommand}"
                                     Visibility="{Binding CanStartAgent, Converter={StaticResource BooleanToVisibilityConverter}}"
                                     AutomationProperties.AutomationId="ChecksHandoffStart" />
                         </StackPanel>
@@ -484,8 +488,15 @@
                         <TextBox Style="{StaticResource MaterialDesignOutlinedTextBox}" Margin="0,8" Padding="10,6" FontSize="14" IsReadOnly="True" TextWrapping="Wrap"
                                  Background="{DynamicResource App.Brush.Surface}" Text="{Binding HandoffMessage, Mode=OneWay}"
                                  AutomationProperties.Name="{Binding HandoffTitle}" AutomationProperties.AutomationId="ChecksHandoffMessage" />
-                        <Button Style="{StaticResource ManualCheck.PrimaryAction}" HorizontalAlignment="Right" Content="{Binding CopyText}" Command="{Binding CopyHandoffCommand}"
-                                AutomationProperties.AutomationId="ChecksHandoffCopy" />
+                        <views:ActionsWrapPanel Style="{StaticResource ManualCheck.Actions}">
+                            <Button Style="{StaticResource ManualCheck.Link}" Margin="0" VerticalAlignment="Center" views:ManualCheckBehavior.Arms="True"
+                                    Command="{Binding StartAgentCommand}" Visibility="{Binding CanStartAgent, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                    AutomationProperties.Name="{Binding StartAgentText}" AutomationProperties.AutomationId="ChecksHandoffStart">
+                                <TextBlock TextWrapping="Wrap" TextDecorations="Underline" Text="{Binding StartAgentText}" />
+                            </Button>
+                            <Button Style="{StaticResource ManualCheck.PrimaryAction}" Content="{Binding CopyText}" Command="{Binding CopyHandoffCommand}"
+                                    AutomationProperties.AutomationId="ChecksHandoffCopy" />
+                        </views:ActionsWrapPanel>
                     </StackPanel>
                 </StackPanel>
             </Border>

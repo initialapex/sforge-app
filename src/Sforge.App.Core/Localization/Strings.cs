@@ -625,6 +625,8 @@ public static class Strings
         ("manualCheck.handoff.start", "啟動 agent 繼續",               "Start an agent to go on"),
         ("manualCheck.handoff.terminal.title", "結果都記下來了，請到終端機告訴 lead", "The results are saved. Tell the lead in its terminal"),
         ("manualCheck.handoff.terminal", "lead 在終端機執行，app 送不到訊息。把這句話貼過去：", "The lead runs in a terminal, where the app cannot reach it. Paste this sentence there:"),
+        ("manualCheck.handoff.terminalIdle", "lead 上次在終端機，可能還開著，app 送不到訊息。把這句話貼過去：", "The lead was last in a terminal, which may still be open and where the app cannot reach it. Paste this sentence there:"),
+        ("manualCheck.handoff.startInstead", "終端機已關閉，改由 app 啟動", "Terminal closed? Start an agent"),
         ("manualCheck.handoff.sentence", "手動驗收都判定完了：{0}。請繼續。", "All manual cases are judged: {0}. Please go on."),
         ("manualCheck.handoff.copy", "複製",                           "Copy"),
         ("manualCheck.handoff.copied", "已複製",                       "Copied"),

@@ -36,7 +36,7 @@ public sealed partial class ManualChecksViewModel : ObservableObject
 {
     private static readonly string[] HandoffProperties =
         [nameof(HandoffState), nameof(HandoffTitle), nameof(HandoffText), nameof(HandoffMessage), nameof(CopyText), nameof(IsHandoffShown),
-        nameof(CanRetryHandoff), nameof(CanStartAgent), nameof(CanCopyHandoff)];
+        nameof(StartAgentText), nameof(CanRetryHandoff), nameof(CanStartAgent), nameof(CanCopyHandoff)];
 
     private readonly ManualCheckDesk _desk;
     private readonly RepositoryHome _home;
@@ -99,8 +99,11 @@ public sealed partial class ManualChecksViewModel : ObservableObject
     public CheckHandoffState HandoffState =>
         _cards.Any(c => !c.IsDecided) || _cards.Count == 0 || Head is null ? CheckHandoffState.Open
         : _isSending ? CheckHandoffState.Sending
-        : IsUndelivered ? IsLeadInTerminal ? CheckHandoffState.Terminal : HasSession ? CheckHandoffState.NotDelivered : CheckHandoffState.NoSession
-        : _copiedAt == Head ? CheckHandoffState.Terminal
+        : IsUndelivered ? IsLeadInTerminal ? CheckHandoffState.Terminal
+            : HasSession ? CheckHandoffState.NotDelivered
+            : WasLeadInTerminal ? CheckHandoffState.TerminalIdle
+            : CheckHandoffState.NoSession
+        : _copiedAt == Head ? IsLeadInTerminal || HasSession ? CheckHandoffState.Terminal : CheckHandoffState.TerminalIdle
         : CheckHandoffState.Delivered;
 
     /// <summary>The line's bold first line; null when one line says it.</summary>
@@ -108,7 +111,7 @@ public sealed partial class ManualChecksViewModel : ObservableObject
     {
         CheckHandoffState.NotDelivered => Text("manualCheck.handoff.notDelivered.title"),
         CheckHandoffState.NoSession => Text("manualCheck.handoff.noSession.title"),
-        CheckHandoffState.Terminal => Text("manualCheck.handoff.terminal.title"),
+        CheckHandoffState.Terminal or CheckHandoffState.TerminalIdle => Text("manualCheck.handoff.terminal.title"),
         _ => null,
     };
 
@@ -119,14 +122,16 @@ public sealed partial class ManualChecksViewModel : ObservableObject
         CheckHandoffState.NotDelivered => _desk.Localizer.Format(
             "manualCheck.handoff.notDelivered", Tally(), DecisionGroupViewModel.FailureReason(_home, WorkspaceId, _desk.Localizer)),
         CheckHandoffState.NoSession => _desk.Localizer.Format("manualCheck.handoff.noSession", Tally()),
-        CheckHandoffState.Terminal => Text(_copyFailed ? "clipboard.failed" : "manualCheck.handoff.terminal"),
+        CheckHandoffState.Terminal or CheckHandoffState.TerminalIdle when _copyFailed => Text("clipboard.failed"),
+        CheckHandoffState.Terminal => Text("manualCheck.handoff.terminal"),
+        CheckHandoffState.TerminalIdle => Text("manualCheck.handoff.terminalIdle"),
         // Results of an earlier run of the app: whether the lead heard them is not known.
         _ => _desk.Localizer.Format(_toldAt == Head ? "manualCheck.handoff.delivered" : "manualCheck.handoff.done", Tally()),
     };
 
     /// <summary>The sentence to copy for a lead in a terminal; null otherwise.</summary>
     public string? HandoffMessage =>
-        HandoffState == CheckHandoffState.Terminal ? _desk.Localizer.Format("manualCheck.handoff.sentence", Tally()) : null;
+        CanCopyHandoff ? _desk.Localizer.Format("manualCheck.handoff.sentence", Tally()) : null;
 
     /// <summary>複製, or 已複製 once the sentence is on the clipboard.</summary>
     public string CopyText => Text(_copiedAt is not null && _copiedAt == Head ? "manualCheck.handoff.copied" : "manualCheck.handoff.copy");
@@ -140,16 +145,22 @@ public sealed partial class ManualChecksViewModel : ObservableObject
 
     private bool IsLeadInTerminal => _home.State is { } state && WorkspaceSessions.IsTerminalAgentActive(state, WorkspaceId);
 
+    // Also the lead whose terminal is closed: the list cannot tell it from an idle one. Without names only the time says that there was one.
+    private bool WasLeadInTerminal => _home.State is { } state
+        && state.Workspaces.FirstOrDefault(w => string.Equals(w.Id, WorkspaceId, StringComparison.Ordinal)) is { } workspace
+        && (workspace.Sessions is not null || workspace.ActivityUpdatedAt is not null)
+        && WorkspaceSessions.TerminalAgentOf(state, workspace) is not null;
+
     private bool HasSession => _home.State is { } state && WorkspaceSessions.Find(state, WorkspaceId) is not null;
 
     /// <summary>What the button that starts an agent says.</summary>
-    public string StartAgentText => Texts.StartAgent;
+    public string StartAgentText => HandoffState == CheckHandoffState.TerminalIdle ? Texts.StartAgentInstead : Texts.StartAgent;
 
     public bool CanRetryHandoff => HandoffState == CheckHandoffState.NotDelivered;
 
-    public bool CanStartAgent => HandoffState == CheckHandoffState.NoSession;
+    public bool CanStartAgent => HandoffState is CheckHandoffState.NoSession or CheckHandoffState.TerminalIdle;
 
-    public bool CanCopyHandoff => HandoffState == CheckHandoffState.Terminal;
+    public bool CanCopyHandoff => HandoffState is CheckHandoffState.Terminal or CheckHandoffState.TerminalIdle;
 
     [RelayCommand(CanExecute = nameof(CanRetryHandoff))]
     private Task RetryHandoffAsync() => CanRetryHandoff ? TellAsync(startsAgent: false) : Task.CompletedTask;
@@ -304,7 +315,7 @@ public sealed partial class ManualChecksViewModel : ObservableObject
     private async Task TellAsync(bool startsAgent)
     {
         _hasNews = _copyFailed = false;
-        _toldAt = null;
+        _toldAt = _copiedAt = null;
         var head = Head!;
         var handoff = new CheckHandoff(head, _desk.Time.GetUtcNow());
         _unsavedAt = _worktree is { } worktree && _desk.TryStore(worktree, handoff) ? null : head;
