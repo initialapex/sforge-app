@@ -206,11 +206,13 @@ public partial class App : Application
         AppRelauncher? relauncher = null;
         if (_host is { } host)
         {
+            // The wait below lets the window's thread go on, and nothing new may be told or clicked then.
+            host.Services.GetRequiredService<WaitingNotices>().Stop();
+            host.Services.GetRequiredService<WindowsNotices>().Dispose();
+
             // A pending 通過 is written before the services that write it go (leave-scope decision).
             WaitOnThisThread(host.Services.GetRequiredService<ManualCheckDesk>().LeaveAllAsync(isEnd: true), ChecksWait);
             relauncher = host.Services.GetRequiredService<AppRelauncher>();
-            host.Services.GetRequiredService<WaitingNotices>().Stop();
-            host.Services.GetRequiredService<WindowsNotices>().Dispose();
             host.Services.GetRequiredService<OpenGroup>().Dispose();
             host.Services.GetRequiredService<WorkspaceSource>().Dispose();
             host.Services.GetRequiredService<WorkspaceDetailSource>().Dispose();

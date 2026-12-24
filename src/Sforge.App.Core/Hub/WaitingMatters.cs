@@ -31,7 +31,9 @@ public static class WaitingMatters
             }
             else if (row is { Section: InboxSectionKey.Verify, WorkspaceId: { } workspace } && !matters.Exists(m => m.Item is VerifyItem))
             {
-                matters.Insert(0, new WaitingMatter(VerifyKey(workspace), null));
+                // What the lead was not told of is another matter than the cases, which are judged then.
+                var isUndelivered = row.Attention?.Rule == AttentionRule.ChecksUndelivered;
+                matters.Insert(0, new WaitingMatter(isUndelivered ? "undelivered:" + workspace : VerifyKey(workspace), null));
             }
         }
 
