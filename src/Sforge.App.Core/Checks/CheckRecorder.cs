@@ -39,6 +39,9 @@ public interface ICheckRecorder
     /// <summary>True when the exe of <paramref name="repository"/> (null: the one opened last) lists <c>--commit</c> in its help (cli-contract decision).</summary>
     Task<bool> IsSupportedAsync(string? repository, CancellationToken cancellationToken = default);
 
+    /// <summary>What the exe of <paramref name="repository"/> (null: the one opened last) says its version is; null when it cannot be read.</summary>
+    Task<string?> VersionAsync(string? repository, CancellationToken cancellationToken = default) => Task.FromResult<string?>(null);
+
     /// <summary>
     /// Records the verdict in <paramref name="worktree"/> for <paramref name="commit"/>, the full sha the developer
     /// inspected. Never throws for a failure of the CLI.
@@ -63,6 +66,11 @@ public sealed class CheckRecorder(IProcessRunner runner) : ICheckRecorder
     public async Task<bool> IsSupportedAsync(string? repository, CancellationToken cancellationToken = default) =>
         _exes.OfOrLast(repository) is { } use
         && KnowsCommit(await HelpAsync(use.ExePath, cancellationToken).ConfigureAwait(false));
+
+    public async Task<string?> VersionAsync(string? repository, CancellationToken cancellationToken = default) =>
+        _exes.OfOrLast(repository) is { } use
+            ? await new SforgeCli(use.ExePath, runner, Timeout).VersionAsync(cancellationToken).ConfigureAwait(false)
+            : null;
 
     public async Task<CheckRecordResult> RecordAsync(
         string? repository, string worktree, string caseId, CheckVerdict verdict, string commit, string? note, CancellationToken cancellationToken = default)

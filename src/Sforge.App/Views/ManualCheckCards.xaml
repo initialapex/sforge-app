@@ -189,6 +189,7 @@
                 <Image x:Name="Thumb" Width="168" Height="96" Margin="0,0,0,4" Stretch="Uniform" Source="{Binding Path, Converter={StaticResource ManualCheck.Thumb}}"
                        Visibility="{Binding IsImage, Converter={StaticResource BooleanToVisibilityConverter}}" />
                 <TextBlock TextWrapping="Wrap" MaxWidth="320" Text="{Binding Name}" />
+                <TextBlock Style="{StaticResource ManualCheck.Label}" Text="{Binding Detail}" />
             </StackPanel>
         </Button>
     </DataTemplate>

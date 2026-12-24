@@ -49,6 +49,9 @@ public sealed partial class ManualChecksViewModel : ObservableObject
     private bool _isInSight;
     private DateTimeOffset _evidenceReadAt;
 
+    // Of a CLI that is too old; null while it is not known.
+    private string? _oldCliVersion;
+
     // A record was refused because HEAD moved: until the hub reads a new HEAD, From stands for To.
     private (string From, string To)? _moved;
 
@@ -93,6 +96,10 @@ public sealed partial class ManualChecksViewModel : ObservableObject
 
     /// <summary>False once the CLI is known to be too old.</summary>
     internal bool IsCliSupported { get; private set; } = true;
+
+    /// <summary>Why nothing can be judged with the CLI, which version it is when that is known, and what is needed (old-cli-version decision).</summary>
+    internal string CliTooOldText =>
+        _oldCliVersion is { } version ? _desk.Localizer.Format("manualCheck.tooOld.version", version) : Text("manualCheck.tooOld.text");
 
     internal ManualCheckDesk Desk => _desk;
 
@@ -211,7 +218,14 @@ public sealed partial class ManualChecksViewModel : ObservableObject
     /// <summary>Asks the CLI again whether it can bind a result to a commit.</summary>
     internal async Task CheckCliAsync()
     {
-        IsCliSupported = await _desk.Recorder.IsSupportedAsync(Repository).ConfigureAwait(true);
+        var isSupported = await _desk.Recorder.IsSupportedAsync(Repository).ConfigureAwait(true);
+        if (!isSupported)
+        {
+            _oldCliVersion = await _desk.Recorder.VersionAsync(Repository).ConfigureAwait(true);
+        }
+
+        // Together, so the message is read out once.
+        IsCliSupported = isSupported;
         Update();
     }
 
@@ -234,6 +248,7 @@ public sealed partial class ManualChecksViewModel : ObservableObject
                     _moved = (read, head);
                     break;
                 case { Status: CheckRecordStatus.CliTooOld }:
+                    _oldCliVersion = await _desk.Recorder.VersionAsync(Repository).ConfigureAwait(true);
                     IsCliSupported = false;
                     break;
             }

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -57,6 +58,9 @@ public sealed record EvidenceFileViewModel(string Name, string Path)
 
     /// <summary>The place in the list, from 1: the end of the AutomationId.</summary>
     public int Number { get; init; }
+
+    /// <summary>The line below the name: "截圖", or "記錄檔 · 14 KB".</summary>
+    public string Detail { get; init; } = string.Empty;
 }
 
 /// <summary>
@@ -255,7 +259,7 @@ public sealed partial class ManualCheckCardViewModel : ObservableObject
     public string? ErrorText => State switch
     {
         ManualCheckState.RecordFailed => _checks.Desk.Localizer.Format("manualCheck.error.text", OldResultText(ResultOf(_verdict)), _error ?? string.Empty),
-        ManualCheckState.CliTooOld => Text("manualCheck.tooOld.text"),
+        ManualCheckState.CliTooOld => _checks.CliTooOldText,
         _ => null,
     };
 
@@ -484,7 +488,7 @@ public sealed partial class ManualCheckCardViewModel : ObservableObject
         if (worktree is not null)
         {
             IReadOnlyList<EvidenceFileViewModel> files =
-                [.. _checks.Desk.Evidence.Files(worktree, Id).Select((f, k) => new EvidenceFileViewModel(Path.GetFileName(f), f) { Number = k + 1 })];
+                [.. _checks.Desk.Evidence.Files(worktree, Id).Select(FileOf)];
             EvidenceFiles = files.SequenceEqual(EvidenceFiles) ? EvidenceFiles : files;
         }
 
@@ -590,7 +594,7 @@ public sealed partial class ManualCheckCardViewModel : ObservableObject
                 break;
             default:
                 _step = Step.Error;
-                _error = result.Status == CheckRecordStatus.CliTooOld ? Text("manualCheck.tooOld.text") : result.Message;
+                _error = result.Status == CheckRecordStatus.CliTooOld ? _checks.CliTooOldText : result.Message;
                 break;
         }
 
@@ -669,6 +673,22 @@ public sealed partial class ManualCheckCardViewModel : ObservableObject
             ? new ManualStepViewModel(index + 1, step.Trim(), null)
             : new ManualStepViewModel(index + 1, step[..arrow].Trim(), step[(arrow + 2)..].Trim());
     }
+
+    private EvidenceFileViewModel FileOf(string path, int index)
+    {
+        var file = new EvidenceFileViewModel(Path.GetFileName(path), path) { Number = index + 1 };
+        return file with
+        {
+            Detail = file.IsImage ? Text("manualCheck.evidence.image")
+                : _checks.Desk.Evidence.SizeOf(path) is { } size ? _checks.Desk.Localizer.Format("manualCheck.evidence.fileSize", SizeText(size))
+                : Text("manualCheck.evidence.file"),
+        };
+    }
+
+    // Rounded up, as Explorer does: a file with content is never 0 KB.
+    private static string SizeText(long bytes) => bytes < 1024 * 1024
+        ? string.Create(CultureInfo.InvariantCulture, $"{(bytes + 1023) / 1024} KB")
+        : string.Create(CultureInfo.InvariantCulture, $"{bytes / (1024d * 1024):0.0} MB");
 
     private static CaseResult ResultOf(CheckVerdict verdict) => verdict == CheckVerdict.Pass ? CaseResult.Pass : CaseResult.Fail;
 
