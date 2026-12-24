@@ -22,6 +22,9 @@ public partial class WorkspaceDetailView : UserControl
     // Room a jump keeps clear at the bottom of the page for the Snackbar, which lies over it.
     private const double SnackbarRoom = 72;
 
+    // True while a close runs that was confirmed with the keyboard focus in the question.
+    private bool _questionHadFocus;
+
     public WorkspaceDetailView()
     {
         InitializeComponent();
@@ -47,19 +50,26 @@ public partial class WorkspaceDetailView : UserControl
         }
     }
 
-    // 收尾 asks before it runs: the focus goes to 取消, and back to 收尾 when the answer was no or the close failed.
+    // 收尾 asks before it runs: the focus goes to 取消, also when the question takes its next step while the focus is in it,
+    // and back to 收尾 when the answer was no or the close failed.
     private void OnPageChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(WorkspaceDetailViewModel.IsConfirmingClose) || sender is not WorkspaceDetailViewModel page)
+        if (e.PropertyName != nameof(WorkspaceDetailViewModel.CloseStrip) || sender is not WorkspaceDetailViewModel page)
         {
             return;
         }
 
-        if (page.IsConfirmingClose)
+        // The buttons are off while the close runs, which takes the focus from them.
+        var hadFocus = _questionHadFocus || CloseStrip.IsKeyboardFocusWithin;
+        _questionHadFocus = hadFocus && page.CloseStrip is { IsClosing: true };
+        if (page.CloseStrip is { IsClosing: false })
         {
-            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => CloseCancelButton.Focus());
+            if (hadFocus || !CloseStrip.IsVisible)
+            {
+                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => CloseCancelButton.Focus());
+            }
         }
-        else if (IsKeyboardFocusWithin)
+        else if (page.CloseStrip is null && (hadFocus || IsKeyboardFocusWithin))
         {
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => CloseButton.Focus());
         }

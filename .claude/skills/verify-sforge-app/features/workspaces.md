@@ -129,7 +129,7 @@ overlap and queue one more; there is no periodic re-read. Every read also reads 
 | `PendingTitle-<sid>`, `PendingStatus-<sid>`, `PendingState-<sid>`, `PendingTime-<sid>` | Request's first line, status line, state, "剛剛送出" |
 | `PendingChat-<sid>`, `PendingRetry-<sid>`, `PendingRemove-<sid>` | 「對話」; 「再試一次」 (failed only); 「移除」 (not while running) |
 | `WorkspaceReason-<id>`, `WorkspaceOther-<id>` | Why a row waits, and 另有 … |
-| `Workspace{Close,CloseConfirm,CloseCancel,CloseError}-<id>`, `Workspace{Restart,RestartError,Dismiss,OpenPr}-<id>` | The buttons of a row, the confirmation and errors |
+| `Workspace{Close,CloseError}-<id>`, `Workspace{Restart,RestartError,Dismiss,OpenPr}-<id>` | The buttons of a row and its errors; the question of 收尾: [close.md](close.md) |
 | `WorkspacesNothingWaiting` | ✓ 沒有事等你, single repository only |
 | `WorkspaceRepo-<r>`, `WorkspaceRepo{Title,Toggle,State,Fix,More}-<r>`, `WorkspacesError-<r>`, `WorkspaceReposToggleAll` | Group only: a section and its parts (the Name of the toggle ends in 已展開 / 已收合) |
 | `WorkspaceGroup-<r>-<key>`, `WorkspaceRow-<r>-<id>`, … | Group only: the ids of this table with the repository in front |
