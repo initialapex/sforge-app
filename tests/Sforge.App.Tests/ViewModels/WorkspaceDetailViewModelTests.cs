@@ -288,7 +288,7 @@ public sealed class WorkspaceDetailViewModelTests
         Assert.Equal("驗收", page.ChecksTabText);
         Assert.Equal("2 待決定", page.SpecBadge);
         Assert.Equal("2 等你檢查", page.ChecksWaitingBadge);
-        Assert.Equal("1 未通過", page.ChecksFailedBadge);
+        Assert.Equal("1 不通過", page.ChecksFailedBadge);
     }
 
     [Fact]

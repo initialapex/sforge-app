@@ -18,7 +18,7 @@ public sealed class ManualCheckCardViewTests
         ViewLoadTests.EnsureAppResources();
         var h = new ChecksHarness("m1").Listed();
         var card = h.Shown().Cards.Single();
-        var cards = new ResourceDictionary { Source = new Uri("pack://application:,,,/Sforge.App;component/Views/ManualCheckCards.xaml") };
+        var cards = new ResourceDictionary { Source = new Uri("pack://application:,,,/sforge-app;component/Views/ManualCheckCards.xaml") };
         var host = new Grid
         {
             Children = { new ContentControl { Content = card, ContentTemplate = (DataTemplate)cards["ManualCheckCard"] } },
