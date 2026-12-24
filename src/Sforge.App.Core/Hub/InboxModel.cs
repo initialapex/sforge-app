@@ -422,7 +422,7 @@ public enum InboxSectionKey
     /// <summary>要你決定: decision cards grouped by workspace.</summary>
     Decide,
 
-    /// <summary>要你驗收: manual cases without a result at HEAD.</summary>
+    /// <summary>要你驗收: manual cases that the developer has not judged at HEAD.</summary>
     Verify,
 
     /// <summary>可以收尾: merged workspaces.</summary>
@@ -450,7 +450,7 @@ public sealed record ReviewStopItem(WorkspaceInfo Workspace, ReviewStop Stop, in
 /// <summary>The decision cards of one workspace, in Open order (open-card-rule).</summary>
 public sealed record DecisionGroupItem(WorkspaceInfo Workspace, IReadOnlyList<OpenView> Cards) : InboxItem(Workspace.Id);
 
-/// <summary>A workspace with manual cases without a result at HEAD (manual-case-rule decision).</summary>
+/// <summary>A workspace with manual cases that the developer has not judged at HEAD (manual-phases decision).</summary>
 public sealed record VerifyItem(WorkspaceInfo Workspace, IReadOnlyList<string> ManualCaseIds) : InboxItem(Workspace.Id);
 
 /// <summary>A merged workspace that can be closed; <see cref="BaseBranch"/> is the base its req names, when known.</summary>

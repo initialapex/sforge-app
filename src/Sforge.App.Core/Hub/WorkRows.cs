@@ -115,7 +115,7 @@ public static class WorkRows
             var attention = WorkspaceAttention.Of(state, workspace, state.Details.GetValueOrDefault(workspace.Id));
             InboxSectionKey? wait = attention.Activity is not (SessionActivity.Waiting or SessionActivity.Failed) ? null
                 : attention.Rule == AttentionRule.Open ? InboxSectionKey.Decide
-                : attention.Rule == AttentionRule.ManualCases ? InboxSectionKey.Verify
+                : attention.Rule is AttentionRule.ManualCases or AttentionRule.ChecksUndelivered ? InboxSectionKey.Verify
                 : InboxSectionKey.Stops;
             yield return Row(
                 new WorkRow(WorkRowKind.Workspace, workspace.Id, null, wait, attention.Activity) { Attention = attention, Pause = attention.Pause },
@@ -165,7 +165,9 @@ public static class WorkRows
                     row with
                     {
                         Others = [.. own.Select(i => i.Item)],
-                        WaitingSince = visitor is null ? null : state.Permissions.FirstOrDefault(p => p.Ask.SessionId == visitor)?.At,
+                        WaitingSince = row.Attention?.Rule == AttentionRule.ChecksUndelivered ? state.Details[row.WorkspaceId!].Handoff.At
+                            : visitor is null ? null
+                            : state.Permissions.FirstOrDefault(p => p.Ask.SessionId == visitor)?.At,
                     },
                     int.MaxValue,
                     at ?? DateTimeOffset.MinValue);

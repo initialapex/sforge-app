@@ -2,6 +2,7 @@ using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Sforge.App.Core;
+using Sforge.App.Core.Checks;
 using Sforge.App.Core.Groups;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Issues;
@@ -42,7 +43,9 @@ public partial class AppWindowViewModel(
     IIssueSource? issues = null,
     GroupServices? groups = null,
     INotificationService? notifications = null,
-    ModelMenuViewModel? modelMenu = null) : ObservableObject
+    ModelMenuViewModel? modelMenu = null,
+    ICheckRecorder? checkRecorder = null,
+    ManualCheckDesk? checkDesk = null) : ObservableObject
 {
     // True from 結束 until 取消; the notice of the first hide, read once from the data folder.
     private bool _exiting;
@@ -56,11 +59,13 @@ public partial class AppWindowViewModel(
     public event EventHandler? ShowRequested;
 
     /// <summary>
-    /// The window was hidden to the tray by its close button: the first time ever (per data folder) the tray says that
+    /// The window was hidden to the tray by its close button: 復原 of a manual check is out of sight, so a pending 通過 is
+    /// written (leave-scope decision), and the first time ever (per data folder) the tray says that
     /// sforge keeps running.
     /// </summary>
     public void OnWindowHidden()
     {
+        _ = checkDesk?.LeaveAllAsync();
         if (noteSettings is null || trayNotices is null)
         {
             return;
@@ -450,6 +455,7 @@ public partial class AppWindowViewModel(
         abandoner?.Use(check.Folder, check.ExePath ?? string.Empty);
         archive?.Use(check.Folder, check.ExePath ?? string.Empty);
         issues?.Use(check.Folder, check.ExePath ?? string.Empty);
+        checkRecorder?.Use(check.Folder, check.ExePath ?? string.Empty);
         _ = merges?.OpenAsync(check.Folder);
 
         // The sessions the chat panel starts have their commands checked (sforge guard) with the same exe.

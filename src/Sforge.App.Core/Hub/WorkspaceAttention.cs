@@ -27,8 +27,11 @@ public enum AttentionRule
     /// <summary>Open entries that can be answered now, also while an agent works (color-priority decision).</summary>
     Open,
 
-    /// <summary>Manual cases without a result at HEAD, once verification has started (manual-case-rule decision).</summary>
+    /// <summary>Manual cases that the developer has not judged at HEAD, once verification has started (manual-phases decision).</summary>
     ManualCases,
+
+    /// <summary>Every manual case is judged, but the lead has not heard of it (undelivered-place decision).</summary>
+    ChecksUndelivered,
 
     Working,
 
@@ -78,6 +81,9 @@ public sealed record WorkspaceAttention(AttentionRule Rule, WorkspaceStatus Stat
     /// <summary>The manual cases for which <see cref="IsManualCaseWaiting"/> is true.</summary>
     public int ManualCases { get; init; }
 
+    /// <summary>Every verdict is recorded at HEAD and the lead has not heard of it (undelivered-place decision).</summary>
+    public bool HasUndeliveredChecks { get; init; }
+
     /// <summary>The state that <see cref="Rule"/> stands for; a merged workspace is idle (merged-stays decision).</summary>
     public SessionActivity Activity => Rule switch
     {
@@ -107,6 +113,7 @@ public sealed record WorkspaceAttention(AttentionRule Rule, WorkspaceStatus Stat
             AnswersInFlight = isWorking ? sent.Count : 0,
             NotTaken = isWorking ? [] : sent,
             ManualCases = ManualCasesToCheck(workspace.Phase, detail).Count,
+            HasUndeliveredChecks = detail is { Handoff.Head: { } told, Verify.Head: { } head } && told == head,
         };
         var pause = PauseOf(state, workspace, session, status);
         var rule = attention.FirstRule(isMerged, pause is not null);
@@ -174,8 +181,8 @@ public sealed record WorkspaceAttention(AttentionRule Rule, WorkspaceStatus Stat
     }
 
     /// <summary>
-    /// True for a manual case without a result at HEAD once verification has started; one that failed at HEAD waits for the
-    /// agent (manual-case-rule decision).
+    /// True for a manual case without a result at HEAD once verification has started, also when an agent only noted what it
+    /// saw (observation-source decision); one that failed at HEAD waits for the agent.
     /// </summary>
     public static bool IsManualCaseWaiting(string phase, CaseView item, CaseVerification? verification)
     {
@@ -183,11 +190,24 @@ public sealed record WorkspaceAttention(AttentionRule Rule, WorkspaceStatus Stat
         return IsManualCaseWaiting(phase, item.Level ?? verification?.Level, verification);
     }
 
-    /// <summary>True from phase verify on: manual cases wait for the developer then.</summary>
-    public static bool HasVerificationStarted(string phase) => VerifyPhases.Contains(phase);
-
     private static bool IsManualCaseWaiting(string phase, string? level, CaseVerification? verification) =>
-        HasVerificationStarted(phase) && IsManual(level) && verification is not { Latest: not null, AtHead: true };
+        HasVerificationStarted(phase) && IsManual(level) && (verification is not { Latest: { } latest, AtHead: true } || IsObservation(latest));
+
+    /// <summary>True for what an agent saw of a manual case, which is no verdict (observation-source decision).</summary>
+    public static bool IsObservation(LatestResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        return result.Result == "INCONCLUSIVE" && !IsDeveloper(result);
+    }
+
+    public static bool IsDeveloper(LatestResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        return string.Equals(result.By, "developer", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>True from phase verify on: manual cases wait for the developer then, who can judge them (manual-phases decision).</summary>
+    public static bool HasVerificationStarted(string phase) => VerifyPhases.Contains(phase);
 
     public static bool IsManual(string? level) => string.Equals(level, "manual", StringComparison.OrdinalIgnoreCase);
 
@@ -212,6 +232,7 @@ public sealed record WorkspaceAttention(AttentionRule Rule, WorkspaceStatus Stat
         : Status.Activity == SessionActivity.Waiting ? Status.VisitorId is not null ? AttentionRule.VisitorWait : AttentionRule.TerminalWait
         : UnlockedOpen > 0 ? AttentionRule.Open
         : ManualCases > 0 ? AttentionRule.ManualCases
+        : HasUndeliveredChecks ? AttentionRule.ChecksUndelivered
         : Status.Activity == SessionActivity.Working ? AttentionRule.Working
         : isMerged ? AttentionRule.Merged
         : isPaused ? AttentionRule.Paused

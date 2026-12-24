@@ -18,7 +18,8 @@ across repositories; a wait whose start is unknown shows no time and comes last 
 | A mockup or a spec review stop | 草圖 or 規格 | [sketch.md](sketch.md), [detail.md](detail.md) |
 | A terminal's agent waits | 概要 | In that terminal; the app cannot answer it |
 | Open questions that can be answered now | 規格 | Pick on the cards of 待決定, then 送出 review |
-| Manual cases without a result at HEAD, in phase verify, integrate or pr | 驗收 | Check, then the agent or `sforge verify record <case> ... --by developer` records it |
+| Manual cases not judged at HEAD, from phase verify on | 驗收 | 通過 or 不通過… on the card ([manual-checks.md](manual-checks.md)) |
+| All of them judged, the lead not told | 驗收 | The buttons of `ChecksHandoff` there |
 | Merged into the base branch | 概要 | 收尾 of the banner or the row, with a confirmation |
 | A chat without a workspace; a new task that failed or asks | 對話 | The conversation; 不用處理 for a failed chat |
 

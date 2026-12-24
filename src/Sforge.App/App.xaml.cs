@@ -1,12 +1,14 @@
 using System.Globalization;
 using System.IO;
 using System.Windows;
+using System.Windows.Threading;
 using MaterialDesignThemes.Wpf;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Sforge.App.Core;
 using Sforge.App.Core.Chat;
+using Sforge.App.Core.Checks;
 using Sforge.App.Core.Cli;
 using Sforge.App.Core.Clone;
 using Sforge.App.Core.Groups;
@@ -35,6 +37,9 @@ namespace Sforge.App;
 /// <summary>Composition root: the Generic Host creates every service, ViewModel, and the main window.</summary>
 public partial class App : Application
 {
+    // How long the end of the app waits for the verdicts of the manual checks: longer than one hung sforge.exe.
+    private static readonly TimeSpan ChecksWait = TimeSpan.FromSeconds(35);
+
     private IHost? _host;
     private QuickNoteWindows? _quickNoteWindows;
     private AppInstance? _instance;
@@ -201,6 +206,8 @@ public partial class App : Application
         AppRelauncher? relauncher = null;
         if (_host is { } host)
         {
+            // A pending 通過 is written before the services that write it go (leave-scope decision).
+            WaitOnThisThread(host.Services.GetRequiredService<ManualCheckDesk>().LeaveAllAsync(isEnd: true), ChecksWait);
             relauncher = host.Services.GetRequiredService<AppRelauncher>();
             host.Services.GetRequiredService<WaitingNotices>().Stop();
             host.Services.GetRequiredService<WindowsNotices>().Dispose();
@@ -232,6 +239,19 @@ public partial class App : Application
         // (or their wait timed out), because it reads the same data folder
         // and would hand over to this one while this one has it.
         relauncher?.StartPending();
+    }
+
+    // The task continues on this thread, so a blocking wait would never end: the dispatcher keeps running meanwhile.
+    private static void WaitOnThisThread(Task task, TimeSpan limit)
+    {
+        if (task.IsCompleted)
+        {
+            return;
+        }
+
+        var frame = new DispatcherFrame();
+        _ = Task.WhenAny(task, Task.Delay(limit)).ContinueWith(_ => frame.Continue = false, TaskScheduler.Default);
+        Dispatcher.PushFrame(frame);
     }
 
     private IHost BuildHost(AppOptions options)
@@ -446,6 +466,12 @@ public partial class App : Application
         services.AddSingleton<IReviewStore, ReviewStore>();
         // The lead's review stops (.sforge/review-stop.json) and the developer's answers (review-files).
         services.AddSingleton<IReviewStopStore, ReviewStopStore>();
+        // The manual cases: sforge verify record, the evidence, what the lead was not told yet (.sforge/check-handoff.json),
+        // and the cards, which outlive the page that shows them.
+        services.AddSingleton<ICheckRecorder, CheckRecorder>();
+        services.AddSingleton<ICheckHandoffStore, CheckHandoffStore>();
+        services.AddSingleton<ICheckEvidence, CheckEvidence>();
+        services.AddSingleton<ManualCheckDesk>();
         // The 草圖 tab's sketches (.sforge/sketches), their PNG, and the capture of the mockup on screen (handoff-format,
         // mockup-host).
         services.AddSingleton<ISketchStore, SketchStore>();
