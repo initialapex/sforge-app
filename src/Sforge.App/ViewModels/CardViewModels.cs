@@ -580,39 +580,32 @@ public sealed partial class DecisionCardViewModel : ObservableObject
 }
 
 /// <summary>One option of a decision card; checking it sets the card's draft answer.</summary>
-public sealed partial class CardOptionViewModel(int index, DecisionOption option, bool isRecommended, DecisionTexts texts, string idStart, string key, Action<int> picked)
-    : ObservableObject
+/// <remarks>Its AutomationId is InboxCardOption-{workspace id}-{slug}-{index}, or ThreadDecisionOption-{slug}-{index} in a thread.</remarks>
+public sealed class CardOptionViewModel : DecisionOptionViewModel
 {
-    public int Index { get; } = index;
+    private readonly Action<int> _picked;
 
-    /// <summary>What the tile shows.</summary>
-    public DecisionOption Option { get; } = option;
+    internal CardOptionViewModel(int index, DecisionOption option, bool isRecommended, DecisionTexts texts, string idStart, string key, Action<int> picked)
+        : base(option, idStart + key, key, isRecommended, texts)
+    {
+        Index = index;
+        _picked = picked;
+    }
 
-    public DecisionTexts Texts { get; } = texts;
+    public int Index { get; }
 
     /// <summary>The option as the entry has it.</summary>
     public string Text => Option.Original;
 
-    public bool IsRecommended { get; } = isRecommended;
-
     /// <summary>建議.</summary>
     public string RecommendText => Texts.Recommend;
 
-    /// <summary>"{workspace id}-{slug}-{index}": the suffix of the AutomationIds of its parts.</summary>
-    public string Key { get; } = key;
-
-    /// <summary>InboxCardOption-{workspace id}-{slug}-{index}, or ThreadDecisionOption-{slug}-{index} in a thread.</summary>
-    public string AutomationId { get; } = idStart + key;
-
-    [ObservableProperty]
-    private bool _isSelected;
-
     // A radio button that loses its check is not an answer: only a check picks.
-    partial void OnIsSelectedChanged(bool value)
+    protected override void OnPicked(bool selected)
     {
-        if (value)
+        if (selected)
         {
-            picked(Index);
+            _picked(Index);
         }
     }
 }

@@ -300,7 +300,8 @@ public sealed partial class QuestionCardViewModel : ObservableObject
         {
             ClassAText = index == 0 ? classAText : null,
         })];
-        _stateText = localizer.Get("inbox.card.waiting");
+        WaitingText = localizer.Get("inbox.card.waiting");
+        _stateText = WaitingText;
     }
 
     /// <summary>"{request}-{question index}": the suffix of the card's AutomationIds.</summary>
@@ -359,6 +360,9 @@ public sealed partial class QuestionCardViewModel : ObservableObject
     [ObservableProperty]
     private bool _isAnswered;
 
+    /// <summary>等你決定: the chip keeps its width while a countdown runs, so the options below the header do not move.</summary>
+    public string WaitingText { get; }
+
     /// <summary>The chip on the card: 等你決定, 已選，待送出 once it has an answer, or 將送出 while that counts down.</summary>
     [ObservableProperty]
     private string _stateText;
@@ -414,44 +418,19 @@ public sealed partial class QuestionCardViewModel : ObservableObject
     }
 }
 
-/// <summary>One option tile: its name, its pros and cons or its description, and whether it is picked.</summary>
-public sealed partial class QuestionOptionViewModel : ObservableObject
+/// <summary>One option tile of a question.</summary>
+public sealed class QuestionOptionViewModel : DecisionOptionViewModel
 {
     private readonly Action<QuestionOptionViewModel, bool> _picked;
 
     internal QuestionOptionViewModel(DecisionOption option, string key, bool isRecommended, DecisionTexts texts, Action<QuestionOptionViewModel, bool> picked)
+        : base(option, "DetailQuestionOption-" + key, key, isRecommended, texts)
     {
-        Option = option;
-        Key = key;
-        IsRecommended = isRecommended;
-        Texts = texts;
         _picked = picked;
     }
 
-    /// <summary>What the tile shows; the agent gets its <see cref="DecisionOption.Original"/>.</summary>
-    public DecisionOption Option { get; }
-
-    public DecisionTexts Texts { get; }
-
-    public string Label => Option.Label;
-
-    /// <summary>The explanation as written; null when it is in the pros and cons of <see cref="Option"/>.</summary>
+    /// <summary>The explanation as written; null when it is in the pros and cons of <see cref="DecisionOptionViewModel.Option"/>.</summary>
     public string? Description => Option.Description;
 
-    /// <summary>建議 shows on it (recommend-visible).</summary>
-    public bool IsRecommended { get; }
-
-    /// <summary>"{request}-{question}-{option}": the suffix of the AutomationIds of its parts.</summary>
-    public string Key { get; }
-
-    /// <summary>"class A · 兩步" on option 1 of a Merge card on the workshop; null otherwise.</summary>
-    public string? ClassAText { get; init; }
-
-    /// <summary>DetailQuestionOption-{request}-{question}-{option}.</summary>
-    public string AutomationId => "DetailQuestionOption-" + Key;
-
-    [ObservableProperty]
-    private bool _isSelected;
-
-    partial void OnIsSelectedChanged(bool value) => _picked(this, value);
+    protected override void OnPicked(bool selected) => _picked(this, selected);
 }

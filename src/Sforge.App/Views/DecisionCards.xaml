@@ -3,7 +3,12 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
                     xmlns:vm="clr-namespace:Sforge.App.ViewModels"
+                    xmlns:views="clr-namespace:Sforge.App.Views"
                     xmlns:md="clr-namespace:Sforge.App.Views.Markdown">
+
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="DecisionParts.xaml" />
+    </ResourceDictionary.MergedDictionaries>
 
     <!-- The decision cards of one workspace and the hint above them, on the 規格 tab (open-group-shared). DecisionGroupBody shows a DecisionGroupViewModel. -->
 
@@ -55,7 +60,7 @@
         <Setter Property="Visibility" Value="{Binding IsRecommended, Converter={StaticResource BooleanToVisibilityConverter}}" />
     </Style>
 
-    <!-- 其他 and the options of a card: outlined pills with a radio dot. A long option wraps inside the card and grows
+    <!-- The options of the card in a thread: outlined pills with a radio dot. A long option wraps inside the card and grows
          the pill line by line (long-options-wrap); a short one stays a one-line pill. -->
     <Style x:Key="DecisionCard.Option" TargetType="RadioButton" BasedOn="{StaticResource MaterialDesignChoiceChipPrimaryOutlineRadioButton}">
         <Setter Property="Height" Value="Auto" />
@@ -73,21 +78,6 @@
                      Visibility="{Binding IsChecked, RelativeSource={RelativeSource AncestorType=RadioButton}, Converter={StaticResource BooleanToVisibilityConverter}}" />
         </Grid>
     </DataTemplate>
-    <!-- 其他: the dot, then the label. -->
-    <DataTemplate x:Key="DecisionCard.OptionContent">
-        <StackPanel Orientation="Horizontal">
-            <ContentPresenter ContentTemplate="{StaticResource DecisionCard.RadioDot}" />
-            <TextBlock Text="{Binding}" VerticalAlignment="Center" />
-        </StackPanel>
-    </DataTemplate>
-
-    <!-- The 其他 answer. -->
-    <Style x:Key="DecisionCard.Field" TargetType="TextBox" BasedOn="{StaticResource MaterialDesignOutlinedTextBox}">
-        <Setter Property="FontSize" Value="14" />
-        <Setter Property="Padding" Value="10,6" />
-        <Setter Property="materialDesign:HintAssist.IsFloating" Value="False" />
-    </Style>
-
     <Style x:Key="DecisionCard.Action" TargetType="Button" BasedOn="{StaticResource MaterialDesignOutlinedButton}">
         <Setter Property="Height" Value="36" />
         <Setter Property="Padding" Value="14,0" />
@@ -112,10 +102,11 @@
         </WrapPanel>
     </DataTemplate>
 
-    <!-- One Open entry: slug and state, the question (or the unformatted hint), the options, 其他, 理由. A locked entry
-         is muted with its locked text and has no radio buttons. -->
+    <!-- One Open entry with the parts of a question card (shared-layout): slug and state, 原因, the question, the options and
+         其他, 建議理由, 選錯的代價 and 依據. A locked entry is muted, with its locked text and the names of its options. -->
     <DataTemplate x:Key="DecisionCard" DataType="{x:Type vm:DecisionCardViewModel}">
         <GroupBox Style="{StaticResource DecisionCard.AutomationGroup}" Margin="0,0,0,10"
+                  views:AgentCards.IdPrefix="InboxCard" views:DecisionText.IsMarkdown="True" views:DecisionKeys.IsCard="True"
                   AutomationProperties.AutomationId="{Binding Key, StringFormat='InboxCard-{0}'}"
                   AutomationProperties.Name="{Binding AccessibleName, Converter={x:Static md:MarkdownPlainTextConverter.Instance}}">
             <Border BorderThickness="1" CornerRadius="10" BorderBrush="{DynamicResource App.Brush.Line}">
@@ -145,107 +136,76 @@
                                     Visibility="{Binding SourceText, Converter={StaticResource PresenceToVisibilityConverter}}"
                                     AutomationProperties.Name="{Binding SourceText}"
                                     AutomationProperties.AutomationId="{Binding SourceAutomationId}" />
-                            <TextBlock FontFamily="{StaticResource App.Font.Mono}" FontSize="13" FontWeight="Medium"
+                            <TextBlock FontFamily="{StaticResource App.Font.Mono}" FontSize="13" FontWeight="SemiBold"
                                        VerticalAlignment="Center" Text="{Binding Slug}" />
                         </DockPanel>
                     </Border>
-                    <TextBlock FontSize="15" FontWeight="Medium" TextWrapping="Wrap" Margin="12,8,12,0"
-                               md:MarkdownText.Text="{Binding Question}"
-                               Visibility="{Binding Question, Converter={StaticResource PresenceToVisibilityConverter}}"
-                               AutomationProperties.AutomationId="{Binding Key, StringFormat='InboxCardQuestion-{0}'}" />
-                    <!-- An entry not written in the req format: no question, no options; 其他 still answers it. -->
-                    <TextBlock Style="{StaticResource App.Muted}" FontSize="13" TextWrapping="Wrap" Margin="12,8,12,0"
-                               Text="{Binding HintText}"
-                               Visibility="{Binding HintText, Converter={StaticResource PresenceToVisibilityConverter}}"
-                               AutomationProperties.AutomationId="{Binding Key, StringFormat='InboxCardHint-{0}'}" />
-                    <!-- Read-only (no app session, or locked): the options as plain items, the recommended one in bold with 建議. -->
-                    <ItemsControl ItemsSource="{Binding Options}" IsTabStop="False" Focusable="False" Margin="12,8,12,0"
-                                  Visibility="{Binding IsReadOnly, Converter={StaticResource BooleanToVisibilityConverter}}">
-                        <ItemsControl.ItemContainerStyle>
-                            <Style TargetType="ContentPresenter">
-                                <Setter Property="AutomationProperties.Name" Value="{Binding Text, Converter={x:Static md:MarkdownPlainTextConverter.Instance}}" />
-                            </Style>
-                        </ItemsControl.ItemContainerStyle>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate DataType="{x:Type vm:CardOptionViewModel}">
-                                <DockPanel Margin="0,2">
-                                    <Ellipse DockPanel.Dock="Left" Width="6" Height="6" Margin="4,7,10,0" VerticalAlignment="Top"
-                                             Fill="{DynamicResource App.Brush.Muted}" />
-                                    <WrapPanel>
-                                        <TextBlock FontSize="14" TextWrapping="Wrap" md:MarkdownText.Text="{Binding Text}"
-                                                   AutomationProperties.AutomationId="{Binding AutomationId}">
-                                            <TextBlock.Style>
-                                                <Style TargetType="TextBlock">
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding IsRecommended}" Value="True">
-                                                            <Setter Property="FontWeight" Value="Bold" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </TextBlock.Style>
-                                        </TextBlock>
-                                        <Border Style="{StaticResource DecisionCard.RecommendChip}" Margin="6,1,0,0">
-                                            <TextBlock FontSize="11" FontWeight="Bold" Text="{Binding RecommendText}" />
-                                        </Border>
-                                    </WrapPanel>
-                                </DockPanel>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-
-                    <!-- Answerable: the options and 其他 as radio pills, and the 其他 text. -->
-                    <StackPanel Visibility="{Binding IsReadOnly, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
-                        <WrapPanel Margin="12,8,12,0">
-                            <ItemsControl ItemsSource="{Binding Options}" IsTabStop="False" Focusable="False">
-                                <ItemsControl.ItemContainerStyle>
-                                    <Style TargetType="ContentPresenter">
-                                        <Setter Property="AutomationProperties.Name" Value="{Binding Text, Converter={x:Static md:MarkdownPlainTextConverter.Instance}}" />
-                                    </Style>
-                                </ItemsControl.ItemContainerStyle>
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <WrapPanel />
-                                    </ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
+                    <StackPanel Margin="12,8,12,6">
+                        <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource Decision.Cause}"
+                                          Visibility="{Binding IsLocked, Converter={StaticResource InverseBooleanToVisibilityConverter}}" />
+                        <TextBlock FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,8"
+                                   md:MarkdownText.Text="{Binding Question}"
+                                   Visibility="{Binding Question, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                   AutomationProperties.AutomationId="{Binding Key, StringFormat='InboxCardQuestion-{0}'}" />
+                        <!-- The entry this one waits for; the names of its options below, in case they help with that one. -->
+                        <StackPanel Visibility="{Binding IsLocked, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <DockPanel Margin="0,0,0,4">
+                                <materialDesign:PackIcon DockPanel.Dock="Left" Kind="LockOutline" Width="16" Height="16" Margin="0,1,6,0" VerticalAlignment="Top" />
+                                <TextBlock FontSize="13" TextWrapping="Wrap" Text="{Binding LockedText}"
+                                           AutomationProperties.AutomationId="{Binding Key, StringFormat='InboxCardLocked-{0}'}" />
+                            </DockPanel>
+                            <ItemsControl ItemsSource="{Binding Options}" IsTabStop="False" Focusable="False" Margin="0,0,0,4"
+                                          ItemContainerStyle="{StaticResource Decision.OptionItem}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate DataType="{x:Type vm:CardOptionViewModel}">
-                                        <RadioButton Style="{StaticResource DecisionCard.Option}"
-                                                     GroupName="{Binding DataContext.GroupName, RelativeSource={RelativeSource AncestorType=GroupBox}}"
-                                                     IsChecked="{Binding IsSelected}"
-                                                     AutomationProperties.Name="{Binding Text, Converter={x:Static md:MarkdownPlainTextConverter.Instance}}"
-                                                     AutomationProperties.AutomationId="{Binding AutomationId}">
-                                            <DockPanel>
-                                                <ContentPresenter DockPanel.Dock="Left" VerticalAlignment="Top" Margin="0,2,0,0"
-                                                                  ContentTemplate="{StaticResource DecisionCard.RadioDot}" />
-                                                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource DecisionCard.OptionText}" />
-                                            </DockPanel>
-                                        </RadioButton>
+                                        <DockPanel Margin="0,2">
+                                            <Ellipse DockPanel.Dock="Left" Width="6" Height="6" Margin="4,7,10,0" VerticalAlignment="Top"
+                                                     Fill="{DynamicResource App.Brush.Muted}" />
+                                            <WrapPanel>
+                                                <TextBlock FontSize="14" TextWrapping="Wrap" views:DecisionText.Text="{Binding Label}"
+                                                           AutomationProperties.AutomationId="{Binding AutomationId}" />
+                                                <Border Style="{StaticResource Decision.RecommendChip}">
+                                                    <TextBlock Text="{Binding Texts.Recommend}" />
+                                                </Border>
+                                            </WrapPanel>
+                                        </DockPanel>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                            <RadioButton Style="{StaticResource DecisionCard.Option}" GroupName="{Binding GroupName}"
-                                         IsChecked="{Binding IsOtherSelected}" Content="{Binding OtherLabel}"
-                                         ContentTemplate="{StaticResource DecisionCard.OptionContent}"
-                                         AutomationProperties.Name="{Binding OtherLabel}"
-                                         AutomationProperties.AutomationId="{Binding Key, StringFormat='InboxCardOther-{0}'}" />
-                        </WrapPanel>
-                        <TextBox Style="{StaticResource DecisionCard.Field}" Margin="12,0,12,0"
-                                 Text="{Binding OtherText, UpdateSourceTrigger=PropertyChanged}"
-                                 materialDesign:HintAssist.Hint="{Binding OtherPlaceholder}"
-                                 Visibility="{Binding IsOtherSelected, Converter={StaticResource BooleanToVisibilityConverter}}"
-                                 AutomationProperties.Name="{Binding OtherLabel}"
-                                 AutomationProperties.AutomationId="{Binding Key, StringFormat='InboxCardOtherText-{0}'}"
-                                 IsVisibleChanged="OnFocusWhenShown" />
+                        </StackPanel>
+                        <!-- What the app could not read of the entry (tolerant-format); 其他 still answers one without options. -->
+                        <TextBlock Style="{StaticResource App.Muted}" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,8"
+                                   Text="{Binding HintText}"
+                                   Visibility="{Binding HintText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                   AutomationProperties.AutomationId="{Binding Key, StringFormat='InboxCardHint-{0}'}" />
+                        <Border Style="{StaticResource Decision.Box}" Margin="0,0,0,8"
+                                Visibility="{Binding Content.Raw, Converter={StaticResource PresenceToVisibilityConverter}}">
+                            <TextBlock Style="{StaticResource Decision.Item}" Text="{Binding Content.Raw}"
+                                       AutomationProperties.AutomationId="{Binding Key, StringFormat='InboxCardRaw-{0}'}" />
+                        </Border>
+                        <StackPanel Visibility="{Binding IsLocked, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
+                            <ContentControl Content="{Binding}" IsTabStop="False" Focusable="False">
+                                <ContentControl.Style>
+                                    <Style TargetType="ContentControl">
+                                        <Setter Property="ContentTemplate" Value="{StaticResource Decision.SingleOptions}" />
+                                        <Style.Triggers>
+                                            <!-- No app session: nothing to pick. -->
+                                            <DataTrigger Binding="{Binding IsReadOnly}" Value="True">
+                                                <Setter Property="ContentTemplate" Value="{StaticResource Decision.ReadOnlyOptions}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </ContentControl.Style>
+                            </ContentControl>
+                            <!-- Tradeoffs that do not fit the options, as they were written. -->
+                            <Border Style="{StaticResource Decision.Box}" Margin="0,2,0,6"
+                                    Visibility="{Binding Content.RawTradeoffs, Converter={StaticResource PresenceToVisibilityConverter}}">
+                                <TextBlock Style="{StaticResource Decision.Item}" Text="{Binding Content.RawTradeoffs}"
+                                           AutomationProperties.AutomationId="{Binding Key, StringFormat='InboxCardRaw-{0}'}" />
+                            </Border>
+                            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource Decision.Reasons}" />
+                        </StackPanel>
                     </StackPanel>
-                    <TextBlock Style="{StaticResource App.Muted}" FontSize="13" TextWrapping="Wrap" Margin="12,8,12,0"
-                               md:MarkdownText.Text="{Binding WhyText}"
-                               Visibility="{Binding WhyText, Converter={StaticResource PresenceToVisibilityConverter}}"
-                               AutomationProperties.AutomationId="{Binding Key, StringFormat='InboxCardWhy-{0}'}" />
-                    <TextBlock FontSize="13" TextWrapping="Wrap" Margin="12,8,12,0" Foreground="{DynamicResource App.Brush.Muted}"
-                               Text="{Binding LockedText}"
-                               Visibility="{Binding LockedText, Converter={StaticResource PresenceToVisibilityConverter}}"
-                               AutomationProperties.AutomationId="{Binding Key, StringFormat='InboxCardLocked-{0}'}" />
-                    <Border Height="10" />
                 </StackPanel>
             </Border>
         </GroupBox>

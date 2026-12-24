@@ -12,7 +12,19 @@ namespace Sforge.App.ViewModels;
 public sealed record CancelledAnswer(string Question, string Answer, string AutomationId);
 
 /// <summary>A question of the cancelled prompt as the agent asked it, to read only.</summary>
-public sealed record CancelledQuestion(string Header, DecisionContent Content);
+public sealed record CancelledQuestion(string Header, DecisionContent Content)
+{
+    public required IReadOnlyList<DecisionOptionViewModel> Options { get; init; }
+
+    /// <summary>The titles of the parts.</summary>
+    public required DecisionTexts Texts { get; init; }
+
+    /// <summary>"{request}-{question index}": the suffix of its AutomationIds.</summary>
+    public required string Key { get; init; }
+
+    /// <summary>Why the recommendations are under the options and not marked on them; null when they are not there.</summary>
+    public string? RecommendNote { get; init; }
+}
 
 /// <summary>The card of questions that were cancelled after the developer began to answer (cancelled-kept).</summary>
 public sealed partial class CancelledQuestionsViewModel : ObservableObject
@@ -40,7 +52,7 @@ public sealed partial class CancelledQuestionsViewModel : ObservableObject
         DetailsHideText = localizer.Get("ask.cancelledHide");
         Texts = new DecisionTexts(localizer);
         _copyLabel = localizer.Get("ask.copyAnswer");
-        Questions = [.. (questions.Ask.Questions ?? []).Select(q => new CancelledQuestion(q.Header, DecisionFormat.Of(q)))];
+        Questions = [.. (questions.Ask.Questions ?? []).Select((q, index) => Original(q, $"{RequestId}-{index}"))];
         Answers =
         [
             .. Questions.Zip(questions.Draft.Picks)
@@ -48,6 +60,22 @@ public sealed partial class CancelledQuestionsViewModel : ObservableObject
                 .Where(q => q.Answer is not null)
                 .Select(q => new CancelledAnswer(q.Content.Question, q.Answer!, $"DetailQuestionCancelledAnswer-{RequestId}-{q.Index}")),
         ];
+    }
+
+    private CancelledQuestion Original(AskQuestion question, string key)
+    {
+        var content = DecisionFormat.Of(question);
+        return new CancelledQuestion(question.Header, content)
+        {
+            Options =
+            [
+                .. content.Options.Select((o, index) => new DecisionOptionViewModel(
+                    o, $"DetailQuestionCancelledOption-{key}-{index}", $"{key}-{index}", content.Recommended == index, Texts)),
+            ],
+            Texts = Texts,
+            Key = key,
+            RecommendNote = content.RecommendText is null ? null : _localizer.Get("decision.severalRecommended"),
+        };
     }
 
     public string RequestId { get; }
