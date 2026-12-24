@@ -36,7 +36,8 @@ Behind it: `CloseFlow` and `CloseStrip` (ViewModels), `WorkspaceCloser.ReadUncom
   1. `…Close` -> `…CloseText` names 4 files, `…CloseFiles` lists them, the three buttons show; `…CloseCancel` -> all files are
      still on disk.
   2. At 1280 and 800 wide, also for the last row of the page: text, files and buttons are inside the window.
-  3. `…CloseDiscard` of a repository that is not the current one -> only its worktree and branch of D are gone.
+  3. `…CloseDiscard` of a repository that is not the current one (on the detail page it is always the current one) -> only its
+     worktree and branch of D are gone, the other repository keeps its D.
   4. Clean the other D (`git reset --hard`, `git clean -fd`) -> `…Close`, `…CloseConfirm` closes it; 已收尾 Fixture D.
   5. Double clicks with the real mouse on `…Close`, 100 to 400 ms apart -> the question stays, nothing is deleted.
 - Gotcha: `sforge ui click` presses without the mouse, so it skips the 500 ms; step 5 needs real mouse input.
