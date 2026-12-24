@@ -368,6 +368,7 @@ public sealed class DetailAgentCardsTests
         var card = Question(page);
 
         card.Cards[0].Options[0].IsSelected = true;
+        _h.Time.Advance(TimeSpan.FromSeconds(5));
 
         Assert.StartsWith("無法送出：", card.SendErrorText, StringComparison.Ordinal);
     }
