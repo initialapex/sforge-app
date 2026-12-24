@@ -564,7 +564,7 @@ function placeSession(row, sessionButton) {
 }
 
 /**
- * 這段 session 都允許 with the rule in monospace; a long rule is cut with …, the full text is the tooltip and the name.
+ * 這段 session 都允許 with the rule in monospace; a rule wider than the card is cut with …, the full text is the tooltip and the name.
  * @param {string} requestId
  * @param {string} label The whole text, ending with the rule.
  * @param {string} rule

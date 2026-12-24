@@ -95,6 +95,46 @@ public sealed class NarrowPermissionFailureTests
         AssertLeftAligned(Descendants(Element(view, "DetailPermissionFields-f")).OfType<TextBox>().Single());
     });
 
+    [Theory]
+    [InlineData("git status --short", "git status *", Smallest, false)]
+    [InlineData("git status --short", "git status *", Narrow, true)]
+    [InlineData("git status --short", "git status *", Default, true)]
+    [InlineData(null, "mcp__claude_ai_Gmail__send_message", Smallest, false)]
+    [InlineData(null, "mcp__claude_ai_Gmail__send_message", Default, true)]
+    public void TheSessionRule_IsWhole_OrEndsWithAnEllipsis(string? command, string rule, double width, bool isWhole) => AppResources.Run(() =>
+    {
+        var h = new PermissionCardHarness();
+        var asked = command is null
+            ? PermissionCardHarness.Request("p", rule, new { to = "x" }, PermissionRisk.Unchecked)
+            : PermissionCardHarness.Request("p", "Bash", new { command }, PermissionRisk.Normal);
+        h.Ask(asked with { SessionRule = SessionRules.For(asked.ToolName, asked.Input, asked.Risk) });
+        var view = Show(h.Page(), width);
+
+        var button = Element(view, "DetailPermissionAllowSession-p");
+        var text = Descendants(button).OfType<TextBlock>().Single(t => t.Text == rule);
+        var (inner, outer) = (Bounds(text, view), Bounds(button, view));
+        var card = Bounds(Element(view, "DetailPermission-p"), view);
+        Assert.True(inner.Right <= outer.Right && outer.Right <= card.Right && outer.Left >= card.Left, $"rule {inner}, button {outer}, card {card}");
+
+        var whole = new TextBlock { Text = rule, FontFamily = text.FontFamily, FontSize = text.FontSize };
+        whole.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        Assert.Equal((TextTrimming.CharacterEllipsis, isWhole), (text.TextTrimming, text.ActualWidth >= whole.DesiredSize.Width - 0.5));
+        // The start can be read in the narrowest window.
+        Assert.True(text.ActualWidth > 40, $"The rule has {text.ActualWidth}.");
+    });
+
+    [Fact]
+    public void TheWarningSign_StaysOnTheLineOfItsTitle() => AppResources.Run(() =>
+    {
+        var h = new PermissionCardHarness();
+        h.Ask(PermissionCardHarness.Request("p", "Bash", new { command = "git push -f" }, PermissionRisk.Risky, new GuardFinding("git-push-force", "Force push rewrites history.")));
+        var view = Show(h.Page(), Smallest);
+
+        var title = Bounds(Element(view, "DetailPermissionKind-p"), view);
+        var icon = Bounds(Descendants(Element(view, "DetailPermission-p")).OfType<PackIcon>().First(i => i.Kind == PackIconKind.AlertOutline), view);
+        Assert.True(icon.Right <= title.Left && icon.Top < title.Bottom && icon.Bottom > title.Top, $"icon {icon}, title {title}");
+    });
+
     // Of the same font, every letter of a wrapped line takes the same width; a justified line stretches its spaces.
     private static void AssertLeftAligned(FrameworkElement element)
     {

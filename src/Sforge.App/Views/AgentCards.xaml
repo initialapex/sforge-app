@@ -324,10 +324,13 @@
                     <DockPanel Margin="14,10,14,0">
                         <TextBlock Style="{StaticResource AgentCard.Ago}" Text="{Binding TimeText}" />
                         <WrapPanel>
-                            <materialDesign:PackIcon Style="{StaticResource AgentCard.WarnIcon}"
-                                                     Visibility="{Binding IsWarning, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                            <TextBlock Style="{StaticResource AgentCard.Kind}" Text="{Binding KindText}"
-                                       AutomationProperties.AutomationId="{views:CardId PermissionKind-, Path=RequestId}" />
+                            <!-- One child, so the sign never stands alone on a line above the title. -->
+                            <DockPanel>
+                                <materialDesign:PackIcon DockPanel.Dock="Left" Style="{StaticResource AgentCard.WarnIcon}"
+                                                         Visibility="{Binding IsWarning, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                <TextBlock Style="{StaticResource AgentCard.Kind}" TextWrapping="Wrap" Text="{Binding KindText}"
+                                           AutomationProperties.AutomationId="{views:CardId PermissionKind-, Path=RequestId}" />
+                            </DockPanel>
                             <Border BorderThickness="1" BorderBrush="{DynamicResource App.Brush.Attention}" Background="{DynamicResource App.Brush.AttentionBackground}"
                                     CornerRadius="4" Padding="6,0" Margin="8,0,0,0" VerticalAlignment="Center"
                                     Visibility="{Binding IsUnchecked, Converter={StaticResource BooleanToVisibilityConverter}}">
@@ -509,9 +512,9 @@
                     </StackPanel>
 
                     <!-- Risky: 仍要允許一次, then 拒絕… (the default); otherwise 拒絕…, 這段 session 都允許 <rule> when the prompt offers a
-                         rule, then 允許一次, the default unless guard did not check the tool. The rule is monospace, cut with … when
-                         long; the tooltip and the accessible name are the whole text (gui-design). Its button goes to a second row
-                         when the row is too narrow. -->
+                         rule, then 允許一次, the default unless guard did not check the tool. The rule is monospace; the tooltip
+                         and the accessible name are the whole text (gui-design). Its button goes to a second row when the row is too
+                         narrow, and only there, in a card narrower than the button, the rule is cut with …. -->
                     <StackPanel>
                         <StackPanel.Style>
                             <Style TargetType="StackPanel">
@@ -546,11 +549,11 @@
                                     ToolTip="{Binding AllowSessionLabel}"
                                     AutomationProperties.Name="{Binding AllowSessionLabel}" AutomationProperties.HelpText="{Binding CautionText, TargetNullValue=''}"
                                     AutomationProperties.AutomationId="{views:CardId PermissionAllowSession-, Path=RequestId}">
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock VerticalAlignment="Center" Text="{Binding AllowSessionPrefix}" />
-                                    <TextBlock FontFamily="{StaticResource App.Font.Mono}" FontSize="12" MaxWidth="220" Margin="6,0,0,0"
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" Text="{Binding AllowSessionPrefix}" />
+                                    <TextBlock FontFamily="{StaticResource App.Font.Mono}" FontSize="12" Margin="6,0,0,0"
                                                VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding SessionRuleText}" />
-                                </StackPanel>
+                                </DockPanel>
                             </Button>
                             <Button Style="{StaticResource AgentCard.DefaultAction}" Content="{Binding AllowLabel}" Command="{Binding AllowCommand}"
                                     Visibility="{Binding IsAllowDefault, Converter={StaticResource BooleanToVisibilityConverter}}"

@@ -108,10 +108,10 @@ button[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
 .ev-perm .err { flex: 1 1 180px; font-size: 13px; color: var(--warn); }
 .ev-perm .a, .ask .a { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; margin-top: 8px; }
 .ev-perm input { flex: 1 1 180px; font: inherit; line-height: 1.5; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; }
-/* 這段 session 都允許 <rule>: the rule inline in monospace, cut with … (gui-design). */
-.ev-perm .session { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 這段 session 都允許 <rule>: the rule in monospace, cut with … only where the card is narrower than the button (gui-design). */
+.ev-perm .session { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; white-space: nowrap; }
 .ev-perm .session.below { order: 1; }
-.ev-perm .session .rule { display: inline-block; max-width: 220px; padding: 0 4px; border-radius: 4px; background: var(--sunk); font: 12px/1.5 "Roboto Mono", Consolas, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+.ev-perm .session .rule { min-width: 0; padding: 0 4px; border-radius: 4px; background: var(--sunk); font: 12px/1.5 "Roboto Mono", Consolas, monospace; overflow: hidden; text-overflow: ellipsis; }
 /* A narrow card has no room for the names beside the values. */
 .ev-perm > div { container-type: inline-size; }
 @container (max-width: 440px) {
