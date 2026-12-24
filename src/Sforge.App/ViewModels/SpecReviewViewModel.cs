@@ -319,6 +319,8 @@ public sealed partial class SpecReviewViewModel : ObservableObject
             : _localizer.Get("specStop.approve.final");
         var home = _home;
         var resolved = _review.Comments.Where(c => c is { ReplyTo: null, Resolved: true, ResolvedTold: false }).Select(c => c.Id).ToList();
+        var label = ApproveText;
+        ApproveErrorText = null;
         _approving.Add(worktree);
         UpdateBar();
         bool isSent;
@@ -334,7 +336,16 @@ public sealed partial class SpecReviewViewModel : ObservableObject
         // The answer is recorded only once the agent has the message, so the two never disagree.
         if (!isSent)
         {
-            _notifications?.Show(_localizer.Format("inbox.send.error", DecisionGroupViewModel.FailureReason(home, id, _localizer)));
+            var error = _localizer.Format("specStop.approve.error", DecisionGroupViewModel.FailureReason(home, id, _localizer), label);
+            if (IsShown(id, worktree))
+            {
+                ApproveErrorText = error;
+            }
+            else
+            {
+                _notifications?.Show(error);
+            }
+
             UpdateBar();
             return;
         }
@@ -560,6 +571,11 @@ public sealed partial class SpecReviewViewModel : ObservableObject
         var isNewStop = stop is not null && (_stop is null || _stop.Id != stop.Id || _stop.Round != stop.Round);
         _stop = stop;
         _stopAnswer = stopAnswer;
+        if (another || isNewStop || stopAnswer is not null)
+        {
+            ApproveErrorText = null;
+        }
+
         SetStop();
         HasSession = WorkspaceSessions.Find(state, workspace.Id) is not null;
         AnswerCount = group?.UnsentCount ?? 0;
@@ -590,7 +606,7 @@ public sealed partial class SpecReviewViewModel : ObservableObject
         HasSession = false;
         AnswerCount = 0;
         IsSubmitPanelOpen = IsConfirming = false;
-        ErrorText = null;
+        ErrorText = ApproveErrorText = null;
         Rebuild();
     }
 
