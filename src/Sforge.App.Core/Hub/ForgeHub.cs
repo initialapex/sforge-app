@@ -9,11 +9,12 @@ public static class HubReducer
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(input);
-        var (after, changes) = Reduce(state, input);
-        return (after.Refused.Count == 0 ? after : DropRefused(after), changes);
+        var (after, changes) = ApplyInput(state, input);
+        after = after.Refused.Count == 0 ? after : DropRefused(after);
+        return (WaitStartsReducer.Follow(state, after, input.At), changes);
     }
 
-    private static (HubState State, IReadOnlyList<HubChange> Changes) Reduce(HubState state, HubInput input) =>
+    private static (HubState State, IReadOnlyList<HubChange> Changes) ApplyInput(HubState state, HubInput input) =>
         input switch
         {
             SourceInput source when source.IsLate(state) => (state, []),
@@ -40,7 +41,7 @@ public static class HubReducer
             PermissionRequested or PermissionResolved or RefusedPermissionDismissed or AgentSessionOpened or AgentSessionEnded => ApplyToBoth(state, input),
             ChatEventReceived { Event: WorktreeEntered entered } => EnterWorktree(state, entered),
             ChatEventReceived { Event: TurnCompleted } => EndTurn(state, input),
-            MessageSent or ChatEventReceived or SessionRestored => TranscriptReducer.Apply(state, input),
+            MessageSent or ChatEventReceived or SessionRestored or AgentPauseDismissed => TranscriptReducer.Apply(state, input),
             AgentFailureDismissed or ChatHidden or PendingTaskRemoved or TaskDispatched or MergesChecked or MergeCheckFailed => InboxReducer.Apply(state, input),
             DraftInput draft => ApplyDraft(state, draft),
             ChatDeleted deleted => DeleteChat(state, deleted.SessionId),
@@ -48,6 +49,8 @@ public static class HubReducer
             GroupOpened opened => OpenGroup(state, opened),
             GroupClosed => (state with { Others = HubState.Empty.Others, InGroup = false }, []),
             RepositoryRead read => ReadRepository(state, read),
+            WaitStartsKept => (state with { WaitStarts = state.WaitStarts ?? WaitStartsReducer.Empty }, []),
+            WaitStartsRestored restored => (WaitStartsReducer.Restore(state, restored), []),
             _ => throw new ArgumentException($"The hub does not know the input {input.GetType().Name}.", nameof(input)),
         };
 

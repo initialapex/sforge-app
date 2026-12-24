@@ -61,7 +61,7 @@ public sealed class WorkspaceBadgesTests
 
     [Fact]
     [Trait("AC", "workspaces.badges")]
-    public void FailedAppSession_StoppedWithError_AfterThePromptsInWaiting()
+    public void FailedAppSession_StoppedWithError_InWaiting_AfterALongerWait()
     {
         _fixture.Sections();
 
@@ -70,8 +70,8 @@ public sealed class WorkspaceBadgesTests
         var waiting = page.Groups[0];
         Assert.Equal("waiting", waiting.Key);
 
-        // The agents that stopped are first: the prompts, then the failures, as on 總覽 (one-waiting-rule).
-        Assert.Equal([W1.Id, W2.Id], waiting.Rows.Take(2).Select(r => r.Id));
+        // The agents that stopped are first, the longest wait before the others, as on 總覽 (waiting-order).
+        Assert.Equal([W3.Id, W2.Id, W1.Id], waiting.Rows.Take(3).Select(r => r.Id));
         var w2 = waiting.Rows[1];
         Assert.Equal("failed", w2.StateKey);
         Assert.Equal("已停止（錯誤）", w2.StateText);

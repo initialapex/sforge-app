@@ -697,6 +697,7 @@ public sealed partial class SpecReviewViewModel : ObservableObject
         var round = _review.Rounds.Count + 1;
         var drafts = _review.Comments.Where(c => c.State == CommentState.Draft).ToList();
         var answers = AnswerCount > 0 ? _group?.Answered() : null;
+        var answerTexts = answers is null ? [] : _group!.TextsOf(answers);
         var overall = string.IsNullOrWhiteSpace(OverallComment) ? null : OverallComment.Trim();
         var waiting = _stopAnswer is null ? _stop : null;
         var resolved = waiting is null ? ResolvedToTell() : [];
@@ -776,7 +777,7 @@ public sealed partial class SpecReviewViewModel : ObservableObject
         // The answers count as sent (open-cards-in-review).
         if (answers is { Count: > 0 })
         {
-            _hub.Apply(new DraftSent(id, answers, now) { Repository = home.Repository });
+            _hub.Apply(new DraftSent(id, answers, now) { Repository = home.Repository, Texts = answerTexts });
         }
 
         DecisionGroupViewModel.ShowSent(_notifications, _localizer, _localizer.Get("review.sent.toast"), home, () => _chat?.Show(id, ChatFocus.End));
@@ -1897,6 +1898,10 @@ public sealed partial class ThreadDecisionViewModel(string slug) : ObservableObj
     [ObservableProperty]
     private bool _isPicked;
 
+    /// <summary>True once the agent's turn ended without taking the sent answer (orange).</summary>
+    [ObservableProperty]
+    private bool _isNotTaken;
+
     /// <summary>True while the picked answer is the one last sent (gray).</summary>
     [ObservableProperty]
     private bool _isSent;
@@ -1949,8 +1954,9 @@ public sealed partial class ThreadDecisionViewModel(string slug) : ObservableObj
         IsReadOnly = card.IsReadOnly;
         ReadOnlyText = card.IsReadOnly && !card.IsLocked ? localizer.Get("threadDecision.readOnly") : card.LockedText;
         IsSent = card.IsSent;
-        IsPicked = card.IsAnswered && !card.IsSent;
-        StateText = card.IsSent ? localizer.Get("inbox.card.sent")
+        IsNotTaken = card.IsNotTaken;
+        IsPicked = card.IsAnswered && !card.IsSent && !card.IsNotTaken;
+        StateText = card.IsSent || card.IsNotTaken ? card.StateText
             : card.IsAnswered ? localizer.Get("inbox.card.picked")
             : localizer.Get("threadDecision.waiting");
         _syncing = true;

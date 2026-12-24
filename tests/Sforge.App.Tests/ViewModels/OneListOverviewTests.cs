@@ -107,8 +107,10 @@ public sealed class OneListOverviewTests : IDisposable
             (first.Title, first.KindText, first.ReasonText, first.IsWaiting));
         var second = Row($"OverviewChat-tools-{failed}");
         Assert.Equal(("對話 · 沒有工作區", "執行失敗（exit code 1）", true), (second.KindText, second.ReasonText, second.IsWaiting));
+
+        // Its agent only answered: it has a row, but it does not wait (new-task-text).
         var pending = Row($"OverviewPending-tools-{task}");
-        Assert.Equal(("Add an option", "新工作", true), (pending.Title, pending.KindText, pending.IsWaiting));
+        Assert.Equal(("Add an option", "新工作", false), (pending.Title, pending.KindText, pending.IsWaiting));
     }
 
     [Fact]

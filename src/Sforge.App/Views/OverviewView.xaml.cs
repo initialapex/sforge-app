@@ -21,6 +21,7 @@ public partial class OverviewView : UserControl
     public OverviewView()
     {
         InitializeComponent();
+        ListUse<OverviewViewModel>.Follow(WorkspaceList, (page, isInUse) => page.IsListInUse = isInUse);
     }
 
     private void OnSizeChanged(object sender, SizeChangedEventArgs e)
@@ -78,14 +79,13 @@ public partial class OverviewView : UserControl
     private void OnMoreClick(object sender, RoutedEventArgs e)
     {
         var button = (Button)sender;
-        var (list, shown) = ReferenceEquals(button, MoreIssuesButton)
-            ? (IssueList, OverviewViewModel.IssuesShown)
-            : (WorkspaceList, OverviewViewModel.WorkspacesShown + ((DataContext as OverviewViewModel)?.WaitingCount ?? 0));
+        var list = ReferenceEquals(button, MoreIssuesButton) ? IssueList : WorkspaceList;
+        var shown = (list.Rows ?? []).Select(r => r.AutomationId).ToHashSet(StringComparer.Ordinal);
 
         // Click comes before the command: look once the list has its rows.
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
         {
-            if (!list.FocusRow(shown))
+            if (!list.FocusRow((list.Rows ?? []).ToList().FindIndex(r => !shown.Contains(r.AutomationId))))
             {
                 button.BringIntoView();
             }

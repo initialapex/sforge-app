@@ -82,7 +82,7 @@ public sealed class IssuesStartTaskTests
 
     [Fact]
     [Trait("AC", "issues.start-task")]
-    public async Task ATurnThatEndsWithoutAWorkspace_Waits_AndShowsTheChat()
+    public async Task ATurnThatEndsWithoutAWorkspace_SaysSo_AndShowsTheChat()
     {
         var page = await ShownAsync();
         _h.OpenIssueTask(Chat, 58, Title58);
@@ -90,7 +90,7 @@ public sealed class IssuesStartTaskTests
         _h.EndTurn(Chat);
 
         var row = Row(page, 58);
-        Assert.Equal(("waiting", "agent 回覆了，還沒建立工作區"), (row.StateKey, row.StatusText));
+        Assert.Equal(("paused", "agent 停下來了，還沒有建立工作區"), (row.StateKey, row.StatusText));
         Assert.Equal((true, false, "建立中…"), (row.IsStartShown, row.CanStart, row.StartText));
         Assert.True(row.IsChatShown);
 
@@ -170,7 +170,7 @@ public sealed class IssuesStartTaskTests
         var page = _h.Create();
         await page.ShowAsync();
 
-        Assert.Equal("waiting", Row(page, 58).StateKey);
+        Assert.Equal("paused", Row(page, 58).StateKey);
         Assert.Equal("failed", Row(page, 55).StateKey);
     }
 

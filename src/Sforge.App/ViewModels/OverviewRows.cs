@@ -95,7 +95,7 @@ public sealed record OverviewWorkspace(
     protected override string Suffix => AutomationId[$"Overview{NameOf(Kind)}-".Length..];
 
     public string AccessibleName =>
-        string.Join(", ", new[] { Title, Repository, KindText, Phase, StatusText, StateText, ReasonText, OtherText }.Where(t => !string.IsNullOrEmpty(t)));
+        string.Join(", ", new[] { Title, Repository, KindText, Phase, StatusText, StateText, ReasonText, LastText, OtherText }.Where(t => !string.IsNullOrEmpty(t)));
 
     /// <summary>What the AutomationIds of the row and its parts name the kind.</summary>
     internal static string NameOf(WorkRowKind kind) => kind switch

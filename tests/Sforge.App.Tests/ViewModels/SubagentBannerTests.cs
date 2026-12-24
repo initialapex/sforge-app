@@ -53,7 +53,7 @@ public sealed class SubagentBannerTests
         Subagents(Verifier);
         Subagents();
 
-        Assert.Equal(BannerState.Idle, page.Banner!.State);
+        Assert.Equal(BannerState.Paused, page.Banner!.State);
         Assert.Equal("14.1 Step 14.1", page.Banner.StepText);
     }
 
@@ -93,7 +93,7 @@ public sealed class SubagentBannerTests
 
     [Fact]
     [Trait("AC", "subagent.app-banner")]
-    public void AppSubagentEnds_BannerIsIdleAgain()
+    public void AppSubagentEnds_BannerSaysThatTheAgentStopped()
     {
         var page = OpenW1();
         AppTurnEnded();
@@ -101,8 +101,8 @@ public sealed class SubagentBannerTests
         Subagents();
 
         var banner = Assert.IsType<BannerViewModel>(page.Banner);
-        Assert.Equal(BannerState.Idle, banner.State);
-        Assert.Equal("agent 閒置中，沒有等你的事", banner.Text);
+        Assert.Equal(BannerState.Paused, banner.State);
+        Assert.Equal("agent 停下來了，沒有留下文字", banner.Text);
         Assert.Equal("14.1 Step 14.1", banner.StepText);
         Assert.Empty(WorkspaceStatus.Of(_h.Hub.State, _h.Hub.State.Workspaces.Single()).Subagents);
     }

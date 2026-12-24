@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -24,7 +25,7 @@ namespace Sforge.App.ViewModels;
 /// </remarks>
 public sealed partial class OverviewViewModel : ObservableObject
 {
-    /// <summary>How many rows that do not wait show before "show more".</summary>
+    /// <summary>How many rows that neither wait nor have an agent that stopped show before "show more".</summary>
     public const int WorkspacesShown = 8;
 
     /// <summary>How many issues show before "show more".</summary>
@@ -45,6 +46,9 @@ public sealed partial class OverviewViewModel : ObservableObject
 
     // The base branches the copies for the agents follow, by repository; read when the page shows, not on every change.
     private readonly Dictionary<string, string> _baseBranches = new(RepositoryPaths.Comparer);
+
+    // Where the rows stand, by AutomationId; empty when they take the places of the rule.
+    private List<string> _places = [];
 
     private string? _groupId;
     private int _issueRead;
@@ -112,7 +116,7 @@ public sealed partial class OverviewViewModel : ObservableObject
     /// <summary>The buttons of the rows; what was begun on one is kept by its AutomationId.</summary>
     public WorkRowActions Actions { get; }
 
-    /// <summary>「X」的 N 個 repo：等你的排在最上面，再來是執行中和閒置。</summary>
+    /// <summary>「X」的 N 個 repo：等你的排在最上面，再來是停下來的、執行中和閒置。</summary>
     [ObservableProperty]
     private string _lead = string.Empty;
 
@@ -127,11 +131,35 @@ public sealed partial class OverviewViewModel : ObservableObject
     [ObservableProperty]
     private int _waitingCount;
 
+    /// <summary>True while the developer uses the list, with the pointer over it or keys in it: its rows keep their places (no-reorder-in-use decision).</summary>
+    [ObservableProperty]
+    private bool _isListInUse;
+
+    /// <summary>順序有更新: the rows would stand in another order now (reorder-hold decision).</summary>
+    [ObservableProperty]
+    private bool _hasNewOrder;
+
+    /// <summary>順序有更新, F5 and 重新整理: the rows take their new places.</summary>
+    [RelayCommand]
+    private void ApplyOrder()
+    {
+        _places = [];
+        Build(_hub.State);
+    }
+
+    partial void OnIsListInUseChanged(bool value)
+    {
+        if (!value)
+        {
+            ApplyOrder();
+        }
+    }
+
     /// <summary>"N 件等你" (OverviewWaitingCount); null when nothing waits.</summary>
     [ObservableProperty]
     private string? _waitingText;
 
-    /// <summary>"✓ 沒有事等你。…" (OverviewNothingWaiting); null while something waits, is still read, or there is no row at all.</summary>
+    /// <summary>"✓ 沒有事等你。…" (OverviewNothingWaiting); null while something waits or an agent stopped, while it is still read, or without any row.</summary>
     [ObservableProperty]
     private string? _nothingWaitingText;
 
@@ -144,8 +172,8 @@ public sealed partial class OverviewViewModel : ObservableObject
     private string? _loadingText;
 
     /// <summary>
-    /// Every row that waits, then the first <see cref="WorkspacesShown"/> of the others, or all after
-    /// <see cref="ShowAllWorkspacesCommand"/>.
+    /// Every row that waits or whose agent stopped, then the first <see cref="WorkspacesShown"/> of the others, or all
+    /// after <see cref="ShowAllWorkspacesCommand"/>.
     /// </summary>
     [ObservableProperty]
     private IReadOnlyList<OverviewWorkspace> _workspaces = [];
@@ -166,6 +194,10 @@ public sealed partial class OverviewViewModel : ObservableObject
 
     [ObservableProperty]
     private int _issueCount;
+
+    /// <summary>The number of open issues (OverviewIssuesCount); null while none could be read (issues-truth decision).</summary>
+    [ObservableProperty]
+    private string? _issueCountText;
 
     /// <summary>As <see cref="Note"/>, for the issues: a repository can be read while its tracker cannot.</summary>
     [ObservableProperty]
@@ -210,6 +242,7 @@ public sealed partial class OverviewViewModel : ObservableObject
     private async Task RefreshAsync()
     {
         _isRefreshing = true;
+        ApplyOrder();
         try
         {
             RefreshRequested?.Invoke(this, EventArgs.Empty);
@@ -219,7 +252,7 @@ public sealed partial class OverviewViewModel : ObservableObject
         finally
         {
             _isRefreshing = false;
-            Build(_hub.State);
+            ApplyOrder();
         }
     }
 
@@ -263,9 +296,9 @@ public sealed partial class OverviewViewModel : ObservableObject
     [RelayCommand(AllowConcurrentExecutions = true)]
     private Task RestartAsync(OverviewWorkspace row) => Actions.RestartAsync(row.AutomationId, row.FailedSessionId);
 
-    /// <summary>OverviewDismiss-…: the row's failure needs nothing.</summary>
+    /// <summary>OverviewDismiss-…: the row's failure, or its agent that stopped, needs nothing.</summary>
     [RelayCommand]
-    private void Dismiss(OverviewWorkspace row) => Actions.Dismiss(row.FailedSessionId);
+    private void Dismiss(OverviewWorkspace row) => Actions.Dismiss(row);
 
     [RelayCommand]
     private void Edit() => EditRequested?.Invoke(this, EventArgs.Empty);
@@ -293,6 +326,7 @@ public sealed partial class OverviewViewModel : ObservableObject
         _isShown = false;
         _showsAllWorkspaces = false;
         _showsAllIssues = false;
+        _places = [];
         Actions.Clear();
     }
 
@@ -396,8 +430,8 @@ public sealed partial class OverviewViewModel : ObservableObject
         Note = NoteOf(parts, p => p.IsReading, p => p.IsUnreadable);
         LoadingText = LoadingOf(parts, p => p.IsReading, p => p.IsUnreadable);
 
-        // A list alone, without what each workspace says, would read as "nothing waits".
-        NothingWaitingText = LoadingText is null && WaitingCount == 0 && WorkspaceCount > 0 && !parts.Any(p => p.IsReading || p.IsUnsettled)
+        // A list alone, without what each workspace says, would read as "nothing waits"; so would an agent that stopped.
+        NothingWaitingText = LoadingText is null && WaitingCount == 0 && WorkspaceCount > 0 && !Workspaces.Any(NeedsALook) && !parts.Any(p => p.IsReading || p.IsUnsettled)
             ? _localizer.Get("overview.nothingWaiting")
             : null;
         WorkspacesEmptyText = LoadingText is null && WorkspaceCount == 0 ? _localizer.Get("overview.workspacesEmpty") : null;
@@ -412,8 +446,9 @@ public sealed partial class OverviewViewModel : ObservableObject
         WaitingText = null;
         Workspaces = [];
         WorkspaceCount = 0;
+        HasNewOrder = false;
         Issues = [];
-        IssueCount = 0;
+        (IssueCount, IssueCountText) = (0, null);
         (Note, LoadingText, NothingWaitingText, WorkspacesEmptyText, MoreWorkspacesText) = (null, null, null, null, null);
         (IssuesNote, IssuesLoadingText, IssuesEmptyText, MoreIssuesText, IssuesError) = (null, null, null, null, null);
         (Lead, RefreshText, AgentsReadText, AgentsReadTip) = (string.Empty, string.Empty, string.Empty, null);
@@ -455,9 +490,26 @@ public sealed partial class OverviewViewModel : ObservableObject
         WaitingCount = waiting;
         WaitingText = waiting > 0 ? _localizer.Format("overview.waits", waiting) : null;
         WorkspaceCount = all.Count;
-        Workspaces = _showsAllWorkspaces ? all : [.. all.Take(waiting + WorkspacesShown)];
-        MoreWorkspacesText = MoreText(all.Count - waiting, WorkspacesShown, _showsAllWorkspaces);
+
+        // While the list is in use the rows stay where they are, also when they begin to wait; new ones come last.
+        var isHeld = IsListInUse && _places.Count > 0;
+        List<OverviewWorkspace> standing = isHeld
+            ? [.. all.OrderBy(r => _places.IndexOf(r.AutomationId) is >= 0 and var at ? at : int.MaxValue)]
+            : all;
+        HasNewOrder = !standing.SequenceEqual(all);
+        _places = standing.ConvertAll(r => r.AutomationId);
+
+        // Nor does a row that shows go behind "show more" then.
+        HashSet<string> stay = isHeld ? [.. Workspaces.Select(r => r.AutomationId)] : [];
+        var others = 0;
+        Workspaces = [.. standing.Where(r => NeedsALook(r) || ++others <= WorkspacesShown || _showsAllWorkspaces || stay.Contains(r.AutomationId))];
+        MoreWorkspacesText = _showsAllWorkspaces ? others > WorkspacesShown ? _localizer.Format("overview.less", WorkspacesShown) : null
+            : all.Count > Workspaces.Count ? _localizer.Format("overview.more", all.Count - Workspaces.Count)
+            : null;
     }
+
+    // What waits, and an agent that stopped: "show more" never hides them.
+    private static bool NeedsALook(OverviewWorkspace row) => row.IsWaiting || row.PausedSessionId is not null;
 
     private OverviewWorkspace RowOf(GroupRepository part, HubState state, WorkRow row)
     {
@@ -474,7 +526,7 @@ public sealed partial class OverviewViewModel : ObservableObject
             workspace?.Title ?? (session is null ? string.Empty : ChatsViewModel.TitleOf(state, session)),
             workspace is null ? string.Empty : WorkspacesViewModel.PhaseText(workspace.Phase),
             row.Activity,
-            Ago(WorkRowTexts.Since(row) ?? last),
+            row.IsWaiting ? WorkRowTexts.Waited(_localizer, _time, row.WaitingSince) ?? string.Empty : Ago(last),
             Open(WorkRowTexts.Target(part.Path, row)))
         {
             Kind = row.Kind,
@@ -486,9 +538,9 @@ public sealed partial class OverviewViewModel : ObservableObject
                 WorkRowKind.NewTask => _localizer.Get("overview.kind.newTask"),
                 _ => null,
             },
-            StatusText = row is { Kind: WorkRowKind.NewTask, IsWaiting: false } ? _localizer.Get("workspaces.pending.creating") : null,
+            StatusText = row is { Kind: WorkRowKind.NewTask, Activity: SessionActivity.Working } ? _localizer.Get("workspaces.pending.creating") : null,
             Segments = workspace is null ? [] : WorkspacesViewModel.Segments(workspace.Phase),
-        }, row);
+        }, row, state);
     }
 
     private void BuildIssues(List<GroupRepository> parts)
@@ -516,7 +568,10 @@ public sealed partial class OverviewViewModel : ObservableObject
         IssuesError = errors.Count > 0 ? string.Join(Environment.NewLine, errors) : null;
         IssuesNote = NoteOf(parts, IsReading, IsWithout);
         IssuesLoadingText = LoadingOf(parts, IsReading, IsWithout);
-        IssuesEmptyText = IssuesLoadingText is null && all.Count == 0 ? _localizer.Get("overview.issuesEmpty") : null;
+
+        // issues-truth: what was not read is not said to be empty, and no number stands for it.
+        IssueCountText = parts.Exists(p => !IsReading(p) && !IsWithout(p)) ? all.Count.ToString(CultureInfo.CurrentCulture) : null;
+        IssuesEmptyText = all.Count == 0 && !parts.Exists(p => IsReading(p) || IsWithout(p)) ? _localizer.Get("overview.issuesEmpty") : null;
     }
 
     private OverviewRepository Card(GroupRepository part)
@@ -535,6 +590,7 @@ public sealed partial class OverviewViewModel : ObservableObject
             part.IsUnreadable ? part.UnreadableText(_localizer)
                 : part.IsReading || part.IsUnsettled ? _localizer.Get("overview.reading")
                 : isWaiting ? _localizer.Format("overview.waits", part.WaitingCount)
+                : part.PausedCount > 0 ? _localizer.Format("overview.paused", part.PausedCount)
                 : _localizer.Get("overview.noWaits"),
             part.IsReading || part.IsUnreadable ? string.Empty : CountsText(part),
             part.IsMissing ? new RelayCommand(Edit) : Open(new RepositoryTarget(part.Path)))

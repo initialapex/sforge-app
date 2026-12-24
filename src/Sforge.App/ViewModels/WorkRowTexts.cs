@@ -9,28 +9,58 @@ namespace Sforge.App.ViewModels;
 /// <summary>What a row of the work list says and where it opens, in the same words on every page that lists the rows.</summary>
 internal static class WorkRowTexts
 {
-    /// <summary>waiting, failed, close, running, or idle: the color of the row and its dot.</summary>
+    /// <summary>waiting, failed, close, paused, running, or idle: the color of the row and its dot.</summary>
     public static string StateKey(WorkRow row) =>
         row.Activity == SessionActivity.Failed ? "failed"
         : row.Section == InboxSectionKey.Close ? "close"
         : row.IsWaiting ? "waiting"
+        : row.Pause is not null ? "paused"
         : WorkspacesViewModel.StateKey(row.Activity);
 
     public static string State(Localizer localizer, WorkRow row) => localizer.Get("workspaces.state." + StateKey(row));
 
-    /// <summary>The most urgent matter; null when nothing waits.</summary>
+    /// <summary>
+    /// The most urgent matter, or that the agent stopped; null when neither is, except of a new task that is not at work: it
+    /// has no workspace.
+    /// </summary>
     public static string? Reason(Localizer localizer, WorkRow row) => row switch
     {
+        { Kind: WorkRowKind.NewTask, Pause: not null } => localizer.Get("workspaces.pending.paused"),
+        { Pause: not null } => localizer.Get("wsSummary.now.stopped"),
+        { Kind: WorkRowKind.NewTask, IsWaiting: false, Activity: not SessionActivity.Working } => localizer.Get("workspaces.pending.noWorkspace"),
         { IsWaiting: false } => null,
         { Kind: WorkRowKind.NewTask, Item: FailedSessionItem failed } => localizer.Format("workspaces.pending.failed", WorkspacesViewModel.Reason(localizer, failed.Session)),
         { Item: { } item } => Reason(localizer, item),
-        { Kind: WorkRowKind.NewTask } => localizer.Get("workspaces.pending.noWorkspace"),
         { Section: InboxSectionKey.Verify, Attention: { } attention } => localizer.Format("overview.verify", attention.ManualCases),
         _ => localizer.Get("wsSummary.now.visitorWaiting"),
     };
 
-    /// <summary>"另有 …": what else waits in the row, one short text per kind; null when nothing does.</summary>
+    /// <summary>
+    /// 已等 … since the row began to wait (waiting-order decision); null when nobody knows since when (unknown-start decision).
+    /// </summary>
+    public static string? Waited(Localizer localizer, TimeProvider time, DateTimeOffset? since)
+    {
+        if (since is not { } at)
+        {
+            return null;
+        }
+
+        var age = time.GetUtcNow() - at;
+        return age < TimeSpan.FromMinutes(1) ? localizer.Get("time.waiting.justNow")
+            : age < TimeSpan.FromHours(1) ? localizer.Format("time.waiting.minutes", (int)age.TotalMinutes)
+            : age < TimeSpan.FromDays(1) ? localizer.Format("time.waiting.hours", (int)age.TotalHours)
+            : localizer.Format("time.waiting.days", (int)age.TotalDays);
+    }
+
+    /// <summary>What stands beside the reason: what else waits, and that the agent did not take the answers; null without either.</summary>
     public static string? Others(Localizer localizer, WorkRow row)
+    {
+        var notTaken = row is { IsWaiting: true, Attention.NotTaken.Count: > 0 } ? localizer.Get("wsSummary.now.notTaken") : null;
+        return AlsoWaits(localizer, row) is not { } others ? notTaken : notTaken is null ? others : others + " · " + notTaken;
+    }
+
+    // "另有 …", one short text per kind.
+    private static string? AlsoWaits(Localizer localizer, WorkRow row)
     {
         if (row.Others.Count == 0)
         {
@@ -88,16 +118,6 @@ internal static class WorkRowTexts
         row.SessionId is { } session ? new ChatTarget(repository, session)
         : row.IsWaiting ? new DetailTarget(repository, row.WorkspaceId!, Tab(row))
         : new WorkspaceTarget(repository, row.WorkspaceId!);
-
-    /// <summary>When the most urgent matter began to wait; null when it does not say.</summary>
-    public static DateTimeOffset? Since(WorkRow row) => row.Item switch
-    {
-        PermissionItem permission => permission.Permission.At,
-        FailedSessionItem failed => failed.Session.At,
-        TerminalWaitItem terminal => terminal.At,
-        ReviewStopItem stop => ReviewStopTexts.RequestedAt(stop.Stop),
-        _ => null,
-    };
 
     /// <summary>The first PR / MR card that waits in the row; null when none does.</summary>
     public static PrCard? PrCardOf(WorkRow row) =>
