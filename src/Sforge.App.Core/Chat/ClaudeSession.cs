@@ -557,6 +557,10 @@ internal sealed class ClaudeSession(
 
                 break;
 
+            case "rate_limit_event" when PropertyOf(root, "rate_limit_info") is { } limit && StringOf(limit, "status") == "rejected":
+                events.Add(new UsageLimitReached(id, StringOf(limit, "rateLimitType"), ResetOf(limit)));
+                break;
+
             case "result":
                 events.Add(Completed(root));
                 break;
@@ -564,6 +568,13 @@ internal sealed class ClaudeSession(
 
         return events;
     }
+
+    // In epoch seconds; a number that is no time counts as missing.
+    private static DateTimeOffset? ResetOf(JsonElement limit) =>
+        PropertyOf(limit, "resetsAt") is { ValueKind: JsonValueKind.Number } at && at.TryGetInt64(out var seconds)
+        && seconds > 0 && seconds <= DateTimeOffset.MaxValue.ToUnixTimeSeconds()
+            ? DateTimeOffset.FromUnixTimeSeconds(seconds)
+            : null;
 
     // background_tasks_changed is the whole list; task_started adds a backgrounded agent and task_notification removes
     // one, for a claude that omits the list. Tasks of subagents and other task types never count (stream-lines decision).

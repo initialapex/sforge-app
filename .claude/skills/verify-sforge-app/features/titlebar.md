@@ -143,7 +143,7 @@ button, 10 left, 12 top, 17 bottom-right.
 ## States
 inactive also: the mark stays at full opacity /
 default: normal window / maximized: restore glyph and name, inset / inactive: bar text, repo button, ok-state
-environment button and glyphs at half opacity; the orange need state stays / start and check pages: only "sforge"
+environment button and glyphs at half opacity; the need state (white frame, wrench) stays / start and check pages: only "sforge"
 and the three buttons / menu open: a popup below the repository button.
 
 ## Gotchas

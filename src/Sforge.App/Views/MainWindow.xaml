@@ -386,17 +386,15 @@
                     AutomationProperties.Name="{Binding EnvironmentText}">
                 <Button.Style>
                     <Style TargetType="Button" BasedOn="{StaticResource MaterialDesignOutlinedButton}">
-                        <!-- All ok: a quiet border; only the orange state asks for attention. -->
+                        <!-- All ok: a quiet border. -->
                         <Setter Property="Foreground" Value="{DynamicResource App.Brush.OnBar}" />
                         <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.OnBarSubtle}" />
                         <Style.Triggers>
-                            <!-- Items left to fix: the muted orange of "needs you" (APP-14). -->
+                            <!-- Items left to fix: a full border; the orange is only for what waits for the developer (environment-look). -->
                             <DataTrigger Binding="{Binding EnvironmentNeedsAttention}" Value="True">
-                                <Setter Property="Background" Value="{DynamicResource App.Brush.AttentionBackground}" />
-                                <Setter Property="Foreground" Value="{DynamicResource App.Brush.Attention}" />
-                                <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Attention}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.OnBar}" />
                             </DataTrigger>
-                            <!-- Inactive window: the ok state dims with the rest of the bar; the orange state stays visible. -->
+                            <!-- Inactive window: the ok state dims with the rest of the bar; what is left to fix stays visible. -->
                             <MultiDataTrigger>
                                 <MultiDataTrigger.Conditions>
                                     <Condition Binding="{Binding IsActive, RelativeSource={RelativeSource AncestorType=Window}}" Value="False" />
@@ -414,24 +412,13 @@
                                 <Setter Property="Kind" Value="Check" />
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding EnvironmentNeedsAttention}" Value="True">
-                                        <Setter Property="Kind" Value="AlertCircleOutline" />
+                                        <Setter Property="Kind" Value="Wrench" />
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
                         </materialDesign:PackIcon.Style>
                     </materialDesign:PackIcon>
-                    <TextBlock Text="{Binding EnvironmentText}" VerticalAlignment="Center">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock">
-                                <Style.Triggers>
-                                    <!-- 12 px orange text: the darker small-text attention color keeps 4.5:1. -->
-                                    <DataTrigger Binding="{Binding EnvironmentNeedsAttention}" Value="True">
-                                        <Setter Property="Foreground" Value="{DynamicResource App.Brush.AttentionSmallText}" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
+                    <TextBlock Text="{Binding EnvironmentText}" VerticalAlignment="Center" />
                 </StackPanel>
             </Button>
 

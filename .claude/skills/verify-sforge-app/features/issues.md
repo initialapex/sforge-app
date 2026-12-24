@@ -21,7 +21,7 @@ count. Source: `src/Sforge.App/ViewModels/IssuesViewModel.cs`, `src/Sforge.App/V
   2. a chat whose first message was composed for this issue is linked to a listed workspace -> the same;
   3. the newest such chat not linked and not removed from the workspaces page's pending rows: claude did not
      start -> red 沒有開始：<reason>, `IssueChat-<n>` 看對話 and `IssueRetry-<n>` 再試一次 (restarts the same chat);
-     the agent's turn ended without a workspace -> orange agent 回覆了，還沒建立工作區 and 看對話, no new start;
+     the agent's turn ended without a workspace -> neutral agent 停下來了，還沒有建立工作區 and 看對話, no new start;
      otherwise -> 正在建立工作區… with 建立中… (disabled);
   4. otherwise -> 開工作.
   The chat's first message carries the issue number (`NewTaskPrompt.ComposeForIssue`), so a restart of the app keeps

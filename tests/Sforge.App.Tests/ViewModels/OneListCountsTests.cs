@@ -11,7 +11,7 @@ public sealed class OneListCountsTests : IDisposable
 
     public void Dispose() => _h.Dispose();
 
-    // Four rows of A: two workspaces (one with three matters), a chat, and a new task that answered.
+    // Three rows of A wait: two workspaces (one with three matters) and a chat. A new task that only answered does not (new-task-text).
     private void FillA()
     {
         _h.Put(A, new Shop("a-decide") { Questions = 2 }, new Shop("a-merged", "pr") { Merged = true }, new Shop("a-idle"));
@@ -30,11 +30,11 @@ public sealed class OneListCountsTests : IDisposable
         _h.Fail(_h.Chat(B, "Another question"));
         _h.Put(C, new Shop("c-idle"));
 
-        Assert.Equal([4, 3, 0], _h.Overview.Repositories.Select(r => r.WaitingCount));
-        Assert.Equal(["4 件等你", "3 件等你", "沒有事等你"], _h.Overview.Repositories.Select(r => r.StateText));
-        Assert.Equal(7, _h.Overview.Workspaces.Count(r => r.IsWaiting));
-        Assert.Equal((7, "7 件等你"), (_h.Overview.WaitingCount, _h.Overview.WaitingText));
-        Assert.Equal(7, _h.Rail("NavOverview").Count);
+        Assert.Equal([3, 3, 0], _h.Overview.Repositories.Select(r => r.WaitingCount));
+        Assert.Equal(["3 件等你", "3 件等你", "沒有事等你"], _h.Overview.Repositories.Select(r => r.StateText));
+        Assert.Equal(6, _h.Overview.Workspaces.Count(r => r.IsWaiting));
+        Assert.Equal((6, "6 件等你"), (_h.Overview.WaitingCount, _h.Overview.WaitingText));
+        Assert.Equal(6, _h.Rail("NavOverview").Count);
         Assert.Equal(1, _h.Rail("NavChat").Count);
         Assert.False(_h.Rail("NavWorkspaces").HasCount);
     }
@@ -46,10 +46,10 @@ public sealed class OneListCountsTests : IDisposable
         await _h.OpenSingleAsync();
         FillA();
 
-        Assert.Equal(3, _h.Rail("NavWorkspaces").Count);
+        Assert.Equal(2, _h.Rail("NavWorkspaces").Count);
         Assert.Equal(1, _h.Rail("NavChat").Count);
         var waiting = _h.Workspaces.Groups.Single(g => g.Key == "waiting");
-        Assert.Equal(3, waiting.Rows.Count + waiting.PendingRows.Count);
+        Assert.Equal(2, waiting.Rows.Count + waiting.PendingRows.Count);
     }
 
     [Theory]

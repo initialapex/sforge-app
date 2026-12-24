@@ -10,6 +10,10 @@
              PreviewKeyDown="OnPreviewKeyDown" KeyDown="OnKeyDown"
              d:DataContext="{d:DesignInstance Type=vm:WorkspacesViewModel, IsDesignTimeCreatable=False}">
 
+    <UserControl.InputBindings>
+        <KeyBinding Key="F5" Command="{Binding RefreshCommand}" />
+    </UserControl.InputBindings>
+
     <UserControl.Resources>
       <ResourceDictionary>
         <ResourceDictionary.MergedDictionaries>
@@ -129,6 +133,9 @@
                     <Setter Property="Background" Value="{DynamicResource App.Brush.Sunken}" />
                     <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Sunken}" />
                 </MultiDataTrigger>
+                <DataTrigger Binding="{Binding StateKey}" Value="paused">
+                    <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Muted}" />
+                </DataTrigger>
             </Style.Triggers>
         </Style>
         <!-- The parts of a row in a compact list: the text over the whole width, then its state or time. -->
@@ -205,7 +212,7 @@
         <!-- A new task whose chat has no workspace yet (pending-row): no phase; what happens is its second line. -->
         <DataTemplate x:Key="PendingRow" DataType="{x:Type views:RowHolder}">
             <GroupBox Style="{StaticResource AutomationGroup}" DataContext="{Binding Row}"
-                      AutomationProperties.AutomationId="{Binding AutomationId}" AutomationProperties.Name="{Binding Title}">
+                      AutomationProperties.AutomationId="{Binding AutomationId}" AutomationProperties.Name="{Binding AccessibleName}">
                 <views:RoundedBorder Style="{StaticResource RowCard}">
                     <Border Style="{StaticResource WorkRowTint}">
                         <Grid Margin="10,9,14,9">
@@ -226,9 +233,10 @@
                                 <DockPanel Margin="0,3,0,0" HorizontalAlignment="Left">
                                     <ProgressBar DockPanel.Dock="Left" Style="{StaticResource PendingSpinner}" />
                                     <ContentPresenter DockPanel.Dock="Left" Margin="0,0,8,0" Content="{Binding}" ContentTemplate="{StaticResource WorkRowGlyph}"
-                                                      Visibility="{Binding IsWaiting, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                                      Visibility="{Binding CanRemove, Converter={StaticResource BooleanToVisibilityConverter}}" />
                                     <TextBlock Style="{StaticResource PendingStatus}" Text="{Binding StatusText}"
                                                AutomationProperties.AutomationId="{Binding SessionId, StringFormat='PendingStatus-{0}'}" />
+                                    <TextBlock Style="{StaticResource WorkRowLastText}" />
                                 </DockPanel>
                             </StackPanel>
 
@@ -293,7 +301,7 @@
 
         <DataTemplate x:Key="WorkspaceRow" DataType="{x:Type views:RowHolder}">
             <GroupBox Style="{StaticResource AutomationGroup}" DataContext="{Binding Row}"
-                      AutomationProperties.AutomationId="{Binding AutomationId}" AutomationProperties.Name="{Binding Title}">
+                      AutomationProperties.AutomationId="{Binding AutomationId}" AutomationProperties.Name="{Binding AccessibleName}">
                 <views:RoundedBorder Style="{StaticResource RowCard}">
                     <Border Style="{StaticResource ClickableRow}">
                         <Border.InputBindings>
@@ -351,7 +359,7 @@
                                 </StackPanel>
                                 <TextBlock Style="{StaticResource WorkRowMuted}" Margin="0,2,0,0" Text="{Binding TimeText}"
                                            Visibility="{Binding TimeText, Converter={StaticResource PresenceToVisibilityConverter}}"
-                                           AutomationProperties.AutomationId="{Binding Key, StringFormat='WorkspaceTime-{0}'}" />
+                                           AutomationProperties.AutomationId="{Binding TimeAutomationId}" />
                             </StackPanel>
 
                             <!-- 收尾, 重新啟動 agent, …: beside the text; on a line of their own in a narrow list. -->
@@ -674,7 +682,7 @@
                     <TextBlock Style="{StaticResource App.Muted}" FontSize="13" VerticalAlignment="Center" Margin="0,0,12,0"
                                Text="{Binding RefreshText}" AutomationProperties.AutomationId="WorkspacesRefreshText" />
                     <Button x:Name="RefreshButton" Style="{StaticResource MaterialDesignOutlinedButton}" Height="32" Padding="10,0"
-                            Content="{Binding RefreshLabel}" Command="{Binding RefreshCommand}"
+                            Content="{Binding RefreshLabel}" Command="{Binding RefreshCommand}" ToolTip="F5"
                             AutomationProperties.AutomationId="WorkspacesRefresh" />
                 </StackPanel>
             </views:TextAndActionsPanel>
@@ -683,11 +691,16 @@
 
             <!-- 進行中 | 已結束 (finished-design); the search box shows under 已結束 only: Ctrl+F comes here, Esc clears it. -->
             <DockPanel Margin="0,0,0,4">
-                <Grid DockPanel.Dock="Right" Margin="0,0,0,8" Visibility="{Binding ShowFinished, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="0,0,0,8" Visibility="{Binding ShowFinished, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
+                    <Button Style="{StaticResource NewOrderButton}" Margin="0,0,12,0" Command="{Binding ApplyOrderCommand}"
+                            Visibility="{Binding HasNewOrder, Converter={StaticResource BooleanToVisibilityConverter}}"
+                            AutomationProperties.AutomationId="WorkspacesApplyOrder" AutomationProperties.Name="{Binding Actions.NewOrderLabel}">
+                        <TextBlock><Run Text="↻ " /><Run Text="{Binding Actions.NewOrderLabel, Mode=OneWay}" /></TextBlock>
+                    </Button>
                     <Button Style="{StaticResource LinkButton}" Content="{Binding ToggleAllText}" Command="{Binding ToggleAllRepositoriesCommand}"
                             Visibility="{Binding ToggleAllText, Converter={StaticResource PresenceToVisibilityConverter}}"
                             AutomationProperties.AutomationId="WorkspaceReposToggleAll" />
-                </Grid>
+                </StackPanel>
                 <!-- The search box takes the next line, all of it, when the page is too narrow. -->
                 <WrapPanel>
                     <Border Margin="0,0,16,8" Background="{DynamicResource App.Brush.Sunken}" CornerRadius="9" Padding="3" VerticalAlignment="Center">
@@ -822,7 +835,8 @@
                            Text="{Binding EmptyText}" AutomationProperties.AutomationId="WorkspacesEmpty" />
             </Grid>
 
-            <StackPanel Grid.IsSharedSizeScope="True" Visibility="{Binding ShowFinished, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
+            <!-- The background takes the pointer between two rows, which is still over the list. -->
+            <StackPanel x:Name="LiveList" Background="Transparent" Grid.IsSharedSizeScope="True" Visibility="{Binding ShowFinished, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
                 <Border CornerRadius="10" Padding="14,10" Margin="0,8,0,0" Background="{DynamicResource App.Brush.OkBackground}"
                         Visibility="{Binding NothingWaitingText, Converter={StaticResource PresenceToVisibilityConverter}}">
                     <TextBlock FontWeight="Medium" TextWrapping="Wrap" Foreground="{DynamicResource App.Brush.Ok}" Text="{Binding NothingWaitingText}"

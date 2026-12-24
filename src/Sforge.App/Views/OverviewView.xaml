@@ -207,7 +207,9 @@
                                     <Ellipse Style="{StaticResource WorkRowDot}" />
                                     <TextBlock FontSize="13" Text="{Binding StateText}" />
                                 </StackPanel>
-                                <TextBlock Style="{StaticResource WorkRowMuted}" Margin="0,2,0,0" Text="{Binding Ago}" />
+                                <TextBlock Style="{StaticResource WorkRowMuted}" Margin="0,2,0,0" Text="{Binding Ago}"
+                                           Visibility="{Binding Ago, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                           AutomationProperties.AutomationId="{Binding TimeAutomationId}" />
                             </StackPanel>
 
                             <!-- Beside the text; on a line of their own in a narrow list. -->
@@ -321,6 +323,11 @@
                             <TextBlock FontSize="12" FontWeight="Medium" Foreground="{DynamicResource App.Brush.AttentionSmallText}" Text="{Binding WaitingText}"
                                        AutomationProperties.AutomationId="OverviewWaitingCount" />
                         </Border>
+                        <Button Style="{StaticResource NewOrderButton}" Margin="10,0,0,0" Command="{Binding ApplyOrderCommand}"
+                                Visibility="{Binding HasNewOrder, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                AutomationProperties.AutomationId="OverviewApplyOrder" AutomationProperties.Name="{Binding Actions.NewOrderLabel}">
+                            <TextBlock><Run Text="↻ " /><Run Text="{Binding Actions.NewOrderLabel, Mode=OneWay}" /></TextBlock>
+                        </Button>
                         <TextBlock Style="{StaticResource SectionNote}" Text="{Binding Note}" AutomationProperties.AutomationId="OverviewWorkspacesNote" />
                     </DockPanel>
                     <Grid Visibility="{Binding LoadingText, Converter={StaticResource PresenceToVisibilityConverter}}">
@@ -353,8 +360,8 @@
                 <StackPanel x:Name="IssuesSection" Grid.Row="1">
                     <DockPanel Margin="0,18,0,8" MinHeight="22">
                         <TextBlock Style="{StaticResource SectionTitle}" Text="{Binding IssuesTitle}" AutomationProperties.AutomationId="OverviewIssuesTitle" />
-                        <TextBlock Style="{StaticResource SectionCount}" Text="{Binding IssueCount}"
-                                   Visibility="{Binding IssuesLoadingText, Converter={StaticResource PresenceToVisibilityConverter}, ConverterParameter=Invert}"
+                        <TextBlock Style="{StaticResource SectionCount}" Text="{Binding IssueCountText}"
+                                   Visibility="{Binding IssueCountText, Converter={StaticResource PresenceToVisibilityConverter}}"
                                    AutomationProperties.AutomationId="OverviewIssuesCount" />
                         <TextBlock Style="{StaticResource SectionNote}" Text="{Binding IssuesNote}" AutomationProperties.AutomationId="OverviewIssuesNote" />
                     </DockPanel>

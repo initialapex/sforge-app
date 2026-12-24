@@ -75,6 +75,16 @@ public sealed record PermissionModeEntry(int Id, DateTimeOffset At, PermissionMo
 /// <summary>A turn ended; <see cref="Error"/> is claude's message when it ended with an error that is not an interrupt.</summary>
 public sealed record TurnEndEntry(int Id, DateTimeOffset At, bool Interrupted, string? Error) : TranscriptEntry(Id, At);
 
+/// <summary>
+/// The app's agent ended a turn at <see cref="At"/> and nobody asked it to stop (paused-state decision). <see cref="Text"/>
+/// is the last thing it said in that turn; null when it said nothing or a usage limit ended the turn.
+/// </summary>
+public sealed record AgentPause(DateTimeOffset At, string? Text)
+{
+    /// <summary>The usage limit that ended the turn; null when none did (usage-limit decision).</summary>
+    public UsageLimitReached? Limit { get; init; }
+}
+
 /// <summary>claude ended on its own, or could not start (<see cref="ExitCode"/> -1 and the reason as the tail).</summary>
 public sealed record SessionFailedEntry(int Id, DateTimeOffset At, int ExitCode, string? StdErrTail) : TranscriptEntry(Id, At);
 
@@ -103,6 +113,12 @@ public sealed record Transcript(
     /// <summary>The background subagents of its claude that still run, oldest first (stream-lines decision).</summary>
     public ImmutableList<RunningSubagent> Subagents { get; init; } = [];
 
+    /// <summary>How its last turn ended, until the next message or 不用處理; null when it did not end by itself (paused-state decision).</summary>
+    public AgentPause? Pause { get; init; }
+
+    /// <summary>The usage limit that claude reported in the current turn, until that turn is over (usage-limit decision).</summary>
+    public UsageLimitReached? LimitInTurn { get; init; }
+
     /// <summary>True once the developer answered an AskUserQuestion prompt of the current turn, until that turn is over (after-answer decision).</summary>
     public bool QuestionAnsweredInTurn { get; init; }
 }
@@ -112,6 +128,9 @@ public sealed record ChatEventReceived(ChatEvent Event, DateTimeOffset At) : Hub
 
 /// <summary>The developer's message reached claude.</summary>
 public sealed record MessageSent(Guid SessionId, string Text, DateTimeOffset At) : HubInput(At);
+
+/// <summary>不用處理 of an agent that stopped: this stop needs nothing; the next one counts again (paused-dismiss decision).</summary>
+public sealed record AgentPauseDismissed(Guid SessionId, DateTimeOffset At) : HubInput(At);
 
 /// <summary>
 /// An earlier session of the app, read from its files, with the conversation its inputs make (history). No claude runs
@@ -202,6 +221,7 @@ public static class TranscriptReducer
         ChatEventReceived received => received.Event.SessionId,
         AgentSessionOpened opened => opened.SessionId,
         AgentSessionEnded ended => ended.SessionId,
+        AgentPauseDismissed dismissed => dismissed.SessionId,
         PermissionRequested requested => requested.Ask.SessionId,
 
         // It names its request only; the request is still in the snapshot when it is resolved.
@@ -263,7 +283,7 @@ public static class TranscriptReducer
         {
             case AgentSessionOpened:
                 edit.Settle(processEnded: true);
-                edit.Transcript = edit.Transcript with { TurnRunning = false, QuestionAnsweredInTurn = false, Subagents = [] };
+                edit.Transcript = edit.Transcript with { TurnRunning = false, QuestionAnsweredInTurn = false, LimitInTurn = null, Subagents = [] };
                 break;
 
             case AgentSessionEnded ended:
@@ -279,7 +299,7 @@ public static class TranscriptReducer
 
             case MessageSent sent:
                 edit.Add(id => new DeveloperMessage(id, at, sent.Text));
-                edit.Transcript = edit.Transcript with { TurnRunning = true };
+                edit.Transcript = edit.Transcript with { TurnRunning = true, Pause = null };
                 break;
 
             case PermissionRequested requested:
@@ -316,6 +336,10 @@ public static class TranscriptReducer
 
             case AgentFailureDismissed or ChatHidden or PendingTaskRemoved or TaskDispatched:
                 // It is about the session: nothing happened in its conversation, which keeps the failure line.
+                return;
+
+            case AgentPauseDismissed:
+                edit.Transcript = edit.Transcript with { Pause = null };
                 return;
 
             case ChatEventReceived { Event: PermissionModeChanged changed }:
@@ -399,6 +423,10 @@ public static class TranscriptReducer
                     t => t with { State = ended.Status == "completed" ? ToolCallState.Done : ToolCallState.Failed });
                 break;
 
+            case UsageLimitReached limit:
+                edit.Transcript = edit.Transcript with { LimitInTurn = limit };
+                break;
+
             case TurnCompleted turn:
                 edit.Settle(processEnded: false);
 
@@ -406,11 +434,30 @@ public static class TranscriptReducer
                 if (!turn.Empty)
                 {
                     edit.Add(id => new TurnEndEntry(id, at, turn.Interrupted, turn.IsError && !turn.Interrupted ? turn.Result ?? turn.Subtype : null));
+                    edit.Transcript = edit.Transcript with { Pause = turn.Interrupted ? null : PauseOf(edit.Transcript, turn, at), LimitInTurn = null };
                 }
 
                 edit.Transcript = edit.Transcript with { TurnRunning = false, QuestionAnsweredInTurn = false, LastTotalCostUsd = turn.TotalCostUsd };
                 break;
         }
+    }
+
+    // claude may go on after a limit, on extra usage: only a turn that ended with an error was ended by it.
+    private static AgentPause PauseOf(Transcript transcript, TurnCompleted turn, DateTimeOffset at)
+    {
+        if (turn.IsError && transcript.LimitInTurn is { } limit)
+        {
+            return new AgentPause(at, null) { Limit = limit };
+        }
+
+        if (turn.IsError && !string.IsNullOrWhiteSpace(turn.Result))
+        {
+            return new AgentPause(at, turn.Result);
+        }
+
+        // What it said before the developer's last message was not about that.
+        var last = transcript.Entries.FindLastIndex(e => e is DeveloperMessage || (e is AgentMessage said && !string.IsNullOrWhiteSpace(said.Text)));
+        return new AgentPause(at, last < 0 ? null : (transcript.Entries[last] as AgentMessage)?.Text);
     }
 
     private static string? ParentOf(ChatEvent e) => e switch

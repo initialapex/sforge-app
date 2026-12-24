@@ -24,6 +24,9 @@ internal sealed record GroupRepository(
     int WaitingCount,
     bool IsUnsettled)
 {
+    /// <summary>How many rows have an agent that stopped (paused-state decision).</summary>
+    public int PausedCount => Rows.Count(r => r.Pause is not null);
+
     /// <summary>The repositories in the group's order.</summary>
     public static List<GroupRepository> Of(HubState state, RepositoryGroup group, IFileSystem files)
     {

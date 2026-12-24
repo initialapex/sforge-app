@@ -934,7 +934,7 @@ public partial class IssuesViewModel : ObservableObject
         state.Transcripts.GetValueOrDefault(sessionId)?.Entries.OfType<DeveloperMessage>().FirstOrDefault()?.Text;
 
     // issue-session-link: the list's workshop, a chat linked to a listed workspace, the newest unlinked chat whose row
-    // was not removed (running, waiting, failed), a start that runs, then none.
+    // was not removed (running, waiting, stopped, failed), a start that runs, then none.
     private IssueRowState StateOf(IssueRowViewModel row, HubState state, Dictionary<int, List<AgentSessionInfo>> chats)
     {
         if (row.Issue.Workshop is { Length: > 0 } workshop)
@@ -951,12 +951,15 @@ public partial class IssuesViewModel : ObservableObject
         if (mine.FirstOrDefault(s => s.WorkspaceId is null && !s.HiddenFromPending) is { } pending)
         {
             // Before its first message is on the hub the chat is still starting.
-            var activity = FirstMessage(state, pending.SessionId) is null ? SessionActivity.Working : WorkspaceSessions.TurnActivityOf(state, pending);
+            var activity = FirstMessage(state, pending.SessionId) is null ? SessionActivity.Working : WorkspaceSessions.ActivityOf(state, pending);
             return activity switch
             {
                 SessionActivity.Failed => new("failed", _localizer.Format("issues.notStarted", WorkspacesViewModel.Reason(_localizer, pending)), null, pending.SessionId),
                 SessionActivity.Working => new("creating", _localizer.Get("workspaces.pending.creating"), null, pending.SessionId),
-                _ => new("waiting", _localizer.Get("issues.waiting"), null, pending.SessionId),
+                SessionActivity.Waiting => new("waiting", _localizer.Get("workspaces.state.waiting"), null, pending.SessionId),
+
+                // new-task-text: its agent only stopped, as the lists of work say.
+                _ => new("paused", _localizer.Get(state.Transcripts.GetValueOrDefault(pending.SessionId)?.Pause is null ? "workspaces.pending.noWorkspace" : "workspaces.pending.paused"), null, pending.SessionId),
             };
         }
 
@@ -1104,8 +1107,8 @@ public sealed class IssueRowViewModel : ObservableObject
     /// <summary>The chat started for the issue, if any.</summary>
     public Guid? SessionId => _state.SessionId;
 
-    /// <summary>IssueStart-&lt;n&gt; shows (states none, creating, waiting).</summary>
-    public bool IsStartShown => StateKey is "none" or "creating" or "waiting";
+    /// <summary>IssueStart-&lt;n&gt; shows (states none, creating, waiting, paused).</summary>
+    public bool IsStartShown => StateKey is "none" or "creating" or "waiting" or "paused";
 
     /// <summary>開工作 can be pressed (state none and Claude Code found).</summary>
     public bool CanStart => StateKey == "none" && _startAvailable;
@@ -1119,8 +1122,8 @@ public sealed class IssueRowViewModel : ObservableObject
     /// <summary>IssueWorkspace-&lt;n&gt; shows (state working).</summary>
     public bool IsWorkspaceShown => StateKey == "working";
 
-    /// <summary>IssueChat-&lt;n&gt; shows (states waiting and failed).</summary>
-    public bool IsChatShown => StateKey is "waiting" or "failed";
+    /// <summary>IssueChat-&lt;n&gt; shows (states waiting, paused and failed).</summary>
+    public bool IsChatShown => StateKey is "waiting" or "paused" or "failed";
 
     /// <summary>True while its workspace is being created: the spinner of 建立中….</summary>
     public bool IsBusy => StateKey is "creating" or "waiting";

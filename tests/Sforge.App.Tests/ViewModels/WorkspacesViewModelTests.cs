@@ -79,7 +79,7 @@ public sealed class WorkspacesViewModelTests
         Assert.Equal(TargetSegments, w1.Segments);
         Assert.Equal("waiting", w1.StateKey);
         Assert.Equal("等你", w1.StateText);
-        Assert.Equal("最後更新 5 分鐘前", w1.TimeText);
+        Assert.Equal("已等 5 分鐘", w1.TimeText);
         Assert.True(w1.ShowTerminal);
         Assert.Equal("終端機", w1.TerminalText);
 
@@ -108,7 +108,7 @@ public sealed class WorkspacesViewModelTests
 
         Assert.Equal("Workspaces", page.Title);
         Assert.Equal(["Waiting for you", "Running", "Idle"], page.Groups.Select(g => g.Title));
-        Assert.Equal("Last update 5 minutes ago", Row(page, W1.Id).TimeText);
+        Assert.Equal("waiting 5 min", Row(page, W1.Id).TimeText);
         Assert.Equal("Terminal", Row(page, W1.Id).TerminalText);
     }
 

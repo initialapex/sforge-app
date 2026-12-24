@@ -2,10 +2,10 @@ using Sforge.App.Core.Hub;
 
 namespace Sforge.App.ViewModels;
 
-/// <summary>A state group of the list: its key (waiting, running, idle), title, count, and rows.</summary>
+/// <summary>A state group of the list: its key (waiting, paused, running, idle), title, count, and rows.</summary>
 public sealed record WorkspaceGroupViewModel(string Key, string Title, int Count, IReadOnlyList<WorkspaceRowViewModel> Rows) : IListRow
 {
-    /// <summary>The name of the section's repository, which has the same three groups as the others; null without a group.</summary>
+    /// <summary>The name of the section's repository, which has the same groups as the others; null without a group.</summary>
     public string? Repository { get; init; }
 
     public string AutomationId => Repository is null ? $"WorkspaceGroup-{Key}" : $"WorkspaceGroup-{Repository}-{Key}";
@@ -36,7 +36,7 @@ public sealed record WorkspaceRepositoryViewModel(string Key, string Path, strin
     /// <summary>"1 等你", in the color of what waits; null when nothing does.</summary>
     public string? WaitingText { get; init; }
 
-    /// <summary>"2 執行中 · 4 閒置"; null when there is neither.</summary>
+    /// <summary>"1 停下來了 · 2 執行中 · 4 閒置"; null when there is none of them.</summary>
     public string? OtherCountsText { get; init; }
 
     public bool IsCollapsed { get; init; }
@@ -76,8 +76,8 @@ public sealed record RepositoryChoice(string Key, string Path)
 }
 
 /// <summary>
-/// One row of the list. <see cref="TimeText"/> is "最後更新 …" with the last activity of the agent whose state the row
-/// shows, null when none ever ran; <see cref="ShowTerminal"/> marks a row whose agent is a terminal's.
+/// One row of the list. <see cref="TimeText"/> is "已等 …" while the row waits, null when nobody knows since when; else
+/// "最後更新 …" with the last activity of the agent whose state the row shows, null when none ever ran. <see cref="ShowTerminal"/> marks a row whose agent is a terminal's.
 /// </summary>
 public sealed record WorkspaceRowViewModel(
     string Id,
@@ -106,7 +106,7 @@ public sealed record WorkspaceRowViewModel(
 
     public string AutomationId => $"WorkspaceRow-{Key}";
 
-    public string AccessibleName => Title;
+    public string AccessibleName => LastText is null ? Title : string.Join(", ", Title, ReasonText, LastText);
 
     protected override string Page => "Workspace";
 
@@ -115,8 +115,8 @@ public sealed record WorkspaceRowViewModel(
 
 /// <summary>
 /// A new task started from the workspaces page whose chat has not linked to a workspace yet (pending-row):
-/// <see cref="StateKey"/> is running (正在建立工作區…), failed (claude did not start; 再試一次) or waiting (the turn
-/// ended without a workspace). <see cref="Title"/> is the first line of the request, <see cref="Request"/> all of it.
+/// <see cref="StateKey"/> is running (正在建立工作區…), failed (claude did not start; 再試一次), waiting (a prompt), paused (the agent
+/// answered without a workspace) or idle (that was dismissed, or the turn was stopped). <see cref="Title"/> is the first line of the request, <see cref="Request"/> all of it.
 /// </summary>
 public sealed record PendingRowViewModel(
     Guid SessionId,
@@ -130,18 +130,23 @@ public sealed record PendingRowViewModel(
     /// <summary>The folder of the repository where it was started.</summary>
     public string? Repository { get; init; }
 
+    /// <summary>The last line of what the agent said when it stopped, or its usage limit; null otherwise (paused-in-lists decision).</summary>
+    public string? LastText { get; init; }
+
     /// <summary>True when the row waits for the developer: it is tinted.</summary>
-    public bool IsWaiting => StateKey != "running";
+    public bool IsWaiting => StateKey is "waiting" or "failed";
 
     /// <summary>True when claude did not start: 再試一次 shows.</summary>
     public bool CanRetry => StateKey == "failed";
 
-    /// <summary>True when the row can be removed (failed or waiting); a running one cannot.</summary>
+    /// <summary>True when the row can be removed (all but a running one).</summary>
     public bool CanRemove => StateKey != "running";
 
     public string AutomationId => $"PendingRow-{SessionId}";
 
-    public string AccessibleName => Title;
+    public string LastTextAutomationId => $"WorkspaceLastText-{SessionId}";
+
+    public string AccessibleName => LastText is null ? Title : string.Join(", ", Title, StatusText, LastText);
 }
 
 /// <summary>A closing-day group of 已結束: key today, yesterday, week, or yyyy-MM; its title, count and rows.</summary>

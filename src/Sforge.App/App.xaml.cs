@@ -90,6 +90,9 @@ public partial class App : Application
         // Restores a repository's conversations after its first list, so it must see that list.
         _host.Services.GetRequiredService<SessionHistory>();
 
+        // Follows from the first read on since when each question waits (question-start).
+        _host.Services.GetRequiredService<WaitStarts>();
+
         // Reads the transcripts of the terminal's sessions after every list and every few seconds (terminal-sessions).
         _host.Services.GetRequiredService<TerminalSubagentSource>();
 
@@ -216,6 +219,7 @@ public partial class App : Application
                 await host.Services.GetRequiredService<ClaudeSessionLauncher>().StopAllAsync();
                 await host.Services.GetRequiredService<PermissionBroker>().DisposeAsync();
                 await host.Services.GetRequiredService<SessionHistory>().FlushAsync();
+                await host.Services.GetRequiredService<WaitStarts>().FlushAsync();
                 await host.StopAsync();
             }).Wait(TimeSpan.FromSeconds(15));
             host.Dispose();
@@ -396,6 +400,7 @@ public partial class App : Application
         services.AddSingleton<IConversations>(sp => sp.GetRequiredService<AgentSessions>());
         services.AddSingleton(sp => new SessionHistory(
             sp.GetRequiredService<ForgeHub>(), options.DataRoot, sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton(sp => new WaitStarts(sp.GetRequiredService<ForgeHub>(), options.DataRoot));
         services.AddSingleton<MergeSource>();
         services.AddSingleton<IMergeSource>(sp => sp.GetRequiredService<MergeSource>());
         services.AddSingleton(sp => new MergeAnswerer(sp.GetRequiredService<ForgeHub>(), sp.GetRequiredService<IAgentSessions>()));
