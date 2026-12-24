@@ -45,9 +45,10 @@ public static class HubReducer
             ChatEventReceived { Event: WorktreeEntered entered } => EnterWorktree(state, entered),
             ChatEventReceived { Event: TurnCompleted } => EndTurn(state, input),
             MessageSent or ChatEventReceived or SessionRestored or AgentPauseDismissed => TranscriptReducer.Apply(state, input),
-            AgentFailureDismissed or ChatHidden or PendingTaskRemoved or TaskDispatched or MergesChecked or MergeCheckFailed => InboxReducer.Apply(state, input),
+            AgentFailureDismissed or ChatHidden or PendingTaskRemoved or TaskDispatched or MergesChecked or MergeCheckFailed
+                or QuestionDraftSet or QuestionDraftEdited or CancelledQuestionsDismissed => InboxReducer.Apply(state, input),
             DraftInput draft => ApplyDraft(state, draft),
-            ChatDeleted deleted => DeleteChat(state, deleted.SessionId),
+            ChatDeleted deleted => DeleteChat(state, deleted),
             TerminalSubagentsRead read => SetTerminalSubagents(state, read),
             GroupOpened opened => OpenGroup(state, opened),
             GroupClosed => (state with { Others = HubState.Empty.Others, InGroup = false }, []),
@@ -130,6 +131,11 @@ public static class HubReducer
             return (state, []);
         }
 
+        if (read.Loaded)
+        {
+            state = InboxReducer.DropCancelled(state, read.Repository, slice.Workspaces.Select(w => w.Id).Except(read.Workspaces.Select(w => w.Id)));
+        }
+
         slice = !read.Loaded ? slice with { Error = read.Error } : slice with
         {
             Workspaces = read.Workspaces,
@@ -182,6 +188,7 @@ public static class HubReducer
             changes.AddRange(gone.Select(d => new DetailChanged(d.WorkspaceId, d, null)));
         }
 
+        state = InboxReducer.DropCancelled(state, state.RepositoryPath, state.Workspaces.Select(w => w.Id).Where(id => !listedIds.Contains(id)));
         return (
             state with { Workspaces = listed.Workspaces, Loaded = true, Refreshing = false, RefreshedAt = listed.At, Error = null, Details = details },
             changes);
@@ -191,6 +198,7 @@ public static class HubReducer
     // end counts also when the list does not have the workspace yet: a list on its way may.
     private static (HubState, IReadOnlyList<HubChange>) EndWorkspace(HubState state, WorkspaceEnded ended)
     {
+        state = InboxReducer.DropCancelled(state, ended.Repository, [ended.WorkspaceId]);
         if (state.In(ended.Repository) is not { } home)
         {
             return (state, []);
@@ -278,23 +286,26 @@ public static class HubReducer
             ? state.Workspaces.FirstOrDefault(w => string.Equals(RepositoryPaths.FullPathOf(w.Path), full, StringComparison.OrdinalIgnoreCase))
             : null;
 
-    // A deleted chat leaves with its conversation and its prompts, which nobody answers any more.
-    private static (HubState, IReadOnlyList<HubChange>) DeleteChat(HubState state, Guid sessionId)
+    // A deleted chat leaves with its conversation, its prompts, which nobody answers any more, and what was written for them.
+    private static (HubState, IReadOnlyList<HubChange>) DeleteChat(HubState state, ChatDeleted deleted)
     {
+        var sessionId = deleted.SessionId;
         if (!state.Sessions.Any(s => s.SessionId == sessionId))
         {
             return (state, []);
         }
 
         var gone = state.Permissions.Where(p => p.Ask.SessionId == sessionId).ToList();
+        (state, var drafts) = InboxReducer.DropQuestionDrafts(state, gone, withdrawn: false, deleted.At);
         return (
             state with
             {
+                CancelledQuestions = [.. state.CancelledQuestions.Where(c => c.Ask.SessionId != sessionId)],
                 Sessions = [.. state.Sessions.Where(s => s.SessionId != sessionId)],
                 Transcripts = state.Transcripts.Where(p => p.Key != sessionId).ToDictionary(),
                 Permissions = [.. state.Permissions.Where(p => p.Ask.SessionId != sessionId)],
             },
-            [.. gone.Select(p => new PermissionRemoved(p))]);
+            [.. gone.Select(p => new PermissionRemoved(p)), .. drafts]);
     }
 
     // A session without running subagents has no entry; the same list again changes nothing.
