@@ -1,4 +1,6 @@
 using System.Windows;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Input;
 using Sforge.App.Tests.Brand;
@@ -59,6 +61,29 @@ public sealed class DetailPlaceTests
         b.Page.Banner!.Countdown!.UndoCommand.Execute(null);
         ViewHost.Drain();
         Assert.Equal(banner, view["DetailBanner"].ActualHeight);
+        AssertSame(before, Tops(view, Options));
+    });
+
+    // The focus goes back to the option, which would scroll one that is partly or wholly out of sight.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(60)]
+    [InlineData(9999)]
+    public void TheUndoOfTheBanner_MovesNoOption(double aboveEnd) => WithPage(380, 754, (b, view) =>
+    {
+        b.Ask("q", Long);
+        ViewHost.Drain();
+        ScrollTo(view, Scroller(view).ScrollableHeight - aboveEnd);
+        var before = Tops(view, Options);
+        b.Card.Cards[0].Options[1].IsSelected = true;
+        ViewHost.Drain();
+
+        var undo = (Button)view["DetailBannerUndo"];
+        undo.Focus();
+        ((IInvokeProvider)new ButtonAutomationPeer(undo).GetPattern(PatternInterface.Invoke)).Invoke();
+        ViewHost.Drain();
+
+        Assert.Equal(Options[1], ViewHost.Focused);
         AssertSame(before, Tops(view, Options));
     });
 

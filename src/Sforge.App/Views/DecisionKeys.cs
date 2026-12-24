@@ -81,7 +81,8 @@ public static class DecisionKeys
     /// <summary>
     /// The option picked below <paramref name="root"/> takes the focus once what the caller does now has been laid out, if
     /// the control that had it is gone; with <paramref name="always"/> also when it is not. 復原 takes the pick back, so the
-    /// option is looked up now.
+    /// option is looked up now. After the press of a button the page stays where it is (layout); after a key, which is
+    /// <paramref name="always"/>, the option comes into sight.
     /// </summary>
     internal static void ReturnFocus(FrameworkElement root, bool always = false)
     {
@@ -96,7 +97,14 @@ public static class DecisionKeys
             var isGone = pressed is not UIElement { IsVisible: true };
             if (picked.IsVisible && (isGone || (always && ReferenceEquals(Keyboard.FocusedElement, pressed))))
             {
-                picked.Focus();
+                if (always)
+                {
+                    picked.Focus();
+                }
+                else
+                {
+                    FocusInPlace(picked);
+                }
             }
         });
     }
@@ -133,9 +141,10 @@ public static class DecisionKeys
 
     // The press gives the option the focus, and the focus scrolls one that is partly out of sight: under the pointer it has
     // to stay where it is. It takes the focus here first, without the scroll.
-    private static void OnOptionPressed(object sender, MouseButtonEventArgs e)
+    private static void OnOptionPressed(object sender, MouseButtonEventArgs e) => FocusInPlace((ToggleButton)sender);
+
+    private static void FocusInPlace(ToggleButton option)
     {
-        var option = (ToggleButton)sender;
         option.RequestBringIntoView += StayHere;
         option.Focus();
         option.RequestBringIntoView -= StayHere;
