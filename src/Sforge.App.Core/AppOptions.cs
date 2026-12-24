@@ -32,6 +32,9 @@ public sealed record AppOptions(string DataRoot, AppLocale? Locale, string? Repo
     /// <summary>The WebView2 user data folder.</summary>
     public string WebView2Folder => Path.Combine(DataRoot, "webview2");
 
+    /// <summary>The data folder without <c>--data-dir</c>.</summary>
+    public static string DefaultDataRoot(string userProfile) => Path.Combine(userProfile, ".sforge", "app");
+
     /// <summary>
     /// Reads the options from the command-line arguments (without the program path). Unknown arguments are
     /// ignored; a known option with a missing or wrong value throws <see cref="ArgumentException"/>.
@@ -39,7 +42,7 @@ public sealed record AppOptions(string DataRoot, AppLocale? Locale, string? Repo
     public static AppOptions Parse(IReadOnlyList<string> args, string userProfile)
     {
         ArgumentNullException.ThrowIfNull(args);
-        var dataRoot = Path.Combine(userProfile, ".sforge", "app");
+        var dataRoot = DefaultDataRoot(userProfile);
         var notesFolder = Path.Combine(userProfile, ".sforge", "notes");
         AppLocale? locale = null;
         string? repo = null;

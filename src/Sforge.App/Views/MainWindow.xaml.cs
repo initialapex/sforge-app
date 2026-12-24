@@ -88,12 +88,14 @@ public partial class MainWindow : Window
         {
             old.CloseConfirmed -= OnCloseConfirmed;
             old.ShowRequested -= OnShowRequested;
+            old.TitleFocusRequested -= OnTitleFocusRequested;
         }
 
         if (e.NewValue is AppWindowViewModel window)
         {
             window.CloseConfirmed += OnCloseConfirmed;
             window.ShowRequested += OnShowRequested;
+            window.TitleFocusRequested += OnTitleFocusRequested;
         }
     }
 
@@ -102,6 +104,8 @@ public partial class MainWindow : Window
 
     // 結束 asks while agents work: the question must be seen, also from the tray.
     private void OnShowRequested(object? sender, EventArgs e) => QuickNotes.QuickNoteWindows.ShowWindow(this);
+
+    private void OnTitleFocusRequested(object? sender, string? matter) => TitleFocus.Request(this, matter);
 
     // Window state is the View's business; the ViewModel only provides the button names.
     private void OnMinimizeClick(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);

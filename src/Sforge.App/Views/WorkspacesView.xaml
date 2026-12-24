@@ -670,7 +670,7 @@
             <views:TextAndActionsPanel>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Top" Margin="0,0,16,0">
                     <TextBlock Style="{StaticResource App.PageTitle}" FontSize="22" Text="{Binding Title}"
-                               AutomationProperties.AutomationId="WorkspacesPageTitle" />
+                               views:TitleFocus.Of="page" AutomationProperties.AutomationId="WorkspacesPageTitle" />
                     <!-- No count before the first list: "0" would be wrong while it loads. -->
                     <Border Style="{StaticResource App.Badge}" Margin="10,0,0,0"
                             Visibility="{Binding IsCountShown, Converter={StaticResource BooleanToVisibilityConverter}}">

@@ -76,6 +76,21 @@ public static class WorkRows
             .Select(r => new GroupWorkRow(r.repository, r.Row))];
     }
 
+    /// <summary>
+    /// The number of all the counts of what waits (count-always-shown decision): the rows that wait in
+    /// <paramref name="repositories"/>, or in every repository the hub holds when it is null.
+    /// </summary>
+    public static int CountWaiting(HubState state, IReadOnlyList<string>? repositories = null)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        return (repositories is null ? state.Others.Keys.Select(state.In).Prepend(state) : repositories.Select(state.In))
+            .OfType<HubState>()
+            .Sum(s => CountWaiting(Of(s)));
+    }
+
+    /// <summary>How many of the rows wait.</summary>
+    public static int CountWaiting(IEnumerable<WorkRow> rows) => rows.Count(r => r.IsWaiting);
+
     private static IEnumerable<(WorkRow Row, int Place, DateTimeOffset At)> Sorted(HubState state) =>
         Placed(state).OrderBy(r => Urgency(r.Row)).ThenBy(r => WaitOrder(r.Row)).ThenBy(r => r.Place).ThenByDescending(r => r.At);
 
