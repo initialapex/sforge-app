@@ -122,6 +122,8 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
     [ObservableProperty]
     private bool _isExpanded = true;
 
+    partial void OnIsExpandedChanged(bool value) => ReleaseCountdown();
+
     [RelayCommand]
     private void Toggle() => IsExpanded = !IsExpanded;
 

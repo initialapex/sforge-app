@@ -12,13 +12,14 @@ internal static class ConversationText
 {
     private const int CouldNotStart = -1;
 
-    public static EntryView Entry(TranscriptEntry entry, Localizer localizer) => entry switch
+    /// <param name="state">Has the begun answers of a question that waits.</param>
+    public static EntryView Entry(TranscriptEntry entry, Localizer localizer, HubState state) => entry switch
     {
         // first-message-request-only: the forge command and instruction ahead of a new task's request are for the agent.
         DeveloperMessage message => new(entry.Id, EntryKind.Me, NewTaskPrompt.RequestOf(message.Text)),
         AgentMessage message => new(entry.Id, EntryKind.Agent, message.Text),
         ToolCallEntry tool => Tool(tool, localizer),
-        PermissionEntry { Ask.Questions: { } questions } asked => Asked(asked, questions, localizer),
+        PermissionEntry { Ask.Questions: { } questions } asked => Asked(asked, questions, localizer, state),
         PermissionEntry { Outcome: PermissionOutcome.Waiting } prompt => Prompt(prompt, localizer),
         PermissionEntry prompt => new(entry.Id, EntryKind.Line, Answer(prompt, localizer), DataId: "perm-answer-" + prompt.Ask.RequestId),
         PermissionModeEntry changed =>
@@ -102,14 +103,14 @@ internal static class ConversationText
 
     // An AskUserQuestion prompt (ask-mockup): the question card while it waits, 你回答了 (app 已替你回答 … when the app
     // answered it) with each answer once answered, and 這些問題已取消 once withdrawn or denied.
-    private static EntryView Asked(PermissionEntry prompt, IReadOnlyList<AskQuestion> questions, Localizer localizer)
+    private static EntryView Asked(PermissionEntry prompt, IReadOnlyList<AskQuestion> questions, Localizer localizer, HubState state)
     {
         var request = prompt.Ask.RequestId;
         switch (prompt.Outcome)
         {
             case PermissionOutcome.Waiting:
                 var title = localizer.Format("ask.title", questions.Count);
-                return new(prompt.Id, EntryKind.Ask, title, Ask: AskCard(request, title, questions, null));
+                return new(prompt.Id, EntryKind.Ask, title, Ask: WaitingCard(AskCard(request, title, questions, null), prompt.Ask, questions, localizer, state));
             case PermissionOutcome.Allowed when prompt.Answers is { } answers:
                 // The app's own answer reads as the workshop's receipt: app 已替你回答 <header> 卡 (receipt).
                 var answered = prompt.ByApp
@@ -128,6 +129,43 @@ internal static class ConversationText
             q.MultiSelect,
             [.. q.Options.Select(o => new AskOptionView(o.Label, o.Description))],
             answers is not null && answers.TryGetValue(q.Question, out var answer) ? answer : null))]);
+
+    // What the card shows while it waits: the same content and the same draft as on the workshop (drafts-in-hub).
+    private static AskView WaitingCard(AskView card, PermissionAsked ask, IReadOnlyList<AskQuestion> questions, Localizer localizer, HubState state)
+    {
+        var draft = state.QuestionDrafts.GetValueOrDefault(ask.RequestId);
+        var contents = questions.Select(DecisionFormat.Of).ToList();
+        var background = contents.Exists(c => c.Cause is null) ? QuestionBackground.Of(state, ask.SessionId, ask.RequestId) : null;
+        return card with
+        {
+            Questions =
+            [
+                .. card.Questions.Select((question, index) => question with
+                {
+                    Content = ContentOf(contents[index], background, localizer),
+                    Draft = draft?.Picks[index] is { } pick && pick != QuestionPick.None ? new AskDraftView(pick.Options, pick.Other) : null,
+                }),
+            ],
+            Countdown = draft?.Countdown is { } countdown
+                ? new AskCountdownView(
+                    localizer.Format("ask.willSend", DecisionTexts.PickText(contents[0], draft.Picks[0], localizer) ?? string.Empty),
+                    countdown.EndsAt,
+                    countdown.HeldAt is { } held ? (int)Math.Ceiling(held.TotalSeconds) : null)
+                : null,
+            SendErrorText = draft?.SendError is { } error ? localizer.Format("ask.sendError", localizer.Get(error)) : null,
+        };
+    }
+
+    private static AskContentView ContentOf(DecisionContent content, string? background, Localizer localizer) => new(
+        content.Question,
+        [.. content.Options.Select((o, index) => new AskOptionContentView(o.Label, o.Pros, o.Cons, o.Description, content.Recommended == index, o.Preview))])
+    {
+        Cause = content.Cause,
+        Background = content.Cause is null ? background : null,
+        Why = content.Why,
+        RecommendText = content.RecommendText,
+        HintText = content.IsUnread ? localizer.Get("decision.unread") : null,
+    };
 
     private static EntryView Prompt(PermissionEntry prompt, Localizer localizer)
     {

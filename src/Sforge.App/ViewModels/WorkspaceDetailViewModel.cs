@@ -431,6 +431,10 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         {
             field = value;
             ShowChecks();
+            if (!value)
+            {
+                ReleaseCountdowns();
+            }
         }
     }
 
@@ -1016,6 +1020,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     public async Task OpenFinishedAsync(string taskId)
     {
         ArgumentException.ThrowIfNullOrEmpty(taskId);
+        ReleaseCountdowns();
         _home = RepositoryHome.Of(_hub);
         _workspace = null;
         _detail = null;
@@ -1244,6 +1249,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     private void OpenAt(string workspaceId, DetailTab? tab)
     {
         ArgumentNullException.ThrowIfNull(workspaceId);
+        ReleaseCountdowns();
         var home = RepositoryHome.Of(_hub);
         if (!IsOpen(home, workspaceId))
         {
@@ -1542,8 +1548,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         Paused = null;
         _limitReset?.Dispose();
         _limitReset = null;
-        ShowAgentCards([]);
-        _bannerCountdowns?.Release();
+        AgentCards.Clear();
         CancelledCards.Clear();
         Receipt = null;
         Goal = string.Empty;
@@ -1694,7 +1699,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             CancelledCards.FirstOrDefault(c => c.RequestId == q.Ask.RequestId) ?? new CancelledQuestionsViewModel(q, _hub, _clipboard, _localizer, _time))]);
         if (session is null)
         {
-            ShowAgentCards([]);
+            AgentCards.Clear();
             Receipt = null;
             return;
         }
@@ -1712,7 +1717,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             cards.Add(card);
         }
 
-        ShowAgentCards(cards);
+        Collections.Sync(AgentCards, cards);
         SyncQuestions(state);
         var answered = state.Receipts.FirstOrDefault(r => r.Ask.SessionId == session.SessionId);
         Receipt = answered is null ? null
@@ -1720,14 +1725,14 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             : ReceiptOf(answered, baseBranch);
     }
 
-    private void ShowAgentCards(IReadOnlyList<AgentCardViewModel> cards)
+    // The page shows something else now: a countdown that the pointer was on goes on (undo-on-leave).
+    private void ReleaseCountdowns()
     {
-        foreach (var gone in AgentCards.Except(cards).OfType<QuestionItemViewModel>())
+        _bannerCountdowns?.Release();
+        foreach (var card in AgentCards.OfType<QuestionItemViewModel>().ToList())
         {
-            gone.Release();
+            card.Release();
         }
-
-        Collections.Sync(AgentCards, cards);
     }
 
     private void SyncQuestions(HubState state)

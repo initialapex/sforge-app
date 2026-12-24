@@ -117,7 +117,7 @@ public sealed partial class CountdownViewModel : ObservableObject
 
 /// <summary>
 /// The countdowns that one screen shows, one per prompt: the same object stays while its countdown runs, also when the
-/// screen derives its rows again, and one that the screen stops showing holds nothing any more.
+/// screen derives its rows again.
 /// </summary>
 internal sealed class Countdowns(QuestionDesk desk, ForgeHub hub, TimeProvider time, Localizer localizer)
 {
@@ -140,14 +140,15 @@ internal sealed class Countdowns(QuestionDesk desk, ForgeHub hub, TimeProvider t
         return shown;
     }
 
-    /// <summary>The screen shows other things: the pointer is on none of its countdowns.</summary>
+    /// <summary>
+    /// The screen goes out of sight: the pointer is on none of its countdowns any more. Each one let go changes the hub, so
+    /// this is not for a handler of its changes.
+    /// </summary>
     public void Release()
     {
-        foreach (var shown in _shown.Values)
+        foreach (var shown in _shown.Values.ToList())
         {
             shown.Hold(false);
         }
-
-        _shown.Clear();
     }
 }

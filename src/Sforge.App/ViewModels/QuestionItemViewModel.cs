@@ -245,7 +245,7 @@ public sealed partial class QuestionItemViewModel : AgentCardViewModel
         SendCommand.NotifyCanExecuteChanged();
     }
 
-    /// <summary>The card leaves the page: the pointer is not on its countdown any more, which goes on.</summary>
+    /// <summary>The page goes out of sight: the pointer is not on its countdown any more, which goes on.</summary>
     internal void Release() => _countdowns.Release();
 
     private string? Missing()
