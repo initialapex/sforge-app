@@ -333,6 +333,8 @@ public sealed partial class ManualCheckCardViewModel : ObservableObject
             return Task.CompletedTask;
         }
 
+        // Only one verdict at a time can be undone (one-countdown decision).
+        _ = _checks.WritePendingAsync();
         _step = Step.Undo;
         _verdict = CheckVerdict.Pass;
         _secondsLeft = (int)ManualCheckDesk.UndoTime.TotalSeconds;
