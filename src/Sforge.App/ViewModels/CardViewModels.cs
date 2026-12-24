@@ -65,7 +65,7 @@ public abstract partial class AgentCardViewModel : ObservableObject
 public sealed partial class PermissionItemViewModel : AgentCardViewModel, IArriving
 {
     /// <summary>The card as the chat panel gets it too (permission-card-shared).</summary>
-    public PermissionView View => throw new NotImplementedException();
+    public PermissionView View { get; }
 
     public ArrivalClock Arrival => throw new NotImplementedException();
 
@@ -95,6 +95,7 @@ public sealed partial class PermissionItemViewModel : AgentCardViewModel, IArriv
         _sessions = sessions;
         var ask = item.Permission.Ask;
         var card = ConversationText.Permission(ask, localizer);
+        View = card;
         RequestId = card.RequestId;
         KindText = card.KindText;
         IsWarning = card.IsRisky;
@@ -109,7 +110,7 @@ public sealed partial class PermissionItemViewModel : AgentCardViewModel, IArriv
             : AllowSessionLabel;
         _sessionRule = card.SessionRuleText is null ? null : ask.SessionRule;
         DenyLabel = localizer.Get("inbox.permission.deny");
-        IsAllowDefault = !card.IsDenyDefault;
+        IsAllowDefault = !card.IsDenyDefault && !card.IsUnchecked;
         IsDenyDefault = card.IsDenyDefault;
         DenyPlaceholder = localizer.Get("inbox.permission.denyPlaceholder");
         DenyCancelLabel = localizer.Get("inbox.permission.denyCancel");
@@ -129,7 +130,7 @@ public sealed partial class PermissionItemViewModel : AgentCardViewModel, IArriv
     /// <summary>The command of a Bash or PowerShell call; otherwise the tool's input.</summary>
     public string CommandText { get; }
 
-    /// <summary>"sforge guard：&lt;reason&gt;", or null when guard gave none.</summary>
+    /// <summary>guard's reasons with its own sentences, a line each; null when guard gave none.</summary>
     public string? ReasonText { get; }
 
     public string AllowLabel { get; }
