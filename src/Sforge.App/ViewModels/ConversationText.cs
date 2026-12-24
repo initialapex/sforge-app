@@ -10,8 +10,13 @@ namespace Sforge.App.ViewModels;
 /// <summary>The texts of a conversation's entries, and of a permission card wherever it shows (permission-card-shared).</summary>
 internal static class ConversationText
 {
-    /// <summary>The exit code of a claude that never ran; its "output" is the app's own reason.</summary>
-    internal const int CouldNotStart = -1;
+    private const int CouldNotStart = -1;
+
+    /// <summary>
+    /// True for a claude that never ran; its "output" is the app's own reason. A claude that another program ended has the
+    /// same exit code, so without a reason it is one that ran.
+    /// </summary>
+    internal static bool IsStartFailure(int exitCode, string? output) => exitCode == CouldNotStart && !string.IsNullOrWhiteSpace(output);
 
     public static EntryView Entry(TranscriptEntry entry, Localizer localizer) => entry switch
     {
@@ -27,8 +32,8 @@ internal static class ConversationText
         TurnEndEntry { Error: { } error } => new(entry.Id, EntryKind.Failure, localizer.Get("chat.turn.failed"), error),
         TurnEndEntry { Interrupted: true } => new(entry.Id, EntryKind.Line, localizer.Get("chat.turn.interrupted")),
         TurnEndEntry => new(entry.Id, EntryKind.Line, localizer.Get("chat.turn.end"), At: entry.At),
-        SessionFailedEntry { ExitCode: CouldNotStart } failed =>
-            new(entry.Id, EntryKind.Failure, localizer.Format("chat.startFailed", failed.StdErrTail ?? string.Empty)),
+        SessionFailedEntry failed when IsStartFailure(failed.ExitCode, failed.StdErrTail) =>
+            new(entry.Id, EntryKind.Failure, localizer.Format("chat.startFailed", failed.StdErrTail!)),
         SessionFailedEntry failed => Failed(failed, localizer),
         _ => throw new ArgumentException($"The conversation does not know the entry {entry.GetType().Name}.", nameof(entry)),
     };

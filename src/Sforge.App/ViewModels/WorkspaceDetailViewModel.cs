@@ -1454,10 +1454,10 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         (Guid, int, string?)? failed = null;
         if (Banner is { CanDismiss: true } && WorkspaceSessions.Find(state, workspaceId) is { State: AgentSessionState.Failed } session)
         {
-            failed = session.ExitCode is { } code && code != ConversationText.CouldNotStart
+            failed = session.ExitCode is { } code && !ConversationText.IsStartFailure(code, session.StdErrTail)
                 ? (session.SessionId, code, session.StdErrTail)
                 : state.Transcripts.GetValueOrDefault(session.SessionId)?.Entries.OfType<SessionFailedEntry>()
-                    .LastOrDefault(e => e.ExitCode != ConversationText.CouldNotStart) is { } before
+                    .LastOrDefault(e => !ConversationText.IsStartFailure(e.ExitCode, e.StdErrTail)) is { } before
                     ? (session.SessionId, before.ExitCode, before.StdErrTail)
                     : null;
         }
