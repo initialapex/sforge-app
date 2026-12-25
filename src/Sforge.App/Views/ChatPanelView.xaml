@@ -9,13 +9,13 @@
              mc:Ignorable="d"
              d:DataContext="{d:DesignInstance Type=vm:ChatPanelViewModel, IsDesignTimeCreatable=False}">
 
-    <!-- Open: 400 wide with the web page. Collapsed: a thin edge with the toggle and the agent's state. -->
+    <!-- Open: 40 % of the window, from 320 to 400 wide, with the web page. Collapsed: a thin edge with the toggle and the agent's state. -->
     <Border BorderThickness="1,0,0,0"
             BorderBrush="{DynamicResource App.Brush.Line}"
             Background="{DynamicResource App.Brush.Surface}">
         <Border.Style>
             <Style TargetType="Border">
-                <Setter Property="Width" Value="400" />
+                <Setter Property="Width" Value="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource ChatPanelWidthConverter}, FallbackValue=400}" />
                 <Style.Triggers>
                     <DataTrigger Binding="{Binding IsExpanded}" Value="False">
                         <Setter Property="Width" Value="48" />

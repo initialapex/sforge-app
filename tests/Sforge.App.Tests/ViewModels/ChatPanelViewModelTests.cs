@@ -76,12 +76,12 @@ public sealed class ChatPanelViewModelTests : IDisposable
     [Trait("AC", "shell.chat-panel")]
     public void Toggle_CollapsesAndExpands()
     {
-        Assert.True(_viewModel.IsExpanded);
-
-        _viewModel.ToggleCommand.Execute(null);
         Assert.False(_viewModel.IsExpanded);
 
         _viewModel.ToggleCommand.Execute(null);
         Assert.True(_viewModel.IsExpanded);
+
+        _viewModel.ToggleCommand.Execute(null);
+        Assert.False(_viewModel.IsExpanded);
     }
 }
