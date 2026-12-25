@@ -20,6 +20,9 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
 
     private readonly IConversations? _conversations;
 
+    // Remembers what the collapse button last set (chat-remember).
+    private readonly AppSettings? _settings;
+
     // What the page shows; the title stays when the workspace leaves the list (panel-gone).
     private string? _repository;
     private string? _title;
@@ -45,12 +48,14 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
         ILinkOpener links,
         TimeProvider time,
         IClipboardService? clipboard = null,
-        QuestionDesk? desk = null)
+        QuestionDesk? desk = null,
+        AppSettings? settings = null)
         : base(theme, localizer, hub ?? throw new ArgumentNullException(nameof(hub)), sessions, links, time ?? throw new ArgumentNullException(nameof(time)), conversations, clipboard, desk)
     {
         ToggleText = localizer.Get("chatPanel.toggle");
         _stateText = localizer.Get("chat.state.none");
         _conversations = conversations;
+        _settings = settings;
         _repository = hub.State.RepositoryPath;
     }
 

@@ -61,6 +61,12 @@ public sealed class AppSettings(string dataRoot, IFileSystem files) : IPermissio
     /// <summary>Saves whether the Windows notices show only the workspace's name; a failed write throws the file system's exception.</summary>
     public void SaveNoticeNamesOnly(bool only) => Write(NoticeNamesOnlyKey, only);
 
+    /// <summary>Whether the developer left the chat panel expanded (chat-state-store); false when nothing usable is saved.</summary>
+    public bool LoadChatPanelExpanded() => throw new NotImplementedException();
+
+    /// <summary>Saves whether the chat panel is expanded; a failed write throws the file system's exception.</summary>
+    public void SaveChatPanelExpanded(bool isExpanded) => throw new NotImplementedException();
+
     private string? ReadString(string key) =>
         ReadObject() is { } settings && settings[key] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
 

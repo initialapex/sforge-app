@@ -153,6 +153,9 @@ public sealed record AskView(string RequestId, string Title, IReadOnlyList<AskQu
 
     /// <summary>Why the last send did not reach the agent; null otherwise.</summary>
     public string? SendErrorText { get; init; }
+
+    /// <summary>"在左邊回答" while the detail page's card shows this prompt: the chat draws only that line (chat-one-question); null otherwise.</summary>
+    public string? LeftText { get; init; }
 }
 
 /// <summary>"將送出：X" and when it is sent; <see cref="HeldSeconds"/> is what is left while it is held (undo-on-leave).</summary>
