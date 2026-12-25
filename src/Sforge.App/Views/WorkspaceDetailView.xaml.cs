@@ -24,6 +24,10 @@ public partial class WorkspaceDetailView : UserControl
     // What has, or had last, the keyboard focus in the banner.
     private IInputElement? _focusedInBanner;
 
+    // The window of the page, and what had the focus in the page when another window took it.
+    private Window? _window;
+    private IInputElement? _leftOn;
+
     // True while a close runs that was confirmed with the keyboard focus in the question.
     private bool _questionHadFocus;
 
@@ -55,6 +59,32 @@ public partial class WorkspaceDetailView : UserControl
         PreviewMouseLeftButtonUp += OnInputMoved;
         MouseLeave += OnInputMoved;
         LostKeyboardFocus += OnInputMoved;
+        LostKeyboardFocus += (_, e) => _leftOn = e.NewFocus is null ? e.OldFocus : null;
+        Loaded += (_, _) => Watch(Window.GetWindow(this));
+        Unloaded += (_, _) => Watch(null);
+    }
+
+    private void Watch(Window? window)
+    {
+        _window?.Activated -= OnWindowActivated;
+        _window = window;
+        _window?.Activated += OnWindowActivated;
+    }
+
+    // The agent asks, or an answer is sent, while the developer is in another window: the element that had the focus is gone
+    // when they come back.
+    private void OnWindowActivated(object? sender, EventArgs e)
+    {
+        var left = _leftOn;
+        _leftOn = null;
+        if (left is not null && ReferenceEquals(left, _focusedInBanner))
+        {
+            KeepBannerFocus();
+        }
+        else
+        {
+            Waiting.KeepFocus(left);
+        }
     }
 
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
@@ -353,7 +383,15 @@ public partial class WorkspaceDetailView : UserControl
     // elsewhere stays.
     private void OnBannerFocusLost(object sender, DependencyPropertyChangedEventArgs e)
     {
-        if (e.NewValue is true || _focusedInBanner is not UIElement { IsVisible: var isVisible, IsEnabled: var isEnabled } element
+        if (e.NewValue is false)
+        {
+            KeepBannerFocus();
+        }
+    }
+
+    private void KeepBannerFocus()
+    {
+        if (_focusedInBanner is not UIElement { IsVisible: var isVisible, IsEnabled: var isEnabled } element
             || (isVisible && isEnabled))
         {
             return;
@@ -361,7 +399,7 @@ public partial class WorkspaceDetailView : UserControl
 
         Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
         {
-            if (Keyboard.FocusedElement is not Visual fallen || !fallen.IsAncestorOf(BannerBox))
+            if (!TitleFocus.HasFallenFrom(BannerBox))
             {
                 return;
             }

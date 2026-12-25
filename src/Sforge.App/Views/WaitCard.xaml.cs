@@ -102,11 +102,20 @@ public partial class WaitCard : UserControl
     // then. A focus that the developer took elsewhere stays.
     private void OnFocusLost(object sender, DependencyPropertyChangedEventArgs e)
     {
-        if (e.NewValue is false && _focused is UIElement { IsVisible: false })
+        if (e.NewValue is false)
+        {
+            KeepFocus(_focused);
+        }
+    }
+
+    /// <summary>Moves the focus on when <paramref name="last"/> had it in here and has gone.</summary>
+    internal void KeepFocus(IInputElement? last)
+    {
+        if (last is UIElement { IsVisible: false } && ReferenceEquals(last, _focused))
         {
             Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
             {
-                if (IsLoaded && Keyboard.FocusedElement is Visual fallen && fallen.IsAncestorOf(this))
+                if (IsLoaded && TitleFocus.HasFallenFrom(this))
                 {
                     MoveOn();
                 }
