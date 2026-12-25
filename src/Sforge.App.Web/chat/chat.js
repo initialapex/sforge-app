@@ -46,11 +46,16 @@ function readPinned() {
   }
 }
 
+// An entry is about to change its height and keeps its own place (keep-place): the list does not follow that change.
+let isPlaceKept = false;
+
 /** @param {boolean} [isNews] False for a change that the end does not follow. */
 function followEnd(isNews = true) {
+  const wasKept = isPlaceKept;
+  isPlaceKept = false;
   if (place.take()) {
     place.keep();
-  } else if (isNews && isPinned) {
+  } else if (!wasKept && isNews && isPinned) {
     stream.scrollTop = stream.scrollHeight;
   }
 }
@@ -73,7 +78,13 @@ stream.addEventListener('click', () => {
     isPinned = toEnd() < 40;
   }
 });
-new ResizeObserver(() => followEnd()).observe(stream);
+stream.addEventListener('keep-place', () => {
+  isPlaceKept = true;
+  // The entry scrolls the list itself now: where its card is then, is its place.
+  queueMicrotask(() => place.read());
+});
+const sizes = new ResizeObserver(() => followEnd());
+sizes.observe(stream);
 // An entry can change its height without a message, such as a long message that collapses once it is laid out.
 const entrySizes = new ResizeObserver(() => place.keep());
 
@@ -220,6 +231,10 @@ function showEntry(view) {
   const entry = createEntry(view);
   entries.set(view.id, entry);
   entrySizes.observe(entry.element, { box: 'border-box' });
+  if (entry.arrive) {
+    // A card gets its last row, 顯示全部, only once it is laid out; its buttons must stay in view.
+    sizes.observe(entry.element);
+  }
   if (!shown) {
     typing.before(entry.element);
     return false;
@@ -241,6 +256,25 @@ function showEntry(view) {
     }
   }
   return false;
+}
+
+/**
+ * An entry that changed by itself. A card that came, and every card when one of them left or changed its height, takes no
+ * press for a moment (arrival.js).
+ * @param {EntryView} view
+ * @returns {boolean} True when it was updated in place.
+ */
+function showNews(view) {
+  const shown = entries.get(view.id);
+  const height = shown?.element.offsetHeight;
+  const isUpdate = showEntry(view);
+  const now = entries.get(view.id);
+  if (!shown) {
+    now?.arrive?.();
+  } else if (shown.arrive && (now !== shown || now.element.offsetHeight !== height)) {
+    entries.forEach((entry) => entry.arrive?.());
+  }
+  return isUpdate;
 }
 
 /**
@@ -278,8 +312,9 @@ function focusOn(target) {
     focusComposer();
     return;
   }
-  // A waiting permission card or question card, whichever comes first.
-  const card = target === 'permission' && stream.querySelector('[data-kind="permission"], [data-kind="ask"]');
+  // A waiting permission card or question card, whichever comes first; one whose answer was refused waits for nothing.
+  const card = target === 'permission'
+    && (stream.querySelector('[data-kind="permission"]:not(.gone), [data-kind="ask"]') ?? stream.querySelector('.gone'));
   if (card) {
     place.free();
     card.scrollIntoView({ block: 'center' });
@@ -287,10 +322,7 @@ function focusOn(target) {
       // The question card: its first option tile.
       /** @type {HTMLElement | null} */ (card.querySelector('.opt'))?.focus();
     } else {
-      // While the reason box is open the default button is hidden, and the box is where the developer was.
-      const button = /** @type {HTMLElement} */ (card.querySelector('[data-default]'));
-      const reason = /** @type {HTMLElement} */ (card.querySelector('input'));
-      (button.checkVisibility() ? button : reason).focus();
+      entries.get(Number(/** @type {HTMLElement} */ (card).dataset.entry))?.focus?.();
     }
     readPinned();
   }
@@ -353,7 +385,7 @@ connect(
         break;
       case 'entry': {
         const isNew = !entries.has(message.entry.id);
-        isAskUpdate = showEntry(message.entry) && message.entry.kind === 'ask';
+        isAskUpdate = showNews(message.entry) && message.entry.kind === 'ask';
         showNotice();
         if (isNew && isPinned && message.entry.kind === 'me') {
           goToEnd();

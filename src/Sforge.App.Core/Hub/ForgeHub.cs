@@ -11,6 +11,7 @@ public static class HubReducer
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(input);
         var (after, changes) = ApplyInput(state, input);
+        after = after.Refused.Count == 0 ? after : DropRefused(after);
         return (WaitStartsReducer.Follow(state, after, input.At), changes);
     }
 
@@ -41,7 +42,7 @@ public static class HubReducer
                 ? SetDetail(state, read.WorkspaceId, before => before! with { Stops = read.Stops, StopAnswers = read.StopAnswers })
                 : (state, []),
             CheckHandoffChanged changed => SetHandoff(state, changed),
-            PermissionRequested or PermissionResolved or AgentSessionOpened or AgentSessionEnded => ApplyToBoth(state, input),
+            PermissionRequested or PermissionResolved or RefusedPermissionDismissed or AgentSessionOpened or AgentSessionEnded => ApplyToBoth(state, input),
             ChatEventReceived { Event: WorktreeEntered entered } => EnterWorktree(state, entered),
             ChatEventReceived { Event: TurnCompleted } => EndTurn(state, input),
             MessageSent or ChatEventReceived or SessionRestored or AgentPauseDismissed => TranscriptReducer.Apply(state, input),
@@ -62,6 +63,18 @@ public static class HubReducer
     // what happened (the prompt, the session), so the conversation's entry is not listed a second time.
     private static (HubState, IReadOnlyList<HubChange>) ApplyToBoth(HubState state, HubInput input) =>
         InboxReducer.Apply(TranscriptReducer.Apply(state, input).State, input);
+
+    // A refused card goes with its workspace, by whatever list first misses it (refused-in-hub).
+    private static HubState DropRefused(HubState state)
+    {
+        foreach (var refused in state.Refused.Where(p => state.Sessions.FirstOrDefault(s => s.SessionId == p.Ask.SessionId) is { } session
+            && (session.Repository is { } repository ? state.In(repository) : state) is { } home && WorkspaceSessions.IsOfEnded(home, session)))
+        {
+            (state, _) = ApplyToBoth(state, new RefusedPermissionDismissed(refused.Ask.RequestId, refused.At));
+        }
+
+        return state;
+    }
 
     // The end of a turn is the conversation's, and a new task that handed its work on is done with it (dispatched-rule).
     private static (HubState, IReadOnlyList<HubChange>) EndTurn(HubState state, HubInput input)
@@ -304,6 +317,7 @@ public static class HubReducer
                 Sessions = [.. state.Sessions.Where(s => s.SessionId != sessionId)],
                 Transcripts = state.Transcripts.Where(p => p.Key != sessionId).ToDictionary(),
                 Permissions = [.. state.Permissions.Where(p => p.Ask.SessionId != sessionId)],
+                Refused = [.. state.Refused.Where(p => p.Ask.SessionId != sessionId)],
             },
             [.. gone.Select(p => new PermissionRemoved(p)), .. drafts]);
     }

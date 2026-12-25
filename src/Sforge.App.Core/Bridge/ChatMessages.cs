@@ -56,7 +56,61 @@ public sealed record PermissionView(
     string AllowLabel,
     string? AllowSessionLabel = null,
     string? SessionRuleText = null,
-    bool IsCommand = true);
+    bool IsCommand = true)
+{
+    /// <summary>未檢查: guard does not check this tool; the card has no default button (unchecked-tools).</summary>
+    public bool IsUnchecked { get; init; }
+
+    /// <summary>The reminder of an unchecked card; null otherwise.</summary>
+    public string? NoticeText { get; init; }
+
+    /// <summary>guard's reasons, one per rule; <see cref="ReasonText"/> is all of them as one text. Null without a reason.</summary>
+    public IReadOnlyList<PermissionReason>? Reasons { get; init; }
+
+    /// <summary>The agent's own description of the call, as it wrote it; null without one (agent-description).</summary>
+    public string? DescriptionText { get; init; }
+
+    /// <summary>What the call does (readable-input). For a command: the input's other fields, or null without any.</summary>
+    public PermissionContent? Content { get; init; }
+
+    /// <summary>這個請求已經取消，你的回答沒有送出。 once an answer was refused; null otherwise.</summary>
+    public string? SendErrorText { get; init; }
+}
+
+/// <summary>One rule of guard: its text in the interface language, and guard's own sentences below it (guard-reason-detail).</summary>
+public sealed record PermissionReason(string Text, IReadOnlyList<string> Originals);
+
+/// <summary>What the content of a permission card is.</summary>
+public enum PermissionContentKind
+{
+    Edit,
+    Write,
+    Notebook,
+    Fields,
+
+    /// <summary>An input of an unknown shape, shown as it is.</summary>
+    Raw,
+}
+
+/// <summary>A tool's input as the card shows it: the action and file, then the lines, then the fields without a place of their own.</summary>
+public sealed record PermissionContent(
+    PermissionContentKind Kind,
+    string? ActionText,
+    string? Path,
+    string? SummaryText,
+    IReadOnlyList<PermissionLine> Lines,
+    IReadOnlyList<PermissionField> Fields);
+
+public enum PermissionLineKind
+{
+    Same,
+    Removed,
+    Added,
+}
+
+public sealed record PermissionLine(PermissionLineKind Kind, string Text);
+
+public sealed record PermissionField(string Name, string Value);
 
 /// <summary>
 /// One entry as the page shows it. <see cref="Result"/> and <see cref="Tone"/> are a tool's result side;
@@ -78,7 +132,14 @@ public sealed record EntryView(
     AskView? Ask = null,
     string? Argument = null,
     bool IsCommand = false,
-    bool IsDetailCut = false);
+    bool IsDetailCut = false)
+{
+    /// <summary>The last line of a failure's output; <see cref="Detail"/> is all that was kept (failure-last-line).</summary>
+    public string? LastLine { get; init; }
+
+    /// <summary>沒有留下任何輸出。 for a session that ended without one (empty-stderr); null otherwise.</summary>
+    public string? NoOutputText { get; init; }
+}
 
 /// <summary>
 /// The question card of an AskUserQuestion prompt (ask-mockup): <see cref="Title"/> is agent 問你 N 個問題 while it
@@ -312,6 +373,9 @@ public sealed record RetryMessage(string Conversation) : BridgeMessage;
 
 /// <summary>Page to app: 不用處理 on the failure card of the conversation, next to 再試一次 (chat-failure-dismiss).</summary>
 public sealed record DismissFailureMessage(string Conversation) : BridgeMessage;
+
+/// <summary>Page to app: 關閉 on a permission card whose answer was refused (refused-in-hub).</summary>
+public sealed record DismissPermissionMessage(string RequestId) : BridgeMessage;
 
 /// <summary>Page to app: 開新對話 under a read-only chat.</summary>
 public sealed record NewChatMessage : BridgeMessage;

@@ -63,7 +63,7 @@ public sealed class DetailPermissionCardTests
         Assert.Equal("有風險的指令，等你允許", p1.KindText);
         Assert.True(p1.IsWarning);
         Assert.Equal("git push --force origin feat/x", p1.CommandText);
-        Assert.Equal("sforge guard：Force push rewrites history.", p1.ReasonText);
+        Assert.Equal("強制推送會改寫遠端的歷史。\nForce push rewrites history.", p1.ReasonText);
         Assert.Equal("仍要允許一次", p1.AllowLabel);
         Assert.Equal("拒絕…", p1.DenyLabel);
         Assert.True(p1.IsDenyDefault);

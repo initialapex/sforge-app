@@ -1,6 +1,8 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Sforge.App.Core.Bridge;
 using Sforge.App.Core.Cli;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Localization;
@@ -59,84 +61,166 @@ public abstract partial class AgentCardViewModel : ObservableObject
 /// <summary>
 /// A permission prompt of an app session. Risky: warning style, 仍要允許一次 then 拒絕… with deny the default; Normal:
 /// 拒絕… then (這段 session 都允許 &lt;rule&gt; when the prompt offers a rule) 允許一次, with allow once the default (the
-/// default button is the last one).
+/// default button is the last one); Unchecked: as Normal without a default. A prompt whose answer was refused stays with
+/// 關閉 only (refused-permission).
 /// </summary>
-public sealed partial class PermissionItemViewModel : AgentCardViewModel
+public sealed partial class PermissionItemViewModel : AgentCardViewModel, IArriving
 {
+    private readonly PermissionAsked _ask;
     private readonly IAgentSessions _sessions;
+    private readonly Localizer _localizer;
+    private readonly Action<string> _dismiss;
 
-    // The rule 這段 session 都允許 adds; null when the prompt offers allow once only.
-    private readonly SessionRule? _sessionRule;
-
-    public PermissionItemViewModel(PermissionItem item, IAgentSessions sessions, Localizer localizer)
+    /// <param name="dismiss">Takes a refused prompt off every place that shows it.</param>
+    public PermissionItemViewModel(PermissionItem item, IAgentSessions sessions, Localizer localizer, TimeProvider time, Action<string> dismiss)
     {
         ArgumentNullException.ThrowIfNull(item);
         ArgumentNullException.ThrowIfNull(localizer);
+        _ask = item.Permission.Ask;
         _sessions = sessions;
-        var ask = item.Permission.Ask;
-        var card = ConversationText.Permission(ask, localizer);
-        RequestId = card.RequestId;
-        KindText = card.KindText;
-        IsWarning = card.IsRisky;
-        ToolText = card.ToolText;
-        CommandText = card.CommandText;
-        ReasonText = card.ReasonText;
-        AllowLabel = card.AllowLabel;
-        AllowSessionLabel = card.AllowSessionLabel;
-        SessionRuleText = card.SessionRuleText;
-        AllowSessionPrefix = AllowSessionLabel is { } label && SessionRuleText is { } rule && label.EndsWith(rule, StringComparison.Ordinal)
-            ? label[..^rule.Length].TrimEnd()
-            : AllowSessionLabel;
-        _sessionRule = card.SessionRuleText is null ? null : ask.SessionRule;
+        _localizer = localizer;
+        _dismiss = dismiss;
+        Arrival = new ArrivalClock(time);
+        View = ConversationText.Permission(_ask, localizer);
         DenyLabel = localizer.Get("inbox.permission.deny");
-        IsAllowDefault = !card.IsDenyDefault;
-        IsDenyDefault = card.IsDenyDefault;
         DenyPlaceholder = localizer.Get("inbox.permission.denyPlaceholder");
         DenyCancelLabel = localizer.Get("inbox.permission.denyCancel");
         DenyConfirmLabel = localizer.Get("inbox.permission.denyConfirm");
+        UncheckedLabel = localizer.Get("inbox.permission.unchecked");
+        DescriptionLabel = localizer.Get("inbox.permission.description");
+        NotAllShownText = localizer.Get("inbox.permission.notAllShown");
+        CloseLabel = localizer.Get("inbox.permission.close");
     }
 
-    public override string RequestId { get; }
+    /// <summary>The card as the chat panel gets it too (permission-card-shared).</summary>
+    public PermissionView View { get; private set; }
 
-    /// <summary>"有風險的指令，等你允許" or "等你允許".</summary>
-    public override string KindText { get; }
+    public ArrivalClock Arrival { get; }
 
-    public bool IsWarning { get; }
+    /// <summary>這張卡剛出現… after a press that did not count; null otherwise.</summary>
+    [ObservableProperty]
+    private string? _hintText;
 
-    /// <summary>"agent 想執行 Bash：".</summary>
-    public string ToolText { get; }
+    /// <summary>True once 顯示全部 was pressed.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowAllText), nameof(ShowAllFieldsText))]
+    private bool _isContentExpanded;
+
+    public void OnEarlyPress() => HintText = _localizer.Get("inbox.permission.early");
+
+    /// <summary>The answer came too late: the card stays, says so, and offers 關閉 only.</summary>
+    internal void MarkRefused()
+    {
+        if (IsRefused)
+        {
+            return;
+        }
+
+        View = ConversationText.Permission(_ask, _localizer, isRefused: true);
+        IsDenying = false;
+        HintText = null;
+        OnPropertyChanged(string.Empty);
+    }
+
+    public override string RequestId => View.RequestId;
+
+    /// <summary>"有風險的指令，等你允許", "等你允許", or "請求已取消".</summary>
+    public override string KindText => View.KindText;
+
+    public bool IsWarning => View.IsRisky;
+
+    public bool IsUnchecked => View.IsUnchecked;
+
+    public bool IsRefused => View.SendErrorText is not null;
+
+    /// <summary>The kind, then the tool or the action and its file: what a screen reader reads for the card.</summary>
+    public string NameText => _localizer.Format("inbox.permission.cardName", KindText, ActionLine ?? _ask.ToolName);
+
+    /// <summary>Why to be careful, then the agent's description; what a screen reader reads after the name.</summary>
+    public string HelpText => string.Join(
+        "\n", new[] { CautionText, View.DescriptionText is { } text ? _localizer.Format("inbox.permission.descriptionLine", text) : null }.OfType<string>());
+
+    /// <summary>guard's reasons, or the reminder of an unchecked card; null when neither applies.</summary>
+    public string? CautionText => ReasonText ?? View.NoticeText;
+
+    /// <summary>"agent 想執行 Bash："; null when the card names an action instead.</summary>
+    public string? ToolText => View.Content?.ActionText is null ? View.ToolText : null;
+
+    /// <summary>The name of the content: "agent 想執行 Bash：" or "編輯檔案 a.txt".</summary>
+    public string ContentName => ActionLine ?? View.ToolText;
+
+    private string? ActionLine => View.Content is { ActionText: { } action } content ? $"{action} {content.Path}" : null;
 
     /// <summary>The command of a Bash or PowerShell call; otherwise the tool's input.</summary>
-    public string CommandText { get; }
+    public string CommandText => View.CommandText;
 
-    /// <summary>"sforge guard：&lt;reason&gt;", or null when guard gave none.</summary>
-    public string? ReasonText { get; }
+    /// <summary>The command or the lines, all of them; null when the call is only fields.</summary>
+    public string? ContentText => View.IsCommand ? CommandText
+        : View.Content is { Kind: not PermissionContentKind.Fields } content ? string.Join('\n', content.Lines.Select(l => l.Text))
+        : null;
 
-    public string AllowLabel { get; }
+    /// <summary>The lines of a change, which show what goes and what comes; null for any other content.</summary>
+    public IReadOnlyList<PermissionLine>? ChangeLines => View.Content is { Kind: PermissionContentKind.Edit } content ? content.Lines : null;
+
+    /// <summary>True also for an empty content: Write may empty a file.</summary>
+    public bool HasContent => ContentText is not null;
+
+    public bool IsPlainContent => HasContent && ChangeLines is null;
+
+    public string? PlainText => IsPlainContent ? ContentText : null;
+
+    /// <summary>The fields without a place of their own; null when there are none.</summary>
+    public IReadOnlyList<PermissionField>? Fields => View.Content is { Fields.Count: > 0 } content ? content.Fields : null;
+
+    /// <summary>還沒顯示完.</summary>
+    public string NotAllShownText { get; }
+
+    /// <summary>"顯示全部（4,962 字）", or 收合 once all of it shows.</summary>
+    public string ShowAllText => IsContentExpanded ? _localizer.Get("chat.me.collapse")
+        : _localizer.Format("inbox.permission.showAll", (ContentText ?? string.Empty).EnumerateRunes().Count().ToString("N0", CultureInfo.InvariantCulture));
+
+    /// <summary>The same for the fields, which fold one by one.</summary>
+    public string ShowAllFieldsText => _localizer.Get(IsContentExpanded ? "chat.me.collapse" : "chat.me.showAll");
+
+    /// <summary>guard's reasons with its own sentences, a line each; null when guard gave none.</summary>
+    public string? ReasonText => View.ReasonText;
+
+    /// <summary>True when the reasons are a list with bullets.</summary>
+    public bool HasManyReasons => View.Reasons is { Count: > 1 };
+
+    public string UncheckedLabel { get; }
+
+    public string DescriptionLabel { get; }
+
+    public string AllowLabel => View.AllowLabel;
 
     /// <summary>
     /// "這段 session 都允許 &lt;rule&gt;" (allow-for-session): the full text for the tooltip and the accessible name; null
     /// when the prompt offers allow once only (Risky, PowerShell, or no rule).
     /// </summary>
-    public string? AllowSessionLabel { get; }
+    public string? AllowSessionLabel => View.AllowSessionLabel;
 
     /// <summary>The rule alone, as the button shows it in monospace; null with <see cref="AllowSessionLabel"/>.</summary>
-    public string? SessionRuleText { get; }
+    public string? SessionRuleText => View.SessionRuleText;
 
     /// <summary>The button's text before the rule (這段 session 都允許); null with <see cref="AllowSessionLabel"/>.</summary>
-    public string? AllowSessionPrefix { get; }
+    public string? AllowSessionPrefix => AllowSessionLabel is { } label && SessionRuleText is { } rule && label.EndsWith(rule, StringComparison.Ordinal)
+        ? label[..^rule.Length].TrimEnd()
+        : AllowSessionLabel;
 
     public string DenyLabel { get; }
 
-    public bool IsAllowDefault { get; }
+    public bool IsAllowDefault => !IsDenyDefault && !IsUnchecked;
 
-    public bool IsDenyDefault { get; }
+    public bool IsDenyDefault => View.IsDenyDefault;
 
     public string DenyPlaceholder { get; }
 
     public string DenyCancelLabel { get; }
 
     public string DenyConfirmLabel { get; }
+
+    public string CloseLabel { get; }
 
     /// <summary>True while the reason box of 拒絕… is open.</summary>
     [ObservableProperty]
@@ -145,7 +229,7 @@ public sealed partial class PermissionItemViewModel : AgentCardViewModel
     [ObservableProperty]
     private string _denyReason = string.Empty;
 
-    // The item leaves once the hub resolves the request (AnswerPermission resolves it, answered or already gone).
+    // The item leaves once the hub resolves the request, or stays as refused when it was already gone.
     [RelayCommand]
     private void Allow() => _sessions.AnswerPermission(RequestId, PermissionAnswer.AllowOnce);
 
@@ -153,14 +237,18 @@ public sealed partial class PermissionItemViewModel : AgentCardViewModel
     [RelayCommand]
     private void AllowForSession()
     {
-        if (_sessionRule is { } rule)
+        if (SessionRuleText is not null && _ask.SessionRule is { } rule)
         {
             _sessions.AnswerPermission(RequestId, PermissionAnswer.AllowForSession(rule));
         }
     }
 
     [RelayCommand]
-    private void Deny() => IsDenying = true;
+    private void Deny()
+    {
+        HintText = null;
+        IsDenying = true;
+    }
 
     [RelayCommand]
     private void DenyConfirm()
@@ -171,6 +259,17 @@ public sealed partial class PermissionItemViewModel : AgentCardViewModel
 
     [RelayCommand]
     private void DenyCancel() => IsDenying = false;
+
+    [RelayCommand]
+    private void ToggleContent()
+    {
+        HintText = null;
+        IsContentExpanded = !IsContentExpanded;
+    }
+
+    /// <summary>關閉 of a card whose answer was refused.</summary>
+    [RelayCommand]
+    private void Close() => _dismiss(RequestId);
 }
 
 /// <summary>
@@ -309,13 +408,14 @@ public sealed partial class DecisionGroupViewModel : ObservableObject
 
     /// <summary>
     /// Why a send did not reach the agent: the last line of the stderr tail of an app session the send left failed;
-    /// otherwise the agent just did not get it. The 規格 tab's review says it the same way.
+    /// otherwise the agent just did not get it. The 規格 tab's review says it the same way. Without its full stop: the
+    /// sentence it goes into has one.
     /// </summary>
     internal static string FailureReason(RepositoryHome home, string workspaceId, Localizer localizer) =>
         home.State is { } state
         && WorkspaceSessions.Find(state, workspaceId) is { State: AgentSessionState.Failed, StdErrTail: { } tail }
-        && tail.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.Length > 0) is { } line
-            ? line
+        && FailureOutputViewModel.LastLineOf(tail) is { } line
+            ? line.TrimEnd('.', '。')
             : localizer.Get("inbox.send.noAnswer");
 
     /// <summary>One line per answered card in card order, as a send writes them (message-text).</summary>

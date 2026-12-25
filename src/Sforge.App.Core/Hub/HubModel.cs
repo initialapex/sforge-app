@@ -228,6 +228,12 @@ public sealed record HubState(
     /// <summary>The prompts that were withdrawn with an answer begun, until the developer closes them (cancelled-leaves).</summary>
     public IReadOnlyList<CancelledQuestions> CancelledQuestions { get; init; } = [];
 
+    /// <summary>
+    /// The permission prompts whose answer was refused because claude had withdrawn them (refused-in-hub), until 關閉 or
+    /// the end of their session. Nothing waits on them.
+    /// </summary>
+    public IReadOnlyList<PendingPermission> Refused { get; init; } = [];
+
     /// <summary>The agent sessions the app started, in open order.</summary>
     public IReadOnlyList<AgentSessionInfo> Sessions { get; init; } = [];
 

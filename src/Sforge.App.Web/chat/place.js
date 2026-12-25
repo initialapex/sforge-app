@@ -2,7 +2,8 @@
 // The place of the waiting card in use (guards decision): while the pointer or the keyboard focus is on a question or a
 // permission, nothing that arrives by itself moves that card on the screen.
 
-const WAITING = ['permission', 'ask'].map((kind) => `[data-kind="${kind}"]`);
+// A permission whose answer was refused (gone) waits for nothing.
+const WAITING = ['[data-kind="permission"]:not(.gone)', '[data-kind="ask"]'];
 
 /**
  * @param {HTMLElement} stream The scroller that the cards are in.

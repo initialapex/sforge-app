@@ -252,6 +252,14 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     // A merged or released workshop folds every step into one line (finished-design).
     private bool _foldAll;
 
+    private readonly IClipboardService? _clipboard;
+
+    // The failure that Failure shows; the same one keeps its unfolded output over the hub's changes.
+    private (Guid Session, int ExitCode, string? Output)? _failed;
+
+    // The developer opens the page: the cards already there do not arrive by themselves (arrival-guard).
+    private bool _isOpening;
+
     // Keeps the developer's answers; the stops of a live workspace come with the hub's details (stop-data-flow).
     private readonly IReviewStopStore? _stops;
 
@@ -260,7 +268,6 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
 
     // Answers the questions of the cards; null on a page without sessions, which shows none.
     private readonly QuestionDesk? _desk;
-    private readonly IClipboardService? _clipboard;
 
     // The countdown in the banner; each card has its own.
     private readonly Countdowns? _bannerCountdowns;
@@ -341,6 +348,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         IClipboardService? clipboard = null)
     {
         _checkDesk = checkDesk;
+        _clipboard = clipboard;
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(localizer);
         _hub = hub;
@@ -362,7 +370,6 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         _conversations = conversations;
         _closer = closer;
         _stops = stops;
-        _clipboard = clipboard;
         _desk = desk ?? (sessions is null ? null : new QuestionDesk(hub, sessions, time));
         _bannerCountdowns = _desk is null ? null : new Countdowns(_desk, hub, time, localizer);
         Review = new SpecReviewViewModel(hub, reviews, conversations, notifications, chat, localizer, time, stops);
@@ -733,6 +740,10 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
 
     /// <summary>重試 (DetailCloseRetry).</summary>
     public string CloseRetryLabel => _localizer.Get("inbox.close.retry");
+
+    /// <summary>What the failed agent left behind (DetailFailure); null while the agent has not failed.</summary>
+    [ObservableProperty]
+    private FailureOutputViewModel? _failure;
 
     /// <summary>重新啟動 agent (DetailRestart).</summary>
     public string RestartLabel => _localizer.Get("inbox.failed.restart");
@@ -1279,7 +1290,9 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
 
         WorkspaceId = workspaceId;
         ResetActions();
+        _isOpening = true;
         Build(_hub.State);
+        _isOpening = false;
         SelectedTab = tab ?? _workspace?.Phase switch
         {
             "spec" => DetailTab.Spec,
@@ -1442,6 +1455,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             RestartError = null;
         }
 
+        BuildFailure(state, workspace.Id);
         BuildAgentCards(state, workspace.Id, workspace.Branch, req);
         Goal = req.Goal;
         Numbers =
@@ -1551,6 +1565,8 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         _waitingMockup = null;
         Sketch.Clear();
         Banner = null;
+        Failure = null;
+        _failed = null;
         Paused = null;
         _limitReset?.Dispose();
         _limitReset = null;
@@ -1692,6 +1708,30 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         }
     }
 
+    // failure-places: below the banner of a failed agent. A restart that could not even start claude left no output of its
+    // own, so what the agent left before stays; RestartError says what is new.
+    private void BuildFailure(HubState state, string workspaceId)
+    {
+        (Guid, int, string?)? failed = null;
+        if (Banner is { CanDismiss: true } && WorkspaceSessions.Find(state, workspaceId) is { State: AgentSessionState.Failed } session)
+        {
+            failed = session.ExitCode is { } code && !ConversationText.IsStartFailure(code, session.StdErrTail)
+                ? (session.SessionId, code, session.StdErrTail)
+                : state.Transcripts.GetValueOrDefault(session.SessionId)?.Entries.OfType<SessionFailedEntry>()
+                    .LastOrDefault(e => !ConversationText.IsStartFailure(e.ExitCode, e.StdErrTail)) is { } before
+                    ? (session.SessionId, before.ExitCode, before.StdErrTail)
+                    : null;
+        }
+
+        if (failed == _failed)
+        {
+            return;
+        }
+
+        _failed = failed;
+        Failure = failed is var (_, exitCode, output) ? new FailureOutputViewModel(exitCode, output, _localizer, _clipboard) : null;
+    }
+
     private string PausedText(AgentPause pause) =>
         pause.Limit is { } limit ? AgentPauseTexts.Limit(_localizer, _time, limit)
         : _localizer.Get(string.IsNullOrWhiteSpace(pause.Text) ? "wsSummary.now.stoppedSilent" : "wsSummary.now.stoppedSaid");
@@ -1715,14 +1755,32 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         var baseBranch = req.Frontmatter.GetValueOrDefault("base");
         var shown = AgentCards.ToDictionary(c => c.RequestId, StringComparer.Ordinal);
         List<AgentCardViewModel> cards = [];
-        foreach (var pending in state.Permissions.Where(p => p.Ask.SessionId == session.SessionId))
+        var hasNewRefusal = false;
+        foreach (var pending in state.Permissions.Concat(state.Refused).Where(p => p.Ask.SessionId == session.SessionId).OrderBy(p => p.At))
         {
             var item = new PermissionItem(pending, workspaceId);
             var card = shown.GetValueOrDefault(pending.Ask.RequestId) ?? (pending.Ask.Questions is null
-                ? new PermissionItemViewModel(item, _sessions!, _localizer)
+                ? new PermissionItemViewModel(item, _sessions!, _localizer, _time, DismissRefused)
                 : new QuestionItemViewModel(item, _desk!, _hub, _localizer, _time, new MergeTarget(branch, baseBranch), _links));
             card.TimeText = WorkspacesViewModel.Ago(_localizer, _time, pending.At);
+            if (card is PermissionItemViewModel { IsRefused: false } prompt && state.Refused.Contains(pending))
+            {
+                prompt.MarkRefused();
+                hasNewRefusal = !_isOpening;
+            }
+
+            if (hasNewRefusal && card is IArriving moved)
+            {
+                // The second click of a double click on 允許 must not press 關閉, nor a card below that moved with the change.
+                moved.Arrival.Arrive();
+            }
+
             cards.Add(card);
+        }
+
+        if (!_isOpening)
+        {
+            ArrivalClock.Mark(AgentCards, cards);
         }
 
         Collections.Sync(AgentCards, cards);
@@ -1770,6 +1828,9 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             card.Sync(state);
         }
     }
+
+    // 關閉: the prompt leaves this page and the chat panel (refused-in-hub).
+    private void DismissRefused(string requestId) => _hub.Apply(new RefusedPermissionDismissed(requestId, _time.GetUtcNow()));
 
     // 你回答了, or app 已替你回答 <header> 卡 with when it saw the merge (receipt decision); one "header → answer" per question.
     private ReceiptViewModel ReceiptOf(AnsweredQuestions answered, string? baseBranch)

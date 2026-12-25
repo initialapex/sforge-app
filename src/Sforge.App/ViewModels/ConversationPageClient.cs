@@ -26,6 +26,7 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
     private readonly ILinkOpener? _links;
     private readonly IClipboardService? _clipboard;
     private readonly QuestionDesk? _desk;
+    private readonly TimeProvider _time;
     private readonly SynchronizationContext? _context = SynchronizationContext.Current;
     private readonly ITimer? _textTimer;
     private IWebBridge? _page;
@@ -66,6 +67,7 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
         _links = links;
         _clipboard = clipboard;
         _desk = desk ?? (hub is null || sessions is null || time is null ? null : new QuestionDesk(hub, sessions, time));
+        _time = time ?? TimeProvider.System;
         _status = localizer.Get("chatPanel.connecting");
         if (hub is not null && time is not null)
         {
@@ -218,6 +220,9 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
                 break;
             case AnswerMessage answer:
                 _sessions?.AnswerPermission(answer.RequestId, AnswerOf(answer));
+                break;
+            case DismissPermissionMessage dismissed:
+                Hub?.Apply(new RefusedPermissionDismissed(dismissed.RequestId, _time.GetUtcNow()));
                 break;
             case AskAnswerMessage ask when AnswersOf(ask) is { } answers:
                 _desk?.Answer(ask.RequestId, PermissionAnswer.Answered(answers));
@@ -439,7 +444,7 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
         }
 
         return answer.ForSession
-            && Hub?.State.Permissions.FirstOrDefault(p => p.Ask.RequestId == answer.RequestId)?.Ask is { Risk: PermissionRisk.Normal, SessionRule: { } rule }
+            && Hub?.State.Permissions.FirstOrDefault(p => p.Ask.RequestId == answer.RequestId)?.Ask is { Risk: not PermissionRisk.Risky, SessionRule: { } rule }
                 ? PermissionAnswer.AllowForSession(rule)
                 : PermissionAnswer.AllowOnce;
     }

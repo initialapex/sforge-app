@@ -83,6 +83,8 @@
         <Setter Property="FontFamily" Value="{StaticResource App.Font.Mono}" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="TextWrapping" Value="Wrap" />
+        <!-- The Material style stretches the content, which a TextBox without an alignment of its own shows as justified text. -->
+        <Setter Property="TextAlignment" Value="Left" />
         <Setter Property="Padding" Value="8,4" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Line}" />

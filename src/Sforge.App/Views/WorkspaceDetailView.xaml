@@ -926,9 +926,60 @@
                                        AutomationProperties.AutomationId="DetailCloseError" />
                         </Border>
                         <Border Style="{StaticResource BannerStrip}" Visibility="{Binding RestartError, Converter={StaticResource PresenceToVisibilityConverter}}">
-                            <TextBlock FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource App.Brush.Failed}" Text="{Binding RestartError}"
-                                       AutomationProperties.AutomationId="DetailRestartError" />
+                            <TextBlock FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource App.Brush.Failed}" views:LiveText.Text="{Binding RestartError}"
+                                       AutomationProperties.LiveSetting="Assertive" AutomationProperties.AutomationId="DetailRestartError" />
                         </Border>
+                        <!-- What the failed agent left behind (failure-last-line). The strip is not part of the banner's click, so its
+                             text can be selected. -->
+                        <GroupBox Style="{StaticResource AutomationGroup}" MouseDown="OnFailureMouseDown" AutomationProperties.Name="{Binding Failure.LastOutputLabel}"
+                                  Visibility="{Binding Failure, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                  AutomationProperties.AutomationId="DetailFailure">
+                            <Border Style="{StaticResource BannerStrip}">
+                                <StackPanel>
+                                    <views:TextAndActionsPanel MinTextWidth="220">
+                                        <StackPanel VerticalAlignment="Center">
+                                            <WrapPanel>
+                                                <TextBlock Style="{StaticResource App.Mono}" Margin="0,0,10,0" VerticalAlignment="Center" Text="{Binding Failure.ExitCodeText}"
+                                                           AutomationProperties.AutomationId="DetailFailureExitCode" />
+                                                <TextBlock FontSize="13" FontWeight="Medium" VerticalAlignment="Center" Text="{Binding Failure.LastOutputLabel}"
+                                                           Visibility="{Binding Failure.LastLine, Converter={StaticResource PresenceToVisibilityConverter}, FallbackValue=Collapsed}" />
+                                                <TextBlock FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center" Text="{Binding Failure.NoOutputText}"
+                                                           Visibility="{Binding Failure.NoOutputText, Converter={StaticResource PresenceToVisibilityConverter}, FallbackValue=Collapsed}"
+                                                           AutomationProperties.AutomationId="DetailFailureNoOutput" />
+                                            </WrapPanel>
+                                            <!-- At most three lines, so a long one leaves the tab below its room; 顯示更多輸出 has all of it. -->
+                                            <DockPanel x:Name="LastLineFrame" Margin="0,2,0,0" views:Fold.IsScope="True">
+                                                <TextBlock DockPanel.Dock="Right" FontSize="12" VerticalAlignment="Bottom" Text="…"
+                                                           Visibility="{Binding (views:Fold.IsCut), ElementName=LastLineFrame, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                                <TextBox Style="{StaticResource App.CommandBox}" Padding="0" BorderThickness="0" Background="Transparent"
+                                                         Block.LineHeight="15" Block.LineStackingStrategy="BlockLineHeight" views:Fold.Height="45"
+                                                         Text="{Binding Failure.LastLine, Mode=OneWay}"
+                                                         Visibility="{Binding Failure.LastLine, Converter={StaticResource PresenceToVisibilityConverter}, FallbackValue=Collapsed}"
+                                                         AutomationProperties.Name="{Binding Failure.LastOutputLabel}" AutomationProperties.AutomationId="DetailFailureLastLine" />
+                                            </DockPanel>
+                                        </StackPanel>
+                                        <Button Style="{StaticResource MaterialDesignOutlinedButton}" Height="32" Padding="12,0" VerticalAlignment="Center" HorizontalAlignment="Right"
+                                                Foreground="{DynamicResource App.Brush.Ink}" BorderBrush="{DynamicResource App.Brush.Muted}"
+                                                Content="{Binding Failure.ToggleText}" Command="{Binding Failure.ToggleCommand}"
+                                                Visibility="{Binding Failure.Output, Converter={StaticResource PresenceToVisibilityConverter}, FallbackValue=Collapsed}"
+                                                AutomationProperties.AutomationId="DetailFailureOutputToggle" />
+                                    </views:TextAndActionsPanel>
+                                    <StackPanel Margin="0,8,0,0" Visibility="{Binding Failure.IsExpanded, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}">
+                                        <TextBox Style="{StaticResource App.CommandBox}" MaxHeight="240" VerticalScrollBarVisibility="Auto" Background="{DynamicResource App.Brush.Sunken}"
+                                                 Text="{Binding Failure.Output, Mode=OneWay}" IsVisibleChanged="OnFailureOutputShown"
+                                                 AutomationProperties.Name="{Binding Failure.LastOutputLabel}" AutomationProperties.AutomationId="DetailFailureOutput" />
+                                        <WrapPanel Margin="0,6,0,0">
+                                            <Button Style="{StaticResource MaterialDesignOutlinedButton}" Height="32" Padding="12,0" Margin="0,0,10,0"
+                                                    Foreground="{DynamicResource App.Brush.Ink}" BorderBrush="{DynamicResource App.Brush.Muted}"
+                                                    Content="{Binding Failure.CopyLabel}" Command="{Binding Failure.CopyCommand}"
+                                                    AutomationProperties.AutomationId="DetailFailureOutputCopy" />
+                                            <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Margin="0,0,10,0" VerticalAlignment="Center" Text="{Binding Failure.KeptText}" />
+                                            <TextBlock FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" views:LiveText.Text="{Binding Failure.CopyText}" AutomationProperties.LiveSetting="Polite" />
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </GroupBox>
                         </StackPanel>
                     </Border>
                 </GroupBox>
@@ -1164,76 +1215,81 @@
                                 </Style>
                             </Border.Style>
                             <!-- The buttons go below the text when the text would get too narrow beside them (spec-review-layout). -->
-                            <views:TextAndActionsPanel MinTextWidth="270">
-                                <DockPanel VerticalAlignment="Center">
-                                    <materialDesign:PackIcon DockPanel.Dock="Left" Width="20" Height="20" Margin="0,2,10,0" VerticalAlignment="Top">
-                                        <materialDesign:PackIcon.Style>
-                                            <Style TargetType="materialDesign:PackIcon">
-                                                <Setter Property="Kind" Value="FileDocumentEditOutline" />
-                                                <Setter Property="Foreground" Value="{DynamicResource App.Brush.Attention}" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsReviewed}" Value="True">
-                                                        <Setter Property="Kind" Value="SendOutline" />
-                                                        <Setter Property="Foreground" Value="{DynamicResource App.Brush.Muted}" />
-                                                    </DataTrigger>
-                                                    <DataTrigger Binding="{Binding IsApproved}" Value="True">
-                                                        <Setter Property="Kind" Value="CheckCircle" />
-                                                        <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ok}" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </materialDesign:PackIcon.Style>
-                                    </materialDesign:PackIcon>
-                                    <StackPanel VerticalAlignment="Center">
-                                        <TextBlock FontSize="14" FontWeight="Bold" TextWrapping="Wrap" Text="{Binding StopPromptText}"
-                                                   Visibility="{Binding ApproveStateText, Converter={StaticResource PresenceToVisibilityConverter}, ConverterParameter=Invert}"
-                                                   AutomationProperties.AutomationId="SpecReviewPrompt" />
-                                        <TextBlock FontSize="14" FontWeight="Bold" TextWrapping="Wrap" Text="{Binding ApproveStateText}"
-                                                   Visibility="{Binding ApproveStateText, Converter={StaticResource PresenceToVisibilityConverter}}"
-                                                   AutomationProperties.AutomationId="SpecApproveState" />
-                                        <TextBlock Style="{StaticResource App.Muted}" FontSize="13" TextWrapping="Wrap" Margin="0,2,0,0"
-                                                   Text="{Binding StopDetailText}"
-                                                   Visibility="{Binding StopDetailText, Converter={StaticResource PresenceToVisibilityConverter}}" />
-                                    </StackPanel>
-                                </DockPanel>
-                                <!-- Waiting: 下一個要確認, the blocked reason, SpecApprove. Each has its gap on the left and above, so the panel starts
-                                     one gap outside and wrapped rows begin at the edge of the row. -->
-                                <WrapPanel Margin="-12,-8,0,0" VerticalAlignment="Center"
-                                           Visibility="{Binding ApproveStateText, Converter={StaticResource PresenceToVisibilityConverter}, ConverterParameter=Invert}">
-                                    <Button Style="{StaticResource SpecReview.Action}" Height="32" Margin="12,8,0,0"
-                                            Content="{Binding Texts.LowConfidenceNext}" Command="{Binding NextLowConfidenceCommand}"
-                                            Visibility="{Binding LowConfidenceCount, Converter={StaticResource PresenceToVisibilityConverter}}"
-                                            AutomationProperties.AutomationId="LowConfidenceNext" />
-                                    <TextBlock FontSize="13" Margin="12,8,0,0" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="260"
-                                               Foreground="{DynamicResource App.Brush.AttentionSmallText}" Text="{Binding ApproveBlockedText}"
-                                               AutomationProperties.AutomationId="SpecApproveBlocked">
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock">
-                                                <Setter Property="Visibility" Value="Visible" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding ApproveBlockedText}" Value="{x:Null}">
-                                                        <Setter Property="Visibility" Value="Collapsed" />
-                                                    </DataTrigger>
-                                                    <DataTrigger Binding="{Binding IsApproveBlockedLink}" Value="True">
-                                                        <Setter Property="Visibility" Value="Collapsed" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </TextBlock.Style>
-                                    </TextBlock>
-                                    <!-- 還有 N 項待決定 ›: goes to the first Open entry left. -->
-                                    <Button Style="{StaticResource SpecReview.TextAction}" Height="28" Margin="12,8,0,0"
-                                            Content="{Binding ApproveBlockedText}" ContentStringFormat="{}{0} ›" Command="{Binding GoToBlockingCommand}"
-                                            Foreground="{DynamicResource App.Brush.AttentionSmallText}"
-                                            Visibility="{Binding IsApproveBlockedLink, Converter={StaticResource BooleanToVisibilityConverter}}"
-                                            AutomationProperties.Name="{Binding ApproveBlockedText}"
-                                            AutomationProperties.AutomationId="SpecApproveBlockedLink" />
-                                    <Button Style="{StaticResource MaterialDesignRaisedButton}" Height="32" Margin="12,8,0,0"
-                                            Content="{Binding ApproveText}" Command="{Binding ApproveCommand}"
-                                            ToolTip="{Binding ApproveBlockedText}" ToolTipService.ShowOnDisabled="True"
-                                            AutomationProperties.AutomationId="SpecApprove" />
-                                </WrapPanel>
-                            </views:TextAndActionsPanel>
+                            <StackPanel>
+                                <views:TextAndActionsPanel MinTextWidth="270">
+                                    <DockPanel VerticalAlignment="Center">
+                                        <materialDesign:PackIcon DockPanel.Dock="Left" Width="20" Height="20" Margin="0,2,10,0" VerticalAlignment="Top">
+                                            <materialDesign:PackIcon.Style>
+                                                <Style TargetType="materialDesign:PackIcon">
+                                                    <Setter Property="Kind" Value="FileDocumentEditOutline" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.Attention}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsReviewed}" Value="True">
+                                                            <Setter Property="Kind" Value="SendOutline" />
+                                                            <Setter Property="Foreground" Value="{DynamicResource App.Brush.Muted}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding IsApproved}" Value="True">
+                                                            <Setter Property="Kind" Value="CheckCircle" />
+                                                            <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ok}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </materialDesign:PackIcon.Style>
+                                        </materialDesign:PackIcon>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock FontSize="14" FontWeight="Bold" TextWrapping="Wrap" Text="{Binding StopPromptText}"
+                                                       Visibility="{Binding ApproveStateText, Converter={StaticResource PresenceToVisibilityConverter}, ConverterParameter=Invert}"
+                                                       AutomationProperties.AutomationId="SpecReviewPrompt" />
+                                            <TextBlock FontSize="14" FontWeight="Bold" TextWrapping="Wrap" Text="{Binding ApproveStateText}"
+                                                       Visibility="{Binding ApproveStateText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                                       AutomationProperties.AutomationId="SpecApproveState" />
+                                            <TextBlock Style="{StaticResource App.Muted}" FontSize="13" TextWrapping="Wrap" Margin="0,2,0,0"
+                                                       Text="{Binding StopDetailText}"
+                                                       Visibility="{Binding StopDetailText, Converter={StaticResource PresenceToVisibilityConverter}}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <!-- Waiting: 下一個要確認, the blocked reason, SpecApprove. Each has its gap on the left and above, so the panel starts
+                                         one gap outside and wrapped rows begin at the edge of the row. -->
+                                    <WrapPanel Margin="-12,-8,0,0" VerticalAlignment="Center"
+                                               Visibility="{Binding ApproveStateText, Converter={StaticResource PresenceToVisibilityConverter}, ConverterParameter=Invert}">
+                                        <Button Style="{StaticResource SpecReview.Action}" Height="32" Margin="12,8,0,0"
+                                                Content="{Binding Texts.LowConfidenceNext}" Command="{Binding NextLowConfidenceCommand}"
+                                                Visibility="{Binding LowConfidenceCount, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                                AutomationProperties.AutomationId="LowConfidenceNext" />
+                                        <TextBlock FontSize="13" Margin="12,8,0,0" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="260"
+                                                   Foreground="{DynamicResource App.Brush.AttentionSmallText}" Text="{Binding ApproveBlockedText}"
+                                                   AutomationProperties.AutomationId="SpecApproveBlocked">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding ApproveBlockedText}" Value="{x:Null}">
+                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding IsApproveBlockedLink}" Value="True">
+                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <!-- 還有 N 項待決定 ›: goes to the first Open entry left. -->
+                                        <Button Style="{StaticResource SpecReview.TextAction}" Height="28" Margin="12,8,0,0"
+                                                Content="{Binding ApproveBlockedText}" ContentStringFormat="{}{0} ›" Command="{Binding GoToBlockingCommand}"
+                                                Foreground="{DynamicResource App.Brush.AttentionSmallText}"
+                                                Visibility="{Binding IsApproveBlockedLink, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                                AutomationProperties.Name="{Binding ApproveBlockedText}"
+                                                AutomationProperties.AutomationId="SpecApproveBlockedLink" />
+                                        <Button Style="{StaticResource MaterialDesignRaisedButton}" Height="32" Margin="12,8,0,0"
+                                                Content="{Binding ApproveText}" Command="{Binding ApproveCommand}"
+                                                ToolTip="{Binding ApproveBlockedText}" ToolTipService.ShowOnDisabled="True"
+                                                AutomationProperties.AutomationId="SpecApprove" />
+                                    </WrapPanel>
+                                </views:TextAndActionsPanel>
+                                <!-- Beside the button that sends it again (send-error-places). -->
+                                <TextBlock FontSize="13" TextWrapping="Wrap" Margin="0,8,0,0" Foreground="{DynamicResource App.Brush.Error}"
+                                           views:LiveText.Text="{Binding ApproveErrorText}" AutomationProperties.LiveSetting="Assertive" AutomationProperties.AutomationId="SpecApproveError" />
+                            </StackPanel>
                         </Border>
                     </GroupBox>
 
