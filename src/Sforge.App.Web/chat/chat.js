@@ -38,10 +38,15 @@ const place = createPlace(stream, () => followEnd());
 
 const toEnd = () => stream.scrollHeight - stream.scrollTop - stream.clientHeight;
 
+let topBefore = 0;
 function readPinned() {
   const isAtEnd = toEnd() < 40;
-  // What comes below a card that keeps its place is no wish to leave the end; a scroll up is.
-  if (place.read() > 0 || isAtEnd || !place.isHeld()) {
+  // Only a scroll up is a wish to leave the end. What comes below is none, such as the countdown of an answer that was picked
+  // on another screen. The page scrolls by itself while a card keeps its place: there the card has to go down.
+  const wentDown = place.read() > 0;
+  const isUp = place.isHeld() ? wentDown : stream.scrollTop < topBefore;
+  topBefore = stream.scrollTop;
+  if (isAtEnd || isUp) {
     isPinned = isAtEnd;
   }
 }
