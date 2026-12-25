@@ -277,7 +277,7 @@ function showNews(view) {
   const now = entries.get(view.id);
   if (!shown) {
     now?.arrive?.();
-  } else if (shown.arrive && !(isUpdate && view.kind === 'ask') && (now !== shown || now.element.offsetHeight !== height)) {
+  } else if ((shown.arrive ?? now?.arrive) && !(isUpdate && view.kind === 'ask') && (now !== shown || now.element.offsetHeight !== height)) {
     entries.forEach((entry) => entry.arrive?.());
   }
   return isUpdate;
@@ -325,8 +325,8 @@ function focusOn(target) {
     place.free();
     card.scrollIntoView({ block: 'center' });
     if (card.matches('[data-kind="ask"]')) {
-      // The question card: its first option tile.
-      /** @type {HTMLElement | null} */ (card.querySelector('.opt'))?.focus();
+      // The question card: its first option tile, or the line that goes to it.
+      /** @type {HTMLElement | null} */ (card.querySelector('.opt, [data-focus]'))?.focus();
     } else {
       entries.get(Number(/** @type {HTMLElement} */ (card).dataset.entry))?.focus?.();
     }

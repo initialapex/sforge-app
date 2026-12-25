@@ -135,6 +135,30 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
     private static bool IsOfShownRepository(HubState state, AgentSessionInfo session) =>
         state.Others.Count == 0 || state.Owns(session);
 
+    /// <inheritdoc/>
+    public string? LeftRequestId
+    {
+        get;
+        set
+        {
+            if (field == value)
+            {
+                return;
+            }
+
+            var before = field;
+            field = value;
+            SendPrompt(before);
+            SendPrompt(value);
+        }
+    }
+
+    /// <inheritdoc/>
+    public event EventHandler? LeftRequested;
+
+    // A chat without a workspace has no card on the left.
+    protected override string? ShownLeft => _sessionId is null ? LeftRequestId : null;
+
     public string ToggleText { get; }
 
     [ObservableProperty]
@@ -171,6 +195,9 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
     {
         switch (message)
         {
+            case AskLeftMessage left when left.RequestId == ShownLeft:
+                LeftRequested?.Invoke(this, EventArgs.Empty);
+                break;
             case SendMessage send when _sessionId is { } session && send.Conversation == SessionKey(session):
                 // Never throws: SendToSessionAsync of the conversations answers false instead.
                 _ = SendToSessionAsync(session, send);

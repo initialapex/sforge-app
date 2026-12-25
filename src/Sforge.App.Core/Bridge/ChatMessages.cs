@@ -341,6 +341,9 @@ public sealed record AskSendNowMessage(string RequestId) : BridgeMessage;
 /// <summary>From the page: the pointer or the focus came to the countdown, or left it (pause-area).</summary>
 public sealed record AskHoldMessage(string RequestId, bool Held) : BridgeMessage;
 
+/// <summary>From the page: the line of a question that the card on the left asks (<see cref="AskView.LeftText"/>).</summary>
+public sealed record AskLeftMessage(string RequestId) : BridgeMessage;
+
 /// <summary>What the developer chose for one question: the picked labels, and 其他's text when 其他 is picked.</summary>
 public sealed record AskPick(IReadOnlyList<string> Picked, string? Other = null);
 

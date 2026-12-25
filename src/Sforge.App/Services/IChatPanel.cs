@@ -38,6 +38,23 @@ public interface IChatPanel
     void ShowSession(Guid sessionId)
     {
     }
+
+    /// <summary>
+    /// The question that the card of the shown detail page asks: the panel shows only a line for it (chat-one-question).
+    /// Null while no such card shows.
+    /// </summary>
+    string? LeftRequestId
+    {
+        get => null;
+        set { }
+    }
+
+    /// <summary>The developer pressed the line of <see cref="LeftRequestId"/>: the focus goes to its card.</summary>
+    event EventHandler? LeftRequested
+    {
+        add { }
+        remove { }
+    }
 }
 
 /// <summary>Whether the app can start an agent here: Claude Code was found by the environment check.</summary>

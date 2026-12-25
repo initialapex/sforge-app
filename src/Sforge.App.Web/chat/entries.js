@@ -17,7 +17,7 @@ import { renderInto } from './markdown.js';
  */
 
 /** @type {Record<import('../shared/bridge.js').EntryKind, (view: EntryView) => Shown>} */
-const KINDS = { me, agent, tool, permission, ask, answered, line, failure };
+const KINDS = { me, agent, tool, permission, ask: (view) => (view.ask?.leftText ? askLeft(view) : ask(view)), answered, line, failure };
 
 /**
  * The element of a new entry.
@@ -26,7 +26,7 @@ const KINDS = { me, agent, tool, permission, ask, answered, line, failure };
  */
 export function createEntry(view) {
   const shown = KINDS[view.kind](view);
-  shown.element.dataset.id = view.dataId ?? (view.kind === 'ask' && view.ask ? `ask-${view.ask.requestId}` : `entry-${view.id}`);
+  shown.element.dataset.id = view.dataId ?? (view.kind === 'ask' && view.ask && !view.ask.leftText ? `ask-${view.ask.requestId}` : `entry-${view.id}`);
   shown.element.dataset.entry = String(view.id);
   shown.element.dataset.kind = view.kind;
   shown.update(view);
@@ -38,7 +38,7 @@ export function createEntry(view) {
  * @param {EntryView} view
  */
 export function keyOf(view) {
-  return `${view.kind} ${view.permission?.requestId ?? view.ask?.requestId ?? ''}`;
+  return `${view.kind} ${view.permission?.requestId ?? view.ask?.requestId ?? ''}${view.ask?.leftText ? ' left' : ''}`;
 }
 
 // A developer's message longer than this collapses (collapse-when, collapse-chars).
@@ -595,6 +595,27 @@ function createSessionButton(requestId, label, rule, onClick) {
   button.title = label;
   button.ariaLabel = label;
   return button;
+}
+
+/**
+ * The line of a question that the card on the left of the panel asks (chat-one-question): a press goes to that card.
+ * @param {EntryView} first
+ * @returns {Shown}
+ */
+function askLeft(first) {
+  const { requestId } = /** @type {AskView} */ (first.ask);
+  const title = create('span');
+  const place = create('b');
+  const button = createButton('', `ask-left-${requestId}`, () => send({ type: 'ask-left', requestId }), 'left');
+  button.dataset.focus = '';
+  button.append(title, ' · ', place);
+  return {
+    element: create('div', {}, button),
+    update(view) {
+      setText(title, view.ask?.title ?? '');
+      setText(place, view.ask?.leftText ?? '');
+    },
+  };
 }
 
 /**

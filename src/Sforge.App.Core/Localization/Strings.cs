@@ -907,6 +907,7 @@ public static class Strings
         ("ask.headerSep",        "、",                                 ", "),
         ("ask.headersMore",      "{0}等",                              "{0}, …"),
         ("chat.ask.answered",    "你回答了",                           "You answered"),
+        ("chat.ask.left",        "在左邊回答",                         "Answer on the left"),
         ("chat.ask.withdrawn",   "這些問題已取消",                     "These questions were withdrawn"),
         ("chat.ask.toolAnswered", "已回答",                            "Answered"),
         ("chat.ask.toolWithdrawn", "已取消",                           "Withdrawn"),

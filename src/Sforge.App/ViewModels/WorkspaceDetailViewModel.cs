@@ -386,6 +386,18 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             }
         };
         WaitCard = new WaitCardViewModel(localizer);
+        WaitCard.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(WaitCardViewModel.Item))
+            {
+                ShowLeft();
+            }
+        };
+        if (chat is not null)
+        {
+            chat.LeftRequested += (_, _) => WaitCard.RequestFocus();
+        }
+
         Sketch = new SketchTabViewModel(hub, stops, sketches, renderer, conversations, notifications, chat, files, localizer, time, capture);
         Sketch.StopAnswered += (_, _) => ReadStops();
         Sketch.PropertyChanged += (_, e) =>
@@ -449,6 +461,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         set
         {
             field = value;
+            ShowLeft();
             ShowChecks();
             if (!value)
             {
@@ -1877,6 +1890,15 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
 
             _hub.Apply(new DraftSent(id, answers, at) { Repository = home.Repository, Texts = texts });
         });
+    }
+
+    // chat-one-question: the chat beside this page has a line for the question that the card asks.
+    private void ShowLeft()
+    {
+        if (_chat is not null)
+        {
+            _chat.LeftRequestId = IsShown && WaitCard.Item is QuestionItemViewModel question ? question.RequestId : null;
+        }
     }
 
     // The page shows something else now: a countdown that the pointer was on goes on (undo-on-leave).
