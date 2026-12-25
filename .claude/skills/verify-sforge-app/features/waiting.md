@@ -49,6 +49,8 @@ Rules of the matters:
   a hint and 開啟工作區資料夾. A pick is a draft in the hub: it survives a page change, not an app restart. The answers go with
   送出 review as lines `- <slug>（<question>）：<answer>`; a card then reads 已送出，等 agent 收下, after a turn that
   did not take it agent 還沒收下你的答案：… (可以改選), a changed one 已選，待送出.
+- An Open card shows `cause`, `tradeoffs`, `recommend`, `why` and `if-wrong` in the layout of a question card ([ask.md](ask.md)); it has no
+  countdown. 建議 goes to the option with that name, else to the one with that number.
 - An Open entry not written as `- question:` / `- options:` shows its slug and the hint 這題沒有照 req 格式寫….
 - A failure survives an app restart and goes when the agent runs again, with 不用處理, or when the workspace ends.
 - Merged: a workspace in phase pr whose branch has no commit outside the base branch, locally or on the remote after a
@@ -70,7 +72,7 @@ and the banner's in [detail.md](detail.md). The Open cards on 規格:
 
 | AutomationId | What it is |
 |---|---|
-| `InboxCard-<ws>-<slug>` and `InboxCard{Question,Other,OtherText,Why,State,Hint,Locked}-<ws>-<slug>`, `InboxCardOption-<ws>-<slug>-<n>` (n from 0; a text on a read-only card) | A card; State is its chip |
+| `InboxCard-<ws>-<slug>` and `InboxCard{Question,Other,OtherText,Why,State,Hint,Locked}-<ws>-<slug>`, `InboxCardOption-<ws>-<slug>-<n>` (n from 0; a text on a read-only card) | A card; State is its chip. Its other parts (原因, 優點, 依據, …) are named as those of a question card ([ask.md](ask.md)) |
 | `InboxDecisionReadOnlyHint-<ws>`, `InboxDecisionOpenFolder-<ws>` | The read-only hint and its folder button |
 | `MainSnackbarAction` | The action button of a Snackbar message (看對話) |
 
