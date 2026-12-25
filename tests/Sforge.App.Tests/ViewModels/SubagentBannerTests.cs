@@ -54,7 +54,6 @@ public sealed class SubagentBannerTests
         Subagents();
 
         Assert.Equal(BannerState.Paused, page.Banner!.State);
-        Assert.Equal("14.1 Step 14.1", page.Banner.StepText);
     }
 
     [Fact]

@@ -94,9 +94,6 @@ public sealed record BannerViewModel(BannerState State, string StateText, string
     /// <summary>What the app knows of the PR, below the message (DetailBannerDetailText); null when there is nothing to say.</summary>
     public string? DetailText { get; init; }
 
-    /// <summary>"&lt;id&gt; &lt;text&gt;" of the current Progress step, or empty. The banner does not show it.</summary>
-    public string StepText { get; init; } = string.Empty;
-
     /// <summary>"另 N 個答案已送出" while other questions still wait (DetailSentCount); null otherwise.</summary>
     public string? SentCountText { get; init; }
 
@@ -121,9 +118,6 @@ public sealed record BannerViewModel(BannerState State, string StateText, string
 /// one "header → answer" line per question, and for the app's answer <see cref="MergeText"/>.
 /// </summary>
 public sealed record ReceiptViewModel(string RequestId, string TitleText, IReadOnlyList<string> Lines, string? MergeText, bool ByApp);
-
-/// <summary>How many questions of the workspace can be answered now, for who asks for it by <see cref="Key"/> open.</summary>
-public sealed record NumberViewModel(string Key, string Value);
 
 public sealed record OptionViewModel(string Text, bool IsRecommended);
 
@@ -590,9 +584,6 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
 
     [ObservableProperty]
     private string _goal = string.Empty;
-
-    [ObservableProperty]
-    private IReadOnlyList<NumberViewModel> _numbers = [];
 
     /// <summary>What must not be missed; null when there is nothing (DetailExceptions).</summary>
     [ObservableProperty]
@@ -1493,7 +1484,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         UpdateSketchBadge();
 
         OpenGroup = OpenGroupOf(state, workspace, attention, req.Open);
-        Banner = BannerOf(state, workspace, attention, req) with { StepText = ProgressTexts.Current(req.Progress) is { } step ? $"{step.Id} {step.Text}" : string.Empty };
+        Banner = BannerOf(state, workspace, attention, req);
         ShowPaused(workspace.Id, attention);
         ShowPullRequest(state, workspace, attention);
         ShowLastLine(attention.Rule is AttentionRule.Working or AttentionRule.Idle ? _lastLines.Of(state, workspace.Id, attention.Status) : null);
@@ -1521,7 +1512,6 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         BuildAgentCards(state, workspace.Id, workspace.Branch, req);
         _isOpening = false;
         Goal = req.Goal;
-        Numbers = [new("open", open.ToString(CultureInfo.InvariantCulture))];
         ProgressText = ProgressTexts.Line(_localizer, req.Progress);
         Progress = ProgressTexts.Lines(req.Progress, CurrentLineText(Banner.State));
         OpenCards = [.. req.Open.Select(o => OpenCard(o, req.Open))];
@@ -1652,7 +1642,6 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         WaitCard.Clear();
         Receipt = null;
         Goal = string.Empty;
-        Numbers = [];
         Progress = [];
         OpenCards = [];
         OpenGroup = null;

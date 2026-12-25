@@ -63,7 +63,7 @@ internal static class ProgressTexts
         };
 
     // The step in work: the one doing, else the req's next step; null when every step is done.
-    public static StepView? Current(ProgressView progress) =>
+    private static StepView? Current(ProgressView progress) =>
         progress.Steps.FirstOrDefault(s => s.Status == "doing")
         ?? (progress.Next is { } next ? progress.Steps.FirstOrDefault(s => s.Id == next) : null);
 
