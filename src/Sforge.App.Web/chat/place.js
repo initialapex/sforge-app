@@ -6,7 +6,7 @@ const WAITING = ['permission', 'ask'].map((kind) => `[data-kind="${kind}"]`);
 
 /**
  * @param {HTMLElement} stream The scroller that the cards are in.
- * @param {() => void} onFree The pointer has left the stream, and no waiting card has the focus.
+ * @param {() => void} onFree No waiting card has the focus, and the pointer has left the stream or nothing waits there any more.
  */
 export function createPlace(stream, onFree) {
   /** @type {Element | null} The card in use, or the last one while the pointer is still over the stream. */
@@ -44,7 +44,7 @@ export function createPlace(stream, onFree) {
       }
       isHeld = true;
       stream.classList.add('held');
-    } else if (isHeld && !stream.matches(':hover')) {
+    } else if (isHeld && !(stream.matches(':hover') && stream.querySelector(WAITING.join()))) {
       free();
       onFree();
     }
