@@ -29,8 +29,10 @@ stay away meanwhile ([waiting.md](waiting.md)).
   其他 sends (not while an input method composes).
 - A card that came or moved by itself takes no click, Enter, Space or Ctrl+Enter for 0.5 s and says so (`ArrivalGuard`,
   `chat/arrival.js`); 復原 and Esc always work, and what the developer picks is no arrival. It never takes the focus.
-- Nothing that arrives moves the card in use: the panel stays while the pointer or the focus is on a waiting card
-  (`chat/place.js`), and 概要 and 規格 scroll by what the banner grows or shrinks.
+- Nothing that arrives moves the card in use, that is while the pointer or the focus is on a card that takes an answer or a
+  judgement. The panel stays (`chat/place.js`); 概要, 規格 and 驗收 scroll by what the banner grows or shrinks
+  (`WaitingCards`), on 概要 also while an answer counts down. After it they go back, or stay where the developer has scrolled
+  since. Otherwise nothing scrolls and no empty room is left, and a panel at its end follows, also after a pick on 概要.
 - A screen reader hears each start, undo, send, failed send and cancellation once, from the window's `QuestionStatus`,
   never from the page.
 - Answer: `PermissionAnswer.Answered`, sent to claude as `{"behavior":"allow","updatedInput":{...input,"answers":
