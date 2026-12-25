@@ -1521,6 +1521,7 @@
                         </Grid.ColumnDefinitions>
                         <StackPanel>
                             <ItemsControl x:Name="AgentCardList" ItemsSource="{Binding ShownCards}" IsTabStop="False" Focusable="False"
+                                          views:WaitingCards.IsHere="True" Background="Transparent"
                                           GotKeyboardFocus="OnCardFocused" IsKeyboardFocusWithinChanged="OnCardFocusLost">
                                 <ItemsControl.ItemContainerStyle>
                                     <Style TargetType="ContentPresenter">
@@ -2043,7 +2044,8 @@
                                 </Style>
                             </views:VisualItemsControl.Style>
                         </views:VisualItemsControl>
-                        <StackPanel x:Name="ManualChecksArea" Visibility="{Binding ManualChecks, Converter={StaticResource PresenceToVisibilityConverter}}">
+                        <StackPanel x:Name="ManualChecksArea" views:WaitingCards.IsHere="True" Background="Transparent"
+                                    Visibility="{Binding ManualChecks, Converter={StaticResource PresenceToVisibilityConverter}}">
                             <views:VisualItemsControl ItemsSource="{Binding ManualChecks.Cards}" IsTabStop="False" ItemTemplate="{StaticResource ManualCheckCard}" />
                             <ContentControl Content="{Binding ManualChecks}" ContentTemplate="{StaticResource ManualChecksHandoff}" Focusable="False" />
                         </StackPanel>

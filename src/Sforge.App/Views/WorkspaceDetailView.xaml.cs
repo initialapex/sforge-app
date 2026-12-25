@@ -33,10 +33,15 @@ public partial class WorkspaceDetailView : UserControl
 
     // What the last layout showed: a header that changes its height together with it does not do so by itself.
     private object? _shown;
-    private bool _showedCards;
 
-    // How far KeepPlace has scrolled this tab, and the empty room that it needed before and after the page's content.
-    private double _kept;
+    // The card that counted down then.
+    private QuestionItemViewModel? _counting;
+
+    // Where the page was before KeepPlace scrolled it, while it does; where that scroll goes until it is laid out; whether the
+    // developer has scrolled since; and the empty room that it needed before and after the page's content.
+    private double? _home;
+    private double? _target;
+    private bool _hasScrolled;
     private double _roomAbove;
     private double _roomBelow;
 
@@ -45,12 +50,15 @@ public partial class WorkspaceDetailView : UserControl
         InitializeComponent();
         _pageMargin = ScrolledContent.Margin;
         DataContextChanged += OnDataContextChanged;
-        LayoutUpdated += (_, _) => (_shown, _showedCards) = (Shown(), ShowsCards());
+        LayoutUpdated += OnLaidOut;
+        PreviewMouseMove += OnInputMoved;
+        PreviewMouseLeftButtonUp += OnInputMoved;
+        MouseLeave += OnInputMoved;
+        LostKeyboardFocus += OnInputMoved;
     }
 
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
-        ForgetPlace();
         if (e.OldValue is WorkspaceDetailViewModel old)
         {
             old.FocusCardRequested -= OnFocusCard;
@@ -72,11 +80,6 @@ public partial class WorkspaceDetailView : UserControl
     // and back to 收尾 when the answer was no or the close failed.
     private void OnPageChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(WorkspaceDetailViewModel.SelectedTab) or nameof(WorkspaceDetailViewModel.WorkspaceId))
-        {
-            ForgetPlace();
-        }
-
         if (e.PropertyName != nameof(WorkspaceDetailViewModel.CloseStrip) || sender is not WorkspaceDetailViewModel page)
         {
             return;
@@ -266,41 +269,53 @@ public partial class WorkspaceDetailView : UserControl
 
     private FrameworkElement? Shown(string name) => FindName(name) is FrameworkElement { IsVisible: true } element ? element : null;
 
-    // The banner changes its height by itself: a question arrives, or a long answer counts down. The page scrolls by the same
-    // height, so the option under the pointer stays there (guards, layout). A resized window, another tab, another workspace
-    // and the arrival of its details lay out the page anew: there is no place to keep. Before Loaded the bindings settle.
+    // The banner changes its height by itself: a question arrives, or a long answer counts down. While a waiting card is in
+    // use the page scrolls by the same height, so what the pointer or the focus is on stays there (guards, layout). A resized
+    // window, another tab, another workspace and the arrival of its details lay out the page anew: there is no place to keep.
+    // Before Loaded the bindings settle.
     private void OnHeaderSizeChanged(object sender, SizeChangedEventArgs e)
     {
-        if (!IsLoaded || !e.HeightChanged || !Equals(Shown(), _shown))
-        {
-            return;
-        }
-
-        if (ShowsCards() == _showedCards)
+        if (IsLoaded && e.HeightChanged && Equals(Shown(), _shown) && (WaitingCards.AreInUse || IsCountdownShown()))
         {
             KeepPlace(e.NewSize.Height - e.PreviousSize.Height);
         }
-        else
-        {
-            // The first card comes, or the last one goes: 概要 moves with it, and shows its start again.
-            ForgetPlace();
-        }
     }
 
-    private bool ShowsCards() => DataContext is WorkspaceDetailViewModel { SelectedTab: DetailTab.Summary } && AgentCardList.HasItems;
+    // The card that was picked, also on another screen, keeps its place from the start of its countdown to the end of it: also
+    // for the change that an undo makes, when the card counts no more. A card that was sent has no place.
+    private bool IsCountdownShown() => Counting() is not null || (_counting is not null && Cards().Contains(_counting));
+
+    private QuestionItemViewModel? Counting() => Cards().OfType<QuestionItemViewModel>().FirstOrDefault(c => c.Countdown is not null);
+
+    private IEnumerable<object> Cards() => DataContext is WorkspaceDetailViewModel { SelectedTab: DetailTab.Summary } page ? page.ShownCards : [];
 
     private object? Shown() =>
         DataContext is WorkspaceDetailViewModel page ? (RenderSize, page, page.WorkspaceId, page.SelectedTab, page.IsLoading, page.Sketch?.IsFocusMode) : null;
+
+    // Every layout ends here, and with it a countdown, a card that has gone, a resized window and another tab.
+    private void OnLaidOut(object? sender, EventArgs e)
+    {
+        var shown = Shown();
+        if (!Equals(shown, _shown))
+        {
+            FreePlace();
+        }
+
+        (_shown, _counting) = (shown, Counting());
+        FreePlaceWhenUnused();
+    }
 
     // Scrolls the page by the height that the header took. Where the page cannot scroll that far, it gets empty room at its
     // end or its start. The heights are those of the layout that runs: the scroller's own numbers are still the old ones.
     private void KeepPlace(double height)
     {
-        var target = Scroller.VerticalOffset - _roomAbove + height;
+        var offset = _target ?? Scroller.VerticalOffset;
+        _home ??= offset;
+        var target = offset - _roomAbove + height;
         var content = ScrolledContent.DesiredSize.Height - _roomAbove - _roomBelow;
         SetRoom(Math.Max(0, -target), target > 0 ? Math.Max(0, target + Scroller.ActualHeight - content) : 0);
-        Scroller.ScrollToVerticalOffset(target + _roomAbove);
-        _kept += height;
+        _target = target + _roomAbove;
+        Scroller.ScrollToVerticalOffset(_target.Value);
     }
 
     private void SetRoom(double above, double below)
@@ -309,25 +324,56 @@ public partial class WorkspaceDetailView : UserControl
         ScrolledContent.Margin = new Thickness(_pageMargin.Left, _pageMargin.Top + above, _pageMargin.Right, _pageMargin.Bottom + below);
     }
 
-    // Another tab or workspace starts where it would without the kept place.
-    private void ForgetPlace()
+    // A press that takes the focus out of a card must not lose what it is on before the button is up.
+    private void FreePlaceWhenUnused()
     {
-        if (_kept != 0 || _roomAbove != 0 || _roomBelow != 0)
+        if (_home is not null && !WaitingCards.AreInUse && _counting is null && Mouse.LeftButton != MouseButtonState.Pressed)
         {
-            Scroller.ScrollToVerticalOffset(Math.Max(0, Scroller.VerticalOffset - _roomAbove - _kept));
-            SetRoom(0, 0);
-            _kept = 0;
+            FreePlace();
         }
     }
 
-    // The room goes as soon as the developer has scrolled it out of sight.
-    private void OnPageScrolled(object sender, ScrollChangedEventArgs e)
+    // What the pointer and the focus are on is settled only after the event that says they left.
+    private void OnInputMoved(object sender, RoutedEventArgs e)
     {
-        if (e.VerticalChange == 0 || !ReferenceEquals(e.OriginalSource, Scroller))
+        if (_home is not null)
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, FreePlaceWhenUnused);
+        }
+    }
+
+    // The page goes back to where it would be without the kept place, or stays where the developer has scrolled it since.
+    private void FreePlace()
+    {
+        if (_home is not { } home)
         {
             return;
         }
 
+        var to = _hasScrolled ? (_target ?? Scroller.VerticalOffset) - _roomAbove : home;
+        SetRoom(0, 0);
+        (_home, _target, _hasScrolled) = (null, null, false);
+        Scroller.ScrollToVerticalOffset(Math.Max(0, to));
+    }
+
+    private void OnPageScrolled(object sender, ScrollChangedEventArgs e)
+    {
+        if (!ReferenceEquals(e.OriginalSource, Scroller))
+        {
+            return;
+        }
+
+        // A page that becomes shorter scrolls by itself.
+        var isTheirs = e.VerticalChange != 0 && e.ExtentHeightChange == 0 && e.ViewportHeightChange == 0
+            && (_target is not { } target || Math.Abs(e.VerticalOffset - target) > 1);
+        _target = null;
+        if (_home is null || !isTheirs)
+        {
+            return;
+        }
+
+        // The room goes as soon as the developer has scrolled it out of sight, also while the card is still in use.
+        _hasScrolled = true;
         if (_roomBelow > 0 && Scroller.ScrollableHeight - Scroller.VerticalOffset >= _roomBelow)
         {
             SetRoom(_roomAbove, 0);
@@ -335,7 +381,8 @@ public partial class WorkspaceDetailView : UserControl
 
         if (_roomAbove > 0 && Scroller.VerticalOffset >= _roomAbove)
         {
-            Scroller.ScrollToVerticalOffset(Scroller.VerticalOffset - _roomAbove);
+            _target = Scroller.VerticalOffset - _roomAbove;
+            Scroller.ScrollToVerticalOffset(_target.Value);
             SetRoom(0, _roomBelow);
         }
     }

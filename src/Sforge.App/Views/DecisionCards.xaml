@@ -215,7 +215,7 @@
          with its state, 決定 · <slug> and 也在 待決定 ›; orange while it waits, blue once picked, gray once sent. A pick
          here is the pick of the card in 待決定. -->
     <DataTemplate x:Key="DecisionCard.Thread" DataType="{x:Type vm:ThreadDecisionViewModel}">
-        <GroupBox Style="{StaticResource DecisionCard.AutomationGroup}" Margin="0,0,0,6"
+        <GroupBox Style="{StaticResource DecisionCard.AutomationGroup}" Margin="0,0,0,6" views:WaitingCards.IsHere="True"
                   AutomationProperties.AutomationId="{Binding Slug, StringFormat='ThreadDecision-{0}'}"
                   AutomationProperties.Name="{Binding Question, Converter={x:Static md:MarkdownPlainTextConverter.Instance}}">
             <Border CornerRadius="10" BorderThickness="1,1,1,1" Background="{DynamicResource App.Brush.Surface}">
@@ -329,7 +329,7 @@
                 </DockPanel>
             </Border>
 
-            <ItemsControl ItemsSource="{Binding Cards}" IsTabStop="False" Focusable="False"
+            <ItemsControl ItemsSource="{Binding Cards}" IsTabStop="False" Focusable="False" views:WaitingCards.IsHere="True" Background="Transparent"
                           ItemTemplate="{StaticResource DecisionCard}">
                 <ItemsControl.ItemContainerStyle>
                     <Style TargetType="ContentPresenter">
