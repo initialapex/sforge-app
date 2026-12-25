@@ -433,6 +433,11 @@
         <Setter Property="Margin" Value="5,0,0,0" />
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="Opacity" Value="0.85" />
+        <Style.Triggers>
+            <Trigger Property="views:TextAndActionsPanel.IsCompact" Value="True">
+                <Setter Property="Visibility" Value="Collapsed" />
+            </Trigger>
+        </Style.Triggers>
     </Style>
 
     <!-- A question in the overview of several: ✓ or ○, its name and the answer; a click goes to it. -->
@@ -730,9 +735,10 @@
                     </GroupBox>
 
                     <!-- The foot: what the answer does on the left, 送出回答 and 開啟 PR on the right; on a card that sends on its pick
-                         the countdown takes the place of the text. It is as high as the countdown from the start, so the bar never
-                         comes up over the option that was just picked. -->
-                    <views:TextAndActionsPanel MinTextWidth="420" Margin="14,0,14,0">
+                         the countdown takes the place of the text. It is as high as the countdown from the start, and keeps its height
+                         while that runs, so the bar never comes up over the option that was just picked. -->
+                    <views:TextAndActionsPanel MinTextWidth="420" Margin="14,0,14,0"
+                                               HoldsHeight="{Binding Countdown.IsRunning, FallbackValue=False}">
                     <Grid VerticalAlignment="Center">
                         <Grid.Style>
                             <Style TargetType="Grid">
@@ -787,7 +793,8 @@
                                 </TextBlock>
                             </StackPanel>
                         </DockPanel>
-                        <!-- 將送出：X with what is left of the five seconds, 復原 and 立即送出 (undo-on-leave). -->
+                        <!-- 將送出：X with what is left of the five seconds, 復原 and 立即送出 (undo-on-leave). One row of one height at every
+                             width: a long option is cut, and a narrow bar leaves out the keys. -->
                         <GroupBox Style="{StaticResource AgentCard.AutomationGroup}"
                                   Visibility="{Binding Countdown, Converter={StaticResource PresenceToVisibilityConverter}}"
                                   views:CountdownArea.Countdown="{Binding Countdown}"
@@ -795,10 +802,12 @@
                                   AutomationProperties.AutomationId="{views:CardId QuestionCountdown-, Path=RequestId}">
                             <Border BorderThickness="2" CornerRadius="8" BorderBrush="{DynamicResource App.Brush.Attention}" Background="{DynamicResource App.Brush.AttentionBackground}">
                                 <Grid>
-                                    <views:TextAndActionsPanel MinTextWidth="150" Margin="12,0,12,4">
+                                    <views:TextAndActionsPanel MinTextWidth="0" CompactBelow="430" Margin="12,0,12,4">
                                         <StackPanel VerticalAlignment="Center">
-                                            <TextBlock FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource App.Brush.Ink}" Text="{Binding Countdown.Text}" />
-                                            <TextBlock FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource App.Brush.AttentionSmallText}" Text="{Binding Countdown.RemainingText}"
+                                            <TextBlock FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource App.Brush.Ink}"
+                                                       Text="{Binding Countdown.Text}" ToolTip="{Binding Countdown.Text}" />
+                                            <TextBlock FontSize="13" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource App.Brush.AttentionSmallText}"
+                                                       Text="{Binding Countdown.RemainingText}" ToolTip="{Binding Countdown.RemainingText}"
                                                        AutomationProperties.AutomationId="{views:CardId QuestionCountdownText-, Path=RequestId}" />
                                         </StackPanel>
                                         <WrapPanel VerticalAlignment="Center">
