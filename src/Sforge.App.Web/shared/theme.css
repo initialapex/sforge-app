@@ -17,6 +17,7 @@
   --sel: color-mix(in srgb, var(--ink) 7%, transparent);
   --agent: light-dark(#f1f1f0, #202020);
   --need: light-dark(#a8662f, #d9a06c);
+  --need-small: light-dark(#8a5022, #d9a06c);
   --need-bg: light-dark(#f5e9dc, #352718);
   --add: light-dark(#e5eee7, #1b2a1f);
   --add-ink: light-dark(#466f51, #9fc7a8);

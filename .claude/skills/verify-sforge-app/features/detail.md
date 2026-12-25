@@ -19,7 +19,7 @@ tint and a glyph in the state's color: 執行中 blue ▶, 等你 orange !, 停�
 the state word and the message; line 2: phase · "<id> <text>" of the current step (trimmed, absent when every step is
 done) · the update time (failed, terminal waiting or working, finished, idle). At most one of these buttons on the right
 (`DetailBannerAction`), beside it those of a failed or a merged workspace; a mouse click anywhere on the banner but the output of a failed agent runs it, the keyboard uses the button. The first rule
-that applies: a prompt of the app's agent -> 等你 "agent 等你允許：<tool>" (a question: "agent 等你回答 N 個問題：<headers>")
+that applies: a prompt of the app's agent -> 等你 "agent 等你允許：<tool>" (a question: "agent 等你回答 N 個問題：<headers>", or while an answer counts down "N 秒後送出：<option>" with 復原 as its only button)
 「到卡片」 (its card on 概要, see Agent cards); the app's agent failed -> 失敗 "agent 意外結束了，等你處理" 「看記錄」 (the conversation at its end), 「不用處理」 (`DetailDismiss`) and 「重新啟動 agent」 (`DetailRestart`); a
 mockup stop waits -> 等你 "等你審查 mockup v<N>" 「看 mockup」 (the newest waiting version); a spec stop waits -> 等你
 "等你審查規格，準備定稿" (spec-final) or "等你確認 N 個低信心項目" (spec-mid) 「到規格」 (規格 at the first item to
@@ -91,13 +91,12 @@ The prompts the workspace's app session waits on show on 概要 between the tab 
 (`AgentCardList`, max 820 px wide); only the app's session of this workspace, never a finished workshop. Their
 templates are in `Views/AgentCards.xaml`; they are kept in place across hub changes, and an answer here or in the chat settles both.
 
-- Question card ([ask.md](ask.md)): a call with one single-select question sends on the pick (no 送出回答);
-  several questions, multiSelect or 其他 keep 送出回答. A PR / MR card (one question, header exactly `PR` / `MR`, its
+- Question card ([ask.md](ask.md), also its countdown and what stays after a cancellation). A PR / MR card (one question, header exactly `PR` / `MR`, its
   link in the question; `PrCard.Read`) has the link clickable in the question (`DetailQuestionLink-<r>`), 「開啟 PR #n ↗」
   (MR: 「開啟 MR !n ↗」) that only opens it, and the line "在 GitHub 合併後不用回來點：app 看到合併，會替你選「<option 1>」。".
   A `Merge` card's option 1 carries "class A · 兩步": picking it sends nothing and opens the red confirm panel ("會在本機以
   `git merge --no-ff <branch>` …" in mono, "Esc 返回", 返回, 確定合併到 <base>); 返回 or Esc closes it and puts the focus
-  back on option 1; option 2 sends at once.
+  back on option 1; 確定合併 sends at once, option 2 counts down like any other.
 - Permission card, the same in the chat panel, in this order: the kind; why to be careful; what the call does; 「agent 的說明」 (the
   `description` of a Bash or PowerShell call, no heading without one); 拒絕…, 這段 session 都允許 and 允許一次.
   - Risky (guard findings): deny is the default, allow once only. The reason is in the interface language by guard's rule code
@@ -285,9 +284,8 @@ in 待決定 (one hub draft) and goes with 送出 review. Its card in 待決定 
 | `DetailBannerAction`, `DetailBannerOpenCount` | The banner's one button; the "另有 N 項待決定" chip |
 | `DetailPausedText`, `DetailPausedToggle`, `DetailPausedReply`, `DetailPausedSend`, `DetailPausedError` | The stopped strip |
 | `DetailSentCount`, `DetailNotTaken`, `DetailResend`, `DetailResendError` | Sent answers |
-| `AgentCardList`, `DetailQuestion-<r>`, `DetailQuestionKind-<r>`, `DetailQuestionCard-<r>-<q>`, `DetailQuestionState-<r>-<q>`, `DetailQuestionText-<r>-<q>`, `DetailQuestionLink-<r>` | 概要's waiting cards; a question card and its parts (r = request id, q and o from 0) |
-| `DetailQuestionOption-<r>-<q>-<o>`, `DetailQuestionOther-<r>-<q>`, `DetailQuestionOtherText-<r>-<q>`, `DetailQuestionSend-<r>`, `DetailQuestionMissing-<r>`, `DetailQuestionSendError-<r>` | Options (Name = label), 其他, 送出回答 and its texts |
-| `DetailQuestionOpenPrButton-<r>`, `DetailQuestionAutoNote-<r>` | A PR / MR card's 開啟 PR and auto-answer line |
+| `AgentCardList`, `DetailQuestion…` | 概要's waiting cards; the ids of a question card and of a cancelled one are in [ask.md](ask.md) |
+| `DetailBannerCountdown`, `DetailBannerUndo` | The answer that counts down, and its 復原 |
 | `DetailQuestionConfirmPanel-<r>`, `DetailQuestionConfirmNote-<r>`, `DetailQuestionConfirmEsc-<r>`, `DetailQuestionConfirmBack-<r>`, `DetailQuestionConfirm-<r>` | A Merge card's confirm panel |
 | `DetailQuestionAnswered-<r>`, `DetailQuestionAnsweredBy-<r>`, `DetailQuestionAnsweredText-<r>` | The receipt |
 | `DetailPermission-<r>`, `DetailPermissionCommand-<r>`, `DetailPermissionReason-<r>`, `DetailPermissionAllow-<r>`, `DetailPermissionDeny-<r>`, `DetailPermissionDenyReason-<r>`, `DetailPermissionDenyCancel-<r>`, `DetailPermissionDenyConfirm-<r>`, `DetailPermissionAllowSession-<r>` | A permission card |

@@ -25,6 +25,7 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
     private readonly IConversations? _conversations;
     private readonly ILinkOpener? _links;
     private readonly IClipboardService? _clipboard;
+    private readonly QuestionDesk? _desk;
     private readonly TimeProvider _time;
     private readonly SynchronizationContext? _context = SynchronizationContext.Current;
     private readonly ITimer? _textTimer;
@@ -33,6 +34,12 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
     // What the page shows.
     private Transcript? _transcript;
     private HeaderView? _header;
+
+    // The withdrawn questions whose answers the page shows.
+    private IReadOnlyList<CancelledQuestions> _cancelled = [];
+
+    // The prompt whose countdown the pointer or the focus of the page is on; null when it is on none.
+    private string? _heldPrompt;
 
     // Asked for before the page was connected.
     private ChatFocus _waitingFocus;
@@ -48,7 +55,7 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
 
     protected ConversationPageClient(
         ThemeService theme, Localizer localizer, ForgeHub? hub, IAgentSessions? sessions, ILinkOpener? links, TimeProvider? time, IConversations? conversations = null,
-        IClipboardService? clipboard = null)
+        IClipboardService? clipboard = null, QuestionDesk? desk = null)
     {
         ArgumentNullException.ThrowIfNull(localizer);
         _theme = theme;
@@ -59,6 +66,7 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
         _modeChoices = [.. Enum.GetValues<PermissionMode>().Select(m => new PermissionModeChoice(m, ConversationText.ModeName(m, localizer), ConversationText.ModeDetail(m, localizer)))];
         _links = links;
         _clipboard = clipboard;
+        _desk = desk ?? (hub is null || sessions is null || time is null ? null : new QuestionDesk(hub, sessions, time));
         _time = time ?? TimeProvider.System;
         _status = localizer.Get("chatPanel.connecting");
         if (hub is not null && time is not null)
@@ -91,6 +99,7 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
         }
 
         IsConnected = false;
+        ReleaseCountdown();
         _page = bridge;
         _page.MessageReceived += OnPageMessage;
     }
@@ -98,6 +107,7 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
     public void OnLoadFailed(string reason)
     {
         IsConnected = false;
+        ReleaseCountdown();
         Status = Localizer.Format("chatPanel.failed", reason);
     }
 
@@ -124,15 +134,23 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
     protected void SendConversation()
     {
         _heldText = null;
-        if (Hub is null)
+        ReleaseCountdown();
+        if (Hub?.State is not { } state)
         {
             return;
         }
 
-        _transcript = TranscriptOf(Hub.State);
-        _header = Header(Hub.State);
-        Post(new ConversationMessage(_header, [.. (_transcript?.Entries ?? []).Select(e => ConversationText.Entry(e, Localizer))]));
+        _transcript = TranscriptOf(state);
+        _cancelled = state.CancelledQuestions;
+        _header = Header(state);
+        Post(new ConversationMessage(_header, [.. (_transcript?.Entries ?? []).Select(e => ConversationText.Entry(e, Localizer, state))]));
     }
+
+    /// <summary>
+    /// The page is out of sight or shows something else: a countdown that the pointer was on goes on, because the page
+    /// may not say that the pointer left.
+    /// </summary>
+    protected void ReleaseCountdown() => HoldCountdown(null);
 
     /// <summary>Scrolls the page to and focuses <paramref name="focus"/>, once it is connected.</summary>
     protected void RequestFocus(ChatFocus focus)
@@ -175,9 +193,11 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
 
         var before = _transcript;
         _transcript = transcript;
-        foreach (var entry in ChangedEntries(before, transcript, e))
+        var changed = ChangedEntries(before, transcript, e).ToList();
+        changed.AddRange(ChangedCancelled(changed, transcript, state.CancelledQuestions));
+        foreach (var entry in changed.Concat(ChangedQuestions(changed, transcript, e)))
         {
-            SendEntry(entry);
+            SendEntry(entry, state);
         }
 
         SendHeader(state);
@@ -205,10 +225,25 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
                 Hub?.Apply(new RefusedPermissionDismissed(dismissed.RequestId, _time.GetUtcNow()));
                 break;
             case AskAnswerMessage ask when AnswersOf(ask) is { } answers:
-                _sessions?.AnswerPermission(ask.RequestId, PermissionAnswer.Answered(answers));
+                _desk?.Answer(ask.RequestId, PermissionAnswer.Answered(answers));
                 break;
             case AskAnswerMessage:
                 // A question without an answer, or a prompt that is gone: nothing reaches the agent.
+                break;
+            case AskPickMessage pick:
+                _desk?.Pick(pick.RequestId, pick.Question, new QuestionPick(pick.Options, pick.Other));
+                break;
+            case AskUndoMessage undo:
+                _desk?.Undo(undo.RequestId);
+                break;
+            case AskSendNowMessage now:
+                _desk?.Send(now.RequestId);
+                break;
+            case AskHoldMessage hold when hold.Held || hold.RequestId == _heldPrompt:
+                HoldCountdown(hold.Held ? hold.RequestId : null);
+                break;
+            case AskHoldMessage:
+                // A late one of a countdown that was let go already.
                 break;
             case OpenLinkMessage link:
                 _links?.Open(link.Url);
@@ -380,26 +415,24 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
     }
 
     // The answers of a question card by question text (ask-answer-wire); null when the prompt is gone or any question has none.
-    private Dictionary<string, string>? AnswersOf(AskAnswerMessage ask)
+    private IReadOnlyDictionary<string, string>? AnswersOf(AskAnswerMessage ask) =>
+        Hub?.State.Permissions.FirstOrDefault(p => p.Ask.RequestId == ask.RequestId)?.Ask.Questions is { } questions
+            ? QuestionAnswers.Of(questions, [.. ask.Answers.Select(a => AskUserQuestion.AnswerText(a.Picked, a.Other))])
+            : null;
+
+    // The page has one pointer and one focus, so it holds one countdown at most.
+    private void HoldCountdown(string? requestId)
     {
-        var questions = Hub?.State.Permissions.FirstOrDefault(p => p.Ask.RequestId == ask.RequestId)?.Ask.Questions;
-        if (questions is null || ask.Answers.Count != questions.Count)
+        if (_heldPrompt is { } before && before != requestId)
         {
-            return null;
+            _desk?.Hold(before, GetType().Name, false);
         }
 
-        var answers = new Dictionary<string, string>(StringComparer.Ordinal);
-        for (var i = 0; i < questions.Count; i++)
+        _heldPrompt = requestId;
+        if (requestId is not null)
         {
-            if (AskUserQuestion.AnswerText(ask.Answers[i].Picked, ask.Answers[i].Other) is not { } text)
-            {
-                return null;
-            }
-
-            answers[questions[i].Question] = text;
+            _desk?.Hold(requestId, GetType().Name, true);
         }
-
-        return answers;
     }
 
     // 這段 session 都允許 allows with the rule the request offered; a request without one (or gone) is allowed once.
@@ -440,7 +473,39 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
             : after.Entries.Where((entry, at) => before is null || at >= before.Entries.Count || !ReferenceEquals(entry, before.Entries[at]));
     }
 
-    private void SendEntry(TranscriptEntry entry)
+    // 關閉 on withdrawn questions, on any screen, leaves their entry the plain line.
+    private List<TranscriptEntry> ChangedCancelled(IReadOnlyList<TranscriptEntry> changed, Transcript? transcript, IReadOnlyList<CancelledQuestions> now)
+    {
+        var before = _cancelled;
+        _cancelled = now;
+        if (transcript is null || ReferenceEquals(before, now))
+        {
+            return [];
+        }
+
+        var differ = before.Except(now).Concat(now.Except(before)).Select(c => c.Ask.RequestId).ToHashSet(StringComparer.Ordinal);
+        return [.. transcript.Entries.Where(entry => entry is PermissionEntry prompt && differ.Contains(prompt.Ask.RequestId) && !changed.Contains(entry))];
+    }
+
+    // The waiting questions that show something new although their entries are the same: their draft changed, or the text
+    // before them, their background, was completed only now.
+    private static IEnumerable<TranscriptEntry> ChangedQuestions(IReadOnlyList<TranscriptEntry> changed, Transcript? transcript, HubChangedEventArgs e)
+    {
+        var drafts = e.Changes.OfType<QuestionDraftChanged>().Select(c => c.RequestId).ToHashSet(StringComparer.Ordinal);
+        var text = changed.OfType<AgentMessage>().FirstOrDefault(m => m.IsComplete);
+        if (transcript is null || (drafts.Count == 0 && text is null))
+        {
+            return [];
+        }
+
+        var after = text is null ? -1 : transcript.Entries.FindLastIndex(entry => entry.Id == text.Id);
+        return transcript.Entries.Where((entry, at) =>
+            entry is PermissionEntry { Outcome: PermissionOutcome.Waiting, Ask: { Questions: not null } ask }
+            && (drafts.Contains(ask.RequestId) || (text is not null && at > after))
+            && !changed.Contains(entry));
+    }
+
+    private void SendEntry(TranscriptEntry entry, HubState state)
     {
         if (entry is AgentMessage { IsComplete: false } text)
         {
@@ -464,7 +529,7 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
             SendText(held);
         }
 
-        Post(new EntryMessage(ConversationText.Entry(entry, Localizer)));
+        Post(new EntryMessage(ConversationText.Entry(entry, Localizer, state)));
     }
 
     private void SendText(AgentMessage text)
@@ -472,7 +537,7 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
         _heldText = null;
         _textJustSent = true;
         _textTimer?.Change(TextInterval, Timeout.InfiniteTimeSpan);
-        Post(new EntryMessage(ConversationText.Entry(text, Localizer)));
+        Post(new EntryMessage(ConversationText.Entry(text, Localizer, Hub!.State)));
     }
 
     private void SendHeldText()

@@ -59,6 +59,13 @@
     </Window.InputBindings>
 
     <DockPanel x:Name="Root">
+        <!-- What happened to an answer, for a screen reader: read once, seen by nobody. In the window, not in a page: one voice
+             whichever screens show the question. -->
+        <TextBlock Width="1" Height="1" Margin="0,0,-1,0" Opacity="0" DockPanel.Dock="Left" VerticalAlignment="Top" IsHitTestVisible="False"
+                   Text="{Binding QuestionStatus.Text}"
+                   AutomationProperties.LiveSetting="Polite" views:ManualCheckBehavior.Announces="{Binding QuestionStatus.Text}"
+                   AutomationProperties.AutomationId="QuestionStatus" />
+
         <!-- Title bar: the sforge mark, the app name, the opened repository, the model, language and environment
              (APP-18) buttons, and the window buttons. Dark in both themes. Text is caption (drag, double-click, system menu); only buttons take clicks. -->
         <Grid x:Name="TitleBar" DockPanel.Dock="Top" Background="{DynamicResource App.Brush.Bar}" Height="46">

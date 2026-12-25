@@ -229,6 +229,10 @@ public static class InboxReducer
             DraftAnswerSet set => SetAnswer(state, set.WorkspaceId, set.Slug, set.Answer),
             DraftAnswerCleared cleared => SetAnswer(state, cleared.WorkspaceId, cleared.Slug, null),
             DraftSent sent => SetSent(state, sent),
+            QuestionDraftSet set => SetQuestionDraft(state, set.RequestId, _ => set.Draft),
+            QuestionDraftEdited edited => SetQuestionDraft(state, edited.RequestId, edited.Edit),
+            CancelledQuestionsDismissed dismissed => (
+                state with { CancelledQuestions = [.. state.CancelledQuestions.Where(c => c.Ask.RequestId != dismissed.RequestId)] }, []),
             MergesChecked checkedMerges => SetMerged(state with { MergeError = null }, checkedMerges.MergedIds),
             MergeCheckFailed failed => (state with { MergeError = failed.Message }, []),
             _ => throw new ArgumentException($"The inbox does not know the input {input?.GetType().Name}.", nameof(input)),
@@ -324,14 +328,94 @@ public static class InboxReducer
             receipts.Add(new AnsweredQuestions(pending.Ask, answer, resolved.At));
         }
 
+        var (after, changes) = DropQuestionDrafts(state, [pending], resolved.Answer is null, resolved.At);
         return (
-            state with
+            after with
             {
                 Permissions = [.. state.Permissions.Where(p => p != pending)],
                 Receipts = receipts,
                 Refused = resolved.LeavesACard(pending.Ask) ? [.. state.Refused, pending] : state.Refused,
             },
-            [new PermissionRemoved(pending)]);
+            [new PermissionRemoved(pending), .. changes]);
+    }
+
+    // Only a waiting question has a draft. One without any pick is none, so a question that was only looked at leaves nothing.
+    private static (HubState, IReadOnlyList<HubChange>) SetQuestionDraft(HubState state, string requestId, Func<QuestionDraft?, QuestionDraft?> edit)
+    {
+        if (state.Permissions.FirstOrDefault(p => p.Ask.RequestId == requestId)?.Ask.Questions is null)
+        {
+            return (state, []);
+        }
+
+        var before = state.QuestionDrafts.GetValueOrDefault(requestId);
+        var after = edit(before);
+        if (after?.Picks.All(p => p == QuestionPick.None) == true)
+        {
+            after = null;
+        }
+
+        if (after == before)
+        {
+            return (state, []);
+        }
+
+        var drafts = new Dictionary<string, QuestionDraft>(state.QuestionDrafts, StringComparer.Ordinal);
+        if (after is null)
+        {
+            drafts.Remove(requestId);
+        }
+        else
+        {
+            drafts[requestId] = after;
+        }
+
+        return (state with { QuestionDrafts = drafts }, [new QuestionDraftChanged(requestId, before, after)]);
+    }
+
+    /// <summary>
+    /// The drafts of prompts that are over leave with them. Of one that was withdrawn the answers stay as
+    /// <see cref="HubState.CancelledQuestions"/> (cancelled-kept), unless its workspace, which shows them, has ended.
+    /// </summary>
+    internal static (HubState State, IReadOnlyList<HubChange> Changes) DropQuestionDrafts(
+        HubState state, IReadOnlyList<PendingPermission> gone, bool withdrawn, DateTimeOffset at)
+    {
+        var begun = gone.Where(p => state.QuestionDrafts.ContainsKey(p.Ask.RequestId)).ToList();
+        if (begun.Count == 0)
+        {
+            return (state, []);
+        }
+
+        var kept = begun
+            .Where(p => withdrawn && !IsOfEnded(state, p.Ask.SessionId))
+            .Select(p => new CancelledQuestions(p.Ask, state.QuestionDrafts[p.Ask.RequestId] with { Countdown = null, SendError = null }, at))
+            .Where(c => c.Draft.Picks.Any(p => p.HasContent));
+        return (
+            state with
+            {
+                QuestionDrafts = state.QuestionDrafts.Where(d => !begun.Exists(p => p.Ask.RequestId == d.Key)).ToDictionary(StringComparer.Ordinal),
+                CancelledQuestions = [.. state.CancelledQuestions, .. kept],
+            },
+            [.. begun.Select(p => new QuestionDraftChanged(p.Ask.RequestId, state.QuestionDrafts[p.Ask.RequestId], null))]);
+    }
+
+    private static bool IsOfEnded(HubState state, Guid sessionId) =>
+        state.Sessions.FirstOrDefault(s => s.SessionId == sessionId) is { } session
+        && WorkspaceSessions.IsOfEnded((session.Repository is { } repository ? state.In(repository) : null) ?? state, session);
+
+    /// <summary>The withdrawn questions of workspaces of <paramref name="repository"/> that ended leave with them (cancelled-leaves).</summary>
+    internal static HubState DropCancelled(HubState state, string? repository, IEnumerable<string> endedIds)
+    {
+        if (state.CancelledQuestions.Count == 0)
+        {
+            return state;
+        }
+
+        var ended = endedIds.ToHashSet(StringComparer.Ordinal);
+        var sessions = state.Sessions
+            .Where(s => s.WorkspaceId is { } id && ended.Contains(id) && RepositoryPaths.Same(s.Repository ?? state.RepositoryPath, repository))
+            .Select(s => s.SessionId)
+            .ToHashSet();
+        return sessions.Count == 0 ? state : state with { CancelledQuestions = [.. state.CancelledQuestions.Where(c => !sessions.Contains(c.Ask.SessionId))] };
     }
 
     // Its prompts go with it: nobody waits for their answer any more.
@@ -342,9 +426,15 @@ public static class InboxReducer
             : before with { State = AgentSessionState.Failed, ExitCode = ended.ExitCode, StdErrTail = ended.StdErrTail, At = ended.At });
         after = after with { Refused = [.. after.Refused.Where(p => p.Ask.SessionId != ended.SessionId)] };
         var gone = after.Permissions.Where(p => p.Ask.SessionId == ended.SessionId).ToList();
-        return gone.Count == 0
-            ? (after, changes)
-            : (after with { Permissions = [.. after.Permissions.Where(p => p.Ask.SessionId != ended.SessionId)] }, [.. changes, .. gone.Select(p => new PermissionRemoved(p))]);
+        if (gone.Count == 0)
+        {
+            return (after, changes);
+        }
+
+        var (dropped, drafts) = DropQuestionDrafts(after, gone, withdrawn: true, ended.At);
+        return (
+            dropped with { Permissions = [.. after.Permissions.Where(p => p.Ask.SessionId != ended.SessionId)] },
+            [.. changes, .. gone.Select(p => new PermissionRemoved(p)), .. drafts]);
     }
 
     // An update that returns null (an input of a session the hub never saw open) changes nothing.

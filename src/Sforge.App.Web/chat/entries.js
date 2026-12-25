@@ -1,19 +1,19 @@
 // @ts-check
 // The entries of the conversation: one element per entry, updated in place.
 import { send, t } from '../shared/bridge.js';
-import { guardArrival } from './arrival.js';
-import { createCopyButton, setCopy } from './copy.js';
+import { createEarlyHint, guardArrival } from './arrival.js';
+import { ask } from './ask.js';
+import { createCopyButton, createCopyTextButton, setCopy } from './copy.js';
 import { create, createButton, setText, showText } from './dom.js';
 import { renderInto } from './markdown.js';
 
 /** @typedef {import('../shared/bridge.js').EntryView} EntryView */
 /** @typedef {import('../shared/bridge.js').PermissionView} PermissionView */
 /** @typedef {import('../shared/bridge.js').AskView} AskView */
-/** @typedef {import('../shared/bridge.js').AskQuestionView} AskQuestionView */
 /**
  * An entry's element. `focus` puts the focus where reading the card starts; `arrive` says that the card appeared or moved
- * by itself (arrival.js).
- * @typedef {{ element: HTMLElement, update(view: EntryView): void, focus?(): void, arrive?(): void }} Shown
+ * by itself (arrival.js); `dispose` is for what goes on without the element.
+ * @typedef {{ element: HTMLElement, update(view: EntryView): void, focus?(): void, arrive?(): void, dispose?(): void }} Shown
  */
 
 /** @type {Record<import('../shared/bridge.js').EntryKind, (view: EntryView) => Shown>} */
@@ -598,209 +598,6 @@ function createSessionButton(requestId, label, rule, onClick) {
 }
 
 /**
- * AskUserQuestion's question card (mockup ask-card-v1): per question the options as tiles and 其他 with a text box,
- * then one 送出回答 that waits until every question has an answer. The app replaces the card once it is answered.
- * @param {EntryView} first
- * @returns {Shown}
- */
-function ask(first) {
-  const { requestId, questions } = /** @type {AskView} */ (first.ask);
-  const title = create('b', { dataId: `ask-title-${requestId}` });
-  const shownQuestions = questions.map((question, index) => createQuestion(requestId, question, index, refresh));
-  const missing = create('span', { class: 'missing', dataId: `ask-missing-${requestId}` });
-  missing.role = 'status';
-  const sendButton = createButton(t('ask.send'), `ask-send-${requestId}`, trySend, 'btn small pri');
-  const element = create('div', { class: 'ev-ask' }, title, ...shownQuestions.map((shown) => shown.element),
-    create('div', { class: 'a' }, missing, sendButton));
-  element.role = 'group';
-  let isSent = false;
-
-  // Enter anywhere in the card sends; while an input method composes, Enter belongs to it.
-  element.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter' && !event.isComposing && !event.shiftKey && !event.ctrlKey && !event.altKey) {
-      event.preventDefault();
-      trySend();
-    }
-  });
-
-  function refresh() {
-    const count = shownQuestions.filter((shown) => !shown.isAnswered()).length;
-    showText(missing, count > 0 && !isSent ? t('ask.missing', count) : null);
-    sendButton.ariaDisabled = String(count > 0 || isSent);
-  }
-
-  // Before every question has an answer, 送出回答 takes the developer to the first one without.
-  function trySend() {
-    if (isSent) {
-      return;
-    }
-    const open = shownQuestions.find((shown) => !shown.isAnswered());
-    if (open) {
-      open.focusAnswer();
-      return;
-    }
-    isSent = true;
-    send({ type: 'ask-answer', requestId, answers: shownQuestions.map((shown) => shown.answer()) });
-    element.classList.add('sending');
-    setText(sendButton, t('ask.sending'));
-    for (const shown of shownQuestions) {
-      shown.disable();
-    }
-    refresh();
-  }
-
-  refresh();
-  return {
-    element,
-    update(view) {
-      const text = view.ask?.title ?? '';
-      setText(title, text);
-      element.ariaLabel = text;
-    },
-  };
-}
-
-/**
- * One question of the card: a radio group (or check boxes when multiSelect) with 其他 last.
- * @param {string} requestId
- * @param {AskQuestionView} question
- * @param {number} index
- * @param {() => void} onChange
- */
-function createQuestion(requestId, question, index, onChange) {
-  const isMulti = question.multiSelect;
-  const role = isMulti ? 'checkbox' : 'radio';
-  const questionText = create('span', { class: 'qt', text: question.question, dataId: `ask-question-${requestId}-${index}` });
-  questionText.id = `ask-q-${requestId}-${index}`;
-  const head = create('div', { class: 'qh' });
-  if (question.header) {
-    head.append(create('span', { class: 'chiph', text: question.header }));
-  }
-  head.append(questionText);
-  if (isMulti) {
-    head.append(create('span', { class: 'multi', text: t('ask.multi') }));
-  }
-
-  const tiles = question.options.map((option, o) =>
-    createTile(option.label, option.description, `ask-option-${requestId}-${index}-${o}`, role, isMulti));
-  const otherTile = createTile(t('inbox.card.other'), null, `ask-other-${requestId}-${index}`, role, isMulti);
-  const all = [...tiles, otherTile];
-  const options = create('div', { class: 'opts' }, ...all);
-  options.role = isMulti ? 'group' : 'radiogroup';
-  options.setAttribute('aria-labelledby', questionText.id);
-
-  const other = create('input', { class: 'other', dataId: `ask-other-text-${requestId}-${index}` });
-  other.type = 'text';
-  other.placeholder = t('inbox.card.otherPlaceholder');
-  other.ariaLabel = `${t('inbox.card.other')}: ${question.question}`;
-  other.hidden = true;
-  other.addEventListener('input', onChange);
-
-  let isDisabled = false;
-
-  /** @param {HTMLElement} tile */
-  const isChecked = (tile) => tile.ariaChecked === 'true';
-
-  /**
-   * @param {HTMLElement} tile
-   * @param {boolean} focusesOther 其他 takes the focus to its text box, except while arrow keys walk the group.
-   */
-  function pick(tile, focusesOther) {
-    if (isDisabled) {
-      return;
-    }
-    if (isMulti) {
-      tile.ariaChecked = String(!isChecked(tile));
-    } else {
-      for (const each of all) {
-        each.ariaChecked = String(each === tile);
-      }
-    }
-    const wasHidden = other.hidden;
-    other.hidden = !isChecked(otherTile);
-    if (!other.hidden && wasHidden && focusesOther) {
-      other.focus();
-    }
-    rove();
-    onChange();
-  }
-
-  // A radio group is one Tab stop: the picked tile, or the first one.
-  function rove() {
-    if (!isMulti) {
-      const current = all.find(isChecked) ?? all[0];
-      for (const each of all) {
-        each.tabIndex = each === current ? 0 : -1;
-      }
-    }
-  }
-
-  for (const tile of all) {
-    tile.addEventListener('click', () => pick(tile, true));
-  }
-  if (!isMulti) {
-    options.addEventListener('keydown', (event) => {
-      const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
-      const at = all.indexOf(/** @type {HTMLButtonElement} */ (event.target));
-      if (!step || at < 0) {
-        return;
-      }
-      event.preventDefault();
-      const next = all[(at + step + all.length) % all.length];
-      next.focus();
-      pick(next, false);
-    });
-  }
-  rove();
-
-  return {
-    element: create('div', { class: 'q' }, head, options, other),
-    /** 其他 counts only with its text. */
-    isAnswered() {
-      return isChecked(otherTile) ? other.value.trim() !== '' : tiles.some(isChecked);
-    },
-    answer() {
-      return {
-        picked: question.options.filter((_, o) => isChecked(tiles[o])).map((option) => option.label),
-        other: isChecked(otherTile) ? other.value.trim() : null,
-      };
-    },
-    focusAnswer() {
-      (isChecked(otherTile) ? other : all.find(isChecked) ?? all[0]).focus();
-    },
-    disable() {
-      isDisabled = true;
-      for (const each of all) {
-        each.ariaDisabled = 'true';
-      }
-      other.readOnly = true;
-      other.ariaDisabled = 'true';
-    },
-  };
-}
-
-/**
- * A full-width option tile: the dot (a box when multiSelect), the label in bold, the description under it.
- * @param {string} label
- * @param {string | null | undefined} description
- * @param {string} dataId
- * @param {'radio' | 'checkbox'} role
- * @param {boolean} isBox
- */
-function createTile(label, description, dataId, role, isBox) {
-  const dot = create('span', { class: 'dot' });
-  dot.ariaHidden = 'true';
-  const tile = createButton('', dataId, () => {}, isBox ? 'opt box' : 'opt');
-  tile.role = role;
-  tile.ariaChecked = 'false';
-  tile.append(dot, create('span', { class: 'l', text: label }));
-  if (description) {
-    tile.append(create('span', { class: 'd', text: description }));
-  }
-  return tile;
-}
-
-/**
  * The summary that replaces an answered question card: 你回答了, then header -> answer per question.
  * @returns {Shown}
  */
@@ -819,10 +616,44 @@ function answered() {
   };
 }
 
-/** @returns {Shown} */
-function line() {
+/**
+ * @param {EntryView} first
+ * @returns {Shown}
+ */
+function line(first) {
+  if (first.ask) {
+    return withdrawn(first.ask);
+  }
   const element = create('div', { class: 'ev-done' });
   return { element, update: (view) => showTimed(element, view) };
+}
+
+/**
+ * Withdrawn questions whose answers were begun: the line, and what the developer wrote, to read and to copy
+ * (cancelled-kept).
+ * @param {AskView} view
+ * @returns {Shown}
+ */
+function withdrawn({ requestId, title, questions }) {
+  const text = create('p');
+  const heading = create('b', { text: title });
+  // Whoever typed in the card when it went gets the focus here: the rest of the word must not land in the message box.
+  heading.tabIndex = -1;
+  heading.dataset.focus = '';
+  const begun = questions.flatMap((question, index) => question.answer ? [{ ...question, answer: question.answer, index }] : []);
+  const answers = begun.map(({ question, content, answer, index }) => create('div', { class: 'qa', dataId: `ask-cancelled-answer-${requestId}-${index}` },
+    create('div', { class: 'qt', text: content?.question ?? question }), create('div', { class: 'qv', text: answer })));
+  const copy = createCopyTextButton(`ask-copy-answer-${requestId}`, t('ask.copyAnswer'),
+    begun.map(({ question, answer }) => `${question}\n${answer}`).join('\n\n'), t('ask.copied'));
+  const early = createEarlyHint(`ask-early-${requestId}`);
+  copy.addEventListener('click', early.clear);
+  const element = create('div', { class: 'ev-withdrawn' }, text, heading, ...answers, create('div', { class: 'a' }, copy), early.element);
+  return {
+    element,
+    // It takes the place of the card that a press was meant for.
+    arrive: guardArrival(element, early.show),
+    update: (view) => showTimed(text, view),
+  };
 }
 
 /**

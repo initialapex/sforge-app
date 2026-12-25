@@ -185,6 +185,9 @@
             <DataTrigger Binding="{Binding StateKey}" Value="close">
                 <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ok}" />
             </DataTrigger>
+            <DataTrigger Binding="{Binding HasSendError}" Value="True">
+                <Setter Property="Foreground" Value="{DynamicResource App.Brush.Error}" />
+            </DataTrigger>
         </Style.Triggers>
     </Style>
 
@@ -279,8 +282,28 @@
                            Foreground="{Binding Foreground, ElementName=Reason}" Text="{Binding OtherText}" ToolTip="{Binding OtherText}"
                            AutomationProperties.AutomationId="{Binding OtherAutomationId}" />
             </Border>
-            <TextBlock x:Name="Reason" Style="{StaticResource WorkRowReasonText}" Text="{Binding ReasonText}" ToolTip="{Binding ReasonText}"
-                       AutomationProperties.AutomationId="{Binding ReasonAutomationId}" />
+            <!-- While an answer counts down it is what the row says (undo-on-leave). -->
+            <TextBlock x:Name="Reason" AutomationProperties.AutomationId="{Binding ReasonAutomationId}">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock" BasedOn="{StaticResource WorkRowReasonText}">
+                        <Setter Property="Text" Value="{Binding ReasonText}" />
+                        <Setter Property="ToolTip" Value="{Binding ReasonText}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Countdown, Converter={StaticResource PresenceToVisibilityConverter}}" Value="Visible">
+                                <Setter Property="Text">
+                                    <Setter.Value>
+                                        <MultiBinding StringFormat="{}{0} · {1}">
+                                            <Binding Path="Countdown.Text" />
+                                            <Binding Path="Countdown.RemainingText" />
+                                        </MultiBinding>
+                                    </Setter.Value>
+                                </Setter>
+                                <Setter Property="ToolTip" Value="{Binding Countdown.Text}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
             <TextBlock Style="{StaticResource WorkRowLastText}" />
         </DockPanel>
     </DataTemplate>
@@ -318,6 +341,11 @@
 
     <DataTemplate x:Key="WorkRowButtons">
         <StackPanel Orientation="Horizontal">
+            <!-- The countdown stands still while the pointer or the focus is on it. -->
+            <Button Style="{StaticResource RowAction}" Content="{Binding Countdown.UndoLabel}" Command="{Binding Countdown.UndoCommand}"
+                    Visibility="{Binding Countdown, Converter={StaticResource PresenceToVisibilityConverter}}"
+                    views:CountdownArea.Countdown="{Binding Countdown}" AutomationProperties.HelpText="{Binding Countdown.Text}"
+                    AutomationProperties.AutomationId="{Binding UndoAutomationId}" />
             <Button Style="{StaticResource RowAction}" Content="{Binding OpenPrText}" Command="{Binding OpenPrCommand}"
                     Visibility="{Binding OpenPrText, Converter={StaticResource PresenceToVisibilityConverter}}"
                     AutomationProperties.AutomationId="{Binding OpenPrAutomationId}" AutomationProperties.Name="{Binding OpenPrAccessibleName}" />

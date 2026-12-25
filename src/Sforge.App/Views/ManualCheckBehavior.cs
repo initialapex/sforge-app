@@ -211,9 +211,15 @@ public static class ManualCheckBehavior
         if (d is FrameworkElement { IsLoaded: true } element && !string.IsNullOrEmpty(e.NewValue as string)
             && AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
         {
-            // After layout, so the text is there when the reader asks for it.
+            // After layout, so the text is there when the reader asks for it. One that a newer text has replaced by then is not
+            // raised: the reader would read the newer one twice.
             element.Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
-                UIElementAutomationPeer.CreatePeerForElement(element)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged));
+            {
+                if (Equals(GetAnnounces(element), e.NewValue))
+                {
+                    UIElementAutomationPeer.CreatePeerForElement(element)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+                }
+            });
         }
     }
 

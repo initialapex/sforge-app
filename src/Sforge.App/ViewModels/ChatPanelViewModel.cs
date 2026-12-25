@@ -44,8 +44,9 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
         IAgentSessions sessions,
         ILinkOpener links,
         TimeProvider time,
-        IClipboardService? clipboard = null)
-        : base(theme, localizer, hub ?? throw new ArgumentNullException(nameof(hub)), sessions, links, time ?? throw new ArgumentNullException(nameof(time)), conversations, clipboard)
+        IClipboardService? clipboard = null,
+        QuestionDesk? desk = null)
+        : base(theme, localizer, hub ?? throw new ArgumentNullException(nameof(hub)), sessions, links, time ?? throw new ArgumentNullException(nameof(time)), conversations, clipboard, desk)
     {
         ToggleText = localizer.Get("chatPanel.toggle");
         _stateText = localizer.Get("chat.state.none");
@@ -120,6 +121,8 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
 
     [ObservableProperty]
     private bool _isExpanded = true;
+
+    partial void OnIsExpandedChanged(bool value) => ReleaseCountdown();
 
     [RelayCommand]
     private void Toggle() => IsExpanded = !IsExpanded;

@@ -97,6 +97,9 @@ public sealed record BannerViewModel(BannerState State, string StateText, string
 
     public string? OpenCountText { get; init; }
 
+    /// <summary>The countdown of the picked answer (DetailBannerCountdown); null when none runs.</summary>
+    public CountdownViewModel? Countdown { get; init; }
+
     /// <summary>"另 N 個答案已送出" while other questions still wait (DetailSentCount); null otherwise.</summary>
     public string? SentCountText { get; init; }
 
@@ -254,7 +257,8 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     // The failure that Failure shows; the same one keeps its unfolded output over the hub's changes.
     private (Guid Session, int ExitCode, string? Output)? _failed;
 
-    // The developer opens the page: the cards already there do not arrive by themselves (arrival-guard).
+    // The developer opened the page and its first content is still to come: the cards already there do not arrive by
+    // themselves (arrival-guard).
     private bool _isOpening;
 
     // Keeps the developer's answers; the stops of a live workspace come with the hub's details (stop-data-flow).
@@ -262,6 +266,12 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
 
     // The cards of the manual cases, which outlive this page.
     private readonly ManualCheckDesk? _checkDesk;
+
+    // Answers the questions of the cards; null on a page without sessions, which shows none.
+    private readonly QuestionDesk? _desk;
+
+    // The countdown in the banner; each card has its own.
+    private readonly Countdowns? _bannerCountdowns;
 
     // The version of the mockup stop that waits, which the 草圖 badge names; null when none waits.
     private int? _waitingMockup;
@@ -335,6 +345,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         IMockupCapture? capture = null,
         IWorkspaceCloser? closer = null,
         ManualCheckDesk? checkDesk = null,
+        QuestionDesk? desk = null,
         IClipboardService? clipboard = null)
     {
         _checkDesk = checkDesk;
@@ -360,6 +371,8 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         _conversations = conversations;
         _closer = closer;
         _stops = stops;
+        _desk = desk ?? (sessions is null ? null : new QuestionDesk(hub, sessions, time));
+        _bannerCountdowns = _desk is null ? null : new Countdowns(_desk, hub, time, localizer);
         Review = new SpecReviewViewModel(hub, reviews, conversations, notifications, chat, localizer, time, stops);
         Review.StopAnswered += (_, _) => ReadStops();
         Sketch = new SketchTabViewModel(hub, stops, sketches, renderer, conversations, notifications, chat, files, localizer, time, capture);
@@ -410,6 +423,11 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
                     LeaveEnded(_workspace!.Title);
                 }
             }
+            else if (e.Input is ChatEventReceived { Event: AssistantText })
+            {
+                // A text that was still written when the agent asked is the background of its question once it is complete.
+                ShowCards(SyncQuestions(e.State));
+            }
         };
     }
 
@@ -421,6 +439,10 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         {
             field = value;
             ShowChecks();
+            if (!value)
+            {
+                ReleaseCountdowns();
+            }
         }
     }
 
@@ -618,6 +640,15 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     /// permission-in-workshop); empty for a finished workshop.
     /// </summary>
     public ObservableCollection<AgentCardViewModel> AgentCards { get; } = [];
+
+    /// <summary>The questions that were cancelled with an answer begun, until 關閉 (cancelled-leaves).</summary>
+    public ObservableCollection<CancelledQuestionsViewModel> CancelledCards { get; } = [];
+
+    /// <summary>
+    /// <see cref="AgentCards"/> and <see cref="CancelledCards"/> as 概要 shows them: a card keeps its place, also when its
+    /// question is cancelled, and a new one goes below, so none moves under the pointer (shared-guards).
+    /// </summary>
+    public ObservableCollection<object> ShownCards { get; } = [];
 
     /// <summary>The receipt of the session's last answered question, until its next prompt; null otherwise.</summary>
     [ObservableProperty]
@@ -1007,6 +1038,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     public async Task OpenFinishedAsync(string taskId)
     {
         ArgumentException.ThrowIfNullOrEmpty(taskId);
+        ReleaseCountdowns();
         _home = RepositoryHome.Of(_hub);
         _workspace = null;
         _detail = null;
@@ -1235,6 +1267,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     private void OpenAt(string workspaceId, DetailTab? tab)
     {
         ArgumentNullException.ThrowIfNull(workspaceId);
+        ReleaseCountdowns();
         var home = RepositoryHome.Of(_hub);
         if (!IsOpen(home, workspaceId))
         {
@@ -1260,7 +1293,6 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         ResetActions();
         _isOpening = true;
         Build(_hub.State);
-        _isOpening = false;
         SelectedTab = tab ?? _workspace?.Phase switch
         {
             "spec" => DetailTab.Spec,
@@ -1425,6 +1457,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
 
         BuildFailure(state, workspace.Id);
         BuildAgentCards(state, workspace.Id, workspace.Branch, req);
+        _isOpening = false;
         Goal = req.Goal;
         Numbers =
         [
@@ -1539,6 +1572,8 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         _limitReset?.Dispose();
         _limitReset = null;
         AgentCards.Clear();
+        CancelledCards.Clear();
+        ShownCards.Clear();
         Receipt = null;
         Goal = string.Empty;
         Numbers = [];
@@ -1598,6 +1633,10 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             SentCountText = isOpenRule && attention.AnswersInFlight > 0 ? _localizer.Format("wsSummary.now.sentMore", attention.AnswersInFlight) : null,
             NotTakenText = attention.NotTaken.Count > 0 ? _localizer.Get("wsSummary.now.notTaken") : null,
             NotTakenLines = OpenGroup?.NotTakenLines() ?? [],
+            Countdown = WorkspaceSessions.Find(state, workspace.Id) is not { } session ? null : state.Permissions
+                .Where(p => p.Ask.SessionId == session.SessionId)
+                .Select(p => _bannerCountdowns?.Of(state, p.Ask.RequestId, "DetailBannerCountdown"))
+                .FirstOrDefault(c => c is not null),
         };
     }
 
@@ -1699,13 +1738,17 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         : _localizer.Get(string.IsNullOrWhiteSpace(pause.Text) ? "wsSummary.now.stoppedSilent" : "wsSummary.now.stoppedSaid");
 
     // The prompts the workspace's app session waits on, oldest first (card-place, card-scope, permission-in-workshop),
-    // each kept while it waits so its picks and reason box stay; then the receipt of its last answered question.
+    // each kept while it waits so its reason box stays; then the receipt of its last answered question. Beside them stay
+    // the cancelled ones, which wait for nothing (cancelled-leaves).
     private void BuildAgentCards(HubState state, string workspaceId, string branch, ReqView req)
     {
         var session = _sessions is null ? null : WorkspaceSessions.Find(state, workspaceId);
+        Collections.Sync(CancelledCards, [.. CancelledQuestions.In(state, workspaceId).Select(q =>
+            CancelledCards.FirstOrDefault(c => c.RequestId == q.Ask.RequestId) ?? new CancelledQuestionsViewModel(q, _hub, _clipboard, _localizer, _time))]);
         if (session is null)
         {
             AgentCards.Clear();
+            ShowCards([]);
             Receipt = null;
             return;
         }
@@ -1713,40 +1756,72 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         var baseBranch = req.Frontmatter.GetValueOrDefault("base");
         var shown = AgentCards.ToDictionary(c => c.RequestId, StringComparer.Ordinal);
         List<AgentCardViewModel> cards = [];
-        var hasNewRefusal = false;
+        HashSet<object> changed = [];
         foreach (var pending in state.Permissions.Concat(state.Refused).Where(p => p.Ask.SessionId == session.SessionId).OrderBy(p => p.At))
         {
             var item = new PermissionItem(pending, workspaceId);
             var card = shown.GetValueOrDefault(pending.Ask.RequestId) ?? (pending.Ask.Questions is null
                 ? new PermissionItemViewModel(item, _sessions!, _localizer, _time, DismissRefused)
-                : new QuestionItemViewModel(item, _sessions!, _localizer, new MergeTarget(branch, baseBranch), _links));
+                : new QuestionItemViewModel(item, _desk!, _hub, _localizer, _time, new MergeTarget(branch, baseBranch), _links));
             card.TimeText = WorkspacesViewModel.Ago(_localizer, _time, pending.At);
             if (card is PermissionItemViewModel { IsRefused: false } prompt && state.Refused.Contains(pending))
             {
                 prompt.MarkRefused();
-                hasNewRefusal = !_isOpening;
-            }
 
-            if (hasNewRefusal && card is IArriving moved)
-            {
                 // The second click of a double click on 允許 must not press 關閉, nor a card below that moved with the change.
-                moved.Arrival.Arrive();
+                changed.Add(card);
             }
 
             cards.Add(card);
         }
 
-        if (!_isOpening)
-        {
-            ArrivalClock.Mark(AgentCards, cards);
-        }
-
         Collections.Sync(AgentCards, cards);
+        changed.UnionWith(SyncQuestions(state));
+        ShowCards(changed);
         var answered = state.Receipts.FirstOrDefault(r => r.Ask.SessionId == session.SessionId);
         Receipt = answered is null ? null
             : Receipt is { } same && same.RequestId == answered.Ask.RequestId ? same
             : ReceiptOf(answered, baseBranch);
     }
+
+    // What the developer picks, undoes or types changes no card's place, so it is no arrival, wherever it was done.
+    private void ShowCards(IReadOnlyCollection<object> changed)
+    {
+        var cards = AgentCards.Select(c => (Id: c.RequestId, Card: (object)c))
+            .Concat(CancelledCards.Select(c => (Id: c.RequestId, Card: (object)c)))
+            .ToDictionary(c => c.Id, c => c.Card, StringComparer.Ordinal);
+        List<object> wanted = [];
+        foreach (var id in ShownCards.Select(IdOf).Concat(cards.Keys).ToList())
+        {
+            if (cards.Remove(id, out var card))
+            {
+                wanted.Add(card);
+            }
+        }
+
+        if (!_isOpening)
+        {
+            ArrivalClock.Mark(ShownCards, wanted, changed);
+        }
+
+        Collections.Sync(ShownCards, wanted);
+
+        static string IdOf(object card) => card is AgentCardViewModel agent ? agent.RequestId : ((CancelledQuestionsViewModel)card).RequestId;
+    }
+
+    // The page shows something else now: a countdown that the pointer was on goes on (undo-on-leave).
+    private void ReleaseCountdowns()
+    {
+        _bannerCountdowns?.Release();
+        foreach (var card in AgentCards.OfType<QuestionItemViewModel>().ToList())
+        {
+            card.Release();
+        }
+    }
+
+    // The cards whose options moved with it, though the developer did nothing.
+    private List<QuestionItemViewModel> SyncQuestions(HubState state) =>
+        [.. AgentCards.OfType<QuestionItemViewModel>().ToList().Where(card => card.Sync(state))];
 
     // 關閉: the prompt leaves this page and the chat panel (refused-in-hub).
     private void DismissRefused(string requestId) => _hub.Apply(new RefusedPermissionDismissed(requestId, _time.GetUtcNow()));
@@ -1791,11 +1866,11 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     private OpenCardViewModel OpenCard(OpenView entry, IReadOnlyList<OpenView> open)
     {
         var waitsFor = WorkspaceAttention.WaitsFor(entry, open);
-        var recommend = entry.Recommend?.Trim();
+        var content = DecisionFormat.Of(entry);
         return new OpenCardViewModel(
             entry.Name,
             entry.Question ?? string.Empty,
-            [.. entry.Options.Select(o => new OptionViewModel(o, recommend is not null && string.Equals(o.Trim(), recommend, StringComparison.Ordinal)))],
+            [.. content.Options.Select((o, index) => new OptionViewModel(o.Original, content.Recommended == index))],
             entry.Why,
             waitsFor is not null,
             waitsFor is null ? null : _localizer.Format("wsSpec.locked", waitsFor));

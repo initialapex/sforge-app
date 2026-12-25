@@ -134,7 +134,8 @@ public partial class WorkspacesViewModel : ObservableObject
         ICollapsedRepositories? collapsed = null,
         IFileSystem? files = null,
         INotificationService? notifications = null,
-        IFolderOpener? folders = null)
+        IFolderOpener? folders = null,
+        QuestionDesk? desk = null)
     {
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(localizer);
@@ -158,7 +159,7 @@ public partial class WorkspacesViewModel : ObservableObject
         _collapsed = collapsed;
         _files = files;
         _drafts = new(hub.State.RepositoryPath);
-        Actions = new WorkRowActions(hub, localizer, time, () => Build(_hub.State), closer, sessions, links, notifications, folders);
+        Actions = new WorkRowActions(hub, localizer, time, () => Build(_hub.State), closer, sessions, links, notifications, folders, desk);
         Title = localizer.Get("nav.workspaces");
         RefreshLabel = localizer.Get("workspaces.refresh");
         _lead = localizer.Get("workspaces.lead");

@@ -57,14 +57,14 @@ public sealed class DetailQuestionCardTests
         var item = Item(Asks());
 
         Assert.False(item.SendCommand.CanExecute(null));
-        Assert.Equal("還有 2 題沒回答", item.MissingText);
+        Assert.Equal("還有 2 題沒回答：顏色、水果", item.MissingText);
 
         item.Cards[0].Options[1].IsSelected = true;
-        Assert.Equal("還有 1 題沒回答", item.MissingText);
+        Assert.Equal("還有 1 題沒回答：水果", item.MissingText);
 
         // 其他 without text is no answer.
         item.Cards[1].IsOtherSelected = true;
-        Assert.Equal("還有 1 題沒回答", item.MissingText);
+        Assert.Equal("還有 1 題沒回答：水果", item.MissingText);
         Assert.False(item.SendCommand.CanExecute(null));
 
         item.Cards[1].OtherText = "榴槤";

@@ -110,14 +110,15 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
         ILinkOpener links,
         IWorkspaceOpener workspaces,
         INavigationService navigation,
-        IClipboardService? clipboard = null)
+        IClipboardService? clipboard = null,
+        QuestionDesk? desk = null)
         : this(hub, conversations, sessions, transcripts, localizer, time)
     {
         _workspaces = workspaces;
         _navigation = navigation;
 
         // After the list subscribed to the hub: the page reads the rows the list has just rebuilt.
-        Page = new ChatPageViewModel(this, theme, localizer, hub, conversations, sessions, links, time, workspaces, clipboard);
+        Page = new ChatPageViewModel(this, theme, localizer, hub, conversations, sessions, links, time, workspaces, clipboard, desk);
     }
 
     /// <summary>The conversation of the selected row, drawn by the chat web page; null where there is no page.</summary>

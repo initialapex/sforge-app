@@ -3,7 +3,11 @@ using System.Text.Json;
 namespace Sforge.App.Core.Permissions;
 
 /// <summary>One choice of an AskUserQuestion question: the label the answer names, and an optional explanation.</summary>
-public sealed record AskOption(string Label, string? Description);
+public sealed record AskOption(string Label, string? Description)
+{
+    /// <summary>What the option would look like, shown with its line breaks (preview-shown); null without one.</summary>
+    public string? Preview { get; init; }
+}
 
 /// <summary>One question of an AskUserQuestion call: a short header, the question, 2-4 options, and whether several may be picked.</summary>
 public sealed record AskQuestion(string Header, string Question, IReadOnlyList<AskOption> Options, bool MultiSelect);
@@ -75,7 +79,7 @@ public static class AskUserQuestion
                 return null;
             }
 
-            read.Add(new AskOption(label, Text(option, "description")));
+            read.Add(new AskOption(label, Text(option, "description")) { Preview = Text(option, "preview") });
         }
 
         var multi = question.TryGetProperty("multiSelect", out var m) && m.ValueKind == JsonValueKind.True;

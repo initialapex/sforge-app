@@ -1,6 +1,6 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -37,8 +37,8 @@ public partial class AgentCards : ResourceDictionary
         element.SetValue(IdPrefixProperty, value);
     }
 
-    // A control that appears on a click (拒絕原因, the 其他 answer, 確定合併到 of the confirm) takes the focus, so the
-    // developer types or confirms at once. One already shown when the page loads leaves the focus where it is.
+    // A control that appears on a click (拒絕原因) takes the focus, so the
+    // developer types at once. One already shown when the page loads leaves the focus where it is.
     private void OnFocusWhenShown(object sender, DependencyPropertyChangedEventArgs e)
     {
         if (e.NewValue is true && sender is FrameworkElement { IsLoaded: true } element)
@@ -94,7 +94,7 @@ public partial class AgentCards : ResourceDictionary
 
         item.Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
         {
-            if (item.IsVisible && FirstOption(item) is { } option)
+            if (item.IsVisible && DecisionKeys.Options(item).FirstOrDefault() is { } option)
             {
                 option.Focus();
             }
@@ -115,14 +115,28 @@ public partial class AgentCards : ResourceDictionary
         return null;
     }
 
-    private static ToggleButton? FirstOption(DependencyObject root)
+    // The overview goes to a question: its first option, or the picked one, takes the focus, and its card shows from the top.
+    private void OnIndexRow(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: QuestionCardViewModel question } row || ItemOf(row) is not { } item
+            || CardOf(item, "DetailQuestionCard-" + question.Key) is not { } card)
+        {
+            return;
+        }
+
+        var options = DecisionKeys.Options(card).ToList();
+        (options.Find(o => o.IsChecked == true) ?? options[0]).Focus();
+        card.BringIntoView(new Rect(0, 0, card.ActualWidth, Math.Min(card.ActualHeight, 300)));
+    }
+
+    private static FrameworkElement? CardOf(DependencyObject root, string automationId)
     {
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
         {
             var child = VisualTreeHelper.GetChild(root, i);
-            if ((child as ToggleButton ?? FirstOption(child)) is { } option)
+            if ((child is FrameworkElement element && AutomationProperties.GetAutomationId(element) == automationId ? element : CardOf(child, automationId)) is { } card)
             {
-                return option;
+                return card;
             }
         }
 

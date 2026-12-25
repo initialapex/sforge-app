@@ -19,11 +19,19 @@
  * @typedef {{ requestId: string, kindText: string, toolText: string, commandText: string, reasonText?: string | null, isRisky: boolean, isDenyDefault: boolean, allowLabel: string, allowSessionLabel?: string | null, sessionRuleText?: string | null, isCommand: boolean, isUnchecked: boolean, noticeText?: string | null, reasons?: PermissionReason[] | null, descriptionText?: string | null, content?: PermissionContent | null, sendErrorText?: string | null }} PermissionView
  */
 /** @typedef {{ label: string, description?: string | null }} AskOptionView */
-/** @typedef {{ header: string, question: string, multiSelect: boolean, options: AskOptionView[], answer?: string | null }} AskQuestionView `answer` is set on an answered entry. */
+/** @typedef {{ label: string, pros: string[], cons: string[], description?: string | null, isRecommended: boolean, preview?: string | null }} AskOptionContentView */
+/**
+ * What the card of one question shows. `recommendText` is the advice as written when no option can be marked with it, and
+ * `recommendNote` says why; `background` stands in for a missing `cause`; `hintText` says that the format cannot be read.
+ * @typedef {{ question: string, options: AskOptionContentView[], cause?: string | null, background?: string | null, why?: string | null, recommendText?: string | null, recommendNote?: string | null, hintText?: string | null }} AskContentView
+ */
+/** @typedef {{ options: number[], other?: string | null }} AskDraftView The places of the picked options, and 其他's text when 其他 is picked. */
+/** @typedef {{ header: string, question: string, multiSelect: boolean, options: AskOptionView[], answer?: string | null, content?: AskContentView | null, draft?: AskDraftView | null }} AskQuestionView `content` is set while it waits, `answer` afterwards. */
+/** @typedef {{ text: string, endsAt: string, heldSeconds?: number | null }} AskCountdownView `heldSeconds` is what is left while it stands still. */
 /**
  * An AskUserQuestion request: the waiting card (kind ask, `title` is agent 問你 N 個問題) or its summary (kind answered,
- * `title` is 你回答了).
- * @typedef {{ requestId: string, title: string, questions: AskQuestionView[] }} AskView
+ * `title` is 你回答了). A line has it for withdrawn questions whose answers were begun.
+ * @typedef {{ requestId: string, title: string, questions: AskQuestionView[], countdown?: AskCountdownView | null, sendErrorText?: string | null }} AskView
  */
 /**
  * One entry. `argument` is a tool's argument without the tool's name, and `isCommand` says that it is a shell command;
@@ -55,10 +63,10 @@
 /** @typedef {{ type: 'send', workspaceId: string | null, text: string, confirmed: boolean, conversation: string | null }} SendMessage */
 /** @typedef {{ type: 'stop', workspaceId: string | null, conversation: string | null }} StopTurnMessage */
 /** @typedef {{ type: 'answer', requestId: string, allow: boolean, reason: string | null, forSession?: boolean }} AnswerMessage */
-/**
- * The answers to a question card, one per question in order: the picked labels, and 其他's text when 其他 is picked.
- * @typedef {{ type: 'ask-answer', requestId: string, answers: { picked: string[], other: string | null }[] }} AskAnswerMessage
- */
+/** @typedef {{ type: 'ask-pick', requestId: string, question: number, options: number[], other: string | null }} AskPickMessage The pick of one question changed; the app answers with the entry. */
+/** @typedef {{ type: 'ask-undo', requestId: string }} AskUndoMessage */
+/** @typedef {{ type: 'ask-send-now', requestId: string }} AskSendNowMessage Sends the picks that the app has. */
+/** @typedef {{ type: 'ask-hold', requestId: string, held: boolean }} AskHoldMessage The countdown stands still while it is held. */
 /** @typedef {{ type: 'dismiss-permission', requestId: string }} DismissPermissionMessage 關閉 on a card whose answer was refused. */
 /** @typedef {{ type: 'open-link', url: string }} OpenLinkMessage */
 /** @typedef {{ type: 'copy', id: string, text: string }} CopyMessage */
@@ -71,7 +79,7 @@
 /** @typedef {{ type: 'permission-mode-retry', workspaceId: string | null, conversation: string | null }} PermissionModeRetryMessage */
 
 /** @typedef {InitMessage | ThemeMessage | ChatMessage} AppMessage Sent by the app. */
-/** @typedef {ReadyMessage | InitAckMessage | SendMessage | StopTurnMessage | AnswerMessage | AskAnswerMessage | DismissPermissionMessage | OpenLinkMessage | CopyMessage | DraftMessage | RetryMessage | DismissFailureMessage | NewChatMessage | OpenWorkspaceMessage | PermissionModeMessage | PermissionModeRetryMessage} PageMessage Sent by the page. */
+/** @typedef {ReadyMessage | InitAckMessage | SendMessage | StopTurnMessage | AnswerMessage | AskPickMessage | AskUndoMessage | AskSendNowMessage | AskHoldMessage | DismissPermissionMessage | OpenLinkMessage | CopyMessage | DraftMessage | RetryMessage | DismissFailureMessage | NewChatMessage | OpenWorkspaceMessage | PermissionModeMessage | PermissionModeRetryMessage} PageMessage Sent by the page. */
 
 /**
  * The WebView2 channel; undefined when the page is opened in a normal browser.

@@ -7,6 +7,7 @@ import { clearCopyResult, onCopyResult } from './copy.js';
 import { byId, create, createButton, setText, showText } from './dom.js';
 import { createEntry, keyOf, refreshTimes } from './entries.js';
 import { isWebLink } from './markdown.js';
+import { createPlace } from './place.js';
 
 /** @typedef {import('../shared/bridge.js').HeaderView} HeaderView */
 /** @typedef {import('../shared/bridge.js').EntryView} EntryView */
@@ -32,27 +33,65 @@ let header = null;
 // Whether the end was in view before a change; then it stays in view.
 let isPinned = true;
 
+// While a waiting card is in use the page keeps the card's place instead (guards).
+const place = createPlace(stream, () => followEnd());
+
+const toEnd = () => stream.scrollHeight - stream.scrollTop - stream.clientHeight;
+
+let topBefore = 0;
 function readPinned() {
-  isPinned = stream.scrollHeight - stream.scrollTop - stream.clientHeight < 40;
+  const isAtEnd = toEnd() < 40;
+  // Only a scroll up is a wish to leave the end. What comes below is none, such as the countdown of an answer that was picked
+  // on another screen. The page scrolls by itself while a card keeps its place: there the card has to go down.
+  const wentDown = place.read() > 0;
+  const isUp = place.isHeld() ? wentDown : stream.scrollTop < topBefore;
+  topBefore = stream.scrollTop;
+  if (isAtEnd || isUp) {
+    isPinned = isAtEnd;
+  }
 }
 
 // An entry is about to change its height and keeps its own place (keep-place): the list does not follow that change.
 let isPlaceKept = false;
 
-function followEnd() {
-  if (isPlaceKept) {
-    isPlaceKept = false;
-  } else if (isPinned) {
+/** @param {boolean} [isNews] False for a change that the end does not follow. */
+function followEnd(isNews = true) {
+  const wasKept = isPlaceKept;
+  isPlaceKept = false;
+  if (place.take()) {
+    place.keep();
+  } else if (!wasKept && isNews && isPinned) {
     stream.scrollTop = stream.scrollHeight;
   }
 }
 
-// Messages read the position themselves; these two keep it current for a change of the panel's or the box's size.
+// The developer asked for the end, wherever the pointer is.
+function goToEnd() {
+  place.free();
+  isPinned = true;
+  stream.scrollTop = stream.scrollHeight;
+}
+
+// Messages read the position themselves; these keep it current for a change of the panel's or the box's size.
 stream.addEventListener('scroll', readPinned);
-stream.addEventListener('click', readPinned);
-stream.addEventListener('keep-place', () => { isPlaceKept = true; });
-const sizes = new ResizeObserver(followEnd);
+let toEndBefore = 0;
+stream.addEventListener('click', () => { toEndBefore = toEnd(); }, true);
+stream.addEventListener('click', () => {
+  readPinned();
+  if (toEnd() > toEndBefore) {
+    // The click opened something: that stays in view.
+    isPinned = toEnd() < 40;
+  }
+});
+stream.addEventListener('keep-place', () => {
+  isPlaceKept = true;
+  // The entry scrolls the list itself now: where its card is then, is its place.
+  queueMicrotask(() => place.read());
+});
+const sizes = new ResizeObserver(() => followEnd());
 sizes.observe(stream);
+// An entry can change its height without a message, such as a long message that collapses once it is laid out.
+const entrySizes = new ResizeObserver(() => place.keep());
 
 // ---------- the 對話 page's parts ----------
 
@@ -184,45 +223,64 @@ function showNotice() {
   showText(notice, header?.notice);
 }
 
-/** @param {EntryView} view */
+/**
+ * @param {EntryView} view
+ * @returns {boolean} True when it was updated in place.
+ */
 function showEntry(view) {
   const shown = entries.get(view.id);
   if (shown?.key === keyOf(view)) {
     shown.update(view);
-    return;
+    return true;
   }
   const entry = createEntry(view);
   entries.set(view.id, entry);
-  if (entry.arrive) {
+  entrySizes.observe(entry.element, { box: 'border-box' });
+  if (view.permission) {
     // A card gets its last row, 顯示全部, only once it is laid out; its buttons must stay in view.
     sizes.observe(entry.element);
   }
   if (!shown) {
     typing.before(entry.element);
-    return;
+    return false;
   }
   const hadFocus = shown.element.contains(document.activeElement);
+  shown.dispose?.();
+  entrySizes.unobserve(shown.element);
+  if (view.ask) {
+    // The app says what became of a question, on whichever screen it was answered; the log would say it a second time.
+    entry.element.ariaLive = 'off';
+  }
   shown.element.replaceWith(entry.element);
   if (hadFocus) {
-    focusComposer();
+    const target = /** @type {HTMLElement | null} */ (entry.element.querySelector('[data-focus]'));
+    if (target) {
+      target.focus();
+    } else {
+      focusComposer();
+    }
   }
+  return false;
 }
 
 /**
- * An entry that changed by itself. A card that came, and every card when one of them left or changed its height, takes no
- * press for a moment (arrival.js).
+ * An entry that changed. A card that came by itself, and every card when one of them left or changed its height, takes no
+ * press for a moment (arrival.js). A question that stays changes with what the developer picks, here or on another screen:
+ * that is no arrival.
  * @param {EntryView} view
+ * @returns {boolean} True when it was updated in place.
  */
 function showNews(view) {
   const shown = entries.get(view.id);
   const height = shown?.element.offsetHeight;
-  showEntry(view);
+  const isUpdate = showEntry(view);
   const now = entries.get(view.id);
   if (!shown) {
     now?.arrive?.();
-  } else if (shown.arrive && (now !== shown || now.element.offsetHeight !== height)) {
+  } else if (shown.arrive && !(isUpdate && view.kind === 'ask') && (now !== shown || now.element.offsetHeight !== height)) {
     entries.forEach((entry) => entry.arrive?.());
   }
+  return isUpdate;
 }
 
 /**
@@ -233,8 +291,10 @@ function showNews(view) {
 function showConversation(nextHeader, views) {
   const isSame = keyOfHeader(header) === keyOfHeader(nextHeader);
   const kept = new Set(isSame ? views.map((view) => view.id) : []);
-  for (const [id, { element }] of entries) {
+  for (const [id, { element, dispose }] of entries) {
     if (!kept.has(id)) {
+      dispose?.();
+      entrySizes.unobserve(element);
       element.remove();
       entries.delete(id);
     }
@@ -242,15 +302,18 @@ function showConversation(nextHeader, views) {
   if (!isSame) {
     wsCard.remove();
     clearCopyResult();
+    place.free();
   }
   isPinned ||= !isSame;
-  views.forEach(showEntry);
+  views.forEach((view) => showEntry(view));
   showHeader(nextHeader);
 }
 
 /** @param {'none' | 'permission' | 'end' | 'composer'} target */
 function focusOn(target) {
-  isPinned ||= target === 'end';
+  if (target === 'end') {
+    goToEnd();
+  }
   if (target === 'composer') {
     focusComposer();
     return;
@@ -259,6 +322,7 @@ function focusOn(target) {
   const card = target === 'permission'
     && (stream.querySelector('[data-kind="permission"]:not(.gone), [data-kind="ask"]') ?? stream.querySelector('.gone'));
   if (card) {
+    place.free();
     card.scrollIntoView({ block: 'center' });
     if (card.matches('[data-kind="ask"]')) {
       // The question card: its first option tile.
@@ -317,6 +381,7 @@ connect(
       onCopyResult(message.id, message.copied);
       return;
     }
+    let isAskUpdate = false;
     switch (message.type) {
       case 'conversation':
         showConversation(message.header, message.entries);
@@ -324,10 +389,15 @@ connect(
       case 'header':
         showHeader(message.header);
         break;
-      case 'entry':
-        showNews(message.entry);
+      case 'entry': {
+        const isNew = !entries.has(message.entry.id);
+        isAskUpdate = showNews(message.entry) && message.entry.kind === 'ask';
         showNotice();
+        if (isNew && isPinned && message.entry.kind === 'me') {
+          goToEnd();
+        }
         break;
+      }
       case 'focus':
         focusOn(message.target);
         break;
@@ -339,6 +409,7 @@ connect(
         break;
     }
     placeFailureActions();
-    followEnd();
+    // A question card changes under the pointer that picks: its options stay where they are (its countdown is sticky).
+    followEnd(!isAskUpdate);
   },
 );

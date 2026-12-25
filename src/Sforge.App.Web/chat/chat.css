@@ -37,6 +37,11 @@ button[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
 .stream { flex: 1; overflow: auto; scrollbar-gutter: stable; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
 .stream:focus-visible { outline-offset: -2px; }
 .stream > * { flex: none; }
+/* The room that place.js needs to keep a card where it is; the margins take back the gap. The page scrolls itself then. */
+.stream::before, .stream::after { content: ""; flex: none; }
+.stream::before { height: var(--room-above, 0); margin-bottom: -8px; }
+.stream::after { height: var(--room-below, 0); margin-top: -8px; }
+.stream.held { overflow-anchor: none; }
 .empty { margin: 0; padding: 20px; text-align: center; color: var(--mute); font-size: 14px; }
 .typing { font-size: 13px; color: var(--mute); }
 
@@ -121,32 +126,79 @@ button[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
   .ev-perm .kv dt { padding-bottom: 0; }
 }
 
-/* AskUserQuestion's question card (ask-card-v1): the permission card's frame, at most 720px wide on the 對話 page. */
+/* AskUserQuestion's question card (decision-card-v1): the permission card's frame, at most 720px wide on the 對話 page,
+   with one card per question in it. */
 .ev-ask { max-width: 720px; border: 1px solid var(--need); background: var(--need-bg); border-radius: 10px; padding: 8px 10px; font-size: 14px; overflow-wrap: anywhere; }
 .ev-ask > b { display: block; }
-.ev-ask .q { margin-top: 8px; padding-top: 8px; border-top: 1px solid color-mix(in srgb, var(--need) 35%, transparent); }
-.ev-ask .q:first-of-type { border-top: 0; padding-top: 0; }
-.ev-ask .qh { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
-.ev-ask .chiph { flex: none; font-size: 12px; font-weight: 700; border-radius: 4px; padding: 0 6px; background: var(--surface); border: 1px solid var(--need); color: var(--need); line-height: 20px; }
-.ev-ask .qt { font-weight: 700; }
-.ev-ask .multi { font-size: 12px; color: var(--mute); }
-.ev-ask .opts { display: grid; gap: 6px; margin-top: 6px; }
-/* An option tile: the dot (a box when multiSelect), the label in bold, the description under it; both wrap. */
-.ev-ask .opt { display: grid; grid-template-columns: 18px 1fr; gap: 0 8px; align-items: start; text-align: left; width: 100%; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); line-height: 1.5; }
-.ev-ask .opt:hover { border-color: var(--ink); }
-.ev-ask .opt[aria-checked="true"] { border: 2px solid var(--ink); padding: 5px 9px; }
+.ev-ask .q { margin-top: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); container-type: inline-size; }
+.ev-ask .qh { display: flex; gap: 8px; align-items: center; padding: 5px 10px; border-bottom: 1px solid var(--line); }
+.ev-ask .name { flex: 1; font: 700 13px/1.5 "Roboto Mono", Consolas, "Microsoft JhengHei UI", monospace; }
+.ev-ask .multi { flex: none; font-size: 12px; color: var(--mute); }
+.ev-ask .q .state { flex: none; padding: 0 6px; border-radius: 4px; background: var(--need-bg); color: var(--need-small); font-size: 12px; }
+.ev-ask .body { padding: 8px 10px 10px; }
+.ev-ask .labelled { color: var(--mute); white-space: pre-line; }
+.ev-ask .labelled b, .ev-ask .advice b { margin-right: 6px; color: var(--ink); }
+.ev-ask .clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.ev-ask .qt { margin: 4px 0 8px; font-size: 15px; font-weight: 700; line-height: 1.5; white-space: pre-line; }
+.ev-ask .note { color: var(--mute); font-size: 13px; }
+.ev-ask .link { border: 0; background: none; padding: 3px 0; font-size: 13px; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
+.ev-ask .link:hover { text-decoration-thickness: 2px; }
+.ev-ask .opts { display: grid; gap: 6px; margin: 6px 0; }
+/* An option tile: the button with the dot (a box when multiSelect), the label and what speaks for and against it; its
+   preview is outside the button. */
+.ev-ask .tile { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.ev-ask .tile:hover { border-color: var(--ink); }
+.ev-ask .tile:has(> [aria-checked="true"]) { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.ev-ask .opt { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 0 8px; align-items: start; text-align: left; width: 100%; padding: 6px 10px; border: 0; border-radius: 8px; background: none; line-height: 1.5; }
 .ev-ask .opt .dot { margin-top: 4px; width: 14px; height: 14px; border: 2px solid var(--mute); border-radius: 50%; display: grid; place-items: center; }
 .ev-ask .opt[aria-checked="true"] .dot { border-color: var(--ink); }
 .ev-ask .opt[aria-checked="true"] .dot::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--ink); }
 .ev-ask .opt.box .dot { border-radius: 3px; }
 .ev-ask .opt.box[aria-checked="true"] .dot { background: var(--ink); }
 .ev-ask .opt.box[aria-checked="true"] .dot::after { content: "\2713" / ""; width: auto; height: auto; border-radius: 0; background: none; color: var(--on-pri); font: 700 10px/1 sans-serif; }
-.ev-ask .opt .l { font-weight: 700; }
-.ev-ask .opt .d { grid-column: 2; font-size: 13px; color: var(--mute); line-height: 1.5; }
-.ev-ask .other { margin-top: 6px; width: 100%; font: inherit; line-height: 1.5; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
-.ev-ask .a { display: flex; flex-wrap: wrap; gap: 6px 10px; justify-content: flex-end; align-items: center; margin-top: 10px; }
-.ev-ask .missing { flex: 1; font-size: 13px; color: var(--mute); }
-.ev-ask.sending .opt, .ev-ask.sending .other { opacity: .6; pointer-events: none; }
+.ev-ask .l { font-weight: 700; }
+.ev-ask .rec { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 4px; background: var(--add); color: var(--add-ink); font-size: 12px; }
+.ev-ask .d { display: block; color: var(--mute); font-size: 13px; white-space: pre-line; }
+.ev-ask .sides { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 20px; margin-top: 2px; font-size: 13px; }
+@container (max-width: 540px) { .ev-ask .sides { grid-template-columns: 1fr; } }
+.ev-ask :is(.pro, .con) { display: grid; grid-template-columns: minmax(2.6em, max-content) minmax(0, 1fr); gap: 0 8px; align-items: start; }
+.ev-ask :is(.pro, .con) em { font-style: normal; }
+.ev-ask .pro em { color: var(--add-ink); }
+.ev-ask .con em { color: var(--del-ink); }
+.ev-ask .item { display: block; }
+.ev-ask .tile > .link { margin: 0 10px 5px 32px; }
+.ev-ask pre { max-height: 260px; margin: 0 10px 10px 32px; padding: 8px 10px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--sunk); font: 12px/1.45 "Roboto Mono", Consolas, monospace; white-space: pre; }
+.ev-ask .other { display: block; width: calc(100% - 42px); margin: 0 10px 10px 32px; font: inherit; line-height: 1.5; color: var(--ink); background: var(--surface); border: 1px solid var(--mute); border-radius: 6px; padding: 4px 8px; }
+.ev-ask .advice { margin: 8px 0; padding: 6px 10px; border: 1px solid var(--line); border-left: 4px solid var(--mute); border-radius: 6px; white-space: pre-line; }
+/* What every question has as its answer now; a line goes to its question. */
+.ev-ask .index { margin-top: 8px; padding: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--sunk); }
+.ev-ask .to { display: grid; grid-template-columns: 16px minmax(72px, 120px) minmax(0, 1fr); gap: 6px; width: 100%; padding: 4px 6px; border: 0; border-radius: 4px; background: none; font-size: 13px; text-align: left; }
+.ev-ask .to:hover { background: var(--sel); }
+.ev-ask .to.open span:last-child { color: var(--need-small); font-weight: 700; }
+/* The last row: 送出回答, or the countdown in its place, which stays in view while a long card scrolls. */
+.ev-ask .foot { display: contents; }
+.ev-ask .senderr { margin: 8px 0 0; color: var(--del-ink); font-size: 13px; }
+.ev-ask .a { display: flex; flex-wrap: wrap; gap: 6px 10px; justify-content: flex-end; align-items: center; min-height: 40px; margin-top: 8px; }
+.ev-ask .missing { flex: 1 1 140px; font-size: 13px; color: var(--mute); }
+.ev-ask .count { position: sticky; bottom: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin-top: 8px; padding: 6px 10px 9px; border: 2px solid var(--need); border-radius: 8px; background: var(--need-bg); overflow: hidden; }
+.ev-ask .what { flex: 1 1 140px; }
+.ev-ask .sec { display: block; color: var(--need-small); font-size: 13px; }
+.ev-ask .count small { margin-left: 4px; font-size: 11px; opacity: .8; }
+.ev-ask .meter { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--need); }
+/* An option that gets the focus must not lie under the countdown: its height, the stream's padding, and the outline. */
+.ev-ask:has(.count:not([hidden])) :is(.opt, .link, pre) { scroll-margin-bottom: calc(var(--bar-height, 110px) + 16px); }
+.ev-ask.sending :is(.opt, .other) { opacity: .6; pointer-events: none; }
+/* Withdrawn questions with the answers that were begun. */
+.ev-withdrawn { max-width: 720px; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 14px; background: var(--sunk); overflow-wrap: anywhere; }
+.ev-withdrawn p { margin: 0; font-size: 12px; color: var(--mute); text-align: center; }
+.ev-withdrawn b { outline: 0; }
+.ev-withdrawn .qa { margin-top: 6px; padding: 6px 10px; border: 1px solid var(--line); border-left: 4px solid var(--mute); border-radius: 6px; background: var(--surface); }
+.ev-withdrawn .qt { color: var(--mute); font-size: 13px; white-space: pre-line; }
+.ev-withdrawn .qv { font-weight: 700; white-space: pre-wrap; }
+.ev-withdrawn .a { display: flex; justify-content: flex-end; margin-top: 8px; }
+/* The early press hint is in sight wherever the card is, and lets the next press through to what it covers. */
+p.early { position: sticky; bottom: 0; z-index: 2; margin: 6px 0 0; padding: 2px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--mute); font-size: 13px; text-align: right; pointer-events: none; }
+.ev-ask:has(.count:not([hidden])) .early { bottom: calc(var(--bar-height, 110px) + 4px); }
 /* The answered summary that replaces the card. */
 .ev-asked { max-width: 720px; border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; font-size: 13px; background: var(--sunk); overflow-wrap: anywhere; }
 .ev-asked .k { color: var(--mute); }

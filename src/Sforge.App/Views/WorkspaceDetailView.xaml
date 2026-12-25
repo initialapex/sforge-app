@@ -552,7 +552,7 @@
         <!-- The header leaves the tab's content at least 80 px (the margins that cancel out): in a window too small for both the
              header scrolls. -->
         <Border DockPanel.Dock="Top" Margin="0,0,0,80" BorderBrush="{DynamicResource App.Brush.Line}" BorderThickness="0,0,0,1">
-            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" AutomationProperties.AutomationId="DetailHeader">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" SizeChanged="OnHeaderSizeChanged" AutomationProperties.AutomationId="DetailHeader">
             <ScrollViewer.Resources>
                 <Style TargetType="ScrollBar" BasedOn="{StaticResource App.ThinScrollBar}" />
             </ScrollViewer.Resources>
@@ -609,7 +609,8 @@
                             <Binding Path="Banner.Text" />
                         </MultiBinding>
                     </AutomationProperties.Name>
-                    <Border x:Name="BannerBox" CornerRadius="10" BorderThickness="5,0,0,0" Padding="14,10,12,10">
+                    <Border x:Name="BannerBox" CornerRadius="10" BorderThickness="5,0,0,0" Padding="14,10,12,10"
+                            views:CountdownArea.Countdown="{Binding Banner.Countdown}">
                         <Border.InputBindings>
                             <MouseBinding MouseAction="LeftClick" Command="{Binding RunBannerActionCommand}" />
                         </Border.InputBindings>
@@ -678,7 +679,32 @@
                                     </TextBlock>
                                 </Border>
                                 <StackPanel VerticalAlignment="Center">
-                                    <WrapPanel>
+                                    <Grid>
+                                    <!-- While an answer counts down, line 1 says so in the place that the message keeps. The whole answer
+                                         shows, also a long one in a narrow window: the banner grows at the start and not again (the
+                                         unseen text keeps the room of the longest wording), and OnHeaderSizeChanged keeps the options
+                                         where they are. -->
+                                    <WrapPanel VerticalAlignment="Top"
+                                               Visibility="{Binding Banner.Countdown, Converter={StaticResource PresenceToVisibilityConverter}}">
+                                        <TextBlock FontSize="13" FontWeight="Bold" Margin="0,0,10,0" VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource App.Brush.AttentionSmallText}" Text="{Binding Banner.StateText}" />
+                                        <Grid VerticalAlignment="Center" TextElement.FontSize="16" TextElement.FontWeight="Medium">
+                                            <TextBlock Visibility="Hidden" TextWrapping="Wrap" Text="{Binding Banner.Countdown.BannerRoomText}" />
+                                            <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource App.Brush.Ink}" Text="{Binding Banner.Countdown.BannerText}"
+                                                       AutomationProperties.AutomationId="DetailBannerCountdown" />
+                                        </Grid>
+                                    </WrapPanel>
+                                    <WrapPanel x:Name="BannerMessage">
+                                        <WrapPanel.Style>
+                                            <Style TargetType="WrapPanel">
+                                                <Setter Property="Visibility" Value="Hidden" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Banner.Countdown}" Value="{x:Null}">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </WrapPanel.Style>
                                         <TextBlock x:Name="BannerStateWord" FontSize="13" FontWeight="Bold" Margin="0,0,10,0" VerticalAlignment="Center"
                                                    Text="{Binding Banner.StateText}" AutomationProperties.AutomationId="DetailState">
                                             <TextBlock.Style>
@@ -718,6 +744,7 @@
                                                 AutomationProperties.Name="{Binding Banner.OpenCountText}"
                                                 AutomationProperties.AutomationId="DetailBannerOpenCount" />
                                     </WrapPanel>
+                                    </Grid>
                                     <!-- Line 2 stays one line: a long step text is trimmed, the time keeps its place on the right. -->
                                     <DockPanel Margin="0,2,0,0" TextElement.FontSize="13" TextElement.Foreground="{DynamicResource App.Brush.Muted}">
                                         <TextBlock DockPanel.Dock="Left" FontFamily="{StaticResource App.Font.Mono}" FontSize="12" VerticalAlignment="Center"
@@ -736,14 +763,25 @@
                                 </StackPanel>
                             </DockPanel>
                             <WrapPanel VerticalAlignment="Center">
-                                <Button Height="36" Padding="16,0" Margin="0,2,8,2"
+                                <!-- 復原 is here too: the foot of a long card may be out of sight (layout). -->
+                                <Button x:Name="BannerUndoButton" Style="{StaticResource MaterialDesignOutlinedButton}" Height="36" Padding="16,0" Margin="0,2,8,2"
+                                        IsVisibleChanged="OnBannerUndoShown"
+                                        Foreground="{DynamicResource App.Brush.Ink}" BorderBrush="{DynamicResource App.Brush.Muted}" Background="{DynamicResource App.Brush.Surface}"
+                                        Content="{Binding Banner.Countdown.UndoLabel}" Command="{Binding Banner.Countdown.UndoCommand}" Click="OnBannerUndo"
+                                        Visibility="{Binding Banner.Countdown, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                        AutomationProperties.HelpText="{Binding Banner.Countdown.Text}"
+                                        AutomationProperties.AutomationId="DetailBannerUndo" />
+                                <Button x:Name="BannerActionButton" Height="36" Padding="16,0" Margin="0,2,8,2"
                                         Content="{Binding Banner.ActionText}" Command="{Binding RunBannerActionCommand}"
-                                        Visibility="{Binding Banner.ActionText, Converter={StaticResource PresenceToVisibilityConverter}}"
                                         AutomationProperties.AutomationId="DetailBannerAction">
                                     <Button.Style>
                                         <!-- Raised for what needs the developer; outlined for 看對話, and for 看記錄 beside 重新啟動 agent (workshop-banner-v1). -->
                                         <Style TargetType="Button" BasedOn="{StaticResource MaterialDesignRaisedButton}">
+                                            <Setter Property="Visibility" Value="{Binding Banner.ActionText, Converter={StaticResource PresenceToVisibilityConverter}}" />
                                             <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Banner.Countdown, Converter={StaticResource PresenceToVisibilityConverter}}" Value="Visible">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                </DataTrigger>
                                                 <DataTrigger Binding="{Binding Banner.CanRestart}" Value="True">
                                                     <Setter Property="Background" Value="Transparent" />
                                                     <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
@@ -1443,7 +1481,7 @@
         <!-- 草圖 fills the area itself (its canvas scales to fit); every other tab scrolls. -->
         <sketch:SketchTabView DataContext="{Binding Sketch}"
                               Visibility="{Binding DataContext.SelectedTab, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource EqualsParameter}, ConverterParameter={x:Static vm:DetailTab.Sketch}}" />
-        <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto">
+        <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" ScrollChanged="OnPageScrolled">
             <ScrollViewer.Style>
                 <Style TargetType="ScrollViewer" BasedOn="{StaticResource {x:Type ScrollViewer}}">
                     <Style.Triggers>
@@ -1454,7 +1492,7 @@
                 </Style>
             </ScrollViewer.Style>
             <!-- The bottom room lets a jump to the last item lift it above the Snackbar. -->
-            <StackPanel Margin="24,18,24,80">
+            <StackPanel x:Name="ScrolledContent" Margin="24,18,24,80">
                 <!-- The workspace left the list: the last content stays below this line. -->
                 <Border CornerRadius="10" Padding="12,8" Margin="0,0,0,12" Background="{DynamicResource App.Brush.Sunken}"
                         BorderBrush="{DynamicResource App.Brush.Line}" BorderThickness="1"
@@ -1482,10 +1520,12 @@
                             <ColumnDefinition Width="*" MaxWidth="820" />
                         </Grid.ColumnDefinitions>
                         <StackPanel>
-                            <ItemsControl x:Name="AgentCardList" ItemsSource="{Binding AgentCards}" IsTabStop="False" Focusable="False">
+                            <ItemsControl x:Name="AgentCardList" ItemsSource="{Binding ShownCards}" IsTabStop="False" Focusable="False"
+                                          views:WaitingCards.IsHere="True" Background="Transparent"
+                                          GotKeyboardFocus="OnCardFocused" IsKeyboardFocusWithinChanged="OnCardFocusLost">
                                 <ItemsControl.ItemContainerStyle>
                                     <Style TargetType="ContentPresenter">
-                                        <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+                                        <Setter Property="AutomationProperties.Name" Value="{Binding KindText}" />
                                     </Style>
                                 </ItemsControl.ItemContainerStyle>
                             </ItemsControl>
@@ -2004,7 +2044,8 @@
                                 </Style>
                             </views:VisualItemsControl.Style>
                         </views:VisualItemsControl>
-                        <StackPanel x:Name="ManualChecksArea" Visibility="{Binding ManualChecks, Converter={StaticResource PresenceToVisibilityConverter}}">
+                        <StackPanel x:Name="ManualChecksArea" views:WaitingCards.IsHere="True" Background="Transparent"
+                                    Visibility="{Binding ManualChecks, Converter={StaticResource PresenceToVisibilityConverter}}">
                             <views:VisualItemsControl ItemsSource="{Binding ManualChecks.Cards}" IsTabStop="False" ItemTemplate="{StaticResource ManualCheckCard}" />
                             <ContentControl Content="{Binding ManualChecks}" ContentTemplate="{StaticResource ManualChecksHandoff}" Focusable="False" />
                         </StackPanel>

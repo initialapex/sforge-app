@@ -78,7 +78,25 @@ public sealed class RecordingAgents : IAgentSessions
         return RestartError is { } error ? Task.FromException(new InvalidOperationException(error)) : Task.CompletedTask;
     }
 
-    public bool AnswerPermission(string requestId, PermissionAnswer answer) => true;
+    public List<(string RequestId, PermissionAnswer Answer)> Answers { get; } = [];
+
+    /// <summary>Hears each answer that arrived.</summary>
+    public Action<string, PermissionAnswer>? OnAnswer { get; set; }
+
+    /// <summary>When true no answer reaches the agent.</summary>
+    public bool RefusesAnswers { get; set; }
+
+    public bool AnswerPermission(string requestId, PermissionAnswer answer)
+    {
+        if (RefusesAnswers)
+        {
+            return false;
+        }
+
+        Answers.Add((requestId, answer));
+        OnAnswer?.Invoke(requestId, answer);
+        return true;
+    }
 
     public Task EndWorkspaceSessionAsync(string workspaceId, CancellationToken cancellationToken = default) => Task.CompletedTask;
 }
@@ -165,15 +183,16 @@ public sealed class OneListHarness : IDisposable
             },
             new SilentPermissions(),
             Time);
+        Desk = new QuestionDesk(Hub, Sessions, Time, run => run());
         var navigation = new ShellNavigation(this);
         var issues = new FakeIssueSource();
-        Overview = new OverviewViewModel(Hub, Open, new FakeGroupIssues(), Files, Localizer, Time, new FakeLinkOpener(), Closer, Sessions, folders: Folders);
+        Overview = new OverviewViewModel(Hub, Open, new FakeGroupIssues(), Files, Localizer, Time, new FakeLinkOpener(), Closer, Sessions, folders: Folders, desk: Desk);
         Detail = new WorkspaceDetailViewModel(
             Hub, new FakeWorkspaceDetailSource(), navigation, Folders, new FakeTerminalLauncher(), Localizer, Time, Panel, null,
-            Agents, new FakeNotifications(), null, Archives, null, null, sessions: Sessions, closer: Closer);
+            Agents, new FakeNotifications(), null, Archives, null, null, sessions: Sessions, closer: Closer, desk: Desk);
         Workspaces = new WorkspacesViewModel(
             Hub, new FakeWorkspaceSource(), Localizer, Time, Detail, Panel, Archives, new FakeLinkOpener(), Agents, Sessions,
-            new FakeClaudeAvailability(isAvailable: true), Open, Closer, new CollapsedRepositories(Data, Files), Files, folders: Folders);
+            new FakeClaudeAvailability(isAvailable: true), Open, Closer, new CollapsedRepositories(Data, Files), Files, folders: Folders, desk: Desk);
         Chats = new ChatsViewModel(Hub, Agents, Sessions, new FakeClaudeTranscripts(), Localizer, Time, _theme, new FakeLinkOpener(), Detail, navigation);
         Shell = new MainViewModel(navigation, Localizer, new ChatPanelViewModel(_theme, Localizer), Hub, Chats);
         var issuesPage = new IssuesViewModel(Hub, issues, null, Localizer, Time, Detail, Panel, null, null, null, null, null);
@@ -231,6 +250,9 @@ public sealed class OneListHarness : IDisposable
 
     /// <summary>Restarts for the pages; it starts no claude.</summary>
     public RecordingAgents Sessions { get; } = new();
+
+    /// <summary>Answers the questions of every page.</summary>
+    public QuestionDesk Desk { get; }
 
     /// <summary>The app's real conversations over <see cref="Claudes"/>.</summary>
     public AgentSessions Agents { get; }

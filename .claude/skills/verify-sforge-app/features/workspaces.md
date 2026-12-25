@@ -9,7 +9,8 @@ a "終端機" chip when a terminal's agent was the last one at work (not for the
 its own line in a narrow page), the state dot (orange waiting, blue `App.Brush.Running` running, gray idle, green 可以收尾, red
 已停止（錯誤）) and label, "已等 …" for one that waits when its start is known, else "最後更新 <relative time>" when an agent ever ran there, and its buttons: 「開啟」
 (`WorkspaceOpen-<id>`) shows the workspace detail ([detail.md](detail.md)), for a row that waits on the tab where its matter
-is handled; 「收尾」 with a confirmation in the row; 「重新啟動 agent」 and 「不用處理」 after a failure, 「不用處理」 when the agent stopped; 「開啟 PR #n ↗」 of a PR card.
+is handled; 「收尾」 with a confirmation in the row; 「重新啟動 agent」 and 「不用處理」 after a failure, 「不用處理」 when the agent stopped; 「開啟 PR #n ↗」 of a PR card;
+while an answer counts down, 將送出：<option> · N 秒後送出 and 「復原」 (`WorkspaceUndo-<id>`, [ask.md](ask.md)).
 「對話」 (`WorkspaceChat-<id>`) shows its conversation in the chat panel ([chat-panel.md](chat-panel.md)); the
 page stays. When nothing waits and no agent stopped, a line says ✓ 沒有事等你 (`WorkspacesNothingWaiting`).
 

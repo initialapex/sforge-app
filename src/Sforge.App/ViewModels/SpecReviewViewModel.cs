@@ -1943,7 +1943,7 @@ public sealed partial class ThreadDecisionViewModel(string slug) : ObservableObj
             OnPropertyChanged(nameof(GroupName));
             Options =
             [
-                .. card.Options.Select(o => new CardOptionViewModel(o.Index, o.Text, o.IsRecommended, o.RecommendText, $"ThreadDecisionOption-{Slug}-{o.Index}", Pick)),
+                .. card.Options.Select(o => new CardOptionViewModel(o.Index, o.Option, o.IsRecommended, o.Texts, "ThreadDecisionOption-", $"{Slug}-{o.Index}", Pick)),
             ];
         }
 
