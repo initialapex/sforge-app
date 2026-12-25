@@ -21,6 +21,9 @@ public partial class WorkspaceDetailView : UserControl
     // Room a jump keeps clear at the bottom of the page for the Snackbar, which lies over it.
     private const double SnackbarRoom = 72;
 
+    // What has, or had last, the keyboard focus in the banner.
+    private IInputElement? _focusedInBanner;
+
     // True while a close runs that was confirmed with the keyboard focus in the question.
     private bool _questionHadFocus;
 
@@ -45,6 +48,8 @@ public partial class WorkspaceDetailView : UserControl
         DataContextChanged += OnDataContextChanged;
         Head.Card = Waiting;
         Waiting.FocusLeft += OnWaitingLeft;
+        BannerBox.GotKeyboardFocus += (_, e) => _focusedInBanner = e.NewFocus;
+        BannerBox.IsKeyboardFocusWithinChanged += OnBannerFocusLost;
         LayoutUpdated += OnLaidOut;
         PreviewMouseMove += OnInputMoved;
         PreviewMouseLeftButtonUp += OnInputMoved;
@@ -341,6 +346,25 @@ public partial class WorkspaceDetailView : UserControl
     // Nothing else waits: the focus goes to the receipt of what the developer sent, else to the banner, which is no button.
     private void OnWaitingLeft(string? request) =>
         TitleFocus.Move(this, request is not null && DataContext is WorkspaceDetailViewModel { Receipt: { ByApp: false } receipt } && receipt.RequestId == request ? "receipt" : "banner");
+
+    // A button of the banner that did its work goes with the focus on it, or is off while it works: the focus stays in the
+    // banner, on its title. 收尾 moves the focus itself, and a focus that the developer took elsewhere stays.
+    private void OnBannerFocusLost(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is true || _focusedInBanner is not UIElement { IsVisible: var isVisible, IsEnabled: var isEnabled } element
+            || (isVisible && isEnabled) || CloseStrip.IsAncestorOf(element))
+        {
+            return;
+        }
+
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+        {
+            if (BannerBox.IsVisible && Keyboard.FocusedElement is Visual fallen && fallen.IsAncestorOf(BannerBox))
+            {
+                TitleFocus.Move(this, "banner");
+            }
+        });
+    }
 
     // A click in a strip of the banner is about the strip: it must not run the banner's button.
     private void OnBannerStripMouseDown(object sender, MouseButtonEventArgs e) => e.Handled = true;
