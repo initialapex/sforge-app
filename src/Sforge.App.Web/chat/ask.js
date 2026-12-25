@@ -2,6 +2,7 @@
 // The waiting question card of an AskUserQuestion prompt. It shows the same content and the same picks as the card on
 // the workshop: every pick goes to the app, and the draft that comes back is what the card shows (drafts-in-hub).
 import { send, t } from '../shared/bridge.js';
+import { createEarlyHint, guardArrival } from './arrival.js';
 import { create, createButton, setText, showText } from './dom.js';
 
 /** @typedef {import('../shared/bridge.js').EntryView} EntryView */
@@ -43,11 +44,15 @@ export function ask(first) {
   let tickTimer = 0;
 
   const title = create('b', { dataId: `ask-title-${requestId}` });
-  const cards = questions.map((question, index) => createQuestion(requestId, question, index, refresh));
+  const cards = questions.map((question, index) => createQuestion(requestId, question, index, () => {
+    early.clear();
+    refresh();
+  }));
   const index = create('div', { class: 'index' }, ...cards.map((card) => card.indexRow));
   index.role = 'group';
   index.hidden = cards.length < 2;
 
+  const early = createEarlyHint(`ask-early-${requestId}`);
   const errorLine = create('p', { class: 'senderr', dataId: `ask-send-error-${requestId}` });
   const hint = create('span', { class: 'missing', text: t('ask.sendHint'), dataId: `ask-send-hint-${requestId}` });
   const missing = create('span', { class: 'missing', dataId: `ask-missing-${requestId}` });
@@ -61,6 +66,7 @@ export function ask(first) {
   meter.ariaHidden = 'true';
   const undoButton = createButton(t('ask.undo'), `ask-undo-${requestId}`, undo);
   const nowButton = createButton(t('ask.sendNow'), `ask-send-now-${requestId}`, trySend, 'btn small pri');
+  undoButton.dataset.exempt = '';
   addKey(undoButton, 'Esc', 'Escape');
   addKey(nowButton, 'Ctrl+Enter', 'Control+Enter');
   const bar = create('div', { class: 'count', dataId: `ask-countdown-${requestId}` },
@@ -72,8 +78,15 @@ export function ask(first) {
   barSize.observe(bar);
 
   const foot = create('div', { class: 'foot' }, errorLine, row, bar);
-  const element = create('div', { class: 'ev-ask' }, title, index, ...cards.map((card) => card.element), foot);
+  const element = create('div', { class: 'ev-ask' }, title, index, ...cards.map((card) => card.element), foot, early.element);
   element.role = 'group';
+
+  // Ctrl+Enter, and Enter in 其他.
+  /** @param {KeyboardEvent} event */
+  const isSendKey = (event) => event.key === 'Enter' && !event.isComposing && !event.shiftKey && !event.altKey
+    && (event.ctrlKey || /** @type {Element} */ (event.target).matches('.other'));
+  // Before the keys below: the guard sees a key first.
+  const arrive = guardArrival(element, early.show, isSendKey);
 
   element.addEventListener('keydown', (event) => {
     // While an input method composes, Enter and Esc belong to it.
@@ -86,8 +99,7 @@ export function ask(first) {
     } else if (event.key === 'Enter' && event.repeat) {
       // A held Enter must not go on to pick, or to send from the box that the pick of 其他 gave the focus.
       event.preventDefault();
-    } else if (event.key === 'Enter' && !event.shiftKey && !event.altKey
-      && (event.ctrlKey || /** @type {Element} */ (event.target).matches('.other'))) {
+    } else if (isSendKey(event)) {
       event.preventDefault();
       trySend();
     }
@@ -147,6 +159,7 @@ export function ask(first) {
     if (isSending) {
       return;
     }
+    early.clear();
     const open = cards.find((card) => !card.isAnswered());
     if (open) {
       open.focusAnswer();
@@ -240,6 +253,7 @@ export function ask(first) {
 
   return {
     element,
+    arrive,
     /** @param {EntryView} view */
     update(view) {
       const next = /** @type {AskView} */ (view.ask);
@@ -247,8 +261,15 @@ export function ask(first) {
       setText(title, next.title);
       element.ariaLabel = next.title;
       index.ariaLabel = next.title;
-      cards.forEach((card, i) => card.update(next.questions[i]));
+      if (cards.map((card, i) => card.update(next.questions[i])).includes(true) && isShown) {
+        // The text before the question was completed only now, and moved the options.
+        arrive();
+      }
       countdown = next.countdown ?? null;
+      if (!countdown !== !before) {
+        // A press counted, here or on another screen.
+        early.clear();
+      }
       error = next.sendErrorText ?? null;
       const draft = next.questions[0].draft;
       if (error) {
@@ -497,12 +518,16 @@ function createQuestion(requestId, question, index, onChange) {
     isSettling: () => unanswered.length > 0,
     focusTile,
     focusAnswer,
-    /** @param {AskQuestionView} view */
+    /**
+     * @param {AskQuestionView} view
+     * @returns {boolean} True when its content above the options changed.
+     */
     update(view) {
-      background.update(view.content?.background);
+      const isMoved = background.update(view.content?.background);
       latest = view.draft ? { options: view.draft.options, other: view.draft.other ?? null } : NO_PICK;
       unanswered.splice(0, unanswered.indexOf(keyOfPick(latest)) + 1);
       takeLatest();
+      return isMoved;
     },
     /**
      * @param {boolean} isCounting
@@ -567,10 +592,15 @@ function createBackground(key) {
   observer.observe(box);
   return {
     element,
-    /** @param {string | null | undefined} value */
+    /**
+     * @param {string | null | undefined} value
+     * @returns {boolean} True when it changed.
+     */
     update(value) {
+      const isChanged = text.textContent !== (value ?? '');
       element.hidden = !value;
       setText(text, value ?? '');
+      return isChanged;
     },
     dispose: () => observer.disconnect(),
   };

@@ -196,6 +196,9 @@ button[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
 .ev-withdrawn .qt { color: var(--mute); font-size: 13px; white-space: pre-line; }
 .ev-withdrawn .qv { font-weight: 700; white-space: pre-wrap; }
 .ev-withdrawn .a { display: flex; justify-content: flex-end; margin-top: 8px; }
+/* The early press hint is in sight wherever the card is, and lets the next press through to what it covers. */
+p.early { position: sticky; bottom: 0; z-index: 2; margin: 6px 0 0; padding: 2px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--mute); font-size: 13px; text-align: right; pointer-events: none; }
+.ev-ask:has(.count:not([hidden])) .early { bottom: calc(var(--bar-height, 110px) + 4px); }
 /* The answered summary that replaces the card. */
 .ev-asked { max-width: 720px; border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; font-size: 13px; background: var(--sunk); overflow-wrap: anywhere; }
 .ev-asked .k { color: var(--mute); }

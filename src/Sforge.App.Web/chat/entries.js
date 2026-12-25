@@ -1,7 +1,7 @@
 // @ts-check
 // The entries of the conversation: one element per entry, updated in place.
 import { send, t } from '../shared/bridge.js';
-import { guardArrival } from './arrival.js';
+import { createEarlyHint, guardArrival } from './arrival.js';
 import { ask } from './ask.js';
 import { createCopyButton, createCopyTextButton, setCopy } from './copy.js';
 import { create, createButton, setText, showText } from './dom.js';
@@ -645,8 +645,13 @@ function withdrawn({ requestId, title, questions }) {
     create('div', { class: 'qt', text: content?.question ?? question }), create('div', { class: 'qv', text: answer })));
   const copy = createCopyTextButton(`ask-copy-answer-${requestId}`, t('ask.copyAnswer'),
     begun.map(({ question, answer }) => `${question}\n${answer}`).join('\n\n'), t('ask.copied'));
+  const early = createEarlyHint(`ask-early-${requestId}`);
+  copy.addEventListener('click', early.clear);
+  const element = create('div', { class: 'ev-withdrawn' }, text, heading, ...answers, create('div', { class: 'a' }, copy), early.element);
   return {
-    element: create('div', { class: 'ev-withdrawn' }, text, heading, ...answers, create('div', { class: 'a' }, copy)),
+    element,
+    // It takes the place of the card that a press was meant for.
+    arrive: guardArrival(element, early.show),
     update: (view) => showTimed(text, view),
   };
 }

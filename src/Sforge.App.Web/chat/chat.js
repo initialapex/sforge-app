@@ -231,7 +231,7 @@ function showEntry(view) {
   const entry = createEntry(view);
   entries.set(view.id, entry);
   entrySizes.observe(entry.element, { box: 'border-box' });
-  if (entry.arrive) {
+  if (view.permission) {
     // A card gets its last row, 顯示全部, only once it is laid out; its buttons must stay in view.
     sizes.observe(entry.element);
   }
@@ -259,8 +259,9 @@ function showEntry(view) {
 }
 
 /**
- * An entry that changed by itself. A card that came, and every card when one of them left or changed its height, takes no
- * press for a moment (arrival.js).
+ * An entry that changed. A card that came by itself, and every card when one of them left or changed its height, takes no
+ * press for a moment (arrival.js). A question that stays changes with what the developer picks, here or on another screen:
+ * that is no arrival.
  * @param {EntryView} view
  * @returns {boolean} True when it was updated in place.
  */
@@ -271,7 +272,7 @@ function showNews(view) {
   const now = entries.get(view.id);
   if (!shown) {
     now?.arrive?.();
-  } else if (shown.arrive && (now !== shown || now.element.offsetHeight !== height)) {
+  } else if (shown.arrive && !(isUpdate && view.kind === 'ask') && (now !== shown || now.element.offsetHeight !== height)) {
     entries.forEach((entry) => entry.arrive?.());
   }
   return isUpdate;
