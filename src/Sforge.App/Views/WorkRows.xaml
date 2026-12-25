@@ -308,6 +308,31 @@
         </DockPanel>
     </DataTemplate>
 
+    <!-- What the agent said last while it works, and when; a click shows the conversation. Its changes are not announced. -->
+    <DataTemplate x:Key="WorkRowLastLine">
+        <Button Margin="0,2,0,0" Height="Auto" MinHeight="20" FontWeight="Normal" HorizontalAlignment="Left" Cursor="Hand" FocusVisualStyle="{StaticResource ActionFocus}"
+                Command="{Binding DataContext.ChatCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
+                Visibility="{Binding LastLine.Text, Converter={StaticResource PresenceToVisibilityConverter}, FallbackValue=Collapsed}"
+                ToolTip="{Binding LastLine.Text}"
+                AutomationProperties.Name="{Binding LastLine.AccessibleName}" AutomationProperties.AutomationId="{Binding LastLineAutomationId}">
+            <Button.Template>
+                <ControlTemplate TargetType="Button">
+                    <DockPanel Background="Transparent">
+                        <TextBlock DockPanel.Dock="Right" Margin="8,0,0,0" Style="{StaticResource App.Muted}" FontSize="13" TextWrapping="NoWrap"
+                                   Text="{Binding LastLine.AgeText}" />
+                        <TextBlock x:Name="Line" FontSize="13" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource App.Brush.Ink}"
+                                   Text="{Binding LastLine.Text}" />
+                    </DockPanel>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Line" Property="TextDecorations" Value="Underline" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Button.Template>
+        </Button>
+    </DataTemplate>
+
     <!-- spec to pr. -->
     <DataTemplate x:Key="WorkRowPhaseBar">
         <ItemsControl Width="74" Margin="0,0,6,0" VerticalAlignment="Center" IsTabStop="False" Focusable="False"

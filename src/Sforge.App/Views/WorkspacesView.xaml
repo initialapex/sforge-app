@@ -327,6 +327,7 @@
                                 <TextBlock Style="{StaticResource CardTitle}" Text="{Binding Title}" ToolTip="{Binding ToolTipText}"
                                            AutomationProperties.AutomationId="{Binding Key, StringFormat='WorkspaceTitle-{0}'}" />
                                 <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource WorkRowReason}" />
+                                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource WorkRowLastLine}" />
                                 <!-- Six segments spec..pr, "phase · n/6", type and 終端機, then the id; what has no room goes to the next line. -->
                                 <WrapPanel Margin="0,3,0,0">
                                     <GroupBox Style="{StaticResource AutomationGroup}" VerticalAlignment="Center"

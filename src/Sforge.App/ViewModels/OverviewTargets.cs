@@ -26,6 +26,11 @@ public sealed class OverviewTargets(MainViewModel shell, IssuesViewModel issues,
                 chats.Show(chat.SessionId);
                 break;
             case WorkspaceChatTarget chat:
+                if (!shell.IsChatPanelShown)
+                {
+                    shell.ShowUnder("NavWorkspaces", () => workspaces.Open(chat.WorkspaceId));
+                }
+
                 panel.Show(chat.WorkspaceId);
                 break;
             case SessionChatTarget chat:

@@ -180,11 +180,12 @@
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
-                            <StackPanel VerticalAlignment="Center" IsHitTestVisible="False">
-                                <TextBlock Style="{StaticResource RowTitle}" Text="{Binding Title}" />
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Style="{StaticResource RowTitle}" Text="{Binding Title}" IsHitTestVisible="False" />
                                 <!-- Why it waits, and what else does. -->
-                                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource WorkRowReason}" />
-                                <DockPanel Margin="0,3,0,0">
+                                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource WorkRowReason}" IsHitTestVisible="False" />
+                                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource WorkRowLastLine}" />
+                                <DockPanel Margin="0,3,0,0" IsHitTestVisible="False">
                                     <Border DockPanel.Dock="Left" Style="{StaticResource RepositoryTag}">
                                         <TextBlock Style="{StaticResource BadgeText}" Text="{Binding Repository}" />
                                     </Border>

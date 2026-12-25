@@ -21,7 +21,7 @@ public sealed record FinishedTarget(string Repository, string TaskId) : Overview
 /// <summary>The 對話 page with the session selected (row-target).</summary>
 public sealed record ChatTarget(string Repository, Guid SessionId) : OverviewTarget(Repository);
 
-/// <summary>The workspace's conversation in the chat panel (對話 of a row).</summary>
+/// <summary>The workspace's conversation in the chat panel (對話 of a row, and its last line); a page without the panel gives way to the workspace's.</summary>
 public sealed record WorkspaceChatTarget(string Repository, string WorkspaceId) : OverviewTarget(Repository);
 
 /// <summary>The conversation of a session in the chat panel (對話 of a new task's row); the page stays.</summary>

@@ -502,6 +502,8 @@ public static class Strings
         ("wsSummary.now.idle",   "agent 閒置中，沒有等你的事",         "The agent is idle; nothing waits for you"),
         ("wsSummary.now.permission", "agent 等你允許：{0}",                "The agent waits for your permission: {0}"),
         ("wsSummary.now.question", "agent 等你回答 {0} 個問題：{1}",       "The agent waits for your answer to {0} question: {1}|The agent waits for your answers to {0} questions: {1}"),
+        ("lastLine.text",        "lead：{0}",                           "lead: {0}"),
+        ("lastLine.age",         "· {0} ›",                            "· {0} ›"),
         ("wsSummary.now.prOpen", "{0} 已開好，還沒合併",                "{0} is open, not merged yet"),
         ("wsSummary.now.stopped", "agent 停下來了",                    "The agent stopped"),
         ("wsSummary.now.stoppedSaid", "agent 停下來了，最後說：",       "The agent stopped. It last said:"),
