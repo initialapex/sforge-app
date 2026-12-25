@@ -179,23 +179,6 @@
             <Setter Property="MinHeight" Value="34" />
             <Setter Property="Padding" Value="4,2" />
         </Style>
-        <Style x:Key="LinkButton" TargetType="Button">
-            <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
-            <Setter Property="FontSize" Value="13" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="HorizontalAlignment" Value="Left" />
-            <Setter Property="FocusVisualStyle" Value="{StaticResource ActionFocus}" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border Background="Transparent" Padding="2,4">
-                            <TextBlock Text="{TemplateBinding Content}" TextDecorations="Underline" />
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
         <DataTemplate x:Key="RepositoryName">
             <!-- The badge keeps its width; a long name ends in an ellipsis. -->
             <DockPanel HorizontalAlignment="Left">

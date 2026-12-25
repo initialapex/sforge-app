@@ -605,6 +605,9 @@ public partial class WorkspacesViewModel : ObservableObject
         return [.. Phases.Select((_, k) => at < 0 || k > at ? PhaseSegment.Todo : k < at ? PhaseSegment.Done : PhaseSegment.Current)];
     }
 
+    /// <summary>The phase in the language of the app; an unknown phase as it is.</summary>
+    internal static string PhaseName(Localizer localizer, string phase) => Phases.Contains(phase) ? localizer.Get("phase." + phase) : phase;
+
     /// <summary>"verify · 4/6"; an unknown phase alone.</summary>
     internal static string PhaseText(string phase) =>
         Array.IndexOf(Phases, phase) is >= 0 and var at ? $"{phase} · {at + 1}/{Phases.Length}" : phase;

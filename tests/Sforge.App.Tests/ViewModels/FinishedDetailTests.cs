@@ -106,7 +106,7 @@ public sealed class FinishedDetailTests
         Assert.Equal("已放棄", result.ResultText);
         Assert.False(result.IsSuccess);
         Assert.Equal("原因：改用 quick notes", result.ReasonText);
-        Assert.Equal("停在 implement", result.StoppedText);
+        Assert.Equal("停在 實作", result.StoppedText);
         Assert.Null(result.PrUrl);
 
         Assert.Equal(

@@ -60,8 +60,8 @@ public sealed class NowCardAppSessionTests
 
         Assert.Equal("agent 正在工作", page.Banner!.Text);
         Assert.Equal(BannerState.Running, page.Banner.State);
-        Assert.Equal("看對話", page.Banner.ActionText);
-        page.RunBannerActionCommand.Execute(null);
+        Assert.Null(page.Banner.ActionText);
+        page.OpenLastLineCommand.Execute(null);
         Assert.Equal([("w1", ChatFocus.None)], _chat.Shown);
     }
 
@@ -89,6 +89,6 @@ public sealed class NowCardAppSessionTests
         Assert.Equal("到規格", page.Banner!.ActionText);
 
         _h.Read("w1", Req(), Verify());
-        Assert.Equal("看對話", page.Banner!.ActionText);
+        Assert.Null(page.Banner!.ActionText);
     }
 }

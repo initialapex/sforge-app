@@ -176,6 +176,9 @@ public sealed class DetailPlaceTests
     [InlineData(800)]
     public void AnAgentThatStopsAndGoesOn_LeavesNoGapOnTheSummary(int width) => WithPage(width - 420, 754, (b, view) =>
     {
+        // Its last line shows while it works, once it has said something.
+        b.Chat(new AssistantText(S, "one"));
+        ViewHost.Drain();
         var header = view["DetailHeader"].ActualHeight;
         Stop(b);
         Assert.True(view["DetailHeader"].ActualHeight > header + 10, "The banner does not grow.");

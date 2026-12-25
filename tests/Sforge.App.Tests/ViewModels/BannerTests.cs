@@ -138,9 +138,9 @@ public sealed class BannerTests
         Assert.Equal(BannerState.Running, banner.State);
         Assert.Equal("執行中", banner.StateText);
         Assert.Equal("agent 正在工作", banner.Text);
-        Assert.Equal("看對話", banner.ActionText);
+        Assert.Null(banner.ActionText);
 
-        page.RunBannerActionCommand.Execute(null);
+        page.OpenLastLineCommand.Execute(null);
         Assert.Equal([("w1", ChatFocus.None)], _chat.Shown);
     }
 
@@ -192,9 +192,9 @@ public sealed class BannerTests
 
         var banner = Assert.IsType<BannerViewModel>(page.Banner);
         Assert.Equal(BannerState.Idle, banner.State);
-        Assert.Equal("看對話", banner.ActionText);
+        Assert.Null(banner.ActionText);
 
-        page.RunBannerActionCommand.Execute(null);
+        page.OpenLastLineCommand.Execute(null);
         Assert.Equal([("w1", ChatFocus.None)], _chat.Shown);
     }
 
@@ -208,50 +208,6 @@ public sealed class BannerTests
         Step("6.4", "doing"),
         Step("7", "todo"),
     ];
-
-    [Fact]
-    [Trait("AC", "banner.content")]
-    public void PhaseAndCurrentStep()
-    {
-        var page = OpenW1(req: Req(steps: DoingSteps, next: "6.4"));
-
-        var banner = Assert.IsType<BannerViewModel>(page.Banner);
-        Assert.Equal("implement", banner.Phase);
-        Assert.Equal("6.4 Step 6.4", banner.StepText);
-    }
-
-    [Fact]
-    [Trait("AC", "banner.content")]
-    public void AnotherWaitWins_WhileOpenEntriesWait_TheChipOpensSpec()
-    {
-        var page = OpenW1(AgentActivity.Waiting, Req(open: [Open("a"), Open("b")]));
-        StartTurn();
-        AskPermission();
-
-        var banner = Assert.IsType<BannerViewModel>(page.Banner);
-        Assert.Equal("另有 2 項待決定", banner.OpenCountText);
-
-        page.ShowOpenCommand.Execute(null);
-        Assert.Equal(DetailTab.Spec, page.SelectedTab);
-    }
-
-    [Fact]
-    [Trait("AC", "banner.content")]
-    public void OnlyOpenEntriesWait_NoChip()
-    {
-        var page = OpenW1(req: Req(open: [Open("a"), Open("b")]));
-
-        Assert.Null(page.Banner!.OpenCountText);
-    }
-
-    [Fact]
-    [Trait("AC", "banner.content")]
-    public void NoCurrentStep_EmptyStepText()
-    {
-        var page = OpenW1(req: Req(steps: [Step("1", "done"), Step("2", "done")], next: null));
-
-        Assert.Equal(string.Empty, page.Banner!.StepText);
-    }
 
     // ---------- progress.pulse ----------
 

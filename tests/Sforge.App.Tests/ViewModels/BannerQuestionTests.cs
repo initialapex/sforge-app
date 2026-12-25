@@ -25,10 +25,10 @@ public sealed class BannerQuestionTests
         h.Hub.Apply(new MessageSent(S, "go", Now));
 
         h.Hub.Apply(new PermissionRequested(ChatPanelAskTests.Question(S, "q"), Now));
-        Assert.Equal(("agent 等你回答 2 個問題：顏色、水果", null), (page.Banner!.Text, page.Banner.OpenCountText));
+        Assert.Equal("agent 等你回答 2 個問題：顏色、水果", page.Banner!.Text);
 
         h.Hub.Apply(new PermissionResolved("q", Now) { Answer = PermissionAnswer.Answered(ChatPanelAskTests.BothAnswers()) });
-        Assert.Equal((BannerState.Running, null), (page.Banner!.State, page.Banner.OpenCountText));
+        Assert.Equal(BannerState.Running, page.Banner!.State);
 
         h.Hub.Apply(new ChatEventReceived(new TurnCompleted(S, "success", false, "ok", 0.1m, 0.1m), Now));
         Assert.Equal((BannerState.Waiting, "等你決定 2 項"), (page.Banner!.State, page.Banner.Text));

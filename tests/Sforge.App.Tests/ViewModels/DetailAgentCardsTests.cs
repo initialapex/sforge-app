@@ -285,12 +285,12 @@ public sealed class DetailAgentCardsTests
 
     [Fact]
     [Trait("AC", "answer.banner-to-card")]
-    public void AWorkingSession_Keeps看對話()
+    public void AWorkingSession_OpensItsConversationFromTheLastLine()
     {
         var page = OpenPage();
 
-        Assert.Equal("看對話", page.Banner!.ActionText);
-        page.RunBannerActionCommand.Execute(null);
+        Assert.Null(page.Banner!.ActionText);
+        page.OpenLastLineCommand.Execute(null);
         Assert.Equal([("w1", ChatFocus.None)], _chat.Shown);
     }
 

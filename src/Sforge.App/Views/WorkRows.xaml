@@ -67,6 +67,24 @@
             </Setter.Value>
         </Setter>
     </Style>
+    <!-- An underlined text that acts. -->
+    <Style x:Key="LinkButton" TargetType="Button">
+        <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource ActionFocus}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border Background="Transparent" Padding="2,4">
+                        <TextBlock Text="{TemplateBinding Content}" TextDecorations="Underline" />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
     <Style x:Key="RowAction" TargetType="Button" BasedOn="{StaticResource MaterialDesignOutlinedButton}">
         <Setter Property="Height" Value="32" />
         <Setter Property="Padding" Value="12,0" />
@@ -308,14 +326,19 @@
         </DockPanel>
     </DataTemplate>
 
-    <!-- What the agent said last while it works, and when; a click shows the conversation. Its changes are not announced. -->
-    <DataTemplate x:Key="WorkRowLastLine">
-        <Button Margin="0,2,0,0" Height="Auto" MinHeight="20" FontWeight="Normal" HorizontalAlignment="Left" Cursor="Hand" FocusVisualStyle="{StaticResource ActionFocus}"
-                Command="{Binding DataContext.ChatCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
-                Visibility="{Binding LastLine.Text, Converter={StaticResource PresenceToVisibilityConverter}, FallbackValue=Collapsed}"
-                ToolTip="{Binding LastLine.Text}"
-                AutomationProperties.Name="{Binding LastLine.AccessibleName}" AutomationProperties.AutomationId="{Binding LastLineAutomationId}">
-            <Button.Template>
+    <!-- What the agent said last, and when: of whatever has a LastLine. A click shows the conversation; its changes are not announced. -->
+    <Style x:Key="LastLineButton" TargetType="Button">
+        <Setter Property="Height" Value="Auto" />
+        <Setter Property="MinHeight" Value="20" />
+        <Setter Property="FontWeight" Value="Normal" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource ActionFocus}" />
+        <Setter Property="Visibility" Value="{Binding LastLine.Text, Converter={StaticResource PresenceToVisibilityConverter}, FallbackValue=Collapsed}" />
+        <Setter Property="ToolTip" Value="{Binding LastLine.Text}" />
+        <Setter Property="AutomationProperties.Name" Value="{Binding LastLine.AccessibleName}" />
+        <Setter Property="Template">
+            <Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <DockPanel Background="Transparent">
                         <TextBlock DockPanel.Dock="Right" Margin="8,0,0,0" Style="{StaticResource App.Muted}" FontSize="13" TextWrapping="NoWrap"
@@ -329,11 +352,15 @@
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
-            </Button.Template>
-        </Button>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <DataTemplate x:Key="WorkRowLastLine">
+        <Button Style="{StaticResource LastLineButton}" Margin="0,2,0,0"
+                Command="{Binding DataContext.ChatCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
+                AutomationProperties.AutomationId="{Binding LastLineAutomationId}" />
     </DataTemplate>
 
-    <!-- spec to pr. -->
     <DataTemplate x:Key="WorkRowPhaseBar">
         <ItemsControl Width="74" Margin="0,0,6,0" VerticalAlignment="Center" IsTabStop="False" Focusable="False"
                       ItemsSource="{Binding}">

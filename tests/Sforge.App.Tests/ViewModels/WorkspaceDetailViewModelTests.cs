@@ -143,7 +143,7 @@ public sealed class WorkspaceDetailViewModelTests
 
         page.Open("w1");
 
-        Assert.Equal(["spec", "target", "implement", "verify", "integrate", "pr"], page.Phases.Select(p => p.Name));
+        Assert.Equal(["規格", "鎖定測試", "實作", "驗證", "整合", "PR"], page.Phases.Select(p => p.Name));
         Assert.Equal(
             [PhaseSegment.Done, PhaseSegment.Done, PhaseSegment.Current, PhaseSegment.Todo, PhaseSegment.Todo, PhaseSegment.Todo],
             page.Phases.Select(p => p.Segment));
