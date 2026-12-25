@@ -10,6 +10,8 @@
     <PackageReference Include="ModelContextProtocol" />
     <!-- Hosts that server on stdio (WithStdioServerTransport). -->
     <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <!-- Reads what an agent said without its markdown marks. -->
+    <PackageReference Include="Markdig" />
   </ItemGroup>
 
   <!-- The version comes from the git tags (tools/Update-GitVersion.ps1). -->
