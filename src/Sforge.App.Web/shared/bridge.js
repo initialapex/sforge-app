@@ -9,7 +9,15 @@
 /** @typedef {{ type: 'theme', theme: Theme }} ThemeMessage */
 
 /** @typedef {'me' | 'agent' | 'tool' | 'permission' | 'ask' | 'answered' | 'line' | 'failure'} EntryKind */
-/** @typedef {{ requestId: string, kindText: string, toolText: string, commandText: string, reasonText?: string | null, isRisky: boolean, isDenyDefault: boolean, allowLabel: string, allowSessionLabel?: string | null, sessionRuleText?: string | null, isCommand: boolean }} PermissionView `isCommand` is false when commandText is another tool's input. */
+/** @typedef {{ text: string, originals: string[] }} PermissionReason One rule of guard; the originals are its own sentences. */
+/** @typedef {{ kind: 'same' | 'removed' | 'added', text: string }} PermissionLine */
+/** @typedef {{ name: string, value: string }} PermissionField */
+/** @typedef {{ kind: 'edit' | 'write' | 'notebook' | 'fields' | 'raw', actionText?: string | null, path?: string | null, summaryText?: string | null, lines: PermissionLine[], fields: PermissionField[] }} PermissionContent */
+/**
+ * `isCommand` is false when commandText is another tool's input. `sendErrorText` is set once an answer was refused: the
+ * card stays until the developer closes it.
+ * @typedef {{ requestId: string, kindText: string, toolText: string, commandText: string, reasonText?: string | null, isRisky: boolean, isDenyDefault: boolean, allowLabel: string, allowSessionLabel?: string | null, sessionRuleText?: string | null, isCommand: boolean, isUnchecked: boolean, noticeText?: string | null, reasons?: PermissionReason[] | null, descriptionText?: string | null, content?: PermissionContent | null, sendErrorText?: string | null }} PermissionView
+ */
 /** @typedef {{ label: string, description?: string | null }} AskOptionView */
 /** @typedef {{ header: string, question: string, multiSelect: boolean, options: AskOptionView[], answer?: string | null }} AskQuestionView `answer` is set on an answered entry. */
 /**
@@ -19,8 +27,9 @@
  */
 /**
  * One entry. `argument` is a tool's argument without the tool's name, and `isCommand` says that it is a shell command;
- * `isDetailCut` says that `detail` has only the output's last lines.
- * @typedef {{ id: number, kind: EntryKind, text: string, detail?: string | null, result?: string | null, tone?: 'busy' | 'good' | 'bad' | null, at?: string | null, permission?: PermissionView | null, dataId?: string | null, ask?: AskView | null, argument?: string | null, isCommand: boolean, isDetailCut: boolean }} EntryView
+ * `isDetailCut` says that `detail` has only the output's last lines. An agent that ended with a failure has `lastLine`, with
+ * all of its kept output in `detail`, or `noOutputText`.
+ * @typedef {{ id: number, kind: EntryKind, text: string, detail?: string | null, result?: string | null, tone?: 'busy' | 'good' | 'bad' | null, at?: string | null, permission?: PermissionView | null, dataId?: string | null, ask?: AskView | null, argument?: string | null, isCommand: boolean, isDetailCut: boolean, lastLine?: string | null, noOutputText?: string | null }} EntryView
  */
 /** @typedef {'manual' | 'acceptEdits' | 'auto'} PermissionMode */
 /** @typedef {{ mode: PermissionMode, text: string, detail: string }} PermissionModeChoice */
@@ -50,6 +59,7 @@
  * The answers to a question card, one per question in order: the picked labels, and 其他's text when 其他 is picked.
  * @typedef {{ type: 'ask-answer', requestId: string, answers: { picked: string[], other: string | null }[] }} AskAnswerMessage
  */
+/** @typedef {{ type: 'dismiss-permission', requestId: string }} DismissPermissionMessage 關閉 on a card whose answer was refused. */
 /** @typedef {{ type: 'open-link', url: string }} OpenLinkMessage */
 /** @typedef {{ type: 'copy', id: string, text: string }} CopyMessage */
 /** @typedef {{ type: 'draft', text: string, conversation: string | null }} DraftMessage */
@@ -61,7 +71,7 @@
 /** @typedef {{ type: 'permission-mode-retry', workspaceId: string | null, conversation: string | null }} PermissionModeRetryMessage */
 
 /** @typedef {InitMessage | ThemeMessage | ChatMessage} AppMessage Sent by the app. */
-/** @typedef {ReadyMessage | InitAckMessage | SendMessage | StopTurnMessage | AnswerMessage | AskAnswerMessage | OpenLinkMessage | CopyMessage | DraftMessage | RetryMessage | DismissFailureMessage | NewChatMessage | OpenWorkspaceMessage | PermissionModeMessage | PermissionModeRetryMessage} PageMessage Sent by the page. */
+/** @typedef {ReadyMessage | InitAckMessage | SendMessage | StopTurnMessage | AnswerMessage | AskAnswerMessage | DismissPermissionMessage | OpenLinkMessage | CopyMessage | DraftMessage | RetryMessage | DismissFailureMessage | NewChatMessage | OpenWorkspaceMessage | PermissionModeMessage | PermissionModeRetryMessage} PageMessage Sent by the page. */
 
 /**
  * The WebView2 channel; undefined when the page is opened in a normal browser.

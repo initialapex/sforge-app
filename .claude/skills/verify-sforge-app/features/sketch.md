@@ -17,7 +17,7 @@ Mockup (`MockupReviewBar`, `MockupView`): the HTML file of the stop's `ref` in a
 control), live and clickable; its folder is served as `https://sforge-mockup.invalid/`, other navigation is blocked.
 在瀏覽器開啟 opens the file in the default program. On the waiting version: 畫圖回饋 and 接受 v<N> (one click: the
 message "[mockup vN] 開發者接受 mockup vN（ref）" goes to the session, then `accepted` is appended to
-review-stop-answers.json; without a session 接受 is disabled with 沒有 session，不能接受 and 啟動 lead). On any other
+review-stop-answers.json; a send that fails says why under the buttons, `MockupAcceptError`, up to 100 px, scrolls; without a session 接受 is disabled with 沒有 session，不能接受 and 啟動 lead). On any other
 version: 在這版上畫. Both capture what MockupView shows now (CapturePreviewAsync, physical pixels) as the faded base of
 a new sketch, kept at once as `sketch-<n>.base.png` and a draft. A missing file shows 找不到 mockup 檔案… with 接受 and
 畫圖回饋 disabled. A stop with a `summary` (the lead's note of that version) adds 看說明 › to the review bar; it
@@ -66,7 +66,7 @@ whole in the tooltip) with 複製成新草圖. At 800 x 800 in English without a
 |---|---|
 | `DetailTab-Sketch`, `DetailBadge-Sketch` | The tab and its badge (審查 vN / N 草稿) |
 | `SketchStrip`, `SketchPills` (its scrolling part), `MockupChip-<v>`, `SketchChip-<n>`, `SketchNew`, `SketchFocusToggle`, `MockupNoneText` | The strip; a chip's Name is "<v> <tag>" or "草圖 n <tag>" |
-| `MockupReviewBar`, `MockupReviewState`, `MockupOpenBrowser`, `MockupFeedback`, `MockupAccept`, `MockupNoSession`, `MockupStartSession` | The review bar of the shown version |
+| `MockupReviewBar`, `MockupReviewState`, `MockupOpenBrowser`, `MockupFeedback`, `MockupAccept`, `MockupAcceptError`, `MockupNoSession`, `MockupStartSession` | The review bar of the shown version |
 | `MockupProposalToggle`, `MockupProposalText` | 看說明 › / 收起說明 (only when the stop has a `summary`), the note under the review bar (shown while open) |
 | `MockupView`, `MockupMissingText` | The live mockup (its page's elements appear under the main window in the UIA tree, by their HTML ids), the missing-file text |
 | `SketchToolbar`, `SketchToolSelect`, `SketchToolBox`, `SketchToolPen`, `SketchToolArrow` | Tools: radio buttons (SelectionItem; a UIA select picks the tool) |

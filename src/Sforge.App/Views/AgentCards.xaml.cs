@@ -1,8 +1,10 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using Sforge.App.ViewModels;
 
 namespace Sforge.App.Views;
 
@@ -44,6 +46,40 @@ public partial class AgentCards : ResourceDictionary
             // After layout: a control that has just become visible cannot take the focus yet.
             element.Dispatcher.BeginInvoke(DispatcherPriority.Input, () => element.Focus());
         }
+    }
+
+    // The answer that came too late was pressed in this card: the focus goes on to 關閉 instead of leaving the card. A card
+    // that the developer is not in leaves the focus alone.
+    private void OnCloseShown(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is true && sender is Button close && ItemOf(close) is { IsKeyboardFocusWithin: true })
+        {
+            close.Dispatcher.BeginInvoke(DispatcherPriority.Input, () => close.Focus());
+        }
+    }
+
+    // 取消 or Esc closed the reason box while the focus was in it: the focus goes back to 拒絕….
+    private void OnDenyHidden(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is false && sender is FrameworkElement { IsKeyboardFocusWithin: true, DataContext: PermissionItemViewModel card } panel
+            && ItemOf(panel) is { } item)
+        {
+            item.Dispatcher.BeginInvoke(DispatcherPriority.Input, () => ButtonOf(item, card.DenyCommand)?.Focus());
+        }
+    }
+
+    private static Button? ButtonOf(DependencyObject root, ICommand command)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if ((child is Button { IsVisible: true } button && button.Command == command ? button : ButtonOf(child, command)) is { } found)
+            {
+                return found;
+            }
+        }
+
+        return null;
     }
 
     // 返回 or Esc closed a Merge card's confirm while the focus was in it: the focus goes back to option 1 of that card.

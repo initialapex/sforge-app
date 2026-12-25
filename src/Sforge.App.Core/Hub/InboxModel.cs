@@ -91,7 +91,20 @@ public sealed record PermissionRequested(PermissionAsked Ask, DateTimeOffset At)
 public sealed record PermissionResolved(string RequestId, DateTimeOffset At) : HubInput(At)
 {
     public PermissionAnswer? Answer { get; init; }
+
+    /// <summary>
+    /// The developer answered, but the request was gone already (refused-in-hub). It is not kept in the session history:
+    /// after a restart of the app the prompt reads as withdrawn.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool Refused { get; init; }
+
+    /// <summary>True when the card stays to say so; a refused answer to a question leaves as a withdrawn one does.</summary>
+    internal bool LeavesACard(PermissionAsked ask) => Refused && Answer is null && ask.Questions is null;
 }
+
+/// <summary>關閉 on a permission card whose answer was refused (refused-in-hub).</summary>
+public sealed record RefusedPermissionDismissed(string RequestId, DateTimeOffset At) : HubInput(At);
 
 /// <summary>An app session started or was restarted; <see cref="WorkspaceId"/> is null for a chat without a workspace.</summary>
 public sealed record AgentSessionOpened(Guid SessionId, string? WorkspaceId, string Name, DateTimeOffset At) : HubInput(At)
@@ -185,6 +198,7 @@ public static class InboxReducer
         {
             PermissionRequested requested => RequestPermission(state, requested),
             PermissionResolved resolved => ResolvePermission(state, resolved),
+            RefusedPermissionDismissed dismissed => (state with { Refused = [.. state.Refused.Where(p => p.Ask.RequestId != dismissed.RequestId)] }, []),
             AgentSessionOpened opened => SetSession(state, opened.SessionId, before =>
                 new AgentSessionInfo(opened.SessionId, opened.WorkspaceId ?? before?.WorkspaceId, opened.Name, AgentSessionState.Running, null, null, opened.At)
                 {
@@ -294,7 +308,8 @@ public static class InboxReducer
             [new PermissionAdded(pending)]);
     }
 
-    // An answered question leaves its session's receipt; a withdrawn question or an answered permission leaves none.
+    // An answered question leaves its session's receipt; a withdrawn question or an answered permission leaves none. A
+    // refused answer leaves its card, which nothing waits on.
     private static (HubState, IReadOnlyList<HubChange>) ResolvePermission(HubState state, PermissionResolved resolved)
     {
         var pending = state.Permissions.FirstOrDefault(p => p.Ask.RequestId == resolved.RequestId);
@@ -309,7 +324,14 @@ public static class InboxReducer
             receipts.Add(new AnsweredQuestions(pending.Ask, answer, resolved.At));
         }
 
-        return (state with { Permissions = [.. state.Permissions.Where(p => p != pending)], Receipts = receipts }, [new PermissionRemoved(pending)]);
+        return (
+            state with
+            {
+                Permissions = [.. state.Permissions.Where(p => p != pending)],
+                Receipts = receipts,
+                Refused = resolved.LeavesACard(pending.Ask) ? [.. state.Refused, pending] : state.Refused,
+            },
+            [new PermissionRemoved(pending)]);
     }
 
     // Its prompts go with it: nobody waits for their answer any more.
@@ -318,6 +340,7 @@ public static class InboxReducer
         var (after, changes) = SetSession(state, ended.SessionId, before => before is null ? null
             : ended.Stopped ? before with { State = AgentSessionState.Stopped, ExitCode = null, StdErrTail = null, At = ended.At }
             : before with { State = AgentSessionState.Failed, ExitCode = ended.ExitCode, StdErrTail = ended.StdErrTail, At = ended.At });
+        after = after with { Refused = [.. after.Refused.Where(p => p.Ask.SessionId != ended.SessionId)] };
         var gone = after.Permissions.Where(p => p.Ask.SessionId == ended.SessionId).ToList();
         return gone.Count == 0
             ? (after, changes)

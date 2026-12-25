@@ -12,6 +12,12 @@ internal static class ConversationText
 {
     private const int CouldNotStart = -1;
 
+    /// <summary>
+    /// True for a claude that never ran; its "output" is the app's own reason. A claude that another program ended has the
+    /// same exit code, so without a reason it is one that ran.
+    /// </summary>
+    internal static bool IsStartFailure(int exitCode, string? output) => exitCode == CouldNotStart && !string.IsNullOrWhiteSpace(output);
+
     public static EntryView Entry(TranscriptEntry entry, Localizer localizer) => entry switch
     {
         // first-message-request-only: the forge command and instruction ahead of a new task's request are for the agent.
@@ -19,38 +25,50 @@ internal static class ConversationText
         AgentMessage message => new(entry.Id, EntryKind.Agent, message.Text),
         ToolCallEntry tool => Tool(tool, localizer),
         PermissionEntry { Ask.Questions: { } questions } asked => Asked(asked, questions, localizer),
-        PermissionEntry { Outcome: PermissionOutcome.Waiting } prompt => Prompt(prompt, localizer),
+        PermissionEntry { Outcome: PermissionOutcome.Waiting or PermissionOutcome.Refused } prompt => Prompt(prompt, localizer),
         PermissionEntry prompt => new(entry.Id, EntryKind.Line, Answer(prompt, localizer), DataId: "perm-answer-" + prompt.Ask.RequestId),
         PermissionModeEntry changed =>
             new(entry.Id, EntryKind.Line, localizer.Format("chat.mode.changed", ModeName(changed.Mode, localizer)), DataId: "chat-mode-line"),
         TurnEndEntry { Error: { } error } => new(entry.Id, EntryKind.Failure, localizer.Get("chat.turn.failed"), error),
         TurnEndEntry { Interrupted: true } => new(entry.Id, EntryKind.Line, localizer.Get("chat.turn.interrupted")),
         TurnEndEntry => new(entry.Id, EntryKind.Line, localizer.Get("chat.turn.end"), At: entry.At),
-        SessionFailedEntry { ExitCode: CouldNotStart } failed =>
-            new(entry.Id, EntryKind.Failure, localizer.Format("chat.startFailed", failed.StdErrTail ?? string.Empty)),
-        SessionFailedEntry failed =>
-            new(entry.Id, EntryKind.Failure, localizer.Format("inbox.failed.detail", failed.ExitCode), failed.StdErrTail),
+        SessionFailedEntry failed when IsStartFailure(failed.ExitCode, failed.StdErrTail) =>
+            new(entry.Id, EntryKind.Failure, localizer.Format("chat.startFailed", failed.StdErrTail!)),
+        SessionFailedEntry failed => Failed(failed, localizer),
         _ => throw new ArgumentException($"The conversation does not know the entry {entry.GetType().Name}.", nameof(entry)),
     };
 
-    public static PermissionView Permission(PermissionAsked ask, Localizer localizer)
+    /// <summary>
+    /// The card of a prompt; <paramref name="isRefused"/> once the developer's answer came too late (refused-permission):
+    /// then it says what was not answered, and nothing about whether to allow it.
+    /// </summary>
+    public static PermissionView Permission(PermissionAsked ask, Localizer localizer, bool isRefused = false)
     {
-        var risky = ask.Risk == PermissionRisk.Risky;
-        var reasons = ask.Findings.Select(f => f.Reason).Where(r => !string.IsNullOrWhiteSpace(r)).ToList();
-        var reason = reasons.Count > 0 ? string.Join(" ", reasons) : ask.Note;
-        var rule = risky ? null : ask.SessionRule?.Text;
+        var risky = ask.Risk == PermissionRisk.Risky && !isRefused;
+        var isUnchecked = ask.Risk == PermissionRisk.Unchecked && !isRefused;
+        var reasons = isRefused ? null : GuardReasonText.Read(ask, localizer);
+        var rule = risky || isRefused ? null : ask.SessionRule?.Text;
+        var command = ToolInputText.Command(ask.ToolName, ask.Input);
         return new PermissionView(
             ask.RequestId,
-            localizer.Get(risky ? "inbox.permission.risky" : "inbox.permission.normal"),
+            localizer.Get(isRefused ? "inbox.permission.withdrawn" : risky ? "inbox.permission.risky" : "inbox.permission.normal"),
             localizer.Format("inbox.permission.tool", ask.ToolName),
-            Command(ask.Input),
-            string.IsNullOrWhiteSpace(reason) ? null : localizer.Format("inbox.permission.reason", reason),
+            command ?? (ask.Input.ValueKind == JsonValueKind.Undefined ? string.Empty : ask.Input.GetRawText()),
+            reasons is null ? null : string.Join("\n", reasons.SelectMany(r => r.Originals.Prepend(r.Text))),
             IsRisky: risky,
             IsDenyDefault: risky,
             localizer.Get(risky ? "inbox.permission.allowAnyway" : "inbox.permission.allowOnce"),
             rule is null ? null : localizer.Format("inbox.permission.allowSession", rule),
             rule,
-            IsShell(ask.ToolName));
+            command is not null)
+        {
+            IsUnchecked = isUnchecked,
+            NoticeText = isUnchecked ? localizer.Get("inbox.permission.uncheckedNotice") : null,
+            Reasons = reasons,
+            DescriptionText = ToolInputText.Description(ask.ToolName, ask.Input),
+            Content = ToolInputText.Read(ask.ToolName, ask.Input, ask.WorkingDirectory, localizer),
+            SendErrorText = isRefused ? localizer.Get("inbox.permission.notSent") : null,
+        };
     }
 
     /// <summary>A subagent's name without its plugin prefix, as the workspace banner and the typing line show it (subagent-name).</summary>
@@ -61,6 +79,17 @@ internal static class ConversationText
 
     /// <summary>The one-line detail of a permission mode in its menu.</summary>
     public static string ModeDetail(PermissionMode mode, Localizer localizer) => localizer.Get("chat.mode." + mode.ToCliValue() + ".detail");
+
+    // failure-last-line: the last line, and the whole kept output behind it.
+    private static EntryView Failed(SessionFailedEntry failed, Localizer localizer)
+    {
+        var last = FailureOutputViewModel.LastLineOf(failed.StdErrTail);
+        return new(failed.Id, EntryKind.Failure, localizer.Format("inbox.failed.detail", failed.ExitCode), FailureOutputViewModel.OutputOf(failed.StdErrTail))
+        {
+            LastLine = last,
+            NoOutputText = last is null ? localizer.Get("failure.none") : null,
+        };
+    }
 
     private static EntryView Tool(ToolCallEntry tool, Localizer localizer)
     {
@@ -75,7 +104,7 @@ internal static class ConversationText
     }
 
     // The tools whose argument is a command to run (argument-copy decision).
-    private static bool IsShell(string toolName) => toolName is "Bash" or "PowerShell";
+    internal static bool IsShell(string toolName) => toolName is "Bash" or "PowerShell";
 
     // The steps of the subagent an Agent call started, one line each, above the call's own output (fold-shape decision).
     private static string? Detail(ToolCallEntry tool, Localizer localizer)
@@ -131,7 +160,7 @@ internal static class ConversationText
 
     private static EntryView Prompt(PermissionEntry prompt, Localizer localizer)
     {
-        var card = Permission(prompt.Ask, localizer);
+        var card = Permission(prompt.Ask, localizer, prompt.Outcome == PermissionOutcome.Refused);
         return new(prompt.Id, EntryKind.Permission, card.KindText, Permission: card);
     }
 
@@ -143,11 +172,4 @@ internal static class ConversationText
             "chat.permission.denied", string.IsNullOrWhiteSpace(prompt.Reason) ? localizer.Get("chat.permission.noReason") : prompt.Reason),
         _ => localizer.Get("chat.permission.withdrawn"),
     };
-
-    private static string Command(JsonElement input) =>
-        input.ValueKind == JsonValueKind.Object
-        && input.TryGetProperty("command", out var command)
-        && command.ValueKind == JsonValueKind.String
-            ? command.GetString() ?? string.Empty
-            : input.ValueKind == JsonValueKind.Undefined ? string.Empty : input.GetRawText();
 }

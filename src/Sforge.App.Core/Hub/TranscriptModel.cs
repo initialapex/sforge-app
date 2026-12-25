@@ -20,6 +20,9 @@ public enum PermissionOutcome
     Allowed,
     Denied,
     Withdrawn,
+
+    /// <summary>Withdrawn, and the developer's answer came too late: the card stays until 關閉 (refused-in-hub).</summary>
+    Refused,
 }
 
 /// <summary>One line of a session's conversation. <see cref="Id"/> is unique in its transcript and never changes.</summary>
@@ -226,6 +229,7 @@ public static class TranscriptReducer
 
         // It names its request only; the request is still in the snapshot when it is resolved.
         PermissionResolved resolved => state.Permissions.FirstOrDefault(p => p.Ask.RequestId == resolved.RequestId)?.Ask.SessionId,
+        RefusedPermissionDismissed dismissed => state.Refused.FirstOrDefault(p => p.Ask.RequestId == dismissed.RequestId)?.Ask.SessionId,
         _ => throw new ArgumentException($"The conversations do not know the input {input.GetType().Name}.", nameof(input)),
     };
 
@@ -311,7 +315,8 @@ public static class TranscriptReducer
                     p => p.Outcome == PermissionOutcome.Waiting && p.Ask.RequestId == resolved.RequestId,
                     p => p with
                     {
-                        Outcome = resolved.Answer is not { } answer ? PermissionOutcome.Withdrawn
+                        Outcome = resolved.LeavesACard(p.Ask) ? PermissionOutcome.Refused
+                            : resolved.Answer is not { } answer ? PermissionOutcome.Withdrawn
                             : answer.Allow ? PermissionOutcome.Allowed
                             : PermissionOutcome.Denied,
                         Reason = resolved.Answer is { Allow: false } denial ? denial.Message : null,
@@ -325,6 +330,12 @@ public static class TranscriptReducer
                 }
 
                 break;
+
+            case RefusedPermissionDismissed dismissed:
+                edit.Update<PermissionEntry>(
+                    p => p.Outcome == PermissionOutcome.Refused && p.Ask.RequestId == dismissed.RequestId,
+                    p => p with { Outcome = PermissionOutcome.Withdrawn });
+                return;
 
             case ChatEventReceived { Event: SessionStarted }:
                 // The process runs; claude has not said anything yet.
@@ -574,7 +585,7 @@ public static class TranscriptReducer
                             Steps = processEnded ? tool.Steps.ConvertAll(s => IsRunning(s) ? s with { State = ToolCallState.Failed } : s) : tool.Steps,
                         });
                         break;
-                    case PermissionEntry { Outcome: PermissionOutcome.Waiting } prompt when processEnded:
+                    case PermissionEntry { Outcome: PermissionOutcome.Waiting or PermissionOutcome.Refused } prompt when processEnded:
                         Replace(at, prompt with { Outcome = PermissionOutcome.Withdrawn });
                         break;
                 }
