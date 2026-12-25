@@ -32,6 +32,9 @@ public sealed class DecisionCardInputTests
         if (questions.Length > 0)
         {
             bench.Ask("q", questions);
+
+            // Past the half second in which a card that has just come takes no press (DecisionCardGuardTests).
+            bench.Pass(0.5);
         }
 
         using var host = new ViewHost(new WorkspaceDetailView { DataContext = bench.Page });
@@ -147,6 +150,7 @@ public sealed class DecisionCardInputTests
     public void EscOfTheMergeConfirm_StillClosesIt() => WithPage((b, view) =>
     {
         b.Ask("m", new AskedQuestion("Merge", "要合併嗎？", new("合併"), new("先不要")));
+        b.Pass(0.5);
         ViewHost.Drain();
         view["DetailQuestionOption-m-0-0"].Focus();
         ViewHost.Press(Key.Enter);
@@ -448,6 +452,7 @@ public sealed class DecisionCardInputTests
         using var b = new DecisionBench();
         b.Page.IsShown = true;
         b.Ask("q", Scope with { Options = [new("只更新一列"), new(LongLabel)] });
+        b.Pass(0.5);
         using var view = new ViewHost(new WorkspaceDetailView { DataContext = b.Page }, 380, 600);
         double Top() => view[B].TransformToAncestor(view.View).Transform(new Point(0, 0)).Y;
         var before = Top();

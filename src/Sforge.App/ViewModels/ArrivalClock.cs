@@ -18,14 +18,15 @@ public sealed class ArrivalClock(TimeProvider time)
 
     /// <summary>
     /// Call before a list changes from <paramref name="shown"/> to <paramref name="wanted"/> by itself: a card that is new,
-    /// or that no longer has the same cards above it, arrives.
+    /// or that no longer has the same cards above it, arrives. So do the cards of <paramref name="changed"/>, whose content
+    /// moved by itself, and what is below them.
     /// </summary>
-    internal static void Mark(IReadOnlyList<object> shown, IReadOnlyList<object> wanted)
+    internal static void Mark(IReadOnlyList<object> shown, IReadOnlyList<object> wanted, IReadOnlyCollection<object> changed)
     {
         var isSame = true;
         for (var i = 0; i < wanted.Count; i++)
         {
-            isSame = isSame && i < shown.Count && ReferenceEquals(shown[i], wanted[i]);
+            isSame = isSame && i < shown.Count && ReferenceEquals(shown[i], wanted[i]) && !changed.Contains(wanted[i]);
             if (!isSame && wanted[i] is IArriving card)
             {
                 card.Arrival.Arrive();

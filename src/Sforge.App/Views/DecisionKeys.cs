@@ -155,6 +155,12 @@ public static class DecisionKeys
     // While an input method composes, the key is ImeProcessed, so its Enter does not come here.
     private static void OnKey(object sender, KeyEventArgs e)
     {
+        // Enter picks, and sends from 其他 and with Ctrl; Esc only takes back.
+        if (e.Key == Key.Enter && ArrivalGuard.StopEarly(e.OriginalSource, e))
+        {
+            return;
+        }
+
         var card = (FrameworkElement)sender;
         var item = card.DataContext as QuestionItemViewModel;
         var option = e.OriginalSource as ToggleButton is { } toggle && GetIsOption(toggle) ? toggle : null;

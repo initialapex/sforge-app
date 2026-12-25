@@ -10,7 +10,7 @@ namespace Sforge.App.Views;
 /// <summary>
 /// <c>views:ArrivalGuard.IsOn="True"</c> on the root of a card whose data context is <see cref="IArriving"/>: while its
 /// clock holds, a click, Enter or Space on a button of the card does nothing but call <see cref="IArriving.OnEarlyPress"/>
-/// (arrival-guard). Scrolling, selecting and typing go on as usual.
+/// (arrival-guard). Scrolling, selecting and typing go on as usual. <see cref="DecisionKeys"/> asks it for the other keys.
 /// </summary>
 public static class ArrivalGuard
 {
@@ -27,6 +27,22 @@ public static class ArrivalGuard
     {
         ArgumentNullException.ThrowIfNull(element);
         element.SetValue(IsOnProperty, value);
+    }
+
+    /// <summary>True on a button of the card that works at once: 復原, which sends nothing and has a few seconds only.</summary>
+    public static readonly DependencyProperty IsExemptProperty = DependencyProperty.RegisterAttached(
+        "IsExempt", typeof(bool), typeof(ArrivalGuard), new PropertyMetadata(false));
+
+    public static bool GetIsExempt(DependencyObject element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        return (bool)element.GetValue(IsExemptProperty);
+    }
+
+    public static void SetIsExempt(DependencyObject element, bool value)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        element.SetValue(IsExemptProperty, value);
     }
 
     // The guarded card around an element; what is below the card inherits it.
@@ -82,13 +98,19 @@ public static class ArrivalGuard
         }
     }
 
-    private static void StopEarly(object pressed, RoutedEventArgs e)
+    /// <summary>Stops a press on <paramref name="pressed"/>, or on what is in it, while the card around it holds.</summary>
+    /// <returns>True when the press does not count.</returns>
+    internal static bool StopEarly(object pressed, RoutedEventArgs e)
     {
-        if (((DependencyObject)pressed).GetValue(CardProperty) is FrameworkElement { DataContext: IArriving { Arrival.IsHolding: true } item })
+        if (pressed is not DependencyObject element || GetIsExempt(element)
+            || element.GetValue(CardProperty) is not FrameworkElement { DataContext: IArriving { Arrival.IsHolding: true } item })
         {
-            e.Handled = true;
-            item.OnEarlyPress();
+            return false;
         }
+
+        e.Handled = true;
+        item.OnEarlyPress();
+        return true;
     }
 
     // Enter outside the buttons presses the default one.

@@ -257,7 +257,8 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     // The failure that Failure shows; the same one keeps its unfolded output over the hub's changes.
     private (Guid Session, int ExitCode, string? Output)? _failed;
 
-    // The developer opens the page: the cards already there do not arrive by themselves (arrival-guard).
+    // The developer opened the page and its first content is still to come: the cards already there do not arrive by
+    // themselves (arrival-guard).
     private bool _isOpening;
 
     // Keeps the developer's answers; the stops of a live workspace come with the hub's details (stop-data-flow).
@@ -425,7 +426,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             else if (e.Input is ChatEventReceived { Event: AssistantText })
             {
                 // A text that was still written when the agent asked is the background of its question once it is complete.
-                SyncQuestions(e.State);
+                ShowCards(SyncQuestions(e.State));
             }
         };
     }
@@ -1292,7 +1293,6 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         ResetActions();
         _isOpening = true;
         Build(_hub.State);
-        _isOpening = false;
         SelectedTab = tab ?? _workspace?.Phase switch
         {
             "spec" => DetailTab.Spec,
@@ -1457,6 +1457,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
 
         BuildFailure(state, workspace.Id);
         BuildAgentCards(state, workspace.Id, workspace.Branch, req);
+        _isOpening = false;
         Goal = req.Goal;
         Numbers =
         [
@@ -1747,7 +1748,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         if (session is null)
         {
             AgentCards.Clear();
-            ShowCards();
+            ShowCards([]);
             Receipt = null;
             return;
         }
@@ -1755,7 +1756,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         var baseBranch = req.Frontmatter.GetValueOrDefault("base");
         var shown = AgentCards.ToDictionary(c => c.RequestId, StringComparer.Ordinal);
         List<AgentCardViewModel> cards = [];
-        var hasNewRefusal = false;
+        HashSet<object> changed = [];
         foreach (var pending in state.Permissions.Concat(state.Refused).Where(p => p.Ask.SessionId == session.SessionId).OrderBy(p => p.At))
         {
             var item = new PermissionItem(pending, workspaceId);
@@ -1766,33 +1767,25 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             if (card is PermissionItemViewModel { IsRefused: false } prompt && state.Refused.Contains(pending))
             {
                 prompt.MarkRefused();
-                hasNewRefusal = !_isOpening;
-            }
 
-            if (hasNewRefusal && card is IArriving moved)
-            {
                 // The second click of a double click on 允許 must not press 關閉, nor a card below that moved with the change.
-                moved.Arrival.Arrive();
+                changed.Add(card);
             }
 
             cards.Add(card);
         }
 
-        if (!_isOpening)
-        {
-            ArrivalClock.Mark(AgentCards, cards);
-        }
-
         Collections.Sync(AgentCards, cards);
-        ShowCards();
-        SyncQuestions(state);
+        changed.UnionWith(SyncQuestions(state));
+        ShowCards(changed);
         var answered = state.Receipts.FirstOrDefault(r => r.Ask.SessionId == session.SessionId);
         Receipt = answered is null ? null
             : Receipt is { } same && same.RequestId == answered.Ask.RequestId ? same
             : ReceiptOf(answered, baseBranch);
     }
 
-    private void ShowCards()
+    // What the developer picks, undoes or types changes no card's place, so it is no arrival, wherever it was done.
+    private void ShowCards(IReadOnlyCollection<object> changed)
     {
         var cards = AgentCards.Select(c => (Id: c.RequestId, Card: (object)c))
             .Concat(CancelledCards.Select(c => (Id: c.RequestId, Card: (object)c)))
@@ -1804,6 +1797,11 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             {
                 wanted.Add(card);
             }
+        }
+
+        if (!_isOpening)
+        {
+            ArrivalClock.Mark(ShownCards, wanted, changed);
         }
 
         Collections.Sync(ShownCards, wanted);
@@ -1821,13 +1819,9 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         }
     }
 
-    private void SyncQuestions(HubState state)
-    {
-        foreach (var card in AgentCards.OfType<QuestionItemViewModel>())
-        {
-            card.Sync(state);
-        }
-    }
+    // The cards whose options moved with it, though the developer did nothing.
+    private List<QuestionItemViewModel> SyncQuestions(HubState state) =>
+        [.. AgentCards.OfType<QuestionItemViewModel>().ToList().Where(card => card.Sync(state))];
 
     // 關閉: the prompt leaves this page and the chat panel (refused-in-hub).
     private void DismissRefused(string requestId) => _hub.Apply(new RefusedPermissionDismissed(requestId, _time.GetUtcNow()));

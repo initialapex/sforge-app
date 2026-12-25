@@ -510,7 +510,7 @@
     <!-- Questions that were cancelled after the developer began to answer (cancelled-kept): the answers to read and copy,
          until 關閉. -->
     <DataTemplate DataType="{x:Type vm:CancelledQuestionsViewModel}">
-        <GroupBox Style="{StaticResource AgentCard.AutomationGroup}"
+        <GroupBox Style="{StaticResource AgentCard.AutomationGroup}" views:ArrivalGuard.IsOn="True"
                   AutomationProperties.AutomationId="{views:CardId QuestionCancelled-, Path=RequestId}"
                   AutomationProperties.Name="{Binding TitleText}">
             <Border BorderThickness="1" CornerRadius="12" Margin="0,0,0,10" Padding="14,10,14,10"
@@ -584,6 +584,9 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                    <TextBlock Style="{StaticResource App.Muted}" FontSize="13" TextWrapping="Wrap" Margin="0,6,0,0"
+                               views:LiveText.Text="{Binding HintText}" AutomationProperties.LiveSetting="Polite"
+                               AutomationProperties.AutomationId="{views:CardId QuestionCancelledEarly-, Path=RequestId}" />
                 </StackPanel>
             </Border>
         </GroupBox>
@@ -594,7 +597,7 @@
          workshop a one-click card sends on its pick, and a Merge card confirms option 1 (workshop-answer-design). -->
     <DataTemplate DataType="{x:Type vm:QuestionItemViewModel}">
         <GroupBox Style="{StaticResource AgentCard.AutomationGroup}"
-                  views:DecisionKeys.IsCard="True"
+                  views:ArrivalGuard.IsOn="True" views:DecisionKeys.IsCard="True"
                   AutomationProperties.AutomationId="{views:CardId Question-, Path=RequestId}"
                   AutomationProperties.Name="{Binding KindText}">
             <Border Style="{StaticResource AgentCard.Item}">
@@ -771,7 +774,7 @@
                     <!-- The foot: 還有 N 題沒回答 or 無法送出 on the left, 送出回答 on the right; on a card that sends on its pick first
                          the hint, then the countdown. It is as high as the countdown from the start and under the options, so
                          a pick moves none of them. -->
-                    <Grid Margin="14,0,14,12">
+                    <Grid Margin="14,0,14,0">
                         <Grid.Style>
                             <Style TargetType="Grid">
                                 <Style.Triggers>
@@ -821,7 +824,7 @@
                                         </StackPanel>
                                         <WrapPanel VerticalAlignment="Center">
                                             <Button Style="{StaticResource AgentCard.Action}" Margin="0,2,8,2" Command="{Binding Countdown.UndoCommand}"
-                                                    Background="{DynamicResource App.Brush.Surface}" views:DecisionKeys.ReturnsFocus="True"
+                                                    Background="{DynamicResource App.Brush.Surface}" views:DecisionKeys.ReturnsFocus="True" views:ArrivalGuard.IsExempt="True"
                                                     AutomationProperties.Name="{Binding Countdown.UndoLabel}" AutomationProperties.AcceleratorKey="Esc"
                                                     AutomationProperties.AutomationId="{views:CardId QuestionUndo-, Path=RequestId}">
                                                 <StackPanel Orientation="Horizontal">
@@ -849,6 +852,14 @@
                             </Border>
                         </GroupBox>
                     </Grid>
+
+                    <!-- A press that came too early (guard-press-hint). The line has its room from the start, so nothing moves
+                         when it comes or goes. -->
+                    <Border MinHeight="18" Margin="14,0,14,2">
+                        <TextBlock Style="{StaticResource App.Muted}" FontSize="13" TextWrapping="Wrap" HorizontalAlignment="Right"
+                                   views:LiveText.Text="{Binding HintText}" AutomationProperties.LiveSetting="Polite"
+                                   AutomationProperties.AutomationId="{views:CardId QuestionEarly-, Path=RequestId}" />
+                    </Border>
                 </StackPanel>
             </Border>
         </GroupBox>

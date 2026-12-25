@@ -34,6 +34,8 @@ public sealed partial class QuestionItemViewModel : AgentCardViewModel
     // One single-select question sends on its pick, after the countdown (one-click).
     private readonly bool _oneClick;
 
+    private QuestionDraft? _draft;
+
     /// <summary>
     /// A PR / MR card adds 開啟 PR (via <paramref name="links"/>) and the auto-answer line. One single-select question
     /// sends its pick after the countdown (one-click), and a Merge card confirms option 1 with 確定合併到 the base of <paramref name="merge"/>, naming the merge of its branch
@@ -41,11 +43,11 @@ public sealed partial class QuestionItemViewModel : AgentCardViewModel
     /// </summary>
     public QuestionItemViewModel(
         PermissionItem item, QuestionDesk desk, ForgeHub hub, Localizer localizer, TimeProvider time, MergeTarget? merge, ILinkOpener? links)
+        : base(localizer, time)
     {
         ArgumentNullException.ThrowIfNull(item);
         ArgumentNullException.ThrowIfNull(desk);
         ArgumentNullException.ThrowIfNull(hub);
-        ArgumentNullException.ThrowIfNull(localizer);
         _desk = desk;
         _hub = hub;
         _countdowns = new Countdowns(desk, hub, time, localizer);
@@ -226,9 +228,18 @@ public sealed partial class QuestionItemViewModel : AgentCardViewModel
     private void Send() => _desk.Send(RequestId);
 
     /// <summary>Shows the draft that the hub has now, and what became of its countdown and its send.</summary>
-    internal void Sync(HubState state)
+    /// <returns>True when the options moved without the developer: the text before the question was completed only now.</returns>
+    internal bool Sync(HubState state)
     {
         var draft = state.QuestionDrafts.GetValueOrDefault(RequestId);
+        if (!ReferenceEquals(draft, _draft))
+        {
+            // A press counted, here or on another screen.
+            _draft = draft;
+            HintText = null;
+        }
+
+        var backgrounds = Cards.Select(c => c.BackgroundText).ToList();
         var background = Cards.Any(c => c.Content.Cause is null) ? QuestionBackground.Of(state, _sessionId, RequestId) : null;
         Countdown = _countdowns.Of(state, RequestId, "DetailQuestionCountdown");
         foreach (var (card, index) in Cards.Select((c, i) => (c, i)))
@@ -243,6 +254,7 @@ public sealed partial class QuestionItemViewModel : AgentCardViewModel
         SendHintText = _oneClick && ConfirmText is null && !ShowsSend && Countdown is null ? _localizer.Get("ask.sendHint") : null;
         MissingText = ShowsSend ? Missing() : null;
         SendCommand.NotifyCanExecuteChanged();
+        return !Cards.Select(c => c.BackgroundText).SequenceEqual(backgrounds);
     }
 
     /// <summary>The page goes out of sight: the pointer is not on its countdown any more, which goes on.</summary>

@@ -46,8 +46,17 @@ internal static class Collections
 }
 
 /// <summary>A prompt of an app session that waits on the workshop's 概要: a permission or a question.</summary>
-public abstract partial class AgentCardViewModel : ObservableObject
+public abstract partial class AgentCardViewModel : ObservableObject, IArriving
 {
+    private readonly Localizer _localizer;
+
+    protected AgentCardViewModel(Localizer localizer, TimeProvider time)
+    {
+        ArgumentNullException.ThrowIfNull(localizer);
+        _localizer = localizer;
+        Arrival = new ArrivalClock(time);
+    }
+
     public abstract string RequestId { get; }
 
     /// <summary>The card's kind line, such as 等你允許; also what a screen reader reads for the card.</summary>
@@ -56,6 +65,14 @@ public abstract partial class AgentCardViewModel : ObservableObject
     /// <summary>How long ago the agent asked.</summary>
     [ObservableProperty]
     private string? _timeText;
+
+    public ArrivalClock Arrival { get; }
+
+    /// <summary>這張卡剛出現… after a press that did not count; null otherwise.</summary>
+    [ObservableProperty]
+    private string? _hintText;
+
+    public void OnEarlyPress() => HintText = _localizer.Get("inbox.permission.early");
 }
 
 /// <summary>
@@ -64,7 +81,7 @@ public abstract partial class AgentCardViewModel : ObservableObject
 /// default button is the last one); Unchecked: as Normal without a default. A prompt whose answer was refused stays with
 /// 關閉 only (refused-permission).
 /// </summary>
-public sealed partial class PermissionItemViewModel : AgentCardViewModel, IArriving
+public sealed partial class PermissionItemViewModel : AgentCardViewModel
 {
     private readonly PermissionAsked _ask;
     private readonly IAgentSessions _sessions;
@@ -73,14 +90,13 @@ public sealed partial class PermissionItemViewModel : AgentCardViewModel, IArriv
 
     /// <param name="dismiss">Takes a refused prompt off every place that shows it.</param>
     public PermissionItemViewModel(PermissionItem item, IAgentSessions sessions, Localizer localizer, TimeProvider time, Action<string> dismiss)
+        : base(localizer, time)
     {
         ArgumentNullException.ThrowIfNull(item);
-        ArgumentNullException.ThrowIfNull(localizer);
         _ask = item.Permission.Ask;
         _sessions = sessions;
         _localizer = localizer;
         _dismiss = dismiss;
-        Arrival = new ArrivalClock(time);
         View = ConversationText.Permission(_ask, localizer);
         DenyLabel = localizer.Get("inbox.permission.deny");
         DenyPlaceholder = localizer.Get("inbox.permission.denyPlaceholder");
@@ -95,18 +111,10 @@ public sealed partial class PermissionItemViewModel : AgentCardViewModel, IArriv
     /// <summary>The card as the chat panel gets it too (permission-card-shared).</summary>
     public PermissionView View { get; private set; }
 
-    public ArrivalClock Arrival { get; }
-
-    /// <summary>這張卡剛出現… after a press that did not count; null otherwise.</summary>
-    [ObservableProperty]
-    private string? _hintText;
-
     /// <summary>True once 顯示全部 was pressed.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowAllText), nameof(ShowAllFieldsText))]
     private bool _isContentExpanded;
-
-    public void OnEarlyPress() => HintText = _localizer.Get("inbox.permission.early");
 
     /// <summary>The answer came too late: the card stays, says so, and offers 關閉 only.</summary>
     internal void MarkRefused()

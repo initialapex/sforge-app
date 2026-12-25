@@ -27,7 +27,7 @@ public sealed record CancelledQuestion(string Header, DecisionContent Content)
 }
 
 /// <summary>The card of questions that were cancelled after the developer began to answer (cancelled-kept).</summary>
-public sealed partial class CancelledQuestionsViewModel : ObservableObject
+public sealed partial class CancelledQuestionsViewModel : ObservableObject, IArriving
 {
     private readonly ForgeHub _hub;
     private readonly IClipboardService? _clipboard;
@@ -42,6 +42,7 @@ public sealed partial class CancelledQuestionsViewModel : ObservableObject
         _clipboard = clipboard;
         _localizer = localizer;
         _time = time;
+        Arrival = new ArrivalClock(time);
         RequestId = questions.Ask.RequestId;
         KindText = localizer.Format("ask.title", questions.Draft.Picks.Count);
         TitleText = localizer.Get("ask.cancelled");
@@ -80,6 +81,14 @@ public sealed partial class CancelledQuestionsViewModel : ObservableObject
 
     public string RequestId { get; }
 
+    public ArrivalClock Arrival { get; }
+
+    /// <summary>這張卡剛出現… after a press that did not count; null otherwise.</summary>
+    [ObservableProperty]
+    private string? _hintText;
+
+    public void OnEarlyPress() => HintText = _localizer.Get("inbox.permission.early");
+
     /// <summary>agent 問你 N 個問題.</summary>
     public string KindText { get; }
 
@@ -115,6 +124,7 @@ public sealed partial class CancelledQuestionsViewModel : ObservableObject
     [RelayCommand]
     private void Copy()
     {
+        HintText = null;
         if (_clipboard?.TrySetText(string.Join("\n\n", Answers.Select(a => $"{a.Question}\n{a.Answer}"))) == true)
         {
             CopyLabel = _localizer.Get("ask.copied");

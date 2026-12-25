@@ -260,6 +260,7 @@ public sealed class DetailPlaceTests
     {
         b.Ask("q", Scope);
         b.Ask("r", Notice);
+        b.Pass(0.5);
         ViewHost.Drain();
         view[Options[0]].Focus();
         ViewHost.Press(Key.Enter);
@@ -285,6 +286,7 @@ public sealed class DetailPlaceTests
     public void ACardThatGoes_LeavesTheFocusThatIsElsewhere() => WithPage(1100, 900, (b, view) =>
     {
         b.Ask("q", Scope);
+        b.Pass(0.5);
         ViewHost.Drain();
         view[Options[0]].Focus();
         ViewHost.Press(Key.Enter);
