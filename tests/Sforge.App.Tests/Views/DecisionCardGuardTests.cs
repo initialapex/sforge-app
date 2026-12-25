@@ -34,8 +34,11 @@ public sealed class DecisionCardGuardTests
         test(bench, host);
     });
 
+    // What ended is above the card.
+    private static IEnumerable<object> Shown(WorkspaceDetailViewModel page) => page.WaitCard.Ended.Select(e => e.Card).Concat(page.WaitCard.Items);
+
     private static bool IsHeld(DecisionBench b, string requestId) =>
-        b.Page.ShownCards.OfType<IArriving>().Single(c => IdOf(c) == requestId).Arrival.IsHolding;
+        Shown(b.Page).OfType<IArriving>().Single(c => IdOf(c) == requestId).Arrival.IsHolding;
 
     private static string IdOf(IArriving card) => card is AgentCardViewModel agent ? agent.RequestId : ((CancelledQuestionsViewModel)card).RequestId;
 
@@ -91,11 +94,9 @@ public sealed class DecisionCardGuardTests
         Arrive(b, "p", Limit);
         Arrive(b, "q", Scope);
         b.Pass(1);
-        view["DetailQuestionOther-q-0"].Focus();
-        ViewHost.Press(Key.Enter);
-        ((TextBox)view["DetailQuestionOtherText-q-0"]).Text = "都不要";
+        b.Desk.Pick("q", 0, new QuestionPick([], "都不要"));
 
-        // The card above goes: the one that is typed in moves up.
+        // The card goes, and the one that was answered in the chat takes its place.
         b.Withdraw("p");
         ViewHost.Drain();
         view["DetailQuestionOtherText-q-0"].Focus();
@@ -155,7 +156,6 @@ public sealed class DecisionCardGuardTests
 
         Pick(0);
         Assert.False(IsHeld(b, "q"));
-        Assert.False(IsHeld(b, "r"));
         Assert.False(IsStopped(view["DetailQuestionUndo-q"]));
         Assert.False(IsStopped(view["DetailQuestionSendNow-q"]));
         Assert.False(IsStopped(view[B]));
@@ -170,7 +170,6 @@ public sealed class DecisionCardGuardTests
         b.Desk.Pick("q", 0, new QuestionPick([], "xy"));
         ViewHost.Drain();
         Assert.False(IsHeld(b, "q"));
-        Assert.False(IsHeld(b, "r"));
 
         void Pick(int option)
         {
@@ -219,7 +218,6 @@ public sealed class DecisionCardGuardTests
     [Fact]
     public void ACancelledCard_IsAnArrival_AndSoIsWhatIsBelowIt() => WithPage((b, view) =>
     {
-        Arrive(b, "o", Notice);
         Arrive(b, "q", Scope);
         Arrive(b, "r", Limit);
         b.Pass(1);
@@ -227,7 +225,9 @@ public sealed class DecisionCardGuardTests
 
         b.Withdraw("q");
         ViewHost.Drain();
-        Assert.Equal([false, true, true], new[] { "o", "q", "r" }.Select(id => IsHeld(b, id)));
+        Assert.Equal([true, true], new[] { "q", "r" }.Select(id => IsHeld(b, id)));
+        b.Page.WaitCard.Ended[0].IsExpanded = true;
+        ViewHost.Drain();
         Assert.True(IsStopped(view["DetailQuestionDismiss-q"]));
         view["DetailQuestionDismiss-q"].Focus();
         Assert.True(ViewHost.Press(Key.Enter));
@@ -240,7 +240,7 @@ public sealed class DecisionCardGuardTests
         // 關閉 moves the card below up.
         b.Page.CancelledCards[0].DismissCommand.Execute(null);
         ViewHost.Drain();
-        Assert.Equal([false, true], new[] { "o", "r" }.Select(id => IsHeld(b, id)));
+        Assert.True(IsHeld(b, "r"));
     });
 
     // The cancelled card stays first although the prompts that wait come first in the hub.
@@ -254,7 +254,7 @@ public sealed class DecisionCardGuardTests
 
         Arrive(b, "r", Limit);
 
-        Assert.Equal(["q", "r"], b.Page.ShownCards.OfType<IArriving>().Select(IdOf));
+        Assert.Equal(["q", "r"], Shown(b.Page).OfType<IArriving>().Select(IdOf));
         Assert.Equal([false, true], new[] { "q", "r" }.Select(id => IsHeld(b, id)));
     });
 
@@ -292,11 +292,12 @@ public sealed class DecisionCardGuardTests
             h.Hub, h.Details, h.Navigation, h.Folders, h.Terminal, b.Localizer, h.Time, null, null, null, h.Notifications, h.Motion, null, null, b.Links, null,
             agents, desk: new QuestionDesk(h.Hub, agents, h.Time, run => run()), clipboard: b.Clipboard);
         page.Open("w1");
-        Assert.Empty(page.ShownCards);
+        Assert.Empty(Shown(page));
         h.Read("w1", DetailHarness.Req(), DetailHarness.Verify());
-        Assert.Equal([false], page.ShownCards.OfType<IArriving>().Select(c => c.Arrival.IsHolding));
+        Assert.Equal([false], Shown(page).OfType<IArriving>().Select(c => c.Arrival.IsHolding));
 
+        // What comes later is only counted.
         h.Hub.Apply(new PermissionRequested(AskOf("r", Limit), DetailHarness.Now));
-        Assert.Equal([false, true], page.ShownCards.OfType<IArriving>().Select(c => c.Arrival.IsHolding));
+        Assert.Equal([false], Shown(page).OfType<IArriving>().Select(c => c.Arrival.IsHolding));
     });
 }

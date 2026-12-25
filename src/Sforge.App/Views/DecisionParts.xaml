@@ -5,7 +5,7 @@
                     xmlns:views="clr-namespace:Sforge.App.Views">
 
     <!-- The parts that the card of a question (AgentCards.xaml) and the card of an Open entry (DecisionCards.xaml) share
-         (shared-layout). The card sets views:AgentCards.IdPrefix (DetailQuestion or InboxCard), which starts their
+         (shared-layout). The card sets views:AgentCards.IdPrefix (DetailQuestion, InboxCard or DetailOpenCard), which starts their
          AutomationIds, and views:DecisionText.IsMarkdown when its texts are markdown. -->
 
     <views:LinesConverter x:Key="Decision.Lines" />

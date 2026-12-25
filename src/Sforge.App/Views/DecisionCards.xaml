@@ -106,8 +106,8 @@
          其他, 建議理由, 選錯的代價 and 依據. A locked entry is muted, with its locked text and the names of its options. -->
     <DataTemplate x:Key="DecisionCard" DataType="{x:Type vm:DecisionCardViewModel}">
         <GroupBox Style="{StaticResource DecisionCard.AutomationGroup}" Margin="0,0,0,10"
-                  views:AgentCards.IdPrefix="InboxCard" views:DecisionText.IsMarkdown="True" views:DecisionKeys.IsCard="True"
-                  AutomationProperties.AutomationId="{Binding Key, StringFormat='InboxCard-{0}'}"
+                  views:AgentCards.IdPrefix="{Binding IdPrefix}" views:DecisionText.IsMarkdown="True" views:DecisionKeys.IsCard="True"
+                  AutomationProperties.AutomationId="{views:CardId -, Path=Key}"
                   AutomationProperties.Name="{Binding AccessibleName, Converter={x:Static md:MarkdownPlainTextConverter.Instance}}">
             <Border BorderThickness="1" CornerRadius="10" BorderBrush="{DynamicResource App.Brush.Line}">
                 <Border.Style>
@@ -127,7 +127,7 @@
                             <Border Style="{StaticResource DecisionCard.StateChip}"
                                     Visibility="{Binding IsLocked, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
                                 <TextBlock TextWrapping="Wrap" Text="{Binding StateText, Converter={x:Static md:MarkdownPlainTextConverter.Instance}}"
-                                           AutomationProperties.AutomationId="{Binding Key, StringFormat='InboxCardState-{0}'}" />
+                                           AutomationProperties.AutomationId="{views:CardId State-, Path=Key}" />
                             </Border>
                             <!-- An entry from a line comment (line-question): the comment and its line, a link
                                  to its thread on the 規格 tab. -->
@@ -146,13 +146,13 @@
                         <TextBlock FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,8"
                                    md:MarkdownText.Text="{Binding Question}"
                                    Visibility="{Binding Question, Converter={StaticResource PresenceToVisibilityConverter}}"
-                                   AutomationProperties.AutomationId="{Binding Key, StringFormat='InboxCardQuestion-{0}'}" />
+                                   AutomationProperties.AutomationId="{views:CardId Question-, Path=Key}" />
                         <!-- The entry this one waits for; the names of its options below, in case they help with that one. -->
                         <StackPanel Visibility="{Binding IsLocked, Converter={StaticResource BooleanToVisibilityConverter}}">
                             <DockPanel Margin="0,0,0,4">
                                 <materialDesign:PackIcon DockPanel.Dock="Left" Kind="LockOutline" Width="16" Height="16" Margin="0,1,6,0" VerticalAlignment="Top" />
                                 <TextBlock FontSize="13" TextWrapping="Wrap" Text="{Binding LockedText}"
-                                           AutomationProperties.AutomationId="{Binding Key, StringFormat='InboxCardLocked-{0}'}" />
+                                           AutomationProperties.AutomationId="{views:CardId Locked-, Path=Key}" />
                             </DockPanel>
                             <ItemsControl ItemsSource="{Binding Options}" IsTabStop="False" Focusable="False" Margin="0,0,0,4"
                                           ItemContainerStyle="{StaticResource Decision.OptionItem}">
@@ -177,11 +177,11 @@
                         <TextBlock Style="{StaticResource App.Muted}" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,8"
                                    Text="{Binding HintText}"
                                    Visibility="{Binding HintText, Converter={StaticResource PresenceToVisibilityConverter}}"
-                                   AutomationProperties.AutomationId="{Binding Key, StringFormat='InboxCardHint-{0}'}" />
+                                   AutomationProperties.AutomationId="{views:CardId Hint-, Path=Key}" />
                         <Border Style="{StaticResource Decision.Box}" Margin="0,0,0,8"
                                 Visibility="{Binding Content.Raw, Converter={StaticResource PresenceToVisibilityConverter}}">
                             <TextBlock Style="{StaticResource Decision.Item}" Text="{Binding Content.Raw}"
-                                       AutomationProperties.AutomationId="{Binding Key, StringFormat='InboxCardRaw-{0}'}" />
+                                       AutomationProperties.AutomationId="{views:CardId Raw-, Path=Key}" />
                         </Border>
                         <StackPanel Visibility="{Binding IsLocked, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
                             <ContentControl Content="{Binding}" IsTabStop="False" Focusable="False">
@@ -201,7 +201,7 @@
                             <Border Style="{StaticResource Decision.Box}" Margin="0,2,0,6"
                                     Visibility="{Binding Content.RawTradeoffs, Converter={StaticResource PresenceToVisibilityConverter}}">
                                 <TextBlock Style="{StaticResource Decision.Item}" Text="{Binding Content.RawTradeoffs}"
-                                           AutomationProperties.AutomationId="{Binding Key, StringFormat='InboxCardRaw-{0}'}" />
+                                           AutomationProperties.AutomationId="{views:CardId Raw-, Path=Key}" />
                             </Border>
                             <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource Decision.Reasons}" />
                         </StackPanel>

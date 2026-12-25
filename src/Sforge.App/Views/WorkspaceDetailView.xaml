@@ -19,8 +19,6 @@
             <views:DecisionCards />
             <!-- The line comments of the 規格 tab (feature F). -->
             <views:SpecReview />
-            <!-- The question and permission items: the agent's waiting cards on 概要 (workshop-answer-design). -->
-            <views:AgentCards />
             <!-- The cards of the manual cases and the line about the lead (reusable-card decision). -->
             <ResourceDictionary Source="ManualCheckCards.xaml" />
         </ResourceDictionary.MergedDictionaries>
@@ -550,9 +548,10 @@
     <!-- Screen D of the confirmed prototype (APP-16): header, tabs 概要 | 規格 | 驗收, and the tab's content. -->
     <DockPanel Background="{DynamicResource App.Brush.Surface}">
         <!-- The header leaves the tab's content at least 80 px (the margins that cancel out): in a window too small for both the
-             header scrolls. -->
+             header scrolls, and the tab strip stays. -->
         <Border DockPanel.Dock="Top" Margin="0,0,0,80" BorderBrush="{DynamicResource App.Brush.Line}" BorderThickness="0,0,0,1">
-            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" SizeChanged="OnHeaderSizeChanged" AutomationProperties.AutomationId="DetailHeader">
+            <views:HeaderPanel x:Name="Head" RoomBelow="80" SizeChanged="OnHeaderSizeChanged">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" AutomationProperties.AutomationId="DetailHeader">
             <ScrollViewer.Resources>
                 <Style TargetType="ScrollBar" BasedOn="{StaticResource App.ThinScrollBar}" />
             </ScrollViewer.Resources>
@@ -595,11 +594,15 @@
                     </Border>
                 </WrapPanel>
 
+                <!-- What waits for an answer takes the place of the banner (one-place-card). -->
+                <views:WaitCard x:Name="Waiting" DataContext="{Binding WaitCard}" />
+
                 <!-- The status banner (workshop-banner-v1), on every tab: a 5 px bar, a tint and a glyph in the state's color;
                      line 1 the state word and the message, line 2 phase · step · time; one button. The whole banner runs
                      the button's action with the mouse; the keyboard uses the button. A failed agent and a merged workspace have
                      their own buttons (detail-banner-actions); the confirmation of 收尾 and an error are a strip below. BannerBox and BannerStateWord hold the
                      state's colors for the phase bar and the current Progress row. -->
+                <Grid Visibility="{Binding WaitCard.Item, Converter={StaticResource PresenceToVisibilityConverter}, ConverterParameter=Invert}">
                 <GroupBox Style="{StaticResource AutomationGroup}" Margin="0,12,0,0"
                           Visibility="{Binding Banner, Converter={StaticResource PresenceToVisibilityConverter}}"
                           AutomationProperties.AutomationId="DetailBanner">
@@ -609,8 +612,7 @@
                             <Binding Path="Banner.Text" />
                         </MultiBinding>
                     </AutomationProperties.Name>
-                    <Border x:Name="BannerBox" CornerRadius="10" BorderThickness="5,0,0,0" Padding="14,10,12,10"
-                            views:CountdownArea.Countdown="{Binding Banner.Countdown}">
+                    <Border x:Name="BannerBox" CornerRadius="10" BorderThickness="5,0,0,0" Padding="14,10,12,10">
                         <Border.InputBindings>
                             <MouseBinding MouseAction="LeftClick" Command="{Binding RunBannerActionCommand}" />
                         </Border.InputBindings>
@@ -679,32 +681,7 @@
                                     </TextBlock>
                                 </Border>
                                 <StackPanel VerticalAlignment="Center">
-                                    <Grid>
-                                    <!-- While an answer counts down, line 1 says so in the place that the message keeps. The whole answer
-                                         shows, also a long one in a narrow window: the banner grows at the start and not again (the
-                                         unseen text keeps the room of the longest wording), and OnHeaderSizeChanged keeps the options
-                                         where they are. -->
-                                    <WrapPanel VerticalAlignment="Top"
-                                               Visibility="{Binding Banner.Countdown, Converter={StaticResource PresenceToVisibilityConverter}}">
-                                        <TextBlock FontSize="13" FontWeight="Bold" Margin="0,0,10,0" VerticalAlignment="Center"
-                                                   Foreground="{DynamicResource App.Brush.AttentionSmallText}" Text="{Binding Banner.StateText}" />
-                                        <Grid VerticalAlignment="Center" TextElement.FontSize="16" TextElement.FontWeight="Medium">
-                                            <TextBlock Visibility="Hidden" TextWrapping="Wrap" Text="{Binding Banner.Countdown.BannerRoomText}" />
-                                            <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource App.Brush.Ink}" Text="{Binding Banner.Countdown.BannerText}"
-                                                       AutomationProperties.AutomationId="DetailBannerCountdown" />
-                                        </Grid>
-                                    </WrapPanel>
-                                    <WrapPanel x:Name="BannerMessage">
-                                        <WrapPanel.Style>
-                                            <Style TargetType="WrapPanel">
-                                                <Setter Property="Visibility" Value="Hidden" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding Banner.Countdown}" Value="{x:Null}">
-                                                        <Setter Property="Visibility" Value="Visible" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </WrapPanel.Style>
+                                    <WrapPanel>
                                         <TextBlock x:Name="BannerStateWord" FontSize="13" FontWeight="Bold" Margin="0,0,10,0" VerticalAlignment="Center"
                                                    Text="{Binding Banner.StateText}" AutomationProperties.AutomationId="DetailState">
                                             <TextBlock.Style>
@@ -732,7 +709,7 @@
                                         </TextBlock>
                                         <TextBlock FontSize="16" FontWeight="Medium" Margin="0,0,10,0" TextWrapping="Wrap" VerticalAlignment="Center"
                                                    Foreground="{DynamicResource App.Brush.Ink}" Text="{Binding Banner.Text}"
-                                                   AutomationProperties.AutomationId="NowText" />
+                                                   views:TitleFocus.Of="banner" AutomationProperties.AutomationId="NowText" />
                                         <TextBlock FontSize="13" Margin="0,0,10,0" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource App.Brush.Muted}"
                                                    Text="{Binding Banner.SentCountText}"
                                                    Visibility="{Binding Banner.SentCountText, Converter={StaticResource PresenceToVisibilityConverter}}"
@@ -744,7 +721,6 @@
                                                 AutomationProperties.Name="{Binding Banner.OpenCountText}"
                                                 AutomationProperties.AutomationId="DetailBannerOpenCount" />
                                     </WrapPanel>
-                                    </Grid>
                                     <!-- Line 2 stays one line: a long step text is trimmed, the time keeps its place on the right. -->
                                     <DockPanel Margin="0,2,0,0" TextElement.FontSize="13" TextElement.Foreground="{DynamicResource App.Brush.Muted}">
                                         <TextBlock DockPanel.Dock="Left" FontFamily="{StaticResource App.Font.Mono}" FontSize="12" VerticalAlignment="Center"
@@ -763,14 +739,6 @@
                                 </StackPanel>
                             </DockPanel>
                             <WrapPanel VerticalAlignment="Center">
-                                <!-- 復原 is here too: the foot of a long card may be out of sight (layout). -->
-                                <Button x:Name="BannerUndoButton" Style="{StaticResource MaterialDesignOutlinedButton}" Height="36" Padding="16,0" Margin="0,2,8,2"
-                                        IsVisibleChanged="OnBannerUndoShown"
-                                        Foreground="{DynamicResource App.Brush.Ink}" BorderBrush="{DynamicResource App.Brush.Muted}" Background="{DynamicResource App.Brush.Surface}"
-                                        Content="{Binding Banner.Countdown.UndoLabel}" Command="{Binding Banner.Countdown.UndoCommand}" Click="OnBannerUndo"
-                                        Visibility="{Binding Banner.Countdown, Converter={StaticResource PresenceToVisibilityConverter}}"
-                                        AutomationProperties.HelpText="{Binding Banner.Countdown.Text}"
-                                        AutomationProperties.AutomationId="DetailBannerUndo" />
                                 <Button x:Name="BannerActionButton" Height="36" Padding="16,0" Margin="0,2,8,2"
                                         Content="{Binding Banner.ActionText}" Command="{Binding RunBannerActionCommand}"
                                         AutomationProperties.AutomationId="DetailBannerAction">
@@ -779,9 +747,6 @@
                                         <Style TargetType="Button" BasedOn="{StaticResource MaterialDesignRaisedButton}">
                                             <Setter Property="Visibility" Value="{Binding Banner.ActionText, Converter={StaticResource PresenceToVisibilityConverter}}" />
                                             <Style.Triggers>
-                                                <DataTrigger Binding="{Binding Banner.Countdown, Converter={StaticResource PresenceToVisibilityConverter}}" Value="Visible">
-                                                    <Setter Property="Visibility" Value="Collapsed" />
-                                                </DataTrigger>
                                                 <DataTrigger Binding="{Binding Banner.CanRestart}" Value="True">
                                                     <Setter Property="Background" Value="Transparent" />
                                                     <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
@@ -822,6 +787,29 @@
                                 </Grid>
                             </WrapPanel>
                         </views:TextAndActionsPanel>
+                        <!-- The receipt of the last answer, until the next prompt (receipt decision). -->
+                        <GroupBox Style="{StaticResource AutomationGroup}" views:TitleFocus.Of="receipt"
+                                  Visibility="{Binding Receipt, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                  AutomationProperties.AutomationId="{Binding Receipt.RequestId, StringFormat='DetailQuestionAnswered-{0}'}"
+                                  AutomationProperties.Name="{Binding Receipt.TitleText}">
+                            <Border Style="{StaticResource BannerStrip}">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Left" FontSize="14" FontWeight="Bold" Margin="0,0,8,0" Foreground="{DynamicResource App.Brush.Ok}" Text="✓" />
+                                    <StackPanel>
+                                        <WrapPanel>
+                                            <TextBlock FontSize="13" FontWeight="Bold" TextWrapping="Wrap" Margin="0,0,10,0" Foreground="{DynamicResource App.Brush.Ok}"
+                                                       Text="{Binding Receipt.TitleText}"
+                                                       AutomationProperties.AutomationId="{Binding Receipt.RequestId, StringFormat='DetailQuestionAnsweredBy-{0}'}" />
+                                            <TextBlock FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource App.Brush.Ink}"
+                                                       Text="{Binding Receipt.Lines, Converter={StaticResource Lines}}"
+                                                       AutomationProperties.AutomationId="{Binding Receipt.RequestId, StringFormat='DetailQuestionAnsweredText-{0}'}" />
+                                        </WrapPanel>
+                                        <TextBlock Style="{StaticResource App.Muted}" FontSize="13" TextWrapping="Wrap" Margin="0,2,0,0" Text="{Binding Receipt.MergeText}"
+                                                   Visibility="{Binding Receipt.MergeText, Converter={StaticResource PresenceToVisibilityConverter}}" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                        </GroupBox>
                         <!-- The agent that stopped: what it said last and a reply. No focus of its own: the developer may be reading elsewhere. -->
                         <StackPanel DataContext="{Binding Paused}"
                                     Visibility="{Binding DataContext.Paused, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource PresenceToVisibilityConverter}}">
@@ -983,6 +971,7 @@
                         </StackPanel>
                     </Border>
                 </GroupBox>
+                </Grid>
 
                 <!-- The result banner of a finished workshop, in place of the status banner: ok green for merged and
                      released, muted gray for abandoned; line 1 the result and closing time (and the reason), line 2 where
@@ -1101,12 +1090,13 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </views:VisualItemsControl>
-
                 </StackPanel>
+            </StackPanel>
+            </ScrollViewer>
 
                 <!-- The tab strip. Radio buttons expose the selected tab to UI Automation (SelectionItem).
                      In a narrow window the strip scrolls sideways and keeps the selected tab in view (narrow-window). -->
-                <views:SidewaysScrollViewer Margin="0,6,0,0" AutomationProperties.AutomationId="DetailTabs">
+                <views:SidewaysScrollViewer Margin="24,6,24,0" AutomationProperties.AutomationId="DetailTabs">
                 <StackPanel Orientation="Horizontal">
                     <RadioButton Style="{StaticResource DetailTab}" AutomationProperties.AutomationId="DetailTab-Summary"
                                  AutomationProperties.Name="{Binding SummaryTabText}"
@@ -1190,7 +1180,12 @@
 
                 <!-- The review bar of 規格 (mockup-v1): fixed under the tab strip, above the scrolling spec. Section
                      chips on the left; 只看變更, the status, the draft count and 送出 review on the right. -->
-                <StackPanel Visibility="{Binding SelectedTab, Converter={StaticResource EqualsParameter}, ConverterParameter={x:Static vm:DetailTab.Spec}}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False"
+                              Visibility="{Binding SelectedTab, Converter={StaticResource EqualsParameter}, ConverterParameter={x:Static vm:DetailTab.Spec}}">
+                <ScrollViewer.Resources>
+                    <Style TargetType="ScrollBar" BasedOn="{StaticResource App.ThinScrollBar}" />
+                </ScrollViewer.Resources>
+                <StackPanel Margin="24,0">
                 <StackPanel DataContext="{Binding Review}" Visibility="{Binding GoalLine, Converter={StaticResource PresenceToVisibilityConverter}}">
                     <!-- The stop row (spec-review-v3): the lead stopped for the developer's review. Orange while it waits,
                          green once approved, gray once a review went out for the round. 規格 OK，開始 / 這幾項 OK，繼續
@@ -1473,8 +1468,8 @@
                     </GroupBox>
                 </StackPanel>
                 </StackPanel>
-            </StackPanel>
-            </ScrollViewer>
+                </ScrollViewer>
+            </views:HeaderPanel>
         </Border>
 
         <Grid Margin="0,-80,0,0">
@@ -1513,46 +1508,6 @@
 
                 <!-- 概要: the goal, the numbers, Progress. Nothing before the details are read. -->
                 <StackPanel Visibility="{Binding SelectedTab, Converter={StaticResource EqualsParameter}, ConverterParameter={x:Static vm:DetailTab.Summary}}">
-                    <!-- The agent's waiting cards, oldest first, then the receipt of its last answer, above the goal
-                         (workshop-answer-design, receipt). 到卡片 focuses a card. -->
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" MaxWidth="820" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel>
-                            <ItemsControl x:Name="AgentCardList" ItemsSource="{Binding ShownCards}" IsTabStop="False" Focusable="False"
-                                          views:WaitingCards.IsHere="True" Background="Transparent"
-                                          GotKeyboardFocus="OnCardFocused" IsKeyboardFocusWithinChanged="OnCardFocusLost">
-                                <ItemsControl.ItemContainerStyle>
-                                    <Style TargetType="ContentPresenter">
-                                        <Setter Property="AutomationProperties.Name" Value="{Binding KindText}" />
-                                    </Style>
-                                </ItemsControl.ItemContainerStyle>
-                            </ItemsControl>
-                            <GroupBox Style="{StaticResource AutomationGroup}"
-                                      Visibility="{Binding Receipt, Converter={StaticResource PresenceToVisibilityConverter}}"
-                                      AutomationProperties.AutomationId="{Binding Receipt.RequestId, StringFormat='DetailQuestionAnswered-{0}'}"
-                                      AutomationProperties.Name="{Binding Receipt.TitleText}">
-                                <Border CornerRadius="12" BorderThickness="1" Padding="14,10" Margin="0,0,0,10"
-                                        BorderBrush="{DynamicResource App.Brush.Ok}" Background="{DynamicResource App.Brush.OkBackground}">
-                                    <DockPanel>
-                                        <TextBlock DockPanel.Dock="Left" FontSize="16" FontWeight="Bold" Margin="0,0,10,0"
-                                                   Foreground="{DynamicResource App.Brush.Ok}" Text="✓" />
-                                        <StackPanel>
-                                            <TextBlock FontSize="14" FontWeight="Bold" TextWrapping="Wrap" Text="{Binding Receipt.TitleText}"
-                                                       AutomationProperties.AutomationId="{Binding Receipt.RequestId, StringFormat='DetailQuestionAnsweredBy-{0}'}" />
-                                            <TextBlock FontSize="14" TextWrapping="Wrap" Margin="0,4,0,0"
-                                                       Text="{Binding Receipt.Lines, Converter={StaticResource Lines}}"
-                                                       AutomationProperties.AutomationId="{Binding Receipt.RequestId, StringFormat='DetailQuestionAnsweredText-{0}'}" />
-                                            <TextBlock Style="{StaticResource App.Muted}" FontSize="13" TextWrapping="Wrap" Margin="0,4,0,0"
-                                                       Text="{Binding Receipt.MergeText}"
-                                                       Visibility="{Binding Receipt.MergeText, Converter={StaticResource PresenceToVisibilityConverter}}" />
-                                        </StackPanel>
-                                    </DockPanel>
-                                </Border>
-                            </GroupBox>
-                        </StackPanel>
-                    </Grid>
                     <StackPanel Visibility="{Binding HasSummary, Converter={StaticResource BooleanToVisibilityConverter}}">
                         <TextBlock Style="{StaticResource H2}" Margin="0,0,0,8" Text="{Binding GoalTitle}" />
                         <TextBlock Style="{StaticResource Body}" FontSize="16" MaxWidth="820" HorizontalAlignment="Left" md:MarkdownText.Text="{Binding Goal}"

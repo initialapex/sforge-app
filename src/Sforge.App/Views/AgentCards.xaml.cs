@@ -9,7 +9,7 @@ using Sforge.App.ViewModels;
 namespace Sforge.App.Views;
 
 /// <summary>
-/// The agent's prompt items (permission and question) on the workshop's 概要; merged into the view's resources. <see cref="IdPrefixProperty"/> starts their AutomationIds.
+/// What the card of the detail page shows: a permission, a question or the Open entries; merged into the view's resources. <see cref="IdPrefixProperty"/> starts their AutomationIds.
 /// </summary>
 public partial class AgentCards : ResourceDictionary
 {
@@ -45,16 +45,6 @@ public partial class AgentCards : ResourceDictionary
         {
             // After layout: a control that has just become visible cannot take the focus yet.
             element.Dispatcher.BeginInvoke(DispatcherPriority.Input, () => element.Focus());
-        }
-    }
-
-    // The answer that came too late was pressed in this card: the focus goes on to 關閉 instead of leaving the card. A card
-    // that the developer is not in leaves the focus alone.
-    private void OnCloseShown(object sender, DependencyPropertyChangedEventArgs e)
-    {
-        if (e.NewValue is true && sender is Button close && ItemOf(close) is { IsKeyboardFocusWithin: true })
-        {
-            close.Dispatcher.BeginInvoke(DispatcherPriority.Input, () => close.Focus());
         }
     }
 

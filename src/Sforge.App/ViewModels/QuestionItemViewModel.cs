@@ -71,10 +71,13 @@ public sealed partial class QuestionItemViewModel : AgentCardViewModel
             AutoNoteText = localizer.Format(gitLab ? "detailCard.autoNote.gitlab" : "detailCard.autoNote.github", card.MergedLabel);
         }
 
+        TitleText = PrCard is { Url: not null, Name: not null } open ? WorkRowTexts.PrOpen(localizer, open)
+            : localizer.Format("wsSummary.now.question", questions.Count, WorkRowTexts.Headers(localizer, questions));
         if (isMerge)
         {
             // sforge's default base when the req names none.
             var target = string.IsNullOrWhiteSpace(merge?.Base) ? "develop" : merge.Base;
+            TitleText = localizer.Format("waitCard.merge", target);
             ConfirmText = localizer.Format("detailCard.confirm", target);
             ConfirmNoteBefore = localizer.Get("detailCard.confirmNote.before");
             ConfirmCommandText = string.IsNullOrWhiteSpace(merge?.Branch) ? "git merge --no-ff" : "git merge --no-ff " + merge.Branch;
@@ -101,6 +104,9 @@ public sealed partial class QuestionItemViewModel : AgentCardViewModel
     /// <summary>agent 問你 N 個問題.</summary>
     public override string KindText { get; }
 
+    /// <summary>"PR #n 已開好，還沒合併", 等你決定：要不要合併到 &lt;base&gt;, or how many questions with their names.</summary>
+    public override string TitleText { get; }
+
     /// <summary>The titles that the cards share with those of 規格.</summary>
     public DecisionTexts Texts { get; }
 
@@ -109,8 +115,8 @@ public sealed partial class QuestionItemViewModel : AgentCardViewModel
     private CountdownViewModel? _countdown;
 
     /// <summary>
-    /// "點選項後 5 秒送出，期間可以復原。" while a card that sends on its pick waits for it; null once the countdown or
-    /// 送出回答 takes its place, and on a Merge card, whose option 1 asks for the confirmation.
+    /// "點選項後 5 秒送出，期間可以復原。" while a card that sends on its pick waits for it, or that option 1 of a Merge card
+    /// asks for a confirmation; null once the countdown, 送出回答 or the confirmation takes its place.
     /// </summary>
     [ObservableProperty]
     private string? _sendHintText;
@@ -251,7 +257,9 @@ public sealed partial class QuestionItemViewModel : AgentCardViewModel
         IsConfirming = ConfirmText is not null && Cards[0].Options[0].IsSelected;
         SendErrorText = draft?.SendError is { } error ? _localizer.Format("ask.sendError", _localizer.Get(error)) : null;
         ShowsSend = !_oneClick || Cards[0].IsOtherSelected || (Cards[0].IsAnswered && Countdown is null && !IsConfirming);
-        SendHintText = _oneClick && ConfirmText is null && !ShowsSend && Countdown is null ? _localizer.Get("ask.sendHint") : null;
+        SendHintText = !_oneClick || ShowsSend || Countdown is not null || IsConfirming ? null
+            : ConfirmText is null ? _localizer.Get("ask.sendHint")
+            : _localizer.Format("waitCard.confirmHint", Cards[0].Options[0].Label);
         MissingText = ShowsSend ? Missing() : null;
         SendCommand.NotifyCanExecuteChanged();
         return !Cards.Select(c => c.BackgroundText).SequenceEqual(backgrounds);

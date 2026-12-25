@@ -1,0 +1,233 @@
+<UserControl x:Class="Sforge.App.Views.WaitCard"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
+             xmlns:vm="clr-namespace:Sforge.App.ViewModels"
+             xmlns:views="clr-namespace:Sforge.App.Views"
+             mc:Ignorable="d" Focusable="False"
+             d:DataContext="{d:DesignInstance Type=vm:WaitCardViewModel, IsDesignTimeCreatable=False}">
+
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <views:DecisionCards />
+                <views:AgentCards />
+            </ResourceDictionary.MergedDictionaries>
+
+            <Style x:Key="WaitCard.Flat" TargetType="Button" BasedOn="{StaticResource MaterialDesignFlatButton}">
+                <Setter Property="Height" Value="28" />
+                <Setter Property="Padding" Value="8,0" />
+                <Setter Property="Margin" Value="8,0,0,0" />
+                <Setter Property="FontSize" Value="13" />
+                <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
+            </Style>
+
+            <!-- What waits: the word of the state, or the sign of a risky command, then the title. -->
+            <Style x:Key="WaitCard.Word" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="13" />
+                <Setter Property="FontWeight" Value="Bold" />
+                <Setter Property="Margin" Value="0,0,10,0" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="Foreground" Value="{DynamicResource App.Brush.AttentionSmallText}" />
+            </Style>
+            <Style x:Key="WaitCard.Title" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="16" />
+                <Setter Property="FontWeight" Value="Medium" />
+                <Setter Property="Margin" Value="0,0,10,0" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding Item.IsWarning}" Value="True">
+                        <Setter Property="Foreground" Value="{DynamicResource App.Brush.Error}" />
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+            <Style x:Key="WaitCard.Muted" TargetType="TextBlock" BasedOn="{StaticResource App.Muted}">
+                <Setter Property="FontSize" Value="13" />
+                <Setter Property="Margin" Value="0,0,10,0" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+            <Style x:Key="WaitCard.WarnSign" TargetType="materialDesign:PackIcon">
+                <Setter Property="Kind" Value="AlertOutline" />
+                <Setter Property="Width" Value="18" />
+                <Setter Property="Height" Value="18" />
+                <Setter Property="Margin" Value="0,0,6,0" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="Foreground" Value="{DynamicResource App.Brush.Error}" />
+                <Setter Property="Visibility" Value="{Binding Item.IsWarning, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}" />
+            </Style>
+
+            <!-- The card and its line: the look of the banner that they stand in for. -->
+            <Style x:Key="WaitCard.Box" TargetType="Border">
+                <Setter Property="CornerRadius" Value="10" />
+                <Setter Property="BorderThickness" Value="5,1,1,1" />
+                <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Attention}" />
+                <Setter Property="Background" Value="{DynamicResource App.Brush.Surface}" />
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding Item.IsWarning}" Value="True">
+                        <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Error}" />
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+
+            <!-- The Open entries of the spec (card-scope): every entry in the scrolling middle, one send below. -->
+            <DataTemplate DataType="{x:Type vm:OpenAnswersViewModel}">
+                <GroupBox Style="{StaticResource AgentCard.AutomationGroup}" views:ArrivalGuard.IsOn="True" PreviewKeyDown="OnOpenAnswersKey"
+                          AutomationProperties.AutomationId="DetailOpenCards" AutomationProperties.Name="{Binding TitleText}">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                            <ScrollViewer.Resources>
+                                <Style TargetType="ScrollBar" BasedOn="{StaticResource App.ThinScrollBar}" />
+                            </ScrollViewer.Resources>
+                            <ItemsControl ItemsSource="{Binding Group.Cards}" ItemTemplate="{StaticResource DecisionCard}" IsTabStop="False" Focusable="False"
+                                          Margin="14,4,14,0" />
+                        </ScrollViewer>
+                        <StackPanel Grid.Row="1" Margin="14,8,14,8">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Style="{StaticResource AgentCard.PrimaryAction}" Command="{Binding SendCommand}"
+                                        Content="{Binding SendLabel}" ToolTip="Ctrl+Enter"
+                                        AutomationProperties.AcceleratorKey="Ctrl+Enter" AutomationProperties.AutomationId="DetailWaitCardSendButton" />
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Style="{StaticResource App.Muted}" FontSize="13" TextWrapping="Wrap" Text="{Binding MissingText}"
+                                               Visibility="{Binding MissingText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                               AutomationProperties.AutomationId="DetailWaitCardMissingText" />
+                                    <TextBlock Style="{StaticResource App.Muted}" FontSize="13" TextWrapping="Wrap" Text="{Binding CommentsText}"
+                                               Visibility="{Binding CommentsText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                               AutomationProperties.AutomationId="DetailWaitCardHintText" />
+                                    <TextBlock FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource App.Brush.Error}"
+                                               views:LiveText.Text="{Binding ErrorText}" AutomationProperties.LiveSetting="Assertive"
+                                               AutomationProperties.AutomationId="DetailWaitCardErrorText" />
+                                </StackPanel>
+                            </DockPanel>
+                            <TextBlock Style="{StaticResource App.Muted}" FontSize="13" TextWrapping="Wrap" HorizontalAlignment="Right"
+                                       views:LiveText.Text="{Binding EarlyText}" AutomationProperties.LiveSetting="Polite"
+                                       AutomationProperties.AutomationId="DetailWaitCardEarlyText" />
+                        </StackPanel>
+                    </Grid>
+                </GroupBox>
+            </DataTemplate>
+
+            <!-- What ended without the developer: the whole card while nothing waits, else a line that unfolds (cancelled-card-place). -->
+            <DataTemplate DataType="{x:Type vm:EndedCardViewModel}">
+                <Border BorderThickness="1" CornerRadius="10" Margin="0,0,0,8"
+                        BorderBrush="{DynamicResource App.Brush.Line}" Background="{DynamicResource App.Brush.Surface}">
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Top" Margin="14,4,8,4"
+                                   Visibility="{Binding CanFold, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <ToggleButton DockPanel.Dock="Right" IsChecked="{Binding IsExpanded}" VerticalAlignment="Center"
+                                          AutomationProperties.HelpText="{Binding Text}"
+                                          AutomationProperties.AutomationId="{Binding RequestId, StringFormat='DetailCancelledToggle-{0}'}">
+                                <ToggleButton.Style>
+                                    <Style TargetType="ToggleButton" BasedOn="{StaticResource Decision.Toggle}">
+                                        <Setter Property="Content" Value="{Binding ShowText}" />
+                                        <Style.Triggers>
+                                            <Trigger Property="IsChecked" Value="True">
+                                                <Setter Property="Content" Value="{Binding HideText}" />
+                                            </Trigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </ToggleButton.Style>
+                            </ToggleButton>
+                            <TextBlock Style="{StaticResource WaitCard.Muted}" TextWrapping="Wrap" Text="{Binding Text}" />
+                        </DockPanel>
+                        <!-- Not on the presenter: its content is its data context. -->
+                        <Border MaxHeight="320" Visibility="{Binding IsShown, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <ContentPresenter Content="{Binding Card}" />
+                        </Border>
+                    </DockPanel>
+                </Border>
+            </DataTemplate>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <StackPanel Margin="0,12,0,0" Visibility="{Binding HasContent, Converter={StaticResource BooleanToVisibilityConverter}}">
+        <ItemsControl x:Name="EndedCards" ItemsSource="{Binding Ended}" IsTabStop="False" Focusable="False" />
+
+        <!-- The line of the card on the other tabs (card-other-tabs). -->
+        <GroupBox Style="{StaticResource AgentCard.AutomationGroup}" AutomationProperties.AutomationId="DetailWaitLine" AutomationProperties.Name="{Binding Item.TitleText}"
+                  Visibility="{Binding IsLineShown, Converter={StaticResource BooleanToVisibilityConverter}}">
+            <Border Style="{StaticResource WaitCard.Box}">
+                <DockPanel>
+                    <Button x:Name="UndoButton" DockPanel.Dock="Right" Style="{StaticResource AgentCard.Action}" Height="30" Margin="4,5,8,5" VerticalAlignment="Top"
+                            Content="{Binding Countdown.UndoLabel}" Command="{Binding Countdown.UndoCommand}" Click="OnUndo"
+                            views:CountdownArea.Countdown="{Binding Countdown}"
+                            Visibility="{Binding Countdown, Converter={StaticResource PresenceToVisibilityConverter}}"
+                            AutomationProperties.HelpText="{Binding Countdown.Text}"
+                            AutomationProperties.AutomationId="DetailBannerUndo" />
+                    <Button x:Name="Line" Style="{StaticResource MaterialDesignFlatButton}" Height="Auto" MinHeight="40" Padding="12,6"
+                            HorizontalContentAlignment="Stretch" Foreground="{DynamicResource App.Brush.Ink}" Command="{Binding OpenCommand}"
+                            AutomationProperties.Name="{Binding Item.TitleText}" AutomationProperties.HelpText="{Binding ExpandText}"
+                            AutomationProperties.AutomationId="DetailWaitLineButton">
+                        <DockPanel>
+                            <materialDesign:PackIcon DockPanel.Dock="Right" Kind="ChevronDown" Width="18" Height="18" VerticalAlignment="Center" />
+                            <TextBlock DockPanel.Dock="Right" FontSize="13" Margin="8,0,2,0" VerticalAlignment="Center" Text="{Binding ExpandText}" />
+                            <WrapPanel>
+                                <DockPanel>
+                                    <materialDesign:PackIcon Style="{StaticResource WaitCard.WarnSign}" />
+                                    <TextBlock Style="{StaticResource WaitCard.Word}" Text="{Binding WaitingText}" />
+                                    <Grid VerticalAlignment="Center">
+                                        <TextBlock FontSize="14" TextWrapping="Wrap" Margin="0,0,10,0" Text="{Binding Item.TitleText}"
+                                                   Visibility="{Binding Countdown, Converter={StaticResource PresenceToVisibilityConverter}, ConverterParameter=Invert}" />
+                                        <TextBlock FontSize="14" TextWrapping="Wrap" Margin="0,0,10,0" Visibility="Hidden" Text="{Binding Countdown.BannerRoomText}" />
+                                        <TextBlock FontSize="14" TextWrapping="Wrap" Margin="0,0,10,0" Text="{Binding Countdown.BannerText}"
+                                                   Visibility="{Binding Countdown, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                                   AutomationProperties.AutomationId="DetailBannerCountdown" />
+                                    </Grid>
+                                </DockPanel>
+                                <TextBlock Style="{StaticResource WaitCard.Muted}" Text="{Binding MoreText}"
+                                           Visibility="{Binding MoreText, Converter={StaticResource PresenceToVisibilityConverter}}" />
+                            </WrapPanel>
+                        </DockPanel>
+                    </Button>
+                </DockPanel>
+            </Border>
+        </GroupBox>
+
+        <GroupBox x:Name="Card" Style="{StaticResource AgentCard.AutomationGroup}" KeyDown="OnCardKey"
+                  Visibility="{Binding IsCardShown, Converter={StaticResource BooleanToVisibilityConverter}}"
+                  AutomationProperties.AutomationId="DetailWaitCard" AutomationProperties.Name="{Binding Item.TitleText}">
+            <!-- HeaderPanel sets its height limit: the title and what sends stay, the middle scrolls. -->
+            <Border x:Name="CardBox" Style="{StaticResource WaitCard.Box}">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="12,8,8,4">
+                        <Button DockPanel.Dock="Right" Style="{StaticResource WaitCard.Flat}" Content="{Binding CollapseText}" Command="{Binding CollapseCommand}"
+                                Click="OnCollapsed" ToolTip="Esc" AutomationProperties.AcceleratorKey="Esc"
+                                Visibility="{Binding IsOpened, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                AutomationProperties.AutomationId="DetailWaitCardCollapseButton" />
+                        <TextBlock DockPanel.Dock="Right" Style="{StaticResource WaitCard.Muted}" FontSize="12" Margin="8,0,6,0" Text="{Binding Item.TimeText}"
+                                   Visibility="{Binding Item.TimeText, Converter={StaticResource PresenceToVisibilityConverter}, FallbackValue=Collapsed}" />
+                        <!-- Its room is there from the start: when something else begins to wait, nothing in the card moves. -->
+                        <Grid DockPanel.Dock="Right" VerticalAlignment="Center">
+                            <TextBlock Style="{StaticResource WaitCard.Muted}" Visibility="Hidden" Text="{Binding MoreRoomText}" />
+                            <TextBlock Style="{StaticResource WaitCard.Muted}" Text="{Binding MoreText}"
+                                       Visibility="{Binding MoreText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                       AutomationProperties.AutomationId="DetailWaitCardMoreText" />
+                        </Grid>
+                        <materialDesign:PackIcon Style="{StaticResource WaitCard.WarnSign}" />
+                        <TextBlock Style="{StaticResource WaitCard.Word}" Text="{Binding WaitingText}" />
+                        <TextBlock Style="{StaticResource WaitCard.Title}" Text="{Binding Item.TitleText}" views:TitleFocus.Of="{Binding Item.Matter}"
+                                   AutomationProperties.AutomationId="DetailWaitCardTitleText" />
+                    </DockPanel>
+                    <TextBlock DockPanel.Dock="Top" FontSize="13" TextWrapping="Wrap" Margin="14,0,14,6" Foreground="{DynamicResource App.Brush.Ok}"
+                               Text="{Binding Sent.Text, StringFormat='✓ {0}'}"
+                               Visibility="{Binding Sent, Converter={StaticResource PresenceToVisibilityConverter}}"
+                               AutomationProperties.AutomationId="{Binding Sent.RequestId, StringFormat='DetailQuestionAnswered-{0}'}" />
+                    <ItemsControl x:Name="ItemHolder" ItemsSource="{Binding Items}" IsTabStop="False" Focusable="False">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <Grid />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                </DockPanel>
+            </Border>
+        </GroupBox>
+    </StackPanel>
+</UserControl>

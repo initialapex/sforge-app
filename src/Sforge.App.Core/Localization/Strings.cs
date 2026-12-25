@@ -528,7 +528,6 @@ public static class Strings
         ("limit.other.over",     "用量上限已在 {0} 重置，可以繼續",    "The usage limit reset {0}; you can continue"),
         ("limit.today",          "{0}",                                "at {0}"),
         ("limit.day",            "{0}（週{1}）{2}",                    "{1} {0} {2}"),
-        ("wsSummary.now.goToCard", "到卡片",                             "Go to the card"),
         ("wsSummary.now.working", "agent 正在工作",                     "The agent is working"),
         ("wsSummary.now.subagent", "subagent 正在工作",                 "A subagent is working"),
         ("wsSummary.now.subagentStep", "subagent: {0} - {1}",           "subagent: {0} - {1}"),
@@ -914,6 +913,14 @@ public static class Strings
         ("chat.state.waitingAnswer", "等你回答",                       "Waiting for your answer"),
 
         // The agent's waiting cards on the workshop's 概要 (workshop-answer-design, pr-card-extra, receipt).
+        ("waitCard.more",        "另有 {0} 件",                        "{0} more"),
+        ("waitCard.expand",      "展開",                               "Expand"),
+        ("waitCard.collapse",    "收起",                               "Collapse"),
+        ("waitCard.merge",       "等你決定：要不要合併到 {0}",         "Your decision: merge into {0}?"),
+        ("waitCard.confirmHint", "選「{0}」後還會再確認一次。",        "\"{0}\" asks once more before it runs."),
+        ("waitCard.sent",        "上一題已送出：{0}",                  "Sent: {0}"),
+        ("waitCard.sendError",   "沒有送出：{0}。答案還在，可以再送一次。", "Not sent: {0}. Your answers are kept; send them again."),
+        ("waitCard.comments",    "規格分頁有 {0} 則留言還沒送出，這次只送答案。", "{0} comment on the Spec tab is not sent; this sends only the answers.|{0} comments on the Spec tab are not sent; this sends only the answers."),
         ("detailCard.openPr",    "開啟 PR #{0} ↗",                     "Open PR #{0} ↗"),
         ("detailCard.openMr",    "開啟 MR !{0} ↗",                     "Open MR !{0} ↗"),
         ("detailCard.autoNote.github", "在 GitHub 合併後不用回來點：app 看到合併，會替你選「{0}」。", "No need to come back after you merge on GitHub: once the app sees the merge, it picks \"{0}\" for you."),

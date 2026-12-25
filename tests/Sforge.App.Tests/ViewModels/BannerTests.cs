@@ -58,11 +58,7 @@ public sealed class BannerTests
         Assert.Equal(BannerState.Waiting, banner.State);
         Assert.Equal("等你", banner.StateText);
         Assert.Equal("agent 等你允許：Bash", banner.Text);
-        Assert.Equal("到卡片", banner.ActionText);
-
-        // workshop-answer-design: the card waits on 概要, not in the chat.
-        page.RunBannerActionCommand.Execute(null);
-        Assert.Equal(DetailTab.Summary, page.SelectedTab);
+        Assert.Null(banner.ActionText);
         Assert.Empty(_chat.Shown);
     }
 

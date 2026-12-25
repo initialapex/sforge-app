@@ -9,7 +9,7 @@
         <ResourceDictionary Source="DecisionParts.xaml" />
     </ResourceDictionary.MergedDictionaries>
 
-    <!-- The agent's prompt items (permission and question) on the workshop's 概要 (workshop-answer-design). Their
+    <!-- What the card in the place of the banner shows (one-place-card): the content scrolls, and what sends stays below it. The
          AutomationIds start with views:AgentCards.IdPrefix. -->
 
     <!-- A container UI Automation can see (a Grid or StackPanel has no automation peer), drawing only its content. -->
@@ -24,39 +24,13 @@
         </Setter>
     </Style>
 
-    <!-- One item: a rounded card; IsWarning (a risky prompt) turns it warning red. -->
-    <Style x:Key="AgentCard.Item" TargetType="Border">
-        <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="12" />
-        <Setter Property="Margin" Value="0,0,0,10" />
-        <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Line}" />
-        <Setter Property="Background" Value="{DynamicResource App.Brush.Surface}" />
-        <Style.Triggers>
-            <DataTrigger Binding="{Binding IsWarning}" Value="True">
-                <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Error}" />
-                <Setter Property="Background" Value="{DynamicResource App.Brush.ErrorBackground}" />
-            </DataTrigger>
-        </Style.Triggers>
-    </Style>
-
-    <!-- The kind of an item ("等你允許", "執行失敗"): bold, warning red on a warning item. -->
+    <!-- The kind of an ended item: bold. -->
     <Style x:Key="AgentCard.Kind" TargetType="TextBlock">
         <Setter Property="FontSize" Value="14" />
         <Setter Property="FontWeight" Value="Bold" />
         <Setter Property="VerticalAlignment" Value="Center" />
-        <Style.Triggers>
-            <DataTrigger Binding="{Binding IsWarning}" Value="True">
-                <Setter Property="Foreground" Value="{DynamicResource App.Brush.Error}" />
-            </DataTrigger>
-        </Style.Triggers>
     </Style>
 
-    <Style x:Key="AgentCard.Ago" TargetType="TextBlock" BasedOn="{StaticResource App.Muted}">
-        <Setter Property="FontSize" Value="12" />
-        <Setter Property="Margin" Value="8,0,0,0" />
-        <Setter Property="VerticalAlignment" Value="Center" />
-        <Setter Property="DockPanel.Dock" Value="Right" />
-    </Style>
     <Style x:Key="AgentCard.Body" TargetType="TextBlock">
         <Setter Property="FontSize" Value="14" />
         <Setter Property="TextWrapping" Value="Wrap" />
@@ -117,25 +91,6 @@
         <Setter Property="TextWrapping" Value="Wrap" />
         <Setter Property="AcceptsReturn" Value="True" />
         <Setter Property="materialDesign:TextFieldAssist.DecorationVisibility" Value="Collapsed" />
-    </Style>
-
-    <!-- 有風險的指令 / 執行失敗: the warning sign before the kind. -->
-    <Style x:Key="AgentCard.WarnIcon" TargetType="materialDesign:PackIcon">
-        <Setter Property="Kind" Value="AlertOutline" />
-        <Setter Property="Width" Value="18" />
-        <Setter Property="Height" Value="18" />
-        <Setter Property="Margin" Value="0,0,6,0" />
-        <Setter Property="VerticalAlignment" Value="Center" />
-        <Setter Property="Foreground" Value="{DynamicResource App.Brush.Error}" />
-    </Style>
-
-    <!-- The parts of a permission card (permission-failure-card-v1): the caution, what the call does, the agent's words. -->
-    <Style x:Key="AgentCard.PermissionItem" TargetType="Border" BasedOn="{StaticResource AgentCard.Item}">
-        <Style.Triggers>
-            <DataTrigger Binding="{Binding IsUnchecked}" Value="True">
-                <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Attention}" />
-            </DataTrigger>
-        </Style.Triggers>
     </Style>
 
     <!-- The frame of the content; it shows the keyboard focus of the text in it. -->
@@ -216,29 +171,16 @@
         <GroupBox Style="{StaticResource AgentCard.AutomationGroup}" views:ArrivalGuard.IsOn="True"
                   AutomationProperties.AutomationId="{views:CardId Permission-, Path=RequestId}"
                   AutomationProperties.Name="{Binding NameText}" AutomationProperties.HelpText="{Binding HelpText}">
-            <Border Style="{StaticResource AgentCard.PermissionItem}">
-                <StackPanel>
-                    <DockPanel Margin="14,10,14,0">
-                        <TextBlock Style="{StaticResource AgentCard.Ago}" Text="{Binding TimeText}" />
-                        <WrapPanel>
-                            <!-- One child, so the sign never stands alone on a line above the title. -->
-                            <DockPanel>
-                                <materialDesign:PackIcon DockPanel.Dock="Left" Style="{StaticResource AgentCard.WarnIcon}"
-                                                         Visibility="{Binding IsWarning, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                                <TextBlock Style="{StaticResource AgentCard.Kind}" TextWrapping="Wrap" Text="{Binding KindText}"
-                                           views:TitleFocus.Of="{Binding RequestId, StringFormat='prompt:{0}'}"
-                                           AutomationProperties.AutomationId="{views:CardId PermissionKind-, Path=RequestId}" />
-                            </DockPanel>
-                            <Border BorderThickness="1" BorderBrush="{DynamicResource App.Brush.Attention}" Background="{DynamicResource App.Brush.AttentionBackground}"
-                                    CornerRadius="4" Padding="6,0" Margin="8,0,0,0" VerticalAlignment="Center"
-                                    Visibility="{Binding IsUnchecked, Converter={StaticResource BooleanToVisibilityConverter}}">
-                                <TextBlock FontSize="12" FontWeight="Bold" Foreground="{DynamicResource App.Brush.AttentionSmallText}" Text="{Binding UncheckedLabel}"
-                                           AutomationProperties.AutomationId="{views:CardId PermissionUnchecked-, Path=RequestId}" />
-                            </Border>
-                        </WrapPanel>
-                    </DockPanel>
-
-                    <StackPanel Margin="14,6,14,0">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                    <ScrollViewer.Resources>
+                        <Style TargetType="ScrollBar" BasedOn="{StaticResource App.ThinScrollBar}" />
+                    </ScrollViewer.Resources>
+                    <StackPanel Margin="14,2,14,0">
                         <StackPanel.Style>
                             <Style TargetType="StackPanel">
                                 <Style.Triggers>
@@ -248,6 +190,13 @@
                                 </Style.Triggers>
                             </Style>
                         </StackPanel.Style>
+
+                        <Border BorderThickness="1" BorderBrush="{DynamicResource App.Brush.Attention}" Background="{DynamicResource App.Brush.AttentionBackground}"
+                                CornerRadius="4" Padding="6,0" Margin="0,0,0,6" HorizontalAlignment="Left"
+                                Visibility="{Binding IsUnchecked, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <TextBlock FontSize="12" FontWeight="Bold" Foreground="{DynamicResource App.Brush.AttentionSmallText}" Text="{Binding UncheckedLabel}"
+                                       AutomationProperties.AutomationId="{views:CardId PermissionUnchecked-, Path=RequestId}" />
+                        </Border>
 
                         <GroupBox Style="{StaticResource AgentCard.AutomationGroup}" Margin="0,0,0,8" AutomationProperties.Name="{Binding CautionText}"
                                   Visibility="{Binding CautionText, Converter={StaticResource PresenceToVisibilityConverter}}"
@@ -374,14 +323,15 @@
                                        AutomationProperties.AutomationId="{views:CardId PermissionDescription-, Path=RequestId}" />
                         </DockPanel>
                     </StackPanel>
-
+                </ScrollViewer>
+                <StackPanel Grid.Row="1">
                     <!-- The answer was refused: 關閉 is all that is left. -->
                     <views:FoldingRowPanel Margin="14,10,14,12" Visibility="{Binding IsRefused, Converter={StaticResource BooleanToVisibilityConverter}}">
                         <TextBlock views:FoldingRowPanel.LeastWidth="160" FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center"
                                    Foreground="{DynamicResource App.Brush.Error}" views:LiveText.Text="{Binding View.SendErrorText}" AutomationProperties.LiveSetting="Assertive"
                                    AutomationProperties.AutomationId="{views:CardId PermissionSendError-, Path=RequestId}" />
                         <Button views:FoldingRowPanel.IsOnSecondLine="True" Style="{StaticResource AgentCard.DefaultAction}" HorizontalAlignment="Right"
-                                Content="{Binding CloseLabel}" Command="{Binding CloseCommand}" IsVisibleChanged="OnCloseShown"
+                                Content="{Binding CloseLabel}" Command="{Binding CloseCommand}"
                                 AutomationProperties.AutomationId="{views:CardId PermissionClose-, Path=RequestId}" />
                     </views:FoldingRowPanel>
 
@@ -464,7 +414,7 @@
                                views:LiveText.Text="{Binding HintText}" AutomationProperties.LiveSetting="Polite"
                                AutomationProperties.AutomationId="{views:CardId PermissionHint-, Path=RequestId}" />
                 </StackPanel>
-            </Border>
+            </Grid>
         </GroupBox>
     </DataTemplate>
 
@@ -513,9 +463,11 @@
         <GroupBox Style="{StaticResource AgentCard.AutomationGroup}" views:ArrivalGuard.IsOn="True"
                   AutomationProperties.AutomationId="{views:CardId QuestionCancelled-, Path=RequestId}"
                   AutomationProperties.Name="{Binding TitleText}">
-            <Border BorderThickness="1" CornerRadius="12" Margin="0,0,0,10" Padding="14,10,14,10"
-                    BorderBrush="{DynamicResource App.Brush.Line}" Background="{DynamicResource App.Brush.Surface}">
-                <StackPanel>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                <ScrollViewer.Resources>
+                    <Style TargetType="ScrollBar" BasedOn="{StaticResource App.ThinScrollBar}" />
+                </ScrollViewer.Resources>
+                <StackPanel Margin="14,10">
                     <TextBlock Style="{StaticResource AgentCard.Kind}" Margin="0,0,0,10" Text="{Binding KindText}" />
                     <Border Style="{StaticResource Decision.NoteBar}">
                         <Border Style="{StaticResource Decision.Note}">
@@ -588,7 +540,7 @@
                                views:LiveText.Text="{Binding HintText}" AutomationProperties.LiveSetting="Polite"
                                AutomationProperties.AutomationId="{views:CardId QuestionCancelledEarly-, Path=RequestId}" />
                 </StackPanel>
-            </Border>
+            </ScrollViewer>
         </GroupBox>
     </DataTemplate>
 
@@ -600,131 +552,133 @@
                   views:ArrivalGuard.IsOn="True" views:DecisionKeys.IsCard="True"
                   AutomationProperties.AutomationId="{views:CardId Question-, Path=RequestId}"
                   AutomationProperties.Name="{Binding KindText}">
-            <Border Style="{StaticResource AgentCard.Item}">
-                <StackPanel>
-                    <DockPanel Margin="14,10,14,0">
-                        <TextBlock Style="{StaticResource AgentCard.Ago}" Text="{Binding TimeText}" />
-                        <WrapPanel>
-                            <TextBlock Style="{StaticResource AgentCard.Kind}" Text="{Binding KindText}"
-                                       views:TitleFocus.Of="{Binding RequestId, StringFormat='prompt:{0}'}"
-                                       AutomationProperties.AutomationId="{views:CardId QuestionKind-, Path=RequestId}" />
-                        </WrapPanel>
-                    </DockPanel>
-                    <!-- Several questions: what each is answered with, and a jump to it (multi-index). -->
-                    <Border Style="{StaticResource Decision.Box}" Padding="4" Margin="14,10,14,0"
-                            Visibility="{Binding HasIndex, Converter={StaticResource BooleanToVisibilityConverter}}">
-                        <ItemsControl ItemsSource="{Binding Cards}" ItemTemplate="{StaticResource AgentCard.IndexRow}" IsTabStop="False" Focusable="False"
-                                      Grid.IsSharedSizeScope="True">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                    <ScrollViewer.Resources>
+                        <Style TargetType="ScrollBar" BasedOn="{StaticResource App.ThinScrollBar}" />
+                    </ScrollViewer.Resources>
+                    <StackPanel>
+                        <!-- Several questions: what each is answered with, and a jump to it (multi-index). -->
+                        <Border Style="{StaticResource Decision.Box}" Padding="4" Margin="14,4,14,0"
+                                Visibility="{Binding HasIndex, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <ItemsControl ItemsSource="{Binding Cards}" ItemTemplate="{StaticResource AgentCard.IndexRow}" IsTabStop="False" Focusable="False"
+                                          Grid.IsSharedSizeScope="True">
+                                <ItemsControl.ItemContainerStyle>
+                                    <Style TargetType="ContentPresenter">
+                                        <Setter Property="AutomationProperties.Name" Value="{Binding Header}" />
+                                    </Style>
+                                </ItemsControl.ItemContainerStyle>
+                            </ItemsControl>
+                        </Border>
+                        <ItemsControl ItemsSource="{Binding Cards}" IsTabStop="False" Focusable="False" Margin="14,10,14,0">
                             <ItemsControl.ItemContainerStyle>
                                 <Style TargetType="ContentPresenter">
-                                    <Setter Property="AutomationProperties.Name" Value="{Binding Header}" />
+                                    <Setter Property="AutomationProperties.Name" Value="{Binding Question}" />
                                 </Style>
                             </ItemsControl.ItemContainerStyle>
-                        </ItemsControl>
-                    </Border>
-                    <ItemsControl ItemsSource="{Binding Cards}" IsTabStop="False" Focusable="False" Margin="14,10,14,0">
-                        <ItemsControl.ItemContainerStyle>
-                            <Style TargetType="ContentPresenter">
-                                <Setter Property="AutomationProperties.Name" Value="{Binding Question}" />
-                            </Style>
-                        </ItemsControl.ItemContainerStyle>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate DataType="{x:Type vm:QuestionCardViewModel}">
-                                <GroupBox Style="{StaticResource AgentCard.AutomationGroup}" Margin="0,0,0,10"
-                                          AutomationProperties.AutomationId="{views:CardId QuestionCard-, Path=Key}"
-                                          AutomationProperties.Name="{Binding Question}">
-                                    <Border BorderThickness="1" CornerRadius="10"
-                                            BorderBrush="{DynamicResource App.Brush.Line}" Background="{DynamicResource App.Brush.Surface}">
-                                        <StackPanel views:AgentCards.IdPrefix="DetailQuestion">
-                                            <Border BorderThickness="0,0,0,1" BorderBrush="{DynamicResource App.Brush.Line}" Padding="12,6">
-                                                <DockPanel>
-                                                    <Border Style="{StaticResource AgentCard.NeedChip}" DockPanel.Dock="Right">
-                                                        <Grid>
-                                                            <TextBlock Text="{Binding WaitingText}" Visibility="Hidden" />
-                                                            <TextBlock Text="{Binding StateText}" HorizontalAlignment="Center"
-                                                                       AutomationProperties.AutomationId="{views:CardId State-, Path=Key}" />
-                                                        </Grid>
-                                                    </Border>
-                                                    <TextBlock Style="{StaticResource App.Muted}" DockPanel.Dock="Right" FontSize="12" Margin="8,0" VerticalAlignment="Center"
-                                                               Text="{Binding MultiText}"
-                                                               Visibility="{Binding MultiText, Converter={StaticResource PresenceToVisibilityConverter}}" />
-                                                    <TextBlock FontFamily="{StaticResource App.Font.Mono}" FontSize="13" FontWeight="SemiBold" Margin="0,0,8,0"
-                                                               TextWrapping="Wrap" VerticalAlignment="Center" Text="{Binding Header}" />
-                                                </DockPanel>
-                                            </Border>
-                                            <StackPanel Margin="12,8,12,6">
-                                                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource Decision.Cause}" />
-                                                <!-- Without a cause, what the agent wrote before it asked: three lines, which unfold (background-fallback). -->
-                                                <StackPanel Margin="0,0,0,4" Visibility="{Binding BackgroundText, Converter={StaticResource PresenceToVisibilityConverter}}">
-                                                    <TextBlock x:Name="Background" views:DecisionText.FoldedHeight="60"
-                                                               views:DecisionText.Title="{Binding Texts.Background}" views:DecisionText.Text="{Binding BackgroundText}"
-                                                               AutomationProperties.AutomationId="{views:CardId Background-, Path=Key}">
-                                                        <TextBlock.Style>
-                                                            <Style TargetType="TextBlock" BasedOn="{StaticResource Decision.Line}">
-                                                                <Setter Property="MaxHeight" Value="60" />
-                                                                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:QuestionCardViewModel}">
+                                    <GroupBox Style="{StaticResource AgentCard.AutomationGroup}" Margin="0,0,0,10"
+                                              AutomationProperties.AutomationId="{views:CardId QuestionCard-, Path=Key}"
+                                              AutomationProperties.Name="{Binding Question}">
+                                        <Border BorderThickness="1" CornerRadius="10"
+                                                BorderBrush="{DynamicResource App.Brush.Line}" Background="{DynamicResource App.Brush.Surface}">
+                                            <StackPanel views:AgentCards.IdPrefix="DetailQuestion">
+                                                <Border BorderThickness="0,0,0,1" BorderBrush="{DynamicResource App.Brush.Line}" Padding="12,6">
+                                                    <DockPanel>
+                                                        <Border Style="{StaticResource AgentCard.NeedChip}" DockPanel.Dock="Right">
+                                                            <Grid>
+                                                                <TextBlock Text="{Binding WaitingText}" Visibility="Hidden" />
+                                                                <TextBlock Text="{Binding StateText}" HorizontalAlignment="Center"
+                                                                           AutomationProperties.AutomationId="{views:CardId State-, Path=Key}" />
+                                                            </Grid>
+                                                        </Border>
+                                                        <TextBlock Style="{StaticResource App.Muted}" DockPanel.Dock="Right" FontSize="12" Margin="8,0" VerticalAlignment="Center"
+                                                                   Text="{Binding MultiText}"
+                                                                   Visibility="{Binding MultiText, Converter={StaticResource PresenceToVisibilityConverter}}" />
+                                                        <TextBlock FontFamily="{StaticResource App.Font.Mono}" FontSize="13" FontWeight="SemiBold" Margin="0,0,8,0"
+                                                                   TextWrapping="Wrap" VerticalAlignment="Center" Text="{Binding Header}" />
+                                                    </DockPanel>
+                                                </Border>
+                                                <StackPanel Margin="12,8,12,6">
+                                                    <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource Decision.Cause}" />
+                                                    <!-- Without a cause, what the agent wrote before it asked: three lines, which unfold (background-fallback). -->
+                                                    <StackPanel Margin="0,0,0,4" Visibility="{Binding BackgroundText, Converter={StaticResource PresenceToVisibilityConverter}}">
+                                                        <TextBlock x:Name="Background" views:DecisionText.FoldedHeight="60"
+                                                                   views:DecisionText.Title="{Binding Texts.Background}" views:DecisionText.Text="{Binding BackgroundText}"
+                                                                   AutomationProperties.AutomationId="{views:CardId Background-, Path=Key}">
+                                                            <TextBlock.Style>
+                                                                <Style TargetType="TextBlock" BasedOn="{StaticResource Decision.Line}">
+                                                                    <Setter Property="MaxHeight" Value="60" />
+                                                                    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding IsChecked, ElementName=BackgroundToggle}" Value="True">
+                                                                            <Setter Property="MaxHeight" Value="Infinity" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </TextBlock.Style>
+                                                        </TextBlock>
+                                                        <ToggleButton x:Name="BackgroundToggle"
+                                                                      Visibility="{Binding (views:DecisionText.IsCut), ElementName=Background, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                                                      AutomationProperties.AutomationId="{views:CardId BackgroundToggle-, Path=Key}">
+                                                            <ToggleButton.Style>
+                                                                <Style TargetType="ToggleButton" BasedOn="{StaticResource Decision.Toggle}">
+                                                                    <Setter Property="Content" Value="{Binding Texts.BackgroundShow}" />
+                                                                    <Style.Triggers>
+                                                                        <Trigger Property="IsChecked" Value="True">
+                                                                            <Setter Property="Content" Value="{Binding Texts.BackgroundHide}" />
+                                                                        </Trigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </ToggleButton.Style>
+                                                        </ToggleButton>
+                                                    </StackPanel>
+                                                    <TextBlock FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" Text="{Binding Content.Question}"
+                                                               Visibility="{Binding Link, Converter={StaticResource PresenceToVisibilityConverter}, ConverterParameter=Invert}"
+                                                               AutomationProperties.AutomationId="{views:CardId Text-, Path=Key}" />
+                                                    <!-- A PR / MR card: the same text with its URL as a link that opens it (pr-card-extra). -->
+                                                    <TextBlock FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap"
+                                                               Visibility="{Binding Link, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                                               AutomationProperties.Name="{Binding Content.Question}"
+                                                               AutomationProperties.AutomationId="{views:CardId Text-, Path=Key}">
+                                                        <Run Text="{Binding Link.Before, Mode=OneWay}" /><Hyperlink
+                                                            Command="{Binding Link.Open}" ToolTip="{Binding Link.Url}"
+                                                            Foreground="{DynamicResource App.Brush.Running}"
+                                                            AutomationProperties.Name="{Binding Link.Url}"
+                                                            AutomationProperties.AutomationId="{views:CardId Link-, Path=Link.Id}"><Run
+                                                            Text="{Binding Link.Url, Mode=OneWay}" /></Hyperlink><Run Text="{Binding Link.After, Mode=OneWay}" />
+                                                    </TextBlock>
+                                                    <TextBlock Style="{StaticResource App.Muted}" FontSize="13" TextWrapping="Wrap" Margin="0,4,0,0" Text="{Binding HintText}"
+                                                               Visibility="{Binding HintText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                                               AutomationProperties.AutomationId="{views:CardId Hint-, Path=Key}" />
+                                                    <ContentControl Content="{Binding}" IsTabStop="False" Focusable="False" Margin="0,8,0,0">
+                                                        <ContentControl.Style>
+                                                            <Style TargetType="ContentControl">
+                                                                <Setter Property="ContentTemplate" Value="{StaticResource Decision.SingleOptions}" />
                                                                 <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding IsChecked, ElementName=BackgroundToggle}" Value="True">
-                                                                        <Setter Property="MaxHeight" Value="Infinity" />
+                                                                    <DataTrigger Binding="{Binding MultiSelect}" Value="True">
+                                                                        <Setter Property="ContentTemplate" Value="{StaticResource Decision.MultiOptions}" />
                                                                     </DataTrigger>
                                                                 </Style.Triggers>
                                                             </Style>
-                                                        </TextBlock.Style>
-                                                    </TextBlock>
-                                                    <ToggleButton x:Name="BackgroundToggle"
-                                                                  Visibility="{Binding (views:DecisionText.IsCut), ElementName=Background, Converter={StaticResource BooleanToVisibilityConverter}}"
-                                                                  AutomationProperties.AutomationId="{views:CardId BackgroundToggle-, Path=Key}">
-                                                        <ToggleButton.Style>
-                                                            <Style TargetType="ToggleButton" BasedOn="{StaticResource Decision.Toggle}">
-                                                                <Setter Property="Content" Value="{Binding Texts.BackgroundShow}" />
-                                                                <Style.Triggers>
-                                                                    <Trigger Property="IsChecked" Value="True">
-                                                                        <Setter Property="Content" Value="{Binding Texts.BackgroundHide}" />
-                                                                    </Trigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </ToggleButton.Style>
-                                                    </ToggleButton>
+                                                        </ContentControl.Style>
+                                                    </ContentControl>
+                                                    <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource Decision.Reasons}" />
                                                 </StackPanel>
-                                                <TextBlock FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" Text="{Binding Content.Question}"
-                                                           Visibility="{Binding Link, Converter={StaticResource PresenceToVisibilityConverter}, ConverterParameter=Invert}"
-                                                           AutomationProperties.AutomationId="{views:CardId Text-, Path=Key}" />
-                                                <!-- A PR / MR card: the same text with its URL as a link that opens it (pr-card-extra). -->
-                                                <TextBlock FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap"
-                                                           Visibility="{Binding Link, Converter={StaticResource PresenceToVisibilityConverter}}"
-                                                           AutomationProperties.Name="{Binding Content.Question}"
-                                                           AutomationProperties.AutomationId="{views:CardId Text-, Path=Key}">
-                                                    <Run Text="{Binding Link.Before, Mode=OneWay}" /><Hyperlink
-                                                        Command="{Binding Link.Open}" ToolTip="{Binding Link.Url}"
-                                                        Foreground="{DynamicResource App.Brush.Running}"
-                                                        AutomationProperties.Name="{Binding Link.Url}"
-                                                        AutomationProperties.AutomationId="{views:CardId Link-, Path=Link.Id}"><Run
-                                                        Text="{Binding Link.Url, Mode=OneWay}" /></Hyperlink><Run Text="{Binding Link.After, Mode=OneWay}" />
-                                                </TextBlock>
-                                                <TextBlock Style="{StaticResource App.Muted}" FontSize="13" TextWrapping="Wrap" Margin="0,4,0,0" Text="{Binding HintText}"
-                                                           Visibility="{Binding HintText, Converter={StaticResource PresenceToVisibilityConverter}}"
-                                                           AutomationProperties.AutomationId="{views:CardId Hint-, Path=Key}" />
-                                                <ContentControl Content="{Binding}" IsTabStop="False" Focusable="False" Margin="0,8,0,0">
-                                                    <ContentControl.Style>
-                                                        <Style TargetType="ContentControl">
-                                                            <Setter Property="ContentTemplate" Value="{StaticResource Decision.SingleOptions}" />
-                                                            <Style.Triggers>
-                                                                <DataTrigger Binding="{Binding MultiSelect}" Value="True">
-                                                                    <Setter Property="ContentTemplate" Value="{StaticResource Decision.MultiOptions}" />
-                                                                </DataTrigger>
-                                                            </Style.Triggers>
-                                                        </Style>
-                                                    </ContentControl.Style>
-                                                </ContentControl>
-                                                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource Decision.Reasons}" />
                                             </StackPanel>
-                                        </StackPanel>
-                                    </Border>
-                                </GroupBox>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-
+                                        </Border>
+                                    </GroupBox>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
+                <StackPanel Grid.Row="1" Margin="0,8,0,0">
                     <!-- A PR / MR card: 開啟 PR #n ↗ opens the link and answers nothing (pr-card-extra). -->
                     <DockPanel Margin="14,0,14,10" Visibility="{Binding OpenPrText, Converter={StaticResource PresenceToVisibilityConverter}}">
                         <Button DockPanel.Dock="Left" Style="{StaticResource AgentCard.Action}" Margin="0,0,12,0" VerticalAlignment="Center"
@@ -861,7 +815,7 @@
                                    AutomationProperties.AutomationId="{views:CardId QuestionEarly-, Path=RequestId}" />
                     </Border>
                 </StackPanel>
-            </Border>
+            </Grid>
         </GroupBox>
     </DataTemplate>
 </ResourceDictionary>

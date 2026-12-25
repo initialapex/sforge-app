@@ -5,6 +5,7 @@ using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
 using Sforge.App.Core.Cli;
 using Sforge.App.Tests.Brand;
 using Sforge.App.Tests.Fakes;
@@ -14,7 +15,7 @@ using static Sforge.App.Tests.Fakes.DecisionBench;
 
 namespace Sforge.App.Tests.Views;
 
-/// <summary>The keys, the pointer and the focus on the decision cards, the banner and the rows, and what a screen reader gets.</summary>
+/// <summary>The keys, the pointer and the focus on the decision cards, their line and the rows, and what a screen reader gets.</summary>
 [Collection(nameof(KeyboardFocusCollection))]
 public sealed class DecisionCardInputTests
 {
@@ -192,12 +193,13 @@ public sealed class DecisionCardInputTests
 
     [Theory]
     [InlineData("DetailQuestionCountdown-q")]
-    [InlineData("DetailBanner-box")]
+    [InlineData("DetailBannerUndo")]
     public void ThePointer_HoldsTheCountdown_UntilItLeavesOrTheElementGoes(string area) => WithPage((b, view) =>
     {
         b.Card.Cards[0].Options[0].IsSelected = true;
+        b.Page.SelectedTab = area == "DetailBannerUndo" ? DetailTab.Spec : DetailTab.Summary;
         ViewHost.Drain();
-        var element = area == "DetailBanner-box" ? (FrameworkElement)view.View.FindName("BannerBox") : view[area];
+        var element = view[area];
 
         ViewHost.Point(element, true);
         Assert.True(b.Countdown.IsHeld);
@@ -223,7 +225,7 @@ public sealed class DecisionCardInputTests
         ViewHost.Point(view["DetailQuestionCountdown-q"], true);
         Assert.True(b.Countdown.IsHeld);
 
-        ((ItemsControl)view.View.FindName("AgentCardList")).ItemsSource = null;
+        b.Page.WaitCard.Items.Clear();
         ViewHost.Drain();
 
         Assert.False(b.Countdown.IsHeld);
@@ -262,13 +264,14 @@ public sealed class DecisionCardInputTests
     }, Scope);
 
     [Fact]
-    public void TheBannerUndo_TakesTheAnswerBack_AndTheOptionGetsTheFocus() => WithPage((b, view) =>
+    public void TheUndoOfTheLine_TakesTheAnswerBack_AndTheLineGetsTheFocus() => WithPage((b, view) =>
     {
-        Assert.False(view.Shows("DetailBannerUndo"));
         b.Card.Cards[0].Options[1].IsSelected = true;
         ViewHost.Drain();
+        Assert.False(view.Shows("DetailBannerUndo"));
+        b.Page.SelectedTab = DetailTab.Spec;
+        ViewHost.Drain();
         Assert.Equal("5 秒後送出：更新整份清單", ((TextBlock)view["DetailBannerCountdown"]).Text);
-        Assert.False(view.Shows("DetailBannerAction"));
         var undo = (Button)view["DetailBannerUndo"];
         undo.Focus();
         ViewHost.Drain();
@@ -277,23 +280,8 @@ public sealed class DecisionCardInputTests
         Click(undo);
 
         Assert.False(b.Card.Cards[0].IsAnswered);
-        Assert.Equal(B, ViewHost.Focused);
+        Assert.Equal("DetailWaitLineButton", ViewHost.Focused);
         Assert.False(view.Shows("DetailBannerUndo"));
-        Assert.True(view.Shows("DetailBannerAction"));
-    }, Scope);
-
-    [Fact]
-    public void TheBannerUndo_OnAnotherTab_LeavesTheFocusInTheBanner() => WithPage((b, view) =>
-    {
-        b.Card.Cards[0].Options[1].IsSelected = true;
-        b.Page.SelectedTab = DetailTab.Spec;
-        ViewHost.Drain();
-        var undo = (Button)view["DetailBannerUndo"];
-        undo.Focus();
-
-        Click(undo);
-
-        Assert.Equal("DetailBannerAction", ViewHost.Focused);
     }, Scope);
 
     // Every change of the hub derives the rows again: the button under the pointer has to stay the same one.
@@ -377,62 +365,55 @@ public sealed class DecisionCardInputTests
     {
         double[] Tops() => [.. new[] { A, B, Other }.Select(id => view[id].TransformToAncestor(view.View).Transform(new Point(0, 0)).Y)];
         var before = Tops();
-        var banner = view["DetailBanner"].ActualHeight;
-        var card = view["DetailQuestion-q"].ActualHeight;
+        var card = view["DetailWaitCard"].ActualHeight;
 
         b.Card.Cards[0].Options[0].IsSelected = true;
         ViewHost.Drain();
 
         Assert.True(view.Shows("DetailQuestionCountdown-q"));
         Assert.Equal(before, Tops());
-        Assert.Equal(banner, view["DetailBanner"].ActualHeight);
-        Assert.Equal(card, view["DetailQuestion-q"].ActualHeight, 1.0);
+        Assert.Equal(card, view["DetailWaitCard"].ActualHeight, 1.0);
     }, Scope);
 
     // 380 is the page beside the chat panel in the smallest window (800), 660 in the default one (1280).
     [Theory]
     [InlineData(380, 754, 0)]
     [InlineData(380, 754, 1)]
-    [InlineData(380, 1600, 0)]
     [InlineData(380, 454, 0)]
     [InlineData(660, 754, 0)]
-    public void ALongAnswer_ShowsWholeInTheBanner_AndMovesNoOption(int width, int height, int option) => AppResources.Run(() =>
+    public void ALongAnswer_ShowsWholeInTheLine(int width, int height, int option) => AppResources.Run(() =>
     {
         ViewLoadTests.EnsureAppResources();
         using var b = new DecisionBench();
         b.Page.IsShown = true;
         b.Ask("q", Scope with { Options = [new(LongLabel), new("更新整份清單")] });
+        b.Page.SelectedTab = DetailTab.Spec;
         using var view = new ViewHost(new WorkspaceDetailView { DataContext = b.Page }, width, height);
-        double[] Tops() => [.. new[] { A, B, Other }.Select(id => view[id].TransformToAncestor(view.View).Transform(new Point(0, 0)).Y)];
-        var before = Tops();
-        var banner = view["DetailBanner"].ActualHeight;
+        var line = view["DetailWaitLine"].ActualHeight;
 
         b.Card.Cards[0].Options[option].IsSelected = true;
         ViewHost.Drain();
-        Assert.Equal(before, Tops(), (x, y) => Math.Abs(x - y) < 0.6);
 
         var text = (TextBlock)view["DetailBannerCountdown"];
         Assert.EndsWith(option == 0 ? LongLabel : "更新整份清單", text.Text, StringComparison.Ordinal);
         AssertWhole(text);
-        var counting = view["DetailBanner"].ActualHeight;
+        var counting = view["DetailWaitLine"].ActualHeight;
         var undo = view["DetailBannerUndo"];
         var header = view["DetailHeader"];
         Assert.InRange(undo.TransformToAncestor(header).Transform(new Point(0, undo.ActualHeight)).Y, undo.ActualHeight, header.ActualHeight + 0.5);
 
         // Neither the seconds nor a hold change the height.
-        foreach (var step in new Action[] { () => b.Pass(1), () => b.Pass(3), () => b.Page.Banner!.Countdown!.Hold(true) })
+        foreach (var step in new Action[] { () => b.Pass(1), () => b.Pass(3), () => b.Page.WaitCard.Countdown!.Hold(true) })
         {
             step();
             ViewHost.Drain();
-            Assert.Equal(counting, view["DetailBanner"].ActualHeight);
+            Assert.Equal(counting, view["DetailWaitLine"].ActualHeight);
             AssertWhole((TextBlock)view["DetailBannerCountdown"]);
-            Assert.Equal(before, Tops(), (x, y) => Math.Abs(x - y) < 0.6);
         }
 
-        b.Page.Banner!.Countdown!.UndoCommand.Execute(null);
+        b.Page.WaitCard.Countdown!.UndoCommand.Execute(null);
         ViewHost.Drain();
-        Assert.Equal(banner, view["DetailBanner"].ActualHeight);
-        Assert.Equal(before, Tops(), (x, y) => Math.Abs(x - y) < 0.6);
+        Assert.Equal(line, view["DetailWaitLine"].ActualHeight);
 
         static void AssertWhole(TextBlock text)
         {
@@ -456,8 +437,15 @@ public sealed class DecisionCardInputTests
         using var view = new ViewHost(new WorkspaceDetailView { DataContext = b.Page }, 380, 600);
         double Top() => view[B].TransformToAncestor(view.View).Transform(new Point(0, 0)).Y;
         var before = Top();
-        Assert.InRange(before, 300, 599);
-        Assert.True(before + view[B].ActualHeight > 600);
+        DependencyObject middle = view[B];
+        while (middle is not ScrollViewer)
+        {
+            middle = VisualTreeHelper.GetParent(middle);
+        }
+
+        var scroller = (ScrollViewer)middle;
+        var end = scroller.TransformToAncestor(view.View).Transform(new Point(0, scroller.ActualHeight)).Y;
+        Assert.InRange(end, before + 1, before + view[B].ActualHeight - 1);
 
         view[B].RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.PreviewMouseDownEvent });
         view[B].RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseDownEvent });
@@ -489,8 +477,10 @@ public sealed class DecisionCardInputTests
         b.Withdraw("q");
         ViewHost.Drain();
 
-        Assert.Equal(["q", "r"], b.Page.ShownCards.Select(c => c is CancelledQuestionsViewModel gone ? gone.RequestId : ((AgentCardViewModel)c).RequestId));
+        Assert.Equal(["q"], b.Page.WaitCard.Ended.Select(e => e.RequestId));
         Assert.False(view.Shows("DetailQuestion-q"));
+        b.Page.WaitCard.Ended[0].IsExpanded = true;
+        ViewHost.Drain();
         var answer = Assert.IsType<TextBox>(view["DetailQuestionCancelledAnswer-q-1"]);
         Assert.Equal("20 秒", answer.Text);
         Assert.True(answer.IsReadOnly);

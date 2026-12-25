@@ -239,10 +239,18 @@ public sealed class PermissionAccessibilityTests
         h.Ask(Request("e", "Edit", new { file_path = "a.txt", old_string = "a", new_string = "b" }, PermissionRisk.Unchecked));
         using var shown = new ShownPage(h.Page());
 
-        Assert.Equal("等你允許：編輯檔案 a.txt", AutomationProperties.GetName(shown.Find("DetailPermission-e")));
         foreach (var button in new[] { "Allow", "Deny" })
         {
             Assert.Contains("強制推送會改寫遠端的歷史。", AutomationProperties.GetHelpText(shown.Find($"DetailPermission{button}-p")), StringComparison.Ordinal);
+        }
+
+        // One card at a time: the second comes when the first is answered.
+        h.H.Hub.Apply(new PermissionResolved("p", DetailHarness.Now) { Answer = PermissionAnswer.AllowOnce });
+        ShownPage.Settle();
+
+        Assert.Equal("等你允許：編輯檔案 a.txt", AutomationProperties.GetName(shown.Find("DetailPermission-e")));
+        foreach (var button in new[] { "Allow", "Deny" })
+        {
             Assert.Contains("sforge guard 沒有檢查這個工具。", AutomationProperties.GetHelpText(shown.Find($"DetailPermission{button}-e")), StringComparison.Ordinal);
         }
     });
