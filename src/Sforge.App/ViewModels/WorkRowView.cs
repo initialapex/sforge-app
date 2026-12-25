@@ -71,7 +71,7 @@ public abstract record WorkRowView
     /// <summary>無法重新啟動 agent：…; null otherwise.</summary>
     public string? RestartError { get; init; }
 
-    /// <summary>"開啟 PR #n ↗" or "開啟 MR !n ↗" while a PR / MR card waits; null otherwise.</summary>
+    /// <summary>"開啟 PR #n ↗" or "開啟 MR !n ↗" while a PR / MR card, or the PR / MR itself, waits; null otherwise.</summary>
     public string? OpenPrText { get; init; }
 
     public IRelayCommand? OpenPrCommand { get; init; }

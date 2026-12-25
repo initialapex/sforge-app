@@ -1701,6 +1701,8 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
                     _localizer.Format("wsBanner.merged", req.Frontmatter.GetValueOrDefault("base") ?? _localizer.Get("inbox.close.baseUnknown")),
                     true,
                     null);
+            case AttentionRule.PrOpen:
+                return (BannerState.Waiting, WorkRowTexts.PrOpen(_localizer, attention.PullRequest!), false, ("wsSummary.now.showChat", null, ChatFocus.None, null, null));
             case AttentionRule.Paused:
                 return (BannerState.Paused, PausedText(attention.Pause!), true, ("wsSummary.now.showChat", null, ChatFocus.None, null, null));
             default:
@@ -1842,11 +1844,11 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
 
         var card = PrCard.Read(questions);
         var title = _localizer.Format("detailCard.answeredByApp", questions.Count > 0 ? questions[0].Header : string.Empty);
-        var merged = card is { Number: { } number }
+        var merged = card?.Name is { } name
             ? _localizer.Format(
                 "detailCard.merged",
                 WorkspacesViewModel.Local(_time, answered.At).ToString("HH:mm", CultureInfo.InvariantCulture),
-                card.Kind == PrCardKind.MergeRequest ? $"MR !{number}" : $"PR #{number}",
+                name,
                 baseBranch ?? string.Empty)
             : null;
         return new ReceiptViewModel(answered.Ask.RequestId, title, lines, merged, true);
