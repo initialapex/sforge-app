@@ -8,12 +8,12 @@ element (`lang`, `data-theme`, `data-string-count`) and answers `init-ack`; C# t
 dropped and logged. Navigation to any other origin is blocked.
 
 ## Entry points
-- App start (the chat panel loads the page).
+- The first expand of the chat panel in a run (`ChatPanelToggle`, or what opens a chat) loads the page.
 
 ## Cases
 
 ### bridge.roundtrip  [agent]
-- Preconditions: app launched with `--locale zh-TW` and a DevTools port (see the verify skill, Launch).
+- Preconditions: app launched with `--locale zh-TW` and a DevTools port, the chat panel expanded (see the verify skill, Launch).
 - Steps:
   1. Count the string entries with the command in the verify skill (Drive) -> N.
   2. `chat-page.ps1 -Expr "JSON.stringify([document.documentElement.lang, document.documentElement.dataset.theme,

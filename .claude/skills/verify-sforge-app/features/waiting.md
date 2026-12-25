@@ -13,11 +13,12 @@ across repositories; a wait whose start is unknown shows no time and comes last 
 
 | Matter, most urgent first | Row opens | Handled with |
 |---|---|---|
-| Permission prompt or question of an app agent | 概要 | Its card there ([detail.md](detail.md), Agent cards; [ask.md](ask.md)), or in the conversation |
+| Permission prompt or question of an app agent | 概要 | Its card there ([wait-card.md](wait-card.md), [ask.md](ask.md)), or in the conversation |
 | The app's agent failed | 概要 | `DetailRestart`, `DetailDismiss` or 看記錄 of the banner; also on the row |
 | A mockup or a spec review stop | 草圖 or 規格 | [sketch.md](sketch.md), [detail.md](detail.md) |
 | A terminal's agent waits | 概要 | In that terminal; the app cannot answer it |
-| Open questions that can be answered now | 規格 | Pick on the cards of 待決定, then 送出 review |
+| The PR that the app's agent opened is not merged, no agent at work | 概要 | `DetailOpenPr`, `DetailMergedButton` of the banner; 開啟 PR on the row ([wait-card.md](wait-card.md)) |
+| Open questions that can be answered now | 概要; 規格 without an app session | The card there ([wait-card.md](wait-card.md)), or the cards of 待決定 with 送出 review |
 | Manual cases not judged at HEAD, from phase verify on | 驗收 | 通過 or 不通過… on the card ([manual-checks.md](manual-checks.md)) |
 | All of them judged, the lead not told | 驗收 | The buttons of `ChecksHandoff` there |
 | Merged into the base branch | 概要 | 收尾 of the banner or the row, with a confirmation |
@@ -26,7 +27,7 @@ across repositories; a wait whose start is unknown shows no time and comes last 
 Counts: `NavOverviewCount` (group only) is the number of waiting rows, equal to `OverviewWaitingCount` and to the sum of the
 repository cards. `NavWorkspacesCount` (single repository only) counts workspaces and new tasks, `NavChatCount` the waiting
 chats of the current repository. At 0 a number is absent. Nothing that waits ever changes the page. The number of questions is
-the same everywhere (banner, `DetailBadge-Spec`, `NumberValue-open`, the rows): those that can be answered now.
+the same everywhere (card or banner, `DetailBadge-Spec`, the rows): those that can be answered now.
 
 agent 停下來了 (neutral, never counted): the app's agent ended its turn and none of the matters above applies. Nothing guesses
 whether its text asks something. The row shows the end of what it said, the banner all of it with a reply box
@@ -47,7 +48,7 @@ Rules of the matters:
   (`OverviewApplyOrder`, `WorkspacesApplyOrder`) or F5 applies the new order, and so does leaving the list or its page.
 - Open cards are answerable only when the app has a session of its own in the workspace; without one they are read-only with
   a hint and 開啟工作區資料夾. A pick is a draft in the hub: it survives a page change, not an app restart. The answers go with
-  送出 review as lines `- <slug>（<question>）：<answer>`; a card then reads 已送出，等 agent 收下, after a turn that
+  送出 review, or alone with 送出回答 of the card on the detail page, as lines `- <slug>（<question>）：<answer>`; a card then reads 已送出，等 agent 收下, after a turn that
   did not take it agent 還沒收下你的答案：… (可以改選), a changed one 已選，待送出.
 - An Open card shows `cause`, `tradeoffs`, `recommend`, `why` and `if-wrong` in the layout of a question card ([ask.md](ask.md)); it has no
   countdown. 建議 goes to the option with that name, else to the one with that number.
@@ -68,7 +69,7 @@ when the window is activated, and every 5 minutes while a pr workspace is listed
 ## AutomationIds
 
 The rows' ids are in [groups.md](groups.md) (`Overview…`) and [workspaces.md](workspaces.md) (`Workspace…`), the prompt cards'
-and the banner's in [detail.md](detail.md). The Open cards on 規格:
+in [wait-card.md](wait-card.md), the banner's in [detail.md](detail.md). The Open cards on 規格:
 
 | AutomationId | What it is |
 |---|---|
@@ -106,7 +107,7 @@ writes your session's state file. Delete the fixture folder afterwards. A group 
      `OverviewLastText-…`; no `OverviewIssuesEmpty`, no `OverviewIssuesCount`; `TopBarEnvironment` is not orange.
   2. Open that row -> `DetailPausedText`, `DetailPausedReply` (without the focus) and `DetailDismiss`; `DetailPausedToggle` when
      the text is longer than 3 lines at this width.
-  3. Open A -> `NowText`, `DetailBadge-Spec` and `NumberValue-open` all say 2.
+  3. Open A -> `NowText` and `DetailBadge-Spec` both say 2.
   4. On 總覽 and on 工作區: the pointer on the list, then change the order (`sforge state set`) -> the rows stay and 順序有更新
      shows; click a row, go back with the pointer elsewhere -> the new order, and later changes apply at once.
   5. `DetailDismiss`, restart the app with the same data folder -> 閒置.
@@ -160,7 +161,7 @@ writes your session's state file. Delete the fixture folder afterwards. A group 
 - Steps:
   1. Ask A's agent to call AskUserQuestion once with the same two questions, change no file, and after the answer run
      `sleep 20` before it replies -> `WorkspaceReason-<A>` names the question, no `WorkspaceOther-<A>`, `NavWorkspacesCount`
-     1; its detail has no `DetailBannerOpenCount`.
+     1; its detail shows the question and no `DetailWaitCardMoreText`.
   2. Answer it -> while the agent works A is 執行中 and there is no `NavWorkspacesCount`.
   3. After the turn ends -> `WorkspaceReason-<A>` 2 題等你決定.
 - Evidence: UI trees and screenshots of each step.
@@ -171,7 +172,7 @@ writes your session's state file. Delete the fixture folder afterwards. A group 
 - Steps:
   1. `WorkspaceOpen-<A>` -> 規格; `InboxDecisionReadOnlyHint-<A>` and `InboxDecisionOpenFolder-<A>` exist,
      `InboxCardOption-<A>-a-0` is a Text, `InboxCardLocked-<A>-c` names b. (This step was driven.)
-  2. Send A a short message from the chat panel and wait for the reply -> `InboxCardOther-<A>-a` exists.
+  2. Expand the chat panel, send A a short message and wait for the reply -> `InboxCardOther-<A>-a` exists.
   3. Click `InboxCardOption-<A>-a-0` and `InboxCardOther-<A>-b`, type `my text` into `InboxCardOtherText-<A>-b` ->
      `ReviewDraftCount` counts 2 answers.
   4. `ReviewSubmit`, `ReviewSubmitConfirm` -> the cards' chips read 已送出，等 agent 收下; A's conversation holds `- a（` and the option.

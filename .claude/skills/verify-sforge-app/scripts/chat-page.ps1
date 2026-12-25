@@ -1,5 +1,6 @@
 # Evaluates a JavaScript expression in a chat page of a running sforge-app and prints its value (UTF-8).
 # -Page panel (default) is the chat panel on the right; -Page page is the conversation in the middle of the Chat page.
+# The panel's page exists only after the panel was expanded once (ChatPanelToggle).
 # The app must run with WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=<port>.
 # An object or array is printed as JSON. Exit code 1: no page, or the expression threw (the reason is on stderr).
 #

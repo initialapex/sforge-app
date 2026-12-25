@@ -44,7 +44,7 @@ button (已複製…); scrolling takes the text away, not the mark. Refused: aft
 ### chat-copy.permission-card  [agent]
 - Steps:
   1. `perm-copy-<request>` of a waiting Bash card -> the whole command; the card still waits, no answer was sent.
-  2. From the banner's 到卡片 to the card -> the focus does not go to `perm-copy-<request>`.
+  2. Give the card the focus through the page's focus message -> it does not go to `perm-copy-<request>`.
 
 ### chat-copy.refused-live  [agent]
 - Steps:
@@ -64,7 +64,7 @@ button (已複製…); scrolling takes the text away, not the mark. Refused: aft
 
 ### chat-copy.layout  [agent]
 - Steps:
-  1. The panel at 360 px and the 對話 page, light and dark -> no button over text.
+  1. The panel at its least width (320 px, window 800) and the 對話 page, light and dark -> no button over text.
   2. Default, hover, focus, pending, copied, refused -> each looks different; nothing moves when copied.
 
 ## Gotchas

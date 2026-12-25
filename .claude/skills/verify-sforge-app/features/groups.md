@@ -14,7 +14,8 @@ the app is as before: no 總覽, no group part in the menu.
   agent stopped (neutral, with the end of its text and 不用處理), running and idle. The rows do not move while the list is in use. A waiting chat without a workspace (對話 · 沒有工作區) and a new task have a row too. 再顯示 N 個 folds only running and
   idle rows (the first 8 show). A row switches to its repository and opens where its matter is handled. On the row, for its own
   repository and without switching: 收尾 with its confirmation, 重新啟動 agent, 不用處理, and 「開啟 PR #n ↗」 / 「開啟 MR !n ↗」 of a
-  PR / MR card, which only opens the web page. Keys: a list is one Tab stop; the arrows move between the rows, Right goes to a
+  PR / MR card or of a PR that is not merged yet, which only opens the web page; a working agent's last sentence
+  (`OverviewLastLineButton-<r>-<id>`) opens the detail page with the chat. Keys: a list is one Tab stop; the arrows move between the rows, Right goes to a
   row's buttons and Left back. F5 or 重新整理 reads everything again.
 - 工作區 shows every repository of the group in its own section, and 已結束 those of all of them ([workspaces.md](workspaces.md)).
 - A card that cannot be read says why: no `.sforge.json` -> its environment check (Back returns to 總覽); folder gone ->
@@ -141,7 +142,7 @@ clicked.
 - Steps:
   1. 總覽 in both themes at 1280x800 and 800x500 -> the button on the row, nothing cut or covered.
   2. Click it -> one new browser tab with the page; the app stays on 總覽.
-  3. Click the row -> the card on 概要 with the link, the button and the note; each opens the page.
+  3. Click the row -> `DetailWaitCard` on 概要 with the link, the button and the note; the link and the button open the page.
   4. The card still waits: no answer in the session's `events.jsonl`.
 - Evidence: UI trees, screenshots, browser tab titles, `events.jsonl`.
 

@@ -115,3 +115,7 @@ loading, empty, disabled: n/a
   running.
 - Do not change the Windows theme or language to verify: that is the developer's system setting. Use
   `--locale`; the live theme switch is covered by the auto tests.
+- Only when the developer agreed to a theme switch: set `AppsUseLightTheme` (0 dark, 1 light) in
+  `HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize`, then broadcast WM_SETTINGCHANGE with
+  "ImmersiveColorSet" (`SendMessageTimeout` to HWND_BROADCAST); without it a running app does not follow. Restore the old
+  value the same way.

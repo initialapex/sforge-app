@@ -168,7 +168,7 @@ and do nothing else.") and send it with `scripts/chat-page.ps1` (chat-panel.md s
 
 ### sketch.narrow-window  [agent]
 - Preconditions: the fixture with a waiting mockup v3 (give it a `summary`), a spec-final stop and an open question (the
-  badges make the tab strip widest), and a draft; the chat panel open. Window 1280, 985 and 800 px wide (800 high), zh-TW and en.
+  badges make the tab strip widest), and a draft; the chat panel expanded. Window 1280, 985 and 800 px wide (800 high), zh-TW and en.
 - Steps:
   1. `DetailBannerAction` -> `DetailTab-Sketch` lies whole inside `DetailTabs`. The wheel over the strip brings
      `DetailTab-Summary` into view and a click selects it; Tab three times, then Space -> `DetailTab-Sketch` is in view and
