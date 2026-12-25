@@ -117,18 +117,12 @@ public partial class WaitCard : UserControl
     // On a title an Enter that is still held presses nothing.
     private void MoveOn()
     {
-        if (Model is { Item: { } next } card)
+        if (TakeFocus())
         {
-            if (card.IsCardShown)
-            {
-                TitleFocus.Move(Card, next.Matter);
-            }
-            else
-            {
-                Line.Focus();
-            }
+            return;
         }
-        else if (_answered is { } request && Find("DetailPermissionClose-" + request) is { } close)
+
+        if (_answered is { } request && Find("DetailPermissionClose-" + request) is { } close)
         {
             // The answer came too late: the card stays above with 關閉 only.
             close.Focus();
@@ -137,6 +131,30 @@ public partial class WaitCard : UserControl
         {
             FocusLeft?.Invoke(_answered);
         }
+    }
+
+    /// <summary>
+    /// The focus goes to the title of the card, or to its line on another tab: for what had the focus and has gone. Neither
+    /// answers anything on Enter.
+    /// </summary>
+    /// <returns>False when nothing waits.</returns>
+    internal bool TakeFocus()
+    {
+        if (Model is not { Item: { } item } card)
+        {
+            return false;
+        }
+
+        if (card.IsCardShown)
+        {
+            TitleFocus.Move(Card, item.Matter);
+        }
+        else
+        {
+            Line.Focus();
+        }
+
+        return true;
     }
 
     // One step back at a time (keys-merged): the countdown, then the card that is open on another tab.

@@ -641,7 +641,8 @@
                                                     <TextBlock FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" Text="{Binding Content.Question}"
                                                                Visibility="{Binding Link, Converter={StaticResource PresenceToVisibilityConverter}, ConverterParameter=Invert}"
                                                                AutomationProperties.AutomationId="{views:CardId Text-, Path=Key}" />
-                                                    <!-- A PR / MR card: the same text with its URL as a link that opens it (pr-card-extra). -->
+                                                    <!-- A PR / MR card: the same text with its URL as a link that opens it (pr-card-extra). In a hidden
+                                                         text a link would still be a tab stop. -->
                                                     <TextBlock FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap"
                                                                Visibility="{Binding Link, Converter={StaticResource PresenceToVisibilityConverter}}"
                                                                AutomationProperties.Name="{Binding Content.Question}"
@@ -649,6 +650,7 @@
                                                         <Run Text="{Binding Link.Before, Mode=OneWay}" /><Hyperlink
                                                             Command="{Binding Link.Open}" ToolTip="{Binding Link.Url}"
                                                             Foreground="{DynamicResource App.Brush.Running}"
+                                                            Focusable="{Binding IsVisible, RelativeSource={RelativeSource AncestorType=TextBlock}}"
                                                             AutomationProperties.Name="{Binding Link.Url}"
                                                             AutomationProperties.AutomationId="{views:CardId Link-, Path=Link.Id}"><Run
                                                             Text="{Binding Link.Url, Mode=OneWay}" /></Hyperlink><Run Text="{Binding Link.After, Mode=OneWay}" />

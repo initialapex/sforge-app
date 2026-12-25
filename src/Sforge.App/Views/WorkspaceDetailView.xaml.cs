@@ -348,18 +348,29 @@ public partial class WorkspaceDetailView : UserControl
         TitleFocus.Move(this, request is not null && DataContext is WorkspaceDetailViewModel { Receipt: { ByApp: false } receipt } && receipt.RequestId == request ? "receipt" : "banner");
 
     // A button of the banner that did its work goes with the focus on it, or is off while it works: the focus stays in the
-    // banner, on its title. 收尾 moves the focus itself, and a focus that the developer took elsewhere stays.
+    // banner, on its title. 收尾 moves the focus itself. When the agent asks, the whole banner goes, with the receipt or the
+    // title that got the focus after the last answer: the card in its place takes the focus. One that the developer took
+    // elsewhere stays.
     private void OnBannerFocusLost(object sender, DependencyPropertyChangedEventArgs e)
     {
         if (e.NewValue is true || _focusedInBanner is not UIElement { IsVisible: var isVisible, IsEnabled: var isEnabled } element
-            || (isVisible && isEnabled) || CloseStrip.IsAncestorOf(element))
+            || (isVisible && isEnabled))
         {
             return;
         }
 
         Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
         {
-            if (BannerBox.IsVisible && Keyboard.FocusedElement is Visual fallen && fallen.IsAncestorOf(BannerBox))
+            if (Keyboard.FocusedElement is not Visual fallen || !fallen.IsAncestorOf(BannerBox))
+            {
+                return;
+            }
+
+            if (!BannerBox.IsVisible)
+            {
+                Waiting.TakeFocus();
+            }
+            else if (!CloseStrip.IsAncestorOf(element))
             {
                 TitleFocus.Move(this, "banner");
             }
