@@ -459,7 +459,7 @@
                 <!-- 放大畫面 of 草圖 folds everything above the tab strip (sketch-tab-v2). -->
                 <StackPanel Visibility="{Binding Sketch.IsFocusMode, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
                 <!-- Where the developer came from, and the next matter that waits (next-waiting). -->
-                <views:TextAndActionsPanel MinTextWidth="96" RowGap="0" Margin="0,0,0,4">
+                <views:TextAndActionsPanel MinTextWidth="96" RowGap="0">
                     <Button Style="{StaticResource BackButton}" Content="{Binding BackText}" Command="{Binding BackCommand}" ToolTip="Alt+←"
                             AutomationProperties.AutomationId="DetailBack" />
                     <DockPanel MinHeight="28">
