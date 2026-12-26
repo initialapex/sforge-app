@@ -301,6 +301,10 @@ public sealed partial class OverviewViewModel : ObservableObject
     [RelayCommand]
     private void Dismiss(OverviewWorkspace row) => Actions.Dismiss(row);
 
+    /// <summary>OverviewLastLineButton-…: the conversation of the row's agent, beside its page.</summary>
+    [RelayCommand]
+    private void Chat(OverviewWorkspace row) => OpenRequested?.Invoke(this, new WorkspaceChatTarget(row.RepositoryPath, row.Id));
+
     [RelayCommand]
     private void Edit() => EditRequested?.Invoke(this, EventArgs.Empty);
 

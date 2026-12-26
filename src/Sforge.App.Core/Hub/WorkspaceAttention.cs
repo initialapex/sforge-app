@@ -1,4 +1,5 @@
 using Sforge.App.Core.Cli;
+using Sforge.App.Core.Permissions;
 using Sforge.App.Core.Review;
 
 namespace Sforge.App.Core.Hub;
@@ -38,6 +39,9 @@ public enum AttentionRule
     /// <summary>The PR is merged.</summary>
     Merged,
 
+    /// <summary>No agent is at work, and the PR or MR that the app's agent opened is not merged: the developer merges it (pr-wait-counts decision).</summary>
+    PrOpen,
+
     /// <summary>The app's agent ended its turn and left nothing formal to answer: neutral, it does not count as waiting (paused-state decision).</summary>
     Paused,
 
@@ -69,8 +73,17 @@ public sealed record WorkspaceAttention(AttentionRule Rule, WorkspaceStatus Stat
     /// <summary>The Open entries that can be answered now; 0 while the agent's own question already asks for them (detail-banner decision).</summary>
     public int UnlockedOpen { get; init; }
 
-    /// <summary>How the app's agent stopped, while <see cref="Rule"/> is <see cref="AttentionRule.Paused"/>; null otherwise.</summary>
+    /// <summary>
+    /// How the app's agent stopped, while <see cref="Rule"/> is <see cref="AttentionRule.Paused"/> or
+    /// <see cref="AttentionRule.PrOpen"/>, which keeps what the agent said (pr-wait-text decision); null otherwise.
+    /// </summary>
     public AgentPause? Pause { get; init; }
+
+    /// <summary>
+    /// The last PR or MR card in the conversation of the workspace's app session, answered or not, whatever
+    /// <see cref="Rule"/> is (pr-link-source decision); null when the app never saw one.
+    /// </summary>
+    public PrCard? PullRequest { get; init; }
 
     /// <summary>The sent answers of open questions while the turn that got them runs: they do not wait (sent-not-waiting decision).</summary>
     public int AnswersInFlight { get; init; }
@@ -113,11 +126,12 @@ public sealed record WorkspaceAttention(AttentionRule Rule, WorkspaceStatus Stat
             AnswersInFlight = isWorking ? sent.Count : 0,
             NotTaken = isWorking ? [] : sent,
             ManualCases = ManualCasesToCheck(workspace.Phase, detail).Count,
+            PullRequest = PullRequestOf(state, session),
             HasUndeliveredChecks = detail is { Handoff.Head: { } told, Verify.Head: { } head } && told == head,
         };
         var pause = PauseOf(state, workspace, session, status);
-        var rule = attention.FirstRule(isMerged, pause is not null);
-        return attention with { Rule = rule, Pause = rule == AttentionRule.Paused ? pause : null };
+        var rule = attention.FirstRule(MergeSource.IsPr(workspace), isMerged, pause is not null);
+        return attention with { Rule = rule, Pause = rule is AttentionRule.Paused or AttentionRule.PrOpen ? pause : null };
     }
 
     /// <summary>The Open entries that no other one locks, in Open order.</summary>
@@ -156,6 +170,24 @@ public sealed record WorkspaceAttention(AttentionRule Rule, WorkspaceStatus Stat
     // Its turn runs, also while a prompt waits in it, or its background subagents do.
     private static bool IsAtWork(HubState state, AgentSessionInfo? session) =>
         session is not null && state.Transcripts.GetValueOrDefault(session.SessionId) is { TurnRunning: true } or { Subagents.Count: > 0 };
+
+    private static PrCard? PullRequestOf(HubState state, AgentSessionInfo? session)
+    {
+        if (session is null || state.Transcripts.GetValueOrDefault(session.SessionId) is not { Entries: var entries })
+        {
+            return null;
+        }
+
+        for (var at = entries.Count - 1; at >= 0; at--)
+        {
+            if (entries[at] is PermissionEntry { Ask.Questions: { } questions } && PrCard.Read(questions) is { Url: not null } card)
+            {
+                return card;
+            }
+        }
+
+        return null;
+    }
 
     // paused-when-done: what the app's agent said last is not how things are once a terminal's agent was active after it.
     // The end of claude is newer than both, so the stop itself is compared where the list names the sessions.
@@ -223,7 +255,7 @@ public sealed record WorkspaceAttention(AttentionRule Rule, WorkspaceStatus Stat
 
     // banner-order: the review stop the lead waits on comes after the app agent's prompts and failure, before a terminal
     // agent that waits; a mockup before the spec.
-    private AttentionRule FirstRule(bool isMerged, bool isPaused) =>
+    private AttentionRule FirstRule(bool isInPr, bool isMerged, bool isPaused) =>
         Prompt is not null ? AttentionRule.Prompt
         : Status.Activity == SessionActivity.Failed ? AttentionRule.Failed
         : MockupStop is not null ? AttentionRule.MockupStop
@@ -235,6 +267,8 @@ public sealed record WorkspaceAttention(AttentionRule Rule, WorkspaceStatus Stat
         : HasUndeliveredChecks ? AttentionRule.ChecksUndelivered
         : Status.Activity == SessionActivity.Working ? AttentionRule.Working
         : isMerged ? AttentionRule.Merged
+        // Only in phase pr does anybody look whether it is merged.
+        : isInPr && PullRequest is not null ? AttentionRule.PrOpen
         : isPaused ? AttentionRule.Paused
         : AttentionRule.Idle;
 }

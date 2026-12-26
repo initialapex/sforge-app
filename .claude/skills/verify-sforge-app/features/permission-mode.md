@@ -26,14 +26,14 @@ A new chat keeps its message and 再試一次 sends it ([chats.md](chats.md)). O
 check: it has no tools ([quick-notes.md](quick-notes.md)).
 
 A Normal permission prompt with a rule (see [permission.md](permission.md), `SessionRules.For`) offers 拒絕… |
-這段 session 都允許 `<rule>` | 允許一次 (default): `DetailPermissionAllowSession-<request>` on 概要 and
+這段 session 都允許 `<rule>` | 允許一次 (default): `DetailPermissionAllowSession-<request>` on the detail page and
 `perm-allow-session-<request>` on the chat stream's card. After it the stream shows `perm-answer-<request>`
 "你允許了這段 session 的 <rule>". Risky, PowerShell and chained commands offer allow once only.
 
 ## Entry points
 - `ConversationPageClient` (`ModeView`, `PickMode`, `RetryMode`), shared by `ChatPanelViewModel` and `ChatPageViewModel`;
   the page messages `permission-mode` and `permission-mode-retry`.
-- `PermissionItemViewModel.AllowForSessionCommand` (概要); the page's `answer` message with `forSession: true`.
+- `PermissionItemViewModel.AllowForSessionCommand` (detail page); the page's `answer` message with `forSession: true`.
 - `AppSettings.LoadPermissionMode` / `SavePermissionMode` (`IPermissionModeStore`).
 
 ## Cases
@@ -57,7 +57,7 @@ A Normal permission prompt with a rule (see [permission.md](permission.md), `Ses
 - Steps:
   1. New chat in auto mode. Ask it to run Bash `git push origin --delete feat/does-not-exist` -> the class A card
      "有風險的指令，等你允許" with "sforge guard：Deleting a remote branch or tag is outward-facing (W-07a)." on the
-     stream and on 概要 of a workspace's agent, before anything runs.
+     stream and on the detail page of a workspace's agent, before anything runs.
   2. 拒絕… -> the tool result is the refusal, with no git output; the card is gone.
 
 ### guard.app-start  [agent]

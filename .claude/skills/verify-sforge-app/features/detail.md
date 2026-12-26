@@ -2,41 +2,53 @@
 
 The 開啟 button of a workspace row (`WorkspaceOpen-<id>`) shows that workspace's detail page in the main area; the
 工作區 rail item stays selected. 「‹ 工作區」 (`DetailBack`) goes back to the list, and so does a mouse click on the
-already selected 工作區 rail item. Every opening picks the first tab by phase: spec opens 規格, verify opens 驗收,
-every other phase opens 概要; a hub change keeps the tab the developer chose. Opening asks the hub's details source
+already selected 工作區 rail item. Every opening picks the first tab: 概要 when a card waits ([wait-card.md](wait-card.md)), else by
+phase: spec opens 規格, verify opens 驗收, every other phase opens 概要; a hub change keeps the tab the developer chose. Opening asks the hub's details source
 for a fresh read (`IWorkspaceDetailSource.RefreshDetailAsync`); everything on the page comes from the hub: the
 workspace's row of `sforge list` and its details (`sforge req show --json`, `sforge verify list --json`).
 
 Header (fixed, above every tab): the title, 「開啟資料夾」 (File Explorer on the
 worktree), 「開終端機」 (Windows Terminal, or PowerShell when wt is missing, in the worktree, no command) and the red-outlined
-「放棄」 (below), the id, the branch, a type chip, the status banner (below), and the six labelled segments spec..pr
-(a phase outside the six fills none; the current one in the banner's state color). Tab badges:
-規格 "N 待決定" (Open entries that can be answered now) and "定稿" / "確認 N" (a spec stop that waits, `DetailBadge-SpecReview`), 驗收 "N 等你檢查" (manual cases that the developer has not judged at HEAD, from phase verify on) and
-"N 不通過" (cases whose latest result at HEAD is FAIL).
+「放棄」 (below), the id, the branch, a type chip, then the status banner (below) or, while the agent asks something, the card in its
+place ([wait-card.md](wait-card.md)), and the six phases in the interface language: 規格, 鎖定測試, 實作, 驗證, 整合, PR (a phase
+outside the six fills none; the current one in the banner's state color). Tab badges:
+規格 "N 待決定" (Open entries that can be answered now) and "定稿" / "確認 N" (a spec stop that waits, `DetailBadge-SpecReview`), 驗收
+"3/8" (`DetailChecksCountText`: passed at HEAD / all, absent without cases), "N 等你檢查" (manual cases that the developer has not
+judged at HEAD, from phase verify on) and "N 不通過" (cases whose latest result at HEAD is FAIL).
 
-Status banner (`DetailBanner`, once the details are read; replaces the old state dot and 現在 card): a 5 px bar, a
-tint and a glyph in the state's color: 執行中 blue ▶, 等你 orange !, 停下來了 gray … on white, 閒置 gray ‖, 已完成 green ✓, 失敗 red ✕. Line 1:
-the state word and the message; line 2: phase · "<id> <text>" of the current step (trimmed, absent when every step is
-done) · the update time (failed, terminal waiting or working, finished, idle). At most one of these buttons on the right
-(`DetailBannerAction`), beside it those of a failed or a merged workspace; a mouse click anywhere on the banner but the output of a failed agent runs it, the keyboard uses the button. The first rule
-that applies: a prompt of the app's agent -> 等你 "agent 等你允許：<tool>" (a question: "agent 等你回答 N 個問題：<headers>", or while an answer counts down "N 秒後送出：<option>" with 復原 as its only button)
-「到卡片」 (its card on 概要, see Agent cards); the app's agent failed -> 失敗 "agent 意外結束了，等你處理" 「看記錄」 (the conversation at its end), 「不用處理」 (`DetailDismiss`) and 「重新啟動 agent」 (`DetailRestart`); a
-mockup stop waits -> 等你 "等你審查 mockup v<N>" 「看 mockup」 (the newest waiting version); a spec stop waits -> 等你
-"等你審查規格，準備定稿" (spec-final) or "等你確認 N 個低信心項目" (spec-mid) 「到規格」 (規格 at the first item to
-check); a terminal's agent waits -> 等你 "agent 在終端機等你回覆，請回到終端機", no button; a visiting chat of the
-app waits ([workspaces.md](workspaces.md)) -> 等你 "app 的另一個對話在這個工作區等你回覆" 「看對話」 (that chat); Open entries not locked by `after:`
--> 等你 "等你決定 N 項" 「到規格」, even while an agent works; from phase verify on, manual cases not judged at HEAD
--> 等你 "等你手動檢查 N 個 case" 「開始驗收」 (the first card to judge); all judged but the lead not told -> 等你
-"驗收都記下來了，但 lead 還沒收到" 「到驗收」 ([manual-checks.md](manual-checks.md)); the app's agent, or a visiting chat, works -> 執行中 "agent 正在工作" 「看對話」 (outlined); a
-terminal's works -> 執行中 "agent 正在工作（終端機）", no button; neither agent runs a turn but a background subagent of
-the app's session, else of a terminal's session, still runs -> 執行中 "subagent 正在工作" (the app's: 「看對話」; a
-terminal's: no button, timed) and line 2 reads phase · "subagent: <name after the last ':'> - <the Agent call's
-description>", plus " (另 N 個)" when more run, the oldest named; the workspace is merged ([waiting.md](waiting.md)) ->
-可以收尾 "PR 已合併進 <base>" 「收尾」 (`DetailClose`, asks first: [close.md](close.md)); the app's agent ended its turn by itself ->
-停下來了 "agent 停下來了，最後說：" 「不用處理」 (`DetailDismiss`), with the stopped strip below; else 閒置 "agent 閒置中，沒有等你的事" with 「看對話」 only when the app has a session
-of the workspace or a chat visits it. When a rule before the Open rule (a stop included) wins while Open entries wait, the chip "另有 N 項待決定 ›"
-(`DetailBannerOpenCount`) opens 規格. While the app's agent waits on a question, and after the answer until that turn
-ends, the banner counts no Open entries: neither the chip nor "等你決定 N 項".
+Status banner (`DetailBanner`, once the details are read): a 5 px bar, a tint and a glyph in the state's color: 執行中 blue ▶,
+等你 orange !, 停下來了 gray … on white, 閒置 gray ‖, 已完成 green ✓, 失敗 red ✕. Line 1: the state word and the message. Line 2: while the
+app's agent works or is idle its last sentence (below), else a detail text or the update time. The buttons are on the right
+(`DetailBannerAction` and those named here); a mouse click anywhere on the banner but the output of a failed agent runs the
+first, the keyboard uses the button. The first rule that applies:
+
+1. A prompt of the app's agent -> no banner but the card.
+2. The app's agent failed -> 失敗 "agent 意外結束了，等你處理": 看記錄 (the conversation at its end), 不用處理 (`DetailDismiss`),
+   重新啟動 agent (`DetailRestart`).
+3. A mockup stop -> 等你 "等你審查 mockup v<N>": 看 mockup (the newest waiting version).
+4. A spec stop -> 等你 "等你審查規格，準備定稿" (spec-final) or "等你確認 N 個低信心項目" (spec-mid): 到規格 (the first item to check).
+5. A visiting chat of the app waits ([workspaces.md](workspaces.md)) -> 等你 "app 的另一個對話在這個工作區等你回覆": 看對話 (that chat).
+6. A terminal's agent waits -> 等你 "agent 在終端機等你回覆，請回到終端機", no button.
+7. Open entries not locked by `after:`, even while an agent works -> the card; without an app session that can take answers,
+   or when the agent did not take what was sent (below), 等你 "等你決定 N 項": 到規格.
+8. From phase verify on, manual cases not judged at HEAD -> 等你 "等你手動檢查 N 個 case": 開始驗收 (the first card to judge); all judged but
+   the lead not told -> 等你 "驗收都記下來了，但 lead 還沒收到": 到驗收 ([manual-checks.md](manual-checks.md)).
+9. An agent works -> 執行中 "agent 正在工作" (a terminal's: "agent 正在工作（終端機）"), or only a background subagent ->
+   "subagent 正在工作"; no button.
+10. The workspace is merged ([waiting.md](waiting.md)) -> 可以收尾 "PR 已合併進 <base>": 收尾 (`DetailClose`, asks first: [close.md](close.md)).
+11. The PR that the app's agent opened is not merged -> 等你 "PR #n 已開好，還沒合併" ([wait-card.md](wait-card.md)).
+12. The app's agent ended its turn by itself -> 停下來了 "agent 停下來了，最後說：": 看對話, 不用處理, with the stopped strip below.
+13. Else 閒置 "agent 閒置中，沒有等你的事", no button.
+
+While the app's agent waits on a question, and after the answer until that turn ends, no Open entries are counted.
+
+Last sentence (`DetailLastLineButton`, "lead：<sentence> · 剛剛 ›" or "· N 分鐘前 ›"): the last finished sentence line of the lead's text
+without code and markdown marks (`LastLine`, Sforge.App.Core/Hub). A subagent's text never counts, and it changes at most every 2 s.
+A click expands the chat on it. Rows of a working agent show it too: `WorkspaceLastLineButton-<id>` opens the chat beside the
+list, `OverviewLastLineButton-<r>-<id>` the detail page with the chat. A screen reader is not told of a new one.
+
+No sign of life: after 10 minutes without any event of an agent that works, `DetailStallText` "N 分鐘沒有動靜" stands on every tab until
+the next event. It does not count as waiting.
 
 The stopped strip: the last text folded to its last 3 lines at this width behind "… " (`DetailPausedToggle` 顯示全部 / 只看最後幾行,
 only when something is left out; open it is at most 240 high and scrolls), and a reply box that never takes the focus by itself
@@ -47,17 +59,13 @@ Sent answers: while the turn that got them runs they do not count ("已送出 N 
 when others still wait). Questions still in Open after it count again, with `DetailNotTaken` "agent 還沒收下你的答案", the answers, and
 `DetailResend` 再送一次. It leaves out an answer whose option the agent has changed since.
 
-- 概要: 目標 (Goal, 16 px), three numbers (Decisions, 待決定 — what can be answered now, orange while > 0 —, 驗收 case 通過
-  "passed at HEAD / all"; Decisions and 待決定 open 規格, the last opens 驗收), and Progress in a bordered list
-  (`ProgressList`): the top-level steps, the current step's top-level step expanded; current = the first step marked
-  doing, else the req's next step; ☑ done, — n/a, ☐ todo, ▶ current with the step's note in orange. Short Progress:
-  with a current step, its top-level step (heading) always shows, the 3 lines before the current one, the current
-  one and the next 2; earlier lines fold behind "› 前面 N 步已完成" (`ProgressFoldToggle`, expanded: 收起較早的步驟),
-  later ones behind "› 後面還有 N 步" (`ProgressTodoToggle`, expanded: 收起後面的步驟). Without a current step the
-  last 3 lines show and only the fold toggle exists. The folds reset when another workspace opens and stay across
-  refreshes. The current line has a 4 px bar and a tint in the banner's state color and a small state word on the
-  right (進行中, 等你, 暫停, 失敗); while the banner is 執行中 and Windows animation effects are on
-  (`SystemParameters.ClientAreaAnimation`), its background pulses (2.4 s, opacity 0 -> 12 % -> 0).
+- 概要: on top, only when there are some, what must not be missed (`DetailExceptions`): "N 個驗收沒有通過" with 看驗收, and every step that is
+  n/a with its reason. Then 目標 (Goal, 16 px) and 進度: one line, "第 11 步，共 17 步" of the top-level steps, with 看完整步驟
+  (`DetailStepsToggle`, folded until pressed, and again when another workspace opens). The steps (`ProgressList`) are as written:
+  ☑ done, — n/a, ☐ todo, ▶ current (the first step marked doing, else the req's next step) with its note in orange. The current
+  one has a 4 px bar and a tint in the banner's state color and a small state word on the right (進行中, 等你, 暫停, 失敗, …); while the
+  banner is 執行中 and Windows animation effects are on (`SystemParameters.ClientAreaAnimation`), its background pulses (2.4 s,
+  opacity 0 -> 12 % -> 0).
 - 規格 (native WPF, line comments of feature F, [Line comments](#line-comments-規格)): a review bar under the tab
   strip, then Goal, 待決定 (the Open cards of `Views/DecisionCards.xaml` with the hub's draft, [waiting.md](waiting.md); answerable with an app session in the
   workspace, read-only with the hint otherwise; the group has no
@@ -84,41 +92,6 @@ When the shown page's workspace ends, whoever ended it (a terminal, an agent, th
 list with one Snackbar "<title> 已結束"; an abandon confirmed on the page says only 已放棄 <title>. The chat panel keeps the
 conversation with its ended note and a disabled composer until another workspace opens. While another page shows,
 nothing moves and nothing is said.
-
-## Agent cards (概要)
-
-The prompts the workspace's app session waits on show on 概要 between the tab strip and 目標, oldest first
-(`AgentCardList`, max 820 px wide); only the app's session of this workspace, never a finished workshop. Their
-templates are in `Views/AgentCards.xaml`; they are kept in place across hub changes, and an answer here or in the chat settles both.
-
-- Question card ([ask.md](ask.md), also its countdown and what stays after a cancellation). A PR / MR card (one question, header exactly `PR` / `MR`, its
-  link in the question; `PrCard.Read`) has the link clickable in the question (`DetailQuestionLink-<r>`), 「開啟 PR #n ↗」
-  (MR: 「開啟 MR !n ↗」) that only opens it, and the line "在 GitHub 合併後不用回來點：app 看到合併，會替你選「<option 1>」。".
-  A `Merge` card's option 1 carries "class A · 兩步": picking it sends nothing and opens the red confirm panel ("會在本機以
-  `git merge --no-ff <branch>` …" in mono, "Esc 返回", 返回, 確定合併到 <base>); 返回 or Esc closes it and puts the focus
-  back on option 1; 確定合併 sends at once, option 2 counts down like any other.
-- Permission card, the same in the chat panel, in this order: the kind; why to be careful; what the call does; 「agent 的說明」 (the
-  `description` of a Bash or PowerShell call, no heading without one); 拒絕…, 這段 session 都允許 and 允許一次.
-  - Risky (guard findings): deny is the default, allow once only. The reason is in the interface language by guard's rule code
-    (`GuardReasonText`), guard's own sentence small below; an unknown code shows that sentence only. A guard that could not
-    check says so, with its error below.
-  - 未檢查 (every tool but Bash and PowerShell): a chip and a reminder, no default button, and Enter does nothing.
-  - Edit, Write and NotebookEdit show the action, the file (relative inside the worktree, else the full path), a summary and
-    the lines (Edit with − and +); other tools list their fields; an unknown shape shows the JSON as it is. More than twelve
-    lines fold: 還沒顯示完 and 顯示全部. The text, its copy and what a screen reader reads are whole also while folded.
-  - A card that appears by itself, or moves because another one left, takes no click, Enter or Space on its buttons for 0.5 s
-    (`ArrivalGuard`, `chat/arrival.js`); such a press shows 這張卡剛出現… and the buttons stay in place. It never takes the
-    focus. Cards that are there when the page opens answer at once.
-  - An answer to a prompt that claude withdrew keeps the card as 請求已取消, with 關閉 only; nothing waits for it, and 關閉 in
-    either place removes both cards. A card withdrawn before any press just leaves.
-- 「到卡片」 selects 概要, scrolls the oldest card's top into view, focuses its first option (a permission: 拒絕…, or the content when 未檢查) and
-  flashes its border once (a still 3 px border when Windows animations are off).
-- Receipt: after a question is answered the card's place shows a green receipt until the session's next prompt:
-  你回答了 with "header → answer" lines, or "app 已替你回答 <header> 卡" plus "HH:mm 看到 PR #n 已合併進 <base>。agent 會自己再確認一次，然後收尾。".
-  A withdrawn question or an answered permission leaves none. The conversation's summary says the same (app 已替你回答 …).
-- Auto-answer (`MergeAnswerer`): when the merge check ([waiting.md](waiting.md): window activation and every 5 min) lists
-  the workspace merged while its session waits on a PR / MR card, the app answers option 1 once (`PermissionAnswer.ByApp`).
-  A squash merge is not seen as merged (the merge check's rule), so its card waits for a click.
 
 Failed agent (`DetailFailure`, below the banner's lines): the exit code, and 最後的輸出 with the last line of stderr that is not blank, at
 most three lines high; it is not called the cause. 顯示更多輸出 opens the kept end (4096 characters) with 複製錯誤輸出. Without
@@ -148,17 +121,14 @@ folder the CLI refuses abandon, which shows as a read failure.
 
 「開啟」 of a 已結束 row (`FinishedOpen-<id>`) runs `sforge archive show <id> --json` in the main checkout and shows the
 same page read-only: no 開啟資料夾 / 開終端機 / 放棄 (the worktree and branch are gone), and the chat panel
-(`ChatPanel`) is hidden while it shows (it shows again when a live workspace opens). The status banner is replaced by the result banner (`DetailResultBanner`): ok green with ✓ for 已合併 and
+(`ChatPanel`) is hidden while it shows. The status banner is replaced by the result banner (`DetailResultBanner`): ok green with ✓ for 已合併 and
 已發佈, muted gray with ✕ for 已放棄; line 1 the result (`DetailResult`), the closing time "MM/dd（週）HH:mm"
-(`DetailClosed`) and, when abandoned, "原因：…" (`DetailReason`); line 2 "停在 <phase>" when abandoned
+(`DetailClosed`) and, when abandoned, "原因：…" (`DetailReason`); line 2 "停在 <phase name>" when abandoned
 (`DetailStopped`), "開始 MM/dd HH:mm · 歷時 …" (`DetailDuration`) and "已結束，唯讀"; 「開啟 PR #n ↗」
 (`DetailOpenPr`) only with a PR. The phase bar is all done when merged or released and stops at the archived req's
-phase when abandoned. Progress of a merged or released one folds its done and n/a steps into one line
-"N 步已完成" (`ProgressFoldToggle`; "N 步都已完成" when every step is done) with the steps not done (a real archive
-always keeps at least 17 close, and 16.7 under 16) listed below it as plain todo lines, a sub-step under its step as
-heading, no step current (no ▶, no running look); the line shows every top-level step and the sub-steps left on
-click; of an abandoned one it marks the step it stopped at ("停在這裡") with
-the usual folds before and after it. 規格 is the archived spec read-only, without the
+phase when abandoned. 概要 has the same parts as a live one: a merged or released one reads "17 步都已完成" or "還有 N 步沒有完成，共 M 步"
+(a real archive always keeps at least 17 close, and 16.7 under 16) with no step current; an abandoned one "停在第 N 步，共 M 步", the step
+marked 停在這裡 in the unfolded list, and its failed cases on top. 規格 is the archived spec read-only, without the
 line comments, the review bar and 送出 review of a live workspace: Open entries left at abandon are read-only
 cards (`OpenCard-<name>`, `OpenCardLocked-<name>` "已結束，不能再回答", no options to pick, no submit); a decision with a
 source has 「會議紀錄」 (`DecisionSource-<name>`), which opens `<repo>\.sforge\archive\<id>\meetings\<thread>.md` in
@@ -227,10 +197,9 @@ after the approve of a spec-final stop (none after a spec-mid one), "agent 改�
 review.
 
 Narrow windows: where a text and its buttons do not fit side by side (`TextAndActionsPanel`: the title row, the status
-banner, the stop row), the buttons go below the text and wrap. With the chat panel open the stop row is side by side at
-the default window size and stacked at 985 px; zh-TW / English heights: 51-82 / 51-114 px at 1280, 51-106 / 51-162 at 985,
-66-218 / 82-250 at 800 (the window's least width). The content below the header (`Scroller`, or the 草圖 tab) keeps at
-least 80 px: a header that does not fit above it scrolls (`DetailHeader`, a thin bar on its right), as at 800 x 800.
+banner, the stop row), the buttons go below the text and wrap. The content below the tabs (`Scroller`, or the 草圖 tab) keeps at
+least 80 px: what stands above the tab strip (`DetailHeader`: the title row, banner or card, phase bar) scrolls when it does not
+fit, and so does the review bar of 規格 under the tabs, each with a thin bar on its right.
 The tab strip (`DetailTabs`) scrolls sideways under the wheel or the Tab key when the four tabs do not fit (zh-TW at 800,
 English at 985 and 800 with the badges of two stops), with a thin bar under it only then. The selected tab comes whole into
 view when it is selected (the banner's button too) and when the window gets narrower.
@@ -242,12 +211,11 @@ through them; 只看要確認（N） (`LowConfidenceOnlyToggle`, on by default a
 (a case with all its lines).
 
 Review bar layout: always two rows, 64 px together, whatever the counts and texts are. Row 1: 要確認 N and the section
-chips (`SpecSectionChips`), all whole at the default window size with the chat panel open; in a narrower window the chips
+chips (`SpecSectionChips`), all whole at the default window size, also with the chat panel expanded; in a narrower window the chips
 scroll sideways under the mouse wheel, with a thin scroll bar under them only then. Row 2: the toggles, the status (cut
 with … when there is no room), "N 則留言 · N 個回答" and 送出 review. Every jump of the tab (到規格, 下一個要確認,
 要確認 N, `OpenCardSource-<slug>`, `ThreadDecisionOpenLink-<slug>`, `SpecApproveBlockedLink`, `ThreadDecisionDoneLink`) puts its target's top 24 px below the top of the scrolled area, even when it was already in
-view; the page keeps 80 px of room at the bottom so the last item can rise above the Snackbar. 概要's 到卡片 uses the
-same 24 px but scrolls only when the card is cut off or within 72 px of the bottom (the Snackbar).
+view; the page keeps 80 px of room at the bottom so the last item can rise above the Snackbar.
 
 Line questions: an Open entry with `comment: c<n>` also shows as a decision card in that thread
 (`ThreadDecision-<slug>`, chip 待決定 / 已選，待送出 / 已送出, "也在 待決定 ›"); a pick there is the pick of its card
@@ -265,7 +233,7 @@ in 待決定 (one hub draft) and goes with 送出 review. Its card in 待決定 
 | AutomationId | What it is |
 |---|---|
 | `DetailBack` | 「‹ 工作區」 |
-| `DetailHeader` | Everything above the tab's content, review bar included; scrolls only in a window too small for it |
+| `DetailHeader` | Everything above the tab strip; scrolls only in a window too small for it |
 | `DetailTitle`, `DetailId`, `DetailBranch`, `DetailType` | Header texts |
 | `DetailOpenFolder`, `DetailOpenTerminal`, `DetailAbandon` | The header buttons |
 | `DetailAbandonDialog`, `DetailAbandonTitle` | The abandon dialog (Name = its title) and its title |
@@ -273,27 +241,23 @@ in 待決定 (one hub draft) and goes with 送出 review. Its card in 待決定 
 | `DetailAbandonUncommitted`, `DetailAbandonAgentNote`, `DetailAbandonTerminalWarning` | The uncommitted line, the app-agent note, the terminal-agent warning |
 | `DetailAbandonReason`, `DetailAbandonReasonHelp`, `DetailAbandonReadError`, `DetailAbandonError`, `DetailAbandonBusy` | Reason box and help, read failure, abandon failure, progress line |
 | `DetailAbandonCancel`, `DetailAbandonRetry`, `DetailAbandonConfirm` | 取消, 重試 (after a failed read only), 放棄工作區 |
-| `DetailPhaseBar`, `DetailPhase-<name>` | The bar (Name = phase; control type Custom) and each segment's label |
+| `DetailPhaseBar`, `DetailPhase-<phase>` | The bar (Name = the phase in the interface language; control type Custom) and each segment's label; `<phase>` is spec, target, … as in the req |
 | `DetailTabs` | The tab strip; a tab outside its rectangle is scrolled out (its IsOffscreen stays false) |
 | `DetailTab-Summary`, `DetailTab-Spec`, `DetailTab-Checks`, `DetailTab-Sketch` | Tab RadioButtons; the selected one: UIA SelectionItemPattern.IsSelected (only the selected tab's content ids are in the tree) |
 | `DetailBadge-Spec`, `DetailBadge-SpecReview`, `DetailBadge-ChecksWaiting`, `DetailBadge-ChecksFailed`, `DetailBadge-Sketch` | Tab badges (only when shown); the 草圖 tab and its ids are in [sketch.md](sketch.md) |
+| `DetailChecksCountText` | "3/8" beside 驗收 |
 | `DetailLoading`, `DetailError`, `DetailGone` | Page state lines |
 | `DetailBanner` | The status banner (Name = "<state>：<message>") |
-| `DetailState`, `NowText`, `NowTime` | The banner's state word, message and update time |
-| `DetailBannerPhase`, `DetailBannerStep` | Line 2: the phase and the current step |
-| `DetailBannerAction`, `DetailBannerOpenCount` | The banner's one button; the "另有 N 項待決定" chip |
+| `DetailState`, `NowText`, `NowTime` | The banner's state word, message and update time (absent while the last sentence shows) |
+| `DetailLastLineButton`, `DetailBannerDetailText`, `DetailStallText` | Line 2: the last sentence or a detail; "N 分鐘沒有動靜" |
+| `DetailBannerAction` | The banner's first button |
 | `DetailPausedText`, `DetailPausedToggle`, `DetailPausedReply`, `DetailPausedSend`, `DetailPausedError` | The stopped strip |
 | `DetailSentCount`, `DetailNotTaken`, `DetailResend`, `DetailResendError` | Sent answers |
-| `AgentCardList`, `DetailQuestion…` | 概要's waiting cards; the ids of a question card and of a cancelled one are in [ask.md](ask.md) |
-| `DetailBannerCountdown`, `DetailBannerUndo` | The answer that counts down, and its 復原 |
-| `DetailQuestionConfirmPanel-<r>`, `DetailQuestionConfirmNote-<r>`, `DetailQuestionConfirmEsc-<r>`, `DetailQuestionConfirmBack-<r>`, `DetailQuestionConfirm-<r>` | A Merge card's confirm panel |
-| `DetailQuestionAnswered-<r>`, `DetailQuestionAnsweredBy-<r>`, `DetailQuestionAnsweredText-<r>` | The receipt |
-| `DetailPermission-<r>`, `DetailPermissionCommand-<r>`, `DetailPermissionReason-<r>`, `DetailPermissionAllow-<r>`, `DetailPermissionDeny-<r>`, `DetailPermissionDenyReason-<r>`, `DetailPermissionDenyCancel-<r>`, `DetailPermissionDenyConfirm-<r>`, `DetailPermissionAllowSession-<r>` | A permission card |
-| `DetailPermissionKind-<r>`, `DetailPermissionUnchecked-<r>`, `DetailPermissionAction-<r>`, `DetailPermissionPath-<r>`, `DetailPermissionSummary-<r>`, `DetailPermissionFields-<r>`, `DetailPermissionShowAll-<r>`, `DetailPermissionDescription-<r>` | Its kind, the 未檢查 chip, what the call does, 顯示全部, the agent's description |
-| `DetailPermissionHint-<r>`, `DetailPermissionSendError-<r>`, `DetailPermissionClose-<r>` | The line after a press that came too early; a refused answer and 關閉 |
+| `DetailWaitCard…`, `DetailWaitLine…`, `DetailQuestion…`, `DetailPermission…`, `DetailOpenCard…` | What waits: [wait-card.md](wait-card.md) |
 | `DetailFailure`, `DetailFailureExitCode`, `DetailFailureLastLine`, `DetailFailureNoOutput`, `DetailFailureOutputToggle`, `DetailFailureOutput`, `DetailFailureOutputCopy` | What a failed agent left |
-| `SummaryGoal`, `Number-<key>`, `NumberValue-<key>` | Goal; the number buttons and values, key `decisions`, `open`, `passed` |
-| `ProgressList`, `ProgressFoldToggle`, `ProgressTodoToggle` | The Progress list and its two fold buttons (only when something folds) |
+| `DetailExceptions`, `DetailException-Checks`, `DetailExceptionChecksButton`, `DetailException-Step-<id>` | What must not be missed: the failed cases with 看驗收, a step that is n/a |
+| `SummaryGoal`, `DetailProgressText`, `DetailStepsToggle` | Goal; the line of progress; 看完整步驟 / 收起步驟 |
+| `ProgressList` | The steps, only while unfolded |
 | `ProgressLine-<id>`, `ProgressMark-<id>`, `ProgressNote-<id>` | A Progress line (Name = step text), its mark and note |
 | `SpecGoal`, `SpecOpenGroup` | 規格: goal, and the Open group; its cards' ids (`InboxCard-<ws>-<slug>`, `InboxCardQuestion-…`, `InboxCardOption-…-<n>` from 0, `InboxCardHint-…`, `InboxCardLocked-…`, …: [waiting.md](waiting.md)) |
 | `Decision-<name>`, `Case-<id>`, `CaseGiven-<id>`, `CaseStep-<id>-<n>` | 規格: the commentable lines (Goal is `Goal`); `LineText-<anchor>`, `LineWhy-<anchor>` their texts |
@@ -301,7 +265,7 @@ in 待決定 (one hub draft) and goes with 送出 review. Its card in 待決定 
 | `ChangesOnlyToggle`, `ReviewStatus`, `ReviewDraftCount`, `ReviewSubmit`, `SpecTabDraftCount` | 只看變更 (n), status text, "N 則留言 · N 個回答", 送出 review, the "N 草稿" tab badge (its Name: "N 草稿：N 則留言 · N 個回答") |
 | `ReviewSubmitPanel`, `ReviewOverallComment`, `ReviewSubmitConfirm`, `ReviewSubmitCancel` | The submit panel |
 | `ReviewConfirm`, `ReviewConfirmSend`, `ReviewConfirmCancel` | The confirmation beside a terminal's agent or a visiting chat |
-| `ReviewError`, `ReviewRetry`, `ReviewNoSession`, `ReviewStartSession` | Send failed + 重試; no session + 啟動 lead (opens the chat panel) |
+| `ReviewError`, `ReviewRetry`, `ReviewNoSession`, `ReviewStartSession` | Send failed + 重試; no session + 啟動 lead (expands the chat panel) |
 | `CommentAdd-<anchor>`, `CommentBox-<anchor>`, `CommentBoxAdd-<anchor>`, `CommentBoxCancel-<anchor>` | The + of a line and its comment box |
 | `Thread-<c>`, `CommentText-<c>`, `CommentState-<c>`, `CommentEdit-<c>`, `CommentDelete-<c>`, `CommentEditBox-<c>`, `CommentEditSave-<c>`, `CommentEditCancel-<c>` | A thread and its root comment (`<c>` = c1, c2, … of review.json) |
 | `ThreadReplyText-<c>`, `ThreadReplyText-<c>-<n>` | The agent's replies to a comment, one block each (n from 2) |
@@ -335,10 +299,16 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
 
 ### summary.now-card / summary.goal-numbers / summary.progress / spec-tab.content / verify-tab.content  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (SummaryTests, SpecTabTests, VerifyTabTests).
-  summary.now-card now tests the banner's rules (the 現在 card was replaced).
+  summary.now-card tests the banner's rules, summary.goal-numbers the goal and the count beside 驗收.
 
-### banner.states / banner.content / progress.short / progress.pulse / theme.running-color  [auto]
+### banner.states / progress.short / progress.pulse / theme.running-color  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (BannerTests, SummaryTests, RunningColorTests).
+
+### last-line.extract / last-line.banner / last-line.open-chat  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (LastLineTests).
+
+### detail-progress.one-line / detail-progress.exceptions / detail-progress.stall / detail-progress.checks-count  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (DetailProgressTests).
 
 ### verify-tab.passed-note-muted / spec-tab.open-answerable / spec-tab.open-read-only / spec-tab.open-locked / spec-tab.open-unformatted / markdown.subset / markdown.link-opens  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (VerifyTabViewTests, SpecTabOpenTests, MarkdownTests).
@@ -348,7 +318,7 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
   steps), a Progress note (`progress set <id> doing --note`) and a step text hold **bold**, `code`, a list and a link;
   the app entered.
 - Steps:
-  1. 概要 and 規格 -> each text renders bold, code, list and link; `sforge ui tree` of `SpecGoal`, an
+  1. 概要 (`DetailStepsToggle` pressed) and 規格 -> each text renders bold, code, list and link; `sforge ui tree` of `SpecGoal`, an
      `InboxCardQuestion-*`, `ProgressNote-<id>` and `ProgressLine-*` holds the words without ** or backticks.
 - Evidence: screenshots and trees per step.
 
@@ -362,9 +332,8 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
   overview-one-list.live-single ([waiting.md](waiting.md)).
 
 ### now-card.app-session  [auto]
-- With a session the app started: a waiting permission comes before every other rule (agent 等你允許：<tool>, 到卡片
-  selects 概要 and asks for its card there); a working one reads agent 正在工作 with 看對話; idle has 看對話 only with an app
-  session, a terminal's working agent has no button. Evidence:
+- With a session the app started: a waiting permission comes before every other rule and shows as the card; a working agent
+  reads agent 正在工作 without a button, a terminal's too. Evidence:
   `dotnet test -c Release --filter "AC=now-card.app-session"` (NowCardAppSessionTests).
 
 ### detail.open  [agent]
@@ -373,9 +342,10 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
 - Steps:
   1. Click `WorkspaceOpen-<I>` -> `DetailTitle`, `DetailState` 等你, `DetailId`, `DetailBranch`, `DetailType` feat;
      implement is the current segment; 概要 selected (`SummaryGoal` exists).
-  2. `DetailBanner` is above `DetailPhaseBar`; `NowText` is the terminal waiting text with `NowTime`; `NumberValue-decisions/open/passed` and the
-     `ProgressLine-*` marks and note match `sforge req show --json` and `sforge verify list --json` run in I; screenshot.
-  3. Click `Number-open` -> 規格: `SpecGoal`, the `InboxCard-<I>-*` in `SpecOpenGroup`, the `Decision-*`, the `Case-*`; screenshot.
+  2. `DetailBanner` is above `DetailPhaseBar`; `NowText` is the terminal waiting text with `NowTime`; `DetailProgressText`,
+     `DetailChecksCountText` and, after `DetailStepsToggle`, the `ProgressLine-*` marks and note match `sforge req show --json` and
+     `sforge verify list --json` run in I; screenshot.
+  3. Click `DetailTab-Spec` -> 規格: `SpecGoal`, the `InboxCard-<I>-*` in `SpecOpenGroup`, the `Decision-*`, the `Case-*`; screenshot.
   4. `DetailBack`, open V -> 驗收 selected; the manual `CheckResult-*` 等你檢查 is above the auto one 通過; screenshot.
   5. `DetailBack`, open S -> 規格 selected.
 - Evidence: tree.txt per step, the JSON of both commands, screenshots.
@@ -384,16 +354,16 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
 - Evidence: `dotnet test -c Release --filter "AC=banner.question-no-open-count"` (BannerQuestionTests).
 
 ### detail.banner-ui  [agent]
-- Preconditions: a fixture workshop with 2 Open entries (phase implement, a doing step); the app launched as in
+- Preconditions: a fixture workshop with 2 Open entries (phase implement, a doing step) and no app session; the app launched as in
   detail.open. The app follows the Windows theme: capture the theme Windows has; the light colors are covered by
   theme.running-color.
 - Steps:
   1. Open the workshop -> `DetailBanner` above `DetailPhaseBar`, Name "等你：等你決定 2 項"; `DetailState` 等你,
-     `DetailBannerAction` 到規格; no `NowAction`/`NowChat`, no state dot next to the title.
+     `DetailBannerAction` 到規格; no `DetailWaitCard`.
   2. Select 規格, then 驗收 -> `DetailBanner` stays.
   3. 概要, click `DetailBannerAction` -> 規格 is selected (`SpecGoal`).
-  4. Delete the Open entries from the req -> within 3 s `DetailState` 閒置; line 2 still shows phase and step.
-  5. Screenshot waiting and idle; bar, tint and the current phase segment match workshop-banner-v1.
+  4. Delete the Open entries from the req -> within 3 s `DetailState` 閒置.
+  5. Screenshot waiting and idle; bar, tint and the current phase segment have the same color.
 - Evidence: tree.txt per step, screenshots.
 
 ### detail.running-row  [agent]
@@ -401,15 +371,13 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
   set to a fixture name, `state set running` inside it); Windows animation effects on.
 - Steps:
   1. Open it -> `DetailState` 執行中, the banner and the current phase segment blue (App.Brush.Running).
-  2. 概要: the current `ProgressLine-<id>` has a 4 px blue bar, a tint and 進行中; two screenshots 1.2 s apart differ
+  2. 概要, `DetailStepsToggle`: the current `ProgressLine-<id>` has a 4 px blue bar, a tint and 進行中; two screenshots 1.2 s apart differ
      in that row's background (the pulse).
-  3. `ProgressFoldToggle` and `ProgressTodoToggle` show and hide the folded lines, their text switching to
-     收起較早的步驟 / 收起後面的步驟 and their chevron from › to pointing down.
-  4. The workspace list shows the workshop's state dot blue.
+  3. The workspace list shows the workshop's state dot blue.
 - Evidence: tree.txt, the screenshots, the sampled pixel series.
 
 ### detail.live  [agent]
-- Preconditions: the app of detail.open on I's 概要; keep `$env:CLAUDE_CODE_SESSION_ID` set to a fixture name; do not
+- Preconditions: the app of detail.open on I's 概要 with the steps unfolded (`DetailStepsToggle`); keep `$env:CLAUDE_CODE_SESSION_ID` set to a fixture name; do not
   click in the app during steps 1-3.
 - Steps:
   1. `progress set 2 done`, `progress set 3 doing --note "測試卡住"` inside I -> within 3 s `ProgressMark-3` ▶ with
@@ -433,8 +401,8 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
 - Preconditions: a fixture workshop in the probe repository, the app on it with haiku claude-args.
 - Steps:
   1. In its chat ask for one background Agent (description "Wait a minute") that waits about 75 s, and to end the turn
-     -> after the turn ends: `DetailState` 執行中, `NowText` "subagent 正在工作", `DetailBannerStep` "subagent:
-     general-purpose - Wait a minute"; the list row in `WorkspaceGroup-running`; the chat header 執行中 with the
+     -> after the turn ends: `DetailState` 執行中, `NowText` "subagent 正在工作", `DetailLastLineButton` the
+     lead's sentence; the list row in `WorkspaceGroup-running`; the chat header 執行中 with the
      composer enabled and no stop button.
   2. Wait for the subagent and claude's follow-up turn -> 停下來了 everywhere.
 - Evidence: tree dumps and window captures at both moments.
@@ -443,8 +411,7 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
 - Preconditions: the app of subagent.live-app; `scripts/terminal-claude.ps1` (haiku) in the workshop's worktree.
 - Steps:
   1. Ask the terminal claude for one background Agent that waits about 80 s, ending its turn -> while `sforge list`
-     says idle, within ~5 s `DetailState` 執行中, `NowText` "subagent 正在工作", `DetailBannerStep` "subagent:
-     general-purpose - <description>"; the list row has the 終端機 chip.
+     says idle, within ~5 s `DetailState` 執行中, `NowText` "subagent 正在工作"; the list row has the 終端機 chip.
   2. After it ends -> no longer 執行中 for it within ~10 s.
 - Evidence: tree dumps, window captures, `sforge list --json` while running.
 
@@ -486,7 +453,7 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
   Snackbar text in ReviewStopNoticeTests.
 
 ### spec-review.layout  [agent]
-- Preconditions: the default window size with the chat panel open; a workspace (in the probe repository) whose req
+- Preconditions: the default window size with the chat panel expanded (`ChatPanelToggle`); a workspace (in the probe repository) whose req
   has a spec-final stop in `.sforge/review-stop.json`, an Open entry with `comment: c1`, a Decision and a case with
   `review: needed`, and `.sforge/review.json` with a sent c1 answered in `review-replies.md` (the files under the
   task's `.sforge/scratch/verifier-notes/probe-workspace-files/` work, with the req's front matter of the new workspace).
@@ -498,9 +465,9 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
      Window about 940 px wide: the chips scroll under the wheel, the thin scroll bar shows, the height is the same.
   2. `LowConfidenceNext` (twice), `OpenCardSource-bulk-flash`, `ThreadDecisionOpenLink-bulk-flash` -> each target's top
      is 24 px below the top of `Scroller`; a thread's first message is whole.
-  3. Window 985 and 800 px wide (800 high), chat panel open, zh-TW and en -> `SpecReviewPrompt`, `LowConfidenceNext`, the
+  3. Window 985 and 800 px wide (800 high), chat panel expanded, zh-TW and en -> `SpecReviewPrompt`, `LowConfidenceNext`, the
      blocked reason and `SpecApprove` lie whole inside `SpecReviewStop`; `Scroller` is at least 80 px high with the first
-     lines of the spec in it; the wheel over the header scrolls to 送出 review. Other states: rewrite review-stop.json,
+     lines of the spec in it; the wheel over the review bar scrolls to 送出 review. Other states: rewrite review-stop.json,
      review-stop-answers.json and the req while the app runs; review.json (a draft) only before the launch. Layout tests
      of every state: NarrowDetailLayoutTests.
   4. Light and dark theme (the Windows setting) -> chips and marks are readable.
@@ -574,53 +541,12 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
      gone, no archive, and no process left whose command line holds the worktree or the session id.
 - Evidence: UI trees, screenshots, the process lists before and after.
 
-### answer.pr-card-read / answer.auto-answer / answer.detail-cards / answer.one-click / answer.merge-two-step / answer.pr-extra / answer.banner-to-card / answer.receipt  [auto]
-- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (PrCardTests, MergeAnswererTests, DetailAgentCardsTests,
-  DetailMergeConfirmTests, ChatPanelAskByAppTests, AgentCardViewTests, DetailFocusCardViewTests).
-
-### permission-card.description / permission-card.guard-reasons / permission-card.unchecked / permission-card.readable-input / permission-card.long-content / permission-card.refused / permission-card.accessible / arrival-guard.timing / failure-output.banner / failure-output.chat / send-error.stays  [auto]
-- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (PermissionCardTextTests, PermissionCardStateTests,
-  PermissionCardViewTests, FailureOutputTests, SendErrorStaysTests; narrow windows: NarrowPermissionFailureTests). `chat/arrival.js` has no
-  automated test: check the hold in the chat panel live.
-
-### permission-card.live-keyboard  [agent]
-- Preconditions: a fixture workspace with an app session; real keys and mouse (`sforge ui click` invokes a button and is not held).
-- Steps:
-  1. An unchecked card arrives while the chat's text box has the focus and a draft -> both unchanged.
-  2. 「到卡片」 -> the focus is on `DetailPermissionCommand-<r>`; Enter answers nothing. Tab to 允許一次, Enter -> one allow.
-  3. Send the page the focus message for a permission (no button of the app does) -> the focus is on `perm-deny-<r>`.
-  4. 拒絕…, a reason, Esc -> back on 拒絕…; again and Enter -> denied with the reason.
-- Evidence: the focused element of each step, the answers.
-
-### permission-card.live-layout  [agent]
-- Steps:
-  1. Every state of the card, the failure strip and both send errors at 1280, 985 and 800, chat open and closed -> nothing cut,
-     no horizontal scroll bar, all buttons whole.
-  2. The 草圖 tab with a failed agent and a failed 接受, 985 -> 800 wide, down to the lowest window -> the app keeps running.
-- Evidence: screenshots, UI tree.
-
-### permission-card.live-flow  [agent]
-- Preconditions: a throwaway repository whose remote is a local bare one, haiku, 手動確認.
-- Steps:
-  1. Ask for an edit -> 未檢查 with the change; the file changes only after the allow.
-  2. Ask for `git push --force origin develop` -> the reasons in the interface language above guard's; deny -> the remote did not move.
-  3. End the claude process -> the banner and the chat show the exit code and the last output, or that there is none.
-- Evidence: screenshots, UI tree, events.jsonl.
-
-### answer.live-question / answer.live-permission / answer.live-pr-auto / answer.live-merge  [agent]
-- Preconditions: Live cases in [chat-panel.md](chat-panel.md) (probe repository, haiku). A plain permission card needs
-  the session in 手動確認: in 自動 claude asks the app's permission tool only when a PreToolUse hook asks. The app
-  always passes the sforge guard as such a hook with `--settings`, so a guarded command (`git push origin --delete ...`)
-  brings its class A card in 自動 too, with or without the plugin (guard.auto-mode-asks).
-- Steps: ask the agent for AskUserQuestion (one single-select question; a Merge card 合併 / 先不要; a PR card exactly as
-  forge's phases/pr.md step 6) or a guarded command (`git push origin --delete feat/does-not-exist`), then drive the
-  card by the ids above. live-pr-auto: a phase-pr workshop whose branch is merged into develop (e.g. reset the branch
-  to develop), then re-activate the window: within ~5 s `DetailQuestionAnswered-<r>` reads app 已替你回答.
-- Evidence: UI trees, screenshots, the session's events.jsonl (one answer, `byApp`).
-
 ### finished.detail / finished.checks  [auto]
 `FinishedDetailTests`: `dotnet test -c Release --filter "AC=finished.detail|AC=finished.checks"`. Driven live by
 finished.live ([workspaces.md](workspaces.md)).
+
+### detail-finished.same-parts  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=detail-finished.same-parts"` (DetailFinishedTests).
 
 ## States
 default: header, tabs, content / loading: "正在讀取工作區內容…" / error: the error line above the last content /

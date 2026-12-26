@@ -49,25 +49,29 @@ A repository whose doctor has orange items (a fresh fixture repository, see feat
 environment check, where `TopBarRepoName` is empty and this wait times out: there, wait for `CheckEnter` instead,
 click it, then wait for the page the case needs.
 
-Ready when the chat page has answered the bridge handshake. The status line shows only while the page loads or
-failed, so it is gone then:
+Ready when the first list of the workspaces is read (its count is absent until then):
 
 ```powershell
-& $sforge ui tree --id ChatPanel      # ChatPanelToggle and ChatWebView, no ChatPanelStatus
+& $sforge ui wait WorkspacesCount --match "." --timeout 30      # with a group, NavOverview is selected instead: click NavWorkspaces first
 ```
+
+The chat panel starts collapsed, and its web page exists only after the first expand. For a case that needs the page, expand it
+(`ChatPanelToggle`; the data folder remembers that), then wait until `sforge ui tree --id ChatPanel` shows `ChatWebView` and no
+`ChatPanelStatus`: the page has answered the bridge handshake.
 
 To read or drive the page itself, launch with a DevTools port of this run (a free one: `Get-NetTCPConnection -LocalPort <port> -State Listen` finds nothing, since another sforge-app may already use it), and ask the page:
 
 ```powershell
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9333'   # before the launch; remove it after
-$page = '.claude\skills\verify-sforge-app\scripts\chat-page.ps1'
+$page = '.claude\skills\verify-sforge-app\scripts\chat-page.ps1'       # needs the panel expanded once in this run
 powershell -NoProfile -File $page -Port 9333 -Expr "document.documentElement.dataset.stringCount"
 ```
 
 The page's elements carry `data-id`s; [features/chat-panel.md](features/chat-panel.md) lists them.
 
+Run `sforge ui launch` in the background: it can keep its shell until the app ends. Then wait with `sforge ui wait`.
 Do not pipe the output of `sforge ui launch` into another command (for example `Select-String`), store it in a
-variable, or redirect it: the call can hang. Read its output as it is. The other `sforge ui` commands can be
+variable, or redirect it: the call can hang. The other `sforge ui` commands can be
 redirected to a file.
 
 ## Doctor
@@ -88,17 +92,18 @@ sees only the quick-note windows (`FloatingNoteWindow`): the process still runs.
 |---|---|
 | `TitleBarAppName`, `TopBarRepoButton`, `TopBarLanguage`, `TopBarEnvironment`, `TitleBarMinimize`, `TitleBarMaximize`, `TitleBarClose` | The title bar: see [features/titlebar.md](features/titlebar.md) (the repository menu, window state, hit areas) |
 | `Navigation` | The navigation rail (tab control) |
-| `NavWorkspaces`, `NavIssues`, `NavChat`, `NavNotes`, and `NavOverview` with a repository group open | Navigation items; `click` selects the page. What waits is counted in `NavOverviewCount`, `NavWorkspacesCount`, `NavChatCount`: [features/waiting.md](features/waiting.md) |
+| `NavWorkspaces`, `NavIssues`, `NavChat`, `NavNotes`, and `NavOverview` with a repository group open | Navigation items; `click` selects the page, but on the selected item it does nothing: a detail page is left with `DetailBack`. What waits is counted in `NavOverviewCount`, `NavWorkspacesCount`, `NavChatCount`: [features/waiting.md](features/waiting.md) |
 | `FloatingNoteButton`, `NoteBoxText`, `Notes...`, `Note...-<id>` | Quick notes: see [features/quick-notes.md](features/quick-notes.md); keys with [scripts/send-keys.ps1](scripts/send-keys.ps1) |
 | `OverviewPageTitle`, `WorkspacesPageTitle`, `ChatPageTitle` | Title text of each page (the app starts on 總覽 with a group, else on Workspaces, and stays there) |
 | `WorkspacesCount`, `WorkspaceGroup-<key>`, `WorkspaceRow-<id>`, ... | The workspace list: see [features/workspaces.md](features/workspaces.md), which also says how to make a fixture repository |
 | `WorkspaceOpen-<id>`, `DetailTitle`, `DetailTab-<tab>`, ... | The workspace detail: see [features/detail.md](features/detail.md) |
+| `DetailWaitCard`, `DetailWaitLineButton`, ... | What the agent asks, on the detail page: see [features/wait-card.md](features/wait-card.md) |
 | `SketchStrip`, `MockupView`, `SketchCanvas`, ... | The 草圖 tab: see [features/sketch.md](features/sketch.md); drawing needs [scripts/mouse-drag.ps1](scripts/mouse-drag.ps1) |
 | `ChatPanel` | The chat panel |
-| `ChatPanelToggle` | Collapses the panel to a thin edge, or expands it |
+| `ChatPanelToggle` | Expands the panel, or collapses it to a thin edge (how it starts) |
 | `ChatPanelStatus` | Only while the page loads (正在連線網頁…) or failed (網頁無法載入：<reason>) |
 | `ChatPanelState` | Only while the panel is collapsed: the shown agent's state (its Name) |
-| `ChatWebView` | The WebView2 hosting `https://sforge-ui.invalid/chat/index.html` |
+| `ChatWebView` | Only while the panel is expanded: the WebView2 hosting `https://sforge-ui.invalid/chat/index.html` |
 
 ```powershell
 & $sforge ui tree --depth 4

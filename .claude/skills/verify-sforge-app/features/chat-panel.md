@@ -2,10 +2,17 @@
 
 The panel on the right shows the conversation with the lead agent of one workspace: the agent the app itself starts as
 a headless claude session in the workspace's worktree ([chat-session.md](chat-session.md)). It follows the workspace in
-focus: opening a detail page switches it, a row's 「對話」, 看記錄 and 看對話 switch
+focus: opening a detail page switches it; a row's 「對話」, the agent's last sentence, 看記錄, 看對話 and 啟動 lead switch
 it and expand it; every other page keeps the last one. Of a workspace without a conversation of its own, those that
 expand it show the visiting chat of the app, if one is there; opening the detail page and 啟動 lead show its own. Before any it reads 打開一個工作區就會在這裡看到它的 agent 對話.
 A workspace that left the list keeps its conversation with a disabled composer until another is picked.
+
+It starts collapsed, as a thin edge with the agent's state (`ChatPanelState`). Only `ChatPanelToggle` is remembered (`chatPanel`
+in `settings.json`; missing or unreadable means collapsed). What else expands it does so for now: another workspace returns it to the
+remembered state. 放大畫面 of the 草圖 tab folds it and restores it after. Expanded it takes 40 % of the window, 320 to 400 wide.
+
+A question that the visible detail page shows as its card is one line in the chat, `ask-left-<r>` "… · 在左邊回答"; a click gives that card the
+focus. Every other question, the 對話 page and a chat without a workspace keep the full card.
 
 The panel also shows a chat that has no workspace yet: a send from the workspaces page's new-task box, or a new task's
 「對話」 ([workspaces.md](workspaces.md)), expands it on that chat without taking the focus. The header has the request's
@@ -21,7 +28,7 @@ messages from before `/clear`, also after a restart. When `sforge list` says
 that a terminal's agent works or waits in the workspace ([workspaces.md](workspaces.md)), also beside an idle or failed
 agent of the app, the composer warns and starting asks once more; not while the app's agent itself works or waits. The same goes for a
 visiting chat of the app ([workspaces.md](workspaces.md)), which the texts then name instead of a terminal. 停止 interrupts the
-turn; the process stays. A permission prompt is the same card with the same rules as on 概要 ([detail.md](detail.md), Agent cards),
+turn; the process stays. A permission prompt is the same card with the same rules as on the detail page ([wait-card.md](wait-card.md)),
 and an answer in either place settles both; an AskUserQuestion call is a question card instead ([ask.md](ask.md)). A
 message of the developer longer than 6 displayed lines or 400 characters shows collapsed: at most 6 lines and its first
 400 characters ending with …, the last line fading, the character count and 顯示全部 (`me-toggle-<n>`, aria-expanded);
@@ -49,7 +56,8 @@ The page (`src/Sforge.App.Web/chat`) draws what C# sends. Agent text is markdown
 DOMPurify; a link opens in the browser.
 
 ## Entry points
-- `WorkspaceChat-<id>` (list row), `DetailBannerAction` (看對話, 看記錄),
+- `ChatPanelToggle`; `WorkspaceChat-<id>` and `WorkspaceLastLineButton-<id>` (list row), `OverviewLastLineButton-<r>-<id>`,
+  `DetailLastLineButton`, `DetailBannerAction` (看對話, 看記錄), `ReviewStartSession`,
   `ChatRow-ws-<workspace id>` (對話 page, [chats.md](chats.md)); a chat without a workspace: `NewTaskStart` or Ctrl+Enter
   in `NewTaskBox`, and `PendingChat-<session id>` ([workspaces.md](workspaces.md)).
 
@@ -65,11 +73,11 @@ DOMPurify; a link opens in the browser.
 
 `chat-title`, `chat-role`, `chat-state`, `chat-stop`; `chat-notice`, `chat-stream`, `chat-typing`; `entry-<n>` with
 `data-kind` (me, agent, tool, permission, ask, answered, line, failure), `me-toggle-<n>` (顯示全部 / 收合 of a long own
-message; in the DOM but hidden on a short one), the question card's ids ([ask.md](ask.md)), `tool-toggle-<n>`, `tool-output-<n>`; the copy buttons' ids ([chat-copy.md](chat-copy.md)); `perm-<request>`,
+message; in the DOM but hidden on a short one), the question card's ids ([ask.md](ask.md)), `ask-left-<r>`, `tool-toggle-<n>`, `tool-output-<n>`; the copy buttons' ids ([chat-copy.md](chat-copy.md)); `perm-<request>`,
 `perm-allow-<request>`, `perm-deny-<request>`, `perm-reason-<request>`, `perm-deny-confirm-<request>`,
 `perm-deny-cancel-<request>`, `perm-allow-session-<request>` (這段 session 都允許 <rule>), `perm-kind-`, `perm-unchecked-`, `perm-why-`,
 `perm-action-`, `perm-path-`, `perm-summary-`, `perm-command-`, `perm-fields-`, `perm-show-all-`, `perm-description-`, `perm-hint-`,
-`perm-send-error-` and `perm-close-<request>` (the parts of the card, [detail.md](detail.md)), `perm-answer-<request>`
+`perm-send-error-` and `perm-close-<request>` (the parts of the card, [wait-card.md](wait-card.md)), `perm-answer-<request>`
 (the line after the answer); `failure-last-line-<n>`, `failure-no-output-<n>`, `failure-output-toggle-<n>`, `failure-output-<n>`; `chat-composer` (the text box), `chat-send`, `chat-warning`, `chat-confirm`,
 `chat-confirm-yes`, `chat-confirm-no`; `chat-mode` (the permission mode button, aria-disabled while it switches),
 `chat-mode-menu`, `chat-mode-manual`, `chat-mode-acceptEdits`, `chat-mode-auto` (menuitemradio, aria-checked on the
@@ -113,6 +121,9 @@ that folder's `events.jsonl`).
   CloseWhileRunningTests).
 - The 對話 page that listed the app's sessions (sessions-page.list) was replaced by [chats.md](chats.md) (chats.list).
 
+### chat-panel.collapsed-default, chat-panel.temporary-expand, chat-panel.answer-left  [auto]
+- `dotnet test -c Release --filter "AC=<case id>"` (ChatPanelCollapseTests; ChatPanelAnswerLeftTests).
+
 ### chat.collapse-own  [agent]
 - Steps:
   1. Send a 3-line message, a 20-line one and a 612-character single line -> the panel shows the short one whole with no
@@ -127,16 +138,16 @@ that folder's `events.jsonl`).
   1. `WorkspaceChat-<A>` -> the page shows A's title, lead 還沒啟動。 and the composer with `/sforge:forge`; the list stays.
   2. Ask it to remember the word kiwi and to answer with a markdown list and a code block; Ctrl+Enter -> 執行中, then
      閒置; the conversation has the message, `ul` and `pre code` elements, and 這一輪結束.
-  3. `WorkspaceOpen-<A>`, and the 對話 page -> the now card and the row `ChatRow-ws-<A>` agree with the chip.
+  3. `WorkspaceOpen-<A>`, and the 對話 page -> the banner and the row `ChatRow-ws-<A>` agree with the chip.
 - Evidence: DOM dumps, screenshots.
 
 ### chat.live-permission  [agent]
 - Steps:
-  1. Ask for `git commit --allow-empty -m probe` -> a card in the page and on 概要; the now card reads
-     agent 等你允許：Bash; `WorkspaceChat-<A>` -> the panel shows the card (到卡片 of the banner goes to 概要's card instead).
-  2. 拒絕… with the reason no commits -> 你拒絕了：no commits, the agent's next text knows the reason, the card on 概要 goes.
+  1. Ask for `git commit --allow-empty -m probe` -> a card in the page (panel expanded) and on the detail page, titled
+     agent 等你允許：Bash.
+  2. 拒絕… with the reason no commits -> 你拒絕了：no commits, the agent's next text knows the reason, the detail page's card goes.
   3. Ask again and 允許一次 -> 你允許了這次執行; the tool line ends 完成 and opens to its output.
-- Evidence: DOM dumps, the tree of 概要, screenshots.
+- Evidence: DOM dumps, the tree of the detail page, screenshots.
 
 ### chat.live-stop  [agent]
 - Steps:

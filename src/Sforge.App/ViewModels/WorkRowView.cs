@@ -42,6 +42,9 @@ public abstract record WorkRowView
     /// <summary>The last line of what the agent said when it stopped, or its usage limit; null otherwise (paused-in-lists decision).</summary>
     public string? LastText { get; init; }
 
+    /// <summary>What the agent said last while it works; null while it does not, and of an agent in a terminal (last-line-rules decision).</summary>
+    public LastLineViewModel? LastLine { get; init; }
+
     /// <summary>The merged workspace of the row, which 收尾 closes; null when there is nothing to close.</summary>
     public CloseItem? ToClose { get; init; }
 
@@ -71,7 +74,7 @@ public abstract record WorkRowView
     /// <summary>無法重新啟動 agent：…; null otherwise.</summary>
     public string? RestartError { get; init; }
 
-    /// <summary>"開啟 PR #n ↗" or "開啟 MR !n ↗" while a PR / MR card waits; null otherwise.</summary>
+    /// <summary>"開啟 PR #n ↗" or "開啟 MR !n ↗" while a PR / MR card, or the PR / MR itself, waits; null otherwise.</summary>
     public string? OpenPrText { get; init; }
 
     public IRelayCommand? OpenPrCommand { get; init; }
@@ -94,6 +97,8 @@ public abstract record WorkRowView
     public virtual string OtherAutomationId => $"{Page}Other-{Suffix}";
 
     public string LastTextAutomationId => $"{Page}LastText-{Suffix}";
+
+    public string LastLineAutomationId => $"{Page}LastLineButton-{Suffix}";
 
     public string TimeAutomationId => $"{Page}Time-{Suffix}";
 
@@ -152,6 +157,8 @@ public sealed class WorkRowActions(
 {
     private readonly Countdowns? _countdowns = desk is null ? null : new Countdowns(desk, hub, time, localizer);
 
+    private readonly LastLines _lastLines = new(hub, localizer, time);
+
     private readonly Dictionary<string, RowState> _states = new(StringComparer.Ordinal);
 
     public string CloseLabel => localizer.Get("inbox.close.button");
@@ -190,6 +197,7 @@ public sealed class WorkRowActions(
             Countdown = countdown,
             OtherText = WorkRowTexts.Others(localizer, row),
             LastText = row.Pause is { } pause ? AgentPauseTexts.InList(localizer, time, pause) : null,
+            LastLine = row is { IsWaiting: false, Attention: { Rule: AttentionRule.Working, Status: var status } } ? _lastLines.Of(state, row.WorkspaceId!, status) : null,
             ToClose = row.Item as CloseItem,
             CanRestart = failed is not null,
             CanDismiss = failed is not null || paused is not null,
@@ -220,9 +228,10 @@ public sealed class WorkRowActions(
     }
 
     /// <summary>A row that is gone, or whose button is, forgets what was begun on it, but not a close that runs.</summary>
-    internal void KeepOnly<T>(IEnumerable<T> rows, Func<T, string> keyOf)
+    internal void KeepOnly<T>(IReadOnlyList<T> rows, Func<T, string> keyOf)
         where T : WorkRowView
     {
+        _lastLines.KeepOnly(rows.Select(r => r.LastLine));
         foreach (var gone in _states.Keys.Except(rows.Where(r => r.CanClose || r.CanRestart).Select(keyOf)).Where(k => !IsClosing(k)).ToList())
         {
             _states.Remove(gone);
@@ -232,6 +241,7 @@ public sealed class WorkRowActions(
     public void Clear()
     {
         _states.Clear();
+        _lastLines.KeepOnly([]);
         _countdowns?.Release();
     }
 

@@ -29,6 +29,10 @@ public static class WaitingMatters
             {
                 matters.Insert(0, new WaitingMatter("answered:" + session.ToString("D"), null));
             }
+            else if (row.Attention is { Rule: AttentionRule.PrOpen, PullRequest.Url: { } url })
+            {
+                matters.Insert(0, new WaitingMatter($"pr:{row.WorkspaceId}:{url}", null));
+            }
             else if (row is { Section: InboxSectionKey.Verify, WorkspaceId: { } workspace } && !matters.Exists(m => m.Item is VerifyItem))
             {
                 // What the lead was not told of is another matter than the cases, which are judged then.

@@ -3,6 +3,7 @@ using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using Sforge.App.Core.Chat;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Permissions;
@@ -15,8 +16,9 @@ using static Sforge.App.Tests.Fakes.DecisionBench;
 namespace Sforge.App.Tests.Views;
 
 /// <summary>
-/// The waiting card in use on the detail stays where it is while the header above it changes its height by itself; without
-/// one the page shows its start as ever. And where the focus goes when its card has gone.
+/// What is in use on the detail stays where it is while something else changes its height by itself: the options of the
+/// waiting card, and the card with the focus below the header; without one the page shows its start as ever. And where the
+/// focus goes when its card has gone.
 /// </summary>
 [Collection(nameof(KeyboardFocusCollection))]
 public sealed class DetailPlaceTests
@@ -35,7 +37,7 @@ public sealed class DetailPlaceTests
         test(bench, host);
     });
 
-    // From the end of the page up; more than the page is long is its start. 1600 is a page too short to scroll.
+    // From the end of the card up; more than the card is long is its start. 1600 is a window whose card does not scroll.
     [Theory]
     [InlineData(380, 754, 0)]
     [InlineData(380, 754, 10)]
@@ -52,18 +54,16 @@ public sealed class DetailPlaceTests
     {
         b.Ask("q", Long);
         ViewHost.Drain();
-        ScrollTo(view, Scroller(view).ScrollableHeight - aboveEnd);
+        ScrollCardTo(view, CardScroller(view).ScrollableHeight - aboveEnd);
         var before = Tops(view, Options);
-        var banner = view["DetailBanner"].ActualHeight;
 
         b.Card.Cards[0].Options[1].IsSelected = true;
         ViewHost.Drain();
-        Assert.True(view["DetailBanner"].ActualHeight > banner + 10);
+        Assert.True(view.Shows("DetailQuestionCountdown-q"));
         AssertSame(before, Tops(view, Options));
 
-        b.Page.Banner!.Countdown!.UndoCommand.Execute(null);
+        b.Page.WaitCard.Countdown!.UndoCommand.Execute(null);
         ViewHost.Drain();
-        Assert.Equal(banner, view["DetailBanner"].ActualHeight);
         AssertSame(before, Tops(view, Options));
     });
 
@@ -72,16 +72,16 @@ public sealed class DetailPlaceTests
     [InlineData(0)]
     [InlineData(60)]
     [InlineData(9999)]
-    public void TheUndoOfTheBanner_MovesNoOption(double aboveEnd) => WithPage(380, 754, (b, view) =>
+    public void TheUndo_MovesNoOption(double aboveEnd) => WithPage(380, 754, (b, view) =>
     {
         b.Ask("q", Long);
         ViewHost.Drain();
-        ScrollTo(view, Scroller(view).ScrollableHeight - aboveEnd);
+        ScrollCardTo(view, CardScroller(view).ScrollableHeight - aboveEnd);
         var before = Tops(view, Options);
         b.Card.Cards[0].Options[1].IsSelected = true;
         ViewHost.Drain();
 
-        var undo = (Button)view["DetailBannerUndo"];
+        var undo = (Button)view["DetailQuestionUndo-q"];
         undo.Focus();
         ((IInvokeProvider)new ButtonAutomationPeer(undo).GetPattern(PatternInterface.Invoke)).Invoke();
         ViewHost.Drain();
@@ -90,26 +90,43 @@ public sealed class DetailPlaceTests
         AssertSame(before, Tops(view, Options));
     });
 
-    // Every height between a page that scrolls and one that does not: the scroll bar comes with the countdown.
+    // Every height between a card that scrolls and one that does not.
     [Fact]
-    public void ACountdown_MovesNoOption_WhereThePageBeginsToScroll() => WithPage(380, 900, (b, view) =>
+    public void ACountdown_MovesNoOption_WhereTheCardBeginsToScroll() => WithPage(380, 600, (b, view) =>
     {
         b.Ask("q", Long);
         ViewHost.Drain();
-        var fits = 900 + Scroller(view).ScrollableHeight;
-        foreach (var height in Enumerable.Range(0, 12).Select(n => fits - 40 + (n * 20)))
+        HashSet<bool> scrolls = [];
+        foreach (var height in Enumerable.Range(0, 25).Select(n => 600 + (n * 30)))
         {
             view.View.Height = height;
             ViewHost.Drain();
-            ScrollTo(view, 0);
+            ScrollCardTo(view, 0);
+            scrolls.Add(CardScroller(view).ScrollableHeight > 0);
             var before = Tops(view, Options);
             b.Card.Cards[0].Options[1].IsSelected = true;
             ViewHost.Drain();
             AssertSame(before, Tops(view, Options));
-            b.Page.Banner!.Countdown!.UndoCommand.Execute(null);
+            b.Page.WaitCard.Countdown!.UndoCommand.Execute(null);
             ViewHost.Drain();
             AssertSame(before, Tops(view, Options));
         }
+
+        Assert.Equal(2, scrolls.Count);
+    });
+
+    // The line of the Open entries is there already: what comes later is only counted on it.
+    [Fact]
+    public void AQuestionThatArrives_MovesNoDecisionCard_WithTheFocusInOne() => WithPage(300, 754, (b, view) =>
+    {
+        ShowSpec(b);
+        view[Decisions[0]].Focus();
+        var before = Tops(view, Decisions);
+
+        b.Ask("q", Scope);
+        ViewHost.Drain();
+        Assert.NotNull(b.Page.WaitCard.MoreText);
+        AssertSame(before, Tops(view, Decisions));
     });
 
     [Theory]
@@ -117,7 +134,7 @@ public sealed class DetailPlaceTests
     [InlineData(300, 754, 100)]
     [InlineData(300, 754, 9999)]
     [InlineData(300, 2600, 0)]
-    public void AQuestionThatArrives_MovesNoDecisionCard_WithTheFocusInOne(int width, int height, double offset) => WithPage(width, height, (b, view) =>
+    public void AHeaderThatGrowsAndShrinks_MovesNoDecisionCard_WithTheFocusInOne(int width, int height, double offset) => WithPage(width, height, (b, view) =>
     {
         ShowSpec(b);
         view[Decisions[0]].Focus();
@@ -125,29 +142,26 @@ public sealed class DetailPlaceTests
         var before = Tops(view, Decisions);
         var header = view["DetailHeader"].ActualHeight;
 
-        b.Ask("q", Scope);
-        ViewHost.Drain();
-        Assert.True(view["DetailHeader"].ActualHeight > header + 10, "The banner does not grow.");
+        Retitle(b, LongLabel);
+        Assert.True(view["DetailHeader"].ActualHeight > header + 10, "The header does not grow.");
         AssertSame(before, Tops(view, Decisions));
 
-        b.Withdraw("q");
-        ViewHost.Drain();
+        Retitle(b);
         Assert.Equal(header, view["DetailHeader"].ActualHeight);
         AssertSame(before, Tops(view, Decisions));
     });
 
-    // The page is opened with the tall banner, so there is nothing above to scroll back to.
+    // The page is opened with the tall header, so there is nothing above to scroll back to.
     [Fact]
-    public void ABannerThatShrinks_MovesNoDecisionCard_AndLeavesNoGapBehind() => WithPage(300, 754, (b, view) =>
+    public void AHeaderThatShrinks_MovesNoDecisionCard_AndLeavesNoGapBehind() => WithPage(300, 754, (b, view) =>
     {
-        b.Ask("q", Scope);
+        Retitle(b, LongLabel);
         ShowSpec(b);
         view[Decisions[0]].Focus();
         ScrollTo(view, 0);
         var before = Tops(view, Decisions);
 
-        b.Withdraw("q");
-        ViewHost.Drain();
+        Retitle(b);
         AssertSame(before, Tops(view, Decisions));
 
         // Also while the focus stays in the card.
@@ -162,6 +176,9 @@ public sealed class DetailPlaceTests
     [InlineData(800)]
     public void AnAgentThatStopsAndGoesOn_LeavesNoGapOnTheSummary(int width) => WithPage(width - 420, 754, (b, view) =>
     {
+        // Its last line shows while it works, once it has said something.
+        b.Chat(new AssistantText(S, "one"));
+        ViewHost.Drain();
         var header = view["DetailHeader"].ActualHeight;
         Stop(b);
         Assert.True(view["DetailHeader"].ActualHeight > header + 10, "The banner does not grow.");
@@ -178,10 +195,8 @@ public sealed class DetailPlaceTests
         AssertStart(view);
     });
 
-    // The card that was picked is on another tab.
+    // The card that was picked is a line on another tab.
     [Theory]
-    [InlineData(860, DetailTab.Spec, "sent")]
-    [InlineData(860, DetailTab.Checks, "sent")]
     [InlineData(380, DetailTab.Spec, "sent")]
     [InlineData(380, DetailTab.Checks, "sent")]
     [InlineData(380, DetailTab.Spec, "undone")]
@@ -190,7 +205,6 @@ public sealed class DetailPlaceTests
     [InlineData(380, DetailTab.Checks, "withdrawn")]
     public void AnAnswerThatEndsWhileAnotherTabIsOpen_LeavesItsStart(int width, DetailTab tab, string end) => WithPage(width, 754, (b, view) =>
     {
-        b.H.Read("w1", DetailHarness.Req(open: Open), DetailHarness.Verify());
         b.Ask("q", Long);
         ViewHost.Drain();
         b.Card.Cards[0].Options[1].IsSelected = true;
@@ -209,7 +223,7 @@ public sealed class DetailPlaceTests
                 Stop(b);
                 break;
             case "undone":
-                b.Page.Banner!.Countdown!.UndoCommand.Execute(null);
+                b.Page.WaitCard.Countdown!.UndoCommand.Execute(null);
                 break;
             default:
                 b.Withdraw("q");
@@ -228,23 +242,14 @@ public sealed class DetailPlaceTests
     {
         if (!grows)
         {
-            b.Ask("q", Scope);
+            Retitle(b, LongLabel);
         }
 
         ShowSpec(b);
         view[Decisions[0]].Focus();
         ScrollTo(view, 0);
         var before = Tops(view, Decisions);
-        if (grows)
-        {
-            b.Ask("q", Scope);
-        }
-        else
-        {
-            b.Withdraw("q");
-        }
-
-        ViewHost.Drain();
+        Retitle(b, grows ? LongLabel : null);
         AssertSame(before, Tops(view, Decisions));
 
         view["DetailTab-Spec"].Focus();
@@ -259,58 +264,19 @@ public sealed class DetailPlaceTests
     {
         if (!grows)
         {
-            b.Ask("q", Scope);
+            Retitle(b, LongLabel);
         }
 
         ShowSpec(b);
         view[Decisions[0]].Focus();
         ScrollTo(view, 0);
-        if (grows)
-        {
-            b.Ask("q", Scope);
-        }
-        else
-        {
-            b.Withdraw("q");
-        }
-
-        ViewHost.Drain();
+        Retitle(b, grows ? LongLabel : null);
         ScrollTo(view, 300);
         var place = Tops(view, Decisions);
         view["DetailTab-Spec"].Focus();
         ViewHost.Drain();
         AssertSame(place, Tops(view, Decisions));
         Assert.Equal(new Thickness(24, 18, 24, 80), Content(view).Margin);
-    });
-
-    // Every kind of card that takes an answer keeps its place while the focus is in it.
-    [Theory]
-    [InlineData("question")]
-    [InlineData("permission")]
-    [InlineData("cancelled")]
-    public void TheCardWithTheFocus_StaysWhereItIs(string kind) => WithPage(300, 754, (b, view) =>
-    {
-        var id = "";
-        switch (kind)
-        {
-            case "question":
-                b.Ask("q", Scope);
-                id = Options[0];
-                break;
-            case "permission":
-                b.Hub.Apply(new PermissionRequested(InboxHub.Ask(S, "p", "ls", PermissionRisk.Normal), b.H.Time.GetUtcNow()));
-                id = "DetailPermissionDeny-p";
-                break;
-            default:
-                b.Ask("q", Scope);
-                b.Card.Cards[0].Options[1].IsSelected = true;
-                b.Withdraw("q");
-                id = "DetailQuestionDismiss-q";
-                break;
-        }
-
-        ViewHost.Drain();
-        AssertStaysWithTheFocus(view, id, () => b.H.List(LongTitle));
     });
 
     [Fact]
@@ -342,8 +308,7 @@ public sealed class DetailPlaceTests
         ShowSpec(b);
         view[Decisions[0]].Focus();
         ScrollTo(view, 0);
-        b.Ask("q", Scope);
-        ViewHost.Drain();
+        Retitle(b, LongLabel);
         var kept = Scroller(view).VerticalOffset;
         Assert.True(kept > 10);
 
@@ -366,23 +331,22 @@ public sealed class DetailPlaceTests
         }
     });
 
-    // 概要 moves with its first card anyway: the card shows its top, not a part under the header.
     [Fact]
-    public void TheFirstCard_ShowsItsTop_AndThePageItsStart_OnceItHasGone() => WithPage(300, 754, (b, view) =>
+    public void ThePage_ShowsItsStart_FromTheFirstCardToItsAnswer() => WithPage(300, 754, (b, view) =>
     {
         var header = view["DetailHeader"].ActualHeight;
         b.Ask("q", Long);
         ViewHost.Drain();
-        Assert.True(view["DetailHeader"].ActualHeight > header + 10, "The banner does not grow.");
-        Assert.Equal(0, Scroller(view).VerticalOffset);
+        Assert.True(view["DetailHeader"].ActualHeight > header + 10, "The card takes no room.");
+        AssertStart(view);
 
         b.Card.Cards[0].Options[1].IsSelected = true;
         ViewHost.Drain();
-        Assert.True(Scroller(view).VerticalOffset > 10);
+        AssertStart(view);
         b.Pass(6);
         ViewHost.Drain();
         Assert.Single(b.Agents.Answers);
-        Assert.Equal(0, Scroller(view).VerticalOffset);
+        AssertStart(view);
     });
 
     [Theory]
@@ -439,7 +403,7 @@ public sealed class DetailPlaceTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void ACardThatGoes_GivesTheFocusToTheTitle(bool isSentNow) => WithPage(1100, 900, (b, view) =>
+    public void ACardThatGoes_GivesTheFocusToTheTitleOfTheNext(bool isSentNow) => WithPage(1100, 900, (b, view) =>
     {
         b.Ask("q", Scope);
         b.Ask("r", Notice);
@@ -458,7 +422,7 @@ public sealed class DetailPlaceTests
         }
 
         Assert.Single(b.Agents.Answers);
-        Assert.Equal("DetailTitle", ViewHost.Focused);
+        Assert.Equal("DetailWaitCardTitleText", ViewHost.Focused);
         ViewHost.Press(Key.Enter, ModifierKeys.Control);
         ViewHost.Press(Key.Space);
         Assert.Single(b.Agents.Answers);
@@ -484,7 +448,7 @@ public sealed class DetailPlaceTests
         Keyboard.ClearFocus();
         b.Withdraw("r");
         ViewHost.Drain();
-        Assert.NotEqual("DetailTitle", ViewHost.Focused);
+        Assert.Null(ViewHost.Focused);
     });
 
     private static readonly Core.Cli.OpenView[] Open = [DetailHarness.Open("a", "哪一種格式？", ["CSV", "Excel"]), DetailHarness.Open("b", "哪一種檔名？", ["日期", "批號"])];
@@ -514,6 +478,32 @@ public sealed class DetailPlaceTests
     }
 
     private static ScrollViewer Scroller(ViewHost view) => (ScrollViewer)view.View.FindName("Scroller");
+
+    // The middle of the waiting card.
+    private static ScrollViewer CardScroller(ViewHost view)
+    {
+        DependencyObject at = view[Options[0]];
+        while (at is not ScrollViewer)
+        {
+            at = VisualTreeHelper.GetParent(at);
+        }
+
+        return (ScrollViewer)at;
+    }
+
+    private static void ScrollCardTo(ViewHost view, double offset)
+    {
+        CardScroller(view).ScrollToVerticalOffset(offset);
+        ViewHost.Drain();
+    }
+
+    // The agent renames the task: the header changes its height by itself.
+    private static void Retitle(DecisionBench b, string? title = null)
+    {
+        var workspace = DetailHarness.Ws("w1");
+        b.H.List(title is null ? workspace : workspace with { Title = title }, DetailHarness.Ws("w2"));
+        ViewHost.Drain();
+    }
 
     private static void ScrollTo(ViewHost view, double offset)
     {

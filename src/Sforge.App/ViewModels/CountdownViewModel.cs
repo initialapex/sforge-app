@@ -55,7 +55,7 @@ public sealed partial class CountdownViewModel : ObservableObject
     [ObservableProperty]
     private string _bannerText = string.Empty;
 
-    /// <summary>The longest that <see cref="BannerText"/> gets: the banner keeps room for it, so a hold does not change its height.</summary>
+    /// <summary>The longest that <see cref="BannerText"/> gets: the line keeps room for it, so a hold does not change its height.</summary>
     [ObservableProperty]
     private string _bannerRoomText = string.Empty;
 

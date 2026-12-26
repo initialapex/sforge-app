@@ -9,7 +9,7 @@ a "終端機" chip when a terminal's agent was the last one at work (not for the
 its own line in a narrow page), the state dot (orange waiting, blue `App.Brush.Running` running, gray idle, green 可以收尾, red
 已停止（錯誤）) and label, "已等 …" for one that waits when its start is known, else "最後更新 <relative time>" when an agent ever ran there, and its buttons: 「開啟」
 (`WorkspaceOpen-<id>`) shows the workspace detail ([detail.md](detail.md)), for a row that waits on the tab where its matter
-is handled; 「收尾」 with a confirmation in the row; 「重新啟動 agent」 and 「不用處理」 after a failure, 「不用處理」 when the agent stopped; 「開啟 PR #n ↗」 of a PR card;
+is handled; 「收尾」 with a confirmation in the row; 「重新啟動 agent」 and 「不用處理」 after a failure, 「不用處理」 when the agent stopped; 「開啟 PR #n ↗」 of a PR card or of a PR that is not merged yet; for a working agent its last sentence (`WorkspaceLastLineButton-<id>`, [detail.md](detail.md));
 while an answer counts down, 將送出：<option> · N 秒後送出 and 「復原」 (`WorkspaceUndo-<id>`, [ask.md](ask.md)).
 「對話」 (`WorkspaceChat-<id>`) shows its conversation in the chat panel ([chat-panel.md](chat-panel.md)); the
 page stays. When nothing waits and no agent stopped, a line says ✓ 沒有事等你 (`WorkspacesNothingWaiting`).
@@ -26,7 +26,7 @@ The state: `WorkspaceAttention.Of` (Sforge.App.Core/Hub) is the one rule of the 
 banner. The first that applies: a prompt of the app's agent, its failure, a mockup stop, a spec stop, a visiting or a
 terminal's agent that waits, Open questions that can be answered now (not while the agent itself asks them), manual cases
 not judged at HEAD from phase verify on, their results not told to the lead (all 等你, also while an agent works), then 執行中, merged (可以收尾, in
-等你), then 停下來了 when the app's agent ended its turn by itself, else 閒置.
+等你), an open PR that the app knows ([wait-card.md](wait-card.md), 等你), then 停下來了 when the app's agent ended its turn by itself, else 閒置.
 
 Whose agent: `WorkspaceStatus.Of` answers it for that rule, the chip and the time.
 The app's agent while it waits for the developer or has failed, then a terminal's agent that waits, then the app's agent
@@ -294,7 +294,7 @@ Abandoning without `--reason` archives nothing: such a task never shows in 已�
   2. `WorkspaceRepoToggle-beta/repo` -> its Name ends in 已收合 and still holds 等你, its rows leave the tree; again -> they are back.
   3. `sforge ui select NewTaskRepoComboBox` with the name of the repository that is not the current one, type into
      `NewTaskBox` -> `NewTaskStart` is enabled. (Nothing is sent: starting is overview-one-list.live-dispatch.)
-  4. 800 px wide with the chat panel open -> the count beside the title is whole; the picker and the ids end in … at most.
+  4. 800 px wide with the chat panel expanded -> the count beside the title is whole; the picker and the ids end in … at most.
 - Evidence: UI trees, screenshots at 1280 and 800 wide.
 
 ### workspaces.app-agent / workspaces.terminal-mark / agent-state.both-agents / agent-state.leftover / agent-state.failure-restored  [auto]

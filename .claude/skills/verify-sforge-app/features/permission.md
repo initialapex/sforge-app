@@ -37,7 +37,7 @@ broker allows that request at once, without guard or a card.
 
 ### permission-card.unchecked, permission-card.refused  [auto]
 - `dotnet test -c Release --filter "AC=<case id>"` (`PermissionUncheckedTests`: the risk over the real pipe;
-  `PermissionRefusedHubTests`: the hub). The cards themselves: [detail.md](detail.md).
+  `PermissionRefusedHubTests`: the hub). The cards themselves: [wait-card.md](wait-card.md).
 
 ### permission.mcp-mode  [agent]
 - Preconditions: a logged-in claude; the probe repo; the Release build; see "Live claude" in the verify skill.

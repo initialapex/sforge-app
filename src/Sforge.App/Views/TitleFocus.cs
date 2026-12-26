@@ -58,6 +58,17 @@ public static class TitleFocus
         return title.Focus();
     }
 
+    /// <summary>
+    /// True when the focus is on nothing that the developer chose, after its element below <paramref name="part"/> has gone: on
+    /// what is around the part, or on nothing in a window that has just come back.
+    /// </summary>
+    internal static bool HasFallenFrom(Visual part) => Keyboard.FocusedElement switch
+    {
+        null => Window.GetWindow(part) is { IsActive: true },
+        Visual focused => focused.IsAncestorOf(part),
+        _ => false,
+    };
+
     private static void OnLostFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
         // Null: another window has the focus, and Windows gives it back to the title.

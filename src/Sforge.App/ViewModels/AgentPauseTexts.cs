@@ -1,5 +1,4 @@
 using System.Globalization;
-using Markdig;
 using Sforge.App.Core.Chat;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Localization;
@@ -10,9 +9,6 @@ namespace Sforge.App.ViewModels;
 internal static class AgentPauseTexts
 {
     private const int TailLines = 3;
-
-    // Without HTML, "List<int>" keeps its type name instead of losing it as a tag.
-    private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder().DisableHtml().Build();
 
     /// <summary>The usage limit, else the end of the last line of what it said (paused-in-lists decision); null without either.</summary>
     public static string? InList(Localizer localizer, TimeProvider time, AgentPause pause) =>
@@ -45,7 +41,7 @@ internal static class AgentPauseTexts
 
     // A line that is only a mark, such as the end of a code block, says nothing.
     private static string? LastLine(string? text) =>
-        text is null ? null : Lines(text).Reverse().Select(l => Markdown.ToPlainText(l.Trim(), Pipeline).Trim()).FirstOrDefault(l => l.Length > 0);
+        text is null ? null : Lines(text).Reverse().Select(Core.Hub.LastLine.PlainText).FirstOrDefault(l => l.Length > 0);
 
     private static string At(Localizer localizer, TimeProvider time, DateTimeOffset at)
     {

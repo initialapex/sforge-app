@@ -33,8 +33,12 @@ internal static class WorkRowTexts
         { Item: { } item } => Reason(localizer, item),
         { Section: InboxSectionKey.Verify, Attention.Rule: AttentionRule.ChecksUndelivered } => localizer.Get("wsSummary.now.undelivered"),
         { Section: InboxSectionKey.Verify, Attention: { } attention } => localizer.Format("overview.verify", attention.ManualCases),
+        { Attention: { Rule: AttentionRule.PrOpen, PullRequest: { } card } } => PrOpen(localizer, card),
         _ => localizer.Get("wsSummary.now.visitorWaiting"),
     };
+
+    /// <summary>"PR #62 已開好，還沒合併": all that the app knows of a PR or MR without asking the platform (pr-mergeable decision).</summary>
+    public static string PrOpen(Localizer localizer, PrCard card) => localizer.Format("wsSummary.now.prOpen", card.Name ?? string.Empty);
 
     /// <summary>
     /// What a Windows notice says of a matter of the row (notice-on-new-wait decision): the question itself, only the tool's
@@ -140,12 +144,13 @@ internal static class WorkRowTexts
         : row.IsWaiting ? new DetailTarget(repository, row.WorkspaceId!, Tab(row))
         : new WorkspaceTarget(repository, row.WorkspaceId!);
 
-    /// <summary>The first PR / MR card that waits in the row; null when none does.</summary>
+    /// <summary>The PR / MR card that waits in the row, or the PR / MR that waits to be merged; null without either.</summary>
     public static PrCard? PrCardOf(WorkRow row) =>
         (row.Item is null ? row.Others : row.Others.Prepend(row.Item))
             .OfType<PermissionItem>()
             .Select(i => i.Permission.Ask.Questions is { } questions ? PrCard.Read(questions) : null)
-            .FirstOrDefault(c => c?.Url is not null);
+            .FirstOrDefault(c => c?.Url is not null)
+        ?? (row.Attention is { Rule: AttentionRule.PrOpen, PullRequest: { } open } ? open : null);
 
     /// <summary>The questions' headers joined with 、, at most three, then 等 (ask-mockup).</summary>
     public static string Headers(Localizer localizer, IReadOnlyList<AskQuestion> questions)

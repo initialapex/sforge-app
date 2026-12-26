@@ -71,6 +71,15 @@ public sealed class InverseBooleanToVisibilityConverter : IValueConverter
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
 }
 
+/// <summary>The width of the expanded chat panel in a window of the given width: 40 %, from 320 to 400 (mockup-v2 decision).</summary>
+public sealed class ChatPanelWidthConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is double window ? Math.Clamp(window * 0.4, 320, 400) : DependencyProperty.UnsetValue;
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
 /// <summary>An enum value as its position (a TabControl's SelectedIndex), and back.</summary>
 public sealed class EnumIndexConverter : IValueConverter
 {

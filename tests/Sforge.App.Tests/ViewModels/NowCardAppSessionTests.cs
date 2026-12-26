@@ -43,11 +43,7 @@ public sealed class NowCardAppSessionTests
 
         Assert.Equal("agent 等你允許：Bash", page.Banner!.Text);
         Assert.Equal(BannerState.Waiting, page.Banner.State);
-        Assert.Equal("到卡片", page.Banner.ActionText);
-
-        // workshop-answer-design: the card waits on 概要, not in the chat.
-        page.RunBannerActionCommand.Execute(null);
-        Assert.Equal(DetailTab.Summary, page.SelectedTab);
+        Assert.Null(page.Banner.ActionText);
         Assert.Empty(_chat.Shown);
 
         _h.Hub.Apply(new PermissionResolved("p", Now) { Answer = PermissionAnswer.AllowOnce });
@@ -64,8 +60,8 @@ public sealed class NowCardAppSessionTests
 
         Assert.Equal("agent 正在工作", page.Banner!.Text);
         Assert.Equal(BannerState.Running, page.Banner.State);
-        Assert.Equal("看對話", page.Banner.ActionText);
-        page.RunBannerActionCommand.Execute(null);
+        Assert.Null(page.Banner.ActionText);
+        page.OpenLastLineCommand.Execute(null);
         Assert.Equal([("w1", ChatFocus.None)], _chat.Shown);
     }
 
@@ -93,6 +89,6 @@ public sealed class NowCardAppSessionTests
         Assert.Equal("到規格", page.Banner!.ActionText);
 
         _h.Read("w1", Req(), Verify());
-        Assert.Equal("看對話", page.Banner!.ActionText);
+        Assert.Null(page.Banner!.ActionText);
     }
 }

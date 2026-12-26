@@ -58,12 +58,10 @@ public sealed class WaitingTruthDetailTests
         StartTurn();
     }
 
-    // The badge, the number, and whether the banner names that many questions.
+    // The badge, and whether the banner names that many questions.
     private static void Counts(WorkspaceDetailViewModel page, int count)
     {
-        Assert.Equal(
-            (count == 0 ? null : $"{count} 待決定", $"{count}"),
-            (page.SpecBadge, page.Numbers.Single(n => n.Key == "open").Value));
+        Assert.Equal(count == 0 ? null : $"{count} 待決定", page.SpecBadge);
         if (count == 0)
         {
             Assert.NotEqual(BannerState.Waiting, page.Banner!.State);

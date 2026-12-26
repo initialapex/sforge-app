@@ -2,7 +2,6 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -13,7 +12,7 @@ namespace Sforge.App.Views;
 
 public partial class WorkspaceDetailView : UserControl
 {
-    // How long 到卡片's flash, or its still thick border without animations, stays on the card (workshop-answer-v1).
+    // How long the flash of a jump, or its still thick border without animations, stays on the card (workshop-answer-v1).
     private static readonly TimeSpan FlashTime = TimeSpan.FromSeconds(1.2);
 
     // Room a jump leaves above its target, so a card's border and a thread's first line show whole.
@@ -22,8 +21,12 @@ public partial class WorkspaceDetailView : UserControl
     // Room a jump keeps clear at the bottom of the page for the Snackbar, which lies over it.
     private const double SnackbarRoom = 72;
 
-    // What had the focus last in a waiting card.
-    private IInputElement? _cardFocus;
+    // What has, or had last, the keyboard focus in the banner.
+    private IInputElement? _focusedInBanner;
+
+    // The window of the page, and what had the focus in the page when another window took it.
+    private Window? _window;
+    private IInputElement? _leftOn;
 
     // True while a close runs that was confirmed with the keyboard focus in the question.
     private bool _questionHadFocus;
@@ -33,9 +36,6 @@ public partial class WorkspaceDetailView : UserControl
 
     // What the last layout showed: a header that changes its height together with it does not do so by itself.
     private object? _shown;
-
-    // The card that counted down then.
-    private QuestionItemViewModel? _counting;
 
     // Where the page was before KeepPlace scrolled it, while it does; where that scroll goes until it is laid out; whether the
     // developer has scrolled since; and the empty room that it needed before and after the page's content.
@@ -50,18 +50,47 @@ public partial class WorkspaceDetailView : UserControl
         InitializeComponent();
         _pageMargin = ScrolledContent.Margin;
         DataContextChanged += OnDataContextChanged;
+        Head.Card = Waiting;
+        Waiting.FocusLeft += OnWaitingLeft;
+        BannerBox.GotKeyboardFocus += (_, e) => _focusedInBanner = e.NewFocus;
+        BannerBox.IsKeyboardFocusWithinChanged += OnBannerFocusLost;
         LayoutUpdated += OnLaidOut;
         PreviewMouseMove += OnInputMoved;
         PreviewMouseLeftButtonUp += OnInputMoved;
         MouseLeave += OnInputMoved;
         LostKeyboardFocus += OnInputMoved;
+        LostKeyboardFocus += (_, e) => _leftOn = e.NewFocus is null ? e.OldFocus : null;
+        Loaded += (_, _) => Watch(Window.GetWindow(this));
+        Unloaded += (_, _) => Watch(null);
+    }
+
+    private void Watch(Window? window)
+    {
+        _window?.Activated -= OnWindowActivated;
+        _window = window;
+        _window?.Activated += OnWindowActivated;
+    }
+
+    // The agent asks, or an answer is sent, while the developer is in another window: the element that had the focus is gone
+    // when they come back.
+    private void OnWindowActivated(object? sender, EventArgs e)
+    {
+        var left = _leftOn;
+        _leftOn = null;
+        if (left is not null && ReferenceEquals(left, _focusedInBanner))
+        {
+            KeepBannerFocus();
+        }
+        else
+        {
+            Waiting.KeepFocus(left);
+        }
     }
 
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
         if (e.OldValue is WorkspaceDetailViewModel old)
         {
-            old.FocusCardRequested -= OnFocusCard;
             old.FocusCheckRequested -= OnFocusCheck;
             old.PropertyChanged -= OnPageChanged;
             old.Review.ScrollRequested -= OnScrollRequested;
@@ -69,7 +98,6 @@ public partial class WorkspaceDetailView : UserControl
 
         if (e.NewValue is WorkspaceDetailViewModel page)
         {
-            page.FocusCardRequested += OnFocusCard;
             page.FocusCheckRequested += OnFocusCheck;
             page.PropertyChanged += OnPageChanged;
             page.Review.ScrollRequested += OnScrollRequested;
@@ -112,39 +140,6 @@ public partial class WorkspaceDetailView : UserControl
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded, output.ScrollToEnd);
         }
     }
-
-    // 到卡片 (workshop-answer-design): once 概要 is laid out, the card scrolls into view, its border flashes once, and the
-    // focus goes to its first option, or to where reading a permission card starts (PermissionFocus).
-    private void OnFocusCard(object? sender, string requestId) =>
-        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => FocusCard(requestId));
-
-    private void FocusCard(string requestId)
-    {
-        var ids = new[] { "DetailQuestion-" + requestId, "DetailPermission-" + requestId };
-        if (Descendants(AgentCardList).OfType<GroupBox>().FirstOrDefault(g => ids.Contains(AutomationProperties.GetAutomationId(g))) is not { } card)
-        {
-            return;
-        }
-
-        if (Descendants(card).OfType<Border>().FirstOrDefault() is { } frame)
-        {
-            Flash(frame);
-        }
-
-        // The focus first: it brings only its own control into view. Once that scroll is laid out, the card's top goes
-        // to the top of the page, so its kind and question show above the focused option.
-        var controls = Descendants(card).OfType<Control>().Where(c => c.IsVisible).ToList();
-        var target = card.DataContext is PermissionItemViewModel prompt
-            ? PermissionFocus(prompt).Select(name => controls.Find(c => AutomationProperties.GetAutomationId(c) == $"DetailPermission{name}-{requestId}")).FirstOrDefault(c => c is not null)
-            : controls.Find(c => c is ToggleButton && DecisionKeys.GetIsOption(c));
-        target?.Focus();
-        Dispatcher.BeginInvoke(DispatcherPriority.Background, () => ShowTop(card));
-    }
-
-    // Enter must not answer a prompt right after the jump: the content of a tool guard did not check, otherwise 拒絕…, or the
-    // open reason box. A refused card has 關閉 only.
-    private static string[] PermissionFocus(PermissionItemViewModel prompt) =>
-        prompt.IsRefused ? ["Close"] : prompt.IsDenying ? ["DenyReason"] : prompt.IsUnchecked ? ["Command", "Fields"] : ["Deny"];
 
     // 開始驗收 (start-button decision): the card itself takes the focus, not 通過, so another Enter judges nothing. It
     // flashes, because it may have the focus already.
@@ -269,30 +264,21 @@ public partial class WorkspaceDetailView : UserControl
 
     private FrameworkElement? Shown(string name) => FindName(name) is FrameworkElement { IsVisible: true } element ? element : null;
 
-    // The banner changes its height by itself: a question arrives, or a long answer counts down. While a waiting card is in
-    // use the page scrolls by the same height, so what the pointer or the focus is on stays there (guards, layout). A resized
+    // The header changes its height by itself: a question arrives, or was answered. While a card of the tab is in use the page scrolls by the same height, so what the pointer or the focus is on stays there (guards, layout). A resized
     // window, another tab, another workspace and the arrival of its details lay out the page anew: there is no place to keep.
     // Before Loaded the bindings settle.
     private void OnHeaderSizeChanged(object sender, SizeChangedEventArgs e)
     {
-        if (IsLoaded && e.HeightChanged && Equals(Shown(), _shown) && (WaitingCards.AreInUse || IsCountdownShown()))
+        if (IsLoaded && e.HeightChanged && Equals(Shown(), _shown) && WaitingCards.AreInUse)
         {
             KeepPlace(e.NewSize.Height - e.PreviousSize.Height);
         }
     }
 
-    // The card that was picked, also on another screen, keeps its place from the start of its countdown to the end of it: also
-    // for the change that an undo makes, when the card counts no more. A card that was sent has no place.
-    private bool IsCountdownShown() => Counting() is not null || (_counting is not null && Cards().Contains(_counting));
-
-    private QuestionItemViewModel? Counting() => Cards().OfType<QuestionItemViewModel>().FirstOrDefault(c => c.Countdown is not null);
-
-    private IEnumerable<object> Cards() => DataContext is WorkspaceDetailViewModel { SelectedTab: DetailTab.Summary } page ? page.ShownCards : [];
-
     private object? Shown() =>
         DataContext is WorkspaceDetailViewModel page ? (RenderSize, page, page.WorkspaceId, page.SelectedTab, page.IsLoading, page.Sketch?.IsFocusMode) : null;
 
-    // Every layout ends here, and with it a countdown, a card that has gone, a resized window and another tab.
+    // Every layout ends here, and with it a card that has gone, a resized window and another tab.
     private void OnLaidOut(object? sender, EventArgs e)
     {
         var shown = Shown();
@@ -301,7 +287,7 @@ public partial class WorkspaceDetailView : UserControl
             FreePlace();
         }
 
-        (_shown, _counting) = (shown, Counting());
+        _shown = shown;
         FreePlaceWhenUnused();
     }
 
@@ -327,7 +313,7 @@ public partial class WorkspaceDetailView : UserControl
     // A press that takes the focus out of a card must not lose what it is on before the button is up.
     private void FreePlaceWhenUnused()
     {
-        if (_home is not null && !WaitingCards.AreInUse && _counting is null && Mouse.LeftButton != MouseButtonState.Pressed)
+        if (_home is not null && !WaitingCards.AreInUse && Mouse.LeftButton != MouseButtonState.Pressed)
         {
             FreePlace();
         }
@@ -387,50 +373,50 @@ public partial class WorkspaceDetailView : UserControl
         }
     }
 
-    // In a very low window the header scrolls: 復原 must be in sight for the few seconds that it works.
-    private void OnBannerUndoShown(object sender, DependencyPropertyChangedEventArgs e) =>
-        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+    // Nothing else waits: the focus goes to the receipt of what the developer sent, else to the banner, which is no button.
+    private void OnWaitingLeft(string? request) =>
+        TitleFocus.Move(this, request is not null && DataContext is WorkspaceDetailViewModel { Receipt: { ByApp: false } receipt } && receipt.RequestId == request ? "receipt" : "banner");
+
+    // A button of the banner that did its work goes with the focus on it, or is off while it works: the focus stays in the
+    // banner, on its title. 收尾 moves the focus itself. When the agent asks, the whole banner goes, with the receipt or the
+    // title that got the focus after the last answer: the card in its place takes the focus. One that the developer took
+    // elsewhere stays.
+    private void OnBannerFocusLost(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is false)
         {
-            if (BannerUndoButton.IsVisible)
+            KeepBannerFocus();
+        }
+    }
+
+    private void KeepBannerFocus()
+    {
+        if (_focusedInBanner is not UIElement { IsVisible: var isVisible, IsEnabled: var isEnabled } element
+            || (isVisible && isEnabled))
+        {
+            return;
+        }
+
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+        {
+            if (!TitleFocus.HasFallenFrom(BannerBox))
             {
-                BannerUndoButton.BringIntoView();
+                return;
+            }
+
+            if (!BannerBox.IsVisible)
+            {
+                Waiting.TakeFocus();
+            }
+            else if (!CloseStrip.IsAncestorOf(element))
+            {
+                TitleFocus.Move(this, "banner");
             }
         });
-
-    // 復原 of the banner is gone after its press: the option it took back takes the focus when 概要 shows it, else the button
-    // that comes in its place.
-    private void OnBannerUndo(object sender, RoutedEventArgs e)
-    {
-        if (DecisionKeys.Options(AgentCardList).Any(o => o.IsChecked == true))
-        {
-            DecisionKeys.ReturnFocus(AgentCardList);
-        }
-        else
-        {
-            Dispatcher.BeginInvoke(DispatcherPriority.Input, () => BannerActionButton.Focus());
-        }
     }
 
     // A click in a strip of the banner is about the strip: it must not run the banner's button.
     private void OnBannerStripMouseDown(object sender, MouseButtonEventArgs e) => e.Handled = true;
-
-    private void OnCardFocused(object sender, KeyboardFocusChangedEventArgs e) => _cardFocus = e.NewFocus;
-
-    // A card goes with the focus in it: the answer was sent, or the question is over. WPF gives the focus to the window then;
-    // the title takes it, where an Enter that is still held presses nothing. A focus that the developer took elsewhere stays.
-    private void OnCardFocusLost(object sender, DependencyPropertyChangedEventArgs e)
-    {
-        if (e.NewValue is false && _cardFocus is UIElement { IsVisible: false })
-        {
-            Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
-            {
-                if (IsVisible && Keyboard.FocusedElement is Visual fallen && fallen.IsAncestorOf(this))
-                {
-                    TitleFocus.Move(this, null);
-                }
-            });
-        }
-    }
 
     // The submit panel's overall comment takes the focus when the panel opens.
     private void OnFocusWhenShown(object sender, DependencyPropertyChangedEventArgs e)

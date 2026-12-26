@@ -13,9 +13,9 @@ using static Sforge.App.Tests.ViewModels.MergeAnswererTests;
 namespace Sforge.App.Tests.ViewModels;
 
 /// <summary>
-/// The agent's waiting cards on the workshop's 概要 (workshop-answer-design): the session's question and permission
-/// prompts under the banner, one click and 5 seconds for one single-select question, the PR card's extras, the Merge card's two steps,
-/// 到卡片, and the receipt after an answer.
+/// The agent's waiting cards on the workshop (workshop-answer-design): the session's question and permission prompts in the
+/// place of the banner, one click and 5 seconds for one single-select question, the PR card's extras, the Merge card's two steps,
+/// and the receipt after an answer.
 /// </summary>
 public sealed class DetailAgentCardsTests
 {
@@ -273,26 +273,24 @@ public sealed class DetailAgentCardsTests
     {
         var page = OpenPage();
         Ask(question ? OneQuestion("r") : InboxHub.Ask(S, "r", "git push", PermissionRisk.Normal));
-        List<string> focused = [];
-        page.FocusCardRequested += (_, requestId) => focused.Add(requestId);
         page.SelectedTab = DetailTab.Spec;
 
-        Assert.Equal("到卡片", page.Banner!.ActionText);
+        Assert.Null(page.Banner!.ActionText);
         page.RunBannerActionCommand.Execute(null);
 
-        Assert.Equal(DetailTab.Summary, page.SelectedTab);
-        Assert.Equal(["r"], focused);
+        Assert.Equal(DetailTab.Spec, page.SelectedTab);
+        Assert.Equal("r", Assert.IsType<AgentCardViewModel>(page.WaitCard.Item, exactMatch: false).RequestId);
         Assert.Empty(_chat.Shown);
     }
 
     [Fact]
     [Trait("AC", "answer.banner-to-card")]
-    public void AWorkingSession_Keeps看對話()
+    public void AWorkingSession_OpensItsConversationFromTheLastLine()
     {
         var page = OpenPage();
 
-        Assert.Equal("看對話", page.Banner!.ActionText);
-        page.RunBannerActionCommand.Execute(null);
+        Assert.Null(page.Banner!.ActionText);
+        page.OpenLastLineCommand.Execute(null);
         Assert.Equal([("w1", ChatFocus.None)], _chat.Shown);
     }
 

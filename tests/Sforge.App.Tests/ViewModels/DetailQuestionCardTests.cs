@@ -131,7 +131,7 @@ public sealed class QuestionWaitingTextsTests
 
         Assert.Equal("agent 等你回答 2 個問題：顏色、水果", page.Banner!.Text);
         Assert.Equal(BannerState.Waiting, page.Banner.State);
-        Assert.Equal("到卡片", page.Banner.ActionText);
+        Assert.Null(page.Banner.ActionText);
     }
 
     [Fact]

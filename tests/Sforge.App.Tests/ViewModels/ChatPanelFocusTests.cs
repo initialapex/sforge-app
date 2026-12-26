@@ -28,8 +28,6 @@ public sealed class ChatPanelFocusTests : IDisposable
     [Trait("AC", "chat.focus")]
     public void Follow_ShowsTheWorkspace_AndLeavesACollapsedPanelCollapsed()
     {
-        _h.Panel.ToggleCommand.Execute(null);
-
         _h.Panel.Follow(A);
 
         Assert.Equal(A, _h.Panel.WorkspaceId);

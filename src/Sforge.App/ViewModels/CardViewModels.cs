@@ -46,7 +46,7 @@ internal static class Collections
 }
 
 /// <summary>A prompt of an app session that waits on the workshop's 概要: a permission or a question.</summary>
-public abstract partial class AgentCardViewModel : ObservableObject, IArriving
+public abstract partial class AgentCardViewModel : ObservableObject, IWaitItem
 {
     private readonly Localizer _localizer;
 
@@ -59,8 +59,14 @@ public abstract partial class AgentCardViewModel : ObservableObject, IArriving
 
     public abstract string RequestId { get; }
 
-    /// <summary>The card's kind line, such as 等你允許; also what a screen reader reads for the card.</summary>
+    /// <summary>The kind, such as 等你允許: what a screen reader reads for the card.</summary>
     public abstract string KindText { get; }
+
+    public abstract string TitleText { get; }
+
+    public string Matter => "prompt:" + RequestId;
+
+    public virtual bool IsWarning => false;
 
     /// <summary>How long ago the agent asked.</summary>
     [ObservableProperty]
@@ -135,7 +141,10 @@ public sealed partial class PermissionItemViewModel : AgentCardViewModel
     /// <summary>"有風險的指令，等你允許", "等你允許", or "請求已取消".</summary>
     public override string KindText => View.KindText;
 
-    public bool IsWarning => View.IsRisky;
+    /// <summary>有風險的指令，等你允許, or what the agent waits for with the tool's name.</summary>
+    public override string TitleText => IsWarning || IsRefused ? KindText : _localizer.Format("wsSummary.now.permission", _ask.ToolName);
+
+    public override bool IsWarning => View.IsRisky;
 
     public bool IsUnchecked => View.IsUnchecked;
 
@@ -290,13 +299,16 @@ public sealed partial class DecisionGroupViewModel : ObservableObject
     private readonly IFolderOpener _folders;
     private readonly Localizer _localizer;
     private readonly TimeProvider _time;
+    private readonly string _idPrefix;
 
     private string? _path;
     private SentAnswers? _sent;
     private IReadOnlyList<string> _notTaken = [];
 
-    public DecisionGroupViewModel(string workspaceId, ForgeHub hub, IFolderOpener folders, Localizer localizer, TimeProvider time)
+    /// <param name="idPrefix">The start of the AutomationIds of the cards, for a page that shows the same entries twice.</param>
+    public DecisionGroupViewModel(string workspaceId, ForgeHub hub, IFolderOpener folders, Localizer localizer, TimeProvider time, string idPrefix = "InboxCard")
     {
+        _idPrefix = idPrefix;
         ArgumentNullException.ThrowIfNull(localizer);
         _hub = hub;
         _folders = folders;
@@ -343,7 +355,7 @@ public sealed partial class DecisionGroupViewModel : ObservableObject
         var sending = !isTold ? SentState.Sent : attention.AnswersInFlight > 0 ? SentState.InFlight : SentState.NotTaken;
         ReadOnlyText = IsAnswerable ? null : _localizer.Get("inbox.readOnly.text");
         var cards = open
-            .Select(entry => Cards.FirstOrDefault(c => c.Shows(entry)) ?? new DecisionCardViewModel(workspace.Id, entry, _localizer, SetAnswer))
+            .Select(entry => Cards.FirstOrDefault(c => c.Shows(entry)) ?? new DecisionCardViewModel(workspace.Id, entry, _localizer, SetAnswer, _idPrefix))
             .ToList();
         Collections.Sync(Cards, cards);
         foreach (var (card, entry) in cards.Zip(open))
@@ -468,7 +480,8 @@ public sealed partial class DecisionCardViewModel : ObservableObject
     // True while the card shows the hub's draft: those changes are not new picks.
     private bool _syncing;
 
-    public DecisionCardViewModel(string workspaceId, OpenView entry, Localizer localizer, Action<string, CardAnswer> answer)
+    public DecisionCardViewModel(
+        string workspaceId, OpenView entry, Localizer localizer, Action<string, CardAnswer> answer, string idPrefix = "InboxCard")
     {
         ArgumentNullException.ThrowIfNull(entry);
         ArgumentNullException.ThrowIfNull(localizer);
@@ -478,6 +491,7 @@ public sealed partial class DecisionCardViewModel : ObservableObject
         _waitingText = localizer.Get("inbox.card.waiting");
         _localizer = localizer;
         WorkspaceId = workspaceId;
+        IdPrefix = idPrefix;
         Slug = entry.Name;
         Matter = WaitingMatters.CardKey(workspaceId, entry);
         Question = entry.Question ?? string.Empty;
@@ -486,7 +500,7 @@ public sealed partial class DecisionCardViewModel : ObservableObject
         Options =
         [
             .. Content.Options.Select((option, index) => new CardOptionViewModel(
-                index, option, Content.Recommended == index, Texts, "InboxCardOption-", $"{Key}-{index}", Pick)),
+                index, option, Content.Recommended == index, Texts, idPrefix + "Option-", $"{Key}-{index}", Pick)),
         ];
         OtherLabel = localizer.Get("inbox.card.other");
         OtherPlaceholder = localizer.Get("inbox.card.otherPlaceholder");
@@ -506,11 +520,14 @@ public sealed partial class DecisionCardViewModel : ObservableObject
     /// <summary>The key of what waits here (<see cref="WaitingMatter"/>): a click on its Windows notice finds the card by it.</summary>
     public string Matter { get; }
 
+    /// <summary>The start of the card's AutomationIds: InboxCard on the 規格 tab, DetailOpenCard on the card of the page.</summary>
+    public string IdPrefix { get; }
+
     /// <summary>"{workspace id}-{slug}": the suffix of the card's AutomationIds.</summary>
     public string Key => $"{WorkspaceId}-{Slug}";
 
     /// <summary>The radio group of the card's options and 其他.</summary>
-    public string GroupName => $"InboxCard|{WorkspaceId}|{Slug}";
+    public string GroupName => $"{IdPrefix}|{WorkspaceId}|{Slug}";
 
     public string Question { get; }
 
@@ -692,7 +709,7 @@ public sealed partial class DecisionCardViewModel : ObservableObject
 }
 
 /// <summary>One option of a decision card; checking it sets the card's draft answer.</summary>
-/// <remarks>Its AutomationId is InboxCardOption-{workspace id}-{slug}-{index}, or ThreadDecisionOption-{slug}-{index} in a thread.</remarks>
+/// <remarks>Its AutomationId is InboxCardOption-{workspace id}-{slug}-{index}, DetailOpenCardOption-… on the card of the page, or ThreadDecisionOption-{slug}-{index} in a thread.</remarks>
 public sealed class CardOptionViewModel : DecisionOptionViewModel
 {
     private readonly Action<int> _picked;

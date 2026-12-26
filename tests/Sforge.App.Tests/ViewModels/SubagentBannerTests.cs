@@ -8,8 +8,8 @@ using static Sforge.App.Tests.Fakes.DetailHarness;
 namespace Sforge.App.Tests.ViewModels;
 
 /// <summary>
-/// A background subagent that runs while the workshop's agent itself is idle keeps the banner running and names it on
-/// line 2 (decision 9a; banner-layout, subagent-text, terminal-sessions decisions).
+/// A background subagent that runs while the workshop's agent itself is idle keeps the banner running
+/// (decision 9a; banner-layout, terminal-sessions decisions).
 /// </summary>
 public sealed class SubagentBannerTests
 {
@@ -54,12 +54,11 @@ public sealed class SubagentBannerTests
         Subagents();
 
         Assert.Equal(BannerState.Paused, page.Banner!.State);
-        Assert.Equal("14.1 Step 14.1", page.Banner.StepText);
     }
 
     [Fact]
     [Trait("AC", "subagent.app-banner")]
-    public void AppSubagent_IsRunning_AndNamedOnLine2()
+    public void AppSubagent_IsRunning()
     {
         var page = OpenW1();
         AppTurnEnded();
@@ -69,8 +68,6 @@ public sealed class SubagentBannerTests
         Assert.Equal(BannerState.Running, banner.State);
         Assert.Equal("執行中", banner.StateText);
         Assert.Equal("subagent 正在工作", banner.Text);
-        Assert.Equal("verify", banner.Phase);
-        Assert.Equal("subagent: verifier - Verify two cases", banner.StepText);
 
         var status = WorkspaceStatus.Of(_h.Hub.State, _h.Hub.State.Workspaces.Single());
         Assert.Equal(SessionActivity.Working, status.Activity);
@@ -103,7 +100,6 @@ public sealed class SubagentBannerTests
         var banner = Assert.IsType<BannerViewModel>(page.Banner);
         Assert.Equal(BannerState.Paused, banner.State);
         Assert.Equal("agent 停下來了，沒有留下文字", banner.Text);
-        Assert.Equal("14.1 Step 14.1", banner.StepText);
         Assert.Empty(WorkspaceStatus.Of(_h.Hub.State, _h.Hub.State.Workspaces.Single()).Subagents);
     }
 
@@ -119,7 +115,6 @@ public sealed class SubagentBannerTests
         var banner = Assert.IsType<BannerViewModel>(page.Banner);
         Assert.Equal(BannerState.Running, banner.State);
         Assert.Equal("agent 正在工作", banner.Text);
-        Assert.Equal("14.1 Step 14.1", banner.StepText);
     }
 
     [Fact]
@@ -137,13 +132,13 @@ public sealed class SubagentBannerTests
 
     [Fact]
     [Trait("AC", "subagent.several")]
-    public void Several_NameTheOldest_AndCountTheOthers()
+    public void Several_AreOneMessage()
     {
         var page = OpenW1();
         AppTurnEnded();
         Subagents(Implementer, Verifier);
 
-        Assert.Equal("subagent: verifier - Verify two cases (另 1 個)", page.Banner!.StepText);
+        Assert.Equal((BannerState.Running, "subagent 正在工作"), (page.Banner!.State, page.Banner.Text));
     }
 
     [Fact]
@@ -160,7 +155,6 @@ public sealed class SubagentBannerTests
         var banner = Assert.IsType<BannerViewModel>(page.Banner);
         Assert.Equal(BannerState.Running, banner.State);
         Assert.Equal("subagent 正在工作", banner.Text);
-        Assert.Equal("subagent: verifier - Verify two cases", banner.StepText);
 
         var status = WorkspaceStatus.Of(_h.Hub.State, _h.Hub.State.Workspaces.Single());
         Assert.Equal(SessionActivity.Working, status.Activity);
@@ -181,6 +175,5 @@ public sealed class SubagentBannerTests
         _h.Hub.Apply(new TerminalSubagentsRead(TerminalId, [], Now));
 
         Assert.Equal(BannerState.Idle, page.Banner!.State);
-        Assert.Equal("14.1 Step 14.1", page.Banner.StepText);
     }
 }

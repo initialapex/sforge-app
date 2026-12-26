@@ -130,6 +130,26 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
         return key is not null && state.Others.Count > 0 ? key + "@" + state.RepositoryPath : null;
     }
 
+    /// <summary>The waiting question that the card beside the page asks: the page shows a line for it (chat-one-question).</summary>
+    protected virtual string? ShownLeft => null;
+
+    private EntryView EntryOf(TranscriptEntry entry, HubState state)
+    {
+        var view = ConversationText.Entry(entry, Localizer, state);
+        return entry is PermissionEntry { Outcome: PermissionOutcome.Waiting } && view.Ask is { } ask && ask.RequestId == ShownLeft
+            ? view with { Ask = ask with { LeftText = Localizer.Get("chat.ask.left") } }
+            : view;
+    }
+
+    /// <summary>Sends the entry of the prompt again, when the page shows it.</summary>
+    protected void SendPrompt(string? requestId)
+    {
+        if (requestId is not null && _transcript?.Entries.OfType<PermissionEntry>().LastOrDefault(p => p.Ask.RequestId == requestId) is { } prompt)
+        {
+            SendEntry(prompt, Hub!.State);
+        }
+    }
+
     /// <summary>Sends what the page shows from the start: the head and every entry of the shown conversation.</summary>
     protected void SendConversation()
     {
@@ -143,7 +163,7 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
         _transcript = TranscriptOf(state);
         _cancelled = state.CancelledQuestions;
         _header = Header(state);
-        Post(new ConversationMessage(_header, [.. (_transcript?.Entries ?? []).Select(e => ConversationText.Entry(e, Localizer, state))]));
+        Post(new ConversationMessage(_header, [.. (_transcript?.Entries ?? []).Select(e => EntryOf(e, state))]));
     }
 
     /// <summary>
@@ -529,7 +549,7 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
             SendText(held);
         }
 
-        Post(new EntryMessage(ConversationText.Entry(entry, Localizer, state)));
+        Post(new EntryMessage(EntryOf(entry, state)));
     }
 
     private void SendText(AgentMessage text)
@@ -537,7 +557,7 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
         _heldText = null;
         _textJustSent = true;
         _textTimer?.Change(TextInterval, Timeout.InfiniteTimeSpan);
-        Post(new EntryMessage(ConversationText.Entry(text, Localizer, Hub!.State)));
+        Post(new EntryMessage(EntryOf(text, Hub!.State)));
     }
 
     private void SendHeldText()

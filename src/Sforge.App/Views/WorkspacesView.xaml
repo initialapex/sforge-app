@@ -179,23 +179,6 @@
             <Setter Property="MinHeight" Value="34" />
             <Setter Property="Padding" Value="4,2" />
         </Style>
-        <Style x:Key="LinkButton" TargetType="Button">
-            <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
-            <Setter Property="FontSize" Value="13" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="HorizontalAlignment" Value="Left" />
-            <Setter Property="FocusVisualStyle" Value="{StaticResource ActionFocus}" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border Background="Transparent" Padding="2,4">
-                            <TextBlock Text="{TemplateBinding Content}" TextDecorations="Underline" />
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
         <DataTemplate x:Key="RepositoryName">
             <!-- The badge keeps its width; a long name ends in an ellipsis. -->
             <DockPanel HorizontalAlignment="Left">
@@ -327,6 +310,7 @@
                                 <TextBlock Style="{StaticResource CardTitle}" Text="{Binding Title}" ToolTip="{Binding ToolTipText}"
                                            AutomationProperties.AutomationId="{Binding Key, StringFormat='WorkspaceTitle-{0}'}" />
                                 <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource WorkRowReason}" />
+                                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource WorkRowLastLine}" />
                                 <!-- Six segments spec..pr, "phase · n/6", type and 終端機, then the id; what has no room goes to the next line. -->
                                 <WrapPanel Margin="0,3,0,0">
                                     <GroupBox Style="{StaticResource AutomationGroup}" VerticalAlignment="Center"

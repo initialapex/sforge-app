@@ -118,7 +118,7 @@ public static class WorkRows
                 : attention.Rule is AttentionRule.ManualCases or AttentionRule.ChecksUndelivered ? InboxSectionKey.Verify
                 : InboxSectionKey.Stops;
             yield return Row(
-                new WorkRow(WorkRowKind.Workspace, workspace.Id, null, wait, attention.Activity) { Attention = attention, Pause = attention.Pause },
+                new WorkRow(WorkRowKind.Workspace, workspace.Id, null, wait, attention.Activity) { Attention = attention, Pause = wait is null ? attention.Pause : null },
                 item => IsOf(state, item, workspace.Id),
                 attention.Status.At ?? workspace.ActivityUpdatedAt);
         }
@@ -166,6 +166,7 @@ public static class WorkRows
                     {
                         Others = [.. own.Select(i => i.Item)],
                         WaitingSince = row.Attention?.Rule == AttentionRule.ChecksUndelivered ? state.Details[row.WorkspaceId!].Handoff.At
+                            : row.Attention?.Rule == AttentionRule.PrOpen ? row.Attention.Pause?.At
                             : visitor is null ? null
                             : state.Permissions.FirstOrDefault(p => p.Ask.SessionId == visitor)?.At,
                     },

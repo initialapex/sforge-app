@@ -200,6 +200,10 @@ button[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
 p.early { position: sticky; bottom: 0; z-index: 2; margin: 6px 0 0; padding: 2px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--mute); font-size: 13px; text-align: right; pointer-events: none; }
 .ev-ask:has(.count:not([hidden])) .early { bottom: calc(var(--bar-height, 110px) + 4px); }
 /* The answered summary that replaces the card. */
+/* The line of a question that the card on the left asks. */
+.left { max-width: 720px; width: 100%; border: 1px solid var(--need); border-radius: 10px; padding: 6px 10px; font: inherit; font-size: 13px; text-align: left; color: var(--ink); background: var(--need-bg); overflow-wrap: anywhere; cursor: pointer; }
+.left:hover b { text-decoration: underline; text-underline-offset: 3px; }
+
 .ev-asked { max-width: 720px; border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; font-size: 13px; background: var(--sunk); overflow-wrap: anywhere; }
 .ev-asked .k { color: var(--mute); }
 .ev-asked dl { margin: 2px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; }

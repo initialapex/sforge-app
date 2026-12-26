@@ -102,15 +102,16 @@ public sealed class NarrowPermissionFailureTests
     [Fact]
     public void TheContentOfACard_IsLeftAligned() => AppResources.Run(() =>
     {
-        var h = new PermissionCardHarness();
-        h.Ask(PermissionCardHarness.Request("p", "Bash", new { command = LongLine }, PermissionRisk.Normal));
-        h.Ask(PermissionCardHarness.Request("w", "Write", new { file_path = "a.txt", content = LongLine }, PermissionRisk.Unchecked));
-        h.Ask(PermissionCardHarness.Request("f", "mcp__mail__send", new { body = LongLine }, PermissionRisk.Unchecked));
-        var view = Show(h.Page(), Smallest);
+        AssertLeftAligned(Element(CardOf("Bash", new { command = LongLine }), "DetailPermissionCommand-p"));
+        AssertLeftAligned(Element(CardOf("Write", new { file_path = "a.txt", content = LongLine }), "DetailPermissionCommand-p"));
+        AssertLeftAligned(Descendants(Element(CardOf("mcp__mail__send", new { body = LongLine }), "DetailPermissionFields-p")).OfType<TextBox>().Single());
 
-        AssertLeftAligned(Element(view, "DetailPermissionCommand-p"));
-        AssertLeftAligned(Element(view, "DetailPermissionCommand-w"));
-        AssertLeftAligned(Descendants(Element(view, "DetailPermissionFields-f")).OfType<TextBox>().Single());
+        static WorkspaceDetailView CardOf(string tool, object input)
+        {
+            var h = new PermissionCardHarness();
+            h.Ask(PermissionCardHarness.Request("p", tool, input, PermissionRisk.Unchecked));
+            return Show(h.Page(), Smallest);
+        }
     });
 
     [Theory]
@@ -148,8 +149,8 @@ public sealed class NarrowPermissionFailureTests
         h.Ask(PermissionCardHarness.Request("p", "Bash", new { command = "git push -f" }, PermissionRisk.Risky, new GuardFinding("git-push-force", "Force push rewrites history.")));
         var view = Show(h.Page(), Smallest);
 
-        var title = Bounds(Element(view, "DetailPermissionKind-p"), view);
-        var icon = Bounds(Descendants(Element(view, "DetailPermission-p")).OfType<PackIcon>().First(i => i.Kind == PackIconKind.AlertOutline), view);
+        var title = Bounds(Element(view, "DetailWaitCardTitleText"), view);
+        var icon = Bounds(Descendants(Element(view, "DetailWaitCard")).OfType<PackIcon>().First(i => i.Kind == PackIconKind.AlertOutline), view);
         Assert.True(icon.Right <= title.Left && icon.Top < title.Bottom && icon.Bottom > title.Top, $"icon {icon}, title {title}");
     });
 

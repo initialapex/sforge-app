@@ -31,7 +31,7 @@ public sealed class QuestionCardEdgeTests : IDisposable
         _b.Ask("q", Scope);
         _b.Card.Cards[0].Options[0].IsSelected = true;
         _b.Countdown.Hold(true);
-        _b.Page.Banner!.Countdown!.Hold(true);
+        _b.Page.WaitCard.Countdown!.Hold(true);
 
         if (toAnotherWorkspace)
         {
@@ -77,19 +77,19 @@ public sealed class QuestionCardEdgeTests : IDisposable
     public void TheBanner_ShowsTheCountdown_AndTakesItBack()
     {
         _b.Ask("q", Scope);
-        Assert.Null(_b.Page.Banner!.Countdown);
+        Assert.Null(_b.Page.WaitCard.Countdown);
 
         _b.Card.Cards[0].Options[1].IsSelected = true;
-        var shown = _b.Page.Banner!.Countdown!;
+        var shown = _b.Page.WaitCard.Countdown!;
         Assert.Equal(("更新整份清單", "5 秒後送出", 1.0), (shown.AnswerText, shown.RemainingText, shown.Fraction));
 
         // The page is built again: the banner keeps the countdown that the view shows.
         _b.H.List(DetailHarness.Ws("w1", "implement"), DetailHarness.Ws("w2"));
-        Assert.Same(shown, _b.Page.Banner!.Countdown);
+        Assert.Same(shown, _b.Page.WaitCard.Countdown);
 
         shown.UndoCommand.Execute(null);
         Assert.False(shown.IsRunning);
-        Assert.Null(_b.Page.Banner!.Countdown);
+        Assert.Null(_b.Page.WaitCard.Countdown);
         Assert.Empty(_b.Hub.State.QuestionDrafts);
     }
 
@@ -115,7 +115,7 @@ public sealed class QuestionCardEdgeTests : IDisposable
         Assert.Equal(["q1", "q2"], cards.Select(c => c.RequestId));
         Assert.NotNull(cards[0].Countdown);
         Assert.Null(cards[1].Countdown);
-        Assert.Equal("將送出：只更新一列", _b.Page.Banner!.Countdown!.Text);
+        Assert.Equal("將送出：只更新一列", _b.Page.WaitCard.Countdown!.Text);
         AssertGoesOn();
         Assert.Equal("q2", _b.Card.RequestId);
     }

@@ -5,7 +5,10 @@ namespace Sforge.App.Services;
 /// <summary>The chat panel as other screens use it (panel-scope and entry-points decisions).</summary>
 public interface IChatPanel
 {
-    /// <summary>Shows the workspace's conversation without expanding a collapsed panel (its detail page opened).</summary>
+    /// <summary>
+    /// Shows the workspace's conversation without expanding a collapsed panel (its detail page opened). Another workspace
+    /// than the shown one brings back what the panel's own button last set (chat-remember decision).
+    /// </summary>
     void Follow(string workspaceId);
 
     /// <summary>Expands the panel and shows the workspace's conversation, at <paramref name="focus"/>.</summary>
@@ -19,7 +22,7 @@ public interface IChatPanel
 
     /// <summary>
     /// True while the panel is expanded; 放大畫面 of the 草圖 tab folds it and unfolds it again. A panel that cannot fold
-    /// stays as it is.
+    /// stays as it is. Nothing of this is remembered: only the panel's own button is.
     /// </summary>
     bool IsExpanded
     {
@@ -34,6 +37,23 @@ public interface IChatPanel
     /// </summary>
     void ShowSession(Guid sessionId)
     {
+    }
+
+    /// <summary>
+    /// The question that the card of the shown detail page asks: the panel shows only a line for it (chat-one-question).
+    /// Null while no such card shows.
+    /// </summary>
+    string? LeftRequestId
+    {
+        get => null;
+        set { }
+    }
+
+    /// <summary>The developer pressed the line of <see cref="LeftRequestId"/>: the focus goes to its card.</summary>
+    event EventHandler? LeftRequested
+    {
+        add { }
+        remove { }
     }
 }
 

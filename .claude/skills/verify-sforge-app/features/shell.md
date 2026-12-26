@@ -30,9 +30,9 @@ panel (the standard WebView2 control would hide them).
   Issues, Chat, Notes (shell.issues-nav, issues.md). It stays there when something waits (waiting.no-inbox). Evidence: `dotnet test -c Release --filter "AC=shell.landing"` (MainViewModelTests).
 
 ### shell.chat-panel  [agent]
-- Preconditions: app launched; a workspace with an idle app session is shown in the panel (chat-panel.md).
+- Preconditions: app launched with a new data folder; a workspace with an idle app session is shown in the panel (chat-panel.md).
 - Steps:
-  1. Panel open -> `sforge ui tree --id ChatPanel` -> `ChatPanelToggle` and `ChatWebView`, no `ChatPanelStatus`;
+  1. The panel is collapsed; `sforge ui click ChatPanelToggle`, `sforge ui tree --id ChatPanel` -> `ChatPanelToggle` and `ChatWebView`, no `ChatPanelStatus`;
      compare the screenshot with the prototype, light and dark (the page's theme can be emulated; the Windows theme
      is the developer's).
   2. Collapse -> `sforge ui click ChatPanelToggle` -> a thin edge with the toggle and `ChatPanelState` 閒置; no
@@ -41,7 +41,7 @@ panel (the standard WebView2 control would hide them).
 - Evidence: trees before and after, screenshots open and collapsed.
 
 ## States
-default: panel open / collapsed: thin edge / loading, error: see bridge.md / empty, disabled: n/a
+default: collapsed, a thin edge / expanded: as it was left, or for now by what opens a chat ([chat-panel.md](chat-panel.md)) / loading, error: see bridge.md / empty, disabled: n/a
 
 ## Gotchas
 - Page titles exist only on the page that is shown; read a title after selecting its item.

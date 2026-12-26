@@ -27,6 +27,7 @@
     <views:PresenceToVisibilityConverter x:Key="PresenceToVisibilityConverter" />
     <views:NoBreakShortcutConverter x:Key="NoBreakShortcutConverter" />
     <views:InverseBooleanToVisibilityConverter x:Key="InverseBooleanToVisibilityConverter" />
+    <views:ChatPanelWidthConverter x:Key="ChatPanelWidthConverter" />
 
     <!-- A 6 px scroll bar. The toolkit sets the bar's size in a trigger, so only a trigger overrides it. -->
     <Style x:Key="App.ThinScrollBar" TargetType="ScrollBar" BasedOn="{StaticResource MaterialDesignScrollBarMinimal}">

@@ -390,6 +390,7 @@ public partial class WorkspacesViewModel : ObservableObject
     /// <summary>The 對話 button of a row (entry-points decision).</summary>
     public string ChatLabel { get; }
 
+    /// <summary>WorkspaceChat-… and WorkspaceLastLineButton-…: the conversation of the row's agent, in the panel.</summary>
     [RelayCommand]
     private void Chat(WorkspaceRowViewModel row)
     {
@@ -604,6 +605,9 @@ public partial class WorkspacesViewModel : ObservableObject
         return [.. Phases.Select((_, k) => at < 0 || k > at ? PhaseSegment.Todo : k < at ? PhaseSegment.Done : PhaseSegment.Current)];
     }
 
+    /// <summary>The phase in the language of the app; an unknown phase as it is.</summary>
+    internal static string PhaseName(Localizer localizer, string phase) => Phases.Contains(phase) ? localizer.Get("phase." + phase) : phase;
+
     /// <summary>"verify · 4/6"; an unknown phase alone.</summary>
     internal static string PhaseText(string phase) =>
         Array.IndexOf(Phases, phase) is >= 0 and var at ? $"{phase} · {at + 1}/{Phases.Length}" : phase;
@@ -790,7 +794,7 @@ public partial class WorkspacesViewModel : ObservableObject
     // What is begun on the rows; a row that is gone forgets it.
     private List<LiveRow> KeepBegun(List<LiveRow> rows)
     {
-        Actions.KeepOnly(rows.Select(r => r.Workspace).OfType<WorkspaceRowViewModel>(), r => r.ActionKey);
+        Actions.KeepOnly([.. rows.Select(r => r.Workspace).OfType<WorkspaceRowViewModel>()], r => r.ActionKey);
         return rows.ConvertAll(r => r.Workspace is { } row ? r with { Workspace = Actions.WithState(row.ActionKey, row) } : r);
     }
 
