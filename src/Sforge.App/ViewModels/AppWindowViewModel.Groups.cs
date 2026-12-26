@@ -94,6 +94,13 @@ public partial class AppWindowViewModel
     [RelayCommand(CanExecute = nameof(CanRefreshOverview))]
     private void RefreshOverview() => groups!.Overview.RefreshCommand.Execute(null);
 
+    /// <summary>
+    /// F8, 下一件等你: on the detail page the next matter opens, in its repository; on 總覽 and the workspace list the focus goes
+    /// to the next row that waits, which stays collapsed (next-key, f8-on-lists decisions).
+    /// </summary>
+    [RelayCommand]
+    private void NextWaiting() => throw new NotImplementedException();
+
     private bool CanRefreshOverview() => IsShellVisible && Shell.CurrentViewModel is OverviewViewModel { RefreshCommand.IsRunning: false };
 
     private async Task SwitchAsync(string repository, OverviewTarget? target)

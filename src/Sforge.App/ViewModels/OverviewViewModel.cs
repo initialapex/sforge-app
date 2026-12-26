@@ -69,7 +69,8 @@ public sealed partial class OverviewViewModel : ObservableObject
         IAgentSessions? sessions = null,
         INotificationService? notifications = null,
         IFolderOpener? folders = null,
-        QuestionDesk? desk = null)
+        QuestionDesk? desk = null,
+        WaitDesk? waits = null)
     {
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(groups);

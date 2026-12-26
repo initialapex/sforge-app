@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Time.Testing;
 using Sforge.App.Core;
 using Sforge.App.Core.Chat;
+using Sforge.App.Core.Checks;
 using Sforge.App.Core.Cli;
 using Sforge.App.Core.Groups;
 using Sforge.App.Core.Hub;
@@ -143,6 +144,9 @@ public sealed record Shop(string Id, string Phase = "implement")
     public ReviewStopKind? Stop { get; init; }
 
     public bool Merged { get; init; }
+
+    /// <summary>One manual check is recorded, and the lead has not heard of it.</summary>
+    public bool Undelivered { get; init; }
 }
 
 /// <summary>
@@ -160,7 +164,8 @@ public sealed class OneListHarness : IDisposable
     private readonly ThemeService _theme = new(new FakeWindowsThemeSource(appsUseLightTheme: true), new NullThemeApplier());
 
     /// <param name="files">The files of an earlier run of the app; null for a new computer.</param>
-    public OneListHarness(FakeFileSystem? files = null)
+    /// <param name="isInPlace">True for the cards in the rows: <see cref="Talks"/> takes the messages, and an answer resolves its prompt.</param>
+    public OneListHarness(FakeFileSystem? files = null, bool isInPlace = false)
     {
         Files = files ?? new FakeFileSystem();
         foreach (var folder in (string[])[A, B, C])
@@ -184,15 +189,34 @@ public sealed class OneListHarness : IDisposable
             new SilentPermissions(),
             Time);
         Desk = new QuestionDesk(Hub, Sessions, Time, run => run());
+        IConversations talks = isInPlace ? Talks : Agents;
+        Checks = new ManualCheckDesk(
+            Hub, new FakeWorkspaceDetailSource(), Recorder, Handoffs, new FakeCheckEvidence(), Talks, new RecordingFileOpener(), Folders, Clipboard, Localizer, Time);
+        Waits = isInPlace ? new WaitDesk(Hub, Sessions, Talks, Desk, Folders, Localizer, Time, Checks, Reviews, new FakeLinkOpener(), Clipboard) : null;
+        if (isInPlace)
+        {
+            Sessions.OnAnswer = (id, answer) => Hub.Apply(new PermissionResolved(id, Time.GetUtcNow()) { Answer = answer });
+
+            // The message starts a turn of the workspace's agent, as the real one does.
+            Talks.OnSent = (repository, id, text) =>
+            {
+                if (Hub.State.In(repository ?? A) is { } state && WorkspaceSessions.Find(state, id) is { } session)
+                {
+                    Hub.Apply(new MessageSent(session.SessionId, text, Time.GetUtcNow()));
+                }
+            };
+        }
+
         var navigation = new ShellNavigation(this);
         var issues = new FakeIssueSource();
-        Overview = new OverviewViewModel(Hub, Open, new FakeGroupIssues(), Files, Localizer, Time, new FakeLinkOpener(), Closer, Sessions, folders: Folders, desk: Desk);
+        Overview = new OverviewViewModel(Hub, Open, new FakeGroupIssues(), Files, Localizer, Time, new FakeLinkOpener(), Closer, Sessions, folders: Folders, desk: Desk, waits: Waits);
         Detail = new WorkspaceDetailViewModel(
             Hub, new FakeWorkspaceDetailSource(), navigation, Folders, new FakeTerminalLauncher(), Localizer, Time, Panel, null,
-            Agents, new FakeNotifications(), null, Archives, null, null, sessions: Sessions, closer: Closer, desk: Desk);
+            talks, new FakeNotifications(), null, Archives, null, null, isInPlace ? Reviews : null, Sessions, closer: Closer,
+            checkDesk: isInPlace ? Checks : null, desk: Desk, clipboard: isInPlace ? Clipboard : null, waits: Waits, groups: isInPlace ? Open : null);
         Workspaces = new WorkspacesViewModel(
             Hub, new FakeWorkspaceSource(), Localizer, Time, Detail, Panel, Archives, new FakeLinkOpener(), Agents, Sessions,
-            new FakeClaudeAvailability(isAvailable: true), Open, Closer, new CollapsedRepositories(Data, Files), Files, folders: Folders, desk: Desk);
+            new FakeClaudeAvailability(isAvailable: true), Open, Closer, new CollapsedRepositories(Data, Files), Files, folders: Folders, desk: Desk, waits: Waits);
         Chats = new ChatsViewModel(Hub, Agents, Sessions, new FakeClaudeTranscripts(), Localizer, Time, _theme, new FakeLinkOpener(), Detail, navigation);
         Shell = new MainViewModel(navigation, Localizer, new ChatPanelViewModel(_theme, Localizer), Hub, Chats);
         var issuesPage = new IssuesViewModel(Hub, issues, null, Localizer, Time, Detail, Panel, null, null, null, null, null);
@@ -224,7 +248,8 @@ public sealed class OneListHarness : IDisposable
                 g => new GroupEditorViewModel(g, Store, recent, new FakeFolderPicker(), Files, Localizer),
                 Overview,
                 new OverviewTargets(Shell, issuesPage, Detail, Chats, Panel),
-                Workspaces));
+                Workspaces,
+                isInPlace ? Detail : null));
     }
 
     private readonly Dictionary<string, Shop[]> _shops = new(StringComparer.OrdinalIgnoreCase);
@@ -253,6 +278,22 @@ public sealed class OneListHarness : IDisposable
 
     /// <summary>Answers the questions of every page.</summary>
     public QuestionDesk Desk { get; }
+
+    /// <summary>What the cards in the rows, and the detail page beside them, send to the agents.</summary>
+    public FakeConversations Talks { get; } = new();
+
+    public FakeCheckRecorder Recorder { get; } = new();
+
+    public FakeCheckHandoffStore Handoffs { get; } = new();
+
+    public FakeReviewStore Reviews { get; } = new();
+
+    public FakeClipboard Clipboard { get; } = new();
+
+    public ManualCheckDesk Checks { get; }
+
+    /// <summary>What waits, for the rows and the detail page; null unless the cards show in the rows.</summary>
+    public WaitDesk? Waits { get; }
 
     /// <summary>The app's real conversations over <see cref="Claudes"/>.</summary>
     public AgentSessions Agents { get; }
@@ -300,7 +341,7 @@ public sealed class OneListHarness : IDisposable
             Hub.Apply(new WorkspacesListed(list, Now));
             foreach (var detail in details)
             {
-                Hub.Apply(new DetailsRead(detail.WorkspaceId, detail.Req, detail.Verify, Now) { Stops = detail.Stops, StopAnswers = [] });
+                Hub.Apply(new DetailsRead(detail.WorkspaceId, detail.Req, detail.Verify, Now) { Stops = detail.Stops, StopAnswers = [], Handoff = detail.Handoff });
             }
 
             Hub.Apply(new MergesChecked(merged, Now));
@@ -353,15 +394,23 @@ public sealed class OneListHarness : IDisposable
         _theme.Dispose();
     }
 
-    private static WorkspaceDetail DetailOf(Shop shop) => GroupHarness.Asks(shop.Id, shop.Questions) with
+    private static WorkspaceDetail DetailOf(Shop shop) => WithCases(GroupHarness.Asks(shop.Id, shop.Questions), shop.Undelivered ? 1 : shop.ManualCases) with
     {
-        Verify = InboxHub.Verify([.. Enumerable.Range(1, shop.ManualCases).Select(i => InboxHub.Manual("m" + i, ok: false))]),
+        Handoff = shop.Undelivered ? new CheckHandoff("head", Now) : CheckHandoff.None,
+        Verify = InboxHub.Verify(shop.Undelivered
+            ? [InboxHub.Manual("m1", ok: true)]
+            : [.. Enumerable.Range(1, shop.ManualCases).Select(i => InboxHub.Manual("m" + i, ok: false))]),
         Stops = shop.Stop switch
         {
             null => [],
             ReviewStopKind.Mockup => [new ReviewStop("s1", ReviewStopKind.Mockup, 1, "mockup-v1.html", null, Now)],
             { } kind => [new ReviewStop("s1", kind, null, null, 1, Now)],
         },
+    };
+
+    private static WorkspaceDetail WithCases(WorkspaceDetail detail, int manual) => detail with
+    {
+        Req = detail.Req! with { Acceptance = [.. Enumerable.Range(1, manual).Select(i => DetailHarness.Case("m" + i, "manual"))] },
     };
 
     // The real one creates the page of the type; here each page exists once, and one the harness does not have shows nothing.

@@ -135,7 +135,8 @@ public partial class WorkspacesViewModel : ObservableObject
         IFileSystem? files = null,
         INotificationService? notifications = null,
         IFolderOpener? folders = null,
-        QuestionDesk? desk = null)
+        QuestionDesk? desk = null,
+        WaitDesk? waits = null)
     {
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(localizer);

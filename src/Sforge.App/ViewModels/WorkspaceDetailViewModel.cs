@@ -6,6 +6,7 @@ using CommunityToolkit.Mvvm.Input;
 using Sforge.App.Core.Chat;
 using Sforge.App.Core.Cli;
 using Sforge.App.Core.Bridge;
+using Sforge.App.Core.Groups;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Localization;
 using Sforge.App.Core.Permissions;
@@ -324,7 +325,9 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         IWorkspaceCloser? closer = null,
         ManualCheckDesk? checkDesk = null,
         QuestionDesk? desk = null,
-        IClipboardService? clipboard = null)
+        IClipboardService? clipboard = null,
+        WaitDesk? waits = null,
+        IOpenGroup? groups = null)
     {
         _checkDesk = checkDesk;
         _clipboard = clipboard;

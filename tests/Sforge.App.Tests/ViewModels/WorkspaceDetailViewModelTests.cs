@@ -37,7 +37,7 @@ public sealed class WorkspaceDetailViewModelTests
         page.BackCommand.Execute(null);
 
         Assert.Equal(typeof(WorkspacesViewModel), _h.Navigation.Requested[^1]);
-        Assert.Equal("‹ 工作區", page.BackText);
+        Assert.Equal("‹ 回工作區", page.BackText);
     }
 
     [Fact]
