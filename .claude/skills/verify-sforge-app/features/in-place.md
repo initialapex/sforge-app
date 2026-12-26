@@ -12,7 +12,7 @@ row says so.
 - 開啟工作區 (開啟對話 of a chat) is on every row of 總覽, 開啟工作區 on every row of the workspace list. Allow is never on a collapsed row.
 - One row at a time. A click or Enter on the row expands and collapses it. Esc takes one step back: the countdown, a step inside the
   card, then the row. Nothing asks about typed text: 有草稿 stays on the row. Tab goes from the row into the card and out below it.
-- One matter shows, 另有 N 件 counts the rest. After an answer the next one comes in the same place with the focus on its title,
+- One matter shows, 另有 N 件 counts the rest; on the row 另有 … has a line of its own below the reason. After an answer the next one comes in the same place with the focus on its title,
   where Enter sends nothing. After the last one the row says what was sent and the focus goes to the next row that waits, which
   stays collapsed; from the last row to the first; to the header of a collapsed section without opening it; nowhere when nothing waits.
 - A single question sends 5 s after the pick: the focus goes on at once, countdown and 復原 stay on the row. 通過 of a manual case
@@ -49,6 +49,7 @@ their `Detail…` and `Check…` ids: only one card shows at a time.
 | `WorkspaceToggle-<k>` | The row's own button on the workspace list (on 總覽 the row itself, `OverviewWorkspace-<k>`) |
 | `{Overview,OverviewChat,OverviewPending,Workspace}Card-<k>` | What the row shows below itself |
 | `{…}Draft-<k>` | 有草稿 on a collapsed row |
+| `OverviewUndo-<k>`, `WorkspaceUndo-<k>` | 復原 on the row while an answer counts down |
 | `{…}Handled-<k>`, `{…}HandledNext-<k>` | How the matter ended elsewhere, 到下一件 |
 | `DetailBack`, `DetailNextWaiting`, `DetailNextRepoNote`, `DetailNextNoneText` | The first line of the detail page |
 

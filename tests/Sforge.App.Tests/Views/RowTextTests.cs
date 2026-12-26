@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Localization;
+using Sforge.App.Core.Permissions;
 using Sforge.App.Tests.Brand;
 using Sforge.App.Tests.Fakes;
 using Sforge.App.ViewModels;
@@ -77,21 +78,16 @@ public sealed class RowTextTests
         }
     });
 
-    [Fact]
-    public void WhatElseWaits_LeavesTheReasonItsLine_InANarrowList() => Run(AppLocale.English, (h, localizer, waits) =>
+    [Theory]
+    [InlineData(1121)]
+    [InlineData(826)]
+    [InlineData(641)]
+    public void WhatElseWaits_LeavesTheReasonItsLine(double width) => Run(AppLocale.English, (h, localizer, waits) =>
     {
-        using var host = new ViewHost(new WorkspacesView { DataContext = PageOf(h, localizer, waits) }, 1121);
-        Assert.False(IsBelow());
+        using var host = new ViewHost(new WorkspacesView { DataContext = PageOf(h, localizer, waits) }, (int)width);
 
-        host.View.Width = 826;
-        ViewHost.Drain();
-        Assert.True(IsBelow());
-
-        bool IsBelow()
-        {
-            var (reason, other) = (host["WorkspaceReason-tools-several"], host["WorkspaceOther-tools-several"]);
-            return other.TranslatePoint(default, reason).Y >= reason.ActualHeight;
-        }
+        var (reason, other) = (host["WorkspaceReason-tools-several"], host["WorkspaceOther-tools-several"]);
+        Assert.True(other.TranslatePoint(default, reason).Y >= reason.ActualHeight);
     });
 
     private static WorkspacesViewModel PageOf(OneListHarness h, Localizer localizer, WaitDesk waits) => new WorkspacesViewModel(
@@ -111,7 +107,9 @@ public sealed class RowTextTests
         h.EndTurn(h.Agent(A, "stops"));
         h.AskPermission(h.Agent(A, "asks"));
         h.Hub.Apply(new PermissionRequested(DecisionBench.AskOf("two", DecisionBench.Scope, DecisionBench.Notice) with { SessionId = h.Agent(B, "asks-two") }, Now));
-        h.AskPermission(h.Agent(B, "several"));
+        var several = h.Agent(B, "several");
+        h.AskPermission(several);
+        h.Hub.Apply(new PermissionRequested(InboxHub.Ask(several, "p-more", "dotnet build", PermissionRisk.Normal), Now));
         var localizer = new Localizer(locale);
         test(h, localizer, new WaitDesk(h.Hub, h.Sessions, h.Talks, h.Desk, h.Folders, localizer, h.Time, h.Checks, h.Reviews, new FakeLinkOpener(), h.Clipboard));
     });
