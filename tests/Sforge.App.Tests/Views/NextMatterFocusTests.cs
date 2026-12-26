@@ -1,4 +1,5 @@
-using Sforge.App.Core.Hub;
+using System.Windows;
+using System.Windows.Input;
 using Sforge.App.Tests.Fakes;
 using static Sforge.App.Tests.Fakes.DecisionBench;
 using static Sforge.App.Tests.Fakes.OneListHarness;
@@ -12,6 +13,26 @@ public sealed class NextMatterFocusTests
     private const string Row1 = "OverviewWorkspace-tools-b1";
     private const string Next1 = "OverviewHandledNext-tools-b1";
     private const string Title = "DetailWaitCardTitleText";
+
+    [Fact]
+    public void AfterItEndedElsewhere_TabGoesToTheButton() => InPlaceBench.Run(
+        b =>
+        {
+            b.H.Put(B, new Shop("b1"));
+            b.AskCommand(B, "b1", "p1");
+            b.AskCommand(B, "b1", "p2");
+        },
+        b =>
+        {
+            b.Click(Row1);
+            b.Focus("DetailPermissionDeny-p1");
+            b.Withdraw("p1");
+            Assert.Equal("OverviewHandled-tools-b1", ViewHost.Focused);
+
+            ((UIElement)Keyboard.FocusedElement).MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+
+            Assert.Equal(Next1, ViewHost.Focused);
+        });
 
     [Theory]
     [InlineData("command", false, false, Title)]

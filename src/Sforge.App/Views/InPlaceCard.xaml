@@ -22,11 +22,12 @@
         <Border Margin="0,8,0,0" CornerRadius="10" BorderThickness="1" Padding="14,8,8,8"
                 BorderBrush="{DynamicResource App.Brush.Line}" Background="{DynamicResource App.Brush.Surface}"
                 Visibility="{Binding IsHandled, Converter={StaticResource BooleanToVisibilityConverter}}">
-            <DockPanel>
-                <Button x:Name="NextButton" DockPanel.Dock="Right" Style="{StaticResource MaterialDesignOutlinedButton}" Height="32" Padding="12,0" Margin="12,0,0,0"
-                        VerticalAlignment="Top" Foreground="{DynamicResource App.Brush.Ink}" BorderBrush="{DynamicResource App.Brush.Muted}"
-                        Content="{Binding HandledNextLabel}" Command="{Binding HandledNextCommand}" Click="OnNext"
-                        AutomationProperties.AutomationId="{Binding DataContext.HandledNextAutomationId, RelativeSource={RelativeSource AncestorType=GroupBox}}" />
+            <!-- The button comes after the text, so Tab goes from the text, which gets the focus, to it. -->
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
                 <StackPanel VerticalAlignment="Center">
                     <TextBlock FontSize="14" FontWeight="Medium" TextWrapping="Wrap" Foreground="{DynamicResource App.Brush.Ink}"
                                views:LiveText.Text="{Binding HandledText}" views:TitleFocus.Of="handled" AutomationProperties.LiveSetting="Polite"
@@ -37,7 +38,11 @@
                                  AutomationProperties.Name="{Binding KeptLabel}" />
                     </StackPanel>
                 </StackPanel>
-            </DockPanel>
+                <Button x:Name="NextButton" Grid.Column="1" Style="{StaticResource MaterialDesignOutlinedButton}" Height="32" Padding="12,0" Margin="12,0,0,0"
+                        VerticalAlignment="Top" Foreground="{DynamicResource App.Brush.Ink}" BorderBrush="{DynamicResource App.Brush.Muted}"
+                        Content="{Binding HandledNextLabel}" Command="{Binding HandledNextCommand}" Click="OnNext"
+                        AutomationProperties.AutomationId="{Binding DataContext.HandledNextAutomationId, RelativeSource={RelativeSource AncestorType=GroupBox}}" />
+            </Grid>
         </Border>
         <views:WaitCard x:Name="Waiting" DataContext="{Binding Place.WaitCard}" />
         <ContentPresenter Content="{Binding Place.Paused}" ContentTemplate="{StaticResource PausedAgent}"
