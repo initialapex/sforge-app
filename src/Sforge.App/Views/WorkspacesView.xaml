@@ -407,13 +407,19 @@
                                 </ContentPresenter.Style>
                             </ContentPresenter>
 
-                            <!-- 對話 shows its agent's conversation in the panel; 開啟 its detail page (screen D). -->
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <!-- 對話 shows its agent's conversation in the panel; 開啟工作區 its detail page (screen D). Where the text needs their
+                                 room they stand one above the other, which makes the row no higher, and below it in a narrow list. -->
+                            <StackPanel VerticalAlignment="Center">
                                 <StackPanel.Style>
                                     <Style TargetType="StackPanel">
+                                        <Setter Property="Orientation" Value="Horizontal" />
                                         <Setter Property="Grid.Column" Value="3" />
                                         <Style.Triggers>
-                                            <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=views:KeptItemsControl}}" Value="True">
+                                            <DataTrigger Binding="{Binding IsTight, RelativeSource={RelativeSource AncestorType=views:KeptItemsControl}}" Value="True">
+                                                <Setter Property="Orientation" Value="Vertical" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsNarrow, RelativeSource={RelativeSource AncestorType=views:KeptItemsControl}}" Value="True">
+                                                <Setter Property="Orientation" Value="Horizontal" />
                                                 <Setter Property="Grid.Column" Value="0" />
                                                 <Setter Property="Grid.ColumnSpan" Value="4" />
                                                 <Setter Property="Grid.Row" Value="3" />
@@ -428,11 +434,20 @@
                                         Command="{Binding DataContext.ChatCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                         CommandParameter="{Binding}"
                                         AutomationProperties.AutomationId="{Binding Key, StringFormat='WorkspaceChat-{0}'}" />
-                                <Button Style="{StaticResource RowAction}"
-                                        Content="{Binding DataContext.OpenLabel, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                <Button Content="{Binding DataContext.OpenLabel, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                         Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                         CommandParameter="{Binding}"
-                                        AutomationProperties.AutomationId="{Binding Key, StringFormat='WorkspaceOpen-{0}'}" />
+                                        AutomationProperties.AutomationId="{Binding Key, StringFormat='WorkspaceOpen-{0}'}">
+                                    <Button.Style>
+                                        <Style TargetType="Button" BasedOn="{StaticResource RowAction}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Orientation, RelativeSource={RelativeSource AncestorType=StackPanel}}" Value="Vertical">
+                                                    <Setter Property="Margin" Value="8,4,0,0" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                </Button>
                             </StackPanel>
 
                             <!-- A click on the question is no click on the row. -->

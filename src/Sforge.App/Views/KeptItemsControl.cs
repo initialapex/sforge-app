@@ -73,7 +73,7 @@ public class KeptItemsControl : ItemsControl
     /// <summary>True while the list is so narrow that the actions of a row go below its text.</summary>
     public bool IsNarrow => (bool)GetValue(IsNarrowProperty);
 
-    /// <summary>True while a row has room for two actions beside its text, but not for the three of a failed agent.</summary>
+    /// <summary>True while a row has room for two actions beside its text, but not for more.</summary>
     public bool IsTight => (bool)GetValue(IsTightProperty);
 
     /// <summary>True while everything of a row goes below its text: a small window with the chat panel open.</summary>
