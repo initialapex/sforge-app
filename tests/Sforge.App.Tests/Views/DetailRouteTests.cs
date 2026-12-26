@@ -1,5 +1,7 @@
+using System.Windows;
 using System.Windows.Input;
 using Sforge.App.Tests.Fakes;
+using Sforge.App.Views;
 using static Sforge.App.Tests.Fakes.OneListHarness;
 
 namespace Sforge.App.Tests.Views;
@@ -76,6 +78,39 @@ public sealed class DetailRouteTests
         Assert.Equal("a2", b.H.Detail.WorkspaceId);
         Assert.Equal([b.H.Detail.WaitCard.Item!.Matter], asked);
     });
+
+    // What waits there has no card: the banner says it.
+    [Theory]
+    [InlineData("failed", false)]
+    [InlineData("failed", true)]
+    [InlineData("manual", false)]
+    [InlineData("manual", true)]
+    public void Next_WithoutACard_PutsTheFocusOnTheBanner(string next, bool isDeferred) => InPlaceBench.Run(
+        b =>
+        {
+            if (isDeferred)
+            {
+                AppHub.Defer(b.Hub);
+            }
+
+            b.H.Put(A, new Shop("a1"), next == "manual" ? new Shop("a2", "verify") { ManualCases = 1 } : new Shop("a2"));
+            b.AskCommand(A, "a1", "p1");
+            if (next == "failed")
+            {
+                b.H.Fail(b.SessionOf(A, "a2"));
+            }
+        },
+        b =>
+        {
+            Open(b, "OverviewOpen-app-a1");
+            b.H.Window.TitleFocusRequested += (_, matter) => 
+                b["DetailTitle"].Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () => TitleFocus.Move(PresentationSource.FromVisual(b["DetailTitle"])!.RootVisual, matter));
+
+            b.Next();
+
+            Assert.Equal("a2", b.H.Detail.WorkspaceId);
+            Assert.Equal("NowText", ViewHost.Focused);
+        });
 
     [Fact]
     public void AfterBack_ALaterVisitOfTheList_OpensAsAlways() => InPlaceBench.Run(ThreeWait, b =>

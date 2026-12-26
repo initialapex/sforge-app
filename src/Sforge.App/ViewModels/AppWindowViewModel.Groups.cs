@@ -387,11 +387,12 @@ public partial class AppWindowViewModel
         detail.OpenRequested += (_, target) => _ = OpenNextAsync(detail, target);
     }
 
-    // The page before had the focus: it goes to the title of what waits here, where Enter presses nothing.
+    // The page before had the focus: it goes to the title of what waits here, where Enter presses nothing. A failed agent, or
+    // checks without an agent, have no card: the status banner says what waits.
     private async Task OpenNextAsync(WorkspaceDetailViewModel detail, OverviewTarget target)
     {
         await OpenAsync(target).ConfigureAwait(true);
-        RequestTitleFocus(target, detail.WaitCard.Item?.Matter);
+        RequestTitleFocus(target, detail.WaitCard.Item?.Matter ?? "banner");
     }
 
     // Opens the target as a click on its row does.

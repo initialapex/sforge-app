@@ -15,8 +15,8 @@ public partial class AppWindowViewModel
     private bool _isWorkOpen;
 
     /// <summary>
-    /// The page was opened from outside: the focus belongs on the title of the card or chat with this key, or on the page's
-    /// title when none shows it.
+    /// The page was opened from outside: the focus belongs on the title of the card or chat with this key, or of the
+    /// status banner ("banner"), or on the page's title when none shows it.
     /// </summary>
     public event EventHandler<string?>? TitleFocusRequested;
 
