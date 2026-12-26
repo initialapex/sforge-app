@@ -22,6 +22,7 @@ public partial class WorkspacesView : UserControl
     {
         InitializeComponent();
         ListUse<WorkspacesViewModel>.Follow(LiveList, (page, isInUse) => page.IsListInUse = isInUse);
+        InPlaceUse<WorkspacesViewModel>.Follow(LiveList, page => page.InPlace, FocusButton);
     }
 
     // Ctrl+F moves to the search box of 已結束 (finished-search); 進行中 has none.

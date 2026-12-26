@@ -197,7 +197,21 @@
             <GroupBox Style="{StaticResource AutomationGroup}" DataContext="{Binding Row}"
                       AutomationProperties.AutomationId="{Binding AutomationId}" AutomationProperties.Name="{Binding AccessibleName}">
                 <views:RoundedBorder Style="{StaticResource RowCard}">
+                    <StackPanel>
                     <Border Style="{StaticResource WorkRowTint}">
+                        <Border.InputBindings>
+                            <MouseBinding MouseAction="LeftClick" CommandParameter="{Binding}"
+                                          Command="{Binding DataContext.PressCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                        </Border.InputBindings>
+                        <Grid>
+                        <Button Style="{StaticResource WorkRowSurface}" CommandParameter="{Binding}"
+                                Command="{Binding DataContext.PressCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                Visibility="{Binding InPlace.CanExpand, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}"
+                                AutomationProperties.AutomationId="{Binding ToggleAutomationId}" AutomationProperties.Name="{Binding AccessibleName}"
+                                AutomationProperties.HelpText="{Binding InPlace.ActionText}" />
+                        <DockPanel>
+                        <ContentPresenter DockPanel.Dock="Right" Margin="0,9,14,9" Content="{Binding}" ContentTemplate="{StaticResource WorkRowChevron}"
+                                          Visibility="{Binding InPlace.CanExpand, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}" />
                         <Grid Margin="10,9,14,9">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition />
@@ -219,6 +233,7 @@
                                                       Visibility="{Binding CanRemove, Converter={StaticResource BooleanToVisibilityConverter}}" />
                                     <TextBlock Style="{StaticResource PendingStatus}" Text="{Binding StatusText}"
                                                AutomationProperties.AutomationId="{Binding SessionId, StringFormat='PendingStatus-{0}'}" />
+                                    <ContentPresenter DockPanel.Dock="Right" Content="{Binding}" ContentTemplate="{StaticResource WorkRowDraft}" />
                                     <TextBlock Style="{StaticResource WorkRowLastText}" />
                                 </DockPanel>
                             </StackPanel>
@@ -277,7 +292,11 @@
                                         AutomationProperties.AutomationId="{Binding SessionId, StringFormat='PendingRemove-{0}'}" />
                             </StackPanel>
                         </Grid>
+                        </DockPanel>
+                        </Grid>
                     </Border>
+                    <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource WorkRowCard}" />
+                    </StackPanel>
                 </views:RoundedBorder>
             </GroupBox>
         </DataTemplate>
@@ -286,11 +305,21 @@
             <GroupBox Style="{StaticResource AutomationGroup}" DataContext="{Binding Row}"
                       AutomationProperties.AutomationId="{Binding AutomationId}" AutomationProperties.Name="{Binding AccessibleName}">
                 <views:RoundedBorder Style="{StaticResource RowCard}">
+                    <StackPanel>
                     <Border Style="{StaticResource ClickableRow}">
                         <Border.InputBindings>
                             <MouseBinding MouseAction="LeftClick" CommandParameter="{Binding}"
-                                          Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                                          Command="{Binding DataContext.PressCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
                         </Border.InputBindings>
+                        <Grid>
+                        <!-- Below the texts, for the keyboard: a press expands the row in its place, or opens its page. -->
+                        <Button Style="{StaticResource WorkRowSurface}" CommandParameter="{Binding}"
+                                Command="{Binding DataContext.PressCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                Visibility="{Binding InPlace, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                AutomationProperties.AutomationId="{Binding ToggleAutomationId}" AutomationProperties.Name="{Binding AccessibleName}"
+                                AutomationProperties.HelpText="{Binding InPlace.ActionText}" />
+                        <DockPanel>
+                        <ContentPresenter DockPanel.Dock="Right" Margin="0,9,14,9" Content="{Binding}" ContentTemplate="{StaticResource WorkRowChevron}" />
                         <Grid Margin="10,9,14,9">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition />
@@ -411,7 +440,11 @@
                                 <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource WorkRowStrips}" />
                             </Border>
                         </Grid>
+                        </DockPanel>
+                        </Grid>
                     </Border>
+                    <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource WorkRowCard}" />
+                    </StackPanel>
                 </views:RoundedBorder>
             </GroupBox>
         </DataTemplate>
