@@ -6,8 +6,8 @@ TextBoxes (they handle the keys themselves) and for the fields of the web pages 
 
 The web pages are app screens, not a browser: WebView2's browser keys are off (`AreBrowserAcceleratorKeysEnabled`),
 so F5, Ctrl+R, Alt+Left/Right, Ctrl+P and Ctrl+F do nothing there. Other keys of the page still reach the app, so
-Ctrl+N from a composer opens a new chat. Outside text boxes WPF's own keys stay: with the focus on a rail item, Up
-and Down move between pages.
+Ctrl+N from a composer opens a new chat and F8 goes to the next matter that waits. Outside text boxes WPF's own keys stay: with the focus on a rail item, Up
+and Down move between pages, and on the detail page Alt+Left goes back ([in-place.md](in-place.md)).
 
 How: WebView2 raises every key the page does not consume as PreviewKeyDown and a bubbling KeyDown on itself, and the
 browser drops a key WPF marks handled. A TabControl (the navigation rail) takes Home and End. `AppWebView`, made by

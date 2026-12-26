@@ -165,6 +165,55 @@
             </DataTrigger>
         </Style.Triggers>
     </Style>
+    <!-- The row expands in its place or collapses, or its page opens. -->
+    <DataTemplate x:Key="WorkRowChevron">
+        <materialDesign:PackIcon Width="20" Height="20" Margin="8,0,0,0" VerticalAlignment="Top" IsHitTestVisible="False"
+                                 Foreground="{DynamicResource App.Brush.Ink}">
+            <materialDesign:PackIcon.Style>
+                <Style TargetType="materialDesign:PackIcon" BasedOn="{StaticResource {x:Type materialDesign:PackIcon}}">
+                    <Setter Property="Kind" Value="ArrowRight" />
+                    <Setter Property="Visibility" Value="{Binding InPlace, Converter={StaticResource PresenceToVisibilityConverter}}" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding InPlace.CanExpand}" Value="True">
+                            <Setter Property="Kind" Value="ChevronDown" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding InPlace.IsExpanded}" Value="True">
+                            <Setter Property="Kind" Value="ChevronUp" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </materialDesign:PackIcon.Style>
+        </materialDesign:PackIcon>
+    </DataTemplate>
+
+    <!-- Something was typed or picked in the row and not sent. -->
+    <DataTemplate x:Key="WorkRowDraft">
+        <TextBlock FontSize="12" FontWeight="Medium" Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource App.Brush.Ink}"
+                   Text="{Binding InPlace.DraftText, StringFormat='✎ {0}'}"
+                   Visibility="{Binding InPlace.DraftText, Converter={StaticResource PresenceToVisibilityConverter}, FallbackValue=Collapsed}"
+                   AutomationProperties.AutomationId="{Binding DraftAutomationId}" />
+    </DataTemplate>
+
+    <!-- What an expanded row shows below itself; the row gives it the AutomationIds. -->
+    <DataTemplate x:Key="WorkRowCard">
+        <GroupBox AutomationProperties.AutomationId="{Binding CardAutomationId}" AutomationProperties.Name="{Binding Title}" Focusable="False" Cursor="Arrow"
+                  Visibility="{Binding InPlace.IsExpanded, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}">
+            <GroupBox.Template>
+                <ControlTemplate TargetType="GroupBox">
+                    <ContentPresenter />
+                </ControlTemplate>
+            </GroupBox.Template>
+            <ContentPresenter Content="{Binding InPlace.Card}" Margin="10,0,14,12">
+                <ContentPresenter.Resources>
+                    <!-- By its type, so a collapsed row builds nothing. -->
+                    <DataTemplate DataType="{x:Type vm:InPlaceCardViewModel}">
+                        <views:InPlaceCard />
+                    </DataTemplate>
+                </ContentPresenter.Resources>
+            </ContentPresenter>
+        </GroupBox>
+    </DataTemplate>
+
     <!-- The color of what waits: orange, red after a failure, green when it can be closed; gray for what does not wait, such
          as an agent that stopped (paused-state). -->
     <Style x:Key="WorkRowMark" TargetType="Border">
@@ -263,6 +312,9 @@
                             <DataTrigger Binding="{Binding StateKey}" Value="close">
                                 <Setter Property="Text" Value="✓" />
                             </DataTrigger>
+                            <DataTrigger Binding="{Binding IsSent, FallbackValue=False}" Value="True">
+                                <Setter Property="Text" Value="✓" />
+                            </DataTrigger>
                         </Style.Triggers>
                     </Style>
                 </TextBlock.Style>
@@ -292,14 +344,16 @@
     <DataTemplate x:Key="WorkRowReason">
         <DockPanel Margin="0,2,0,0" HorizontalAlignment="Left"
                    Visibility="{Binding ReasonText, Converter={StaticResource PresenceToVisibilityConverter}}">
-            <ContentPresenter DockPanel.Dock="Left" Margin="0,0,8,0" Content="{Binding}" ContentTemplate="{StaticResource WorkRowGlyph}" />
-            <Border DockPanel.Dock="Right" CornerRadius="9" BorderThickness="1" Padding="7,0" Margin="8,0,0,0" MaxWidth="260"
-                    VerticalAlignment="Center" BorderBrush="{Binding Foreground, ElementName=Reason}"
+            <ContentPresenter DockPanel.Dock="Left" VerticalAlignment="Top" Margin="0,0,8,0" Content="{Binding}" ContentTemplate="{StaticResource WorkRowGlyph}" />
+            <!-- On a line of its own: beside the reason it cut the words that say what waits. -->
+            <Border DockPanel.Dock="Bottom" HorizontalAlignment="Left" CornerRadius="9" BorderThickness="1" Padding="7,0" Margin="0,2,0,0"
+                    BorderBrush="{Binding Foreground, ElementName=Reason}"
                     Visibility="{Binding OtherText, Converter={StaticResource PresenceToVisibilityConverter}}">
                 <TextBlock FontSize="11" FontWeight="Medium" TextTrimming="CharacterEllipsis"
                            Foreground="{Binding Foreground, ElementName=Reason}" Text="{Binding OtherText}" ToolTip="{Binding OtherText}"
                            AutomationProperties.AutomationId="{Binding OtherAutomationId}" />
             </Border>
+            <ContentPresenter DockPanel.Dock="Right" Content="{Binding}" ContentTemplate="{StaticResource WorkRowDraft}" />
             <!-- While an answer counts down it is what the row says (undo-on-leave). -->
             <TextBlock x:Name="Reason" AutomationProperties.AutomationId="{Binding ReasonAutomationId}">
                 <TextBlock.Style>
@@ -411,6 +465,9 @@
             <Button Style="{StaticResource RowPrimaryAction}" Content="{Binding DataContext.Actions.CloseLabel, RelativeSource={RelativeSource AncestorType=UserControl}}" Command="{Binding DataContext.CloseCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
                     Visibility="{Binding CanClose, Converter={StaticResource BooleanToVisibilityConverter}}"
                     AutomationProperties.AutomationId="{Binding CloseAutomationId}" />
+            <Button Style="{StaticResource RowAction}" Content="{Binding OpenText, FallbackValue={x:Null}}" Command="{Binding OpenCommand, FallbackValue={x:Null}}"
+                    Visibility="{Binding OpenText, Converter={StaticResource PresenceToVisibilityConverter}, FallbackValue=Collapsed}"
+                    AutomationProperties.AutomationId="{Binding OpenAutomationId, FallbackValue=''}" />
         </StackPanel>
     </DataTemplate>
 

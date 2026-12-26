@@ -38,10 +38,11 @@ public partial class AgentCards : ResourceDictionary
     }
 
     // A control that appears on a click (拒絕原因) takes the focus, so the
-    // developer types at once. One already shown when the page loads leaves the focus where it is.
+    // developer types at once. One already shown when the page loads leaves the focus where it is, as does one that opens
+    // for what is typed on another screen.
     private void OnFocusWhenShown(object sender, DependencyPropertyChangedEventArgs e)
     {
-        if (e.NewValue is true && sender is FrameworkElement { IsLoaded: true } element)
+        if (e.NewValue is true && sender is FrameworkElement { IsLoaded: true, DataContext: not PermissionItemViewModel { IsOpenedByItself: true } } element)
         {
             // After layout: a control that has just become visible cannot take the focus yet.
             element.Dispatcher.BeginInvoke(DispatcherPriority.Input, () => element.Focus());

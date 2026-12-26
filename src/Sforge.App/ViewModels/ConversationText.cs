@@ -26,7 +26,7 @@ internal static class ConversationText
         AgentMessage message => new(entry.Id, EntryKind.Agent, message.Text),
         ToolCallEntry tool => Tool(tool, localizer),
         PermissionEntry { Ask.Questions: { } questions } asked => Asked(asked, questions, localizer, state),
-        PermissionEntry { Outcome: PermissionOutcome.Waiting or PermissionOutcome.Refused } prompt => Prompt(prompt, localizer),
+        PermissionEntry { Outcome: PermissionOutcome.Waiting or PermissionOutcome.Refused } prompt => Prompt(prompt, localizer, state),
         PermissionEntry prompt => new(entry.Id, EntryKind.Line, Answer(prompt, localizer), DataId: "perm-answer-" + prompt.Ask.RequestId),
         PermissionModeEntry changed =>
             new(entry.Id, EntryKind.Line, localizer.Format("chat.mode.changed", ModeName(changed.Mode, localizer)), DataId: "chat-mode-line"),
@@ -214,9 +214,12 @@ internal static class ConversationText
         HintText = content.IsUnread ? localizer.Get("decision.unread") : null,
     };
 
-    private static EntryView Prompt(PermissionEntry prompt, Localizer localizer)
+    private static EntryView Prompt(PermissionEntry prompt, Localizer localizer, HubState state)
     {
-        var card = Permission(prompt.Ask, localizer, prompt.Outcome == PermissionOutcome.Refused);
+        var card = Permission(prompt.Ask, localizer, prompt.Outcome == PermissionOutcome.Refused) with
+        {
+            DenyReason = state.DenyReasons.GetValueOrDefault(prompt.Ask.RequestId),
+        };
         return new(prompt.Id, EntryKind.Permission, card.KindText, Permission: card);
     }
 

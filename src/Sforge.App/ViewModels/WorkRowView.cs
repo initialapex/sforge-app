@@ -36,6 +36,12 @@ public abstract record WorkRowView
     /// <summary>The reason is an answer that did not reach the agent.</summary>
     public bool HasSendError { get; init; }
 
+    /// <summary>The reason is what was sent from the row, which does not wait any more.</summary>
+    public bool IsSent { get; init; }
+
+    /// <summary>What the row shows of its expansion; null on a page whose rows only open.</summary>
+    public RowInPlace? InPlace { get; init; }
+
     /// <summary>"另有 …", and answers that the agent did not take; null without either.</summary>
     public string? OtherText { get; init; }
 
@@ -85,12 +91,20 @@ public abstract record WorkRowView
     public string UndoAutomationId => $"{Page}Undo-{Suffix}";
 
     /// <summary>True when a button shows beside the text; the confirmation has its own line.</summary>
-    public bool HasActions => (CanClose && !IsConfirmingClose) || CanRestart || CanDismiss || OpenPrText is not null || Countdown is not null;
+    public virtual bool HasActions => (CanClose && !IsConfirmingClose) || CanRestart || CanDismiss || OpenPrText is not null || Countdown is not null;
 
     public bool CanRestartNow => !IsRestarting;
 
     /// <summary>The title, the reason and the last line, which the row may cut.</summary>
     public string ToolTipText => string.Join(Environment.NewLine, new[] { Title, ReasonText, LastText }.OfType<string>());
+
+    public string CardAutomationId => $"{PartPrefix}Card-{Suffix}";
+
+    public string DraftAutomationId => $"{PartPrefix}Draft-{Suffix}";
+
+    public string HandledAutomationId => $"{PartPrefix}Handled-{Suffix}";
+
+    public string HandledNextAutomationId => $"{PartPrefix}HandledNext-{Suffix}";
 
     public virtual string ReasonAutomationId => $"{Page}Reason-{Suffix}";
 
@@ -133,6 +147,14 @@ public abstract record WorkRowView
 
     /// <summary>What the AutomationIds of the row's parts begin with: Overview or Workspace.</summary>
     protected abstract string Page { get; }
+
+    /// <summary>What the AutomationIds of the expansion begin with, which also name the kind of the row.</summary>
+    protected virtual string PartPrefix => Page;
+
+    /// <summary>Opens the page of the row, for a press on a row whose matter has just gone.</summary>
+    internal virtual void PressOpens()
+    {
+    }
 
     /// <summary>What they end in.</summary>
     protected abstract string Suffix { get; }

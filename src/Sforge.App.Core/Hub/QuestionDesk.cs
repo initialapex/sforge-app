@@ -49,12 +49,13 @@ public sealed class QuestionDesk : IDisposable
     /// Sets the pick of one question. On a single question an option starts the countdown anew and 其他 stops it; option 1
     /// of a local Merge card has none, its card asks for the confirmation (undo-scope).
     /// </summary>
-    public void Pick(string requestId, int question, QuestionPick pick)
+    /// <returns>The pick as the hub will have it; null when it takes none any more.</returns>
+    public QuestionPick? Pick(string requestId, int question, QuestionPick pick)
     {
         ArgumentNullException.ThrowIfNull(pick);
         if (QuestionsOf(requestId) is not { } questions || question < 0 || question >= questions.Count || IsSent(requestId))
         {
-            return;
+            return null;
         }
 
         var kept = Fitting(questions[question], pick);
@@ -85,6 +86,7 @@ public sealed class QuestionDesk : IDisposable
                 Countdown = countsDown ? new SendCountdown(_time.GetUtcNow() + Delay, IsHeld(requestId) ? Delay : null) : null,
             };
         });
+        return kept;
     }
 
     /// <summary>復原: stops the countdown and takes back the pick.</summary>

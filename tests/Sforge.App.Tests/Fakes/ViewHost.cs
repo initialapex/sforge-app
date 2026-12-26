@@ -37,6 +37,12 @@ public sealed class ViewHost : IDisposable
         foreach (var routed in new[] { Keyboard.PreviewKeyDownEvent, Keyboard.KeyDownEvent })
         {
             var args = new KeyEventArgs(new FakeKeyboard(modifiers, isRepeat ? key : null), source, 0, key) { RoutedEvent = routed };
+            if (modifiers.HasFlag(ModifierKeys.Alt))
+            {
+                // WPF reports a key with Alt as Key.System, and the key itself as SystemKey.
+                typeof(KeyEventArgs).GetMethod("MarkSystem", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(args, null);
+            }
+
             if (isRepeat)
             {
                 typeof(KeyEventArgs).GetMethod("SetRepeat", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(args, [true]);
@@ -93,6 +99,7 @@ public sealed class ViewHost : IDisposable
             key == held
             || (key is Key.LeftCtrl && modifiers.HasFlag(ModifierKeys.Control))
             || (key is Key.LeftShift && modifiers.HasFlag(ModifierKeys.Shift))
+            || (key is Key.LeftAlt && modifiers.HasFlag(ModifierKeys.Alt))
                 ? KeyStates.Down : KeyStates.None;
     }
 }

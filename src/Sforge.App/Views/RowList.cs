@@ -10,7 +10,8 @@ namespace Sforge.App.Views;
 /// A list of rows that open something, as one Tab stop: the arrows, Home and End move between the rows, and Enter presses
 /// the one with the focus. The first button of the item template is the row. A row may show more buttons, its actions:
 /// Right goes through them and Left back, and the other keys move between the rows from there too. A list in the row is on
-/// that way as well; the other keys scroll it.
+/// that way as well; the other keys scroll it. The keys in the card of an expanded row are the card's: Tab goes from the row
+/// into it, through its controls, and then out of the list; Shift+Tab goes back to the row.
 /// </summary>
 public sealed class RowList : KeptItemsControl
 {
@@ -37,7 +38,18 @@ public sealed class RowList : KeptItemsControl
     {
         base.OnPreviewKeyDown(e);
         var at = FocusedIndex();
-        if (e.Handled || at < 0 || Keyboard.Modifiers != ModifierKeys.None)
+        if (!e.Handled && e.Key == Key.Tab && at >= 0)
+        {
+            e.Handled = e.KeyboardDevice.Modifiers switch
+            {
+                ModifierKeys.None => InPlaceCard.Around(e.OriginalSource) is null && CardAt(at)?.MoveFocus(new TraversalRequest(FocusNavigationDirection.First)) == true,
+                ModifierKeys.Shift => InPlaceCard.Around(e.OriginalSource) is { } card && (card.MoveBack() || ButtonAt(at)?.Focus() == true),
+                _ => false,
+            };
+            return;
+        }
+
+        if (e.Handled || at < 0 || Keyboard.Modifiers != ModifierKeys.None || InPlaceCard.Around(e.OriginalSource) is not null)
         {
             return;
         }
@@ -105,6 +117,9 @@ public sealed class RowList : KeptItemsControl
     }
 
     private Button? ButtonAt(int index) => ButtonsAt(index).FirstOrDefault();
+
+    private InPlaceCard? CardAt(int index) =>
+        ItemContainerGenerator.ContainerFromIndex(index) is { } container ? InPlaceCard.Below(container) : null;
 
     private IEnumerable<Button> ActionsAt(int index) => ButtonsAt(index).Skip(1).Where(IsStop);
 

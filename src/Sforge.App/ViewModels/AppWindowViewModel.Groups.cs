@@ -20,6 +20,7 @@ public partial class AppWindowViewModel
     // True once a repository of the open group was entered: Back and Cancel then return to it, not to the start screen.
     private bool _isInGroup;
     private bool _pagesHooked;
+    private bool _detailHooked;
 
     /// <summary>The open repository group; null when a single repository is open.</summary>
     public RepositoryGroup? Group => groups?.Open.Current;
@@ -93,6 +94,27 @@ public partial class AppWindowViewModel
     /// <summary>F5 on 總覽.</summary>
     [RelayCommand(CanExecute = nameof(CanRefreshOverview))]
     private void RefreshOverview() => groups!.Overview.RefreshCommand.Execute(null);
+
+    /// <summary>
+    /// F8, 下一件等你: on the detail page the next matter opens, in its repository; on 總覽 and the workspace list the focus goes
+    /// to the next row that waits, which stays collapsed (next-key, f8-on-lists decisions).
+    /// </summary>
+    [RelayCommand]
+    private void NextWaiting()
+    {
+        switch (Shell.CurrentViewModel)
+        {
+            case OverviewViewModel overview:
+                overview.InPlace?.RequestNext();
+                break;
+            case WorkspacesViewModel workspaces:
+                workspaces.InPlace?.RequestNext();
+                break;
+            case WorkspaceDetailViewModel detail when IsShellVisible:
+                detail.OpenNextCommand.Execute(null);
+                break;
+        }
+    }
 
     private bool CanRefreshOverview() => IsShellVisible && Shell.CurrentViewModel is OverviewViewModel { RefreshCommand.IsRunning: false };
 
@@ -350,6 +372,39 @@ public partial class AppWindowViewModel
                 FillGroupMenu(menu);
             }
         };
+    }
+
+    // 下一件等你 of the detail page may be in another repository, and a page opened from no list goes by the workspaces.
+    private void HookDetail()
+    {
+        if (_detailHooked || groups?.Detail is not { } detail)
+        {
+            return;
+        }
+
+        _detailHooked = true;
+        detail.List = groups.Workspaces?.InPlace;
+        detail.OpenRequested += (_, target) => _ = OpenNextAsync(detail, target);
+    }
+
+    // The page before had the focus: it goes to the title of what waits here, where Enter presses nothing. A failed agent, or
+    // checks without an agent, have no card: the status banner says what waits.
+    private async Task OpenNextAsync(WorkspaceDetailViewModel detail, OverviewTarget target)
+    {
+        await OpenAsync(target).ConfigureAwait(true);
+        RequestTitleFocus(target, detail.WaitCard.Item?.Matter ?? "banner");
+    }
+
+    // Opens the target as a click on its row does.
+    private Task OpenAsync(OverviewTarget target)
+    {
+        if (Group is not null)
+        {
+            return SwitchAsync(target.Repository, target);
+        }
+
+        ShowTarget(target);
+        return Task.CompletedTask;
     }
 
     private void ShowGroupEditor(RepositoryGroup? group)

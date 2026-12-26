@@ -8,19 +8,21 @@ the app is as before: no 總覽, no group part in the menu.
 - Start screen: 專案組 above 最近開過的; a row opens the group at its last repository (the first whose folder exists when
   that one is gone), the pencil edits it. The editor needs a name and two git repositories; a missing folder stays in the
   group until it is located again or removed. Delete asks once and deletes the list only.
-- 總覽 (`NavOverview`, Ctrl+0, first in the rail, no chat panel): a card per repository (件等你, workspaces, issues), what agents
-  can read, 工作 and Issues (newest first; the first 6). 工作 is one list with one row per workspace: those that wait first and
+- 總覽 (`NavOverview`, Ctrl+0, first in the rail, no chat panel): one line with the title (what the page is for in its tooltip), a label per repository (its
+  name, 目前, 件等你; workspaces and issues in the tooltip) and 重新整理, then 工作 and Issues (newest first; the first 6), and at the foot what
+  agents can read and 編輯專案組. 工作 is one list with one row per workspace: those that wait first and
   tinted, with the reason, 另有 … for the rest and 已等 … ([waiting.md](waiting.md)), merged ones last of them and green; then those whose
   agent stopped (neutral, with the end of its text and 不用處理), running and idle. The rows do not move while the list is in use. A waiting chat without a workspace (對話 · 沒有工作區) and a new task have a row too. 再顯示 N 個 folds only running and
-  idle rows (the first 8 show). A row switches to its repository and opens where its matter is handled. On the row, for its own
+  idle rows (the first 8 show). A row whose matter has a card expands in its place ([in-place.md](in-place.md)); any other, and 開啟工作區 of every row, switches to its
+  repository and opens where the matter is handled. On the row, for its own
   repository and without switching: 收尾 with its confirmation, 重新啟動 agent, 不用處理, and 「開啟 PR #n ↗」 / 「開啟 MR !n ↗」 of a
   PR / MR card or of a PR that is not merged yet, which only opens the web page; a working agent's last sentence
   (`OverviewLastLineButton-<r>-<id>`) opens the detail page with the chat. Keys: a list is one Tab stop; the arrows move between the rows, Right goes to a
   row's buttons and Left back. F5 or 重新整理 reads everything again.
 - 工作區 shows every repository of the group in its own section, and 已結束 those of all of them ([workspaces.md](workspaces.md)).
-- A card that cannot be read says why: no `.sforge.json` -> its environment check (Back returns to 總覽); folder gone ->
-  the editor.
-- Switch: the title bar's menu, a card, or Ctrl+1 to 9 in the group's order, also from the chat web page. The page stays;
+- A repository that cannot be read has a line below the labels with the reason, the path and a button: no `.sforge.json` -> its
+  environment check (Back returns to 總覽); folder gone -> the editor.
+- Switch: the title bar's menu, a label, or Ctrl+1 to 9 in the group's order, also from the chat web page. The page stays;
   a detail page falls back to its list. A repository whose check was ok in this run is not checked again. What is typed
   or picked and not sent (chat text, new task, new issue, decisions) stays in its repository; an action that still runs
   ends in the repository it started in.
@@ -41,14 +43,15 @@ the app is as before: no 總覽, no group part in the menu.
 | `GroupEditorName`, `GroupEditorNameError`, `GroupEditorRepos`, `GroupEditorUp<i>`, `GroupEditorDown<i>`, `GroupEditorRemove<i>`, `GroupEditorLocate<i>`, `GroupEditorRepoMissing<i>`, `GroupEditorReposError` | Editor: name and list |
 | `GroupEditorAdd-<r>`, `GroupEditorPick`, `GroupEditorPickError`, `GroupEditorAgentRead` | Editor: add, and the switch for the agents |
 | `GroupEditorSave`, `GroupEditorSaveError`, `GroupEditorCancel`, `GroupEditorBack`, `GroupEditorDelete`, `GroupEditorDeleteConfirm`, `GroupEditorDeleteCancel` | Editor: end |
-| `NavOverview`, `NavOverviewCount`, `OverviewPage`, `OverviewRefresh`, `OverviewRefreshText`, `OverviewAgentReads`, `OverviewEditGroup`, `OverviewLead`, `OverviewRepos` | 總覽 |
-| `OverviewRepo-<r>`, `OverviewRepoState-<r>`, `OverviewCurrent` | Cards |
+| `NavOverview`, `NavOverviewCount`, `OverviewPage`, `OverviewRefresh`, `OverviewRefreshText`, `OverviewAgentReads`, `OverviewEditGroup`, `OverviewRepos` | 總覽 |
+| `OverviewRepo-<r>`, `OverviewRepoState-<r>`, `OverviewCurrent` | Labels |
+| `OverviewRepoError-<r>`, `OverviewRepoFix-<r>` | Why one cannot be read, and the button that repairs it |
 | `OverviewWorkspace-<r>-<id>`, `OverviewChat-<r>-<session>`, `OverviewPending-<r>-<session>`, `OverviewIssue-<r>-<number>` | Rows |
 | `Overview{Workspace,Chat,Pending}{Reason,Other}-<r>-<id or session>` | A row's reason and 另有 … |
 | `OverviewLastText-<r>-<id or session>`, `OverviewTime-<r>-<id or session>` | The end of what a stopped agent said, or its usage limit; 已等 … or 最後更新 … |
 | `OverviewApplyOrder` | 順序有更新 beside 工作, only while a list in use hides a new order |
 | `Overview{OpenPr,Dismiss,Restart,RestartError,Close,CloseError}-<r>-<id or session>` | The buttons of a row and its errors; the question of 收尾: [close.md](close.md) |
-| `Overview{Workspaces,Issues}{Title,Count,Note,List,Loading,Empty,More}`, `OverviewWaitingCount`, `OverviewNothingWaiting`, `OverviewIssuesError` | The two lists; N 件等你 beside 工作, and ✓ 沒有事等你 (neither while an agent only stopped; the card of its repository then says N 件停下來了). `OverviewIssuesEmpty` only when every repository was read, `OverviewIssuesCount` when at least one was |
+| `Overview{Workspaces,Issues}{Title,Count,Note,List,Loading,Empty,More}`, `OverviewWaitingCount`, `OverviewNothingWaiting`, `OverviewIssuesError` | The two lists; N 件等你 beside 工作, and ✓ 沒有事等你 (neither while an agent only stopped; the label of its repository then says N 件停下來了). `OverviewIssuesEmpty` only when every repository was read, `OverviewIssuesCount` when at least one was |
 | `RepoMenuGroupName`, `RepoMenuRepo-<r>`, `RepoMenuAgentReads`, `RepoMenuEditGroup` | Title bar menu, with a group only |
 
 ## Driving notes
@@ -86,12 +89,15 @@ clicked.
 ### overview.one-row, overview.order, overview.chat-row, overview.row-actions, overview.open-row, overview.states  [auto]
 - `dotnet test -c Release --filter "AC=<case id>"` (OneListOverviewTests, OneListViewTests, WorkRowsTests, WorkRowsOfInboxTests).
 
+### overview-top.labels  [auto]
+- `dotnet test -c Release --filter "AC=overview-top.labels"` (OverviewTopTests).
+
 ### overview-one-list.live-group  [agent]
 - Preconditions: the group fixture above, entered.
 - Steps:
   1. The page is 總覽; `OverviewWaitingCount` 8 件等你, `NavOverviewCount` 8, both `OverviewRepoState-<r>` 4 件等你; 8 rows
      in `OverviewWorkspacesList`: C, A, B, D of the two repositories in this order; no `NavInbox`, no `NavWorkspacesCount`.
-  2. `OverviewWorkspace-beta/repo-<B>`, then `CheckEnter` -> `TopBarRepoName` beta/repo, `DetailRepo` beta/repo, 驗收 selected.
+  2. `OverviewOpen-beta/repo-<B>`, then `CheckEnter` -> `TopBarRepoName` beta/repo, `DetailRepo` beta/repo, 驗收 selected.
   3. `sforge verify record settings.theme-switch PASS --by developer --evidence fixture` in beta's B -> `NavOverviewCount` 7.
   4. `NavOverview`, `OverviewWorkspace-alpha/repo-<A>` -> alpha/repo, 規格 selected, `NowText` 等你決定 2 項.
   5. `NavOverview`, `OverviewWorkspace-beta/repo-<D>` -> beta/repo; `DetailClose`, `DetailCloseConfirm` -> within 5 s

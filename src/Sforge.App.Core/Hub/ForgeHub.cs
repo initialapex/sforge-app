@@ -47,7 +47,7 @@ public static class HubReducer
             ChatEventReceived { Event: TurnCompleted } => EndTurn(state, input),
             MessageSent or ChatEventReceived or SessionRestored or AgentPauseDismissed => TranscriptReducer.Apply(state, input),
             AgentFailureDismissed or ChatHidden or PendingTaskRemoved or TaskDispatched or MergesChecked or MergeCheckFailed
-                or QuestionDraftSet or QuestionDraftEdited or CancelledQuestionsDismissed => InboxReducer.Apply(state, input),
+                or QuestionDraftSet or QuestionDraftEdited or DenyReasonSet or CancelledQuestionsDismissed => InboxReducer.Apply(state, input),
             DraftInput draft => ApplyDraft(state, draft),
             ChatDeleted deleted => DeleteChat(state, deleted),
             TerminalSubagentsRead read => SetTerminalSubagents(state, read),
@@ -309,7 +309,7 @@ public static class HubReducer
         }
 
         var gone = state.Permissions.Where(p => p.Ask.SessionId == sessionId).ToList();
-        (state, var drafts) = InboxReducer.DropQuestionDrafts(state, gone, withdrawn: false, deleted.At);
+        (state, var drafts) = InboxReducer.DropDrafts(state, gone, withdrawn: false, deleted.At);
         return (
             state with
             {

@@ -21,6 +21,7 @@ namespace Sforge.App.Core.Bridge;
 [JsonDerivedType(typeof(SendMessage), "send")]
 [JsonDerivedType(typeof(StopTurnMessage), "stop")]
 [JsonDerivedType(typeof(AnswerMessage), "answer")]
+[JsonDerivedType(typeof(DenyReasonMessage), "deny-reason")]
 [JsonDerivedType(typeof(AskAnswerMessage), "ask-answer")]
 [JsonDerivedType(typeof(AskPickMessage), "ask-pick")]
 [JsonDerivedType(typeof(AskUndoMessage), "ask-undo")]
