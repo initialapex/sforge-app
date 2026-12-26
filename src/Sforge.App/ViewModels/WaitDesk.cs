@@ -100,7 +100,10 @@ public sealed class WaitDesk
         var error = prompt is null ? Localizer.Get("inPlace.notHere")
             : (prompt.Ask.Questions is null ? Sessions?.AnswerPermission(requestId, answer) : Questions?.Answer(requestId, answer)) == true ? null
             : Localizer.Get("ask.notReceived");
-        ShowError(new WaitKey(home.Repository, workspaceId, sessionId), error);
+
+        // One that was gone already says so on its card (refused-in-hub).
+        var isRefused = error is not null && home.State?.Refused.Any(p => p.Ask.RequestId == requestId) == true;
+        ShowError(new WaitKey(home.Repository, workspaceId, sessionId), isRefused ? null : error);
         return error;
     }
 
@@ -126,6 +129,9 @@ public sealed class WaitDesk
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>Nothing waits there any more, so nothing has to be sent again.</summary>
+    internal void ForgetError(WaitKey key) => _errors.Remove(key);
+
     /// <summary>The reply that is typed there; empty when none is.</summary>
     internal string ReplyAt(WaitKey key) => _replies.GetValueOrDefault(key) ?? string.Empty;
 
@@ -144,6 +150,10 @@ public sealed class WaitDesk
     /// <summary>The app's session whose prompts and stops belong there.</summary>
     internal static AgentSessionInfo? SessionAt(HubState state, string? workspaceId, Guid? sessionId) =>
         workspaceId is not null ? WorkspaceSessions.Find(state, workspaceId) : state.Sessions.FirstOrDefault(s => s.SessionId == sessionId);
+
+    /// <summary>Why the last message did not reach the agent.</summary>
+    internal string ReasonAt(RepositoryHome home, string? id) =>
+        id is null ? Localizer.Get("inbox.send.noAnswer") : DecisionGroupViewModel.FailureReason(home, id, Localizer);
 
     /// <summary>無法送出：… when the agent did not get the message; null when it did.</summary>
     internal async Task<string?> SendAsync(RepositoryHome home, string id, string text) =>

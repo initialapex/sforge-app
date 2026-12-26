@@ -130,17 +130,6 @@ public partial class WorkspaceDetailView : UserControl
     }
 
     // A click on the last output selects text or does nothing; the banner behind it would open the conversation.
-    private void OnFailureMouseDown(object sender, MouseButtonEventArgs e) => e.Handled = true;
-
-    // The end of the output is what was written last.
-    private void OnFailureOutputShown(object sender, DependencyPropertyChangedEventArgs e)
-    {
-        if (e.NewValue is true && sender is TextBox output)
-        {
-            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, output.ScrollToEnd);
-        }
-    }
-
     // 開始驗收 (start-button decision): the card itself takes the focus, not 通過, so another Enter judges nothing. It
     // flashes, because it may have the focus already.
     private void OnFocusCheck(object? sender, ManualCheckCardViewModel? card) =>

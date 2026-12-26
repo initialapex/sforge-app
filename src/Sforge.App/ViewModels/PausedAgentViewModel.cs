@@ -72,7 +72,8 @@ public sealed partial class PausedAgentViewModel : ObservableObject
     internal bool HoldsReply => SendCommand.IsRunning || (ErrorText is not null && CanSend);
 
     /// <summary>Shows <paramref name="pause"/>; the reply being typed stays, also over the next stop.</summary>
-    internal void Show(AgentPause pause)
+    /// <param name="isExpanded">True where the developer asked for the text: all of it shows.</param>
+    internal void Show(AgentPause pause, bool isExpanded = false)
     {
         if (_pause == pause)
         {
@@ -80,7 +81,7 @@ public sealed partial class PausedAgentViewModel : ObservableObject
         }
 
         _pause = pause;
-        IsExpanded = false;
+        IsExpanded = isExpanded;
 
         // Claude's own English text says the same as the limit does (screens decision).
         var text = pause.Limit is null && !string.IsNullOrWhiteSpace(pause.Text) ? pause.Text.Trim() : null;
@@ -97,6 +98,9 @@ public sealed partial class PausedAgentViewModel : ObservableObject
             IsConfirming = false;
         }
     }
+
+    /// <summary>The reply that was sent last; empty before that.</summary>
+    internal string SentText { get; private set; } = string.Empty;
 
     [RelayCommand]
     private void Toggle() => IsExpanded = !IsExpanded;
@@ -115,7 +119,7 @@ public sealed partial class PausedAgentViewModel : ObservableObject
 
         IsConfirming = false;
         ErrorText = null;
-        var reply = ReplyText;
+        var reply = SentText = ReplyText;
         var error = await _send(reply.Trim()).ConfigureAwait(true);
         if (error is not null)
         {

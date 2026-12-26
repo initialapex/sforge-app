@@ -933,6 +933,20 @@ public static class Strings
         ("waitCard.sent",        "上一題已送出：{0}",                  "Sent: {0}"),
         ("waitCard.sendError",   "沒有送出：{0}。答案還在，可以再送一次。", "Not sent: {0}. Your answers are kept; send them again."),
         ("waitCard.comments",    "規格分頁有 {0} 則留言還沒送出，這次只送答案。", "{0} comment on the Spec tab is not sent; this sends only the answers.|{0} comments on the Spec tab are not sent; this sends only the answers."),
+
+        // The rows that expand in place (expand-in-place decision).
+        ("inPlace.notHere",      "這件事不在這個工作區等",             "it does not wait in this workspace"),
+        ("inPlace.handled",      "這件事已在別處處理。",               "This was handled elsewhere."),
+        ("inPlace.handledWith",  "已在別處回答：{0}",                  "Answered elsewhere: {0}"),
+        ("inPlace.stop",         "。",                                 "."),
+        ("inPlace.kept",         "你打的字還在，可以選取複製：",       "What you typed is still here to copy:"),
+        ("inPlace.next",         "到下一件",                           "Go on"),
+        ("inPlace.draft",        "有草稿",                             "Draft"),
+        ("inPlace.sent",         "已送出",                             "Sent"),
+        ("inPlace.sentText",     "已送出：{0}",                        "Sent: {0}"),
+        ("inPlace.openWorkspace", "開啟工作區",                        "Open workspace"),
+        ("inPlace.openChat",     "開啟對話",                           "Open chat"),
+
         ("detailCard.openPr",    "開啟 PR #{0} ↗",                     "Open PR #{0} ↗"),
         ("detailCard.openMr",    "開啟 MR !{0} ↗",                     "Open MR !{0} ↗"),
         ("detailCard.autoNote.github", "在 GitHub 合併後不用回來點：app 看到合併，會替你選「{0}」。", "No need to come back after you merge on GitHub: once the app sees the merge, it picks \"{0}\" for you."),

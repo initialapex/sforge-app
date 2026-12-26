@@ -10,7 +10,7 @@ namespace Sforge.App.Views;
 /// A list of rows that open something, as one Tab stop: the arrows, Home and End move between the rows, and Enter presses
 /// the one with the focus. The first button of the item template is the row. A row may show more buttons, its actions:
 /// Right goes through them and Left back, and the other keys move between the rows from there too. A list in the row is on
-/// that way as well; the other keys scroll it.
+/// that way as well; the other keys scroll it. The keys in the card of an expanded row are the card's.
 /// </summary>
 public sealed class RowList : KeptItemsControl
 {
@@ -37,7 +37,7 @@ public sealed class RowList : KeptItemsControl
     {
         base.OnPreviewKeyDown(e);
         var at = FocusedIndex();
-        if (e.Handled || at < 0 || Keyboard.Modifiers != ModifierKeys.None)
+        if (e.Handled || at < 0 || Keyboard.Modifiers != ModifierKeys.None || InPlaceCard.Around(e.OriginalSource) is not null)
         {
             return;
         }

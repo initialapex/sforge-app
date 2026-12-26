@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Windows;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Threading;
 
@@ -34,6 +35,15 @@ internal sealed class ListUse<TPage>
         // The list handles the arrow keys itself.
         list.AddHandler(Keyboard.PreviewKeyDownEvent, new KeyEventHandler((_, _) => OnPressed()), handledEventsToo: true);
         list.AddHandler(Mouse.PreviewMouseDownEvent, new MouseButtonEventHandler((_, _) => OnPressed()), handledEventsToo: true);
+
+        // UI Automation presses without either.
+        list.AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler((_, _) =>
+        {
+            if (list.IsKeyboardFocusWithin)
+            {
+                OnPressed();
+            }
+        }), handledEventsToo: true);
         list.IsKeyboardFocusWithinChanged += OnFocusWithinChanged;
         list.IsVisibleChanged += (_, e) =>
         {

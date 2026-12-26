@@ -89,7 +89,7 @@ public sealed class ManualCheckDesk
     {
         ArgumentException.ThrowIfNullOrEmpty(workspaceId);
         repository ??= Hub.State.RepositoryPath;
-        var checks = _checks.FirstOrDefault(c => c.WorkspaceId == workspaceId && RepositoryPaths.Same(c.Repository, repository));
+        var checks = Find(repository, workspaceId);
         if (checks is null)
         {
             checks = new ManualChecksViewModel(this, new RepositoryHome(Hub, repository), workspaceId);
@@ -98,6 +98,10 @@ public sealed class ManualCheckDesk
 
         return checks;
     }
+
+    /// <summary>The same when somebody looked at them in this run; null otherwise.</summary>
+    internal ManualChecksViewModel? Find(string? repository, string workspaceId) =>
+        _checks.FirstOrDefault(c => c.WorkspaceId == workspaceId && RepositoryPaths.Same(c.Repository, repository));
 
     /// <summary>
     /// The window went to the tray, or the app ends when <paramref name="isEnd"/>: every pending verdict is written;

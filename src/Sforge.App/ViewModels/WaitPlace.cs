@@ -30,6 +30,9 @@ public sealed partial class WaitPlace : ObservableObject
     private RepositoryHome _home;
     private string? _workspaceId;
 
+    // Of a chat or a new task, which has no workspace.
+    private Guid? _sessionId;
+
     // The reply box: it outlives the stop it was made for, so what is typed is never lost to a change.
     private PausedAgentViewModel? _reply;
 
@@ -46,11 +49,17 @@ public sealed partial class WaitPlace : ObservableObject
     // The Open entries to answer on the card; null while there are none, or while a review stop is what waits.
     private OpenAnswersViewModel? _openAnswers;
 
-    // How many review stops wait, and the manual cases as one: what waits beside the card's own items.
+    // How many review stops wait, and the manual cases as one where the card does not show them: what waits beside the
+    // card's own items.
     private int _waitingElsewhere;
+
+    // The manual cases as an item of the card; null on the detail page, whose 驗收 tab has them.
+    private ManualChecksItem? _manual;
 
     // What was sent from the Open entries of the card, and when: the hub's receipts are those of prompts.
     private (ReceiptViewModel Receipt, DateTimeOffset At)? _openReceipt;
+
+    private bool _isReplyTypedHere;
 
     /// <param name="refresh">Gives the snapshot again: a usage limit has reset.</param>
     /// <param name="tell">Says a send that failed after the developer went somewhere else.</param>
@@ -66,6 +75,12 @@ public sealed partial class WaitPlace : ObservableObject
         _lineCountdowns = desk.Questions is { } questions ? new Countdowns(questions, _hub, _time, _localizer) : null;
         WaitCard = new WaitCardViewModel(_localizer);
     }
+
+    /// <summary>Leaves out of what waits, most urgent first, what the card must not show now; null shows the first.</summary>
+    internal Func<IReadOnlyList<IWaitItem>, IReadOnlyList<IWaitItem>>? Choose { get; init; }
+
+    /// <summary>Hears that the developer does something here that ends what waits, and that it did not work.</summary>
+    internal Action<bool>? Acted { get; init; }
 
     /// <summary>
     /// The prompts that the app's session waits on, oldest first (card-place, card-scope, permission-in-workshop).
@@ -95,22 +110,29 @@ public sealed partial class WaitPlace : ObservableObject
     private DecisionGroupViewModel? _openGroup;
 
     /// <summary>The developer goes to a workspace: nothing that comes with its first content arrives by itself.</summary>
-    internal void Open(RepositoryHome home, string workspaceId)
+    internal void Open(RepositoryHome home, string? workspaceId, Guid? sessionId = null)
     {
-        if (!IsAt(home, workspaceId))
+        if (!IsAt(home, workspaceId) || _sessionId != sessionId)
         {
+            // A reply that was typed on the page does not outlive the page's change to another workspace; one of a row does.
+            if (_isReplyTypedHere && !IsRow && _workspaceId is not null)
+            {
+                _desk.KeepReply(Key, string.Empty);
+            }
+
             Paused = _reply = null;
+            _isReplyTypedHere = false;
             _openReceipt = null;
         }
 
-        (_home, _workspaceId) = (home, workspaceId);
+        (_home, _workspaceId, _sessionId) = (home, workspaceId, sessionId);
         _isOpening = true;
     }
 
     /// <summary>Nothing is shown any more.</summary>
     internal void Close()
     {
-        _workspaceId = null;
+        (_workspaceId, _sessionId) = (null, null);
         Clear();
     }
 
@@ -124,6 +146,7 @@ public sealed partial class WaitPlace : ObservableObject
         AgentCards.Clear();
         CancelledCards.Clear();
         _openAnswers = null;
+        _manual = null;
         _waitingElsewhere = 0;
         WaitCard.Clear();
         Receipt = null;
@@ -135,10 +158,34 @@ public sealed partial class WaitPlace : ObservableObject
     internal void Update(HubState state, WorkspaceInfo workspace, WorkspaceAttention attention, ReqView req, int comments)
     {
         OpenGroup = OpenGroupOf(state, workspace, attention, req.Open);
-        ShowPaused(attention);
+        ShowPaused(attention.Pause, attention.Rule);
         ShowFailure(state, attention.Rule is AttentionRule.Failed or AttentionRule.Paused ? WorkspaceSessions.Find(state, workspace.Id) : null);
         _openAnswers = OpenAnswersOf(state, workspace, attention, req, comments);
         _waitingElsewhere = attention.Stops.Count + (attention.ManualCases > 0 ? 1 : 0);
+        ShowCards(state, workspace, req);
+        _isOpening = false;
+    }
+
+    /// <summary>The same for a row of a list, which may have no workspace.</summary>
+    /// <param name="manual">The manual cases, when they wait.</param>
+    /// <param name="comments">As above; asked for only when it shows.</param>
+    internal void Update(HubState state, WorkRow row, ManualChecksItem? manual, Func<int> comments)
+    {
+        var workspace = row.WorkspaceId is null ? null : state.Workspaces.FirstOrDefault(w => w.Id == row.WorkspaceId);
+        var req = workspace is null ? null : state.Details.GetValueOrDefault(workspace.Id)?.Req;
+        var attention = row.Attention;
+        var rule = attention?.Rule
+            ?? (row.Activity == SessionActivity.Failed ? AttentionRule.Failed
+                : row.IsWaiting ? AttentionRule.Prompt
+                : row.Activity == SessionActivity.Working ? AttentionRule.Working
+                : row.Pause is not null ? AttentionRule.Paused
+                : AttentionRule.Idle);
+        ShowPaused(row.Pause, rule);
+        ShowFailure(state, rule is AttentionRule.Failed or AttentionRule.Paused ? WaitDesk.SessionAt(state, _workspaceId, _sessionId) : null, showsStart: true);
+        OpenGroup = workspace is null || attention is null || req is null ? null : OpenGroupOf(state, workspace, attention, req.Open);
+        _openAnswers = OpenGroup is null ? null : OpenAnswersOf(state, workspace!, attention!, req!, comments());
+        _manual = manual;
+        _waitingElsewhere = attention?.Stops.Count ?? 0;
         ShowCards(state, workspace, req);
         _isOpening = false;
     }
@@ -160,7 +207,11 @@ public sealed partial class WaitPlace : ObservableObject
     }
 
     /// <summary>不用處理 of the stop: what was typed for it goes too.</summary>
-    internal void ForgetReply() => _reply = null;
+    internal void ForgetReply()
+    {
+        _reply = null;
+        _desk.KeepReply(Key, string.Empty);
+    }
 
     /// <summary>send-beside-terminal: the question before a message starts a second agent; null when none works there.</summary>
     internal string? OtherAgentQuestion() => _desk.OtherAgentQuestion(_home, _workspaceId);
@@ -181,27 +232,50 @@ public sealed partial class WaitPlace : ObservableObject
         };
     }
 
-    private bool IsAt(RepositoryHome home, string id) =>
+    // Where the row is that shows it.
+    private WaitKey Key => new(_home.Repository, _workspaceId, _sessionId);
+
+    // The replies to the agent of a row: a failure that comes after the row was collapsed is told on it.
+    private Func<string, Task<string?>> ReplierTo()
+    {
+        var (home, id, session, key) = (_home, _workspaceId, _sessionId, Key);
+        return async text =>
+        {
+            Acted?.Invoke(true);
+            _desk.ShowError(key, null);
+            var error = id is null ? await _desk.SendAsync(session!.Value, text).ConfigureAwait(true) : await _desk.SendAsync(home, id, text).ConfigureAwait(true);
+            if (error is not null)
+            {
+                Acted?.Invoke(false);
+                _desk.ShowError(key, _desk.ReasonAt(home, id));
+            }
+
+            return error;
+        };
+    }
+
+    private bool IsAt(RepositoryHome home, string? id) =>
         string.Equals(_workspaceId, id, StringComparison.Ordinal) && RepositoryPaths.Same(home.Repository, _home.Repository);
 
     // The strip of the stopped agent. It also stays over a reply that is on its way or did not get there: a start that
     // fails makes the agent failed, and the reply would go with the strip.
-    private void ShowPaused(WorkspaceAttention attention)
+    private void ShowPaused(AgentPause? stopped, AttentionRule rule)
     {
         StopWaitingForReset();
-        if (attention.Pause is not { } pause)
+        if (stopped is not { } pause)
         {
-            if (attention.Rule == AttentionRule.Working)
+            if (rule == AttentionRule.Working)
             {
                 _reply?.ForgetError();
             }
 
-            Paused = attention.Rule is AttentionRule.Failed or AttentionRule.Idle && _reply is { HoldsReply: true } ? _reply : null;
+            Paused = rule is AttentionRule.Failed or AttentionRule.Idle && _reply is { HoldsReply: true } ? _reply : null;
             return;
         }
 
-        _reply ??= new PausedAgentViewModel(_localizer, OtherAgentQuestion, SenderTo(_workspaceId!));
-        _reply.Show(pause);
+        _reply ??= NewReply();
+        _reply.ReplyText = _desk.ReplyAt(Key);
+        _reply.Show(pause, IsRow);
         Paused = _reply;
 
         // limit-after-reset: the page turns over by itself. A timer takes no more than some weeks, so a longer wait goes in steps.
@@ -211,6 +285,24 @@ public sealed partial class WaitPlace : ObservableObject
             _limitReset = _time.CreateTimer(_ => Post(_refresh), null, due, Timeout.InfiniteTimeSpan);
         }
     }
+
+    // What was typed for the same agent on another screen is in the box, and stays for the next one.
+    private PausedAgentViewModel NewReply()
+    {
+        var key = Key;
+        var reply = new PausedAgentViewModel(_localizer, OtherAgentQuestion, IsRow ? ReplierTo() : SenderTo(_workspaceId!)) { ReplyText = _desk.ReplyAt(key) };
+        reply.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(PausedAgentViewModel.ReplyText))
+            {
+                _isReplyTypedHere |= reply.ReplyText != _desk.ReplyAt(key);
+                _desk.KeepReply(key, reply.ReplyText);
+            }
+        };
+        return reply;
+    }
+
+    private bool IsRow => Choose is not null;
 
     private void StopWaitingForReset()
     {
@@ -232,7 +324,7 @@ public sealed partial class WaitPlace : ObservableObject
 
     // failure-places: below the banner of a failed agent. A restart that could not even start claude left no output of its
     // own, so what the agent left before stays; the error of the restart says what is new.
-    private void ShowFailure(HubState state, AgentSessionInfo? session)
+    private void ShowFailure(HubState state, AgentSessionInfo? session, bool showsStart = false)
     {
         (Guid, int, string?)? failed = null;
         if (session is { State: AgentSessionState.Failed })
@@ -242,6 +334,8 @@ public sealed partial class WaitPlace : ObservableObject
                 : state.Transcripts.GetValueOrDefault(session.SessionId)?.Entries.OfType<SessionFailedEntry>()
                     .LastOrDefault(e => !ConversationText.IsStartFailure(e.ExitCode, e.StdErrTail)) is { } before
                     ? (session.SessionId, before.ExitCode, before.StdErrTail)
+                    // A row has no banner that says why the start failed.
+                    : showsStart ? (session.SessionId, session.ExitCode ?? -1, session.StdErrTail)
                     : null;
         }
 
@@ -256,10 +350,11 @@ public sealed partial class WaitPlace : ObservableObject
 
     // The prompts that the app's session waits on, each kept while it waits so its reason box stays; then the receipt of
     // its last answered question. Beside them stay the cancelled ones, which wait for nothing (cancelled-leaves).
-    private void ShowCards(HubState state, WorkspaceInfo workspace, ReqView req)
+    private void ShowCards(HubState state, WorkspaceInfo? workspace, ReqView? req)
     {
-        var session = _desk.Sessions is null ? null : WorkspaceSessions.Find(state, workspace.Id);
-        Collections.Sync(CancelledCards, [.. CancelledQuestions.In(state, workspace.Id).Select(q =>
+        var session = _desk.Sessions is null ? null : WaitDesk.SessionAt(state, _workspaceId, _sessionId);
+        var cancelled = _workspaceId is { } id ? CancelledQuestions.In(state, id) : state.CancelledQuestions.Where(c => c.Ask.SessionId == _sessionId);
+        Collections.Sync(CancelledCards, [.. cancelled.Select(q =>
             CancelledCards.FirstOrDefault(c => c.RequestId == q.Ask.RequestId) ?? new CancelledQuestionsViewModel(q, _hub, _desk.Clipboard, _localizer, _time))]);
         if (session is null)
         {
@@ -269,16 +364,16 @@ public sealed partial class WaitPlace : ObservableObject
             return;
         }
 
-        var baseBranch = req.Frontmatter.GetValueOrDefault("base");
+        var baseBranch = req?.Frontmatter.GetValueOrDefault("base");
         var shown = AgentCards.ToDictionary(c => c.RequestId, StringComparer.Ordinal);
         List<AgentCardViewModel> cards = [];
         HashSet<object> changed = [];
         foreach (var pending in state.Permissions.Concat(state.Refused).Where(p => p.Ask.SessionId == session.SessionId).OrderBy(p => p.At))
         {
-            var item = new PermissionItem(pending, workspace.Id);
+            var item = new PermissionItem(pending, _workspaceId);
             var card = shown.GetValueOrDefault(pending.Ask.RequestId) ?? (pending.Ask.Questions is null
                 ? new PermissionItemViewModel(item, AnswererOf(pending.Ask.RequestId), _hub, _localizer, _time, DismissRefused)
-                : new QuestionItemViewModel(item, _desk.Questions!, _hub, _localizer, _time, new MergeTarget(workspace.Branch, baseBranch), _desk.Links));
+                : new QuestionItemViewModel(item, _desk.Questions!, _hub, _localizer, _time, new MergeTarget(workspace?.Branch, baseBranch), _desk.Links));
             card.TimeText = WorkspacesViewModel.Ago(_localizer, _time, pending.At);
             if (card is PermissionItemViewModel { IsRefused: false } prompt && state.Refused.Contains(pending))
             {
@@ -329,7 +424,12 @@ public sealed partial class WaitPlace : ObservableObject
             waiting.Add(open);
         }
 
-        WaitCard.Update(waiting, ended, _waitingElsewhere, changed, _isOpening);
+        if (_manual is { } manual)
+        {
+            waiting.Add(manual);
+        }
+
+        WaitCard.Update(Choose?.Invoke(waiting) ?? waiting, ended, _waitingElsewhere, changed, _isOpening);
         WaitCard.Countdown = WaitCard.Item is QuestionItemViewModel question ? _lineCountdowns?.Of(state, question.RequestId, "DetailBannerCountdown") : null;
         WaitCard.Sent = WaitCard.Item is null || Receipt is not { } receipt ? null
             : receipt.ByApp ? new SentLine(receipt.RequestId, receipt.TitleText)
@@ -364,8 +464,10 @@ public sealed partial class WaitPlace : ObservableObject
     {
         var home = _home;
         var group = new DecisionGroupViewModel(id, _hub, _desk.Folders, _localizer, _time, "DetailOpenCard");
-        return new OpenAnswersViewModel(group, _localizer, _time, text => _desk.DeliverAsync(home, id, text), OtherAgentQuestion, (answers, texts) =>
+        var key = Key;
+        return new OpenAnswersViewModel(group, _localizer, _time, DeliverAsync, OtherAgentQuestion, (answers, texts) =>
         {
+            Acted?.Invoke(true);
             var at = _time.GetUtcNow();
             if (IsAt(home, id))
             {
@@ -375,6 +477,17 @@ public sealed partial class WaitPlace : ObservableObject
 
             _hub.Apply(new DraftSent(id, answers, at) { Repository = home.Repository, Texts = texts });
         });
+
+        async Task<string?> DeliverAsync(string text)
+        {
+            var reason = await _desk.DeliverAsync(home, id, text).ConfigureAwait(true);
+            if (IsRow)
+            {
+                _desk.ShowError(key, reason);
+            }
+
+            return reason;
+        }
     }
 
     // The same group stays while the same workspace is shown, so its cards keep their controls.
@@ -398,8 +511,19 @@ public sealed partial class WaitPlace : ObservableObject
     // By the address of the card, whichever repository is the current one by then (action-address decision).
     private Action<PermissionAnswer> AnswererOf(string requestId)
     {
-        var (home, id) = (_home, _workspaceId);
-        return answer => _desk.Answer(home, id, null, requestId, answer);
+        var (home, id, session) = (_home, _workspaceId, _sessionId);
+        return answer =>
+        {
+            Acted?.Invoke(true);
+            if (_desk.Answer(home, id, session, requestId, answer) is { } error)
+            {
+                Acted?.Invoke(false);
+                if (IsRow && AgentCards.FirstOrDefault(c => c.RequestId == requestId) is PermissionItemViewModel { IsRefused: false } card)
+                {
+                    card.HintText = _localizer.Format("inbox.send.error", error);
+                }
+            }
+        };
     }
 
     // The cards whose options moved with it, though the developer did nothing.

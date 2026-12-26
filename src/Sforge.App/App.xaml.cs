@@ -474,7 +474,8 @@ public partial class App : Application
             sp.GetRequiredService<IFileSystem>(),
             sp.GetRequiredService<INotificationService>(),
             sp.GetRequiredService<IFolderOpener>(),
-            sp.GetRequiredService<QuestionDesk>()));
+            sp.GetRequiredService<QuestionDesk>(),
+            sp.GetRequiredService<WaitDesk>()));
         // The workspace detail (screen D) shows one workspace at a time and subscribes once, like the list. Its 規格
         // tab keeps line comments in the worktree's .sforge/review.json (feature F).
         services.AddSingleton<IReviewStore, ReviewStore>();
@@ -486,6 +487,19 @@ public partial class App : Application
         services.AddSingleton<ICheckHandoffStore, CheckHandoffStore>();
         services.AddSingleton<ICheckEvidence, CheckEvidence>();
         services.AddSingleton<ManualCheckDesk>();
+        // What waits, for every screen that handles it: the detail page and the rows of the two lists (shared-source).
+        services.AddSingleton(sp => new WaitDesk(
+            sp.GetRequiredService<ForgeHub>(),
+            sp.GetRequiredService<IAgentSessions>(),
+            sp.GetRequiredService<IConversations>(),
+            sp.GetRequiredService<QuestionDesk>(),
+            sp.GetRequiredService<IFolderOpener>(),
+            sp.GetRequiredService<Localizer>(),
+            sp.GetRequiredService<TimeProvider>(),
+            sp.GetRequiredService<ManualCheckDesk>(),
+            sp.GetRequiredService<IReviewStore>(),
+            sp.GetRequiredService<ILinkOpener>(),
+            sp.GetRequiredService<IClipboardService>()));
         // The 草圖 tab's sketches (.sforge/sketches), their PNG, and the capture of the mockup on screen (handoff-format,
         // mockup-host).
         services.AddSingleton<ISketchStore, SketchStore>();

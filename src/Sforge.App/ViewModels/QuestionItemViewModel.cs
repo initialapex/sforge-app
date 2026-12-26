@@ -36,6 +36,9 @@ public sealed partial class QuestionItemViewModel : AgentCardViewModel
 
     private QuestionDraft? _draft;
 
+    // True while a press on this card changes the draft.
+    private bool _isPicking;
+
     /// <summary>
     /// A PR / MR card adds 開啟 PR (via <paramref name="links"/>) and the auto-answer line. One single-select question
     /// sends its pick after the countdown (one-click), and a Merge card confirms option 1 with 確定合併到 the base of <paramref name="merge"/>, naming the merge of its branch
@@ -127,6 +130,9 @@ public sealed partial class QuestionItemViewModel : AgentCardViewModel
     /// <summary>送出回答.</summary>
     public string SendLabel { get; }
 
+    /// <summary>True once an answer goes out from this card: it was sent, or it counts down.</summary>
+    internal bool IsAnsweredHere { get; private set; }
+
     public IReadOnlyList<QuestionCardViewModel> Cards { get; }
 
     /// <summary>The PR, MR or Merge card the prompt is; null for any other question.</summary>
@@ -188,7 +194,7 @@ public sealed partial class QuestionItemViewModel : AgentCardViewModel
     {
         if (IsConfirming)
         {
-            _desk.Send(RequestId);
+            Send();
         }
     }
 
@@ -231,7 +237,11 @@ public sealed partial class QuestionItemViewModel : AgentCardViewModel
 
     // The item leaves once the hub resolves the request; a send that failed is in the draft, which Sync shows.
     [RelayCommand(CanExecute = nameof(CanSend))]
-    private void Send() => _desk.Send(RequestId);
+    private void Send()
+    {
+        IsAnsweredHere = true;
+        IsAnsweredHere = _desk.Send(RequestId);
+    }
 
     /// <summary>Shows the draft that the hub has now, and what became of its countdown and its send.</summary>
     /// <returns>True when the options moved without the developer: the text before the question was completed only now.</returns>
@@ -248,6 +258,7 @@ public sealed partial class QuestionItemViewModel : AgentCardViewModel
         var backgrounds = Cards.Select(c => c.BackgroundText).ToList();
         var background = Cards.Any(c => c.Content.Cause is null) ? QuestionBackground.Of(state, _sessionId, RequestId) : null;
         Countdown = _countdowns.Of(state, RequestId, "DetailQuestionCountdown");
+        IsAnsweredHere = Countdown is not null && (IsAnsweredHere || _isPicking);
         foreach (var (card, index) in Cards.Select((c, i) => (c, i)))
         {
             card.Sync(draft?.Picks[index] ?? QuestionPick.None, background, Countdown is not null);
@@ -279,8 +290,10 @@ public sealed partial class QuestionItemViewModel : AgentCardViewModel
     // The hub's answer comes back through the page; a pick that it did not take is taken back here.
     private void Pick(int question, QuestionPick pick)
     {
+        _isPicking = true;
         _desk.Pick(RequestId, question, pick);
         Sync(_hub.State);
+        _isPicking = false;
     }
 }
 

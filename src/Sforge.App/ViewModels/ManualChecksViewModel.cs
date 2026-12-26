@@ -105,6 +105,9 @@ public sealed partial class ManualChecksViewModel : ObservableObject
 
     internal ManualCheckDesk Desk => _desk;
 
+    /// <summary>How often the developer ended something here: a verdict that was written, or what the lead was told again.</summary>
+    internal int Acts { get; private set; }
+
     public CheckHandoffState HandoffState =>
         _cards.Any(c => !c.IsDecided) || _cards.Count == 0 || Head is null ? CheckHandoffState.Open
         : _isSending ? CheckHandoffState.Sending
@@ -172,10 +175,16 @@ public sealed partial class ManualChecksViewModel : ObservableObject
     public bool CanCopyHandoff => HandoffState is CheckHandoffState.Terminal or CheckHandoffState.TerminalIdle;
 
     [RelayCommand(CanExecute = nameof(CanRetryHandoff))]
-    private Task RetryHandoffAsync() => CanRetryHandoff ? TellAsync(startsAgent: false) : Task.CompletedTask;
+    private Task RetryHandoffAsync() => CanRetryHandoff ? TellAgainAsync(startsAgent: false) : Task.CompletedTask;
 
     [RelayCommand(CanExecute = nameof(CanStartAgent))]
-    private Task StartAgentAsync() => CanStartAgent ? TellAsync(startsAgent: true) : Task.CompletedTask;
+    private Task StartAgentAsync() => CanStartAgent ? TellAgainAsync(startsAgent: true) : Task.CompletedTask;
+
+    private Task TellAgainAsync(bool startsAgent)
+    {
+        Acts++;
+        return TellAsync(startsAgent);
+    }
 
     [RelayCommand(CanExecute = nameof(CanCopyHandoff))]
     private void CopyHandoff()
@@ -188,6 +197,7 @@ public sealed partial class ManualChecksViewModel : ObservableObject
         _copyFailed = !_desk.Clipboard.TrySetText(message);
         if (!_copyFailed)
         {
+            Acts++;
             _copiedAt = Head;
             _told = null;
             Settle();
@@ -244,6 +254,7 @@ public sealed partial class ManualChecksViewModel : ObservableObject
             switch (result)
             {
                 case { Status: CheckRecordStatus.Recorded }:
+                    Acts++;
                     _hasNews = true;
                     _copiedAt = null;
                     break;

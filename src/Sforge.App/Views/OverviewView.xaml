@@ -163,10 +163,12 @@
         <DataTemplate x:Key="WorkspaceRow" DataType="{x:Type views:RowHolder}">
             <Border Style="{StaticResource RowLineButFirst}">
                 <Border DataContext="{Binding Row}" Style="{StaticResource WorkRowTint}">
+                    <StackPanel>
                     <Grid>
                         <!-- The row's button comes first: RowList takes the first one as the row. The texts lie over it and let
                              the mouse through. -->
-                        <Button Style="{StaticResource WorkRowSurface}" Command="{Binding OpenCommand}" ToolTip="{Binding ToolTipText}"
+                        <Button Style="{StaticResource WorkRowSurface}" Command="{Binding PressCommand}" ToolTip="{Binding ToolTipText}"
+                                AutomationProperties.HelpText="{Binding InPlace.ActionText}"
                                 AutomationProperties.AutomationId="{Binding AutomationId}" AutomationProperties.Name="{Binding AccessibleName}" />
                         <Grid Margin="10,9,14,9" VerticalAlignment="Center">
                             <Grid.ColumnDefinitions>
@@ -174,6 +176,7 @@
                                 <ColumnDefinition Width="Auto" />
                                 <!-- As wide as the longest state of the list, so none is cut and the dots stay in line. -->
                                 <ColumnDefinition Width="Auto" MinWidth="118" SharedSizeGroup="WorkspaceState" />
+                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
@@ -213,6 +216,8 @@
                                            AutomationProperties.AutomationId="{Binding TimeAutomationId}" />
                             </StackPanel>
 
+                            <ContentPresenter Grid.Column="3" Content="{Binding}" ContentTemplate="{StaticResource WorkRowChevron}" />
+
                             <!-- Beside the text; on a line of their own in a narrow list. -->
                             <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource WorkRowButtons}" HorizontalAlignment="Right" VerticalAlignment="Center"
                                               Visibility="{Binding HasActions, Converter={StaticResource BooleanToVisibilityConverter}}">
@@ -222,7 +227,7 @@
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding IsNarrow, RelativeSource={RelativeSource AncestorType=views:RowList}}" Value="True">
                                                 <Setter Property="Grid.Column" Value="0" />
-                                                <Setter Property="Grid.ColumnSpan" Value="3" />
+                                                <Setter Property="Grid.ColumnSpan" Value="4" />
                                                 <Setter Property="Grid.Row" Value="1" />
                                                 <Setter Property="Margin" Value="0,6,0,0" />
                                             </DataTrigger>
@@ -231,9 +236,11 @@
                                 </ContentPresenter.Style>
                             </ContentPresenter>
 
-                            <ContentPresenter Grid.Row="2" Grid.ColumnSpan="3" Content="{Binding}" ContentTemplate="{StaticResource WorkRowStrips}" />
+                            <ContentPresenter Grid.Row="2" Grid.ColumnSpan="4" Content="{Binding}" ContentTemplate="{StaticResource WorkRowStrips}" />
                         </Grid>
                     </Grid>
+                    <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource WorkRowCard}" />
+                    </StackPanel>
                 </Border>
             </Border>
         </DataTemplate>
@@ -313,8 +320,9 @@
                 </Grid.RowDefinitions>
 
                 <StackPanel>
-                    <!-- 工作: every workspace once, what waits on top (overview-list). -->
-                    <DockPanel Margin="0,18,0,8" MinHeight="22">
+                    <!-- 工作: every workspace once, what waits on top (overview-list). As high as 順序有更新, so the rows stay
+                         where they are when it appears. -->
+                    <DockPanel Margin="0,18,0,8" MinHeight="24">
                         <TextBlock Style="{StaticResource SectionTitle}" Text="{Binding WorkspacesTitle}" AutomationProperties.AutomationId="OverviewWorkspacesTitle" />
                         <TextBlock Style="{StaticResource SectionCount}" Text="{Binding WorkspaceCount}"
                                    Visibility="{Binding LoadingText, Converter={StaticResource PresenceToVisibilityConverter}, ConverterParameter=Invert}"

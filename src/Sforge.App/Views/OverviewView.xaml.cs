@@ -22,7 +22,11 @@ public partial class OverviewView : UserControl
     {
         InitializeComponent();
         ListUse<OverviewViewModel>.Follow(WorkspaceList, (page, isInUse) => page.IsListInUse = isInUse);
+        InPlaceUse<OverviewViewModel>.Follow(WorkspaceList, page => page.InPlace, FocusRow);
     }
+
+    private bool FocusRow(string automationId) =>
+        WorkspaceList.FocusRow((WorkspaceList.Rows ?? []).ToList().FindIndex(r => r.AutomationId == automationId));
 
     private void OnSizeChanged(object sender, SizeChangedEventArgs e)
     {

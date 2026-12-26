@@ -20,6 +20,8 @@
             <views:SpecReview />
             <!-- The cards of the manual cases and the line about the lead (reusable-card decision). -->
             <ResourceDictionary Source="ManualCheckCards.xaml" />
+            <!-- The reply to an agent that stopped, and the output of one that failed. -->
+            <views:StoppedAgent />
             <ResourceDictionary Source="DetailSummary.xaml" />
         </ResourceDictionary.MergedDictionaries>
         <views:EqualsParameterConverter x:Key="EqualsParameter" />
@@ -739,46 +741,8 @@
                             </Border>
                         </GroupBox>
                         <!-- The agent that stopped: what it said last and a reply. No focus of its own: the developer may be reading elsewhere. -->
-                        <StackPanel DataContext="{Binding Paused}"
-                                    Visibility="{Binding DataContext.Paused, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource PresenceToVisibilityConverter}}">
-                            <Border Style="{StaticResource BannerStrip}" Visibility="{Binding Text, Converter={StaticResource PresenceToVisibilityConverter}}">
-                                <StackPanel>
-                                    <md:FoldedMarkdown x:Name="PausedText" Text="{Binding ShownText}" TailText="{Binding TailText}" IsTailCut="{Binding IsCut}" IsExpanded="{Binding IsExpanded}">
-                                        <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
-                                                      Focusable="{Binding IsExpanded}" IsTabStop="{Binding IsExpanded}"
-                                                      AutomationProperties.Name="{Binding Content.Text, RelativeSource={RelativeSource Self}}">
-                                            <TextBlock FontSize="14" TextWrapping="Wrap" Foreground="{DynamicResource App.Brush.Ink}"
-                                                       AutomationProperties.AutomationId="DetailPausedText" />
-                                        </ScrollViewer>
-                                    </md:FoldedMarkdown>
-                                    <Button Style="{StaticResource MaterialDesignFlatButton}" Height="24" Padding="6,0" Margin="-6,4,0,0" FontSize="12" HorizontalAlignment="Left"
-                                            Content="{Binding ToggleText}" Command="{Binding ToggleCommand}"
-                                            Visibility="{Binding IsCut, ElementName=PausedText, Converter={StaticResource BooleanToVisibilityConverter}}"
-                                            AutomationProperties.AutomationId="DetailPausedToggle" />
-                                </StackPanel>
-                            </Border>
-                            <Border Style="{StaticResource BannerStrip}" Background="Transparent" Padding="0">
-                                <DockPanel>
-                                    <Button DockPanel.Dock="Right" Style="{StaticResource MaterialDesignRaisedButton}" Height="36" Padding="16,0" Margin="8,0,8,0" VerticalAlignment="Bottom"
-                                            Content="{Binding SendLabel}" Command="{Binding SendCommand}"
-                                            AutomationProperties.AutomationId="DetailPausedSend" />
-                                    <TextBox Style="{StaticResource MaterialDesignOutlinedTextBox}" FontSize="14" Padding="10,7" MinHeight="36" MaxHeight="120"
-                                             AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="{DynamicResource App.Brush.Surface}"
-                                             materialDesign:HintAssist.Hint="{Binding ReplyHint}" materialDesign:HintAssist.IsFloating="False"
-                                             Text="{Binding ReplyText, UpdateSourceTrigger=PropertyChanged}"
-                                             AutomationProperties.Name="{Binding ReplyLabel}"
-                                             AutomationProperties.AutomationId="DetailPausedReply">
-                                        <TextBox.InputBindings>
-                                            <KeyBinding Key="Enter" Modifiers="Control" Command="{Binding SendCommand}" />
-                                        </TextBox.InputBindings>
-                                    </TextBox>
-                                </DockPanel>
-                            </Border>
-                            <Border Style="{StaticResource BannerStrip}" Visibility="{Binding ErrorText, Converter={StaticResource PresenceToVisibilityConverter}}">
-                                <TextBlock FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource App.Brush.Failed}" Text="{Binding ErrorText}"
-                                           AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="DetailPausedError" />
-                            </Border>
-                        </StackPanel>
+                        <ContentPresenter Content="{Binding Paused}" ContentTemplate="{StaticResource PausedAgent}"
+                                          Visibility="{Binding DataContext.Paused, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource PresenceToVisibilityConverter}}" />
                         <!-- The answers that the agent did not take before its turn ended, and the way to send them again. -->
                         <Border Style="{StaticResource BannerStrip}" Visibility="{Binding Banner.NotTakenText, Converter={StaticResource PresenceToVisibilityConverter}}">
                             <views:TextAndActionsPanel MinTextWidth="200">
@@ -845,57 +809,9 @@
                             <TextBlock FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource App.Brush.Failed}" views:LiveText.Text="{Binding RestartError}"
                                        AutomationProperties.LiveSetting="Assertive" AutomationProperties.AutomationId="DetailRestartError" />
                         </Border>
-                        <!-- What the failed agent left behind (failure-last-line). The strip is not part of the banner's click, so its
-                             text can be selected. -->
-                        <GroupBox Style="{StaticResource AutomationGroup}" MouseDown="OnFailureMouseDown" AutomationProperties.Name="{Binding Failure.LastOutputLabel}"
-                                  Visibility="{Binding Failure, Converter={StaticResource PresenceToVisibilityConverter}}"
-                                  AutomationProperties.AutomationId="DetailFailure">
-                            <Border Style="{StaticResource BannerStrip}">
-                                <StackPanel>
-                                    <views:TextAndActionsPanel MinTextWidth="220">
-                                        <StackPanel VerticalAlignment="Center">
-                                            <WrapPanel>
-                                                <TextBlock Style="{StaticResource App.Mono}" Margin="0,0,10,0" VerticalAlignment="Center" Text="{Binding Failure.ExitCodeText}"
-                                                           AutomationProperties.AutomationId="DetailFailureExitCode" />
-                                                <TextBlock FontSize="13" FontWeight="Medium" VerticalAlignment="Center" Text="{Binding Failure.LastOutputLabel}"
-                                                           Visibility="{Binding Failure.LastLine, Converter={StaticResource PresenceToVisibilityConverter}, FallbackValue=Collapsed}" />
-                                                <TextBlock FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center" Text="{Binding Failure.NoOutputText}"
-                                                           Visibility="{Binding Failure.NoOutputText, Converter={StaticResource PresenceToVisibilityConverter}, FallbackValue=Collapsed}"
-                                                           AutomationProperties.AutomationId="DetailFailureNoOutput" />
-                                            </WrapPanel>
-                                            <!-- At most three lines, so a long one leaves the tab below its room; 顯示更多輸出 has all of it. -->
-                                            <DockPanel x:Name="LastLineFrame" Margin="0,2,0,0" views:Fold.IsScope="True">
-                                                <TextBlock DockPanel.Dock="Right" FontSize="12" VerticalAlignment="Bottom" Text="…"
-                                                           Visibility="{Binding (views:Fold.IsCut), ElementName=LastLineFrame, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                                                <TextBox Style="{StaticResource App.CommandBox}" Padding="0" BorderThickness="0" Background="Transparent"
-                                                         Block.LineHeight="15" Block.LineStackingStrategy="BlockLineHeight" views:Fold.Height="45"
-                                                         Text="{Binding Failure.LastLine, Mode=OneWay}"
-                                                         Visibility="{Binding Failure.LastLine, Converter={StaticResource PresenceToVisibilityConverter}, FallbackValue=Collapsed}"
-                                                         AutomationProperties.Name="{Binding Failure.LastOutputLabel}" AutomationProperties.AutomationId="DetailFailureLastLine" />
-                                            </DockPanel>
-                                        </StackPanel>
-                                        <Button Style="{StaticResource MaterialDesignOutlinedButton}" Height="32" Padding="12,0" VerticalAlignment="Center" HorizontalAlignment="Right"
-                                                Foreground="{DynamicResource App.Brush.Ink}" BorderBrush="{DynamicResource App.Brush.Muted}"
-                                                Content="{Binding Failure.ToggleText}" Command="{Binding Failure.ToggleCommand}"
-                                                Visibility="{Binding Failure.Output, Converter={StaticResource PresenceToVisibilityConverter}, FallbackValue=Collapsed}"
-                                                AutomationProperties.AutomationId="DetailFailureOutputToggle" />
-                                    </views:TextAndActionsPanel>
-                                    <StackPanel Margin="0,8,0,0" Visibility="{Binding Failure.IsExpanded, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}">
-                                        <TextBox Style="{StaticResource App.CommandBox}" MaxHeight="240" VerticalScrollBarVisibility="Auto" Background="{DynamicResource App.Brush.Sunken}"
-                                                 Text="{Binding Failure.Output, Mode=OneWay}" IsVisibleChanged="OnFailureOutputShown"
-                                                 AutomationProperties.Name="{Binding Failure.LastOutputLabel}" AutomationProperties.AutomationId="DetailFailureOutput" />
-                                        <WrapPanel Margin="0,6,0,0">
-                                            <Button Style="{StaticResource MaterialDesignOutlinedButton}" Height="32" Padding="12,0" Margin="0,0,10,0"
-                                                    Foreground="{DynamicResource App.Brush.Ink}" BorderBrush="{DynamicResource App.Brush.Muted}"
-                                                    Content="{Binding Failure.CopyLabel}" Command="{Binding Failure.CopyCommand}"
-                                                    AutomationProperties.AutomationId="DetailFailureOutputCopy" />
-                                            <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Margin="0,0,10,0" VerticalAlignment="Center" Text="{Binding Failure.KeptText}" />
-                                            <TextBlock FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" views:LiveText.Text="{Binding Failure.CopyText}" AutomationProperties.LiveSetting="Polite" />
-                                        </WrapPanel>
-                                    </StackPanel>
-                                </StackPanel>
-                            </Border>
-                        </GroupBox>
+                        <!-- What the failed agent left behind (failure-last-line). -->
+                        <ContentPresenter Content="{Binding Failure}" ContentTemplate="{StaticResource FailureOutput}"
+                                          Visibility="{Binding DataContext.Failure, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource PresenceToVisibilityConverter}}" />
                         </StackPanel>
                     </Border>
                 </GroupBox>

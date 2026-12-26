@@ -277,7 +277,7 @@ public sealed partial class PermissionItemViewModel : AgentCardViewModel
 
     // The item leaves once the hub resolves the request, or stays as refused when it was already gone.
     [RelayCommand]
-    private void Allow() => _answer(PermissionAnswer.AllowOnce);
+    private void Allow() => Answer(PermissionAnswer.AllowOnce, AllowLabel);
 
     // allow-for-session: allows and adds the prompt's rule for the rest of the session.
     [RelayCommand]
@@ -285,7 +285,7 @@ public sealed partial class PermissionItemViewModel : AgentCardViewModel
     {
         if (SessionRuleText is not null && _ask.SessionRule is { } rule)
         {
-            _answer(PermissionAnswer.AllowForSession(rule));
+            Answer(PermissionAnswer.AllowForSession(rule), AllowSessionLabel!);
         }
     }
 
@@ -300,7 +300,16 @@ public sealed partial class PermissionItemViewModel : AgentCardViewModel
     private void DenyConfirm()
     {
         IsDenying = false;
-        _answer(PermissionAnswer.Deny(string.IsNullOrWhiteSpace(DenyReason) ? null : DenyReason.Trim()));
+        Answer(PermissionAnswer.Deny(string.IsNullOrWhiteSpace(DenyReason) ? null : DenyReason.Trim()), DenyLabel.TrimEnd('…'));
+    }
+
+    /// <summary>What was answered last from this card, in the words of its button; null before that.</summary>
+    internal string? AnsweredText { get; private set; }
+
+    private void Answer(PermissionAnswer answer, string text)
+    {
+        AnsweredText = text;
+        _answer(answer);
     }
 
     [RelayCommand]
