@@ -131,8 +131,11 @@ public partial class AppWindowViewModel
         }
 
         await OpenAsync(target).ConfigureAwait(true);
-        TitleFocusRequested?.Invoke(this, target is ChatTarget chat ? "chat:" + chat.SessionId.ToString("D") : matter);
+        RequestTitleFocus(target, matter);
     }
+
+    private void RequestTitleFocus(OverviewTarget target, string? matter) =>
+        TitleFocusRequested?.Invoke(this, target is ChatTarget chat ? "chat:" + chat.SessionId.ToString("D") : matter);
 
     /// <summary>Shows the list of all work: 總覽 of a group, the workspaces of a single repository.</summary>
     public void ShowWork()

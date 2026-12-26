@@ -384,7 +384,14 @@ public partial class AppWindowViewModel
 
         _detailHooked = true;
         detail.List = groups.Workspaces?.InPlace;
-        detail.OpenRequested += (_, target) => _ = OpenAsync(target);
+        detail.OpenRequested += (_, target) => _ = OpenNextAsync(detail, target);
+    }
+
+    // The page before had the focus: it goes to the title of what waits here, where Enter presses nothing.
+    private async Task OpenNextAsync(WorkspaceDetailViewModel detail, OverviewTarget target)
+    {
+        await OpenAsync(target).ConfigureAwait(true);
+        RequestTitleFocus(target, detail.WaitCard.Item?.Matter);
     }
 
     // Opens the target as a click on its row does.

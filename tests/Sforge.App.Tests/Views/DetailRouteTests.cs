@@ -65,6 +65,19 @@ public sealed class DetailRouteTests
     });
 
     [Fact]
+    public void Next_AsksForTheFocusOnTheTitleOfWhatWaitsThere() => InPlaceBench.Run(ThreeWait, b =>
+    {
+        Open(b, "OverviewOpen-app-a1");
+        List<string?> asked = [];
+        b.H.Window.TitleFocusRequested += (_, matter) => asked.Add(matter);
+
+        b.Next();
+
+        Assert.Equal("a2", b.H.Detail.WorkspaceId);
+        Assert.Equal([b.H.Detail.WaitCard.Item!.Matter], asked);
+    });
+
+    [Fact]
     public void AfterBack_ALaterVisitOfTheList_OpensAsAlways() => InPlaceBench.Run(ThreeWait, b =>
     {
         Open(b, "OverviewOpen-app-a3");
