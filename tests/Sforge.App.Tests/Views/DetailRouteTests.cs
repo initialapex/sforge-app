@@ -113,6 +113,21 @@ public sealed class DetailRouteTests
         });
 
     [Fact]
+    public void Next_HasAGapToTheButtonsBelow_ThatStaysWhenNothingWaits() => InPlaceBench.Run(ThreeWait, b =>
+    {
+        Open(b, "OverviewOpen-app-a1");
+        var buttons = b.Top("DetailOpenFolder");
+        var gap = buttons - b.Top(NextButton) - b[NextButton].ActualHeight;
+        Assert.True(gap >= 8, $"The gap is {gap}.");
+        Assert.Equal(b.Top(NextButton), b.Top("DetailBack"));
+
+        b.Withdraw("p2");
+        b.Withdraw("p3");
+
+        Assert.Equal(buttons, b.Top("DetailOpenFolder"));
+    });
+
+    [Fact]
     public void AfterBack_ALaterVisitOfTheList_OpensAsAlways() => InPlaceBench.Run(ThreeWait, b =>
     {
         Open(b, "OverviewOpen-app-a3");

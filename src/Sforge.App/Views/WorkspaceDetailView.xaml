@@ -461,8 +461,23 @@
                 <!-- Where the developer came from, and the next matter that waits (next-waiting). -->
                 <views:TextAndActionsPanel MinTextWidth="96" RowGap="0">
                     <Button Style="{StaticResource BackButton}" Content="{Binding BackText}" Command="{Binding BackCommand}" ToolTip="Alt+←"
-                            AutomationProperties.AutomationId="DetailBack" />
+                            VerticalAlignment="Top" AutomationProperties.AutomationId="DetailBack" />
                     <DockPanel MinHeight="28">
+                        <!-- The gap to the buttons of the page. It stays when the last matter goes, so nothing below moves. -->
+                        <DockPanel.Style>
+                            <Style TargetType="DockPanel">
+                                <Setter Property="Margin" Value="0,0,0,8" />
+                                <Style.Triggers>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding NextText}" Value="{x:Null}" />
+                                            <Condition Binding="{Binding NextNoneText}" Value="{x:Null}" />
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="Margin" Value="0" />
+                                    </MultiDataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DockPanel.Style>
                         <TextBlock DockPanel.Dock="Left" Style="{StaticResource App.Muted}" FontSize="13" Margin="0,0,10,0" VerticalAlignment="Center"
                                    Text="{Binding NextRepoNote}" Visibility="{Binding NextRepoNote, Converter={StaticResource PresenceToVisibilityConverter}}"
                                    AutomationProperties.AutomationId="DetailNextRepoNote" />
