@@ -88,12 +88,13 @@ public sealed class RowTextTests
         var open = h.OpenGroupAsync();
         Assert.True(open.IsCompleted);
         h.Put(A, new Shop("fails"), new Shop("stops"), new Shop("asks"), new Shop("closes", "pr") { Merged = true });
-        h.Put(B, new Shop("decides", "integrate") { Questions = 2 }, new Shop("checks", "verify") { ManualCases = 1 }, new Shop("asks-two"));
+        h.Put(B, new Shop("decides", "integrate") { Questions = 2 }, new Shop("checks", "verify") { ManualCases = 1 }, new Shop("asks-two"), new Shop("several", "verify") { Questions = 1, ManualCases = 1 });
         h.Put(C);
         h.Fail(h.Agent(A, "fails"));
         h.EndTurn(h.Agent(A, "stops"));
         h.AskPermission(h.Agent(A, "asks"));
         h.Hub.Apply(new PermissionRequested(DecisionBench.AskOf("two", DecisionBench.Scope, DecisionBench.Notice) with { SessionId = h.Agent(B, "asks-two") }, Now));
+        h.AskPermission(h.Agent(B, "several"));
         var localizer = new Localizer(locale);
         test(h, localizer, new WaitDesk(h.Hub, h.Sessions, h.Talks, h.Desk, h.Folders, localizer, h.Time, h.Checks, h.Reviews, new FakeLinkOpener(), h.Clipboard));
     });
