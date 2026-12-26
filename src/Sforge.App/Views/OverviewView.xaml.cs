@@ -15,6 +15,8 @@ public partial class OverviewView : UserControl
     private const double IssuesWidth = 380;
     private const double ColumnGap = 24;
 
+    private readonly InPlaceUse<OverviewViewModel> _inPlace;
+
     // True while the editor, opened from this page, covers it.
     private bool _returnsToEdit;
 
@@ -22,7 +24,7 @@ public partial class OverviewView : UserControl
     {
         InitializeComponent();
         ListUse<OverviewViewModel>.Follow(WorkspaceList, (page, isInUse) => page.IsListInUse = isInUse);
-        InPlaceUse<OverviewViewModel>.Follow(WorkspaceList, page => page.InPlace, FocusRow);
+        _inPlace = InPlaceUse<OverviewViewModel>.Follow(WorkspaceList, page => page.InPlace, FocusRow);
     }
 
     private bool FocusRow(string automationId) =>
@@ -38,7 +40,7 @@ public partial class OverviewView : UserControl
     }
 
     // The page opens with the focus on what waits, else on the first repository; after the editor it is on the link that
-    // opened it. A page chosen with the arrows of the rail leaves the focus there.
+    // opened it, and after 返回 of the detail page on the row that was left. A page chosen with the arrows of the rail leaves the focus there.
     private void OnIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
         if (e.NewValue is not true)
@@ -49,7 +51,7 @@ public partial class OverviewView : UserControl
         Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
         {
             // Not "is the focus within": WPF may already have moved it from the page before to the first control of this one.
-            if (!IsVisible || Keyboard.FocusedElement is TabItem { IsVisible: true })
+            if (!IsVisible || _inPlace.Restore() || Keyboard.FocusedElement is TabItem { IsVisible: true })
             {
                 return;
             }

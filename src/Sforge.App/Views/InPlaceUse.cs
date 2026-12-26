@@ -1,6 +1,9 @@
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Sforge.App.ViewModels;
 
@@ -30,11 +33,63 @@ internal sealed class InPlaceUse<TPage>
         list.DataContextChanged += (_, _) => Attach();
         list.IsVisibleChanged += (_, _) => Attach();
         list.KeyDown += OnKeyDown;
+        list.AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler(OnPressed), handledEventsToo: true);
+        list.AddHandler(Mouse.PreviewMouseDownEvent, new MouseButtonEventHandler(OnPressed), handledEventsToo: true);
         list.GotKeyboardFocus += (_, e) => _last = (e.NewFocus, RowOf(e.NewFocus));
     }
 
     /// <param name="focus">Focuses the button with an AutomationId; false when it does not show.</param>
-    public static void Follow(FrameworkElement list, Func<TPage, InPlaceRows?> of, Func<string, bool> focus) => _ = new InPlaceUse<TPage>(list, of, focus);
+    public static InPlaceUse<TPage> Follow(FrameworkElement list, Func<TPage, InPlaceRows?> of, Func<string, bool> focus) => new(list, of, focus);
+
+    /// <summary>
+    /// After 返回 of the detail page the list stands as the developer left it, with the focus on the same row or the one in its
+    /// place (back-to-origin decision).
+    /// </summary>
+    /// <returns>False when the page opens as always.</returns>
+    public bool Restore()
+    {
+        if (_rows?.TakeReturn() is not var (button, offset) || !Focus(button))
+        {
+            return false;
+        }
+
+        if (Scroller is { } scroller && Keyboard.FocusedElement is FrameworkElement row)
+        {
+            // The focus scrolls to all of the row, of which only a part may have been in view.
+            scroller.ScrollToVerticalOffset(offset);
+            scroller.UpdateLayout();
+            var top = row.TranslatePoint(default, scroller).Y;
+            if (top + row.ActualHeight <= 0 || top >= scroller.ViewportHeight)
+            {
+                row.BringIntoView();
+            }
+        }
+
+        return true;
+    }
+
+    private ScrollViewer? Scroller
+    {
+        get
+        {
+            DependencyObject? at = _list;
+            while (at is not null and not ScrollViewer)
+            {
+                at = VisualTreeHelper.GetParent(at);
+            }
+
+            return at as ScrollViewer;
+        }
+    }
+
+    // Before what the press does: it may open the page of the row.
+    private void OnPressed(object sender, RoutedEventArgs e)
+    {
+        if (RowOf(e.OriginalSource as IInputElement) is { } row)
+        {
+            _rows?.Press(row, Scroller?.VerticalOffset ?? 0);
+        }
+    }
 
     // A view that is replaced has lost its DataContext when it goes: the rows of before still hear of it.
     private void Attach()
@@ -93,13 +148,16 @@ internal sealed class InPlaceUse<TPage>
         });
     }
 
-    private void Focus(string buttonId)
+    private bool Focus(string buttonId)
     {
         _list.UpdateLayout();
-        if (_focus(buttonId))
+        if (!_focus(buttonId))
         {
-            KeptItemsControl.DropRestores();
+            return false;
         }
+
+        KeptItemsControl.DropRestores();
+        return true;
     }
 
     private static string? RowOf(IInputElement? element)

@@ -95,7 +95,7 @@
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
 
-        <!-- 「‹ 工作區」: muted text, ink on hover. -->
+        <!-- 「‹ 回總覽」 or 「‹ 回工作區」: muted text, ink on hover. -->
         <Style x:Key="BackButton" TargetType="Button">
             <Setter Property="Foreground" Value="{DynamicResource App.Brush.Muted}" />
             <Setter Property="Background" Value="Transparent" />
@@ -458,8 +458,32 @@
             <StackPanel Margin="24,14,24,0">
                 <!-- 放大畫面 of 草圖 folds everything above the tab strip (sketch-tab-v2). -->
                 <StackPanel Visibility="{Binding Sketch.IsFocusMode, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
-                <Button Style="{StaticResource BackButton}" Content="{Binding BackText}" Command="{Binding BackCommand}"
-                        AutomationProperties.AutomationId="DetailBack" />
+                <!-- Where the developer came from, and the next matter that waits (next-waiting). -->
+                <views:TextAndActionsPanel MinTextWidth="96" RowGap="0" Margin="0,0,0,4">
+                    <Button Style="{StaticResource BackButton}" Content="{Binding BackText}" Command="{Binding BackCommand}" ToolTip="Alt+←"
+                            AutomationProperties.AutomationId="DetailBack" />
+                    <DockPanel MinHeight="28">
+                        <TextBlock DockPanel.Dock="Left" Style="{StaticResource App.Muted}" FontSize="13" Margin="0,0,10,0" VerticalAlignment="Center"
+                                   Text="{Binding NextRepoNote}" Visibility="{Binding NextRepoNote, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                   AutomationProperties.AutomationId="DetailNextRepoNote" />
+                        <TextBlock DockPanel.Dock="Left" Style="{StaticResource App.Muted}" FontSize="13" VerticalAlignment="Center"
+                                   Text="{Binding NextNoneText}" Visibility="{Binding NextNoneText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                   AutomationProperties.AutomationId="DetailNextNoneText" />
+                        <Button x:Name="NextButton" Style="{StaticResource MaterialDesignOutlinedButton}" Height="28" Padding="10,0" FontSize="13" MaxWidth="560"
+                                HorizontalAlignment="Right" Command="{Binding OpenNextCommand}" ToolTip="{Binding NextText}"
+                                Visibility="{Binding NextText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                IsVisibleChanged="OnNextButtonVisibleChanged"
+                                AutomationProperties.AutomationId="DetailNextWaiting" AutomationProperties.Name="{Binding NextText}" AutomationProperties.AcceleratorKey="F8">
+                            <DockPanel>
+                                <Border DockPanel.Dock="Right" Margin="8,0,0,0" Padding="4,0" CornerRadius="4" BorderThickness="1" VerticalAlignment="Center"
+                                        BorderBrush="{DynamicResource App.Brush.Muted}">
+                                    <TextBlock Style="{StaticResource App.Mono}" FontSize="11" Text="F8" />
+                                </Border>
+                                <TextBlock Text="{Binding NextText}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            </DockPanel>
+                        </Button>
+                    </DockPanel>
+                </views:TextAndActionsPanel>
 
                 <!-- The buttons go below the title in a window too narrow for both. -->
                 <views:TextAndActionsPanel MinTextWidth="160">

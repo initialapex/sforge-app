@@ -8,6 +8,9 @@ namespace Sforge.App.ViewModels;
 /// <summary>A row of a list that can expand: its AutomationId, and what waits there.</summary>
 internal sealed record InPlaceSource(string Key, string? Repository, WorkRow Row, HubState State)
 {
+    /// <summary>What the row is called where it is named alone.</summary>
+    public string Title { get; init; } = string.Empty;
+
     public WaitAddress Address { get; } = new(Repository ?? string.Empty, Row.WorkspaceId, Row.WorkspaceId is null ? Row.SessionId : null);
 
     public WaitKey WaitKey { get; } = new(Repository, Row.WorkspaceId, Row.WorkspaceId is null ? Row.SessionId : null);
@@ -40,6 +43,12 @@ public sealed record RowInPlace
 /// <param name="IsWaiting">False also while an answer of the row counts down.</param>
 internal sealed record InPlaceStop(string Key, string ButtonId, bool IsWaiting);
 
+/// <summary>Where the developer left a list for the page of a row (back-to-origin decision).</summary>
+/// <param name="Key">The AutomationId of the row.</param>
+/// <param name="Offset">How far the page was scrolled.</param>
+/// <param name="Rows">The rows as they stood, by which "next" goes on (next-order decision).</param>
+internal sealed record ListPlace(string Key, double Offset, IReadOnlyList<(string Key, WaitAddress? Address)> Rows);
+
 /// <summary>Asks the list to focus a button; with <paramref name="From"/> only when the focus is in that row, or has gone with it.</summary>
 internal sealed record RowFocusRequest(string ButtonId, string? From);
 
@@ -59,6 +68,10 @@ internal sealed class InPlaceRows
     private Dictionary<string, InPlaceSource> _sources = new(StringComparer.Ordinal);
     private IReadOnlyList<InPlaceStop> _stops = [];
     private InPlaceCardViewModel? _card;
+
+    // The row that was pressed last, and the one to come back to when the list shows again.
+    private ListPlace? _pressed;
+    private ListPlace? _returning;
 
     // The row whose last matter has just been handled: the focus goes on once the new rows show.
     private string? _finished;
@@ -85,12 +98,61 @@ internal sealed class InPlaceRows
     /// <summary>F8: the focus goes to the next row that waits, from where it is.</summary>
     internal event EventHandler? NextRequested;
 
+    /// <summary>The list shows the rows of a new snapshot.</summary>
+    internal event EventHandler? Settled;
+
     /// <summary>True while a row is expanded: the rows keep their places (frozen-while-in-use decision).</summary>
     internal bool IsExpanded => _card is not null;
 
     internal bool IsExpandedAt(string key) => _card?.Key == key;
 
     internal void RequestNext() => NextRequested?.Invoke(this, EventArgs.Empty);
+
+    /// <summary>The developer pressed a row, or a button of it: it may open the page of the row.</summary>
+    internal void Press(string key, double offset) => _pressed = new ListPlace(key, offset, Standing());
+
+    /// <summary>Where the list was left for the page of <paramref name="to"/>; null when no row of it opened that.</summary>
+    internal ListPlace? LeftFor(WaitAddress to) =>
+        _pressed is { } pressed && pressed.Rows.Any(r => r.Key == pressed.Key && IsSame(r.Address, to)) ? pressed : null;
+
+    /// <summary>返回 of the detail page: the list is about to show again.</summary>
+    internal void Return(ListPlace to) => _returning = to;
+
+    /// <summary>
+    /// After <see cref="Return"/>, once: the button to focus, that of the row that was left or of the one in its place, and
+    /// how far to scroll. Null when the list opens as always.
+    /// </summary>
+    internal (string ButtonId, double Offset)? TakeReturn()
+    {
+        if (_returning is not { } left)
+        {
+            return null;
+        }
+
+        _returning = null;
+        var at = Math.Min(left.Rows.ToList().FindIndex(r => r.Key == left.Key), _stops.Count - 1);
+        var to = _stops.FirstOrDefault(s => s.Key == left.Key) ?? (at >= 0 ? _stops[at] : null);
+        return to is null ? null : (to.ButtonId, left.Offset);
+    }
+
+    /// <summary>
+    /// The next row that waits after the one of <paramref name="at"/>, in the places where the rows stood when the list was
+    /// left; new ones come last. Null when nothing else waits.
+    /// </summary>
+    internal InPlaceSource? NextFrom(WaitAddress at, ListPlace? left)
+    {
+        var order = (left?.Rows ?? []).Concat(Standing()).DistinctBy(r => r.Key).ToList();
+        var from = order.FindIndex(r => IsSame(r.Address, at));
+        return order.Skip(from + 1).Concat(order.Take(Math.Max(from, 0)))
+            .Where(r => _stops.Any(s => s.Key == r.Key && s.IsWaiting) && !IsSame(r.Address, at))
+            .Select(r => _sources.GetValueOrDefault(r.Key))
+            .FirstOrDefault(s => s is not null);
+    }
+
+    private List<(string Key, WaitAddress? Address)> Standing() => [.. _stops.Select(s => (s.Key, _sources.GetValueOrDefault(s.Key)?.Address))];
+
+    private static bool IsSame(WaitAddress? a, WaitAddress b) =>
+        a is not null && RepositoryPaths.Same(a.Repository, b.Repository) && a.WorkspaceId == b.WorkspaceId && a.SessionId == b.SessionId;
 
     /// <summary>The rows take their new places: what was sent from them has been seen.</summary>
     internal void ForgetSent() => _sent.Clear();
@@ -263,12 +325,18 @@ internal sealed class InPlaceRows
         var before = _stops.Where(s => stops.Any(n => n.Key == s.Key)).Select(s => stops.First(n => n.Key == s.Key)).ToList();
         _stops = stops;
         _card?.Settle();
-        if (_finished is not { } from)
+        if (_finished is { } from)
         {
-            return;
+            _finished = null;
+            GoOn(from, before);
         }
 
-        _finished = null;
+        Settled?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void GoOn(string from, List<InPlaceStop> before)
+    {
+        var stops = _stops;
         IReadOnlyList<InPlaceStop> order = [.. before, .. stops.Where(s => !before.Contains(s))];
         var to = Next(order, order.ToList().FindIndex(s => s.Key == from)) ?? stops.FirstOrDefault(s => s.Key == from);
         if (to is not null)

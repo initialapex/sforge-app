@@ -20,6 +20,7 @@ public partial class AppWindowViewModel
     // True once a repository of the open group was entered: Back and Cancel then return to it, not to the start screen.
     private bool _isInGroup;
     private bool _pagesHooked;
+    private bool _detailHooked;
 
     /// <summary>The open repository group; null when a single repository is open.</summary>
     public RepositoryGroup? Group => groups?.Open.Current;
@@ -108,6 +109,9 @@ public partial class AppWindowViewModel
                 break;
             case WorkspacesViewModel workspaces:
                 workspaces.InPlace?.RequestNext();
+                break;
+            case WorkspaceDetailViewModel detail when IsShellVisible:
+                detail.OpenNextCommand.Execute(null);
                 break;
         }
     }
@@ -368,6 +372,31 @@ public partial class AppWindowViewModel
                 FillGroupMenu(menu);
             }
         };
+    }
+
+    // 下一件等你 of the detail page may be in another repository, and a page opened from no list goes by the workspaces.
+    private void HookDetail()
+    {
+        if (_detailHooked || groups?.Detail is not { } detail)
+        {
+            return;
+        }
+
+        _detailHooked = true;
+        detail.List = groups.Workspaces?.InPlace;
+        detail.OpenRequested += (_, target) => _ = OpenAsync(target);
+    }
+
+    // Opens the target as a click on its row does.
+    private Task OpenAsync(OverviewTarget target)
+    {
+        if (Group is not null)
+        {
+            return SwitchAsync(target.Repository, target);
+        }
+
+        ShowTarget(target);
+        return Task.CompletedTask;
     }
 
     private void ShowGroupEditor(RepositoryGroup? group)

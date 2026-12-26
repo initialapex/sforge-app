@@ -11,18 +11,20 @@ namespace Sforge.App.Views;
 public partial class WorkspacesView : UserControl
 {
     // The scroll position of 已結束. Navigation builds a new view for every showing of the page, so the position is
-    // kept here, outside the instance: ‹ 工作區 from a finished workshop returns to it (finished-design).
+    // kept here, outside the instance: ‹ 回工作區 from a finished workshop returns to it (finished-design).
     private static double _finishedOffset;
 
     // False until this view restored the position: the first layout of a new view scrolls to the top and must not
     // overwrite it.
     private bool _restored;
 
+    private readonly InPlaceUse<WorkspacesViewModel> _inPlace;
+
     public WorkspacesView()
     {
         InitializeComponent();
         ListUse<WorkspacesViewModel>.Follow(LiveList, (page, isInUse) => page.IsListInUse = isInUse);
-        InPlaceUse<WorkspacesViewModel>.Follow(LiveList, page => page.InPlace, FocusButton);
+        _inPlace = InPlaceUse<WorkspacesViewModel>.Follow(LiveList, page => page.InPlace, FocusButton);
     }
 
     // Ctrl+F moves to the search box of 已結束 (finished-search); 進行中 has none.
@@ -110,13 +112,20 @@ public partial class WorkspacesView : UserControl
         return null;
     }
 
-    // The new-task box takes the focus whenever it shows: the page opened under 進行中, or 進行中 was picked (mockup-v1).
+    // The new-task box takes the focus whenever it shows: the page opened under 進行中, or 進行中 was picked (mockup-v1). After
+    // 返回 of the detail page the row that was left has it.
     private void OnNewTaskBoxShown(object sender, DependencyPropertyChangedEventArgs e)
     {
         if (e.NewValue is true)
         {
             // After layout: a control that has just become visible cannot take the focus yet.
-            NewTaskBox.Dispatcher.BeginInvoke(DispatcherPriority.Input, () => NewTaskBox.Focus());
+            NewTaskBox.Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+            {
+                if (!_inPlace.Restore())
+                {
+                    NewTaskBox.Focus();
+                }
+            });
         }
     }
 

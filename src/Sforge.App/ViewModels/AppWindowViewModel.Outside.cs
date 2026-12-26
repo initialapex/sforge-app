@@ -130,15 +130,7 @@ public partial class AppWindowViewModel
             LeaveFullPage();
         }
 
-        if (Group is null)
-        {
-            ShowTarget(target);
-        }
-        else
-        {
-            await SwitchAsync(target.Repository, target).ConfigureAwait(true);
-        }
-
+        await OpenAsync(target).ConfigureAwait(true);
         TitleFocusRequested?.Invoke(this, target is ChatTarget chat ? "chat:" + chat.SessionId.ToString("D") : matter);
     }
 

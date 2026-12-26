@@ -541,7 +541,8 @@ public partial class App : Application
                 sp.GetRequiredService<Localizer>()),
             sp.GetRequiredService<OverviewViewModel>(),
             sp.GetRequiredService<IOverviewTargets>(),
-            sp.GetRequiredService<WorkspacesViewModel>()));
+            sp.GetRequiredService<WorkspacesViewModel>(),
+            sp.GetRequiredService<WorkspaceDetailViewModel>()));
 
         return builder.Build();
     }

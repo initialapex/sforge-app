@@ -859,8 +859,8 @@ public partial class WorkspacesViewModel : ObservableObject
         }
 
         var kept = _inPlace.Update(rows.ConvertAll(r => r.Workspace is { } w
-            ? new InPlaceSource(w.AutomationId, w.Repository, w.Origin.Row, w.Origin.State)
-            : new InPlaceSource(r.NewTask!.AutomationId, r.NewTask.Repository, r.NewTask.Origin.Row, r.NewTask.Origin.State)));
+            ? new InPlaceSource(w.AutomationId, w.Repository, w.Origin.Row, w.Origin.State) { Title = w.Title }
+            : new InPlaceSource(r.NewTask!.AutomationId, r.NewTask.Repository, r.NewTask.Origin.Row, r.NewTask.Origin.State) { Title = r.NewTask.Title }));
         if (kept is not null && kept.State.Sessions.Any(s => s.SessionId == kept.Row.SessionId))
         {
             rows.AddRange(RowsOf(kept.State, kept.Repository, nameOf(kept.Repository), [kept.Row]));

@@ -514,7 +514,7 @@ public sealed partial class OverviewViewModel : ObservableObject
             (row, id) => row with { AutomationId = id });
         if (_inPlace is not null)
         {
-            var kept = _inPlace.Update(all.ConvertAll(r => new InPlaceSource(r.AutomationId, r.RepositoryPath, r.Origin.Row, r.Origin.State)));
+            var kept = _inPlace.Update(all.ConvertAll(r => new InPlaceSource(r.AutomationId, r.RepositoryPath, r.Origin.Row, r.Origin.State) { Title = r.Title }));
             if (kept is not null && parts.Find(p => RepositoryPaths.Same(p.Path, kept.Repository)) is { } home)
             {
                 all.Add(RowOf(home, kept.State, kept.Row));

@@ -168,6 +168,9 @@ public sealed record FinishedResultViewModel(
     string? StoppedText,
     string? PrUrl);
 
+/// <summary>The list with the row that opened the detail page, and where the developer was in it.</summary>
+internal sealed record DetailOrigin(InPlaceRows Rows, ListPlace Place, bool IsOverview);
+
 /// <summary>
 /// The workspace detail page (screen D, APP-16): header, tabs 概要 | 規格 | 驗收, read from the hub's workspace
 /// list and details slice. A singleton that subscribes to the hub once and shows one workspace at a time
@@ -357,7 +360,6 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             }
         };
 
-        BackText = localizer.Get("wsDetail.back");
         OpenFolderText = localizer.Get("wsDetail.openFolder");
         OpenTerminalText = localizer.Get("wsDetail.openTerminal");
         AbandonText = localizer.Get("detail.abandon");
@@ -418,6 +420,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             field = value;
             ShowLeft();
             ShowChecks();
+            ShowNext();
             if (!value)
             {
                 _place.Release();
@@ -425,7 +428,98 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         }
     }
 
-    public string BackText { get; }
+    /// <summary>‹ 回總覽 or ‹ 回工作區: where <see cref="BackCommand"/> goes (back-to-origin decision).</summary>
+    public string BackText => _localizer.Get(Origin is { IsOverview: true } ? "wsDetail.backOverview" : "wsDetail.back");
+
+    /// <summary>下一件等你 opens it; the window switches to its repository first.</summary>
+    public event EventHandler<OverviewTarget>? OpenRequested;
+
+    /// <summary>Where the developer came from; null when no row of a list opened the page: 返回 goes to the workspaces then. The shell sets it.</summary>
+    internal DetailOrigin? Origin
+    {
+        get;
+        set
+        {
+            field = value;
+            FollowRows();
+            OnPropertyChanged(nameof(BackText));
+            ShowNext();
+        }
+    }
+
+    /// <summary>The rows of the workspace list, whose order "next" follows when <see cref="Origin"/> is null.</summary>
+    internal InPlaceRows? List
+    {
+        get;
+        set
+        {
+            field = value;
+            FollowRows();
+            ShowNext();
+        }
+    }
+
+    private InPlaceRows? _rows;
+    private OverviewTarget? _next;
+
+    /// <summary>"下一件等你：…" (DetailNextWaiting), with the repository when it is another one; null when nothing else waits.</summary>
+    [ObservableProperty]
+    private string? _nextText;
+
+    /// <summary>"會切換到 …" (DetailNextRepoNote): the next matter is in another repository; null otherwise.</summary>
+    [ObservableProperty]
+    private string? _nextRepoNote;
+
+    /// <summary>沒有其他事等你 (DetailNextNoneText); null while something does.</summary>
+    [ObservableProperty]
+    private string? _nextNoneText;
+
+    /// <summary>The open workspace.</summary>
+    internal WaitAddress Address => new(_home.Repository ?? string.Empty, WorkspaceId);
+
+    private void FollowRows()
+    {
+        var rows = Origin?.Rows ?? List;
+        if (ReferenceEquals(rows, _rows))
+        {
+            return;
+        }
+
+        _rows?.Settled -= OnRowsSettled;
+        _rows = rows;
+        _rows?.Settled += OnRowsSettled;
+    }
+
+    private void OnRowsSettled(object? sender, EventArgs e) => ShowNext();
+
+    private void ShowNext()
+    {
+        if (!IsShown || _rows is not { } rows)
+        {
+            _next = null;
+            NextText = NextRepoNote = NextNoneText = null;
+            return;
+        }
+
+        var next = rows.NextFrom(Address, Origin?.Place);
+        var other = next is null || RepositoryPaths.Same(next.Address.Repository, Address.Repository) ? null : NameIn(_hub.State, next.Address.Repository);
+        _next = next is null ? null : WorkRowTexts.Target(next.Address.Repository, next.Row);
+        NextText = next is null ? null
+            : other is null ? _localizer.Format("wsDetail.next", next.Title)
+            : _localizer.Format("wsDetail.nextOther", other, next.Title);
+        NextRepoNote = other is null ? null : _localizer.Format("wsDetail.nextSwitches", other);
+        NextNoneText = next is null ? _localizer.Get("wsDetail.nextNone") : null;
+    }
+
+    /// <summary>下一件等你 and F8: only this leaves the page for the next matter (next-waiting decision).</summary>
+    [RelayCommand]
+    private void OpenNext()
+    {
+        if (_next is { } next)
+        {
+            OpenRequested?.Invoke(this, next);
+        }
+    }
 
     public string OpenFolderText { get; }
 
@@ -1003,6 +1097,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         SelectedTab = DetailTab.Summary;
         ShowChecks();
         _navigation.NavigateTo<WorkspaceDetailViewModel>();
+        ShowNext();
 
         if (_archive is null)
         {
@@ -1226,6 +1321,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         _ = _details.RefreshDetailAsync(workspaceId);
         _chat?.Follow(workspaceId);
         _navigation.NavigateTo<WorkspaceDetailViewModel>();
+        ShowNext();
     }
 
     // first-tab-when-waiting: the card shows whole on 概要. The Open entries of a row are on it too, so the row's 規格 is not
@@ -1270,7 +1366,18 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     }
 
     [RelayCommand]
-    private void Back() => _navigation.NavigateTo<WorkspacesViewModel>();
+    private void Back()
+    {
+        Origin?.Rows.Return(Origin.Place);
+        if (Origin is { IsOverview: true })
+        {
+            _navigation.NavigateTo<OverviewViewModel>();
+        }
+        else
+        {
+            _navigation.NavigateTo<WorkspacesViewModel>();
+        }
+    }
 
     [RelayCommand]
     private void SelectTab(DetailTab tab) => SelectedTab = tab;
@@ -1421,7 +1528,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
 
     private void BuildHeader(WorkspaceInfo? workspace)
     {
-        RepositoryText = RepositoryNameIn(_hub.State);
+        RepositoryText = NameIn(_hub.State, _home.Repository);
         if (workspace is null)
         {
             Title = Branch = Type = PhaseText = string.Empty;
@@ -1438,9 +1545,9 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     }
 
     // Only a group has repositories to tell apart; the names are the same as on the lists.
-    private string? RepositoryNameIn(HubState state)
+    private static string? NameIn(HubState state, string? repository)
     {
-        if (_home.Repository is not { } home || state.RepositoryPath is not { } current || state.Others.Count == 0)
+        if (repository is not { } home || state.RepositoryPath is not { } current || state.Others.Count == 0)
         {
             return null;
         }
