@@ -96,6 +96,12 @@ public sealed partial class PermissionItemViewModel : AgentCardViewModel
     private readonly Localizer _localizer;
     private readonly Action<string> _dismiss;
 
+    // What was typed here and the hub has not told yet: what it tells before that is older. Null otherwise.
+    private string? _typed;
+
+    // True while the card shows the hub's reason: that change is not typed here, and going back it would never end.
+    private bool _syncing;
+
     /// <param name="dismiss">Takes a refused prompt off every place that shows it.</param>
     public PermissionItemViewModel(PermissionItem item, IAgentSessions sessions, Localizer localizer, TimeProvider time, Action<string> dismiss)
         : this(item, answer => sessions.AnswerPermission(item.Permission.Ask.RequestId, answer), null, localizer, time, dismiss)
@@ -126,18 +132,35 @@ public sealed partial class PermissionItemViewModel : AgentCardViewModel
         CloseLabel = localizer.Get("inbox.permission.close");
         if (hub is not null)
         {
-            // What was begun shows, not only the button that leads to it.
             Sync(hub.State);
-            IsDenying = DenyReason.Length > 0;
         }
     }
 
-    /// <summary>Shows the reason that the hub has, which another screen may have changed.</summary>
+    /// <summary>
+    /// Shows the reason that the hub has. One that was begun on another screen opens the box: it shows, not only the button
+    /// that leads to it.
+    /// </summary>
     internal void Sync(HubState state)
     {
-        if (!IsRefused)
+        var reason = state.DenyReasons.GetValueOrDefault(RequestId) ?? string.Empty;
+        if (IsRefused || (_typed is not null && _typed != reason))
         {
-            DenyReason = state.DenyReasons.GetValueOrDefault(RequestId) ?? string.Empty;
+            return;
+        }
+
+        _typed = null;
+        if (reason == DenyReason)
+        {
+            return;
+        }
+
+        _syncing = true;
+        DenyReason = reason;
+        _syncing = false;
+        if (reason.Length > 0 && !IsDenying)
+        {
+            IsOpenedByItself = true;
+            IsDenying = true;
         }
     }
 
@@ -270,10 +293,20 @@ public sealed partial class PermissionItemViewModel : AgentCardViewModel
     [ObservableProperty]
     private bool _isDenying;
 
+    /// <summary>True when the box is open for a reason of another screen and not for a press here: it takes no focus.</summary>
+    internal bool IsOpenedByItself { get; private set; }
+
     [ObservableProperty]
     private string _denyReason = string.Empty;
 
-    partial void OnDenyReasonChanged(string value) => _hub?.Apply(new DenyReasonSet(RequestId, value, _time.GetUtcNow()));
+    partial void OnDenyReasonChanged(string value)
+    {
+        if (_hub is not null && !_syncing)
+        {
+            _typed = value;
+            _hub.Apply(new DenyReasonSet(RequestId, value, _time.GetUtcNow()));
+        }
+    }
 
     // The item leaves once the hub resolves the request, or stays as refused when it was already gone.
     [RelayCommand]
@@ -293,6 +326,7 @@ public sealed partial class PermissionItemViewModel : AgentCardViewModel
     private void Deny()
     {
         HintText = null;
+        IsOpenedByItself = false;
         IsDenying = true;
     }
 

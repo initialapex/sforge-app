@@ -260,7 +260,12 @@ function permission(first) {
   reason.placeholder = t('inbox.permission.denyPlaceholder');
   reason.ariaLabel = reason.placeholder;
   reason.value = prompt.denyReason ?? '';
-  reason.addEventListener('input', () => send({ type: 'deny-reason', requestId, reason: reason.value }));
+  /** @type {string | null} What was typed here and the app has not told back yet: what it tells before that is older. */
+  let typed = null;
+  reason.addEventListener('input', () => {
+    typed = reason.value;
+    send({ type: 'deny-reason', requestId, reason: typed });
+  });
   const denial = create('div', { class: 'a' }, reason,
     createButton(t('inbox.permission.denyCancel'), id('deny-cancel'), () => showDenial(false)),
     createButton(t('inbox.permission.denyConfirm'), id('deny-confirm'), confirmDenial, primary));
@@ -410,9 +415,17 @@ function permission(first) {
         arrive();
       }
       showText(sendError, next.sendErrorText);
-      // While the developer types here, an answer of the app is older than the box.
-      if (!document.hasFocus() || document.activeElement !== reason) {
-        reason.value = next.denyReason ?? '';
+      const told = next.denyReason ?? '';
+      if (typed === null || typed === told) {
+        typed = null;
+        if (reason.value !== told) {
+          // Typed on another screen: it shows here too, and takes no focus.
+          reason.value = told;
+          if (told && !isAnswered) {
+            choice.hidden = true;
+            denial.hidden = false;
+          }
+        }
       }
     },
   };

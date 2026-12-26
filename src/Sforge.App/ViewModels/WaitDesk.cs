@@ -20,7 +20,7 @@ public sealed record WaitAddress(string Repository, string? WorkspaceId, Guid? S
 public sealed class WaitDesk
 {
     // What went wrong with the last answer from a place that does not show it any more, for its row.
-    private readonly Dictionary<WaitKey, string> _errors = [];
+    private readonly Dictionary<WaitKey, (string Text, string? RequestId)> _errors = [];
 
     // The replies that are typed and not sent, to agents that stopped.
     private readonly Dictionary<WaitKey, string> _replies = [];
@@ -101,16 +101,33 @@ public sealed class WaitDesk
             : (prompt.Ask.Questions is null ? Sessions?.AnswerPermission(requestId, answer) : Questions?.Answer(requestId, answer)) == true ? null
             : Localizer.Get("ask.notReceived");
 
-        // One that was gone already says so on its card (refused-in-hub).
-        var isRefused = error is not null && home.State?.Refused.Any(p => p.Ask.RequestId == requestId) == true;
-        ShowError(new WaitKey(home.Repository, workspaceId, sessionId), isRefused ? null : error);
+        ShowError(new WaitKey(home.Repository, workspaceId, sessionId), error is null || IsRefused(requestId) ? null : error, requestId);
         return error;
     }
 
     /// <summary>Why the last answer from there did not arrive; null when it did, or once the developer looked at it again.</summary>
-    internal string? ErrorAt(WaitKey key) => _errors.GetValueOrDefault(key);
+    internal string? ErrorAt(WaitKey key)
+    {
+        if (!_errors.TryGetValue(key, out var error))
+        {
+            return null;
+        }
 
-    internal void ShowError(WaitKey key, string? error)
+        // The hub may hear of the refusal only after the answer has returned.
+        if (error.RequestId is { } request && IsRefused(request))
+        {
+            _errors.Remove(key);
+            return null;
+        }
+
+        return error.Text;
+    }
+
+    // An answer to a prompt that was gone already says so on its card (refused-in-hub).
+    private bool IsRefused(string requestId) => Hub.State.Refused.Any(p => p.Ask.RequestId == requestId);
+
+    /// <param name="requestId">The prompt whose answer it was; null for a message.</param>
+    internal void ShowError(WaitKey key, string? error, string? requestId = null)
     {
         if (ErrorAt(key) == error)
         {
@@ -123,7 +140,7 @@ public sealed class WaitDesk
         }
         else
         {
-            _errors[key] = error;
+            _errors[key] = (error, requestId);
         }
 
         Changed?.Invoke(this, EventArgs.Empty);
