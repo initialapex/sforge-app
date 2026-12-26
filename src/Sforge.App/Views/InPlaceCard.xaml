@@ -5,7 +5,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="clr-namespace:Sforge.App.ViewModels"
              xmlns:views="clr-namespace:Sforge.App.Views"
-             mc:Ignorable="d" Focusable="False" Loaded="OnLoaded" PreviewMouseWheel="OnWheel"
+             mc:Ignorable="d" Focusable="False" KeyboardNavigation.TabNavigation="Local" Loaded="OnLoaded" PreviewMouseWheel="OnWheel"
              d:DataContext="{d:DesignInstance Type=vm:InPlaceCardViewModel, IsDesignTimeCreatable=False}">
 
     <UserControl.Resources>

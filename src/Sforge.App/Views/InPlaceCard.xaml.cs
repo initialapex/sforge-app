@@ -31,6 +31,27 @@ public partial class InPlaceCard : UserControl
         return null;
     }
 
+    /// <summary>The card that shows below an element; null without one.</summary>
+    internal static InPlaceCard? Below(DependencyObject element)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(element); i++)
+        {
+            var child = VisualTreeHelper.GetChild(element, i);
+            if ((child as InPlaceCard ?? Below(child)) is { IsVisible: true } card)
+            {
+                return card;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Shift+Tab in the card.</summary>
+    /// <returns>False when no control of the card is before the one that had the focus.</returns>
+    internal bool MoveBack() =>
+        (Keyboard.FocusedElement as UIElement)?.MoveFocus(new TraversalRequest(FocusNavigationDirection.Previous)) == true
+        && ReferenceEquals(Around(Keyboard.FocusedElement), this);
+
     /// <summary>The element around another one, also around a run of text.</summary>
     internal static DependencyObject? ParentOf(DependencyObject element) =>
         element is Visual ? VisualTreeHelper.GetParent(element) : LogicalTreeHelper.GetParent(element);
