@@ -48,9 +48,7 @@ public sealed class RowTextTests
     [MemberData(nameof(WorkspacesWidths))]
     public void NoTextOfARowOfTheWorkspaces_IsCut(AppLocale locale, double width) => Run(locale, (h, localizer, waits) =>
     {
-        var page = new WorkspacesViewModel(
-            h.Hub, new FakeWorkspaceSource(), localizer, h.Time, h.Detail, h.Panel, h.Archives, new FakeLinkOpener(), h.Agents, h.Sessions,
-            new FakeClaudeAvailability(isAvailable: true), h.Open, h.Closer, files: h.Files, folders: h.Folders, desk: h.Desk, waits: waits);
+        var page = PageOf(h, localizer, waits);
 
         using var host = new ViewHost(new WorkspacesView { DataContext = page }, (int)width);
 
@@ -58,6 +56,30 @@ public sealed class RowTextTests
         Assert.True(host.Shows("WorkspaceOpen-tools-decides"));
         Assert.Empty(TextsOf((FrameworkElement)((WorkspacesView)host.View).FindName("LiveList")).Where(IsCut).Select(t => $"{t.Text} has {t.ActualWidth:0}"));
     });
+
+    [Theory]
+    [InlineData(AppLocale.TraditionalChinese)]
+    [InlineData(AppLocale.English)]
+    public void TheButtonsOfAWorkspace_GoBelowItsTextOnlyInTheNarrowestWindow(AppLocale locale) => Run(locale, (h, localizer, waits) =>
+    {
+        var page = PageOf(h, localizer, waits);
+        using var host = new ViewHost(new WorkspacesView { DataContext = page }, 1121);
+        var height = HeightAt(1121);
+
+        Assert.Equal(height, HeightAt(826), 1.0);
+        Assert.InRange(HeightAt(641), height + 30, height + 45);
+
+        double HeightAt(double width)
+        {
+            host.View.Width = width;
+            ViewHost.Drain();
+            return host["WorkspaceToggle-app-asks"].ActualHeight;
+        }
+    });
+
+    private static WorkspacesViewModel PageOf(OneListHarness h, Localizer localizer, WaitDesk waits) => new WorkspacesViewModel(
+        h.Hub, new FakeWorkspaceSource(), localizer, h.Time, h.Detail, h.Panel, h.Archives, new FakeLinkOpener(), h.Agents, h.Sessions,
+        new FakeClaudeAvailability(isAvailable: true), h.Open, h.Closer, files: h.Files, folders: h.Folders, desk: h.Desk, waits: waits);
 
     private static void Run(AppLocale locale, Action<OneListHarness, Localizer, WaitDesk> test) => AppResources.Run(() =>
     {
