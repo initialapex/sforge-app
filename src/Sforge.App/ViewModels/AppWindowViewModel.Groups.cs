@@ -99,7 +99,18 @@ public partial class AppWindowViewModel
     /// to the next row that waits, which stays collapsed (next-key, f8-on-lists decisions).
     /// </summary>
     [RelayCommand]
-    private void NextWaiting() => throw new NotImplementedException();
+    private void NextWaiting()
+    {
+        switch (Shell.CurrentViewModel)
+        {
+            case OverviewViewModel overview:
+                overview.InPlace?.RequestNext();
+                break;
+            case WorkspacesViewModel workspaces:
+                workspaces.InPlace?.RequestNext();
+                break;
+        }
+    }
 
     private bool CanRefreshOverview() => IsShellVisible && Shell.CurrentViewModel is OverviewViewModel { RefreshCommand.IsRunning: false };
 

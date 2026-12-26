@@ -24,11 +24,13 @@
     </WindowChrome.WindowChrome>
 
     <!-- Ctrl+N anywhere in the app: the 對話 page with a new chat (chat-place). While a repository group is open, Ctrl+1 to
-         9 switch to its repository at that place and Ctrl+0 shows 總覽 (repo-switch), which F5 refreshes. -->
+         9 switch to its repository at that place and Ctrl+0 shows 總覽 (repo-switch), which F5 refreshes. F8 goes to the next thing
+         that waits (next-key). -->
     <Window.InputBindings>
         <KeyBinding Gesture="Ctrl+N" Command="{Binding Shell.NewChatCommand}" />
         <KeyBinding Gesture="Ctrl+0" Command="{Binding ShowOverviewCommand}" />
         <KeyBinding Gesture="F5" Command="{Binding RefreshOverviewCommand}" />
+        <KeyBinding Gesture="F8" Command="{Binding NextWaitingCommand}" />
         <KeyBinding Gesture="Ctrl+1" Command="{Binding SwitchToPlaceCommand}">
             <KeyBinding.CommandParameter><system:Int32>1</system:Int32></KeyBinding.CommandParameter>
         </KeyBinding>
