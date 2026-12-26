@@ -36,6 +36,9 @@ public sealed partial class QuestionItemViewModel : AgentCardViewModel
 
     private QuestionDraft? _draft;
 
+    // Per question, the last pick of this card that the hub has not told yet: what it tells before that is older.
+    private readonly QuestionPick?[] _untold;
+
     // The last pick of this card until its countdown shows: the hub may take it only after the press has returned.
     private QuestionPick? _picked;
 
@@ -66,6 +69,7 @@ public sealed partial class QuestionItemViewModel : AgentCardViewModel
         var questions = ask.Questions ?? throw new ArgumentException("The prompt has no questions.", nameof(item));
         RequestId = ask.RequestId;
         _sessionId = ask.SessionId;
+        _untold = new QuestionPick?[questions.Count];
         Texts = new DecisionTexts(localizer);
         KindText = localizer.Format("ask.title", questions.Count);
         SendLabel = localizer.Get("ask.send");
@@ -269,13 +273,15 @@ public sealed partial class QuestionItemViewModel : AgentCardViewModel
         _picked = isPickOfHere ? null : _picked;
         foreach (var (card, index) in Cards.Select((c, i) => (c, i)))
         {
-            card.Sync(draft?.Picks[index] ?? QuestionPick.None, background, Countdown is not null);
+            var told = draft?.Picks[index] ?? QuestionPick.None;
+            _untold[index] = _untold[index] == told ? null : _untold[index];
+            card.Sync(_untold[index] ?? told, background, Countdown is not null);
         }
 
         // The confirm panel belongs to a picked option 1, on whichever screen it was picked (class-a-two-steps).
         IsConfirming = ConfirmText is not null && Cards[0].Options[0].IsSelected;
         SendErrorText = draft?.SendError is { } error ? _localizer.Format("ask.sendError", _localizer.Get(error)) : null;
-        ShowsSend = !_oneClick || Cards[0].IsOtherSelected || (Cards[0].IsAnswered && Countdown is null && !IsConfirming);
+        ShowsSend = !_oneClick || Cards[0].IsOtherSelected || (Cards[0].IsAnswered && _untold[0] is null && Countdown is null && !IsConfirming);
         SendHintText = !_oneClick || ShowsSend || Countdown is not null || IsConfirming ? null
             : ConfirmText is null ? _localizer.Get("ask.sendHint")
             : _localizer.Format("waitCard.confirmHint", Cards[0].Options[0].Label);
@@ -299,7 +305,7 @@ public sealed partial class QuestionItemViewModel : AgentCardViewModel
     private void Pick(int question, QuestionPick pick)
     {
         _picked = pick;
-        _desk.Pick(RequestId, question, pick);
+        _untold[question] = _desk.Pick(RequestId, question, pick);
         Sync(_hub.State);
     }
 }

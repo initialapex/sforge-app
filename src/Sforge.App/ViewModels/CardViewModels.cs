@@ -549,6 +549,9 @@ public sealed partial class DecisionCardViewModel : ObservableObject
     private readonly string _waitingText;
     private readonly Localizer _localizer;
 
+    // The last answer given here that the hub has not told yet: what it tells before that is older.
+    private CardAnswer? _untold;
+
     // True while the card shows the hub's draft: those changes are not new picks.
     private bool _syncing;
 
@@ -720,6 +723,8 @@ public sealed partial class DecisionCardViewModel : ObservableObject
     /// <summary>Shows the hub's draft answer of this card (null: nothing picked) and, while it is the one last sent, what became of it.</summary>
     internal void Sync(CardAnswer? answer, CardAnswer? sent, SentState state)
     {
+        _untold = _untold == answer ? null : _untold;
+        answer = _untold ?? answer;
         _syncing = true;
         try
         {
@@ -754,7 +759,7 @@ public sealed partial class DecisionCardViewModel : ObservableObject
     {
         if (value && !_syncing && CanAnswer)
         {
-            _answer(Slug, new CardAnswer(null, OtherText));
+            Give(new CardAnswer(null, OtherText));
         }
     }
 
@@ -762,7 +767,7 @@ public sealed partial class DecisionCardViewModel : ObservableObject
     {
         if (IsOtherSelected && !_syncing && CanAnswer)
         {
-            _answer(Slug, new CardAnswer(null, value));
+            Give(new CardAnswer(null, value));
         }
     }
 
@@ -770,8 +775,14 @@ public sealed partial class DecisionCardViewModel : ObservableObject
     {
         if (!_syncing && CanAnswer)
         {
-            _answer(Slug, new CardAnswer(index, null));
+            Give(new CardAnswer(index, null));
         }
+    }
+
+    private void Give(CardAnswer answer)
+    {
+        _untold = answer;
+        _answer(Slug, answer);
     }
 
     private bool CanAnswer => !IsReadOnly && !IsLocked;

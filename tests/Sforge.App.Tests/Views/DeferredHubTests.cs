@@ -1,4 +1,5 @@
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Threading;
 using Sforge.App.Core.Hub;
 using Sforge.App.Tests.Brand;
@@ -202,5 +203,43 @@ public sealed class DeferredHubTests
 
             Assert.True(b.Shows("DetailPermissionClose-p1"));
             Assert.False(b.H.Overview.Workspaces.Single(r => r.AutomationId == Row1).HasSendError);
+        });
+
+    [Theory]
+    [InlineData("DetailQuestionOther", "q-0", true)]
+    [InlineData("DetailQuestionOther", "q-0", false)]
+    [InlineData("DetailOpenCardOther", "b1-q1", true)]
+    [InlineData("DetailOpenCardOther", "b1-q1", false)]
+    public void TheTextOfAnOtherAnswer_KeepsWhatIsTyped(string other, string key, bool isFast) => Run(
+        b =>
+        {
+            b.H.Put(B, new Shop("b1") { Questions = key == "q-0" ? 0 : 1 });
+            b.SessionOf(B, "b1");
+            ViewHost.Drain();
+            if (key == "q-0")
+            {
+                b.Ask(B, "b1", "q", Scope);
+            }
+        },
+        b =>
+        {
+            b.Click(Row1);
+            b.Click($"{other}-{key}");
+            b.Focus($"{other}Text-{key}");
+            var box = Assert.IsType<TextBox>(b[$"{other}Text-{key}"]);
+            foreach (var letter in "abcd")
+            {
+                box.RaiseEvent(new TextCompositionEventArgs(Keyboard.PrimaryDevice, new TextComposition(InputManager.Current, box, letter.ToString()))
+                {
+                    RoutedEvent = TextCompositionManager.TextInputEvent,
+                });
+                if (!isFast)
+                {
+                    ViewHost.Drain();
+                }
+            }
+
+            ViewHost.Drain();
+            Assert.Equal(("abcd", 4), (box.Text, box.CaretIndex));
         });
 }
