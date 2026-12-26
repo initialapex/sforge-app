@@ -170,7 +170,8 @@ public partial class WorkspacesViewModel : ObservableObject
         _lead = localizer.Get("workspaces.lead");
         _loadingText = localizer.Get("workspaces.loading");
         _emptyText = localizer.Get("workspaces.empty");
-        OpenLabel = localizer.Get("workspaces.open");
+        OpenLabel = localizer.Get("inPlace.openWorkspace");
+        OpenFinishedLabel = localizer.Get("workspaces.open");
         ChatLabel = localizer.Get("workspaces.chat");
         ActiveFilterText = localizer.Get("finished.filter.active");
         FinishedFilterText = localizer.Get("finished.filter.finished");
@@ -419,8 +420,11 @@ public partial class WorkspacesViewModel : ObservableObject
         }
     }
 
-    /// <summary>The 開啟 button of a row (entry-and-back decision).</summary>
+    /// <summary>The 開啟工作區 button of a row (entry-and-back decision).</summary>
     public string OpenLabel { get; }
+
+    /// <summary>開啟 of a row of 已結束, where it is the only button.</summary>
+    public string OpenFinishedLabel { get; }
 
     /// <summary>The 對話 button of a row (entry-points decision).</summary>
     public string ChatLabel { get; }

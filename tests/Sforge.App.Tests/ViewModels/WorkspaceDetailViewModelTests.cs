@@ -52,7 +52,7 @@ public sealed class WorkspaceDetailViewModelTests
         list.OpenCommand.Execute(row);
 
         Assert.Equal(["w1"], opener.Opened);
-        Assert.Equal("開啟", list.OpenLabel);
+        Assert.Equal("開啟工作區", list.OpenLabel);
     }
 
     [Fact]

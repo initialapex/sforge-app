@@ -666,7 +666,7 @@
 
                         <!-- 開啟: the read-only detail page. -->
                         <Button Grid.Column="3"
-                                Content="{Binding DataContext.OpenLabel, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                Content="{Binding DataContext.OpenFinishedLabel, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                 Command="{Binding DataContext.OpenFinishedCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                 CommandParameter="{Binding}"
                                 AutomationProperties.AutomationId="{Binding Key, StringFormat='FinishedOpen-{0}'}">
