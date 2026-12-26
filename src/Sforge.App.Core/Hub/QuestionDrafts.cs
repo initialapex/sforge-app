@@ -108,3 +108,9 @@ public sealed record CancelledQuestionsDismissed(string RequestId, DateTimeOffse
 
 /// <summary>The draft of a prompt changed; null when there is none.</summary>
 public sealed record QuestionDraftChanged(string RequestId, QuestionDraft? Before, QuestionDraft? After) : HubChange;
+
+/// <summary>The reason that the developer writes for denying a permission prompt; an empty one leaves none.</summary>
+public sealed record DenyReasonSet(string RequestId, string Reason, DateTimeOffset At) : HubInput(At);
+
+/// <summary>The reason begun for denying a prompt changed, or left with the prompt.</summary>
+public sealed record DenyReasonChanged(string RequestId) : HubChange;

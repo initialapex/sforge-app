@@ -90,17 +90,29 @@ public abstract partial class AgentCardViewModel : ObservableObject, IWaitItem
 public sealed partial class PermissionItemViewModel : AgentCardViewModel
 {
     private readonly PermissionAsked _ask;
-    private readonly IAgentSessions _sessions;
+    private readonly Action<PermissionAnswer> _answer;
+    private readonly ForgeHub? _hub;
+    private readonly TimeProvider _time;
     private readonly Localizer _localizer;
     private readonly Action<string> _dismiss;
 
     /// <param name="dismiss">Takes a refused prompt off every place that shows it.</param>
     public PermissionItemViewModel(PermissionItem item, IAgentSessions sessions, Localizer localizer, TimeProvider time, Action<string> dismiss)
+        : this(item, answer => sessions.AnswerPermission(item.Permission.Ask.RequestId, answer), null, localizer, time, dismiss)
+    {
+    }
+
+    /// <param name="hub">Keeps the reason that is typed for a denial (drafts-in-hub); null keeps it in the card only.</param>
+    /// <param name="dismiss">Takes a refused prompt off every place that shows it.</param>
+    internal PermissionItemViewModel(
+        PermissionItem item, Action<PermissionAnswer> answer, ForgeHub? hub, Localizer localizer, TimeProvider time, Action<string> dismiss)
         : base(localizer, time)
     {
         ArgumentNullException.ThrowIfNull(item);
         _ask = item.Permission.Ask;
-        _sessions = sessions;
+        _answer = answer;
+        _hub = hub;
+        _time = time;
         _localizer = localizer;
         _dismiss = dismiss;
         View = ConversationText.Permission(_ask, localizer);
@@ -112,6 +124,21 @@ public sealed partial class PermissionItemViewModel : AgentCardViewModel
         DescriptionLabel = localizer.Get("inbox.permission.description");
         NotAllShownText = localizer.Get("inbox.permission.notAllShown");
         CloseLabel = localizer.Get("inbox.permission.close");
+        if (hub is not null)
+        {
+            // What was begun shows, not only the button that leads to it.
+            Sync(hub.State);
+            IsDenying = DenyReason.Length > 0;
+        }
+    }
+
+    /// <summary>Shows the reason that the hub has, which another screen may have changed.</summary>
+    internal void Sync(HubState state)
+    {
+        if (!IsRefused)
+        {
+            DenyReason = state.DenyReasons.GetValueOrDefault(RequestId) ?? string.Empty;
+        }
     }
 
     /// <summary>The card as the chat panel gets it too (permission-card-shared).</summary>
@@ -246,9 +273,11 @@ public sealed partial class PermissionItemViewModel : AgentCardViewModel
     [ObservableProperty]
     private string _denyReason = string.Empty;
 
+    partial void OnDenyReasonChanged(string value) => _hub?.Apply(new DenyReasonSet(RequestId, value, _time.GetUtcNow()));
+
     // The item leaves once the hub resolves the request, or stays as refused when it was already gone.
     [RelayCommand]
-    private void Allow() => _sessions.AnswerPermission(RequestId, PermissionAnswer.AllowOnce);
+    private void Allow() => _answer(PermissionAnswer.AllowOnce);
 
     // allow-for-session: allows and adds the prompt's rule for the rest of the session.
     [RelayCommand]
@@ -256,7 +285,7 @@ public sealed partial class PermissionItemViewModel : AgentCardViewModel
     {
         if (SessionRuleText is not null && _ask.SessionRule is { } rule)
         {
-            _sessions.AnswerPermission(RequestId, PermissionAnswer.AllowForSession(rule));
+            _answer(PermissionAnswer.AllowForSession(rule));
         }
     }
 
@@ -271,7 +300,7 @@ public sealed partial class PermissionItemViewModel : AgentCardViewModel
     private void DenyConfirm()
     {
         IsDenying = false;
-        _sessions.AnswerPermission(RequestId, PermissionAnswer.Deny(string.IsNullOrWhiteSpace(DenyReason) ? null : DenyReason.Trim()));
+        _answer(PermissionAnswer.Deny(string.IsNullOrWhiteSpace(DenyReason) ? null : DenyReason.Trim()));
     }
 
     [RelayCommand]

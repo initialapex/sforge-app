@@ -259,10 +259,14 @@ function permission(first) {
   reason.type = 'text';
   reason.placeholder = t('inbox.permission.denyPlaceholder');
   reason.ariaLabel = reason.placeholder;
+  reason.value = prompt.denyReason ?? '';
+  reason.addEventListener('input', () => send({ type: 'deny-reason', requestId, reason: reason.value }));
   const denial = create('div', { class: 'a' }, reason,
     createButton(t('inbox.permission.denyCancel'), id('deny-cancel'), () => showDenial(false)),
     createButton(t('inbox.permission.denyConfirm'), id('deny-confirm'), confirmDenial, primary));
-  denial.hidden = true;
+  // What was begun, here or on another screen, shows, not only the button that leads to it.
+  denial.hidden = !prompt.denyReason;
+  choice.hidden = !denial.hidden;
   denial.addEventListener('keydown', (event) => {
     // While an input method composes, Enter and Esc belong to it.
     if (event.isComposing) {
@@ -406,6 +410,10 @@ function permission(first) {
         arrive();
       }
       showText(sendError, next.sendErrorText);
+      // While the developer types here, an answer of the app is older than the box.
+      if (!document.hasFocus() || document.activeElement !== reason) {
+        reason.value = next.denyReason ?? '';
+      }
     },
   };
 }

@@ -277,7 +277,7 @@ public sealed partial class WaitPlace : ObservableObject
         {
             var item = new PermissionItem(pending, workspace.Id);
             var card = shown.GetValueOrDefault(pending.Ask.RequestId) ?? (pending.Ask.Questions is null
-                ? new PermissionItemViewModel(item, _desk.Sessions!, _localizer, _time, DismissRefused)
+                ? new PermissionItemViewModel(item, AnswererOf(pending.Ask.RequestId), _hub, _localizer, _time, DismissRefused)
                 : new QuestionItemViewModel(item, _desk.Questions!, _hub, _localizer, _time, new MergeTarget(workspace.Branch, baseBranch), _desk.Links));
             card.TimeText = WorkspacesViewModel.Ago(_localizer, _time, pending.At);
             if (card is PermissionItemViewModel { IsRefused: false } prompt && state.Refused.Contains(pending))
@@ -288,6 +288,7 @@ public sealed partial class WaitPlace : ObservableObject
                 changed.Add(card);
             }
 
+            (card as PermissionItemViewModel)?.Sync(state);
             cards.Add(card);
         }
 
@@ -393,6 +394,13 @@ public sealed partial class WaitPlace : ObservableObject
 
     private bool IsOfThis(DecisionGroupViewModel group, WorkspaceInfo workspace) =>
         string.Equals(group.WorkspaceId, workspace.Id, StringComparison.Ordinal) && RepositoryPaths.Same(group.Home?.Repository, _home.Repository);
+
+    // By the address of the card, whichever repository is the current one by then (action-address decision).
+    private Action<PermissionAnswer> AnswererOf(string requestId)
+    {
+        var (home, id) = (_home, _workspaceId);
+        return answer => _desk.Answer(home, id, null, requestId, answer);
+    }
 
     // The cards whose options moved with it, though the developer did nothing.
     private List<QuestionItemViewModel> SyncQuestions(HubState state) =>
