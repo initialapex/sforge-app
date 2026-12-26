@@ -9,12 +9,13 @@ namespace Sforge.App.Views;
 /// <summary>What an expanded row shows below itself. View concerns only: the focus, and that the page scrolls, not the card.</summary>
 public partial class InPlaceCard : UserControl
 {
-    private const string Handled = "handled";
+    // The titles of what is not in the card: how the matter ended, the failed agent and the one that stopped.
+    private static readonly string[] OtherTitles = ["handled", "failure", "paused"];
 
     public InPlaceCard()
     {
         InitializeComponent();
-        Waiting.FocusLeft += _ => TitleFocus.Move(this, Handled);
+        Waiting.FocusLeft += _ => FocusOtherTitle();
     }
 
     /// <summary>The card that an element is in; null outside of any.</summary>
@@ -69,12 +70,15 @@ public partial class InPlaceCard : UserControl
         }
     }
 
-    // The next matter came with the press: Enter on its title answers nothing.
+    private bool FocusOtherTitle() => OtherTitles.Any(t => TitleFocus.Move(this, t));
+
+    // The next matter came with the press: Enter on its title answers nothing. The button has gone, but WPF takes the focus
+    // from it only later.
     private void OnNext(object sender, RoutedEventArgs e) => Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
     {
-        if (IsLoaded && !NextButton.IsVisible && TitleFocus.HasFallenFrom(this))
+        if (IsLoaded && !NextButton.IsVisible && (NextButton.IsKeyboardFocused || TitleFocus.HasFallenFrom(this)) && !Waiting.TakeFocus())
         {
-            Waiting.TakeFocus();
+            FocusOtherTitle();
         }
     });
 

@@ -39,7 +39,7 @@
                                       Focusable="{Binding IsExpanded}" IsTabStop="{Binding IsExpanded}"
                                       AutomationProperties.Name="{Binding Content.Text, RelativeSource={RelativeSource Self}}">
                             <TextBlock FontSize="14" TextWrapping="Wrap" Foreground="{DynamicResource App.Brush.Ink}"
-                                       AutomationProperties.AutomationId="DetailPausedText" />
+                                       views:TitleFocus.Of="paused" AutomationProperties.AutomationId="DetailPausedText" />
                         </ScrollViewer>
                     </md:FoldedMarkdown>
                     <Button Style="{StaticResource MaterialDesignFlatButton}" Height="24" Padding="6,0" Margin="-6,4,0,0" FontSize="12" HorizontalAlignment="Left"
@@ -82,7 +82,7 @@
                         <StackPanel VerticalAlignment="Center">
                             <WrapPanel>
                                 <TextBlock Style="{StaticResource App.Mono}" Margin="0,0,10,0" VerticalAlignment="Center" Text="{Binding ExitCodeText}"
-                                           AutomationProperties.AutomationId="DetailFailureExitCode" />
+                                           views:TitleFocus.Of="failure" AutomationProperties.AutomationId="DetailFailureExitCode" />
                                 <TextBlock FontSize="13" FontWeight="Medium" VerticalAlignment="Center" Text="{Binding LastOutputLabel}"
                                            Visibility="{Binding LastLine, Converter={StaticResource PresenceToVisibilityConverter}}" />
                                 <TextBlock FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center" Text="{Binding NoOutputText}"
