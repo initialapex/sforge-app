@@ -101,7 +101,7 @@ public sealed partial class OverviewViewModel : ObservableObject
     /// <summary>The developer chose something to open.</summary>
     public event EventHandler<OverviewTarget>? OpenRequested;
 
-    /// <summary>The group's settings were asked for (the link, or the card of a folder that is gone).</summary>
+    /// <summary>The group's settings were asked for (the link, or the line of a folder that is gone).</summary>
     public event EventHandler? EditRequested;
 
     /// <summary>重新整理 was pressed: the window lists the current repository again, which the group does not follow.</summary>
@@ -135,6 +135,10 @@ public sealed partial class OverviewViewModel : ObservableObject
 
     [ObservableProperty]
     private IReadOnlyList<OverviewRepository> _repositories = [];
+
+    /// <summary>Those that cannot be read: each has a line with the reason and the way to repair it.</summary>
+    [ObservableProperty]
+    private IReadOnlyList<OverviewRepository> _unreadableRepositories = [];
 
     /// <summary>How many rows of the group wait.</summary>
     [ObservableProperty]
@@ -452,6 +456,7 @@ public sealed partial class OverviewViewModel : ObservableObject
         BuildWorkspaces(state, group, parts);
         BuildIssues(parts);
         Repositories = [.. parts.Select(Card)];
+        UnreadableRepositories = [.. Repositories.Where(r => r.IsUnreadable)];
         Note = NoteOf(parts, p => p.IsReading, p => p.IsUnreadable);
         LoadingText = LoadingOf(parts, p => p.IsReading, p => p.IsUnreadable);
 
@@ -470,6 +475,7 @@ public sealed partial class OverviewViewModel : ObservableObject
     private void Clear()
     {
         Repositories = [];
+        UnreadableRepositories = [];
         WaitingCount = 0;
         WaitingText = null;
         Workspaces = [];
@@ -621,6 +627,12 @@ public sealed partial class OverviewViewModel : ObservableObject
         var switchText = part.Place < 9
             ? _localizer.Format("overview.switchKey", part.Key, "Ctrl+" + (part.Place + 1))
             : _localizer.Format("overview.switch", part.Key);
+        var state = part.IsUnreadable ? part.UnreadableText(_localizer)
+            : part.IsReading || part.IsUnsettled ? _localizer.Get("overview.reading")
+            : isWaiting ? _localizer.Format("overview.waits", part.WaitingCount)
+            : part.PausedCount > 0 ? _localizer.Format("overview.paused", part.PausedCount)
+            : _localizer.Get("overview.noWaits");
+        var details = part.IsReading || part.IsUnreadable ? string.Empty : CountsText(part);
         return new OverviewRepository(
             part.Key,
             part.Path,
@@ -628,18 +640,16 @@ public sealed partial class OverviewViewModel : ObservableObject
             part.IsUnreadable,
             part.IsMissing,
             part.WaitingCount,
-            part.IsUnreadable ? part.UnreadableText(_localizer)
-                : part.IsReading || part.IsUnsettled ? _localizer.Get("overview.reading")
-                : isWaiting ? _localizer.Format("overview.waits", part.WaitingCount)
-                : part.PausedCount > 0 ? _localizer.Format("overview.paused", part.PausedCount)
-                : _localizer.Get("overview.noWaits"),
-            part.IsReading || part.IsUnreadable ? string.Empty : CountsText(part),
+            state,
+            details,
             part.IsMissing ? new RelayCommand(Edit) : Open(new RepositoryTarget(part.Path)))
         {
             IsReading = part.IsReading || part.IsUnsettled,
             IsWaiting = isWaiting,
             GoToText = part.FixText(_localizer),
-            ToolTipText = part.IsUnreadable ? part.Path : switchText,
+            LabelText = part.IsUnreadable ? _localizer.Get("overview.unread") : state,
+            ErrorText = part.IsUnreadable ? _localizer.Format("overview.repoError", part.Key, state, part.Path) : null,
+            ToolTipText = part.IsUnreadable ? part.Path : details.Length > 0 ? switchText + Environment.NewLine + details : switchText,
         };
     }
 

@@ -12,6 +12,9 @@ public partial class OverviewView : UserControl
     /// <summary>The page width from which the issues stand beside the other lists.</summary>
     private const double WideFrom = 1000;
 
+    /// <summary>The page width from which 剛剛更新 has room beside the labels of the repositories.</summary>
+    private const double RefreshFrom = 760;
+
     private const double IssuesWidth = 380;
     private const double ColumnGap = 24;
 
@@ -37,6 +40,9 @@ public partial class OverviewView : UserControl
         IssuesColumn.Width = new GridLength(isWide ? IssuesWidth : 0);
         Grid.SetColumn(IssuesSection, isWide ? 2 : 0);
         Grid.SetRow(IssuesSection, isWide ? 0 : 1);
+
+        // In the smallest window the labels need the room.
+        RefreshLine.Visibility = ActualWidth < RefreshFrom ? Visibility.Collapsed : Visibility.Visible;
     }
 
     // The page opens with the focus on what waits, else on the first repository; after the editor it is on the link that

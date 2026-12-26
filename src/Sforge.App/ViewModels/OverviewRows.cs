@@ -42,7 +42,7 @@ public interface IOverviewRow : IListRow
     IRelayCommand OpenCommand { get; }
 }
 
-/// <summary>A repository's card. <see cref="Key"/> is its name, unique in the group, for the AutomationIds.</summary>
+/// <summary>A repository's label above the lists. <see cref="Key"/> is its name, unique in the group, for the AutomationIds.</summary>
 public sealed record OverviewRepository(
     string Key, string Path, bool IsCurrent, bool IsUnreadable, bool IsMissing, int WaitingCount, string StateText, string DetailText, IRelayCommand OpenCommand) : IOverviewRow
 {
@@ -53,12 +53,18 @@ public sealed record OverviewRepository(
     /// <summary>True when something waits: the state shows in the attention color.</summary>
     public bool IsWaiting { get; init; }
 
-    /// <summary>"到檢查頁 ›" or "編輯專案組 ›" on a card that cannot be read: where a click goes; null otherwise.</summary>
+    /// <summary>"到檢查頁 ›" or "編輯專案組 ›" of one that cannot be read: where a click goes; null otherwise.</summary>
     public string? GoToText { get; init; }
+
+    /// <summary>What the label says beside the name: <see cref="StateText"/>, short for one that cannot be read.</summary>
+    public string LabelText { get; init; } = StateText;
+
+    /// <summary>Which repository cannot be read, why, and its folder (OverviewRepoError-…); null for the others.</summary>
+    public string? ErrorText { get; init; }
 
     public string ToolTipText { get; init; } = string.Empty;
 
-    /// <summary>What a screen reader says of the card.</summary>
+    /// <summary>What a screen reader says of the label.</summary>
     public string AccessibleName => DetailText.Length > 0 ? $"{Key}, {StateText}, {DetailText}" : $"{Key}, {StateText}";
 }
 

@@ -86,25 +86,26 @@
             <Setter Property="Margin" Value="0,0,8,0" />
             <Setter Property="ToolTip" Value="{Binding Repository}" />
         </Style>
-        <DataTemplate x:Key="RepositoryCard" DataType="{x:Type views:RowHolder}">
+        <!-- A repository above the lists: its name, 目前, and how many of its rows wait. -->
+        <DataTemplate x:Key="RepositoryLabel" DataType="{x:Type views:RowHolder}">
             <Button DataContext="{Binding Row}" Command="{Binding OpenCommand}" ToolTip="{Binding ToolTipText}"
-                    Width="272" Height="88" Margin="0,0,8,8" FontWeight="Normal" Cursor="Hand" Foreground="{DynamicResource App.Brush.Ink}" FocusVisualStyle="{x:Null}"
+                    Height="32" MaxWidth="300" Margin="0,0,6,6" FontWeight="Normal" Cursor="Hand" Foreground="{DynamicResource App.Brush.Ink}" FocusVisualStyle="{x:Null}"
                     AutomationProperties.AutomationId="{Binding AutomationId}" AutomationProperties.Name="{Binding AccessibleName}">
                 <Button.Template>
                     <ControlTemplate TargetType="Button">
                         <Grid>
                             <Border x:Name="Frame" Background="{DynamicResource App.Brush.Surface}" BorderBrush="{DynamicResource App.Brush.Line}"
-                                    BorderThickness="1" CornerRadius="10" Padding="14,8">
-                                <ContentPresenter />
+                                    BorderThickness="1" CornerRadius="16" Padding="12,0">
+                                <ContentPresenter VerticalAlignment="Center" />
                             </Border>
-                            <Border x:Name="FocusFrame" BorderThickness="2" BorderBrush="Transparent" CornerRadius="10" />
+                            <Border x:Name="FocusFrame" BorderThickness="2" BorderBrush="Transparent" CornerRadius="16" />
                         </Grid>
                         <ControlTemplate.Triggers>
                             <DataTrigger Binding="{Binding IsCurrent}" Value="True">
                                 <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource App.Brush.Ink}" />
                             </DataTrigger>
                             <DataTrigger Binding="{Binding IsUnreadable}" Value="True">
-                                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource App.Brush.Error}" />
+                                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource App.Brush.Failed}" />
                             </DataTrigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Frame" Property="Background" Value="{DynamicResource App.Brush.Sunken}" />
@@ -115,49 +116,50 @@
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Button.Template>
-                <StackPanel>
-                    <DockPanel Height="24" Margin="0,0,0,2">
-                        <Border DockPanel.Dock="Right" Style="{StaticResource App.Badge}" Margin="8,0,0,0"
-                                Visibility="{Binding IsCurrent, Converter={StaticResource BooleanToVisibilityConverter}}">
-                            <TextBlock Style="{StaticResource BadgeText}"
-                                       Text="{Binding DataContext.CurrentText, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                       AutomationProperties.AutomationId="OverviewCurrent" />
-                        </Border>
-                        <!-- Where a click on a repository that cannot be read goes. -->
-                        <TextBlock DockPanel.Dock="Right" Margin="8,0,0,0" FontSize="12" TextDecorations="Underline" VerticalAlignment="Center"
-                                   Text="{Binding GoToText}"
-                                   Visibility="{Binding GoToText, Converter={StaticResource PresenceToVisibilityConverter}}" />
-                        <TextBlock FontSize="15" FontWeight="Medium" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Key}" />
-                    </DockPanel>
-                    <DockPanel>
-                        <ProgressBar DockPanel.Dock="Left" Style="{StaticResource MaterialDesignCircularProgressBar}" Width="12" Height="12"
-                                     Margin="0,0,6,0" IsIndeterminate="{Binding IsReading}" Foreground="{DynamicResource App.Brush.Ink}"
-                                     Visibility="{Binding IsReading, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                        <TextBlock FontSize="13" LineHeight="20" LineStackingStrategy="BlockLineHeight" MaxHeight="40" TextWrapping="Wrap"
-                                   TextTrimming="CharacterEllipsis" Text="{Binding StateText}"
-                                   AutomationProperties.AutomationId="{Binding Key, StringFormat='OverviewRepoState-{0}'}">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock">
-                                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.Muted}" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsWaiting}" Value="True">
-                                            <Setter Property="Foreground" Value="{DynamicResource App.Brush.AttentionSmallText}" />
-                                            <Setter Property="FontWeight" Value="Medium" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding IsUnreadable}" Value="True">
-                                            <Setter Property="Foreground" Value="{DynamicResource App.Brush.Error}" />
-                                            <Setter Property="ToolTip" Value="{Binding StateText}" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
-                    </DockPanel>
-                    <TextBlock Style="{StaticResource RowDetail}" FontSize="13" LineHeight="20" LineStackingStrategy="BlockLineHeight"
-                               Text="{Binding DetailText}"
-                               Visibility="{Binding DetailText, Converter={StaticResource PresenceToVisibilityConverter}}" />
-                </StackPanel>
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Right" Margin="8,0,0,0" FontSize="13" VerticalAlignment="Center" Text="{Binding LabelText}"
+                               AutomationProperties.AutomationId="{Binding Key, StringFormat='OverviewRepoState-{0}'}">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="{DynamicResource App.Brush.Muted}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsWaiting}" Value="True">
+                                        <Setter Property="Foreground" Value="{DynamicResource App.Brush.AttentionSmallText}" />
+                                        <Setter Property="FontWeight" Value="Medium" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding IsUnreadable}" Value="True">
+                                        <Setter Property="Foreground" Value="{DynamicResource App.Brush.Failed}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <Border DockPanel.Dock="Right" Style="{StaticResource App.Badge}" Margin="8,0,0,0"
+                            Visibility="{Binding IsCurrent, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <TextBlock Style="{StaticResource BadgeText}"
+                                   Text="{Binding DataContext.CurrentText, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                   AutomationProperties.AutomationId="OverviewCurrent" />
+                    </Border>
+                    <ProgressBar DockPanel.Dock="Left" Style="{StaticResource MaterialDesignCircularProgressBar}" Width="12" Height="12"
+                                 Margin="0,0,6,0" IsIndeterminate="{Binding IsReading}" Foreground="{DynamicResource App.Brush.Ink}"
+                                 Visibility="{Binding IsReading, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                    <TextBlock FontSize="14" FontWeight="Medium" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Key}" />
+                </DockPanel>
             </Button>
+        </DataTemplate>
+
+        <!-- Why a repository cannot be read, and where that is repaired. -->
+        <DataTemplate x:Key="RepositoryError" DataType="{x:Type views:RowHolder}">
+            <Border DataContext="{Binding Row}" Margin="0,2,0,4" Padding="12,3,4,3" CornerRadius="6" BorderThickness="4,0,0,0"
+                    BorderBrush="{DynamicResource App.Brush.Failed}" Background="{DynamicResource App.Brush.FailedBackground}">
+                <views:TextAndActionsPanel MinTextWidth="260" RowGap="2">
+                    <TextBlock FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource App.Brush.Ink}" Text="{Binding ErrorText}"
+                               AutomationProperties.AutomationId="{Binding Key, StringFormat='OverviewRepoError-{0}'}" />
+                    <Button Style="{StaticResource MaterialDesignOutlinedButton}" Height="28" Padding="10,0" FontSize="13" HorizontalAlignment="Right"
+                            Content="{Binding GoToText}" Command="{Binding OpenCommand}"
+                            AutomationProperties.AutomationId="{Binding Key, StringFormat='OverviewRepoFix-{0}'}" />
+                </views:TextAndActionsPanel>
+            </Border>
         </DataTemplate>
 
         <DataTemplate x:Key="WorkspaceRow" DataType="{x:Type views:RowHolder}">
@@ -270,43 +272,31 @@
 
     <!-- The work and the issues of every repository of the open group (overview-page). -->
     <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Background="{DynamicResource App.Brush.Background}">
-        <StackPanel Margin="24,20,24,40">
-            <DockPanel Margin="0,0,0,16">
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="16,0,0,0">
-                    <TextBlock Style="{StaticResource App.Muted}" FontSize="13" Margin="0,0,12,0" VerticalAlignment="Center" Text="{Binding RefreshText}"
+        <StackPanel Margin="24,16,24,40">
+            <!-- One line, so that what waits begins high on the page (compact-top); the labels wrap when there are many. -->
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="10,0,0,0">
+                    <TextBlock x:Name="RefreshLine" Style="{StaticResource App.Muted}" FontSize="13" Margin="0,0,12,0" VerticalAlignment="Center" Text="{Binding RefreshText}"
                                AutomationProperties.AutomationId="OverviewRefreshText" />
                     <Button x:Name="RefreshButton" Style="{StaticResource MaterialDesignOutlinedButton}" Height="32" Padding="12,0"
                             Content="{Binding RefreshLabel}" Command="{Binding RefreshCommand}" ToolTip="F5"
                             AutomationProperties.AutomationId="OverviewRefresh" />
                 </StackPanel>
-                <StackPanel>
-                    <TextBlock Style="{StaticResource App.PageTitle}" FontSize="22" Text="{Binding Title}"
-                               views:TitleFocus.Of="page" AutomationProperties.AutomationId="OverviewPageTitle" />
-                    <TextBlock Style="{StaticResource App.Muted}" FontSize="14" Margin="0,4,0,0" Text="{Binding Lead}"
-                               AutomationProperties.AutomationId="OverviewLead" />
-                </StackPanel>
+                <TextBlock DockPanel.Dock="Left" Style="{StaticResource App.PageTitle}" FontSize="22" LineHeight="32" LineStackingStrategy="BlockLineHeight"
+                           VerticalAlignment="Top" Margin="0,0,16,0" Text="{Binding Title}" ToolTip="{Binding Lead}" AutomationProperties.HelpText="{Binding Lead}"
+                           views:TitleFocus.Of="page" AutomationProperties.AutomationId="OverviewPageTitle" />
+                <views:RowList x:Name="RepositoryList" Rows="{Binding Repositories}" ItemTemplate="{StaticResource RepositoryLabel}" Margin="0,0,-6,-6"
+                               AutomationProperties.AutomationId="OverviewRepos" AutomationProperties.Name="{Binding Lead}">
+                    <views:RowList.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel />
+                        </ItemsPanelTemplate>
+                    </views:RowList.ItemsPanel>
+                </views:RowList>
             </DockPanel>
 
-            <views:RowList x:Name="RepositoryList" Rows="{Binding Repositories}" ItemTemplate="{StaticResource RepositoryCard}" Margin="0,0,-8,0"
-                           AutomationProperties.AutomationId="OverviewRepos" AutomationProperties.Name="{Binding Lead}">
-                <views:RowList.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <WrapPanel />
-                    </ItemsPanelTemplate>
-                </views:RowList.ItemsPanel>
-            </views:RowList>
-
-            <!-- What an agent started now can read, and where to change it. -->
-            <DockPanel Margin="0,2,0,0" MinHeight="20" HorizontalAlignment="Left" Background="Transparent" ToolTip="{Binding AgentsReadTip}">
-                <materialDesign:PackIcon DockPanel.Dock="Left" Kind="EyeOutline" Width="14" Height="14" Margin="0,0,8,0" VerticalAlignment="Center"
-                                         Foreground="{DynamicResource App.Brush.Muted}" />
-                <TextBlock DockPanel.Dock="Right" Margin="8,0,0,0" VerticalAlignment="Center" FontSize="12">
-                    <Hyperlink x:Name="EditGroupLink" Command="{Binding EditCommand}" Click="OnEditGroupClick"
-                               Foreground="{DynamicResource App.Brush.Ink}"
-                               AutomationProperties.AutomationId="OverviewEditGroup"><Run Text="{Binding EditLabel, Mode=OneWay}" /></Hyperlink>
-                </TextBlock>
-                <TextBlock Style="{StaticResource RowDetail}" Text="{Binding AgentsReadText}" AutomationProperties.AutomationId="OverviewAgentReads" />
-            </DockPanel>
+            <views:KeptItemsControl Rows="{Binding UnreadableRepositories}" ItemTemplate="{StaticResource RepositoryError}" FocusLost="OnRowFocusLost" Margin="0,6,0,0"
+                                    Visibility="{Binding UnreadableRepositories.Count, Converter={StaticResource PresenceToVisibilityConverter}}" />
 
             <Grid>
                 <Grid.ColumnDefinitions>
@@ -322,7 +312,7 @@
                 <StackPanel>
                     <!-- 工作: every workspace once, what waits on top (overview-list). As high as 順序有更新, so the rows stay
                          where they are when it appears. -->
-                    <DockPanel Margin="0,18,0,8" MinHeight="24">
+                    <DockPanel Margin="0,10,0,6" MinHeight="24">
                         <TextBlock Style="{StaticResource SectionTitle}" Text="{Binding WorkspacesTitle}" AutomationProperties.AutomationId="OverviewWorkspacesTitle" />
                         <TextBlock Style="{StaticResource SectionCount}" Text="{Binding WorkspaceCount}"
                                    Visibility="{Binding LoadingText, Converter={StaticResource PresenceToVisibilityConverter}, ConverterParameter=Invert}"
@@ -367,7 +357,7 @@
 
                 <!-- Issues: beside the others on a wide page, below them on a narrow one (OverviewView.xaml.cs). -->
                 <StackPanel x:Name="IssuesSection" Grid.Row="1">
-                    <DockPanel Margin="0,18,0,8" MinHeight="22">
+                    <DockPanel Margin="0,10,0,6" MinHeight="24">
                         <TextBlock Style="{StaticResource SectionTitle}" Text="{Binding IssuesTitle}" AutomationProperties.AutomationId="OverviewIssuesTitle" />
                         <TextBlock Style="{StaticResource SectionCount}" Text="{Binding IssueCountText}"
                                    Visibility="{Binding IssueCountText, Converter={StaticResource PresenceToVisibilityConverter}}"
@@ -399,6 +389,18 @@
                     </Border>
                 </StackPanel>
             </Grid>
+
+            <!-- What an agent started now can read, and where to change it. -->
+            <DockPanel Margin="0,16,0,0" MinHeight="20" HorizontalAlignment="Left" Background="Transparent" ToolTip="{Binding AgentsReadTip}">
+                <materialDesign:PackIcon DockPanel.Dock="Left" Kind="EyeOutline" Width="14" Height="14" Margin="0,0,8,0" VerticalAlignment="Center"
+                                         Foreground="{DynamicResource App.Brush.Muted}" />
+                <TextBlock DockPanel.Dock="Right" Margin="8,0,0,0" VerticalAlignment="Center" FontSize="12">
+                    <Hyperlink x:Name="EditGroupLink" Command="{Binding EditCommand}" Click="OnEditGroupClick"
+                               Foreground="{DynamicResource App.Brush.Ink}"
+                               AutomationProperties.AutomationId="OverviewEditGroup"><Run Text="{Binding EditLabel, Mode=OneWay}" /></Hyperlink>
+                </TextBlock>
+                <TextBlock Style="{StaticResource RowDetail}" TextWrapping="Wrap" Text="{Binding AgentsReadText}" AutomationProperties.AutomationId="OverviewAgentReads" />
+            </DockPanel>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

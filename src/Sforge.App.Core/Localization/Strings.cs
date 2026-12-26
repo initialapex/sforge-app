@@ -809,6 +809,8 @@ public static class Strings
         ("overview.notSetUp",    "讀不到：這個 repo 還沒啟用 sforge",  "Could not be read: sforge is not set up in this repository"),
         ("overview.missing",     "讀不到：找不到資料夾",               "Could not be read: folder not found"),
         ("overview.failed",      "讀不到：{0}",                        "Could not be read: {0}"),
+        ("overview.unread",      "✕ 讀不到",                           "✕ Not read"),
+        ("overview.repoError",   "✕ {0} {1}（{2}）",                   "✕ {0}: {1} ({2})"),
         ("overview.toCheck",     "到檢查頁 ›",                         "Open the check ›"),
         ("overview.toEdit",      "編輯專案組 ›",                       "Edit group ›"),
         ("overview.switch",      "切換到 {0}",                         "Switch to {0}"),
