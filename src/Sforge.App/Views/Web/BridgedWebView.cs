@@ -24,6 +24,9 @@ public sealed class BridgedWebView : ContentControl
     public static readonly DependencyProperty ClientProperty =
         DependencyProperty.Register(nameof(Client), typeof(IWebPageClient), typeof(BridgedWebView));
 
+    /// <summary>For tests: gives the bridge of a page that is no browser; null in the app.</summary>
+    internal static Func<BridgedWebView, IWebBridge>? PageForTests { get; set; }
+
     private bool _started;
     private bool _focusWhenReady;
 
@@ -101,6 +104,15 @@ public sealed class BridgedWebView : ContentControl
         }
 
         _started = true;
+        if (PageForTests is { } createPage)
+        {
+            var page = createPage(this);
+            _attached = (client, page);
+            Attached.AddOrUpdate(client, page);
+            client.Attach(page);
+            return;
+        }
+
         try
         {
             var element = CreateWebView();

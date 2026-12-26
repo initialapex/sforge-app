@@ -73,7 +73,7 @@ public partial class App : Application
             return;
         }
 
-        _host = BuildHost(options);
+        _host = BuildHost(options, Dispatcher);
 
         // The hub takes SynchronizationContext.Current when it is created: create it here, on the UI thread, before
         // anything else can resolve it from another thread.
@@ -263,7 +263,8 @@ public partial class App : Application
         Dispatcher.PushFrame(frame);
     }
 
-    private IHost BuildHost(AppOptions options)
+    /// <summary>Registers everything the app is made of; <paramref name="replace"/> puts other services in the place of some.</summary>
+    internal static IHost BuildHost(AppOptions options, Dispatcher dispatcher, Action<IServiceCollection>? replace = null)
     {
         var builder = Host.CreateApplicationBuilder();
 
@@ -365,14 +366,14 @@ public partial class App : Application
         // The Windows notices and the counts of what waits. Windows answers a click only once the app can open its target.
         services.AddSingleton(new WindowsNotices(
             NoticeIdentity.Of(options.DataRoot, AppOptions.DefaultDataRoot(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)), Environment.ProcessPath ?? "sforge-app.exe"),
-            click => WhenReady(_ =>
+            click => ((App)Current).WhenReady(_ =>
             {
                 click();
                 return Task.CompletedTask;
             })));
         services.AddSingleton<IWindowsNotices>(sp => sp.GetRequiredService<WindowsNotices>());
         services.AddSingleton<IWindowForeground, WindowForeground>();
-        services.AddSingleton<Action<Action>>(action => Dispatcher.BeginInvoke(action));
+        services.AddSingleton<Action<Action>>(action => dispatcher.BeginInvoke(action));
         services.AddSingleton<WaitingNotices>();
         services.AddSingleton<WaitingCount>();
         services.AddSingleton<NoteBoxViewModel>();
@@ -544,6 +545,7 @@ public partial class App : Application
             sp.GetRequiredService<WorkspacesViewModel>(),
             sp.GetRequiredService<WorkspaceDetailViewModel>()));
 
+        replace?.Invoke(services);
         return builder.Build();
     }
 

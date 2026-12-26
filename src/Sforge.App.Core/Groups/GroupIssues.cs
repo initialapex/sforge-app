@@ -7,6 +7,15 @@ namespace Sforge.App.Core.Groups;
 public interface IGroupIssues
 {
     Task<CliResult<IssueList>> ListAsync(string repository, CancellationToken cancellationToken = default);
+
+    /// <summary>The same, only those assigned to the developer when <paramref name="assignedToMe"/>.</summary>
+    Task<CliResult<IssueList>> ListAsync(string repository, bool assignedToMe, CancellationToken cancellationToken = default);
+
+    /// <summary><c>sforge issue show</c> in the repository.</summary>
+    Task<CliResult<IssueDetail>> ShowAsync(string repository, int number, CancellationToken cancellationToken = default);
+
+    /// <summary><c>sforge issue create</c> in the repository.</summary>
+    Task<CliResult<CreatedIssue>> CreateAsync(string repository, string title, string? body, CancellationToken cancellationToken = default);
 }
 
 /// <summary>Runs <c>sforge issue list</c> in the repository with the exe the locator finds for it.</summary>
@@ -22,4 +31,10 @@ public sealed class GroupIssues(string? sforgeOption, SforgeExeLocator locator, 
             ? await new SforgeCli(path, runner, Timeout).IssueListAsync(repository, assignedToMe: false, cancellationToken).ConfigureAwait(false)
             : CliResult<IssueList>.Failed($"No sforge.exe was found for {repository}.");
     }
+
+    public Task<CliResult<IssueList>> ListAsync(string repository, bool assignedToMe, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+
+    public Task<CliResult<IssueDetail>> ShowAsync(string repository, int number, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+
+    public Task<CliResult<CreatedIssue>> CreateAsync(string repository, string title, string? body, CancellationToken cancellationToken = default) => throw new NotImplementedException();
 }

@@ -59,6 +59,27 @@ public sealed class FakeGroupIssues : IGroupIssues
 
         return Task.FromResult(Results.GetValueOrDefault(repository) ?? CliResult<IssueList>.Ok(new IssueList("github", []), string.Empty));
     }
+
+    public Task<CliResult<IssueList>> ListAsync(string repository, bool assignedToMe, CancellationToken cancellationToken = default) => ListAsync(repository, cancellationToken);
+
+    /// <summary>The bodies by repository and number.</summary>
+    public Dictionary<(string Repository, int Number), string> Bodies { get; } = [];
+
+    public List<(string Repository, string Title)> Created { get; } = [];
+
+    public Task<CliResult<IssueDetail>> ShowAsync(string repository, int number, CancellationToken cancellationToken = default)
+    {
+        var issue = Results[repository].Value!.Issues.Single(i => i.Number == number);
+        return Task.FromResult(CliResult<IssueDetail>.Ok(
+            new IssueDetail(number, issue.Title, issue.Url, [], [], null, null, issue.UpdatedAt, null, Bodies.GetValueOrDefault((repository, number)) ?? string.Empty, "open", issue.UpdatedAt),
+            string.Empty));
+    }
+
+    public Task<CliResult<CreatedIssue>> CreateAsync(string repository, string title, string? body, CancellationToken cancellationToken = default)
+    {
+        Created.Add((repository, title));
+        return Task.FromResult(CliResult<CreatedIssue>.Ok(new CreatedIssue(99, "https://x/99"), string.Empty));
+    }
 }
 
 public sealed class FakeOverviewTargets : IOverviewTargets
