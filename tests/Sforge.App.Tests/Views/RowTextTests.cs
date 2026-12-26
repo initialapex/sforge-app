@@ -77,6 +77,23 @@ public sealed class RowTextTests
         }
     });
 
+    [Fact]
+    public void WhatElseWaits_LeavesTheReasonItsLine_InANarrowList() => Run(AppLocale.English, (h, localizer, waits) =>
+    {
+        using var host = new ViewHost(new WorkspacesView { DataContext = PageOf(h, localizer, waits) }, 1121);
+        Assert.False(IsBelow());
+
+        host.View.Width = 826;
+        ViewHost.Drain();
+        Assert.True(IsBelow());
+
+        bool IsBelow()
+        {
+            var (reason, other) = (host["WorkspaceReason-tools-several"], host["WorkspaceOther-tools-several"]);
+            return other.TranslatePoint(default, reason).Y >= reason.ActualHeight;
+        }
+    });
+
     private static WorkspacesViewModel PageOf(OneListHarness h, Localizer localizer, WaitDesk waits) => new WorkspacesViewModel(
         h.Hub, new FakeWorkspaceSource(), localizer, h.Time, h.Detail, h.Panel, h.Archives, new FakeLinkOpener(), h.Agents, h.Sessions,
         new FakeClaudeAvailability(isAvailable: true), h.Open, h.Closer, files: h.Files, folders: h.Folders, desk: h.Desk, waits: waits);
