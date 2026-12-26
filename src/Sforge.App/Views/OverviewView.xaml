@@ -220,7 +220,7 @@
 
                             <ContentPresenter Grid.Column="3" Content="{Binding}" ContentTemplate="{StaticResource WorkRowChevron}" />
 
-                            <!-- Beside the text; on a line of their own in a narrow list. -->
+                            <!-- Beside the text; on a line of their own in a narrow list, and those of a failed agent also in a wider one. -->
                             <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource WorkRowButtons}" HorizontalAlignment="Right" VerticalAlignment="Center"
                                               Visibility="{Binding HasActions, Converter={StaticResource BooleanToVisibilityConverter}}">
                                 <ContentPresenter.Style>
@@ -233,6 +233,16 @@
                                                 <Setter Property="Grid.Row" Value="1" />
                                                 <Setter Property="Margin" Value="0,6,0,0" />
                                             </DataTrigger>
+                                            <MultiDataTrigger>
+                                                <MultiDataTrigger.Conditions>
+                                                    <Condition Binding="{Binding IsTight, RelativeSource={RelativeSource AncestorType=views:RowList}}" Value="True" />
+                                                    <Condition Binding="{Binding CanRestart}" Value="True" />
+                                                </MultiDataTrigger.Conditions>
+                                                <Setter Property="Grid.Column" Value="0" />
+                                                <Setter Property="Grid.ColumnSpan" Value="4" />
+                                                <Setter Property="Grid.Row" Value="1" />
+                                                <Setter Property="Margin" Value="0,6,0,0" />
+                                            </MultiDataTrigger>
                                         </Style.Triggers>
                                     </Style>
                                 </ContentPresenter.Style>

@@ -31,6 +31,14 @@ public class KeptItemsControl : ItemsControl
 
     public static readonly DependencyProperty IsCompactProperty = IsCompactPropertyKey.DependencyProperty;
 
+    private static readonly DependencyPropertyKey IsTightPropertyKey = DependencyProperty.RegisterReadOnly(
+        nameof(IsTight), typeof(bool), typeof(KeptItemsControl), new PropertyMetadata(false));
+
+    public static readonly DependencyProperty IsTightProperty = IsTightPropertyKey.DependencyProperty;
+
+    /// <summary>The width up to which a row of three actions leaves its text no room.</summary>
+    private const double TightUpTo = 860;
+
     /// <summary>The width up to which not even the state has room beside the text.</summary>
     private const double CompactUpTo = 460;
 
@@ -65,6 +73,9 @@ public class KeptItemsControl : ItemsControl
     /// <summary>True while the list is so narrow that the actions of a row go below its text.</summary>
     public bool IsNarrow => (bool)GetValue(IsNarrowProperty);
 
+    /// <summary>True while a row has room for two actions beside its text, but not for the three of a failed agent.</summary>
+    public bool IsTight => (bool)GetValue(IsTightProperty);
+
     /// <summary>True while everything of a row goes below its text: a small window with the chat panel open.</summary>
     public bool IsCompact => (bool)GetValue(IsCompactProperty);
 
@@ -83,6 +94,7 @@ public class KeptItemsControl : ItemsControl
     {
         base.OnRenderSizeChanged(sizeInfo);
         SetValue(IsNarrowPropertyKey, sizeInfo.NewSize.Width <= NarrowUpTo);
+        SetValue(IsTightPropertyKey, sizeInfo.NewSize.Width <= TightUpTo);
         SetValue(IsCompactPropertyKey, sizeInfo.NewSize.Width <= CompactUpTo);
     }
 
