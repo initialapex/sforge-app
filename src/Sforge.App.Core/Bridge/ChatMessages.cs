@@ -75,6 +75,9 @@ public sealed record PermissionView(
 
     /// <summary>這個請求已經取消，你的回答沒有送出。 once an answer was refused; null otherwise.</summary>
     public string? SendErrorText { get; init; }
+
+    /// <summary>The reason for denying that the developer has begun; null without one (drafts-in-hub).</summary>
+    public string? DenyReason { get; init; }
 }
 
 /// <summary>One rule of guard: its text in the interface language, and guard's own sentences below it (guard-reason-detail).</summary>
@@ -379,6 +382,9 @@ public sealed record RetryMessage(string Conversation) : BridgeMessage;
 
 /// <summary>Page to app: 不用處理 on the failure card of the conversation, next to 再試一次 (chat-failure-dismiss).</summary>
 public sealed record DismissFailureMessage(string Conversation) : BridgeMessage;
+
+/// <summary>Page to app: the reason in the box of 拒絕… changed; the app keeps it for every screen that shows the prompt (drafts-in-hub).</summary>
+public sealed record DenyReasonMessage(string RequestId, string Reason) : BridgeMessage;
 
 /// <summary>Page to app: 關閉 on a permission card whose answer was refused (refused-in-hub).</summary>
 public sealed record DismissPermissionMessage(string RequestId) : BridgeMessage;

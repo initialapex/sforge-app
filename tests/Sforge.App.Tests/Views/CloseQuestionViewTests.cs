@@ -194,7 +194,7 @@ public sealed class CloseQuestionViewTests
         above: 12);
 
     [Theory]
-    [InlineData(Place.Overview, 400)]
+    [InlineData(Place.Overview, 380)]
     [InlineData(Place.List, 360)]
     [InlineData(Place.Detail, 330)]
     public void EveryLineOfButtons_EndsAtTheRightEdge(Place place, double width) => Show(place, width, (_, view, id) =>

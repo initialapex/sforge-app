@@ -241,6 +241,9 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
             case AnswerMessage answer:
                 _sessions?.AnswerPermission(answer.RequestId, AnswerOf(answer));
                 break;
+            case DenyReasonMessage denied:
+                Hub?.Apply(new DenyReasonSet(denied.RequestId, denied.Reason, _time.GetUtcNow()));
+                break;
             case DismissPermissionMessage dismissed:
                 Hub?.Apply(new RefusedPermissionDismissed(dismissed.RequestId, _time.GetUtcNow()));
                 break;
@@ -507,11 +510,14 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
         return [.. transcript.Entries.Where(entry => entry is PermissionEntry prompt && differ.Contains(prompt.Ask.RequestId) && !changed.Contains(entry))];
     }
 
-    // The waiting questions that show something new although their entries are the same: their draft changed, or the text
+    // The waiting prompts that show something new although their entries are the same: their draft changed, or the text
     // before them, their background, was completed only now.
     private static IEnumerable<TranscriptEntry> ChangedQuestions(IReadOnlyList<TranscriptEntry> changed, Transcript? transcript, HubChangedEventArgs e)
     {
-        var drafts = e.Changes.OfType<QuestionDraftChanged>().Select(c => c.RequestId).ToHashSet(StringComparer.Ordinal);
+        var drafts = e.Changes
+            .Select(c => c switch { QuestionDraftChanged question => question.RequestId, DenyReasonChanged denied => denied.RequestId, _ => null })
+            .OfType<string>()
+            .ToHashSet(StringComparer.Ordinal);
         var text = changed.OfType<AgentMessage>().FirstOrDefault(m => m.IsComplete);
         if (transcript is null || (drafts.Count == 0 && text is null))
         {
@@ -520,8 +526,8 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
 
         var after = text is null ? -1 : transcript.Entries.FindLastIndex(entry => entry.Id == text.Id);
         return transcript.Entries.Where((entry, at) =>
-            entry is PermissionEntry { Outcome: PermissionOutcome.Waiting, Ask: { Questions: not null } ask }
-            && (drafts.Contains(ask.RequestId) || (text is not null && at > after))
+            entry is PermissionEntry { Outcome: PermissionOutcome.Waiting, Ask: var ask }
+            && (drafts.Contains(ask.RequestId) || (ask.Questions is not null && text is not null && at > after))
             && !changed.Contains(entry));
     }
 

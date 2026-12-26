@@ -16,7 +16,7 @@
 /**
  * `isCommand` is false when commandText is another tool's input. `sendErrorText` is set once an answer was refused: the
  * card stays until the developer closes it.
- * @typedef {{ requestId: string, kindText: string, toolText: string, commandText: string, reasonText?: string | null, isRisky: boolean, isDenyDefault: boolean, allowLabel: string, allowSessionLabel?: string | null, sessionRuleText?: string | null, isCommand: boolean, isUnchecked: boolean, noticeText?: string | null, reasons?: PermissionReason[] | null, descriptionText?: string | null, content?: PermissionContent | null, sendErrorText?: string | null }} PermissionView
+ * @typedef {{ requestId: string, kindText: string, toolText: string, commandText: string, reasonText?: string | null, isRisky: boolean, isDenyDefault: boolean, allowLabel: string, allowSessionLabel?: string | null, sessionRuleText?: string | null, isCommand: boolean, isUnchecked: boolean, noticeText?: string | null, reasons?: PermissionReason[] | null, descriptionText?: string | null, content?: PermissionContent | null, sendErrorText?: string | null, denyReason?: string | null }} PermissionView
  */
 /** @typedef {{ label: string, description?: string | null }} AskOptionView */
 /** @typedef {{ label: string, pros: string[], cons: string[], description?: string | null, isRecommended: boolean, preview?: string | null }} AskOptionContentView */
@@ -63,6 +63,7 @@
 /** @typedef {{ type: 'send', workspaceId: string | null, text: string, confirmed: boolean, conversation: string | null }} SendMessage */
 /** @typedef {{ type: 'stop', workspaceId: string | null, conversation: string | null }} StopTurnMessage */
 /** @typedef {{ type: 'answer', requestId: string, allow: boolean, reason: string | null, forSession?: boolean }} AnswerMessage */
+/** @typedef {{ type: 'deny-reason', requestId: string, reason: string }} DenyReasonMessage The reason in the box of 拒絕… changed; the app answers with the entry. */
 /** @typedef {{ type: 'ask-pick', requestId: string, question: number, options: number[], other: string | null }} AskPickMessage The pick of one question changed; the app answers with the entry. */
 /** @typedef {{ type: 'ask-undo', requestId: string }} AskUndoMessage */
 /** @typedef {{ type: 'ask-send-now', requestId: string }} AskSendNowMessage Sends the picks that the app has. */
@@ -80,7 +81,7 @@
 /** @typedef {{ type: 'permission-mode-retry', workspaceId: string | null, conversation: string | null }} PermissionModeRetryMessage */
 
 /** @typedef {InitMessage | ThemeMessage | ChatMessage} AppMessage Sent by the app. */
-/** @typedef {ReadyMessage | InitAckMessage | SendMessage | StopTurnMessage | AnswerMessage | AskPickMessage | AskUndoMessage | AskSendNowMessage | AskHoldMessage | AskLeftMessage | DismissPermissionMessage | OpenLinkMessage | CopyMessage | DraftMessage | RetryMessage | DismissFailureMessage | NewChatMessage | OpenWorkspaceMessage | PermissionModeMessage | PermissionModeRetryMessage} PageMessage Sent by the page. */
+/** @typedef {ReadyMessage | InitAckMessage | SendMessage | StopTurnMessage | AnswerMessage | DenyReasonMessage | AskPickMessage | AskUndoMessage | AskSendNowMessage | AskHoldMessage | AskLeftMessage | DismissPermissionMessage | OpenLinkMessage | CopyMessage | DraftMessage | RetryMessage | DismissFailureMessage | NewChatMessage | OpenWorkspaceMessage | PermissionModeMessage | PermissionModeRetryMessage} PageMessage Sent by the page. */
 
 /**
  * The WebView2 channel; undefined when the page is opened in a normal browser.

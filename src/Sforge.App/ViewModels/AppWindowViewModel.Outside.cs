@@ -15,8 +15,8 @@ public partial class AppWindowViewModel
     private bool _isWorkOpen;
 
     /// <summary>
-    /// The page was opened from outside: the focus belongs on the title of the card or chat with this key, or on the page's
-    /// title when none shows it.
+    /// The page was opened from outside: the focus belongs on the title of the card or chat with this key, or of the
+    /// status banner ("banner"), or on the page's title when none shows it.
     /// </summary>
     public event EventHandler<string?>? TitleFocusRequested;
 
@@ -130,17 +130,12 @@ public partial class AppWindowViewModel
             LeaveFullPage();
         }
 
-        if (Group is null)
-        {
-            ShowTarget(target);
-        }
-        else
-        {
-            await SwitchAsync(target.Repository, target).ConfigureAwait(true);
-        }
-
-        TitleFocusRequested?.Invoke(this, target is ChatTarget chat ? "chat:" + chat.SessionId.ToString("D") : matter);
+        await OpenAsync(target).ConfigureAwait(true);
+        RequestTitleFocus(target, matter);
     }
+
+    private void RequestTitleFocus(OverviewTarget target, string? matter) =>
+        TitleFocusRequested?.Invoke(this, target is ChatTarget chat ? "chat:" + chat.SessionId.ToString("D") : matter);
 
     /// <summary>Shows the list of all work: 總覽 of a group, the workspaces of a single repository.</summary>
     public void ShowWork()

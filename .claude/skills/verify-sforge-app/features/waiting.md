@@ -9,9 +9,10 @@ There is no inbox page. What waits is listed where the work is listed and handle
 
 A row says the most urgent matter as its reason ("2 題等你決定"), the rest as 另有 …, and since when it waits (已等 …). Rows are
 ordered by urgency (an agent that is held up, to decide, to check, ready to close), within one urgency the longest wait first,
-across repositories; a wait whose start is unknown shows no time and comes last there. Opening a row (which first switches to its repository) lands where the matter is handled:
+across repositories; a wait whose start is unknown shows no time and comes last there. What has a card is handled in the row
+([in-place.md](in-place.md)). 開啟工作區, or a press on any other row, first switches to its repository and lands where the matter is handled:
 
-| Matter, most urgent first | Row opens | Handled with |
+| Matter, most urgent first | Its page opens on | Handled with |
 |---|---|---|
 | Permission prompt or question of an app agent | 概要 | Its card there ([wait-card.md](wait-card.md), [ask.md](ask.md)), or in the conversation |
 | The app's agent failed | 概要 | `DetailRestart`, `DetailDismiss` or 看記錄 of the banner; also on the row |
@@ -25,7 +26,7 @@ across repositories; a wait whose start is unknown shows no time and comes last 
 | A chat without a workspace; a new task that failed or asks | 對話 | The conversation; 不用處理 for a failed chat |
 
 Counts: `NavOverviewCount` (group only) is the number of waiting rows, equal to `OverviewWaitingCount` and to the sum of the
-repository cards. `NavWorkspacesCount` (single repository only) counts workspaces and new tasks, `NavChatCount` the waiting
+repository labels. `NavWorkspacesCount` (single repository only) counts workspaces and new tasks, `NavChatCount` the waiting
 chats of the current repository. At 0 a number is absent. Nothing that waits ever changes the page. The number of questions is
 the same everywhere (card or banner, `DetailBadge-Spec`, the rows): those that can be answered now.
 
@@ -44,7 +45,7 @@ Rules of the matters:
   agent 還沒收下你的答案 and 再送一次, which sends the same answers of the questions still in Open.
 - 已等 of a question or a manual case is counted from when the app saw it appear (`<data-dir>\wait-starts.json`); one that was there at the
   first read has no known start. A merged workspace shows no time.
-- While the pointer is on a list, or the developer uses it with the keys, its rows keep their places: a new one goes last. 順序有更新
+- While the pointer is on a list, the developer uses it with the keys, or a row of it is expanded, its rows keep their places: a new one goes last. 順序有更新
   (`OverviewApplyOrder`, `WorkspacesApplyOrder`) or F5 applies the new order, and so does leaving the list or its page.
 - Open cards are answerable only when the app has a session of its own in the workspace; without one they are read-only with
   a hint and 開啟工作區資料夾. A pick is a draft in the hub: it survives a page change, not an app restart. The answers go with

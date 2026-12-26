@@ -36,6 +36,18 @@ public sealed partial class QuestionItemViewModel : AgentCardViewModel
 
     private QuestionDraft? _draft;
 
+    // Per question, the last pick of this card that the hub has not told yet: what it tells before that is older.
+    private readonly QuestionPick?[] _untold;
+
+    // The last pick of this card until its countdown shows: the hub may take it only after the press has returned.
+    private QuestionPick? _picked;
+
+    // The countdown that runs is of a pick of this card.
+    private bool _countsHere;
+
+    // This card sent its answers: the prompt goes once the hub has heard of it, which other changes may come before.
+    private bool _isSent;
+
     /// <summary>
     /// A PR / MR card adds 開啟 PR (via <paramref name="links"/>) and the auto-answer line. One single-select question
     /// sends its pick after the countdown (one-click), and a Merge card confirms option 1 with 確定合併到 the base of <paramref name="merge"/>, naming the merge of its branch
@@ -57,6 +69,7 @@ public sealed partial class QuestionItemViewModel : AgentCardViewModel
         var questions = ask.Questions ?? throw new ArgumentException("The prompt has no questions.", nameof(item));
         RequestId = ask.RequestId;
         _sessionId = ask.SessionId;
+        _untold = new QuestionPick?[questions.Count];
         Texts = new DecisionTexts(localizer);
         KindText = localizer.Format("ask.title", questions.Count);
         SendLabel = localizer.Get("ask.send");
@@ -127,6 +140,9 @@ public sealed partial class QuestionItemViewModel : AgentCardViewModel
     /// <summary>送出回答.</summary>
     public string SendLabel { get; }
 
+    /// <summary>True once an answer goes out from this card: it was sent, or it counts down.</summary>
+    internal bool IsAnsweredHere => _isSent || _countsHere;
+
     public IReadOnlyList<QuestionCardViewModel> Cards { get; }
 
     /// <summary>The PR, MR or Merge card the prompt is; null for any other question.</summary>
@@ -188,7 +204,7 @@ public sealed partial class QuestionItemViewModel : AgentCardViewModel
     {
         if (IsConfirming)
         {
-            _desk.Send(RequestId);
+            Send();
         }
     }
 
@@ -231,7 +247,11 @@ public sealed partial class QuestionItemViewModel : AgentCardViewModel
 
     // The item leaves once the hub resolves the request; a send that failed is in the draft, which Sync shows.
     [RelayCommand(CanExecute = nameof(CanSend))]
-    private void Send() => _desk.Send(RequestId);
+    private void Send()
+    {
+        _isSent = true;
+        _isSent = _desk.Send(RequestId);
+    }
 
     /// <summary>Shows the draft that the hub has now, and what became of its countdown and its send.</summary>
     /// <returns>True when the options moved without the developer: the text before the question was completed only now.</returns>
@@ -248,15 +268,20 @@ public sealed partial class QuestionItemViewModel : AgentCardViewModel
         var backgrounds = Cards.Select(c => c.BackgroundText).ToList();
         var background = Cards.Any(c => c.Content.Cause is null) ? QuestionBackground.Of(state, _sessionId, RequestId) : null;
         Countdown = _countdowns.Of(state, RequestId, "DetailQuestionCountdown");
+        var isPickOfHere = Countdown is not null && _picked is not null && draft!.Picks[0] == _picked;
+        _countsHere = Countdown is not null && (_countsHere || isPickOfHere);
+        _picked = isPickOfHere ? null : _picked;
         foreach (var (card, index) in Cards.Select((c, i) => (c, i)))
         {
-            card.Sync(draft?.Picks[index] ?? QuestionPick.None, background, Countdown is not null);
+            var told = draft?.Picks[index] ?? QuestionPick.None;
+            _untold[index] = _untold[index] == told ? null : _untold[index];
+            card.Sync(_untold[index] ?? told, background, Countdown is not null);
         }
 
         // The confirm panel belongs to a picked option 1, on whichever screen it was picked (class-a-two-steps).
         IsConfirming = ConfirmText is not null && Cards[0].Options[0].IsSelected;
         SendErrorText = draft?.SendError is { } error ? _localizer.Format("ask.sendError", _localizer.Get(error)) : null;
-        ShowsSend = !_oneClick || Cards[0].IsOtherSelected || (Cards[0].IsAnswered && Countdown is null && !IsConfirming);
+        ShowsSend = !_oneClick || Cards[0].IsOtherSelected || (Cards[0].IsAnswered && _untold[0] is null && Countdown is null && !IsConfirming);
         SendHintText = !_oneClick || ShowsSend || Countdown is not null || IsConfirming ? null
             : ConfirmText is null ? _localizer.Get("ask.sendHint")
             : _localizer.Format("waitCard.confirmHint", Cards[0].Options[0].Label);
@@ -279,7 +304,8 @@ public sealed partial class QuestionItemViewModel : AgentCardViewModel
     // The hub's answer comes back through the page; a pick that it did not take is taken back here.
     private void Pick(int question, QuestionPick pick)
     {
-        _desk.Pick(RequestId, question, pick);
+        _picked = pick;
+        _untold[question] = _desk.Pick(RequestId, question, pick);
         Sync(_hub.State);
     }
 }

@@ -47,6 +47,9 @@ public sealed partial class OverviewViewModel : ObservableObject
     // The base branches the copies for the agents follow, by repository; read when the page shows, not on every change.
     private readonly Dictionary<string, string> _baseBranches = new(RepositoryPaths.Comparer);
 
+    // The rows that expand in their place; null in a page that only opens them.
+    private readonly InPlaceRows? _inPlace;
+
     // Where the rows stand, by AutomationId; empty when they take the places of the rule.
     private List<string> _places = [];
 
@@ -69,7 +72,8 @@ public sealed partial class OverviewViewModel : ObservableObject
         IAgentSessions? sessions = null,
         INotificationService? notifications = null,
         IFolderOpener? folders = null,
-        QuestionDesk? desk = null)
+        QuestionDesk? desk = null,
+        WaitDesk? waits = null)
     {
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(groups);
@@ -80,6 +84,7 @@ public sealed partial class OverviewViewModel : ObservableObject
         _files = files;
         _localizer = localizer;
         _time = time;
+        _inPlace = waits is null ? null : new InPlaceRows(waits, () => Build(_hub.State));
         Actions = new WorkRowActions(hub, localizer, time, () => Build(_hub.State), closer, sessions, links, notifications, folders, desk);
         hub.Changed += (_, e) =>
         {
@@ -96,7 +101,7 @@ public sealed partial class OverviewViewModel : ObservableObject
     /// <summary>The developer chose something to open.</summary>
     public event EventHandler<OverviewTarget>? OpenRequested;
 
-    /// <summary>The group's settings were asked for (the link, or the card of a folder that is gone).</summary>
+    /// <summary>The group's settings were asked for (the link, or the line of a folder that is gone).</summary>
     public event EventHandler? EditRequested;
 
     /// <summary>重新整理 was pressed: the window lists the current repository again, which the group does not follow.</summary>
@@ -114,6 +119,9 @@ public sealed partial class OverviewViewModel : ObservableObject
 
     public string IssuesTitle => _localizer.Get("nav.issues");
 
+    /// <summary>The expanded row; the View moves the focus for it.</summary>
+    internal InPlaceRows? InPlace => _inPlace;
+
     /// <summary>The buttons of the rows; what was begun on one is kept by its AutomationId.</summary>
     public WorkRowActions Actions { get; }
 
@@ -127,6 +135,10 @@ public sealed partial class OverviewViewModel : ObservableObject
 
     [ObservableProperty]
     private IReadOnlyList<OverviewRepository> _repositories = [];
+
+    /// <summary>Those that cannot be read: each has a line with the reason and the way to repair it.</summary>
+    [ObservableProperty]
+    private IReadOnlyList<OverviewRepository> _unreadableRepositories = [];
 
     /// <summary>How many rows of the group wait.</summary>
     [ObservableProperty]
@@ -145,12 +157,14 @@ public sealed partial class OverviewViewModel : ObservableObject
     private void ApplyOrder()
     {
         _places = [];
+        _inPlace?.ForgetSent();
         Build(_hub.State);
     }
 
+    // resume-sorting: an expanded row holds the places also while nothing else does.
     partial void OnIsListInUseChanged(bool value)
     {
-        if (!value)
+        if (!value && _inPlace is not { IsExpanded: true })
         {
             ApplyOrder();
         }
@@ -295,11 +309,19 @@ public sealed partial class OverviewViewModel : ObservableObject
 
     /// <summary>OverviewRestart-…: starts the row's failed agent again.</summary>
     [RelayCommand(AllowConcurrentExecutions = true)]
-    private Task RestartAsync(OverviewWorkspace row) => Actions.RestartAsync(row.AutomationId, row.FailedSessionId);
+    private Task RestartAsync(OverviewWorkspace row)
+    {
+        _inPlace?.Act(row.AutomationId);
+        return Actions.RestartAsync(row.AutomationId, row.FailedSessionId);
+    }
 
     /// <summary>OverviewDismiss-…: the row's failure, or its agent that stopped, needs nothing.</summary>
     [RelayCommand]
-    private void Dismiss(OverviewWorkspace row) => Actions.Dismiss(row);
+    private void Dismiss(OverviewWorkspace row)
+    {
+        _inPlace?.Act(row.AutomationId);
+        Actions.Dismiss(row);
+    }
 
     /// <summary>OverviewLastLineButton-…: the conversation of the row's agent, beside its page.</summary>
     [RelayCommand]
@@ -325,6 +347,8 @@ public sealed partial class OverviewViewModel : ObservableObject
         }
 
         _groupId = id;
+        _inPlace?.Leave();
+        _inPlace?.ForgetSent();
         _issueRead++;
         _issueResults.Clear();
         _issuesBeingRead.Clear();
@@ -432,6 +456,7 @@ public sealed partial class OverviewViewModel : ObservableObject
         BuildWorkspaces(state, group, parts);
         BuildIssues(parts);
         Repositories = [.. parts.Select(Card)];
+        UnreadableRepositories = [.. Repositories.Where(r => r.IsUnreadable)];
         Note = NoteOf(parts, p => p.IsReading, p => p.IsUnreadable);
         LoadingText = LoadingOf(parts, p => p.IsReading, p => p.IsUnreadable);
 
@@ -442,11 +467,15 @@ public sealed partial class OverviewViewModel : ObservableObject
         WorkspacesEmptyText = LoadingText is null && WorkspaceCount == 0 ? _localizer.Get("overview.workspacesEmpty") : null;
         RefreshText = RefreshTextOf(state, parts);
         BuildAgentsRead(group, parts);
+
+        // Last: it may change the hub.
+        _inPlace?.Settle([.. Workspaces.Select(r => new InPlaceStop(r.AutomationId, r.AutomationId, r.IsWaiting && r.Countdown is null))]);
     }
 
     private void Clear()
     {
         Repositories = [];
+        UnreadableRepositories = [];
         WaitingCount = 0;
         WaitingText = null;
         Workspaces = [];
@@ -489,6 +518,17 @@ public sealed partial class OverviewViewModel : ObservableObject
             where part.State is not null && part.Shows(row.Row)
             select RowOf(part, part.State!, row.Row),
             (row, id) => row with { AutomationId = id });
+        if (_inPlace is not null)
+        {
+            var kept = _inPlace.Update(all.ConvertAll(r => new InPlaceSource(r.AutomationId, r.RepositoryPath, r.Origin.Row, r.Origin.State) { Title = r.Title }));
+            if (kept is not null && parts.Find(p => RepositoryPaths.Same(p.Path, kept.Repository)) is { } home)
+            {
+                all.Add(RowOf(home, kept.State, kept.Row));
+            }
+
+            all = all.ConvertAll(_inPlace.Show);
+        }
+
         Actions.KeepOnly(all, r => r.AutomationId);
         all = all.ConvertAll(r => Actions.WithState(r.AutomationId, r));
         var waiting = WorkRows.CountWaiting(listed.Select(r => r.Row));
@@ -496,8 +536,8 @@ public sealed partial class OverviewViewModel : ObservableObject
         WaitingText = waiting > 0 ? _localizer.Format("overview.waits", waiting) : null;
         WorkspaceCount = all.Count;
 
-        // While the list is in use the rows stay where they are, also when they begin to wait; new ones come last.
-        var isHeld = IsListInUse && _places.Count > 0;
+        // While the list is in use, or one of them is expanded, the rows stay where they are, also when they begin to wait; new ones come last.
+        var isHeld = (IsListInUse || _inPlace is { IsExpanded: true }) && _places.Count > 0;
         List<OverviewWorkspace> standing = isHeld
             ? [.. all.OrderBy(r => _places.IndexOf(r.AutomationId) is >= 0 and var at ? at : int.MaxValue)]
             : all;
@@ -514,7 +554,7 @@ public sealed partial class OverviewViewModel : ObservableObject
     }
 
     // What waits, and an agent that stopped: "show more" never hides them.
-    private static bool NeedsALook(OverviewWorkspace row) => row.IsWaiting || row.PausedSessionId is not null;
+    private static bool NeedsALook(OverviewWorkspace row) => row.IsWaiting || row.PausedSessionId is not null || row.InPlace is { IsExpanded: true };
 
     private OverviewWorkspace RowOf(GroupRepository part, HubState state, WorkRow row)
     {
@@ -535,6 +575,8 @@ public sealed partial class OverviewViewModel : ObservableObject
             Open(WorkRowTexts.Target(part.Path, row)))
         {
             Kind = row.Kind,
+            Origin = (row, state),
+            OpenText = _inPlace is null ? null : _localizer.Get(row.Kind == WorkRowKind.Workspace ? "inPlace.openWorkspace" : "inPlace.openChat"),
             SessionId = row.SessionId,
             RepositoryPath = part.Path,
             KindText = row.Kind switch
@@ -585,6 +627,12 @@ public sealed partial class OverviewViewModel : ObservableObject
         var switchText = part.Place < 9
             ? _localizer.Format("overview.switchKey", part.Key, "Ctrl+" + (part.Place + 1))
             : _localizer.Format("overview.switch", part.Key);
+        var state = part.IsUnreadable ? part.UnreadableText(_localizer)
+            : part.IsReading || part.IsUnsettled ? _localizer.Get("overview.reading")
+            : isWaiting ? _localizer.Format("overview.waits", part.WaitingCount)
+            : part.PausedCount > 0 ? _localizer.Format("overview.paused", part.PausedCount)
+            : _localizer.Get("overview.noWaits");
+        var details = part.IsReading || part.IsUnreadable ? string.Empty : CountsText(part);
         return new OverviewRepository(
             part.Key,
             part.Path,
@@ -592,18 +640,16 @@ public sealed partial class OverviewViewModel : ObservableObject
             part.IsUnreadable,
             part.IsMissing,
             part.WaitingCount,
-            part.IsUnreadable ? part.UnreadableText(_localizer)
-                : part.IsReading || part.IsUnsettled ? _localizer.Get("overview.reading")
-                : isWaiting ? _localizer.Format("overview.waits", part.WaitingCount)
-                : part.PausedCount > 0 ? _localizer.Format("overview.paused", part.PausedCount)
-                : _localizer.Get("overview.noWaits"),
-            part.IsReading || part.IsUnreadable ? string.Empty : CountsText(part),
+            state,
+            details,
             part.IsMissing ? new RelayCommand(Edit) : Open(new RepositoryTarget(part.Path)))
         {
             IsReading = part.IsReading || part.IsUnsettled,
             IsWaiting = isWaiting,
             GoToText = part.FixText(_localizer),
-            ToolTipText = part.IsUnreadable ? part.Path : switchText,
+            LabelText = part.IsUnreadable ? _localizer.Get("overview.unread") : state,
+            ErrorText = part.IsUnreadable ? _localizer.Format("overview.repoError", part.Key, state, part.Path) : null,
+            ToolTipText = part.IsUnreadable ? part.Path : details.Length > 0 ? switchText + Environment.NewLine + details : switchText,
         };
     }
 

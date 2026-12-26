@@ -1,8 +1,8 @@
 # Workspace detail (screen D)
 
-The 開啟 button of a workspace row (`WorkspaceOpen-<id>`) shows that workspace's detail page in the main area; the
-工作區 rail item stays selected. 「‹ 工作區」 (`DetailBack`) goes back to the list, and so does a mouse click on the
-already selected 工作區 rail item. Every opening picks the first tab: 概要 when a card waits ([wait-card.md](wait-card.md)), else by
+The 開啟工作區 button of a workspace row (`WorkspaceOpen-<id>`) shows that workspace's detail page in the main area; the
+工作區 rail item stays selected. 「‹ 回總覽」 or 「‹ 回工作區」 (`DetailBack`, Alt+Left) goes back to the list and the row it was opened from, and
+下一件等你 (`DetailNextWaiting`, F8) on to the next matter ([in-place.md](in-place.md)). A mouse click on the already selected 工作區 rail item shows the list. Every opening picks the first tab: 概要 when a card waits ([wait-card.md](wait-card.md)), else by
 phase: spec opens 規格, verify opens 驗收, every other phase opens 概要; a hub change keeps the tab the developer chose. Opening asks the hub's details source
 for a fresh read (`IWorkspaceDetailSource.RefreshDetailAsync`); everything on the page comes from the hub: the
 workspace's row of `sforge list` and its details (`sforge req show --json`, `sforge verify list --json`).
@@ -137,7 +137,7 @@ its default program. 驗收: results as the archive recorded them (no HEAD compa
 (resolved against the archive folder) in its default program; an archive without results shows `ChecksArchiveNote`
 once ("這個工作區的封存裡沒有驗收結果紀錄：…") and "沒有結果紀錄" per case with only its evidence field; an
 abandoned one with results shows `ChecksArchiveNote` "放棄前最後一次驗收的結果；放棄的工作區沒有通過全部驗收。".
-「‹ 工作區」 returns to the list with 已結束 still selected and at the scroll position it had. Opening a live workspace leaves the read-only mode.
+「‹ 回工作區」 returns to the list with 已結束 still selected and at the scroll position it had. Opening a live workspace leaves the read-only mode.
 
 ## Line comments (規格)
 
@@ -232,7 +232,7 @@ in 待決定 (one hub draft) and goes with 送出 review. Its card in 待決定 
 
 | AutomationId | What it is |
 |---|---|
-| `DetailBack` | 「‹ 工作區」 |
+| `DetailBack` | 「‹ 回總覽」 / 「‹ 回工作區」 |
 | `DetailHeader` | Everything above the tab strip; scrolls only in a window too small for it |
 | `DetailTitle`, `DetailId`, `DetailBranch`, `DetailType` | Header texts |
 | `DetailOpenFolder`, `DetailOpenTerminal`, `DetailAbandon` | The header buttons |

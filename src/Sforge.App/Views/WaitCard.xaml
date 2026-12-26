@@ -14,6 +14,7 @@
             <ResourceDictionary.MergedDictionaries>
                 <views:DecisionCards />
                 <views:AgentCards />
+                <ResourceDictionary Source="ManualCheckCards.xaml" />
             </ResourceDictionary.MergedDictionaries>
 
             <Style x:Key="WaitCard.Flat" TargetType="Button" BasedOn="{StaticResource MaterialDesignFlatButton}">
@@ -130,6 +131,19 @@
                         </StackPanel>
                     </Grid>
                 </GroupBox>
+            </DataTemplate>
+
+            <!-- The manual cases of an expanded row (row-with-several): the detail page has them on their own tab. -->
+            <DataTemplate DataType="{x:Type vm:ManualChecksItem}">
+                <Border Background="{DynamicResource App.Brush.Surface}" CornerRadius="0,0,8,0" Padding="14,10,14,0" views:ArrivalGuard.IsOn="True">
+                    <StackPanel>
+                        <views:VisualItemsControl ItemsSource="{Binding Checks.Cards}" IsTabStop="False" Focusable="False" ItemTemplate="{StaticResource ManualCheckCard}" />
+                        <ContentControl Content="{Binding Checks}" ContentTemplate="{StaticResource ManualChecksHandoff}" Focusable="False" />
+                        <TextBlock Style="{StaticResource App.Muted}" FontSize="13" Margin="0,0,0,10" TextWrapping="Wrap" HorizontalAlignment="Right"
+                                   Visibility="{Binding EarlyText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                   views:LiveText.Text="{Binding EarlyText}" AutomationProperties.LiveSetting="Polite" />
+                    </StackPanel>
+                </Border>
             </DataTemplate>
 
             <!-- What ended without the developer: the whole card while nothing waits, else a line that unfolds (cancelled-card-place). -->

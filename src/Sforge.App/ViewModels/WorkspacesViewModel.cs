@@ -61,6 +61,9 @@ public partial class WorkspacesViewModel : ObservableObject
     // The sections that show every idle row.
     private readonly HashSet<string> _showsIdle = new(RepositoryPaths.Comparer);
 
+    // The rows that expand in their place; null in a page that only opens them.
+    private readonly InPlaceRows? _inPlace;
+
     private readonly IWorkspaceOpener? _opener;
     private readonly IChatPanel? _chat;
     private readonly IArchiveReader? _archive;
@@ -135,7 +138,8 @@ public partial class WorkspacesViewModel : ObservableObject
         IFileSystem? files = null,
         INotificationService? notifications = null,
         IFolderOpener? folders = null,
-        QuestionDesk? desk = null)
+        QuestionDesk? desk = null,
+        WaitDesk? waits = null)
     {
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(localizer);
@@ -159,13 +163,15 @@ public partial class WorkspacesViewModel : ObservableObject
         _collapsed = collapsed;
         _files = files;
         _drafts = new(hub.State.RepositoryPath);
+        _inPlace = waits is null ? null : new InPlaceRows(waits, () => Build(_hub.State));
         Actions = new WorkRowActions(hub, localizer, time, () => Build(_hub.State), closer, sessions, links, notifications, folders, desk);
         Title = localizer.Get("nav.workspaces");
         RefreshLabel = localizer.Get("workspaces.refresh");
         _lead = localizer.Get("workspaces.lead");
         _loadingText = localizer.Get("workspaces.loading");
         _emptyText = localizer.Get("workspaces.empty");
-        OpenLabel = localizer.Get("workspaces.open");
+        OpenLabel = localizer.Get("inPlace.openWorkspace");
+        OpenFinishedLabel = localizer.Get("workspaces.open");
         ChatLabel = localizer.Get("workspaces.chat");
         ActiveFilterText = localizer.Get("finished.filter.active");
         FinishedFilterText = localizer.Get("finished.filter.finished");
@@ -203,6 +209,9 @@ public partial class WorkspacesViewModel : ObservableObject
     /// <summary>The labels of the rows' buttons, and what was begun on them (handle-place).</summary>
     public WorkRowActions Actions { get; }
 
+    /// <summary>The expanded row; the View moves the focus for it.</summary>
+    internal InPlaceRows? InPlace => _inPlace;
+
     public string Title { get; }
 
     /// <summary>The line under the title; it follows the filter.</summary>
@@ -224,12 +233,14 @@ public partial class WorkspacesViewModel : ObservableObject
     private void ApplyOrder()
     {
         _places.Clear();
+        _inPlace?.ForgetSent();
         Build(_hub.State);
     }
 
+    // resume-sorting: an expanded row holds the places also while nothing else does.
     partial void OnIsListInUseChanged(bool value)
     {
-        if (!value)
+        if (!value && _inPlace is not { IsExpanded: true })
         {
             ApplyOrder();
         }
@@ -323,11 +334,36 @@ public partial class WorkspacesViewModel : ObservableObject
 
     /// <summary>WorkspaceRestart-…: starts the row's failed agent again.</summary>
     [RelayCommand(AllowConcurrentExecutions = true)]
-    private Task RestartAsync(WorkspaceRowViewModel row) => Actions.RestartAsync(row.ActionKey, row.FailedSessionId);
+    private Task RestartAsync(WorkspaceRowViewModel row)
+    {
+        _inPlace?.Act(row.AutomationId);
+        return Actions.RestartAsync(row.ActionKey, row.FailedSessionId);
+    }
 
     /// <summary>WorkspaceDismiss-…: the row's failure, or its agent that stopped, needs nothing.</summary>
     [RelayCommand]
-    private void Dismiss(WorkspaceRowViewModel row) => Actions.Dismiss(row);
+    private void Dismiss(WorkspaceRowViewModel row)
+    {
+        _inPlace?.Act(row.AutomationId);
+        Actions.Dismiss(row);
+    }
+
+    /// <summary>
+    /// WorkspaceToggle-… and a click on a row: it expands where what waits can be handled here, else its page opens
+    /// (which-rows). A new task has no page.
+    /// </summary>
+    [RelayCommand]
+    private void Press(IListRow row)
+    {
+        if (row is PendingRowViewModel { InPlace.ToggleCommand: { } toggle })
+        {
+            toggle.Execute(null);
+        }
+        else if (row is WorkspaceRowViewModel workspace)
+        {
+            (workspace.InPlace?.ToggleCommand ?? new RelayCommand(() => Open(workspace))).Execute(null);
+        }
+    }
 
     /// <summary>The number of workspaces of the selected filter (the rows the search leaves), shown next to the title.</summary>
     [ObservableProperty]
@@ -384,8 +420,11 @@ public partial class WorkspacesViewModel : ObservableObject
         }
     }
 
-    /// <summary>The 開啟 button of a row (entry-and-back decision).</summary>
+    /// <summary>The 開啟工作區 button of a row (entry-and-back decision).</summary>
     public string OpenLabel { get; }
+
+    /// <summary>開啟 of a row of 已結束, where it is the only button.</summary>
+    public string OpenFinishedLabel { get; }
 
     /// <summary>The 對話 button of a row (entry-points decision).</summary>
     public string ChatLabel { get; }
@@ -544,6 +583,7 @@ public partial class WorkspacesViewModel : ObservableObject
             return;
         }
 
+        _inPlace?.Act(row.AutomationId);
         try
         {
             await _sessions.RestartAsync(row.SessionId).ConfigureAwait(true);
@@ -556,7 +596,11 @@ public partial class WorkspacesViewModel : ObservableObject
 
     /// <summary>移除 of a new task's row (PendingRemove-&lt;sid&gt;): only the row goes, the chat stays (pending-remove).</summary>
     [RelayCommand]
-    private void RemovePending(PendingRowViewModel row) => _hub.Apply(new PendingTaskRemoved(row.SessionId, _time.GetUtcNow()));
+    private void RemovePending(PendingRowViewModel row)
+    {
+        _inPlace?.Act(row.AutomationId);
+        _hub.Apply(new PendingTaskRemoved(row.SessionId, _time.GetUtcNow()));
+    }
 
     /// <summary>True while 已結束 is selected; false (進行中) at the start (finished-design).</summary>
     [ObservableProperty]
@@ -638,6 +682,8 @@ public partial class WorkspacesViewModel : ObservableObject
         {
             _groupId = group?.Id;
             _showsIdle.Clear();
+            _inPlace?.Leave();
+            _inPlace?.ForgetSent();
             Actions.Clear();
             OnPropertyChanged(nameof(NewTaskHint));
         }
@@ -655,11 +701,25 @@ public partial class WorkspacesViewModel : ObservableObject
         }
 
         ShowView();
+
+        // Last: it may change the hub.
+        _inPlace?.Settle([.. Stops()]);
     }
+
+    // From top to bottom; the rows of a collapsed section stop at its header (next-order decision).
+    private IEnumerable<InPlaceStop> Stops() =>
+        Repositories.SelectMany(s => s.Groups.SelectMany(g => StopsOf(g, s.IsCollapsed ? "WorkspaceRepoToggle-" + s.Key : null)))
+            .Concat(Groups.SelectMany(g => StopsOf(g, null)));
+
+    private static IEnumerable<InPlaceStop> StopsOf(WorkspaceGroupViewModel group, string? header) =>
+    [
+        .. group.PendingRows.Select(r => new InPlaceStop(r.AutomationId, header ?? r.ToggleAutomationId, r.IsWaiting)),
+        .. group.Rows.Select(r => new InPlaceStop(r.AutomationId, header ?? r.ToggleAutomationId, r.IsWaiting && r.Countdown is null)),
+    ];
 
     private void BuildSingle(HubState state)
     {
-        var rows = KeepBegun(RowsOf(state, state.RepositoryPath, null, WorkRows.Of(state)));
+        var rows = KeepBegun(Expand(RowsOf(state, state.RepositoryPath, null, WorkRows.Of(state)), _ => null));
         Repositories = [];
         ToggleAllText = null;
         var standing = Stand(rows, hidesIdle: false);
@@ -681,7 +741,9 @@ public partial class WorkspacesViewModel : ObservableObject
 
     private void BuildSections(HubState state, List<GroupRepository> parts)
     {
-        var rows = KeepBegun([.. parts.Where(p => p.State is not null).SelectMany(p => RowsOf(p.State!, p.Path, p.Key, p.Rows.Where(p.Shows)))]);
+        var rows = KeepBegun(Expand(
+            [.. parts.Where(p => p.State is not null).SelectMany(p => RowsOf(p.State!, p.Path, p.Key, p.Rows.Where(p.Shows)))],
+            path => parts.Find(p => RepositoryPaths.Same(p.Path, path))?.Key));
         Groups = [];
         NothingWaitingText = null;
         List<Standing> standings = parts.ConvertAll(p => Stand(rows.FindAll(r => RepositoryPaths.Same(r.Repository, p.Path)), !_showsIdle.Contains(p.Path)));
@@ -707,7 +769,7 @@ public partial class WorkspacesViewModel : ObservableObject
             : [];
         var shown = ruled.FindAll(r => !hidden.Contains(r.Key));
         var known = rows.FindAll(r => _places.ContainsKey(r.Key));
-        if (!IsListInUse || known.Count == 0)
+        if ((!IsListInUse && _inPlace is not { IsExpanded: true }) || known.Count == 0)
         {
             return new Standing(rows, shown, false);
         }
@@ -791,6 +853,30 @@ public partial class WorkspacesViewModel : ObservableObject
         Choose(isSwitched ? found?.Repository : _chosenPath);
     }
 
+    // The rows with what they show of their expansion. A new task whose agent goes on, or that is no row any more, stays while
+    // its card says how its matter ended.
+    private List<LiveRow> Expand(List<LiveRow> rows, Func<string?, string?> nameOf)
+    {
+        if (_inPlace is null)
+        {
+            return rows;
+        }
+
+        var kept = _inPlace.Update(rows.ConvertAll(r => r.Workspace is { } w
+            ? new InPlaceSource(w.AutomationId, w.Repository, w.Origin.Row, w.Origin.State) { Title = w.Title }
+            : new InPlaceSource(r.NewTask!.AutomationId, r.NewTask.Repository, r.NewTask.Origin.Row, r.NewTask.Origin.State) { Title = r.NewTask.Title }));
+        if (kept is not null && kept.State.Sessions.Any(s => s.SessionId == kept.Row.SessionId))
+        {
+            rows.AddRange(RowsOf(kept.State, kept.Repository, nameOf(kept.Repository), [kept.Row]));
+        }
+
+        return rows.ConvertAll(r => r with
+        {
+            Workspace = r.Workspace is { } w ? _inPlace.Show(w) : null,
+            NewTask = r.NewTask is { } n ? _inPlace.Show(n) : null,
+        });
+    }
+
     // What is begun on the rows; a row that is gone forgets it.
     private List<LiveRow> KeepBegun(List<LiveRow> rows)
     {
@@ -843,6 +929,7 @@ public partial class WorkspacesViewModel : ObservableObject
             Key = repository is null ? workspace.Id : $"{repository}-{workspace.Id}",
             Repository = path,
             Target = WorkRowTexts.Target(path ?? string.Empty, row),
+            Origin = (row, state),
         },
         row,
         state);
@@ -861,6 +948,7 @@ public partial class WorkspacesViewModel : ObservableObject
             Sent(first?.At ?? session.At))
         {
             Repository = path,
+            Origin = (row, state),
             LastText = row.Pause is { } pause ? AgentPauseTexts.InList(_localizer, _time, pause) : null,
         };
     }

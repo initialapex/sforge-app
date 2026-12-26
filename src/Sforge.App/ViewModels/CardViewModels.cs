@@ -90,17 +90,35 @@ public abstract partial class AgentCardViewModel : ObservableObject, IWaitItem
 public sealed partial class PermissionItemViewModel : AgentCardViewModel
 {
     private readonly PermissionAsked _ask;
-    private readonly IAgentSessions _sessions;
+    private readonly Action<PermissionAnswer> _answer;
+    private readonly ForgeHub? _hub;
+    private readonly TimeProvider _time;
     private readonly Localizer _localizer;
     private readonly Action<string> _dismiss;
 
+    // What was typed here and the hub has not told yet: what it tells before that is older. Null otherwise.
+    private string? _typed;
+
+    // True while the card shows the hub's reason: that change is not typed here, and going back it would never end.
+    private bool _syncing;
+
     /// <param name="dismiss">Takes a refused prompt off every place that shows it.</param>
     public PermissionItemViewModel(PermissionItem item, IAgentSessions sessions, Localizer localizer, TimeProvider time, Action<string> dismiss)
+        : this(item, answer => sessions.AnswerPermission(item.Permission.Ask.RequestId, answer), null, localizer, time, dismiss)
+    {
+    }
+
+    /// <param name="hub">Keeps the reason that is typed for a denial (drafts-in-hub); null keeps it in the card only.</param>
+    /// <param name="dismiss">Takes a refused prompt off every place that shows it.</param>
+    internal PermissionItemViewModel(
+        PermissionItem item, Action<PermissionAnswer> answer, ForgeHub? hub, Localizer localizer, TimeProvider time, Action<string> dismiss)
         : base(localizer, time)
     {
         ArgumentNullException.ThrowIfNull(item);
         _ask = item.Permission.Ask;
-        _sessions = sessions;
+        _answer = answer;
+        _hub = hub;
+        _time = time;
         _localizer = localizer;
         _dismiss = dismiss;
         View = ConversationText.Permission(_ask, localizer);
@@ -112,6 +130,38 @@ public sealed partial class PermissionItemViewModel : AgentCardViewModel
         DescriptionLabel = localizer.Get("inbox.permission.description");
         NotAllShownText = localizer.Get("inbox.permission.notAllShown");
         CloseLabel = localizer.Get("inbox.permission.close");
+        if (hub is not null)
+        {
+            Sync(hub.State);
+        }
+    }
+
+    /// <summary>
+    /// Shows the reason that the hub has. One that was begun on another screen opens the box: it shows, not only the button
+    /// that leads to it.
+    /// </summary>
+    internal void Sync(HubState state)
+    {
+        var reason = state.DenyReasons.GetValueOrDefault(RequestId) ?? string.Empty;
+        if (IsRefused || (_typed is not null && _typed != reason))
+        {
+            return;
+        }
+
+        _typed = null;
+        if (reason == DenyReason)
+        {
+            return;
+        }
+
+        _syncing = true;
+        DenyReason = reason;
+        _syncing = false;
+        if (reason.Length > 0 && !IsDenying)
+        {
+            IsOpenedByItself = true;
+            IsDenying = true;
+        }
     }
 
     /// <summary>The card as the chat panel gets it too (permission-card-shared).</summary>
@@ -243,12 +293,24 @@ public sealed partial class PermissionItemViewModel : AgentCardViewModel
     [ObservableProperty]
     private bool _isDenying;
 
+    /// <summary>True when the box is open for a reason of another screen and not for a press here: it takes no focus.</summary>
+    internal bool IsOpenedByItself { get; private set; }
+
     [ObservableProperty]
     private string _denyReason = string.Empty;
 
+    partial void OnDenyReasonChanged(string value)
+    {
+        if (_hub is not null && !_syncing)
+        {
+            _typed = value;
+            _hub.Apply(new DenyReasonSet(RequestId, value, _time.GetUtcNow()));
+        }
+    }
+
     // The item leaves once the hub resolves the request, or stays as refused when it was already gone.
     [RelayCommand]
-    private void Allow() => _sessions.AnswerPermission(RequestId, PermissionAnswer.AllowOnce);
+    private void Allow() => Answer(PermissionAnswer.AllowOnce, AllowLabel);
 
     // allow-for-session: allows and adds the prompt's rule for the rest of the session.
     [RelayCommand]
@@ -256,7 +318,7 @@ public sealed partial class PermissionItemViewModel : AgentCardViewModel
     {
         if (SessionRuleText is not null && _ask.SessionRule is { } rule)
         {
-            _sessions.AnswerPermission(RequestId, PermissionAnswer.AllowForSession(rule));
+            Answer(PermissionAnswer.AllowForSession(rule), AllowSessionLabel!);
         }
     }
 
@@ -264,6 +326,7 @@ public sealed partial class PermissionItemViewModel : AgentCardViewModel
     private void Deny()
     {
         HintText = null;
+        IsOpenedByItself = false;
         IsDenying = true;
     }
 
@@ -271,7 +334,16 @@ public sealed partial class PermissionItemViewModel : AgentCardViewModel
     private void DenyConfirm()
     {
         IsDenying = false;
-        _sessions.AnswerPermission(RequestId, PermissionAnswer.Deny(string.IsNullOrWhiteSpace(DenyReason) ? null : DenyReason.Trim()));
+        Answer(PermissionAnswer.Deny(string.IsNullOrWhiteSpace(DenyReason) ? null : DenyReason.Trim()), DenyLabel.TrimEnd('…'));
+    }
+
+    /// <summary>What was answered last from this card, in the words of its button; null before that.</summary>
+    internal string? AnsweredText { get; private set; }
+
+    private void Answer(PermissionAnswer answer, string text)
+    {
+        AnsweredText = text;
+        _answer(answer);
     }
 
     [RelayCommand]
@@ -477,6 +549,9 @@ public sealed partial class DecisionCardViewModel : ObservableObject
     private readonly string _waitingText;
     private readonly Localizer _localizer;
 
+    // The last answer given here that the hub has not told yet: what it tells before that is older.
+    private CardAnswer? _untold;
+
     // True while the card shows the hub's draft: those changes are not new picks.
     private bool _syncing;
 
@@ -648,6 +723,8 @@ public sealed partial class DecisionCardViewModel : ObservableObject
     /// <summary>Shows the hub's draft answer of this card (null: nothing picked) and, while it is the one last sent, what became of it.</summary>
     internal void Sync(CardAnswer? answer, CardAnswer? sent, SentState state)
     {
+        _untold = _untold == answer ? null : _untold;
+        answer = _untold ?? answer;
         _syncing = true;
         try
         {
@@ -682,7 +759,7 @@ public sealed partial class DecisionCardViewModel : ObservableObject
     {
         if (value && !_syncing && CanAnswer)
         {
-            _answer(Slug, new CardAnswer(null, OtherText));
+            Give(new CardAnswer(null, OtherText));
         }
     }
 
@@ -690,7 +767,7 @@ public sealed partial class DecisionCardViewModel : ObservableObject
     {
         if (IsOtherSelected && !_syncing && CanAnswer)
         {
-            _answer(Slug, new CardAnswer(null, value));
+            Give(new CardAnswer(null, value));
         }
     }
 
@@ -698,8 +775,14 @@ public sealed partial class DecisionCardViewModel : ObservableObject
     {
         if (!_syncing && CanAnswer)
         {
-            _answer(Slug, new CardAnswer(index, null));
+            Give(new CardAnswer(index, null));
         }
+    }
+
+    private void Give(CardAnswer answer)
+    {
+        _untold = answer;
+        _answer(Slug, answer);
     }
 
     private bool CanAnswer => !IsReadOnly && !IsLocked;

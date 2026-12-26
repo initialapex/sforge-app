@@ -175,6 +175,17 @@ public partial class MainViewModel : ObservableObject
 
         if (newValue is WorkspaceDetailViewModel newDetail)
         {
+            // Going on to the next matter keeps the page, and with it where the developer came from.
+            if (!ReferenceEquals(oldValue, newValue))
+            {
+                newDetail.Origin = oldValue switch
+                {
+                    OverviewViewModel { InPlace: { } rows } when rows.LeftFor(newDetail.Address) is { } place => new DetailOrigin(rows, place, IsOverview: true),
+                    WorkspacesViewModel { InPlace: { } rows } when rows.LeftFor(newDetail.Address) is { } place => new DetailOrigin(rows, place, IsOverview: false),
+                    _ => null,
+                };
+            }
+
             newDetail.PropertyChanged += OnDetailChanged;
             newDetail.IsShown = true;
         }
@@ -206,6 +217,12 @@ public partial class MainViewModel : ObservableObject
         if (value is ChatsViewModel && !ReferenceEquals(SelectedNavigationItem, chat))
         {
             Follow(chat);
+        }
+
+        // 返回 of a detail page that was opened from 總覽.
+        if (value is OverviewViewModel && _items.Contains(_overview) && !ReferenceEquals(SelectedNavigationItem, _overview))
+        {
+            Follow(_overview);
         }
     }
 
@@ -241,6 +258,11 @@ public partial class MainViewModel : ObservableObject
             }
 
             _items.Remove(_overview);
+            if (CurrentViewModel is WorkspaceDetailViewModel { Origin.IsOverview: true } detail)
+            {
+                detail.Origin = null;
+            }
+
             return;
         }
 

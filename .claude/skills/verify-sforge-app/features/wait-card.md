@@ -2,6 +2,7 @@
 
 What the agent asks shows once, as one card in the place of the banner (`DetailWaitCard` instead of `DetailBanner`), under
 the title and above the phase bar. The conversation is not needed to answer. The banner itself: [detail.md](detail.md).
+The same card in a row of the lists: [in-place.md](in-place.md).
 
 - What it shows: the prompts of the app's session of this workspace (question, permission), oldest first; then the Open entries
   that can be answered now, as one card. The shown one is never replaced while it waits: `DetailWaitCardMoreText` "另有 N 件"
@@ -44,6 +45,8 @@ time: first it undoes the countdown, then it collapses.
   - Edit, Write and NotebookEdit show the action, the file (relative inside the worktree, else the full path), a summary and
     the lines (Edit with − and +); other tools list their fields; an unknown shape shows the JSON as it is. More than twelve
     lines fold: 還沒顯示完 and 顯示全部. The text, its copy and what a screen reader reads are whole also while folded.
+  - The reason after 拒絕… is a draft of the hub: the row, the detail page and the chat panel show the same text, and one typed
+    elsewhere opens the box without taking the focus.
   - An answer to a prompt that claude withdrew keeps the card as 請求已取消, with 關閉 only; nothing waits for it, and 關閉 in
     either place removes both cards. A card withdrawn before any press just leaves.
 - A card that appears by itself, or moves because another one left, takes no click, Enter or Space on its buttons for 0.5 s

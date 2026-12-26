@@ -7,18 +7,19 @@ a merged workspace last; the rows stay while the list is in use, with 順序有�
 six-segment phase bar spec..pr with "phase · n/6" (a phase outside the six shows its name and no filled segment), a type chip,
 a "終端機" chip when a terminal's agent was the last one at work (not for the app's own), the id (cut with … and a tooltip; on
 its own line in a narrow page), the state dot (orange waiting, blue `App.Brush.Running` running, gray idle, green 可以收尾, red
-已停止（錯誤）) and label, "已等 …" for one that waits when its start is known, else "最後更新 <relative time>" when an agent ever ran there, and its buttons: 「開啟」
+已停止（錯誤）) and label, "已等 …" for one that waits when its start is known, else "最後更新 <relative time>" when an agent ever ran there, and its buttons: 「開啟工作區」
 (`WorkspaceOpen-<id>`) shows the workspace detail ([detail.md](detail.md)), for a row that waits on the tab where its matter
 is handled; 「收尾」 with a confirmation in the row; 「重新啟動 agent」 and 「不用處理」 after a failure, 「不用處理」 when the agent stopped; 「開啟 PR #n ↗」 of a PR card or of a PR that is not merged yet; for a working agent its last sentence (`WorkspaceLastLineButton-<id>`, [detail.md](detail.md));
 while an answer counts down, 將送出：<option> · N 秒後送出 and 「復原」 (`WorkspaceUndo-<id>`, [ask.md](ask.md)).
 「對話」 (`WorkspaceChat-<id>`) shows its conversation in the chat panel ([chat-panel.md](chat-panel.md)); the
-page stays. When nothing waits and no agent stopped, a line says ✓ 沒有事等你 (`WorkspacesNothingWaiting`).
+page stays. A click or Enter on a row whose matter has a card expands it in its place, on any other opens the detail page ([in-place.md](in-place.md)).
+In a narrow page the buttons go below the text. When nothing waits and no agent stopped, a line says ✓ 沒有事等你 (`WorkspacesNothingWaiting`).
 
 With a repository group open ([groups.md](groups.md)) every repository has a section in the group's order, with the same
 groups in it. Its header is a button that folds the section: name, 目前 on the current one, "2 等你 · 1 閒置", also while folded;
 全部收合 / 全部展開 (`WorkspaceReposToggleAll`) does all. What is folded is kept over a restart. A repository without work or that
 cannot be read takes one line, the latter with a way to fix it. Of many idle rows only the first show, behind 再顯示 N 個閒置. An action
-runs in the repository of its row; 開啟 and 對話 switch to it. Every `<id>` in the ids below is then `<r>-<id>`.
+runs in the repository of its row; 開啟工作區 and 對話 switch to it. Every `<id>` in the ids below is then `<r>-<id>`.
 已結束 lists the finished workshops of all repositories by day, each row with its repository (`FinishedRepo-…`); the search finds
 that name too, and a line names a repository whose archive could not be read.
 

@@ -106,6 +106,7 @@ public sealed record HubState(
     private static readonly IReadOnlyDictionary<string, WorkspaceDetail> NoDetails = new Dictionary<string, WorkspaceDetail>(StringComparer.Ordinal);
     private static readonly IReadOnlyDictionary<string, ReviewDraft> NoDrafts = new Dictionary<string, ReviewDraft>(StringComparer.Ordinal);
 
+    private static readonly IReadOnlyDictionary<string, string> NoDenyReasons = new Dictionary<string, string>(StringComparer.Ordinal);
     private static readonly IReadOnlyDictionary<string, QuestionDraft> NoQuestionDrafts = new Dictionary<string, QuestionDraft>(StringComparer.Ordinal);
 
     private static readonly IReadOnlyDictionary<Guid, Transcript> NoTranscripts = new Dictionary<Guid, Transcript>();
@@ -224,6 +225,9 @@ public sealed record HubState(
 
     /// <summary>The answers begun for waiting AskUserQuestion prompts, by request id (question-draft-store).</summary>
     public IReadOnlyDictionary<string, QuestionDraft> QuestionDrafts { get; init; } = NoQuestionDrafts;
+
+    /// <summary>The reasons begun for denying waiting permission prompts, by request id (drafts-in-hub); an empty one has no entry.</summary>
+    public IReadOnlyDictionary<string, string> DenyReasons { get; init; } = NoDenyReasons;
 
     /// <summary>The prompts that were withdrawn with an answer begun, until the developer closes them (cancelled-leaves).</summary>
     public IReadOnlyList<CancelledQuestions> CancelledQuestions { get; init; } = [];

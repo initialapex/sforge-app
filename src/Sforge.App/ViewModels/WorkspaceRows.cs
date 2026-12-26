@@ -106,6 +106,12 @@ public sealed record WorkspaceRowViewModel(
 
     public string AutomationId => $"WorkspaceRow-{Key}";
 
+    /// <summary>The button below the texts of the row, on a page whose rows expand.</summary>
+    public string ToggleAutomationId => $"WorkspaceToggle-{Key}";
+
+    /// <summary>What the hub holds of the row.</summary>
+    internal (WorkRow Row, HubState State) Origin { get; init; }
+
     public string AccessibleName => LastText is null ? Title : string.Join(", ", Title, ReasonText, LastText);
 
     protected override string Page => "Workspace";
@@ -132,6 +138,24 @@ public sealed record PendingRowViewModel(
 
     /// <summary>The last line of what the agent said when it stopped, or its usage limit; null otherwise (paused-in-lists decision).</summary>
     public string? LastText { get; init; }
+
+    /// <summary>What the row shows of its expansion; null on a page whose rows only open.</summary>
+    public RowInPlace? InPlace { get; init; }
+
+    internal bool IsRunning => StateKey == "running";
+
+    /// <summary>What the hub holds of the row.</summary>
+    internal (WorkRow Row, HubState State) Origin { get; init; }
+
+    public string ToggleAutomationId => $"WorkspaceToggle-{SessionId}";
+
+    public string CardAutomationId => $"WorkspaceCard-{SessionId}";
+
+    public string DraftAutomationId => $"WorkspaceDraft-{SessionId}";
+
+    public string HandledAutomationId => $"WorkspaceHandled-{SessionId}";
+
+    public string HandledNextAutomationId => $"WorkspaceHandledNext-{SessionId}";
 
     /// <summary>True when the row waits for the developer: it is tinted.</summary>
     public bool IsWaiting => StateKey is "waiting" or "failed";

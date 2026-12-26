@@ -36,6 +36,23 @@ public sealed class FakeConversations : IConversations
         return SendGate?.Task ?? Task.FromResult(Result);
     }
 
+    /// <summary>The repository that each message to a workspace of the group names, in order.</summary>
+    public List<string?> SentIn { get; } = [];
+
+    /// <summary>Hears each message to a workspace of the group that arrives, before its send ends.</summary>
+    public Action<string?, string, string>? OnSent { get; set; }
+
+    public Task<bool> SendAsync(string? repository, string workspaceId, string text, CancellationToken cancellationToken = default)
+    {
+        SentIn.Add(repository);
+        if (Result)
+        {
+            OnSent?.Invoke(repository, workspaceId, text);
+        }
+
+        return SendAsync(workspaceId, text, cancellationToken);
+    }
+
     public Task StopTurnAsync(string workspaceId, CancellationToken cancellationToken = default)
     {
         Stopped.Add(workspaceId);

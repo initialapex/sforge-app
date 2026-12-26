@@ -231,6 +231,7 @@ public static class InboxReducer
             DraftSent sent => SetSent(state, sent),
             QuestionDraftSet set => SetQuestionDraft(state, set.RequestId, _ => set.Draft),
             QuestionDraftEdited edited => SetQuestionDraft(state, edited.RequestId, edited.Edit),
+            DenyReasonSet set => SetDenyReason(state, set),
             CancelledQuestionsDismissed dismissed => (
                 state with { CancelledQuestions = [.. state.CancelledQuestions.Where(c => c.Ask.RequestId != dismissed.RequestId)] }, []),
             MergesChecked checkedMerges => SetMerged(state with { MergeError = null }, checkedMerges.MergedIds),
@@ -328,7 +329,7 @@ public static class InboxReducer
             receipts.Add(new AnsweredQuestions(pending.Ask, answer, resolved.At));
         }
 
-        var (after, changes) = DropQuestionDrafts(state, [pending], resolved.Answer is null, resolved.At);
+        var (after, changes) = DropDrafts(state, [pending], resolved.Answer is null, resolved.At);
         return (
             after with
             {
@@ -372,17 +373,46 @@ public static class InboxReducer
         return (state with { QuestionDrafts = drafts }, [new QuestionDraftChanged(requestId, before, after)]);
     }
 
+    // Only a waiting permission has a reason to write.
+    private static (HubState, IReadOnlyList<HubChange>) SetDenyReason(HubState state, DenyReasonSet set)
+    {
+        if (state.Permissions.FirstOrDefault(p => p.Ask.RequestId == set.RequestId) is not { Ask.Questions: null }
+            || (state.DenyReasons.GetValueOrDefault(set.RequestId) ?? string.Empty) == set.Reason)
+        {
+            return (state, []);
+        }
+
+        var reasons = new Dictionary<string, string>(state.DenyReasons, StringComparer.Ordinal);
+        if (set.Reason.Length == 0)
+        {
+            reasons.Remove(set.RequestId);
+        }
+        else
+        {
+            reasons[set.RequestId] = set.Reason;
+        }
+
+        return (state with { DenyReasons = reasons }, [new DenyReasonChanged(set.RequestId)]);
+    }
+
     /// <summary>
     /// The drafts of prompts that are over leave with them. Of one that was withdrawn the answers stay as
     /// <see cref="HubState.CancelledQuestions"/> (cancelled-kept), unless its workspace, which shows them, has ended.
     /// </summary>
-    internal static (HubState State, IReadOnlyList<HubChange> Changes) DropQuestionDrafts(
+    internal static (HubState State, IReadOnlyList<HubChange> Changes) DropDrafts(
         HubState state, IReadOnlyList<PendingPermission> gone, bool withdrawn, DateTimeOffset at)
     {
+        var denied = gone.Where(p => state.DenyReasons.ContainsKey(p.Ask.RequestId)).Select(p => p.Ask.RequestId).ToHashSet(StringComparer.Ordinal);
+        if (denied.Count > 0)
+        {
+            state = state with { DenyReasons = state.DenyReasons.Where(r => !denied.Contains(r.Key)).ToDictionary(StringComparer.Ordinal) };
+        }
+
+        List<HubChange> changes = [.. denied.Select(id => new DenyReasonChanged(id))];
         var begun = gone.Where(p => state.QuestionDrafts.ContainsKey(p.Ask.RequestId)).ToList();
         if (begun.Count == 0)
         {
-            return (state, []);
+            return (state, changes);
         }
 
         var kept = begun
@@ -395,7 +425,7 @@ public static class InboxReducer
                 QuestionDrafts = state.QuestionDrafts.Where(d => !begun.Exists(p => p.Ask.RequestId == d.Key)).ToDictionary(StringComparer.Ordinal),
                 CancelledQuestions = [.. state.CancelledQuestions, .. kept],
             },
-            [.. begun.Select(p => new QuestionDraftChanged(p.Ask.RequestId, state.QuestionDrafts[p.Ask.RequestId], null))]);
+            [.. changes, .. begun.Select(p => new QuestionDraftChanged(p.Ask.RequestId, state.QuestionDrafts[p.Ask.RequestId], null))]);
     }
 
     private static bool IsOfEnded(HubState state, Guid sessionId) =>
@@ -431,7 +461,7 @@ public static class InboxReducer
             return (after, changes);
         }
 
-        var (dropped, drafts) = DropQuestionDrafts(after, gone, withdrawn: true, ended.At);
+        var (dropped, drafts) = DropDrafts(after, gone, withdrawn: true, ended.At);
         return (
             dropped with { Permissions = [.. after.Permissions.Where(p => p.Ask.SessionId != ended.SessionId)] },
             [.. changes, .. gone.Select(p => new PermissionRemoved(p)), .. drafts]);

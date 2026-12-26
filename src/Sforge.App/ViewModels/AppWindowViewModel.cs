@@ -423,6 +423,7 @@ public partial class AppWindowViewModel(
     private void Enter(EnvironmentCheckViewModel check)
     {
         _check = check;
+        HookDetail();
         try
         {
             recent.Add(check.Folder);

@@ -259,10 +259,19 @@ function permission(first) {
   reason.type = 'text';
   reason.placeholder = t('inbox.permission.denyPlaceholder');
   reason.ariaLabel = reason.placeholder;
+  reason.value = prompt.denyReason ?? '';
+  /** @type {string | null} What was typed here and the app has not told back yet: what it tells before that is older. */
+  let typed = null;
+  reason.addEventListener('input', () => {
+    typed = reason.value;
+    send({ type: 'deny-reason', requestId, reason: typed });
+  });
   const denial = create('div', { class: 'a' }, reason,
     createButton(t('inbox.permission.denyCancel'), id('deny-cancel'), () => showDenial(false)),
     createButton(t('inbox.permission.denyConfirm'), id('deny-confirm'), confirmDenial, primary));
-  denial.hidden = true;
+  // What was begun, here or on another screen, shows, not only the button that leads to it.
+  denial.hidden = !prompt.denyReason;
+  choice.hidden = !denial.hidden;
   denial.addEventListener('keydown', (event) => {
     // While an input method composes, Enter and Esc belong to it.
     if (event.isComposing) {
@@ -406,6 +415,18 @@ function permission(first) {
         arrive();
       }
       showText(sendError, next.sendErrorText);
+      const told = next.denyReason ?? '';
+      if (typed === null || typed === told) {
+        typed = null;
+        if (reason.value !== told) {
+          // Typed on another screen: it shows here too, and takes no focus.
+          reason.value = told;
+          if (told && !isAnswered) {
+            choice.hidden = true;
+            denial.hidden = false;
+          }
+        }
+      }
     },
   };
 }
