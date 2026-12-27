@@ -27,7 +27,6 @@ namespace Sforge.App.Core.Bridge;
 [JsonDerivedType(typeof(AskUndoMessage), "ask-undo")]
 [JsonDerivedType(typeof(AskSendNowMessage), "ask-send-now")]
 [JsonDerivedType(typeof(AskHoldMessage), "ask-hold")]
-[JsonDerivedType(typeof(AskLeftMessage), "ask-left")]
 [JsonDerivedType(typeof(OpenLinkMessage), "open-link")]
 [JsonDerivedType(typeof(CopyMessage), "copy")]
 [JsonDerivedType(typeof(CopyResultMessage), "copy-result")]

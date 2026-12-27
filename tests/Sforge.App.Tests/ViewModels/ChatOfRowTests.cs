@@ -15,7 +15,7 @@ public sealed class ChatOfRowTests : IDisposable
     public void Dispose() => _h.Dispose();
 
     [Fact]
-    public async Task AFailedChat_OpensOnTheChatsPage_Selected()
+    public async Task AFailedChat_OpensBesideTheList_Selected()
     {
         await _h.OpenGroupAsync();
         _h.Put(A);
@@ -26,8 +26,11 @@ public sealed class ChatOfRowTests : IDisposable
 
         await _h.Window.OpenTargetAsync(new ChatTarget(A, chat), string.Empty);
 
-        Assert.Same(_h.Chats, _h.Shell.CurrentViewModel);
-        Assert.Equal((chat, "工作區清單加上篩選"), (_h.Chats.Selected?.SessionId, _h.Chats.Selected?.Title));
+        Assert.Same(_h.Workspaces, _h.Shell.CurrentViewModel);
+        Assert.True(_h.Workspaces.ShowsChat);
+        Assert.Equal([chat], _h.Panel.ShownSessions);
+        var row = Assert.Single(_h.Workspaces.Groups.SelectMany(g => g.Items).OfType<WaitingChatRowViewModel>(), r => r.Shows == RightSideKind.Chat);
+        Assert.Equal((chat, "工作區清單加上篩選"), (row.SessionId, row.Title));
         Assert.Empty(_h.Panel.Shown);
     }
 

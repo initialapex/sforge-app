@@ -84,10 +84,11 @@ public sealed class RowAndPageTests
             },
             b =>
             {
-                b.Click("WorkspaceRestart-tools-same");
+                b.Open("WorkspaceOpen-tools-same");
+                b.Click("DetailRestart");
 
                 Assert.Equal([failed], b.H.Sessions.Restarts);
-                Assert.Equal(A, b.H.Window.RepositoryPath);
+                Assert.Equal(B, b.H.Window.RepositoryPath);
             });
     }
 
@@ -133,8 +134,9 @@ public sealed class RowAndPageTests
         Assert.False(b.Shows("DetailPermissionAllow-p2"));
         Assert.DoesNotContain("允許一次", b.Text("WorkspaceRow-" + key), StringComparison.Ordinal);
 
-        b.Enter("WorkspaceSurface-" + key);
+        b.Enter("WorkspaceRow-" + key);
         ViewHost.Press(Key.Enter);
+        b.WaitForContent();
         Assert.Empty(b.H.Sessions.Answers);
     });
 
@@ -243,7 +245,7 @@ public sealed class RowAndPageTests
     public void WhatWasTyped_Stays_WhenThePageChanges_AndItsRowSaysSo(string kind, string open, string box) => PagesBench.Run(
         b =>
         {
-            b.H.Put(B, new Shop("b1", kind == "manual" ? "verify" : "implement") { ManualCases = kind == "manual" ? 1 : 0 });
+            b.H.Put(B, new Shop("b1", kind == "manual" ? "verify" : "implement") { ManualCases = kind == "manual" ? 1 : 0 }, new Shop("b2"));
             _ = kind switch
             {
                 "other" => b.Ask(B, "b1", "q", Scope, Notice),
@@ -258,7 +260,8 @@ public sealed class RowAndPageTests
             b.Click(open);
             b.Type(box, "先不要");
 
-            b.Click("DetailBack");
+            b.Open("WorkspaceOpen-tools-b2");
+            Assert.Equal("b2", b.H.Detail.WorkspaceId);
             Assert.True(b.Shows("WorkspaceDraft-tools-b1"));
 
             b.Open("WorkspaceOpen-tools-b1");
@@ -291,9 +294,9 @@ public sealed class RowAndPageTests
     [InlineData("idle", null)]
     public void APressOnARow_OpensItsPage(string reason, DetailTab? tab) => PagesBench.Run(b => Arrange(b, reason), b =>
     {
-        b.Click("WorkspaceSurface-tools-w");
+        b.Click("WorkspaceRow-tools-w");
 
-        PagesBench.Until(() => ReferenceEquals(b.H.Shell.CurrentViewModel, b.H.Detail), "The detail page");
+        b.WaitForContent();
         Assert.Equal(("w", B), (b.H.Detail.WorkspaceId, b.H.Window.RepositoryPath));
         if (tab is not null)
         {
@@ -305,9 +308,9 @@ public sealed class RowAndPageTests
     [Trait("AC", "answer-in-place.which-rows")]
     public void EnterOnARow_OpensItsPage() => PagesBench.Run(b => Arrange(b, "question"), b =>
     {
-        b.Enter("WorkspaceSurface-tools-w");
+        b.Enter("WorkspaceRow-tools-w");
 
-        PagesBench.Until(() => ReferenceEquals(b.H.Shell.CurrentViewModel, b.H.Detail), "The detail page");
+        b.WaitForContent();
         Assert.True(b.Shows("DetailQuestion-q"));
         Assert.Empty(b.H.Sessions.Answers);
     });
@@ -326,7 +329,7 @@ public sealed class RowAndPageTests
             },
             b =>
             {
-                b.Click($"WorkspaceSurface-{session:D}");
+                b.Click($"PendingRow-tools-{session:D}");
 
                 PagesBench.Until(() => b.H.Panel.ShownSessions.Contains(session), "The chat of the new task");
                 Assert.Same(b.H.Workspaces, b.H.Shell.CurrentViewModel);

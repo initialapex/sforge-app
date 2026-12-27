@@ -23,7 +23,7 @@ public sealed class ListUseTests
         using var h = Opened();
         var view = new WorkspacesView { DataContext = h.Workspaces };
         using var window = Show(view);
-        var list = (UIElement)view.FindName("LiveList");
+        var list = (UIElement)view.FindName("List");
 
         list.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = Mouse.MouseEnterEvent });
         Assert.True(h.Workspaces.IsListInUse);
@@ -59,7 +59,7 @@ public sealed class ListUseTests
         Assert.Null(DetailLayout.Find(view, "WorkspacesApplyOrder"));
     });
 
-    // Navigation makes a new view for every showing of a page and takes the view model away from the old one.
+    // A host may make a new view for every showing of a page, and take the view model away from the old one.
     [Fact]
     public void AViewThatIsReplaced_EndsItsUse_AndTheNextOneBeginsItsOwn() => AppResources.Run(() =>
     {
@@ -67,7 +67,7 @@ public sealed class ListUseTests
         using var h = Opened();
         var page = h.Workspaces;
         bool IsInUse() => page.IsListInUse;
-        var host = new ContentControl { Content = page };
+        var host = HostOf(page);
         using var window = Show(host);
 
         var first = ListIn(host);
@@ -96,10 +96,10 @@ public sealed class ListUseTests
         using var h = Opened();
         var page = h.Workspaces;
         bool IsInUse() => page.IsListInUse;
-        var old = new ContentControl { Content = page };
+        var old = HostOf(page);
         using var oldWindow = Show(old);
         Point(ListIn(old), Mouse.MouseEnterEvent);
-        var next = new ContentControl { Content = page };
+        var next = HostOf(page);
         using var window = Show(next);
         Point(ListIn(next), Mouse.MouseEnterEvent);
 
@@ -111,8 +111,14 @@ public sealed class ListUseTests
         Assert.False(IsInUse());
     });
 
+    private static ContentControl HostOf(object page)
+    {
+        var template = new DataTemplate(page.GetType()) { VisualTree = new FrameworkElementFactory(typeof(WorkspacesView)) };
+        return new ContentControl { Content = page, Resources = { [new DataTemplateKey(page.GetType())] = template } };
+    }
+
     private static UIElement ListIn(ContentControl host) =>
-        (UIElement)DetailLayout.Descendants(host).OfType<WorkspacesView>().Single().FindName("LiveList");
+        DetailLayout.Descendants(host).OfType<WorkListBox>().Single();
 
     private static void Point(UIElement list, RoutedEvent at) =>
         list.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = at });

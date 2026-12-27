@@ -367,10 +367,11 @@
             </Border>
         </GroupBox>
 
-        <!-- The conversation of the selected row, or the new-chat prompt: the chat web page (one page, also the panel's). -->
+        <!-- The conversation of the selected row, or the new-chat prompt: the chat web page (one page, also on 工作區). -->
         <web:BridgedWebView x:Name="PageView" Grid.Column="1"
                             Source="{Binding Page.Source}"
                             Client="{Binding Page}"
+                            Style="{StaticResource App.WebPageUnderDialog}"
                             AutomationProperties.AutomationId="ChatPageWebView" />
     </Grid>
 </UserControl>

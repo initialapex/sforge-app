@@ -526,7 +526,7 @@ public sealed class DecisionCardInputTests
     });
 
     private static WorkspacesViewModel ListOf(DecisionBench b) => new(
-        b.Hub, new FakeWorkspaceSource(), b.Localizer, b.H.Time, null, null, null, null, null, b.Agents, null, desk: b.Desk);
+        b.Hub, new FakeWorkspaceSource(), b.Localizer, b.H.Time, null, null, null, null, null, desk: b.Desk);
 
     private static void Click(Button button)
     {

@@ -25,7 +25,7 @@ public sealed class WaitingNoticeClickTests : IDisposable
         await _h.Notices.OpenAsync(Assert.Single(_h.Windows.Popped).Argument);
 
         Assert.Equal(B, _h.App.Window.RepositoryPath);
-        Assert.Same(_h.App.Detail, _h.App.Shell.CurrentViewModel);
+        Assert.True(_h.App.IsContentShown);
         Assert.Equal(("b", DetailTab.Spec), (_h.App.Detail.WorkspaceId, _h.App.Detail.SelectedTab));
         Assert.Equal(1, _h.WindowShown);
         Assert.Empty(_h.Messages.Messages);
@@ -78,7 +78,7 @@ public sealed class WaitingNoticeClickTests : IDisposable
 
         await _h.Notices.OpenAsync(notice.Argument);
 
-        Assert.Same(_h.App.Detail, _h.App.Shell.CurrentViewModel);
+        Assert.True(_h.App.IsContentShown);
         Assert.Equal("a", _h.App.Detail.WorkspaceId);
         Assert.Contains("已處理", Assert.Single(_h.Messages.Messages), StringComparison.Ordinal);
     }

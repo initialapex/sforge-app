@@ -183,12 +183,12 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     private RepositoryHome _home;
     private readonly IWorkspaceCloser? _closer;
     private readonly IWorkspaceDetailSource _details;
-    private readonly INavigationService _navigation;
     private readonly IFolderOpener _folders;
     private readonly ITerminalLauncher _terminal;
     private readonly Localizer _localizer;
     private readonly TimeProvider _time;
     private readonly IChatPanel? _chat;
+    private readonly RightSide _right;
     private readonly Func<string, WorkspaceAbandonDialogViewModel>? _abandonDialogs;
     private readonly INotificationService? _notifications;
     private readonly IMotionPreference? _motion;
@@ -297,7 +297,8 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         QuestionDesk? desk = null,
         IClipboardService? clipboard = null,
         WaitDesk? waits = null,
-        IOpenGroup? groups = null)
+        IOpenGroup? groups = null,
+        RightSide? right = null)
     {
         _checkDesk = checkDesk;
         ArgumentNullException.ThrowIfNull(hub);
@@ -305,7 +306,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         _hub = hub;
         _home = RepositoryHome.Of(hub);
         _details = details;
-        _navigation = navigation;
+        _right = right ?? new RightSide(navigation);
         _folders = folders;
         _terminal = terminal;
         _localizer = localizer;
@@ -335,18 +336,6 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
                 _place.ShowComments(Review.DraftCount);
             }
         };
-        WaitCard.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName == nameof(WaitCardViewModel.Item))
-            {
-                ShowLeft();
-            }
-        };
-        if (chat is not null)
-        {
-            chat.LeftRequested += (_, _) => WaitCard.RequestFocus();
-        }
-
         Sketch = new SketchTabViewModel(hub, stops, sketches, renderer, conversations, notifications, chat, files, localizer, time, capture);
         Sketch.StopAnswered += (_, _) => ReadStops();
         Sketch.PropertyChanged += (_, e) =>
@@ -408,16 +397,14 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         };
     }
 
-    /// <summary>True while this page is the shown page; the shell sets it.</summary>
+    /// <summary>True while it is in sight, on the right of the workspaces page, which sets it.</summary>
     public bool IsShown
     {
         get;
         set
         {
             field = value;
-            ShowLeft();
             ShowChecks();
-            ShowNext();
             if (!value)
             {
                 _place.Release();
@@ -425,83 +412,8 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         }
     }
 
-    /// <summary>‹ 回工作區.</summary>
-    public string BackText => _localizer.Get("wsDetail.back");
-
-    /// <summary>下一件等你 opens it; the window switches to its repository first.</summary>
-    public event EventHandler<OpenTarget>? OpenRequested;
-
-    /// <summary>Where the developer was in the list whose row opened the page; null when none did. The shell sets it.</summary>
-    internal ListPlace? Origin
-    {
-        get;
-        set
-        {
-            field = value;
-            ShowNext();
-        }
-    }
-
-    /// <summary>The rows of the workspace list, whose order "next" follows.</summary>
-    internal WaitingRows? List
-    {
-        get;
-        set
-        {
-            field?.Settled -= OnRowsSettled;
-            field = value;
-            field?.Settled += OnRowsSettled;
-            ShowNext();
-        }
-    }
-
-    private OpenTarget? _next;
-
-    /// <summary>"下一件等你：…" (DetailNextWaiting), with the repository when it is another one; null when nothing else waits.</summary>
-    [ObservableProperty]
-    private string? _nextText;
-
-    /// <summary>"會切換到 …" (DetailNextRepoNote): the next matter is in another repository; null otherwise.</summary>
-    [ObservableProperty]
-    private string? _nextRepoNote;
-
-    /// <summary>沒有其他事等你 (DetailNextNoneText); null while something does.</summary>
-    [ObservableProperty]
-    private string? _nextNoneText;
-
     /// <summary>The open workspace.</summary>
     internal WaitAddress Address => new(_home.Repository ?? string.Empty, WorkspaceId);
-
-    private void OnRowsSettled(object? sender, EventArgs e) => ShowNext();
-
-    private void ShowNext()
-    {
-        if (!IsShown || List is not { } rows)
-        {
-            _next = null;
-            NextText = NextRepoNote = NextNoneText = null;
-            return;
-        }
-
-        var next = rows.NextFrom(Address, Origin);
-        var other = next is null || RepositoryPaths.Same(next.Address.Repository, Address.Repository) ? null : NameIn(_hub.State, next.Address.Repository);
-        _next = next?.Target;
-        NextText = next is null ? null
-            : other is null ? _localizer.Format("wsDetail.next", next.Title)
-            : _localizer.Format("wsDetail.nextOther", other, next.Title);
-        NextRepoNote = other is null ? null : _localizer.Format("wsDetail.nextSwitches", other);
-        NextNoneText = next is null ? _localizer.Get("wsDetail.nextNone") : null;
-    }
-
-    /// <summary>下一件等你 and F8: only this leaves the page for the next matter (next-waiting decision).</summary>
-    [RelayCommand]
-    private void OpenNext()
-    {
-        if (_next is { } next)
-        {
-            OpenRequested?.Invoke(this, next);
-        }
-    }
 
     public string OpenFolderText { get; }
 
@@ -1064,7 +976,6 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             AbandonDialog = null;
         }
 
-        // The chat panel does not follow: the session of a finished workshop is gone.
         IsFinished = true;
         Result = null;
         ArchiveNoteText = OpenPrText = null;
@@ -1078,8 +989,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         IsLoading = true;
         SelectedTab = DetailTab.Summary;
         ShowChecks();
-        _navigation.NavigateTo<WorkspaceDetailViewModel>();
-        ShowNext();
+        _right.Open(RightSideKind.Content, Address, isFinished: true);
 
         if (_archive is null)
         {
@@ -1301,9 +1211,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
 
         // The source never throws: a failed read reaches the hub as DetailsFailed and shows as ErrorText.
         _ = _details.RefreshDetailAsync(workspaceId);
-        _chat?.Follow(workspaceId);
-        _navigation.NavigateTo<WorkspaceDetailViewModel>();
-        ShowNext();
+        _right.Open(RightSideKind.Content, Address);
     }
 
     // first-tab-when-waiting: the card shows whole on 概要. The Open entries of a row are on it too, so the row's 規格 is not
@@ -1322,11 +1230,11 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         },
     };
 
-    // open-page-of-deleted-workspace: the shown page goes to the list and says why. An abandon that runs in the dialog does
-    // both itself (one-notice-per-delete).
+    // open-page-of-deleted-workspace: nothing is selected any more, and a notice says why. An abandon that runs in the dialog
+    // says it itself (one-notice-per-delete).
     private void LeaveEnded(string title)
     {
-        if (!IsShown || _hasLeft)
+        if (_hasLeft || _right.Kind != RightSideKind.Content)
         {
             return;
         }
@@ -1338,25 +1246,25 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         }
 
         AbandonDialog = null;
-        _navigation.NavigateTo<WorkspacesViewModel>();
+        var isInSight = IsShown;
+        _right.Clear();
 
         // A close that this page runs says itself that it is done.
-        if (_close is not { IsClosing: true })
+        if (isInSight && _close is not { IsClosing: true })
         {
             _notifications?.Show(_localizer.Format("wsDetail.ended", title));
         }
     }
 
+    /// <summary>對話 beside 內容 (DetailShowChat): the workspace's conversation takes the place of this page (chat-place decision).</summary>
     [RelayCommand]
-    private void Back()
-    {
-        if (Origin is { } place)
-        {
-            List?.Return(place);
-        }
+    private void OpenChat() => ShowChat(ChatFocus.None);
 
-        _navigation.NavigateTo<WorkspacesViewModel>();
-    }
+    /// <summary>內容, which shows (DetailShowContent).</summary>
+    public string ContentText => _localizer.Get("workspaces.content");
+
+    /// <summary>對話 (DetailShowChat).</summary>
+    public string ChatText => _localizer.Get("workspaces.chat");
 
     [RelayCommand]
     private void SelectTab(DetailTab tab) => SelectedTab = tab;
@@ -1398,6 +1306,15 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
 
         var dialog = _abandonDialogs(id);
         AbandonDialog = dialog;
+        dialog.PropertyChanged += (_, e) =>
+        {
+            // The page of a workspace that the developer deleted here has nothing to show, whether or not the list was read again.
+            if (e.PropertyName == nameof(dialog.IsOpen) && dialog.IsDone && dialog == AbandonDialog && WorkspaceId == id)
+            {
+                _hasLeft = true;
+                _right.Clear();
+            }
+        };
 
         // ReadAsync never throws: a failed read shows in the dialog with 重試.
         _ = dialog.ReadAsync();
@@ -1713,15 +1630,6 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     private string PausedText(AgentPause pause) =>
         pause.Limit is { } limit ? AgentPauseTexts.Limit(_localizer, _time, limit)
         : _localizer.Get(string.IsNullOrWhiteSpace(pause.Text) ? "wsSummary.now.stoppedSilent" : "wsSummary.now.stoppedSaid");
-
-    // chat-one-question: the chat beside this page has a line for the question that the card asks.
-    private void ShowLeft()
-    {
-        if (_chat is not null)
-        {
-            _chat.LeftRequestId = IsShown && WaitCard.Item is QuestionItemViewModel question ? question.RequestId : null;
-        }
-    }
 
     // The small state word on the current Progress row (workshop-banner-v1).
     private string? CurrentLineText(BannerState state) => state switch

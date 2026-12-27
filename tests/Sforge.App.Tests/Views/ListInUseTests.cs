@@ -26,7 +26,7 @@ public sealed class ListInUseTests
         Assert.True(list.IsKeyboardFocusWithin);
         Assert.True(h.List.IsListInUse);
 
-        Assert.True(((UIElement)view.FindName("RefreshButton")).Focus());
+        Assert.True(DetailLayout.Element(view, "WorkspacesRefresh").Focus());
         Drain();
         Assert.False(h.List.IsListInUse);
     });
@@ -57,7 +57,7 @@ public sealed class ListInUseTests
         using var window = new HwndSource(new HwndSourceParameters("list-in-use", 1100, 900) { WindowStyle = 0 }) { RootVisual = view };
         view.UpdateLayout();
         Drain();
-        var list = (UIElement)view.FindName("LiveList");
+        var list = (UIElement)view.FindName("List");
         Assert.True(DetailLayout.Element(view, "WorkspaceOpen-b-b1").Focus());
 
         test(h, list, view);

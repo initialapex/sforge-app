@@ -193,6 +193,8 @@ function showHeader(next) {
   const title = byId('title');
   setText(title, next.title ?? '');
   title.title = next.title ?? '';
+  title.hidden = next.page?.hidesTitle === true;
+  document.body.classList.toggle('beside', title.hidden);
   byId('dot').className = `sdot ${next.stateKey}`;
   byId('state').dataset.state = next.stateKey;
   setText(byId('state'), next.stateText);

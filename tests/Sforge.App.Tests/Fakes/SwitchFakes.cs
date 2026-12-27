@@ -38,7 +38,7 @@ public sealed class SwitchHarness : IDisposable
         Hub.Apply(new MergesChecked(phase == "pr" ? [Id] : [], Now));
         Hub.Apply(new RepositoryRead(B, [Ws(B, phase)], true, Now, null, new Dictionary<string, WorkspaceDetail> { [Id] = detail }, phase == "pr" ? [Id] : [], Now));
         _theme.Start();
-        Panel = new ChatPanelViewModel(_theme, Localizer, Hub, Sessions, Sessions, new FakeLinkOpener(), Time);
+        Panel = new ChatPanelViewModel(_theme, Localizer, Hub, Sessions, Sessions, new FakeLinkOpener(), Time, right: Right);
         Panel.Attach(Page);
         Page.Receive(new ReadyMessage());
         Page.Receive(new InitAckMessage(AppTheme.Light, "zh-TW", 1));
@@ -76,6 +76,9 @@ public sealed class SwitchHarness : IDisposable
     public FakeWebBridge Page { get; } = new();
 
     public ChatPanelViewModel Panel { get; }
+
+    /// <summary>What stands beside the workspace list.</summary>
+    public RightSide Right { get; } = new();
 
     /// <summary>The head the chat panel shows now.</summary>
     public HeaderView Header => Page.Posted.Select(m => m switch

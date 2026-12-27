@@ -21,7 +21,6 @@ public sealed class WorkspacesFinishedTests
     private readonly FakeWorkspaceSource _source = new();
     private readonly FakeArchiveReader _archive = new();
     private readonly FakeWorkspaceOpener _opener = new();
-    private readonly FakeLinkOpener _links = new();
 
     public WorkspacesFinishedTests() =>
         _time.SetLocalTimeZone(TimeZoneInfo.CreateCustomTimeZone("UTC+8", Plus8, "UTC+8", "UTC+8"));
@@ -74,7 +73,7 @@ public sealed class WorkspacesFinishedTests
         new(id, "Title " + id, "feat", "implement", "feat/" + id, Repo + @"\.claude\worktrees\" + id, AgentActivity.Idle, null);
 
     private WorkspacesViewModel Create() =>
-        new(_hub, _source, new Localizer(AppLocale.TraditionalChinese), _time, _opener, null, _archive, _links);
+        new(_hub, _source, new Localizer(AppLocale.TraditionalChinese), _time, _opener, new FakeChatPanel(), _archive, null, null);
 
     private void List(params WorkspaceInfo[] workspaces)
     {
@@ -119,17 +118,14 @@ public sealed class WorkspacesFinishedTests
         List(Live("w1"), Live("w2"));
         Archive(Merged, Abandoned, Released);
         var page = Create();
-        var liveLead = page.Lead;
 
         page.ShowFinished = true;
 
         Assert.Equal(1, _archive.Lists);
         Assert.Equal(3, page.Count);
-        Assert.Equal("這個 repo 已經結束的工作區，最新結束的在最上面。", page.Lead);
 
         page.ShowFinished = false;
         Assert.Equal(2, page.Count);
-        Assert.Equal(liveLead, page.Lead);
         Assert.Equal(["w1", "w2"], page.Groups.SelectMany(g => g.Rows).Select(r => r.Id));
 
         page.ShowFinished = true;
@@ -249,7 +245,7 @@ public sealed class WorkspacesFinishedTests
 
     [Fact]
     [Trait("AC", "finished.list")]
-    public void OpenAndPr_GoToTheReadOnlyDetailAndTheBrowser()
+    public void Open_GoesToTheReadOnlyDetail()
     {
         List();
         Archive(Merged);
@@ -257,12 +253,10 @@ public sealed class WorkspacesFinishedTests
         page.ShowFinished = true;
         var row = Row(page, Merged.Id);
 
-        page.OpenFinishedCommand.Execute(row);
-        page.OpenPrCommand.Execute(row);
+        page.OpenCommand.Execute(row);
 
         Assert.Equal([Merged.Id], _opener.OpenedFinished);
         Assert.Empty(_opener.Opened);
-        Assert.Equal(["https://github.com/o/r/pull/29"], _links.Opened);
     }
 
     [Fact]

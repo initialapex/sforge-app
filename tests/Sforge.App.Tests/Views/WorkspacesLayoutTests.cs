@@ -17,9 +17,9 @@ namespace Sforge.App.Tests.Views;
 public sealed class WorkspacesLayoutTests
 {
     [Theory]
-    [InlineData(AppLocale.TraditionalChinese, "等你", "等你審查 mockup v2", "閒置")]
-    [InlineData(AppLocale.English, "Waiting for you", null, "Idle")]
-    public void TheState_IsDrawnWhole_AndTheStatesOfAllRowsStartInLine(AppLocale locale, string waiting, string? reason, string idle) => AppResources.Run(() =>
+    [InlineData(AppLocale.TraditionalChinese, "剛剛", "等你審查 mockup v2", "閒置")]
+    [InlineData(AppLocale.English, "just now", null, "Idle")]
+    public void TheState_IsDrawnWhole_AndTheStatesOfAllRowsStartInLine(AppLocale locale, string waited, string? reason, string idle) => AppResources.Run(() =>
     {
         ViewLoadTests.EnsureAppResources();
         using var h = new GroupHarness();
@@ -30,14 +30,14 @@ public sealed class WorkspacesLayoutTests
         var stop = new ReviewStop("mockup-v2", ReviewStopKind.Mockup, 2, "x.html", null, GroupHarness.Now);
         h.Hub.Apply(new DetailsRead("a1", GroupHarness.Asks("a1", 0).Req, null, GroupHarness.Now) { Stops = [stop] });
         var page = new WorkspacesViewModel(
-            h.Hub, new FakeWorkspaceSource(), new Localizer(locale), h.Time, null, null, null, h.Links, null, null, null, h.Open, files: h.Files);
+            h.Hub, new FakeWorkspaceSource(), new Localizer(locale), h.Time, null, null, null, null, null, h.Open, files: h.Files);
         using var host = new ViewHost(new WorkspacesView { DataContext = page }, 1000);
 
         var (state, why) = ((TextBlock)host["WorkspaceState-a-a1"], (TextBlock)host["WorkspaceReason-a-a1"]);
-        Assert.Equal((waiting, reason ?? page.Rows()[0].ReasonText), (state.Text, why.Text));
+        Assert.Equal((waited + " · a", reason ?? page.Rows()[0].ReasonText), (state.Text, why.Text));
         foreach (var text in (TextBlock[])[state, why])
         {
-            for (DependencyObject at = text; at is not KeptItemsControl; at = VisualTreeHelper.GetParent(at))
+            for (DependencyObject at = text; at is not WorkListBox; at = VisualTreeHelper.GetParent(at))
             {
                 if (at is FrameworkElement element && LayoutInformation.GetLayoutClip(element) is { } clip)
                 {

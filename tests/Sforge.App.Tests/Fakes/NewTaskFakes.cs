@@ -66,17 +66,29 @@ public sealed class FakeNewTaskConversations : IConversations
 /// <summary>Records what other screens asked the chat panel to show: workspaces and sessions without one.</summary>
 public sealed class FakeSessionChatPanel : IChatPanel
 {
-    public List<string> Followed { get; } = [];
+    /// <summary>When set, a chat that is shown stands beside the list, as the real one does; <see cref="Repository"/> says whose it is.</summary>
+    public RightSide? Right { get; init; }
+
+    public Func<string?>? Repository { get; init; }
 
     public List<(string WorkspaceId, ChatFocus Focus)> Shown { get; } = [];
 
     public List<Guid> ShownSessions { get; } = [];
 
-    public void Follow(string workspaceId) => Followed.Add(workspaceId);
+    public void Show(string workspaceId, ChatFocus focus = ChatFocus.None)
+    {
+        Shown.Add((workspaceId, focus));
+        Open(workspaceId, null);
+    }
 
-    public void Show(string workspaceId, ChatFocus focus = ChatFocus.None) => Shown.Add((workspaceId, focus));
+    public void ShowSession(Guid sessionId)
+    {
+        ShownSessions.Add(sessionId);
+        Open(null, sessionId);
+    }
 
-    public void ShowSession(Guid sessionId) => ShownSessions.Add(sessionId);
+    private void Open(string? workspaceId, Guid? sessionId) =>
+        Right?.Open(RightSideKind.Chat, new WaitAddress(Repository?.Invoke() ?? string.Empty, workspaceId, sessionId));
 }
 
 /// <summary>Whether the environment check found Claude Code, as a test sets it.</summary>
@@ -120,7 +132,7 @@ public sealed class NewTaskHarness
     public FakeClaudeAvailability Claude { get; } = new(isAvailable: true);
 
     public WorkspacesViewModel Create(AppLocale locale = AppLocale.TraditionalChinese) =>
-        new(Hub, Source, new Localizer(locale), Time, Opener, Panel, null, null, Conversations, Sessions, Claude);
+        new(Hub, Source, new Localizer(locale), Time, Opener, Panel, null, Conversations, Claude);
 
     public static WorkspaceInfo Ws(string id, AgentActivity activity = AgentActivity.Idle) =>
         new(id, "Title " + id, "feat", "spec", "feat/" + id, Repo + @"\.claude\worktrees\" + id, activity, activity == AgentActivity.Idle ? null : Now);

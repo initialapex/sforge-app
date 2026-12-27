@@ -46,7 +46,7 @@ public sealed class QuestionCardEdgeTests : IDisposable
     }
 
     [Theory]
-    [InlineData("collapse")]
+    [InlineData("content")]
     [InlineData("other")]
     [InlineData("reload")]
     public void ThePanelOutOfSight_HoldsNothing(string how)
@@ -59,8 +59,8 @@ public sealed class QuestionCardEdgeTests : IDisposable
 
         switch (how)
         {
-            case "collapse":
-                _b.Panel.IsExpanded = false;
+            case "content":
+                _b.Panel.IsShown = false;
                 break;
             case "other":
                 _b.Panel.Show("w2");

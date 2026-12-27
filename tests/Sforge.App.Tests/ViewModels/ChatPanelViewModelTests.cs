@@ -50,7 +50,7 @@ public sealed class ChatPanelViewModelTests : IDisposable
     [Fact]
     public void BeforeTheAck_StatusSaysConnecting()
     {
-        Assert.Equal("Connecting to the web page…", _viewModel.Status);
+        Assert.Equal("Loading the chat…", _viewModel.Status);
     }
 
     [Fact]
@@ -70,18 +70,5 @@ public sealed class ChatPanelViewModelTests : IDisposable
         _viewModel.OnLoadFailed("no runtime");
 
         Assert.Equal("The web page did not load: no runtime", _viewModel.Status);
-    }
-
-    [Fact]
-    [Trait("AC", "shell.chat-panel")]
-    public void Toggle_CollapsesAndExpands()
-    {
-        Assert.False(_viewModel.IsExpanded);
-
-        _viewModel.ToggleCommand.Execute(null);
-        Assert.True(_viewModel.IsExpanded);
-
-        _viewModel.ToggleCommand.Execute(null);
-        Assert.False(_viewModel.IsExpanded);
     }
 }

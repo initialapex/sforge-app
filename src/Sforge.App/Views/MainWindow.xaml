@@ -456,14 +456,8 @@
         </Grid>
 
         <Grid>
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-
-            <!-- The native main area. The chat panel's WebView2 is an HWND that WPF cannot draw over, so in-tree
-                 overlays (DialogHost, Snackbar, drawers, adorners) live in here and never reach the web panel.
-                 Popups (menus, tooltips, combo boxes) may overlap it. -->
+            <!-- A chat is a WebView2, an HWND that WPF cannot draw over, so its page hides it while a dialog is open
+                 (App.WebPageUnderDialog), and the Snackbar keeps off it. Popups (menus, tooltips, combo boxes) may overlap it. -->
             <materialDesign:DialogHost Identifier="Root" DialogTheme="Inherit"
                                        IsOpen="{Binding IsClosing, Mode=OneWay}"
                                        DialogContent="{Binding}">
@@ -573,10 +567,13 @@
                                             <!-- Show the shell's current page, not the navigation item. -->
                                             <ContentControl Focusable="False" Binding.TargetUpdated="OnPageChanged"
                                                             Content="{Binding DataContext.OtherPage, RelativeSource={RelativeSource AncestorType=TabControl}, NotifyOnTargetUpdated=True}" />
-                                            <!-- The 對話 page stays in the window and is only hidden on other pages, like the chat panel:
+                                            <!-- The 對話 page stays in the window and is only hidden on other pages, as 工作區:
                                                  its web page keeps the composer's text, the opened tool outputs and the draft's prompt. -->
                                             <views:ChatsView DataContext="{Binding DataContext.Chats, RelativeSource={RelativeSource AncestorType=TabControl}}"
                                                              Visibility="{Binding DataContext.IsChatsPageShown, RelativeSource={RelativeSource AncestorType=TabControl}, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                            <!-- Made when it shows for the first time. -->
+                                            <views:WorkspacesView DataContext="{Binding DataContext.WorkspacesPage, RelativeSource={RelativeSource AncestorType=TabControl}}"
+                                                                  Visibility="{Binding DataContext.IsWorkspacesPageShown, RelativeSource={RelativeSource AncestorType=TabControl}, Converter={StaticResource BooleanToVisibilityConverter}}" />
                                         </Grid>
                                     </DataTemplate>
                                 </TabControl.ContentTemplate>
@@ -590,9 +587,9 @@
                                         Visibility="{Binding Page, Converter={StaticResource PresenceToVisibilityConverter}}" />
 
                         <!-- Its MessageQueue is the app's shared queue (set in MainWindow.xaml.cs). Over the app and the
-                             full-window pages: the language menu is on every screen. On the 對話 page the conversation is
-                             a WebView2 that would cover it, so there it keeps to the native chat list pane
-                             (snackbar-on-chats): as wide as the pane (ChatsView's first column), its action below the text. -->
+                             full-window pages: the language menu is on every screen. On 對話 and 工作區 the conversation is
+                             a WebView2 that would cover it, so there it keeps to the native list pane
+                             (snackbar-on-chats): as wide as the pane, its action below the text. -->
                         <materialDesign:Snackbar x:Name="MainSnackbar"
                                                  VerticalAlignment="Bottom"
                                                  AutomationProperties.AutomationId="MainSnackbar">
@@ -612,6 +609,18 @@
                                             <Setter Property="Width" Value="320" />
                                             <Setter Property="ActionButtonPlacement" Value="SeparateLine" />
                                         </MultiDataTrigger>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding IsShellVisible}" Value="True" />
+                                                <Condition Binding="{Binding Shell.IsWorkspacesPageShown}" Value="True" />
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="HorizontalAlignment" Value="Left" />
+                                            <!-- Past the navigation rail (its items are 96 wide), over the list pane. -->
+                                            <Setter Property="Margin" Value="96,0,0,0" />
+                                            <Setter Property="MinWidth" Value="0" />
+                                            <Setter Property="Width" Value="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource WorkspaceListWidth}}" />
+                                            <Setter Property="ActionButtonPlacement" Value="SeparateLine" />
+                                        </MultiDataTrigger>
                                     </Style.Triggers>
                                 </Style>
                             </materialDesign:Snackbar.Style>
@@ -619,23 +628,6 @@
                     </Grid>
                 </materialDesign:DialogHost>
             </materialDesign:DialogHost>
-
-            <!-- Hidden on the 對話 page, whose middle is the same conversation, and on a finished workshop (no chat). -->
-            <views:ChatPanelView Grid.Column="1" DataContext="{Binding Shell.ChatPanel}"
-                                 AutomationProperties.AutomationId="ChatPanel">
-                <views:ChatPanelView.Style>
-                    <Style TargetType="views:ChatPanelView">
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding DataContext.IsShellVisible, RelativeSource={RelativeSource AncestorType=Window}}" Value="False">
-                                <Setter Property="Visibility" Value="Collapsed" />
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding DataContext.Shell.IsChatPanelShown, RelativeSource={RelativeSource AncestorType=Window}}" Value="False">
-                                <Setter Property="Visibility" Value="Collapsed" />
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </views:ChatPanelView.Style>
-            </views:ChatPanelView>
         </Grid>
     </DockPanel>
 </Window>

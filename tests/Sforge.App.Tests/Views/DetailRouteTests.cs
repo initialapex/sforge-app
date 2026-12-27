@@ -6,11 +6,11 @@ using static Sforge.App.Tests.Fakes.OneListHarness;
 
 namespace Sforge.App.Tests.Views;
 
-/// <summary>The way through the detail page where the lists change behind it (next-order, back-to-origin decisions).</summary>
+/// <summary>The way through the detail page where the lists change behind it (next-order decision).</summary>
 [Collection(nameof(KeyboardFocusCollection))]
 public sealed class DetailRouteTests
 {
-    private const string NextButton = "DetailNextWaiting";
+    private const string NextButton = "WorkspacesNextWaiting";
 
     private static void ThreeWait(PagesBench b)
     {
@@ -28,7 +28,8 @@ public sealed class DetailRouteTests
         // Answered, the row goes below those that wait.
         b.Click("DetailPermissionAllow-p2");
 
-        Assert.Contains("Title a3", b.Text(NextButton), StringComparison.Ordinal);
+        b.Next();
+        Assert.Equal("a3", b.H.Detail.WorkspaceId);
     });
 
     [Fact]
@@ -43,21 +44,21 @@ public sealed class DetailRouteTests
         {
             b.Open("WorkspaceOpen-app-a1");
 
-            Assert.False(b.Shows(NextButton));
-            Assert.True(b.Shows("DetailNextNoneText"));
+            b.Next();
+            Assert.Equal("a1", b.H.Detail.WorkspaceId);
         });
 
     [Fact]
     public void WhenTheLastOneGoes_TheFocusLeavesTheButton() => PagesBench.Run(ThreeWait, b =>
     {
-        b.Open("WorkspaceOpen-app-a1");
+        b.Withdraw("p1");
         b.Withdraw("p2");
         b.Focus(NextButton);
 
         b.Withdraw("p3");
 
         Assert.False(b.Shows(NextButton));
-        Assert.True(Keyboard.FocusedElement is System.Windows.FrameworkElement { IsVisible: true } focused && b["DetailWaitCard"].IsAncestorOf(focused));
+        Assert.Equal("WorkspaceRepoToggle-app", ViewHost.Focused);
     });
 
     [Fact]
@@ -105,33 +106,4 @@ public sealed class DetailRouteTests
             Assert.Equal("a2", b.H.Detail.WorkspaceId);
             Assert.Equal("NowText", ViewHost.Focused);
         });
-
-    [Fact]
-    public void Next_HasAGapToTheButtonsBelow_ThatStaysWhenNothingWaits() => PagesBench.Run(ThreeWait, b =>
-    {
-        b.Open("WorkspaceOpen-app-a1");
-        var buttons = b.Top("DetailOpenFolder");
-        var gap = buttons - b.Top(NextButton) - b[NextButton].ActualHeight;
-        Assert.True(gap >= 8, $"The gap is {gap}.");
-        Assert.Equal(b.Top(NextButton), b.Top("DetailBack"));
-
-        b.Withdraw("p2");
-        b.Withdraw("p3");
-
-        Assert.Equal(buttons, b.Top("DetailOpenFolder"));
-    });
-
-    [Fact]
-    public void AfterBack_ALaterVisitOfTheList_OpensAsAlways() => PagesBench.Run(ThreeWait, b =>
-    {
-        b.Open("WorkspaceOpen-app-a3");
-        b.Click("DetailBack");
-        Assert.Equal("WorkspaceSurface-app-a3", ViewHost.Focused);
-
-        b.H.Shell.Show("NavChat");
-        ViewHost.Drain();
-        b.ShowList();
-
-        Assert.Equal("NewTaskBox", ViewHost.Focused);
-    });
 }

@@ -37,7 +37,7 @@ public sealed class TrayExitTests : IDisposable
         var sforge = new FakeSforgeService();
         var recent = new RecentFolders(Data, _files);
         var window = new AppWindowViewModel(
-            new MainViewModel(new FakeNavigationService(), localizer, new ChatPanelViewModel(_theme, localizer)),
+            new MainViewModel(new FakeNavigationService(), localizer),
             () => new StartViewModel(recent, sforge, new FakeFolderPicker(), _files, localizer, @"C:\Users\dev"),
             folder => new EnvironmentCheckViewModel(folder, sforge, new FakeCommandRunner(), new FakeTerminalLauncher(), new FakeClipboard(), localizer),
             recent,

@@ -118,12 +118,12 @@ public sealed class DeferredHubTests
     {
         b.Open(Row1);
         Assert.False(b.Shows(Reason));
-        b.Focus("DetailBack");
+        b.Focus("DetailTab-Summary");
 
         TypeInTheChat(b, "not now");
         ViewHost.Drain();
         Assert.Equal("not now", b.Typed(Reason));
-        Assert.Equal("DetailBack", ViewHost.Focused);
+        Assert.Equal("DetailTab-Summary", ViewHost.Focused);
 
         // 取消 keeps the text and closes the box, until there is more to show.
         b.Click("DetailPermissionDenyCancel-p1");

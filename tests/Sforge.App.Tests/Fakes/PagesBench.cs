@@ -8,13 +8,14 @@ using Sforge.App.Core.Permissions;
 using Sforge.App.Tests.Brand;
 using Sforge.App.Tests.Views;
 using Sforge.App.ViewModels;
+using Sforge.App.Views;
 using static Sforge.App.Tests.Fakes.OneListHarness;
 
 namespace Sforge.App.Tests.Fakes;
 
 /// <summary>
-/// The pages of the window over a <see cref="OneListHarness"/>, drawn as the shell shows them: a page gets a new view each
-/// time it is navigated to. The group is app (current), tools and docs.
+/// The pages of the window over a <see cref="OneListHarness"/>, drawn as the shell shows them: 工作區 stays and is only hidden,
+/// any other page gets a new view each time it is navigated to. The group is app (current), tools and docs.
 /// </summary>
 public sealed class PagesBench : IDisposable
 {
@@ -25,7 +26,10 @@ public sealed class PagesBench : IDisposable
         // As the window does, the root takes the focus of an element that goes.
         var page = new ContentControl { IsTabStop = false };
         page.SetBinding(ContentControl.ContentProperty, new Binding(nameof(MainViewModel.OtherPage)) { Source = H.Shell });
-        _host = new ViewHost(page, height: height);
+        var workspaces = new WorkspacesView();
+        workspaces.SetBinding(FrameworkElement.DataContextProperty, new Binding(nameof(MainViewModel.WorkspacesPage)) { Source = H.Shell });
+        workspaces.SetBinding(UIElement.VisibilityProperty, new Binding(nameof(MainViewModel.IsWorkspacesPageShown)) { Source = H.Shell, Converter = new BooleanToVisibilityConverter() });
+        _host = new ViewHost(new Grid { Children = { page, workspaces } }, height: height);
     }
 
     public OneListHarness H { get; } = new(hasPages: true);
@@ -74,12 +78,15 @@ public sealed class PagesBench : IDisposable
         ViewHost.Drain();
     }
 
-    /// <summary>Clicks 開啟 of a row, and waits until the detail page shows.</summary>
+    /// <summary>Clicks 開啟 of a row, and waits until its content shows beside the list.</summary>
     public void Open(string button)
     {
         Click(button);
-        Until(() => ReferenceEquals(H.Shell.CurrentViewModel, H.Detail), "The detail page");
+        WaitForContent();
     }
+
+    /// <summary>Waits until the content of a workspace shows beside the list.</summary>
+    public void WaitForContent() => Until(() => H.Shell.IsWorkspacesPageShown && H.Workspaces.ShowsContent, "The content beside the list");
 
     /// <summary>The row of a workspace, such as "tools-b1".</summary>
     public WorkspaceRowViewModel Row(string key) => H.Workspaces.Rows().Single(r => r.Key == key);
@@ -164,6 +171,17 @@ public sealed class PagesBench : IDisposable
     /// <summary>Clicks an enabled button, option or row, as the mouse does after the press was let through; the focus goes there.</summary>
     public void Click(string id)
     {
+        if (this[id] is WorkListItem row)
+        {
+            foreach (var route in (RoutedEvent[])[Mouse.MouseDownEvent, Mouse.MouseUpEvent])
+            {
+                row.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = route });
+            }
+
+            ViewHost.Drain();
+            return;
+        }
+
         var button = Assert.IsType<ButtonBase>(this[id], exactMatch: false);
         Assert.True(button.IsEnabled, id + " is disabled.");
         button.Focus();

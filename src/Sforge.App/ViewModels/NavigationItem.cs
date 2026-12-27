@@ -27,8 +27,7 @@ public sealed partial class NavigationItem(string title, string icon, string aut
     /// True when another item's number includes this one's: it is drawn hollow, so that nobody adds the two up
     /// (count-scope).
     /// </summary>
-    [ObservableProperty]
-    private bool _isCountIncluded;
+    public bool IsCountIncluded { get; init; }
 
     /// <summary>What the count means, and the shortcut that shows the page; null when there is neither.</summary>
     [ObservableProperty]

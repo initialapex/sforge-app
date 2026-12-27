@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using Sforge.App.Core.Hub;
@@ -18,62 +19,50 @@ namespace Sforge.App.Tests.Views;
 /// </summary>
 public sealed class RowTextTests
 {
-    // The width that 工作區 has beside its scroll bar and the closed chat panel in a window of 1280, 985 and 800.
-    public static TheoryData<AppLocale, double> WorkspacesWidths => new()
+    public static TheoryData<AppLocale, double> ListWidths => new()
     {
-        { AppLocale.TraditionalChinese, 1121 }, { AppLocale.TraditionalChinese, 826 }, { AppLocale.TraditionalChinese, 641 },
-        { AppLocale.English, 1121 }, { AppLocale.English, 826 }, { AppLocale.English, 641 },
+        { AppLocale.TraditionalChinese, 300 }, { AppLocale.TraditionalChinese, 248 }, { AppLocale.English, 300 }, { AppLocale.English, 248 },
     };
 
+    // A title and a reason end in an ellipsis; nothing else of a row may, and the tooltip has all of it.
     [Theory]
-    [MemberData(nameof(WorkspacesWidths))]
-    public void NoTextOfARowOfTheWorkspaces_IsCut(AppLocale locale, double width) => Run(locale, (h, localizer, waits) =>
+    [MemberData(nameof(ListWidths))]
+    public void OnlyTheTitleAndTheReasonOfARow_AreCut_AndTheTooltipHasThem(AppLocale locale, double width) => Run(locale, (h, localizer, waits) =>
     {
         var page = PageOf(h, localizer, waits);
 
-        using var host = new ViewHost(new WorkspacesView { DataContext = page }, (int)width);
+        using var host = new ViewHost(new WorkspacesView { DataContext = page });
+        host["WorkspacesListPane"].Width = width;
+        ViewHost.Drain();
 
-        Assert.True(host.Shows("WorkspaceRestart-app-fails"));
-        Assert.True(host.Shows("WorkspaceDismiss-app-stops"));
         Assert.True(host.Shows("WorkspaceOpen-tools-decides"));
-        Assert.Empty(TextsOf((FrameworkElement)((WorkspacesView)host.View).FindName("LiveList")).Where(IsCut).Select(t => $"{t.Text} has {t.ActualWidth:0}"));
-    });
-
-    [Theory]
-    [InlineData(AppLocale.TraditionalChinese)]
-    [InlineData(AppLocale.English)]
-    public void TheButtonsOfAWorkspace_GoBelowItsTextOnlyInTheNarrowestWindow(AppLocale locale) => Run(locale, (h, localizer, waits) =>
-    {
-        var page = PageOf(h, localizer, waits);
-        using var host = new ViewHost(new WorkspacesView { DataContext = page }, 1121);
-        var height = HeightAt(1121);
-
-        Assert.Equal(height, HeightAt(826), 1.0);
-        Assert.InRange(HeightAt(641), height + 30, height + 45);
-
-        double HeightAt(double width)
+        var cut = TextsOf(host["WorkspacesListBox"]).Where(IsCut).ToList();
+        Assert.Empty(cut.Where(t => t.TextTrimming != TextTrimming.CharacterEllipsis || !IsTitleOrReason(t)).Select(t => $"{t.Text} has {t.ActualWidth:0}"));
+        foreach (var row in page.Rows())
         {
-            host.View.Width = width;
-            ViewHost.Drain();
-            return host["WorkspaceSurface-app-asks"].ActualHeight;
+            Assert.All(new[] { row.Title, row.ReasonText, row.OtherText }.OfType<string>(), text => Assert.Contains(text, row.ToolTipText, StringComparison.Ordinal));
         }
     });
 
     [Theory]
-    [InlineData(1121)]
-    [InlineData(826)]
-    [InlineData(641)]
-    public void WhatElseWaits_LeavesTheReasonItsLine(double width) => Run(AppLocale.English, (h, localizer, waits) =>
+    [MemberData(nameof(ListWidths))]
+    public void EveryRowOfOneKind_HasTheSameHeight_AtEveryWidth(AppLocale locale, double width) => Run(locale, (h, localizer, waits) =>
     {
-        using var host = new ViewHost(new WorkspacesView { DataContext = PageOf(h, localizer, waits) }, (int)width);
+        using var host = new ViewHost(new WorkspacesView { DataContext = PageOf(h, localizer, waits) });
+        host["WorkspacesListPane"].Width = width;
+        ViewHost.Drain();
 
-        var (reason, other) = (host["WorkspaceReason-tools-several"], host["WorkspaceOther-tools-several"]);
-        Assert.True(other.TranslatePoint(default, reason).Y >= reason.ActualHeight);
+        var height = host["WorkspaceRow-app-asks"].ActualHeight;
+        Assert.InRange(height, 60, 80);
+        Assert.All(["WorkspaceRow-tools-several", "WorkspaceRow-tools-decides", "WorkspaceRow-app-fails"], id => Assert.Equal(height, host[id].ActualHeight, 1.0));
     });
 
+    private static bool IsTitleOrReason(TextBlock text) =>
+        AutomationProperties.GetAutomationId(text) is { } id && (id.StartsWith("WorkspaceTitle-", StringComparison.Ordinal) || id.StartsWith("WorkspaceReason-", StringComparison.Ordinal));
+
     private static WorkspacesViewModel PageOf(OneListHarness h, Localizer localizer, WaitDesk waits) => new WorkspacesViewModel(
-        h.Hub, new FakeWorkspaceSource(), localizer, h.Time, h.Detail, h.Panel, h.Archives, new FakeLinkOpener(), h.Agents, h.Sessions,
-        new FakeClaudeAvailability(isAvailable: true), h.Open, h.Closer, files: h.Files, folders: h.Folders, desk: h.Desk, waits: waits);
+        h.Hub, new FakeWorkspaceSource(), localizer, h.Time, h.Detail, h.Panel, h.Archives, h.Agents,
+        new FakeClaudeAvailability(isAvailable: true), h.Open, files: h.Files, desk: h.Desk, waits: waits);
 
     private static void Run(AppLocale locale, Action<OneListHarness, Localizer, WaitDesk> test) => AppResources.Run(() =>
     {

@@ -11,8 +11,11 @@ namespace Sforge.App.Views;
 /// </summary>
 public static class TitleFocus
 {
-    /// <summary>Marks the title of a page.</summary>
+    /// <summary>Marks the title of a page, or of what stands beside a list.</summary>
     public const string Page = "page";
+
+    /// <summary>Marks the title of a list, for when nothing stands beside it.</summary>
+    public const string List = "list";
 
     public static readonly DependencyProperty OfProperty = DependencyProperty.RegisterAttached(
         "Of", typeof(string), typeof(TitleFocus), new PropertyMetadata(null));
@@ -40,7 +43,7 @@ public static class TitleFocus
     public static bool Move(DependencyObject root, string? matter)
     {
         var titles = Titles(root).ToList();
-        if ((titles.Find(t => matter is not null && GetOf(t) == matter) ?? titles.Find(t => GetOf(t) == Page)) is not { } title)
+        if ((titles.Find(t => matter is not null && GetOf(t) == matter) ?? titles.Find(t => GetOf(t) == Page) ?? titles.Find(t => GetOf(t) == List)) is not { } title)
         {
             return false;
         }

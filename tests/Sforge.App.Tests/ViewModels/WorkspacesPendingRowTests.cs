@@ -50,8 +50,8 @@ public sealed class WorkspacesPendingRowTests
             running.PendingRows.Select(r => (r.AutomationId, r.Title, r.Request)));
         Assert.All(running.PendingRows, r =>
         {
-            Assert.Equal(("running", "執行中", "正在建立工作區…", "剛剛送出"), (r.StateKey, r.StateText, r.StatusText, r.TimeText));
-            Assert.Equal((false, false), (r.CanRetry, r.CanRemove));
+            Assert.Equal(("running", "執行中", "正在建立工作區…", "剛剛送出"), (r.StateKey, r.StateText, r.ReasonText, r.TimeText));
+            Assert.False(r.CanRemove);
         });
         Assert.Equal([P2, P1], AllPending(page).Select(r => r.SessionId));
     }
@@ -81,7 +81,7 @@ public sealed class WorkspacesPendingRowTests
         var page = _h.Create(AppLocale.English);
 
         var row = Pending(page, P1);
-        Assert.Equal(("Running", "Creating the workspace…", "sent just now"), (row.StateText, row.StatusText, row.TimeText));
+        Assert.Equal(("Running", "Creating the workspace…", "sent just now"), (row.StateText, row.ReasonText, row.TimeText));
 
         _h.Time.Advance(TimeSpan.FromMinutes(5));
         _h.List(W1);
@@ -97,7 +97,7 @@ public sealed class WorkspacesPendingRowTests
         _h.OpenNewTask(P1, Request1, Now);
         var page = _h.Create();
 
-        page.ChatPendingCommand.Execute(Pending(page, P1));
+        page.ChatCommand.Execute(Pending(page, P1));
 
         Assert.Equal([P1], _h.Panel.ShownSessions);
     }
@@ -109,7 +109,7 @@ public sealed class WorkspacesPendingRowTests
         _h.List(W1);
         _h.OpenNewTask(P1, Request1, Now);
         var page = _h.Create();
-        page.ChatPendingCommand.Execute(Pending(page, P1));
+        page.ChatCommand.Execute(Pending(page, P1));
         _h.List(W1, W2);
 
         _h.EnterWorktree(P1, W2);
@@ -123,7 +123,7 @@ public sealed class WorkspacesPendingRowTests
 
     [Fact]
     [Trait("AC", "workspaces.pending-failed")]
-    public void AFailedStart_IsOnTopOfWaiting_StoppedWithTheError_WithRetryChatRemove()
+    public void AFailedStart_IsOnTopOfWaiting_StoppedWithTheError_AndCanBeRemoved()
     {
         _h.List(W1, Ws("20261218-w3", AgentActivity.Waiting));
         _h.FailNewTask(P1, Request1, "boom", Now);
@@ -134,22 +134,20 @@ public sealed class WorkspacesPendingRowTests
         var row = waiting.PendingRows[0];
         Assert.Equal(P1, row.SessionId);
         Assert.Equal(2, waiting.Count);
-        Assert.Equal(("failed", "已停止（錯誤）", "無法建立工作區：boom", Title1), (row.StateKey, row.StateText, row.StatusText, row.Title));
-        Assert.Equal((true, true), (row.CanRetry, row.CanRemove));
+        Assert.Equal(("failed", "已停止（錯誤）", "無法建立工作區：boom", Title1), (row.StateKey, row.StateText, row.ReasonText, row.Title));
+        Assert.True(row.CanRemove);
         Assert.DoesNotContain(Group(page, "running").PendingRows, r => r.SessionId == P1);
     }
 
     [Fact]
     [Trait("AC", "workspaces.pending-failed")]
-    public async Task Retry_RestartsTheSameSession_AndOnSuccessTheRowRunsAgain()
+    public void WhenARestartOfTheSessionSucceeds_TheRowRunsAgain()
     {
         _h.List(W1);
         _h.FailNewTask(P1, Request1, "boom", Now);
         var page = _h.Create();
 
-        await page.RetryPendingCommand.ExecuteAsync(Pending(page, P1));
-
-        Assert.Equal([P1], _h.Sessions.Restarts);
+        Assert.Equal("failed", Pending(page, P1).StateKey);
 
         // What a restart that succeeds puts on the hub: the session opens again (as RestartAsync opens a chat) and its
         // claude reports its init line.
@@ -158,7 +156,7 @@ public sealed class WorkspacesPendingRowTests
         _h.Hub.Apply(new ChatEventReceived(new SessionInitialized(P1, P1.ToString(), "claude-opus"), _h.Time.GetUtcNow()));
 
         var row = Assert.Single(Group(page, "running").PendingRows);
-        Assert.Equal((P1, "running", "正在建立工作區…"), (row.SessionId, row.StateKey, row.StatusText));
+        Assert.Equal((P1, "running", "正在建立工作區…"), (row.SessionId, row.StateKey, row.ReasonText));
         Assert.DoesNotContain(page.Groups.Where(g => g.Key != "running").SelectMany(g => g.PendingRows), r => r.SessionId == P1);
     }
 
@@ -176,8 +174,8 @@ public sealed class WorkspacesPendingRowTests
         var row = Assert.Single(Group(page, "paused").PendingRows);
         Assert.Equal(
             (P1, "paused", "停下來了", "agent 停下來了，還沒有建立工作區"),
-            (row.SessionId, row.StateKey, row.StateText, row.StatusText));
-        Assert.Equal((false, false, true), (row.IsWaiting, row.CanRetry, row.CanRemove));
+            (row.SessionId, row.StateKey, row.StateText, row.ReasonText));
+        Assert.Equal((false, true), (row.IsWaiting, row.CanRemove));
         Assert.Empty(InboxBuilder.Build(_h.Hub.State).Sections.SelectMany(s => s.Items));
     }
 

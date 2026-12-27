@@ -86,7 +86,7 @@ public sealed class WorkspacesNewTaskTests
         var claude = new FakeClaudeAvailability(isAvailable: false);
         _h.List(NewTaskHarness.Ws("20261218-w1"));
         var page = new WorkspacesViewModel(
-            _h.Hub, _h.Source, new Localizer(AppLocale.TraditionalChinese), _h.Time, _h.Opener, _h.Panel, null, null, _h.Conversations, _h.Sessions, claude);
+            _h.Hub, _h.Source, new Localizer(AppLocale.TraditionalChinese), _h.Time, _h.Opener, _h.Panel, null, _h.Conversations, claude);
 
         page.NewTaskText = Request;
 
@@ -101,7 +101,7 @@ public sealed class WorkspacesNewTaskTests
     {
         var claude = new FakeClaudeAvailability(isAvailable: false);
         var page = new WorkspacesViewModel(
-            _h.Hub, _h.Source, new Localizer(AppLocale.English), _h.Time, _h.Opener, _h.Panel, null, null, _h.Conversations, _h.Sessions, claude);
+            _h.Hub, _h.Source, new Localizer(AppLocale.English), _h.Time, _h.Opener, _h.Panel, null, _h.Conversations, claude);
 
         Assert.Equal("Claude Code was not found, so no task can be started here. See the Check page for the reason.", page.NewTaskUnavailableText);
     }
@@ -112,7 +112,7 @@ public sealed class WorkspacesNewTaskTests
     {
         var claude = new FakeClaudeAvailability(isAvailable: false);
         var page = new WorkspacesViewModel(
-            _h.Hub, _h.Source, new Localizer(AppLocale.TraditionalChinese), _h.Time, _h.Opener, _h.Panel, null, null, _h.Conversations, _h.Sessions, claude);
+            _h.Hub, _h.Source, new Localizer(AppLocale.TraditionalChinese), _h.Time, _h.Opener, _h.Panel, null, _h.Conversations, claude);
         page.NewTaskText = Request;
 
         claude.Set(true);

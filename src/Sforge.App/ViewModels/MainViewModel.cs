@@ -7,7 +7,7 @@ using Sforge.App.Services;
 
 namespace Sforge.App.ViewModels;
 
-/// <summary>The shell: navigation rail with the counts of what waits, the current page, and the chat panel.</summary>
+/// <summary>The shell: navigation rail with the counts of what waits, and the current page.</summary>
 public partial class MainViewModel : ObservableObject
 {
     private readonly Localizer _localizer;
@@ -16,18 +16,17 @@ public partial class MainViewModel : ObservableObject
 
     /// <param name="hub">The hub the rail's counts read; null shows no count.</param>
     /// <param name="chats">The 對話 page that <see cref="NewChatCommand"/> (Ctrl+N) opens with a new draft.</param>
-    public MainViewModel(INavigationService navigation, Localizer localizer, ChatPanelViewModel chatPanel, ForgeHub? hub = null, ChatsViewModel? chats = null)
+    public MainViewModel(INavigationService navigation, Localizer localizer, ForgeHub? hub = null, ChatsViewModel? chats = null)
     {
         ArgumentNullException.ThrowIfNull(localizer);
         _localizer = localizer;
         _chats = chats;
         Title = localizer.Get("app.title");
-        ChatPanel = chatPanel;
         _items =
         [
             new NavigationItem(localizer.Get("nav.workspaces"), "FolderOutline", "NavWorkspaces", () => navigation.NavigateTo<WorkspacesViewModel>()),
             new NavigationItem(localizer.Get("nav.issues"), "RecordCircleOutline", "NavIssues", () => navigation.NavigateTo<IssuesViewModel>()),
-            new NavigationItem(localizer.Get("nav.chat"), "MessageOutline", "NavChat", () => navigation.NavigateTo<ChatsViewModel>()),
+            new NavigationItem(localizer.Get("nav.chat"), "MessageOutline", "NavChat", () => navigation.NavigateTo<ChatsViewModel>()) { IsCountIncluded = true },
             new NavigationItem(localizer.Get("nav.notes"), "NoteTextOutline", "NavNotes", () => navigation.NavigateTo<NotesViewModel>()),
         ];
 
@@ -49,31 +48,33 @@ public partial class MainViewModel : ObservableObject
     /// <summary>The rail from top to bottom.</summary>
     public IReadOnlyList<NavigationItem> NavigationItems => _items;
 
-    public ChatPanelViewModel ChatPanel { get; }
-
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsChatPanelShown))]
+    [NotifyPropertyChangedFor(nameof(IsWorkspacesPageShown))]
     [NotifyPropertyChangedFor(nameof(IsChatsPageShown))]
     [NotifyPropertyChangedFor(nameof(OtherPage))]
     private object? _currentViewModel;
 
+    /// <summary>True on the workspaces page: the window shows it in place of <see cref="OtherPage"/>.</summary>
+    public bool IsWorkspacesPageShown => CurrentViewModel is WorkspacesViewModel;
+
     /// <summary>
-    /// False on the 對話 page, whose middle is the same conversation (chat-page-layout), and on the detail page of a
-    /// finished workshop, which has no chat (finished-design).
+    /// The workspaces page once it was shown. It stays in the window as the 對話 page does: the selected row, the place in
+    /// the list, and the chat with its unsent text are there when the developer comes back.
     /// </summary>
-    public bool IsChatPanelShown => CurrentViewModel is not ChatsViewModel and not WorkspaceDetailViewModel { IsFinished: true };
+    [ObservableProperty]
+    private WorkspacesViewModel? _workspacesPage;
 
     /// <summary>True on the 對話 page: the window shows it in place of <see cref="OtherPage"/>.</summary>
     public bool IsChatsPageShown => CurrentViewModel is ChatsViewModel;
 
     /// <summary>
-    /// The 對話 page. It stays in the window while other pages show, like the chat panel, so its web page keeps the
+    /// The 對話 page. It stays in the window while other pages show, so its web page keeps the
     /// conversation, the composer's unsent text, the opened tool outputs and the draft's prompt.
     /// </summary>
     public ChatsViewModel? Chats => _chats;
 
-    /// <summary>The current page when it is not the 對話 page; null on that page, which <see cref="Chats"/> shows.</summary>
-    public object? OtherPage => CurrentViewModel is ChatsViewModel ? null : CurrentViewModel;
+    /// <summary>The current page when it is not one that stays in the window; null on those.</summary>
+    public object? OtherPage => CurrentViewModel is ChatsViewModel or WorkspacesViewModel ? null : CurrentViewModel;
 
     // True while the rail follows a page another screen opened: the page is shown already.
     private bool _followingPage;
@@ -85,7 +86,7 @@ public partial class MainViewModel : ObservableObject
 
     private NavigationItem Chat => Item("NavChat");
 
-    /// <summary>A click on a rail item, also the selected one: it shows that item's page again (from the detail page).</summary>
+    /// <summary>A click on a rail item, also the selected one.</summary>
     [RelayCommand]
     private void ShowNavigationItem(NavigationItem item)
     {
@@ -115,8 +116,8 @@ public partial class MainViewModel : ObservableObject
     public void Show(string automationId) => ShowNavigationItem(Item(automationId));
 
     /// <summary>
-    /// The current repository changed within the group: the selected rail item shows its page again, so a detail page
-    /// falls back to its list and a page that reads when it shows reads the new repository.
+    /// The current repository changed within the group: the selected rail item shows its page again, so a page
+    /// that reads when it shows reads the new repository.
     /// </summary>
     public void ShowSelectedAgain()
     {
@@ -130,14 +131,6 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
-    /// <summary>Selects the rail item and runs <paramref name="open"/>, which shows a page that belongs under it (a workspace's detail).</summary>
-    public void ShowUnder(string automationId, Action open)
-    {
-        ArgumentNullException.ThrowIfNull(open);
-        Follow(Item(automationId));
-        open();
-    }
-
     partial void OnSelectedNavigationItemChanged(NavigationItem? value)
     {
         if (!_followingPage)
@@ -146,49 +139,24 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
-    // The detail page switches between a live and a finished workshop while it shows: the chat panel follows that.
+    // The workspaces page and the 對話 page are opened from other screens too: their rail item follows. The Issues page reads
+    // its list every time it shows (refresh-trigger).
     partial void OnCurrentViewModelChanged(object? oldValue, object? newValue)
     {
-        if (oldValue is WorkspaceDetailViewModel oldDetail)
+        (oldValue as WorkspacesViewModel)?.IsShown = false;
+        switch (newValue)
         {
-            oldDetail.PropertyChanged -= OnDetailChanged;
-            oldDetail.IsShown = false;
-        }
-
-        if (newValue is WorkspaceDetailViewModel newDetail)
-        {
-            // Going on to the next matter keeps the page, and with it where the developer came from.
-            if (!ReferenceEquals(oldValue, newValue))
-            {
-                newDetail.Origin = (oldValue as WorkspacesViewModel)?.Waiting?.LeftFor(newDetail.Address);
-            }
-
-            newDetail.PropertyChanged += OnDetailChanged;
-            newDetail.IsShown = true;
-        }
-    }
-
-    private void OnDetailChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName is nameof(WorkspaceDetailViewModel.IsFinished) or null)
-        {
-            OnPropertyChanged(nameof(IsChatPanelShown));
-        }
-    }
-
-    // The 對話 page opened from another screen (a row of a chat) selects its rail item. The Issues page reads
-    // its list every time it shows (refresh-trigger).
-    partial void OnCurrentViewModelChanged(object? value)
-    {
-        if (value is IssuesViewModel issues)
-        {
-            _ = issues.ShowAsync();
-        }
-
-        var chat = Chat;
-        if (value is ChatsViewModel && !ReferenceEquals(SelectedNavigationItem, chat))
-        {
-            Follow(chat);
+            case WorkspacesViewModel workspaces:
+                WorkspacesPage = workspaces;
+                workspaces.IsShown = true;
+                Follow(Workspaces);
+                break;
+            case ChatsViewModel:
+                Follow(Chat);
+                break;
+            case IssuesViewModel issues:
+                _ = issues.ShowAsync();
+                break;
         }
     }
 
@@ -206,27 +174,15 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
-    // count-scope: every number is the count of rows that wait (WorkRows). In a group 工作區 has the total of all repositories
-    // and the chats' number is a part of it; without one the pages count their own.
+    // count-scope: every number is the count of rows that wait (WorkRows). 工作區 has the total, of all repositories in a group,
+    // and the chats' number is a part of it (single-repo-chats decision).
     private void ShowCounts(HubState state)
     {
-        var own = WorkRows.Of(state).Where(r => r.IsWaiting).ToList();
-        var chats = own.Count(r => r.Kind == WorkRowKind.Chat);
+        var chats = WorkRows.Of(state).Count(r => r is { IsWaiting: true, Kind: WorkRowKind.Chat });
+        var all = WorkRows.CountWaiting(state);
         var isGroup = state.Others.Count > 0;
-        if (isGroup)
-        {
-            var all = WorkRows.CountWaiting(state);
-            Show(Workspaces, all, "nav.workspacesAllPending", _localizer.Format("nav.workspacesAllTip", all));
-            Show(Chat, chats, "nav.chatPending", _localizer.Format("nav.chatGroupTip", chats, FolderName(state.RepositoryPath), all));
-        }
-        else
-        {
-            var workspaces = own.Count - chats;
-            Show(Workspaces, workspaces, "nav.workspacesPending", _localizer.Format("nav.workspacesTip", workspaces));
-            Show(Chat, chats, "nav.chatPending", _localizer.Format("nav.chatTip", chats));
-        }
-
-        Chat.IsCountIncluded = isGroup;
+        Show(Workspaces, all, "nav.workspacesAllPending", _localizer.Format(isGroup ? "nav.workspacesAllTip" : "nav.workspacesTip", all));
+        Show(Chat, chats, "nav.chatPending", isGroup ? _localizer.Format("nav.chatGroupTip", chats, FolderName(state.RepositoryPath), all) : _localizer.Format("nav.chatTip", chats, all));
 
         void Show(NavigationItem item, int count, string nameKey, string toolTip)
         {

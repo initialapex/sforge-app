@@ -20,7 +20,7 @@ public sealed class WorkspacesGroupTests : IDisposable
         await _h.OpenGroupAsync();
         var archive = new FakeArchiveReader { ListGate = new() };
         var page = new WorkspacesViewModel(
-            _h.Hub, new FakeWorkspaceSource(), _h.Localizer, _h.Time, null, null, archive, null, null, null, null, _h.Open, files: _h.Files);
+            _h.Hub, new FakeWorkspaceSource(), _h.Localizer, _h.Time, null, null, archive, null, null, _h.Open, files: _h.Files);
         page.ShowFinished = true;
         Assert.True(page.IsLoading);
 
@@ -67,7 +67,7 @@ public sealed class WorkspacesGroupTests : IDisposable
         var section = Assert.Single(_h.Workspaces.Repositories, s => s.Key == "tools");
         Assert.Equal(["b-idle"], section.Groups.SelectMany(g => g.Rows).Select(r => r.Id));
         Assert.StartsWith("無法讀取工作區：sforge list timed out。下面是 ", section.ErrorText, StringComparison.Ordinal);
-        Assert.Null(section.MessageText);
+        Assert.Empty(section.StateText);
     }
 
     [Fact]

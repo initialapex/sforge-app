@@ -33,7 +33,7 @@ public sealed class QuestionCountdownRowsTests : IDisposable
 
     private WorkRowView[] Rows() =>
     [
-        Assert.Single(_h.Workspaces.Repositories.Single(r => r.Path == A).Groups.SelectMany(g => g.Rows), r => r.Id == "w1"),
+        Assert.Single(_h.Workspaces.Rows(), r => r.Id == "w1"),
     ];
 
     private void Pass(double seconds) => _h.Time.Advance(TimeSpan.FromSeconds(seconds));
@@ -49,7 +49,6 @@ public sealed class QuestionCountdownRowsTests : IDisposable
         {
             Assert.Equal("將送出：b", row.Countdown?.Text);
             Assert.True(row.IsWaiting);
-            Assert.True(row.HasActions);
         });
         Assert.Empty(_h.Sessions.Answers);
 

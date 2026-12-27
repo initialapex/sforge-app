@@ -19,7 +19,14 @@ public sealed class OneListWorkspacesTests : IDisposable
 
     private static WorkspaceRepositoryViewModel SectionOf(OneListHarness h, string key) => Assert.Single(h.Workspaces.Repositories, s => s.Key == key);
 
-    private WorkspaceRowViewModel Row(string section, string id) => Assert.Single(Section(section).Groups.SelectMany(g => g.Rows), r => r.Id == id);
+    private WorkspaceRowViewModel Row(string section, string id) => Assert.Single(_h.Workspaces.Rows(), r => r.Key == section + "-" + id);
+
+    // A click on the row; one of another repository makes that the current one first.
+    private async Task OpenAsync(WorkspaceRowViewModel row)
+    {
+        _h.Workspaces.OpenCommand.Execute(row);
+        await Until(() => _h.Workspaces.ShowsContent && _h.Detail.WorkspaceId == row.Id && _h.Window.RepositoryPath == row.Repository);
+    }
 
     [Fact]
     [Trait("AC", "workspaces.repo-sections")]
@@ -38,17 +45,22 @@ public sealed class OneListWorkspacesTests : IDisposable
 
         Assert.Equal(["WorkspaceRepo-app", "WorkspaceRepo-tools", "WorkspaceRepo-docs"], _h.Workspaces.Repositories.Select(s => s.AutomationId));
         var work = Section("app");
-        Assert.Equal(["waiting", "running", "idle"], work.Groups.Select(g => g.Key));
-        Assert.Equal(["a-decide", "a-merged"], work.Groups[0].Rows.Select(r => r.Id));
-        Assert.All(["2 等你", "1 執行中", "4 閒置"], text => Assert.Contains(text, work.StateText, StringComparison.Ordinal));
-        Assert.Equal("app-a-decide", work.Groups[0].Rows[0].Key);
-        Assert.Equal((2, "再顯示 2 個閒置"), (work.Groups[2].Rows.Count, work.MoreText));
-        Assert.Equal(("沒有進行中的工作", 0), (Section("tools").MessageText, Section("tools").Groups.Count));
-        Assert.Equal(("讀不到：找不到資料夾", "編輯專案組 ›"), (Section("docs").MessageText, Section("docs").FixText));
+        var waiting = Assert.Single(_h.Workspaces.Groups);
+        Assert.Equal(("waiting", 2), (waiting.Key, waiting.Count));
+        Assert.Equal(["app-a-decide", "app-a-merged"], waiting.Rows.Select(r => r.Key));
+        Assert.Equal(["running", "idle"], work.Groups.Select(g => g.Key));
+        Assert.Equal("等你 2 在上面", work.StateText);
+        Assert.Equal((2, "再顯示 2 個閒置"), (work.Groups[1].Rows.Count, work.MoreText));
+        Assert.Equal(("沒有進行中的工作", 0), (Section("tools").StateText, Section("tools").Groups.Count));
+        Assert.Equal(("讀不到：找不到資料夾", "編輯專案組 ›"), (Section("docs").StateText, Section("docs").FixText));
+
+        _h.Workspaces.ToggleRepositoryCommand.Execute(work);
+        Assert.All(["1 執行中", "4 閒置"], text => Assert.Contains(text, Section("app").CountsText, StringComparison.Ordinal));
+        _h.Workspaces.ToggleRepositoryCommand.Execute(Section("app"));
 
         _h.Workspaces.ShowIdleCommand.Execute(work);
 
-        Assert.Equal((4, null), (Section("app").Groups[2].Rows.Count, Section("app").MoreText));
+        Assert.Equal((4, null), (Section("app").Groups[1].Rows.Count, Section("app").MoreText));
     }
 
     [Fact]
@@ -56,8 +68,8 @@ public sealed class OneListWorkspacesTests : IDisposable
     public async Task ACollapsedSection_StaysCollapsedAfterARestart_AndStillSaysWhatWaits()
     {
         await _h.OpenGroupAsync();
-        _h.Put(A, new Shop("a-decide") { Questions = 1 });
-        _h.Put(B, new Shop("b-decide") { Questions = 1 });
+        _h.Put(A, new Shop("a-decide") { Questions = 1 }, new Shop("a-idle"));
+        _h.Put(B, new Shop("b-decide") { Questions = 1 }, new Shop("b-idle"));
         _h.Put(C);
         Assert.Equal("全部收合", _h.Workspaces.ToggleAllText);
 
@@ -67,12 +79,13 @@ public sealed class OneListWorkspacesTests : IDisposable
 
         using var next = new OneListHarness(_h.Files);
         await next.OpenGroupAsync();
-        next.Put(A, new Shop("a-decide") { Questions = 1 });
-        next.Put(B, new Shop("b-decide") { Questions = 1 });
+        next.Put(A, new Shop("a-decide") { Questions = 1 }, new Shop("a-idle"));
+        next.Put(B, new Shop("b-decide") { Questions = 1 }, new Shop("b-idle"));
         next.Put(C);
 
         Assert.Equal((false, true), (SectionOf(next, "app").IsCollapsed, SectionOf(next, "tools").IsCollapsed));
-        Assert.Contains("1 等你", SectionOf(next, "tools").StateText, StringComparison.Ordinal);
+        Assert.Equal("等你 1 在上面", SectionOf(next, "tools").StateText);
+        Assert.Equal(["a-decide", "b-decide"], next.Workspaces.Groups[0].Rows.Select(r => r.Id));
     }
 
     [Fact]
@@ -86,18 +99,19 @@ public sealed class OneListWorkspacesTests : IDisposable
         var failed = _h.Agent(B, "stopped");
         _h.Fail(failed);
 
-        await _h.Workspaces.RestartCommand.ExecuteAsync(Row("tools", "stopped"));
+        await OpenAsync(Row("tools", "stopped"));
+        await _h.Detail.RestartAgentCommand.ExecuteAsync(null);
         Assert.Equal([failed], _h.Sessions.Restarts);
 
-        _h.Workspaces.CloseCommand.Execute(Row("tools", "same"));
-        Assert.Equal((true, false), (Row("tools", "same").IsConfirmingClose, Row("app", "same").IsConfirmingClose));
+        await OpenAsync(Row("tools", "same"));
+        await _h.Detail.AskCloseCommand.ExecuteAsync(null);
+        Assert.NotNull(_h.Detail.CloseStrip);
         Assert.Empty(_h.Closer.Closed);
-        await _h.Workspaces.ConfirmCloseCommand.ExecuteAsync(Row("tools", "same"));
+        await _h.Detail.ConfirmCloseCommand.ExecuteAsync(null);
 
         Assert.Equal([(B, "same")], _h.Closer.Closed);
-        Assert.Equal(["stopped"], Section("tools").Groups.SelectMany(g => g.Rows).Select(r => r.Id));
-        Assert.Equal(["same"], Section("app").Groups.SelectMany(g => g.Rows).Select(r => r.Id));
-        Assert.Equal(A, _h.Window.RepositoryPath);
+        Assert.Equal(["stopped"], _h.Workspaces.Rows().Where(r => r.Repository == B).Select(r => r.Id));
+        Assert.Equal(["same"], _h.Workspaces.Rows().Where(r => r.Repository == A).Select(r => r.Id));
     }
 
     [Theory]
@@ -113,7 +127,7 @@ public sealed class OneListWorkspacesTests : IDisposable
         _h.Shell.Show("NavWorkspaces");
 
         (chat ? _h.Workspaces.ChatCommand : _h.Workspaces.OpenCommand).Execute(Row("tools", "same"));
-        for (var i = 0; i < 100 && (chat ? _h.Panel.Shown.Count == 0 : _h.Shell.CurrentViewModel is not WorkspaceDetailViewModel); i++)
+        for (var i = 0; i < 100 && (chat ? _h.Panel.Shown.Count == 0 : !_h.Workspaces.ShowsContent); i++)
         {
             await Task.Delay(20);
         }
@@ -125,9 +139,12 @@ public sealed class OneListWorkspacesTests : IDisposable
         }
         else
         {
-            Assert.Same(_h.Detail, _h.Shell.CurrentViewModel);
+            Assert.True(_h.Workspaces.ShowsContent);
             Assert.Equal("same", _h.Detail.WorkspaceId);
         }
+
+        Assert.Same(_h.Workspaces, _h.Shell.CurrentViewModel);
+        Assert.Equal(["tools-same"], _h.Workspaces.Rows().Where(r => r.Shows == (chat ? RightSideKind.Chat : RightSideKind.Content)).Select(r => r.Key));
     }
 
     [Fact]
@@ -147,10 +164,11 @@ public sealed class OneListWorkspacesTests : IDisposable
         Assert.Equal(["WorkspaceGroup-waiting", "WorkspaceGroup-running", "WorkspaceGroup-idle"], _h.Workspaces.Groups.Select(g => g.AutomationId));
         Assert.Equal(["decide", "merged"], _h.Workspaces.Groups[0].Rows.Select(r => r.Key));
         var merged = _h.Workspaces.Groups[0].Rows[1];
-        Assert.Equal((true, "分支已合併進 develop，可以收尾"), (merged.CanClose, merged.ReasonText));
+        Assert.Equal(("close", "分支已合併進 develop，可以收尾"), (merged.StateKey, merged.ReasonText));
 
-        _h.Workspaces.CloseCommand.Execute(merged);
-        await _h.Workspaces.ConfirmCloseCommand.ExecuteAsync(_h.Workspaces.Groups[0].Rows[1]);
+        await OpenAsync(merged);
+        await _h.Detail.AskCloseCommand.ExecuteAsync(null);
+        await _h.Detail.ConfirmCloseCommand.ExecuteAsync(null);
 
         Assert.Equal("merged", Assert.Single(_h.Closer.Closed).WorkspaceId);
         Assert.Equal(["decide"], _h.Workspaces.Groups[0].Rows.Select(r => r.Id));
@@ -194,19 +212,20 @@ public sealed class OneListWorkspacesTests : IDisposable
         _h.Workspaces.SearchText = "tools";
         Assert.Equal(["20261220-three", "20261219-four"], _h.Workspaces.FinishedGroups.SelectMany(g => g.Rows).Select(r => r.Id));
 
-        _h.Workspaces.OpenFinishedCommand.Execute(_h.Workspaces.FinishedGroups[0].Rows[0]);
+        _h.Workspaces.OpenCommand.Execute(_h.Workspaces.FinishedGroups[0].Rows[0]);
         for (var i = 0; i < 100 && _h.Detail.Goal != "Goal of " + B; i++)
         {
             await Task.Delay(20);
         }
 
-        Assert.Same(_h.Detail, _h.Shell.CurrentViewModel);
+        Assert.Same(_h.Workspaces, _h.Shell.CurrentViewModel);
+        Assert.True(_h.Workspaces.ShowsContent);
         Assert.Equal((true, "20261220-three", "tools", "Goal of " + B), (_h.Detail.IsFinished, _h.Detail.WorkspaceId, _h.Detail.RepositoryText, _h.Detail.Goal));
     }
 
     [Fact]
     [Trait("AC", "new-task.repo-choice")]
-    public async Task ANewTask_StartsInTheChosenRepository_AndTheAppStaysWhereItIs()
+    public async Task ANewTask_StartsInTheChosenRepository_WhichBecomesTheCurrentOne_WithItsChatBesideTheList()
     {
         await _h.OpenGroupAsync();
         _h.Put(A);
@@ -222,10 +241,12 @@ public sealed class OneListWorkspacesTests : IDisposable
         Assert.Equal(B, Assert.Single(_h.Claudes).Spec.WorkingDirectory);
         Assert.Equal("Add an option", Assert.Single(Section("tools").Groups.SelectMany(g => g.PendingRows)).Title);
         Assert.Empty(Section("app").Groups.SelectMany(g => g.PendingRows));
-        Assert.Equal((A, A), (_h.Window.RepositoryPath, _h.Hub.State.RepositoryPath));
+        await Until(() => _h.Panel.ShownSessions.Count > 0);
+        Assert.Equal((B, B), (_h.Window.RepositoryPath, _h.Hub.State.RepositoryPath));
         Assert.Equal(string.Empty, _h.Workspaces.NewTaskText);
-        Assert.Equal(A, _h.Workspaces.NewTaskRepository?.Path);
-        Assert.Empty(_h.Panel.ShownSessions);
+        Assert.Equal(B, _h.Workspaces.NewTaskRepository?.Path);
+        Assert.Equal([_h.Claudes[0].Spec.SessionId], _h.Panel.ShownSessions);
+        Assert.Equal((RightSideKind.Chat, true), (_h.Workspaces.PendingRows().Single().Shows, _h.Workspaces.ShowsChat));
     }
 
     [Fact]
@@ -278,11 +299,11 @@ public sealed class OneListWorkspacesTests : IDisposable
         _h.Put(C);
         _h.AskPermission(_h.Agent(B, "b-both"), "git push");
 
-        Assert.Equal(["app-a-run", "app-a-idle", "tools-b-both"], _h.Workspaces.Rows().Select(r => r.Key));
+        Assert.Equal(["tools-b-both", "app-a-run", "app-a-idle"], _h.Workspaces.Rows().Select(r => r.Key));
         var both = Row("tools", "b-both");
         Assert.True(both.IsWaiting);
         Assert.Equal(("等你允許：Bash · git push", "另有 2 待決定"), (both.ReasonText, both.OtherText));
-        Assert.All(_h.Workspaces.Rows().Take(2), r => Assert.Equal((false, null, null), (r.IsWaiting, r.ReasonText, r.OtherText)));
+        Assert.All(_h.Workspaces.Rows().Skip(1), r => Assert.Equal((false, null, null), (r.IsWaiting, r.ReasonText, r.OtherText)));
     }
 
     [Fact]
@@ -350,41 +371,42 @@ public sealed class OneListWorkspacesTests : IDisposable
 
     [Fact]
     [Trait("AC", "overview.row-actions")]
-    public async Task Close_AsksInTheRow_AndRunsInTheRowsRepository()
+    public async Task Close_AsksInTheBanner_AndRunsInTheRowsRepository()
     {
         await _h.OpenGroupAsync();
         _h.Put(A, new Shop("same"));
         _h.Put(B, new Shop("same", "pr") { Merged = true });
         _h.Put(C);
-        WorkspaceRowViewModel Same() => Row("tools", "same");
-        Assert.True(Same().CanClose);
-        Assert.False(Row("app", "same").CanClose);
+        await OpenAsync(Row("app", "same"));
+        Assert.NotEqual(true, _h.Detail.Banner?.CanClose);
+        await OpenAsync(Row("tools", "same"));
+        Assert.True(_h.Detail.Banner?.CanClose);
 
-        _h.Workspaces.CloseCommand.Execute(Same());
-        Assert.True(Same().IsConfirmingClose);
+        await _h.Detail.AskCloseCommand.ExecuteAsync(null);
+        Assert.NotNull(_h.Detail.CloseStrip);
         Assert.Empty(_h.Closer.Closed);
 
-        _h.Workspaces.CancelCloseCommand.Execute(Same());
-        Assert.False(Same().IsConfirmingClose);
+        _h.Detail.CancelCloseCommand.Execute(null);
+        Assert.Null(_h.Detail.CloseStrip);
         Assert.Empty(_h.Closer.Closed);
 
         _h.Closer.Error = "the worktree is in use";
-        _h.Workspaces.CloseCommand.Execute(Same());
-        await _h.Workspaces.ConfirmCloseCommand.ExecuteAsync(Same());
-        Assert.Equal("無法收尾：the worktree is in use", Same().CloseError);
+        await _h.Detail.AskCloseCommand.ExecuteAsync(null);
+        await _h.Detail.ConfirmCloseCommand.ExecuteAsync(null);
+        Assert.Equal("無法收尾：the worktree is in use", _h.Detail.CloseError);
 
         _h.Closer.Error = null;
-        _h.Workspaces.CloseCommand.Execute(Same());
-        await _h.Workspaces.ConfirmCloseCommand.ExecuteAsync(Same());
+        await _h.Detail.AskCloseCommand.ExecuteAsync(null);
+        await _h.Detail.ConfirmCloseCommand.ExecuteAsync(null);
 
         Assert.Equal([(B, "same"), (B, "same")], _h.Closer.Closed);
         Assert.Equal(["app-same"], _h.Workspaces.Rows().Select(r => r.Key));
-        Assert.Equal(A, _h.Window.RepositoryPath);
+        Assert.True(_h.Workspaces.ShowsNothing);
     }
 
     [Fact]
     [Trait("AC", "overview.row-actions")]
-    public async Task RestartAndDismiss_WorkOnTheRowsAgent_WithoutASwitch()
+    public async Task RestartAndDismiss_WorkOnTheRowsAgent()
     {
         await _h.OpenGroupAsync();
         _h.Put(A, new Shop("same"));
@@ -394,20 +416,18 @@ public sealed class OneListWorkspacesTests : IDisposable
         _h.EndTurn(own);
         var failed = _h.Agent(B, "same");
         _h.Fail(failed);
-        WorkspaceRowViewModel Same() => Row("tools", "same");
-        Assert.Equal((true, true), (Same().CanRestart, Same().CanDismiss));
+        await OpenAsync(Row("tools", "same"));
 
         _h.Sessions.RestartError = "claude was not found";
-        await _h.Workspaces.RestartCommand.ExecuteAsync(Same());
+        await _h.Detail.RestartAgentCommand.ExecuteAsync(null);
         Assert.Equal([failed], _h.Sessions.Restarts);
-        Assert.Equal("無法重新啟動 agent：claude was not found", Same().RestartError);
+        Assert.Equal("無法重新啟動 agent：claude was not found", _h.Detail.RestartError);
 
-        _h.Workspaces.DismissCommand.Execute(Same());
+        _h.Detail.DismissFailureCommand.Execute(null);
 
-        Assert.False(Same().IsWaiting);
+        Assert.False(Row("tools", "same").IsWaiting);
         Assert.Equal(AgentSessionState.Stopped, _h.Hub.State.Sessions.Single(s => s.SessionId == failed).State);
         Assert.Equal(AgentSessionState.Running, _h.Hub.State.Sessions.Single(s => s.SessionId == own).State);
-        Assert.Equal(A, _h.Window.RepositoryPath);
     }
 
     // The phase of each workspace is one whose page opens on another tab by itself.
@@ -454,7 +474,7 @@ public sealed class OneListWorkspacesTests : IDisposable
 
         _h.Workspaces.OpenCommand.Execute(row);
 
-        await Until(() => ReferenceEquals(_h.Shell.CurrentViewModel, _h.Detail));
+        await Until(() => _h.Workspaces.ShowsContent);
         Assert.Equal(B, _h.Window.RepositoryPath);
         Assert.Equal(("w", expected), (_h.Detail.WorkspaceId, _h.Detail.SelectedTab));
     }
@@ -465,14 +485,14 @@ public sealed class OneListWorkspacesTests : IDisposable
     {
         await _h.OpenGroupAsync();
         Assert.Equal("正在更新…", _h.Workspaces.RefreshText);
-        Assert.All(_h.Workspaces.Repositories, r => Assert.Equal((true, "讀取中…"), (r.IsReading, r.MessageText)));
+        Assert.All(_h.Workspaces.Repositories, r => Assert.Equal((true, "讀取中…"), (r.IsReading, r.StateText)));
 
         _h.Put(A, new Shop("a-idle"));
         _h.Put(B, new Shop("b-decide") { Questions = 1 });
         _h.Put(C);
 
         Assert.All(_h.Workspaces.Repositories, r => Assert.False(r.IsReading));
-        Assert.Equal([null, "1 等你", null], _h.Workspaces.Repositories.Select(r => r.WaitingText));
+        Assert.Equal([string.Empty, "等你 1 在上面", "沒有進行中的工作"], _h.Workspaces.Repositories.Select(r => r.StateText));
     }
 
     [Fact]
@@ -484,7 +504,7 @@ public sealed class OneListWorkspacesTests : IDisposable
         _h.Put(B);
         _h.Break(C, "sforge list timed out");
 
-        Assert.Equal((true, "讀不到：sforge list timed out"), (Section("docs").IsUnreadable, Section("docs").MessageText));
+        Assert.Equal((true, "讀不到：sforge list timed out"), (Section("docs").IsUnreadable, Section("docs").StateText));
         Assert.Equal([false, false, true], _h.Workspaces.Repositories.Select(r => r.IsUnreadable));
     }
 

@@ -391,7 +391,9 @@ public partial class App : Application
         services.AddSingleton<Func<string, EnvironmentCheckViewModel>>(sp => folder =>
             ActivatorUtilities.CreateInstance<EnvironmentCheckViewModel>(sp, folder));
         services.AddSingleton<MainViewModel>();
-        // The chat panel shows one workspace's conversation; the other screens pick which.
+        // The chat beside the workspace list shows one conversation; the other screens pick which. It and the content say in
+        // RightSide which of them shows.
+        services.AddSingleton<RightSide>(sp => new RightSide(sp.GetRequiredService<INavigationService>()));
         services.AddSingleton<ChatPanelViewModel>();
         services.AddSingleton<IChatPanel>(sp => sp.GetRequiredService<ChatPanelViewModel>());
         services.AddSingleton<IChatsPage>(sp => sp.GetRequiredService<ChatsViewModel>());
@@ -465,18 +467,15 @@ public partial class App : Application
             sp.GetRequiredService<IWorkspaceOpener>(),
             sp.GetRequiredService<IChatPanel>(),
             sp.GetRequiredService<IArchiveReader>(),
-            sp.GetRequiredService<ILinkOpener>(),
             sp.GetRequiredService<IConversations>(),
-            sp.GetRequiredService<IAgentSessions>(),
             sp.GetRequiredService<IClaudeAvailability>(),
             sp.GetRequiredService<IOpenGroup>(),
-            sp.GetRequiredService<IWorkspaceCloser>(),
             sp.GetRequiredService<ICollapsedRepositories>(),
             sp.GetRequiredService<IFileSystem>(),
             sp.GetRequiredService<INotificationService>(),
-            sp.GetRequiredService<IFolderOpener>(),
             sp.GetRequiredService<QuestionDesk>(),
-            sp.GetRequiredService<WaitDesk>()));
+            sp.GetRequiredService<WaitDesk>(),
+            sp.GetRequiredService<RightSide>()));
         // The workspace detail (screen D) shows one workspace at a time and subscribes once, like the list. Its 規格
         // tab keeps line comments in the worktree's .sforge/review.json (feature F).
         services.AddSingleton<IReviewStore, ReviewStore>();
@@ -540,8 +539,7 @@ public partial class App : Application
                 sp.GetRequiredService<Localizer>()),
             sp.GetRequiredService<GroupStatus>(),
             sp.GetRequiredService<IOpenTargets>(),
-            sp.GetRequiredService<WorkspacesViewModel>(),
-            sp.GetRequiredService<WorkspaceDetailViewModel>()));
+            sp.GetRequiredService<WorkspacesViewModel>()));
 
         replace?.Invoke(services);
         return builder.Build();

@@ -71,11 +71,10 @@ public sealed class InverseBooleanToVisibilityConverter : IValueConverter
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
 }
 
-/// <summary>The width of the expanded chat panel in a window of the given width: 40 %, from 320 to 400 (mockup-v2 decision).</summary>
-public sealed class ChatPanelWidthConverter : IValueConverter
+/// <summary>The width of the list of 工作區 in a window of the given width (screen-design decision).</summary>
+public sealed class WorkspaceListWidthConverter : IValueConverter
 {
-    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
-        value is double window ? Math.Clamp(window * 0.4, 320, 400) : DependencyProperty.UnsetValue;
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) => value is double and > 0 and < 1100 ? 248.0 : 300.0;
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
 }

@@ -39,15 +39,15 @@ public sealed class OneListCountsTests : IDisposable
 
     [Fact]
     [Trait("AC", "waiting.counts")]
-    public async Task InASingleRepository_TheWorkspacesAndTheChats_CountTheirOwnRows()
+    public async Task InASingleRepository_TheWorkspacesCountAll_AndTheChatsTheirOwnRows()
     {
         await _h.OpenSingleAsync();
         FillA();
 
-        Assert.Equal(2, _h.Rail("NavWorkspaces").Count);
+        Assert.Equal(3, _h.Rail("NavWorkspaces").Count);
         Assert.Equal(1, _h.Rail("NavChat").Count);
         var waiting = _h.Workspaces.Groups.Single(g => g.Key == "waiting");
-        Assert.Equal(2, waiting.Rows.Count + waiting.PendingRows.Count);
+        Assert.Equal(3, waiting.Items.Count);
     }
 
     [Theory]

@@ -1,6 +1,4 @@
-using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
 using Sforge.App.Core.Bridge;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Localization;
@@ -10,10 +8,9 @@ using Sforge.App.Services;
 namespace Sforge.App.ViewModels;
 
 /// <summary>
-/// The collapsible chat panel on the right: the conversation of one workspace's agent, or of a chat that has no
-/// workspace yet (a new task's, after-send), drawn by the chat web page (the protocol is
-/// <see cref="ConversationPageClient"/>'s). It is collapsed until its button expands it, which is remembered; an expand by
-/// anything else holds until the panel follows another workspace (chat-collapsed-default, chat-remember).
+/// The chat beside the workspace list (chat-place decision): the conversation of one workspace's agent, or of a chat that
+/// has no workspace yet (a new task's, after-send), drawn by the chat web page (the protocol is
+/// <see cref="ConversationPageClient"/>'s). <see cref="RightSide"/> says whether it shows.
 /// </summary>
 public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
 {
@@ -21,11 +18,10 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
     private const string StartText = "/sforge:forge";
 
     private readonly IConversations? _conversations;
+    private readonly IAgentSessions? _sessions;
 
-    private readonly AppSettings? _settings;
-
-    // What the collapse button last set.
-    private bool _isKeptExpanded;
+    private readonly RightSide _right;
+    private readonly TimeProvider? _time;
 
     // What the page shows; the title stays when the workspace leaves the list (panel-gone).
     private string? _repository;
@@ -38,11 +34,11 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
     public ChatPanelViewModel(ThemeService theme, Localizer localizer)
         : base(theme, localizer, null, null, null, null)
     {
-        ToggleText = localizer.Get("chatPanel.toggle");
         _stateText = localizer.Get("chat.state.none");
+        _right = new RightSide();
     }
 
-    /// <summary>The app's constructor: the panel shows the conversation of one workspace from <paramref name="hub"/>.</summary>
+    /// <summary>The app's constructor: it shows the conversation of one workspace from <paramref name="hub"/>.</summary>
     public ChatPanelViewModel(
         ThemeService theme,
         Localizer localizer,
@@ -53,14 +49,14 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
         TimeProvider time,
         IClipboardService? clipboard = null,
         QuestionDesk? desk = null,
-        AppSettings? settings = null)
+        RightSide? right = null)
         : base(theme, localizer, hub ?? throw new ArgumentNullException(nameof(hub)), sessions, links, time ?? throw new ArgumentNullException(nameof(time)), conversations, clipboard, desk)
     {
-        ToggleText = localizer.Get("chatPanel.toggle");
         _stateText = localizer.Get("chat.state.none");
         _conversations = conversations;
-        _settings = settings;
-        _isExpanded = _isKeptExpanded = settings?.LoadChatPanelExpanded() == true;
+        _sessions = sessions;
+        _time = time;
+        _right = right ?? new RightSide();
         _repository = hub.State.RepositoryPath;
     }
 
@@ -68,34 +64,26 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
     [ObservableProperty]
     private string? _workspaceId;
 
-    /// <summary>The state of the shown workspace's agent: none, working, waiting, idle, or failed (the collapsed edge's dot).</summary>
+    /// <summary>The state of the shown workspace's agent: none, working, waiting, idle, or failed .</summary>
     [ObservableProperty]
     private string _stateKey = "none";
 
     [ObservableProperty]
     private string _stateText;
 
-    public void Follow(string workspaceId)
-    {
-        if (!string.Equals(workspaceId, WorkspaceId, StringComparison.Ordinal))
-        {
-            IsExpanded = _isKeptExpanded;
-        }
-
-        ShowWorkspace(workspaceId, ChatFocus.None);
-    }
-
     public void Show(string workspaceId, ChatFocus focus = ChatFocus.None)
     {
-        IsExpanded = true;
         ShowWorkspace(ConversationIn(workspaceId), focus);
+        _right.Open(RightSideKind.Chat, AddressOf(workspaceId, null));
     }
 
     public void ShowToStart(string workspaceId)
     {
-        IsExpanded = true;
         ShowWorkspace(workspaceId, ChatFocus.None);
+        _right.Open(RightSideKind.Chat, AddressOf(workspaceId, null));
     }
+
+    private WaitAddress AddressOf(string? workspaceId, Guid? sessionId) => new(Hub?.State.RepositoryPath ?? string.Empty, workspaceId, sessionId);
 
     // visiting-agent-link: a workspace without a conversation of its own shows the one of the app's chat that is in it.
     private string ConversationIn(string workspaceId) =>
@@ -105,7 +93,7 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
             ? WorkspaceSessions.VisitorOf(state, workspace)?.WorkspaceId ?? workspaceId
             : workspaceId;
 
-    /// <summary>Expands the panel and shows the session's conversation; the focus stays where it is (after-send).</summary>
+    /// <summary>Shows the session's conversation; the focus stays where it is (after-send).</summary>
     public void ShowSession(Guid sessionId)
     {
         var session = Hub?.State.Sessions.FirstOrDefault(s => s.SessionId == sessionId);
@@ -115,10 +103,10 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
             return;
         }
 
-        IsExpanded = true;
         if (session is { WorkspaceId: { } linked })
         {
             ShowWorkspace(linked, ChatFocus.None);
+            _right.Open(RightSideKind.Chat, AddressOf(linked, null));
             return;
         }
 
@@ -129,54 +117,25 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
             _title = null;
             SendConversation();
         }
+
+        _right.Open(RightSideKind.Chat, AddressOf(null, sessionId));
     }
 
     // The id of a linked session's workspace may name another workspace here.
     private static bool IsOfShownRepository(HubState state, AgentSessionInfo session) =>
         state.Others.Count == 0 || state.Owns(session);
 
-    /// <inheritdoc/>
-    public string? LeftRequestId
+    /// <summary>True while it is in sight; the workspaces page sets it.</summary>
+    public bool IsShown
     {
         get;
         set
         {
-            if (field == value)
-            {
-                return;
-            }
-
-            var before = field;
             field = value;
-            SendPrompt(before);
-            SendPrompt(value);
-        }
-    }
-
-    /// <inheritdoc/>
-    public event EventHandler? LeftRequested;
-
-    // A chat without a workspace has no card on the left.
-    protected override string? ShownLeft => _sessionId is null ? LeftRequestId : null;
-
-    public string ToggleText { get; }
-
-    [ObservableProperty]
-    private bool _isExpanded;
-
-    partial void OnIsExpandedChanged(bool value) => ReleaseCountdown();
-
-    [RelayCommand]
-    private void Toggle()
-    {
-        IsExpanded = _isKeptExpanded = !IsExpanded;
-        try
-        {
-            _settings?.SaveChatPanelExpanded(IsExpanded);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            // The choice holds for this run.
+            if (!value)
+            {
+                ReleaseCountdown();
+            }
         }
     }
 
@@ -195,8 +154,11 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
     {
         switch (message)
         {
-            case AskLeftMessage left when left.RequestId == ShownLeft:
-                LeftRequested?.Invoke(this, EventArgs.Empty);
+            case RetryMessage retry when _sessionId is { } session && retry.Conversation == SessionKey(session):
+                _ = RestartAsync(session);
+                break;
+            case DismissFailureMessage dismiss when _sessionId is { } session && dismiss.Conversation == SessionKey(session):
+                Hub?.Apply(new AgentFailureDismissed(session, _time!.GetUtcNow()));
                 break;
             case SendMessage send when _sessionId is { } session && send.Conversation == SessionKey(session):
                 // Never throws: SendToSessionAsync of the conversations answers false instead.
@@ -228,6 +190,19 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
             case PermissionModeRetryMessage retry when retry.Conversation == WorkspaceKey():
                 RetryPermissionMode(retry);
                 break;
+        }
+    }
+
+    // 再試一次 on the failure card of a chat without a workspace, such as a new task that did not start (pending-retry).
+    private async Task RestartAsync(Guid session)
+    {
+        try
+        {
+            await (_sessions?.RestartAsync(session) ?? Task.CompletedTask).ConfigureAwait(true);
+        }
+        catch (InvalidOperationException)
+        {
+            // Nothing is left to restart: the chat still says that it failed.
         }
     }
 
@@ -312,6 +287,10 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
         if (_sessionId is { } shown && state.Sessions.FirstOrDefault(s => s.SessionId == shown) is { WorkspaceId: { } linked })
         {
             ShowWorkspace(linked, ChatFocus.None);
+            if (_right.Address?.SessionId == shown)
+            {
+                _right.Rename(AddressOf(linked, null));
+            }
             return;
         }
 
@@ -360,8 +339,11 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
             started ? null : StartText,
             gone ? null : OtherAgentTexts.Warning(Localizer, WorkspaceSessions.OtherAgentActiveIn(state, id)),
             Mode: ModeView(ShownSessionId(state)));
-        return new HeaderView(id, _title, StateKey, StateText, CanStop: atWork, notice is null ? null : Localizer.Get(notice), composer, InGroup(state, id), TypingText: TypingText(state, own));
+        return new HeaderView(id, _title, StateKey, StateText, CanStop: atWork, notice is null ? null : Localizer.Get(notice), composer, InGroup(state, id), Beside, TypingText: TypingText(state, own));
     }
+
+    // The title is in the header above the page, which the content has too.
+    private static ChatPageView Beside { get; } = new() { HidesTitle = true };
 
     // The head of a chat without a workspace: its request as the title, its state, 停止 while it works, and a composer
     // that continues it. A chat deleted meanwhile shows nothing.
@@ -383,7 +365,7 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
             Localizer.Get(atWork ? "chat.composer.working" : "chat.composer.placeholder"),
             Localizer.Get("chat.send"),
             Mode: ModeView(shown));
-        return new HeaderView(null, ChatTitle(state, chat), StateKey, StateText, CanStop: atWork, null, composer, SessionKey(shown), TypingText: TypingText(state, chat));
+        return new HeaderView(null, ChatTitle(state, chat), StateKey, StateText, CanStop: atWork, null, composer, SessionKey(shown), Beside with { IsChat = !chat.IsNewTask, CanRetry = activity == SessionActivity.Failed }, TypingText: TypingText(state, chat));
     }
 
     // The first line of the developer's request; a new task's chat without its /sforge:forge preamble.

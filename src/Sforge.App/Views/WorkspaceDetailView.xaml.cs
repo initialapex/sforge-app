@@ -29,9 +29,6 @@ public partial class WorkspaceDetailView : UserControl
     private Window? _window;
     private IInputElement? _leftOn;
 
-    // What has, or had last, the keyboard focus in the page.
-    private IInputElement? _focused;
-
     // True while a close runs that was confirmed with the keyboard focus in the question.
     private bool _questionHadFocus;
 
@@ -64,8 +61,6 @@ public partial class WorkspaceDetailView : UserControl
         MouseLeave += OnInputMoved;
         LostKeyboardFocus += OnInputMoved;
         LostKeyboardFocus += (_, e) => _leftOn = e.NewFocus is null ? e.OldFocus : null;
-        KeyDown += OnBackKey;
-        GotKeyboardFocus += (_, e) => _focused = e.NewFocus;
         Loaded += (_, _) => Watch(Window.GetWindow(this));
         Unloaded += (_, _) => Watch(null);
     }
@@ -73,39 +68,8 @@ public partial class WorkspaceDetailView : UserControl
     private void Watch(Window? window)
     {
         _window?.Activated -= OnWindowActivated;
-        _window?.KeyDown -= OnBackKey;
         _window = window;
         _window?.Activated += OnWindowActivated;
-        _window?.KeyDown += OnBackKey;
-    }
-
-    // Alt+← goes back, wherever in the window the focus is (back-key decision). In a text box it belongs to the text, and a
-    // web page does not hand it on (AppWebView). An open dialog is answered first.
-    private void OnBackKey(object sender, KeyEventArgs e)
-    {
-        if (e is { Handled: false, Key: Key.System, SystemKey: Key.Left }
-            && e.KeyboardDevice.Modifiers == ModifierKeys.Alt
-            && e.OriginalSource is not (TextBoxBase or PasswordBox)
-            && DataContext is WorkspaceDetailViewModel { AbandonDialog: null } page)
-        {
-            e.Handled = true;
-            page.BackCommand.Execute(null);
-        }
-    }
-
-    // Nothing else waits any more while the focus is on 下一件等你: it goes to the card of this workspace, else to the title.
-    private void OnNextButtonVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
-    {
-        if (e.NewValue is false && IsVisible && ReferenceEquals(_focused, NextButton))
-        {
-            Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
-            {
-                if (IsVisible && TitleFocus.HasFallenFrom(NextButton) && !Waiting.TakeFocus())
-                {
-                    TitleFocus.Move(this, TitleFocus.Page);
-                }
-            });
-        }
     }
 
     // The agent asks, or an answer is sent, while the developer is in another window: the element that had the focus is gone
@@ -145,6 +109,13 @@ public partial class WorkspaceDetailView : UserControl
     // and back to 收尾 when the answer was no or the close failed.
     private void OnPageChanged(object? sender, PropertyChangedEventArgs e)
     {
+        // The view stays when another workspace opens in it: that one starts at its top.
+        if (e.PropertyName == nameof(WorkspaceDetailViewModel.WorkspaceId))
+        {
+            Scroller.ScrollToTop();
+            return;
+        }
+
         if (e.PropertyName != nameof(WorkspaceDetailViewModel.CloseStrip) || sender is not WorkspaceDetailViewModel page)
         {
             return;

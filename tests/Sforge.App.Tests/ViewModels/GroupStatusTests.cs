@@ -43,9 +43,9 @@ public sealed class GroupStatusTests : IDisposable
         _h.Hub.Apply(new AgentSessionOpened(chat, "b1", "lead", Now) { Repository = B });
         _h.Hub.Apply(new AgentSessionEnded(chat, false, 7, "boom", Now));
 
-        Assert.Equal([("Title a1", "waiting"), ("Title b1", "failed"), ("Title b2", "close")], _h.List.Rows().Select(w => (w.Title, w.StateKey)));
-        Assert.Contains("2", _h.List.Rows()[0].ReasonText, StringComparison.Ordinal);
-        Assert.Contains("7", _h.List.Rows()[1].ReasonText, StringComparison.Ordinal);
+        Assert.Equal([("Title b1", "failed"), ("Title a1", "waiting"), ("Title b2", "close")], _h.List.Rows().Select(w => (w.Title, w.StateKey)));
+        Assert.Contains("2", _h.List.Rows()[1].ReasonText, StringComparison.Ordinal);
+        Assert.Contains("7", _h.List.Rows()[0].ReasonText, StringComparison.Ordinal);
         Assert.Equal((1, 2, 0), (Status(A).WaitingCount, Status(B).WaitingCount, Status(C).WaitingCount));
         Assert.Equal(3, Rail("NavWorkspaces").Count);
 
@@ -82,7 +82,7 @@ public sealed class GroupStatusTests : IDisposable
     {
         Open();
         ListA(GroupHarness.Ws(A, "a1"));
-        Assert.Equal("讀取中…", _h.List.Repositories.Single(r => r.Path == B).MessageText);
+        Assert.Equal("讀取中…", _h.List.Repositories.Single(r => r.Path == B).StateText);
 
         _h.Files.Files.Remove(B + @"\.sforge.json");
         _h.Read(B, [], error: "failed");
@@ -93,7 +93,7 @@ public sealed class GroupStatusTests : IDisposable
         Assert.Equal((true, false), (_h.Status.FolderExists(B), _h.Status.FolderExists(C)));
         Assert.Equal("讀不到：這個 repo 還沒啟用 sforge", Status(B).StateText);
         Assert.Equal("讀不到：找不到資料夾", Status(C).StateText);
-        Assert.Equal(["讀不到：這個 repo 還沒啟用 sforge", "讀不到：找不到資料夾"], _h.List.Repositories.Skip(1).Select(r => r.MessageText));
+        Assert.Equal(["讀不到：這個 repo 還沒啟用 sforge", "讀不到：找不到資料夾"], _h.List.Repositories.Skip(1).Select(r => r.StateText));
         Assert.Single(_h.List.Rows());
         Assert.Equal("目前", _h.List.Repositories[0].CurrentText);
     }

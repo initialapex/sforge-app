@@ -93,12 +93,12 @@ public sealed class WaitingNoticesEdgeTests : IDisposable
 
         var opened = _h.Notices.OpenAsync(argument);
         await WaitForAsync(() => _h.App.Window.IsWorkOpen && _h.App.Shell.CurrentViewModel is not null);
-        Assert.NotSame(_h.App.Detail, _h.App.Shell.CurrentViewModel);
+        Assert.False(_h.App.IsContentShown);
         _h.App.Put(group ? B : A, new Shop("b") { Stop = ReviewStopKind.SpecFinal });
         await opened.WaitAsync(TimeSpan.FromSeconds(10));
 
         Assert.Equal(group, _h.App.Window.Group is not null);
-        Assert.Same(_h.App.Detail, _h.App.Shell.CurrentViewModel);
+        Assert.True(_h.App.IsContentShown);
         Assert.Equal(("b", DetailTab.Spec), (_h.App.Detail.WorkspaceId, _h.App.Detail.SelectedTab));
         Assert.Empty(_h.Messages.Messages);
     }
@@ -125,7 +125,7 @@ public sealed class WaitingNoticesEdgeTests : IDisposable
         _h.App.Put(group ? B : A, new Shop("b") { Stop = ReviewStopKind.SpecFinal });
         await opened.WaitAsync(TimeSpan.FromSeconds(10));
 
-        Assert.Same(_h.App.Detail, _h.App.Shell.CurrentViewModel);
+        Assert.True(_h.App.IsContentShown);
         Assert.Equal("b", _h.App.Detail.WorkspaceId);
         Assert.Empty(_h.Messages.Messages);
     }

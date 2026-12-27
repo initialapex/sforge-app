@@ -11,7 +11,7 @@ public sealed class OneListViewTests
 {
     [Fact]
     [Trait("AC", "overview.one-row")]
-    public void TheReasonAndWhatElseWaits_AreInTheRow() => AppResources.Run(() =>
+    public void TheReasonIsInTheRow_AndWhatElseWaitsInItsTooltip() => AppResources.Run(() =>
     {
         ViewLoadTests.EnsureAppResources();
         using var h = new OneListHarness();
@@ -27,7 +27,9 @@ public sealed class OneListViewTests
 
         Assert.True(host.Shows("WorkspaceRow-tools-b-both"));
         Assert.True(host.Shows("WorkspaceReason-tools-b-both"));
-        Assert.True(host.Shows("WorkspaceOther-tools-b-both"));
+        var row = h.Workspaces.Rows().Single(r => r.Id == "b-both");
+        Assert.False(string.IsNullOrEmpty(row.OtherText));
+        Assert.Contains(row.OtherText, row.ToolTipText, StringComparison.Ordinal);
         Assert.True(host.Shows("WorkspaceRow-app-a-idle"));
         Assert.False(host.Shows("WorkspaceReason-app-a-idle"));
     });

@@ -14,22 +14,13 @@ public sealed class CloseUncommittedTests : IDisposable
 
     private readonly OneListHarness _h = new();
 
-    public enum Place
-    {
-        List,
-        Detail,
-    }
-
-    public static TheoryData<Place> Places => [Place.List, Place.Detail];
-
     public void Dispose() => _h.Dispose();
 
-    [Theory]
-    [MemberData(nameof(Places))]
+    [Fact]
     [Trait("AC", "close.dirty-list")]
-    public async Task UncommittedFiles_AreListed_AndTheFolderOpensWithoutAClose(Place place)
+    public async Task UncommittedFiles_AreListed_AndTheFolderOpensWithoutAClose()
     {
-        var page = await MergedAsync(place);
+        var page = await MergedAsync();
         _h.Closer.Uncommitted = new(Files, null);
 
         await page.Ask();
@@ -49,12 +40,11 @@ public sealed class CloseUncommittedTests : IDisposable
         Assert.Empty(_h.Closer.Closed);
     }
 
-    [Theory]
-    [MemberData(nameof(Places))]
+    [Fact]
     [Trait("AC", "close.clean-once")]
-    public async Task ACleanWorkspace_IsClosedAfterOneConfirmation(Place place)
+    public async Task ACleanWorkspace_IsClosedAfterOneConfirmation()
     {
-        var page = await MergedAsync(place);
+        var page = await MergedAsync();
 
         await page.Ask();
         var strip = page.Strip();
@@ -66,12 +56,11 @@ public sealed class CloseUncommittedTests : IDisposable
         Assert.Empty(_h.Hub.State.Workspaces);
     }
 
-    [Theory]
-    [MemberData(nameof(Places))]
+    [Fact]
     [Trait("AC", "close.discard-confirmed")]
-    public async Task ConfirmedFiles_AreDeletedByOneClose(Place place)
+    public async Task ConfirmedFiles_AreDeletedByOneClose()
     {
-        var page = await MergedAsync(place);
+        var page = await MergedAsync();
         _h.Closer.Uncommitted = new(Files, null);
 
         await page.Ask();
@@ -82,12 +71,11 @@ public sealed class CloseUncommittedTests : IDisposable
         Assert.Empty(_h.Hub.State.Workspaces);
     }
 
-    [Theory]
-    [MemberData(nameof(Places))]
+    [Fact]
     [Trait("AC", "close.read-failed")]
-    public async Task WithoutTheList_NothingCanBeClosed_UntilARetryReadsIt(Place place)
+    public async Task WithoutTheList_NothingCanBeClosed_UntilARetryReadsIt()
     {
-        var page = await MergedAsync(place);
+        var page = await MergedAsync();
         _h.Closer.ReadGate = new TaskCompletionSource();
         _h.Closer.Uncommitted = new(null, "git could not be started.");
 
@@ -109,12 +97,11 @@ public sealed class CloseUncommittedTests : IDisposable
         Assert.Equal(CloseStep.Dirty, page.Strip()?.Step);
     }
 
-    [Theory]
-    [MemberData(nameof(Places))]
+    [Fact]
     [Trait("AC", "close.changed-while-asking")]
-    public async Task AFileThatWasNotListed_StopsTheClose_AndIsListed(Place place)
+    public async Task AFileThatWasNotListed_StopsTheClose_AndIsListed()
     {
-        var page = await MergedAsync(place);
+        var page = await MergedAsync();
         await page.Ask();
         Assert.Equal(CloseStep.Clean, page.Strip()?.Step);
 
@@ -134,12 +121,11 @@ public sealed class CloseUncommittedTests : IDisposable
         Assert.Equal(CloseStep.Unreadable, page.Strip()?.Step);
     }
 
-    [Theory]
-    [MemberData(nameof(Places))]
+    [Fact]
     [Trait("AC", "close.changed-while-asking")]
-    public async Task FewerFilesThanListed_AreClosed(Place place)
+    public async Task FewerFilesThanListed_AreClosed()
     {
-        var page = await MergedAsync(place);
+        var page = await MergedAsync();
         _h.Closer.Uncommitted = new(Files, null);
         await page.Ask();
         Assert.Equal(CloseStep.Dirty, page.Strip()?.Step);
@@ -158,12 +144,17 @@ public sealed class CloseUncommittedTests : IDisposable
         _h.Put(A, new Shop(Id, "pr") { Merged = true });
         _h.Put(B, new Shop(Id, "pr") { Merged = true });
         _h.Put(C);
-        var page = On(Place.List, "tools");
+        _h.Workspaces.OpenCommand.Execute(_h.Workspaces.Rows().Single(r => r.Repository == B));
+        for (var i = 0; i < 100 && _h.Detail.WorkspaceId is null; i++)
+        {
+            await Task.Delay(20);
+        }
+
+        var page = Shown();
         _h.Closer.Uncommitted = new(Files, null);
 
         await page.Ask();
         Assert.Equal(CloseStep.Dirty, page.Strip()?.Step);
-        Assert.Null(On(Place.List, "app").Strip());
         page.OpenFolder();
         await page.Confirm();
 
@@ -171,7 +162,7 @@ public sealed class CloseUncommittedTests : IDisposable
         Assert.All(_h.Closer.Reads, folder => Assert.Equal(Worktree(B), folder));
         Assert.Equal([Worktree(B)], _h.Folders.Opened);
         Assert.Equal([(B, Id)], _h.Closer.Closed);
-        Assert.Equal(A, _h.Window.RepositoryPath);
+        Assert.Equal([A], _h.Workspaces.Rows().Select(r => r.Repository));
     }
 
     [Fact]
@@ -196,40 +187,24 @@ public sealed class CloseUncommittedTests : IDisposable
     private static string Worktree(string repository) => GroupHarness.Ws(repository, Id).Path;
 
     // One merged workspace in the current repository, with the page that shows it.
-    private async Task<Page> MergedAsync(Place place)
+    private async Task<Page> MergedAsync()
     {
         await _h.OpenGroupAsync();
         _h.Put(A, new Shop(Id, "pr") { Merged = true });
         _h.Put(B);
         _h.Put(C);
-        return On(place, "app");
+        _h.Detail.Open(Id);
+        return Shown();
     }
 
-    // What the developer does on each place; a row is derived again on every change, so it is looked up each time.
-    private Page On(Place place, string repository)
-    {
-        switch (place)
-        {
-            case Place.List:
-                WorkspaceRowViewModel? Item() => _h.Workspaces.Repositories.Single(r => r.Key == repository).Groups.SelectMany(g => g.Rows).SingleOrDefault(r => r.Id == Id);
-                return new(
-                    () => Item()?.CloseStrip,
-                    () => _h.Workspaces.CloseCommand.ExecuteAsync(Item()!),
-                    () => _h.Workspaces.ConfirmCloseCommand.ExecuteAsync(Item()!),
-                    () => _h.Workspaces.RetryCloseCommand.ExecuteAsync(Item()!),
-                    () => _h.Workspaces.CancelCloseCommand.Execute(Item()),
-                    () => _h.Workspaces.OpenCloseFolderCommand.Execute(Item()));
-            default:
-                _h.Detail.Open(Id);
-                return new(
-                    () => _h.Detail.CloseStrip,
-                    () => _h.Detail.AskCloseCommand.ExecuteAsync(null),
-                    () => _h.Detail.ConfirmCloseCommand.ExecuteAsync(null),
-                    () => _h.Detail.RetryCloseCommand.ExecuteAsync(null),
-                    () => _h.Detail.CancelCloseCommand.Execute(null),
-                    () => _h.Detail.OpenFolderCommand.Execute(null));
-        }
-    }
+    // What the developer does in the banner.
+    private Page Shown() => new(
+        () => _h.Detail.CloseStrip,
+        () => _h.Detail.AskCloseCommand.ExecuteAsync(null),
+        () => _h.Detail.ConfirmCloseCommand.ExecuteAsync(null),
+        () => _h.Detail.RetryCloseCommand.ExecuteAsync(null),
+        () => _h.Detail.CancelCloseCommand.Execute(null),
+        () => _h.Detail.OpenFolderCommand.Execute(null));
 
     private sealed record Page(Func<CloseStrip?> Strip, Func<Task> Ask, Func<Task> Confirm, Func<Task> Retry, Action Cancel, Action OpenFolder);
 }

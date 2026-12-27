@@ -423,7 +423,7 @@ public partial class AppWindowViewModel(
     private void Enter(EnvironmentCheckViewModel check)
     {
         _check = check;
-        HookDetail();
+        HookNext();
         try
         {
             recent.Add(check.Folder);
@@ -463,7 +463,7 @@ public partial class AppWindowViewModel(
         checkRecorder?.Use(check.Folder, check.ExePath ?? string.Empty);
         _ = merges?.OpenAsync(check.Folder);
 
-        // The sessions the chat panel starts have their commands checked (sforge guard) with the same exe.
+        // The sessions the app starts have their commands checked (sforge guard) with the same exe.
         conversations?.Use(check.ExePath ?? string.Empty, check.Folder);
         Page = null;
         if (!_shellStarted)

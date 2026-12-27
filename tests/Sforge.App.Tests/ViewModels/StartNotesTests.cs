@@ -34,7 +34,7 @@ public sealed class StartNotesTests : IDisposable
     {
         var recent = new RecentFolders(Data, _files);
         return new AppWindowViewModel(
-            new MainViewModel(new FakeNavigationService(), _localizer, new ChatPanelViewModel(_theme, _localizer)),
+            new MainViewModel(new FakeNavigationService(), _localizer),
             CreateStart,
             folder => new EnvironmentCheckViewModel(folder, _sforge, new FakeCommandRunner(), new FakeTerminalLauncher(), new FakeClipboard(), _localizer),
             recent,

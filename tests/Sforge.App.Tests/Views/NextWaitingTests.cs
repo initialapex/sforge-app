@@ -4,13 +4,11 @@ using static Sforge.App.Tests.Fakes.OneListHarness;
 
 namespace Sforge.App.Tests.Views;
 
-/// <summary>下一件等你 on the detail page, and F8 on every page: nothing moves until it is pressed (next-waiting decision).</summary>
+/// <summary>下一件 of the list, and F8 on every page: nothing moves until it is pressed (next-waiting decision).</summary>
 [Collection(nameof(KeyboardFocusCollection))]
 public sealed class NextWaitingTests
 {
-    private const string NextButton = "DetailNextWaiting";
-    private const string Note = "DetailNextRepoNote";
-    private const string None = "DetailNextNoneText";
+    private const string NextButton = "WorkspacesNextWaiting";
 
     // ---------- next-waiting.detail ----------
 
@@ -18,7 +16,7 @@ public sealed class NextWaitingTests
     [Trait("AC", "next-waiting.detail")]
     [InlineData(true)]
     [InlineData(false)]
-    public void TheNextOneOfTheSameRepository_IsNamed_AndOpens(bool byKey) => PagesBench.Run(
+    public void TheNextOneOfTheSameRepository_Opens(bool byKey) => PagesBench.Run(
         b =>
         {
             b.H.Put(A, new Shop("same"), new Shop("a2"));
@@ -28,9 +26,6 @@ public sealed class NextWaitingTests
         b =>
         {
             b.Open("WorkspaceOpen-app-same");
-            Assert.Contains("Title a2", b.Text(NextButton), StringComparison.Ordinal);
-            Assert.False(b.Shows(Note));
-
             Press(b, byKey);
 
             PagesBench.Until(() => b.H.Detail.WorkspaceId == "a2", "The next workspace");
@@ -42,7 +37,7 @@ public sealed class NextWaitingTests
     [Trait("AC", "next-waiting.detail")]
     [InlineData(true)]
     [InlineData(false)]
-    public void TheNextOneOfAnotherRepository_NamesIt_AndSwitches(bool byKey) => PagesBench.Run(
+    public void TheNextOneOfAnotherRepository_Opens_AndSwitches(bool byKey) => PagesBench.Run(
         b =>
         {
             b.H.Put(A, new Shop("same"));
@@ -53,14 +48,10 @@ public sealed class NextWaitingTests
         b =>
         {
             b.Open("WorkspaceOpen-app-same");
-            Assert.Contains("tools", b.Text(NextButton), StringComparison.Ordinal);
-            Assert.Contains("Title same", b.Text(NextButton), StringComparison.Ordinal);
-            Assert.False(string.IsNullOrWhiteSpace(b.Text(Note)));
-
             Press(b, byKey);
 
             PagesBench.Until(() => b.H.Window.RepositoryPath == B && b.Shows("DetailPermission-p2"), "The workspace of tools");
-            Assert.Same(b.H.Detail, b.H.Shell.CurrentViewModel);
+            Assert.True(b.H.IsContentShown);
             Assert.False(b.Shows("DetailPermission-p1"));
         });
 
@@ -82,10 +73,9 @@ public sealed class NextWaitingTests
 
             b.Withdraw("p2");
             Assert.False(b.Shows(NextButton));
-            Assert.False(string.IsNullOrWhiteSpace(b.Text(None)));
             b.Next();
             Assert.Equal("same", b.H.Detail.WorkspaceId);
-            Assert.Same(b.H.Detail, b.H.Shell.CurrentViewModel);
+            Assert.True(b.H.IsContentShown);
         });
 
     private static void Press(PagesBench b, bool byKey)
@@ -140,24 +130,23 @@ public sealed class NextWaitingTests
 
     [Fact]
     [Trait("AC", "next-waiting.lists")]
-    public void F8_OpensAChatThatWaits_AfterTheRows_AndGoesOnFromIt()
+    public void F8_OpensAChatThatWaits_AndGoesOnFromIt()
     {
         var chat = Guid.Empty;
         PagesBench.Run(
             b =>
             {
-                chat = b.H.Chat(B, "A question");
-                b.Prompt(InboxHub.Ask(chat, "p", "dotnet test", PermissionRisk.Normal));
                 b.H.Put(A, new Shop("a1"));
                 b.AskCommand(A, "a1", "p1");
+                chat = b.H.Chat(B, "A question");
+                b.Prompt(InboxHub.Ask(chat, "p", "dotnet test", PermissionRisk.Normal));
             },
             b =>
             {
                 b.Next();
                 PagesBench.Until(() => b.Shows("DetailPermission-p1"), "The row");
-                Assert.Contains("A question", b.Text(NextButton), StringComparison.Ordinal);
                 b.Next();
-                PagesBench.Until(() => ReferenceEquals(b.H.Shell.CurrentViewModel, b.H.Chats) && b.H.Chats.Selected?.SessionId == chat, "The chat");
+                PagesBench.Until(() => b.H.Workspaces.ShowsChat && b.H.Panel.ShownSessions.Contains(chat), "The chat");
                 b.Next();
                 PagesBench.Until(() => b.Shows("DetailPermission-p1"), "The row again");
             });

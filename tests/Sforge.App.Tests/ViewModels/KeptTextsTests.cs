@@ -17,7 +17,7 @@ public sealed class KeptTextsTests : IDisposable
     public void Dispose() => _h.Dispose();
 
     private WorkspacesViewModel Workspaces() => new(
-        _h.Hub, new FakeWorkspaceSource(), _h.Localizer, _h.Time, null, _h.Panel, null, null, _h.Sessions, _h.Sessions, new FakeClaudeAvailability(true));
+        _h.Hub, new FakeWorkspaceSource(), _h.Localizer, _h.Time, null, _h.Panel, null, _h.Sessions, new FakeClaudeAvailability(true));
 
     private ChatsViewModel Chats(FakeWebBridge web)
     {

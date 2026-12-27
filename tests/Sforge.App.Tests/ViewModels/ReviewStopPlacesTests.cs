@@ -95,12 +95,12 @@ public sealed class ReviewStopPlacesTests
 
     [Fact]
     [Trait("AC", "overview.review-stop")]
-    public void AStopOfTheCurrentRepository_IsInItsSection()
+    public void AStopOfTheCurrentRepository_StandsOnTop()
     {
         using var places = new Places();
         places.Show(stops: [Final]);
 
-        AssertSectionWaits(places.H, A, "a");
+        AssertWaits(places.H, A, "a");
 
         places.Show(req: DetailHarness.Req(open: [DetailHarness.Open("q1"), DetailHarness.Open("q2")]));
         Assert.Equal("2 題等你決定", Assert.Single(places.H.List.Rows()).ReasonText);
@@ -108,20 +108,21 @@ public sealed class ReviewStopPlacesTests
 
     [Fact]
     [Trait("AC", "overview.review-stop")]
-    public void AStopOfAnotherRepository_IsInItsSection()
+    public void AStopOfAnotherRepository_StandsOnTop()
     {
         using var places = new Places();
         places.H.Read(B, [GroupHarness.Ws(B, "w1", "spec")], [GroupHarness.Asks("w1", 0) with { Stops = [Final] }]);
 
-        AssertSectionWaits(places.H, B, "b");
+        AssertWaits(places.H, B, "b");
     }
 
-    private static void AssertSectionWaits(GroupHarness h, string repository, string key)
+    private static void AssertWaits(GroupHarness h, string repository, string key)
     {
         var section = h.List.Repositories.Single(r => r.Path == repository);
         var row = Assert.Single(h.List.Rows());
-        Assert.Same(row, Assert.Single(section.Groups.SelectMany(g => g.Rows)));
-        Assert.Equal((key, "waiting", "等你", "等你審查規格，準備定稿"), (section.Key, row.StateKey, row.StateText, row.ReasonText));
+        Assert.Same(row, Assert.Single(Assert.Single(h.List.Groups).Rows));
+        Assert.Equal((repository, "waiting", "等你", "等你審查規格，準備定稿"), (row.Repository, row.StateKey, row.StateText, row.ReasonText));
+        Assert.Equal((key, "等你 1 在上面"), (section.Key, section.StateText));
         Assert.Equal("1 件等你", h.Status.Repositories.Single(r => r.Path == repository).StateText);
     }
 

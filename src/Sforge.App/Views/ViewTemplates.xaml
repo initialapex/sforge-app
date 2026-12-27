@@ -3,12 +3,6 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:vm="clr-namespace:Sforge.App.ViewModels"
                     xmlns:views="clr-namespace:Sforge.App.Views">
-    <DataTemplate DataType="{x:Type vm:WorkspacesViewModel}">
-        <views:WorkspacesView />
-    </DataTemplate>
-    <DataTemplate DataType="{x:Type vm:WorkspaceDetailViewModel}">
-        <views:WorkspaceDetailView />
-    </DataTemplate>
     <DataTemplate DataType="{x:Type vm:IssuesViewModel}">
         <views:IssuesView />
     </DataTemplate>

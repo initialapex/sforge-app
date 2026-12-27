@@ -34,7 +34,7 @@ public sealed class WaitingTruthListsTests : IDisposable
 
     [Fact]
     [Trait("AC", "waiting-truth.text-question")]
-    public async Task InAGroup_AStoppedAgentsRow_IsNeutral_WithItsLastLine_BetweenWhatWaitsAndWhatRuns()
+    public async Task InAGroup_AStoppedAgentsRow_IsNeutral_WithItsLastLine_BelowWhatWaitsAndAboveWhatRuns()
     {
         await _h.OpenGroupAsync();
         _h.Put(A, new Shop("run") { Activity = AgentActivity.Running, At = Now }, new Shop("stopped"));
@@ -42,13 +42,14 @@ public sealed class WaitingTruthListsTests : IDisposable
         _h.Put(C);
         Stop(A, "stopped");
 
-        Assert.Equal(["stopped", "run", "decide"], _h.Workspaces.Rows().Select(r => r.Id));
+        Assert.Equal(["decide", "stopped", "run"], _h.Workspaces.Rows().Select(r => r.Id));
         var row = Row("stopped");
-        Assert.Equal(("停下來了", "Which one do you want?", false, true), (row.StateText, row.LastText, row.IsWaiting, row.CanDismiss));
+        Assert.Equal(("停下來了", "Which one do you want?", "Which one do you want?", false), (row.StateText, row.LastText, row.ReasonLine, row.IsWaiting));
         Assert.Equal((1, 1), (WorkRows.CountWaiting(_h.Hub.State), _h.Rail("NavWorkspaces").Count));
 
-        _h.Workspaces.DismissCommand.Execute(row);
-        Assert.Equal(("idle", null, false), (Row("stopped").StateKey, Row("stopped").LastText, Row("stopped").CanDismiss));
+        _h.Detail.Open("stopped");
+        _h.Detail.DismissFailureCommand.Execute(null);
+        Assert.Equal(("idle", null, null), (Row("stopped").StateKey, Row("stopped").LastText, Row("stopped").ReasonLine));
     }
 
     [Fact]
@@ -61,7 +62,7 @@ public sealed class WaitingTruthListsTests : IDisposable
 
         Assert.Equal(["waiting", "paused", "running"], _h.Workspaces.Groups.Select(g => g.Key));
         var row = Assert.Single(_h.Workspaces.Groups[1].Rows);
-        Assert.Equal(("stopped", "Which one do you want?", true), (row.Id, row.LastText, row.CanDismiss));
+        Assert.Equal(("stopped", "Which one do you want?"), (row.Id, row.LastText));
         Assert.Equal(1, _h.Rail("NavWorkspaces").Count);
     }
 
@@ -169,6 +170,7 @@ public sealed class WaitingTruthListsTests : IDisposable
         Assert.All(_h.Status.Repositories, r => Assert.Equal((0, null), (r.WaitingCount, r.StateText)));
         Assert.False(_h.Rail("NavWorkspaces").HasCount);
         Assert.Null(_h.Workspaces.NothingWaitingText);
-        Assert.Contains("1 停下來了", _h.Workspaces.Repositories[0].OtherCountsText, StringComparison.Ordinal);
+        _h.Workspaces.ToggleRepositoryCommand.Execute(_h.Workspaces.Repositories[0]);
+        Assert.Contains("1 停下來了", _h.Workspaces.Repositories[0].CountsText, StringComparison.Ordinal);
     }
 }

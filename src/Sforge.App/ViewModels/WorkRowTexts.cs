@@ -77,6 +77,21 @@ internal static class WorkRowTexts
             : localizer.Format("time.waiting.days", (int)age.TotalDays);
     }
 
+    /// <summary>"12 分": how long the row waits, as short as the list needs it; null when nobody knows since when.</summary>
+    public static string? WaitedShort(Localizer localizer, TimeProvider time, DateTimeOffset? since)
+    {
+        if (since is not { } at)
+        {
+            return null;
+        }
+
+        var age = time.GetUtcNow() - at;
+        return age < TimeSpan.FromMinutes(1) ? localizer.Get("time.justNow")
+            : age < TimeSpan.FromHours(1) ? localizer.Format("time.short.minutes", (int)age.TotalMinutes)
+            : age < TimeSpan.FromDays(1) ? localizer.Format("time.short.hours", (int)age.TotalHours)
+            : localizer.Format("time.short.days", (int)age.TotalDays);
+    }
+
     /// <summary>What stands beside the reason: what else waits, and that the agent did not take the answers; null without either.</summary>
     public static string? Others(Localizer localizer, WorkRow row)
     {

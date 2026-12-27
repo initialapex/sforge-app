@@ -25,7 +25,7 @@ public sealed class WorkspacesCountTests
     }
 
     private WorkspacesViewModel Create() =>
-        new(_hub, new FakeWorkspaceSource(), new Localizer(AppLocale.TraditionalChinese), _time, new FakeWorkspaceOpener(), null, _archive, new FakeLinkOpener());
+        new(_hub, new FakeWorkspaceSource(), new Localizer(AppLocale.TraditionalChinese), _time, new FakeWorkspaceOpener(), null, _archive, null, null);
 
     public static TheoryData<string> Failures => ["failed", "tooOld"];
 

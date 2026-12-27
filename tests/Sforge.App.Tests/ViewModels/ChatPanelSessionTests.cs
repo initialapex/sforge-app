@@ -3,6 +3,7 @@ using Sforge.App.Core.Chat;
 using Sforge.App.Core.Hub;
 using Sforge.App.Tests.Fakes;
 using static Sforge.App.Tests.Fakes.ChatHarness;
+using Sforge.App.ViewModels;
 
 namespace Sforge.App.Tests.ViewModels;
 
@@ -24,14 +25,13 @@ public sealed class ChatPanelSessionTests : IDisposable
     }
 
     [Fact]
-    public void ShowSession_ExpandsThePanel_ShowsTheChat_AndTakesNoFocus()
+    public void ShowSession_StandsBesideTheList_ShowsTheChat_AndTakesNoFocus()
     {
         OpenNewTask("把 README 的標題改成中文\n第二行");
-        _h.Panel.IsExpanded = false;
 
         _h.Panel.ShowSession(Chat);
 
-        Assert.True(_h.Panel.IsExpanded);
+        Assert.Equal((RightSideKind.Chat, Chat), (_h.Right.Kind, _h.Right.Address?.SessionId));
         Assert.Null(_h.Panel.WorkspaceId);
         Assert.Equal(("把 README 的標題改成中文", Key, "執行中", true), (_h.Header.Title, _h.Header.Conversation, _h.Header.StateText, _h.Header.CanStop));
         Assert.True(_h.Header.Composer!.IsEnabled);

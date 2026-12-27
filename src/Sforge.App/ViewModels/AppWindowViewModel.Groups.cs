@@ -20,7 +20,7 @@ public partial class AppWindowViewModel
     // True once a repository of the open group was entered: Back and Cancel then return to it, not to the start screen.
     private bool _isInGroup;
     private bool _pagesHooked;
-    private bool _detailHooked;
+    private bool _nextHooked;
 
     /// <summary>The open repository group; null when a single repository is open.</summary>
     public RepositoryGroup? Group => groups?.Open.Current;
@@ -86,27 +86,25 @@ public partial class AppWindowViewModel
     private bool CanSwitchToPlace(int place) => IsShellVisible && Group is { } group && place >= 1 && place <= group.Folders.Count;
 
     /// <summary>
-    /// F8, 下一件等你: opens the next thing that waits, in its repository, from the workspace or the chat that shows; from
-    /// every other page the first one (next-key decision).
+    /// F8, 下一件: opens the next thing that waits beside the list, in its repository, from the workspace or the chat that shows
+    /// there or on the 對話 page (next-key decision).
     /// </summary>
     [RelayCommand]
     private void NextWaiting()
     {
-        if (!IsShellVisible || groups is not { Detail: { } detail })
+        if (!IsShellVisible || groups?.Workspaces is not { Waiting: { } waiting } list)
         {
             return;
         }
 
-        if (Shell.CurrentViewModel == detail)
-        {
-            detail.OpenNextCommand.Execute(null);
-            return;
-        }
+        var at = Shell.CurrentViewModel is ChatsViewModel { Selected: { SessionId: { } session } chat }
+            ? new WaitAddress(RepositoryPath ?? string.Empty, chat.WorkspaceId, chat.WorkspaceId is null ? session : null)
+            : list.Shown;
 
-        var at = Shell.CurrentViewModel is ChatsViewModel { Selected.SessionId: { } session } ? new WaitAddress(RepositoryPath ?? string.Empty, null, session) : null;
-        if (groups.Workspaces?.Waiting?.NextFrom(at, null) is { } next)
+        // From another page also the one that stands beside the list already: it is not in sight there.
+        if ((waiting.NextFrom(at) ?? (list.IsShown ? null : waiting.NextFrom(null))) is { } next)
         {
-            _ = OpenNextAsync(detail, next.Target);
+            _ = OpenNextAsync(list, next.Target);
         }
     }
 
@@ -134,11 +132,13 @@ public partial class AppWindowViewModel
         await GoToAsync(folder, target).ConfigureAwait(true);
     }
 
-    // Enters the repository, at once when its check is known to be fine, otherwise after a check.
+    // Enters the repository, at once when its check is known to be fine, otherwise after a check. What the developer picked in
+    // the list shows also when something is left to fix there: only the environment button warns (repo-check decision).
     private async Task GoToAsync(string folder, OpenTarget? target)
     {
         var opening = ++_opening;
         var known = _groupChecks.GetValueOrDefault(folder);
+        var showsCheck = !_isInGroup || target is null or RepositoryTarget;
         if (known is not { IsAccepted: true } || IsUnreadable(folder))
         {
             known = known is { Run.IsCompleted: false } ? known : StartCheck(folder);
@@ -146,12 +146,12 @@ public partial class AppWindowViewModel
             var check = known.Check;
 
             // The first repository has no page to stay on while its check runs.
-            if (_isInGroup)
+            if (_isInGroup && showsCheck)
             {
                 await Task.WhenAny(known.Run, Task.Delay(QuietCheck)).ConfigureAwait(true);
             }
 
-            if (opening == _opening && !known.Run.IsCompleted)
+            if (showsCheck && opening == _opening && !known.Run.IsCompleted)
             {
                 Page = check;
             }
@@ -162,7 +162,7 @@ public partial class AppWindowViewModel
                 return;
             }
 
-            if (!check.AllOk)
+            if (showsCheck && !check.AllOk)
             {
                 Page = check;
                 return;
@@ -363,25 +363,22 @@ public partial class AppWindowViewModel
         };
     }
 
-    // 下一件等你 of the detail page may be in another repository, and a page opened from no list goes by the workspaces.
-    private void HookDetail()
+    // 下一件 of the list, which has it also without a group.
+    private void HookNext()
     {
-        if (_detailHooked || groups?.Detail is not { } detail)
+        if (!_nextHooked && groups?.Workspaces is { } list)
         {
-            return;
+            _nextHooked = true;
+            list.NextRequested += (_, _) => NextWaiting();
         }
-
-        _detailHooked = true;
-        detail.List = groups.Workspaces?.Waiting;
-        detail.OpenRequested += (_, target) => _ = OpenNextAsync(detail, target);
     }
 
-    // The page before had the focus: it goes to the title of what waits here, where Enter presses nothing. A failed agent, or
-    // checks without an agent, have no card: the status banner says what waits.
-    private async Task OpenNextAsync(WorkspaceDetailViewModel detail, OpenTarget target)
+    // The focus goes to the title of what waits here, where Enter presses nothing. A failed agent, or checks without an agent,
+    // have no card: the status banner says what waits.
+    private async Task OpenNextAsync(WorkspacesViewModel list, OpenTarget target)
     {
         await OpenAsync(target).ConfigureAwait(true);
-        RequestTitleFocus(target, detail.WaitCard.Item?.Matter ?? "banner");
+        RequestTitleFocus(target, list.Detail?.WaitCard.Item?.Matter ?? "banner");
     }
 
     // Opens the target as a click on its row does.

@@ -142,11 +142,11 @@ public sealed class DetailPlaceTests
         var before = Tops(view, Decisions);
         var header = view["DetailHeader"].ActualHeight;
 
-        Retitle(b, LongLabel);
+        Grow(b);
         Assert.True(view["DetailHeader"].ActualHeight > header + 10, "The header does not grow.");
         AssertSame(before, Tops(view, Decisions));
 
-        Retitle(b);
+        Shrink(b);
         Assert.Equal(header, view["DetailHeader"].ActualHeight);
         AssertSame(before, Tops(view, Decisions));
     });
@@ -155,13 +155,13 @@ public sealed class DetailPlaceTests
     [Fact]
     public void AHeaderThatShrinks_MovesNoDecisionCard_AndLeavesNoGapBehind() => WithPage(300, 754, (b, view) =>
     {
-        Retitle(b, LongLabel);
+        Grow(b);
         ShowSpec(b);
         view[Decisions[0]].Focus();
         ScrollTo(view, 0);
         var before = Tops(view, Decisions);
 
-        Retitle(b);
+        Shrink(b);
         AssertSame(before, Tops(view, Decisions));
 
         // Also while the focus stays in the card.
@@ -242,14 +242,14 @@ public sealed class DetailPlaceTests
     {
         if (!grows)
         {
-            Retitle(b, LongLabel);
+            Grow(b);
         }
 
         ShowSpec(b);
         view[Decisions[0]].Focus();
         ScrollTo(view, 0);
         var before = Tops(view, Decisions);
-        Retitle(b, grows ? LongLabel : null);
+        (grows ? Grow : (Action<DecisionBench>)Shrink)(b);
         AssertSame(before, Tops(view, Decisions));
 
         view["DetailTab-Spec"].Focus();
@@ -264,13 +264,13 @@ public sealed class DetailPlaceTests
     {
         if (!grows)
         {
-            Retitle(b, LongLabel);
+            Grow(b);
         }
 
         ShowSpec(b);
         view[Decisions[0]].Focus();
         ScrollTo(view, 0);
-        Retitle(b, grows ? LongLabel : null);
+        (grows ? Grow : (Action<DecisionBench>)Shrink)(b);
         ScrollTo(view, 300);
         var place = Tops(view, Decisions);
         view["DetailTab-Spec"].Focus();
@@ -284,11 +284,10 @@ public sealed class DetailPlaceTests
     {
         ViewLoadTests.EnsureAppResources();
         var checks = new ChecksHarness("m1", "m2").Listed();
-        using var view = new ViewHost(new WorkspaceDetailView { DataContext = checks.Page() }, 300, 754);
-        AssertStaysWithTheFocus(view, "CheckPass-m2", () => checks.H.List(LongTitle));
+        var page = checks.Page();
+        using var view = new ViewHost(new WorkspaceDetailView { DataContext = page }, 300, 754);
+        AssertStaysWithTheFocus(view, "CheckPass-m2", () => page.RestartError = LongLabel);
     });
-
-    private static readonly WorkspaceInfo LongTitle = DetailHarness.Ws("w1", "verify") with { Title = LongLabel };
 
     private static void AssertStaysWithTheFocus(ViewHost view, string id, Action change)
     {
@@ -308,7 +307,7 @@ public sealed class DetailPlaceTests
         ShowSpec(b);
         view[Decisions[0]].Focus();
         ScrollTo(view, 0);
-        Retitle(b, LongLabel);
+        Grow(b);
         var kept = Scroller(view).VerticalOffset;
         Assert.True(kept > 10);
 
@@ -351,7 +350,7 @@ public sealed class DetailPlaceTests
 
     [Theory]
     [InlineData(300, 700)]
-    [InlineData(900, 754)]
+    [InlineData(900, 500)]
     [InlineData(500, 300)]
     public void AResizedWindow_ScrollsNothing(int width, int height) => WithPage(420, 754, (b, view) =>
     {
@@ -497,11 +496,18 @@ public sealed class DetailPlaceTests
         ViewHost.Drain();
     }
 
-    // The agent renames the task: the header changes its height by itself.
-    private static void Retitle(DecisionBench b, string? title = null)
+    // A question that the agent took back, with an answer begun, is a line above what waits until it is closed: the header changes its height by itself.
+    private static void Grow(DecisionBench b)
     {
-        var workspace = DetailHarness.Ws("w1");
-        b.H.List(title is null ? workspace : workspace with { Title = title }, DetailHarness.Ws("w2"));
+        b.Ask("gone", Scope, Notice);
+        b.Card.Cards[0].Options[1].IsSelected = true;
+        b.Withdraw("gone");
+        ViewHost.Drain();
+    }
+
+    private static void Shrink(DecisionBench b)
+    {
+        Assert.Single(b.Page.CancelledCards).DismissCommand.Execute(null);
         ViewHost.Drain();
     }
 

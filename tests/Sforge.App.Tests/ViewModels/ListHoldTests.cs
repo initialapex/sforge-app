@@ -32,7 +32,7 @@ public sealed class ListHoldTests : IDisposable
 
     private static Shop[] Idle(int count) => [.. Enumerable.Range(1, count).Select(i => new Shop("w" + i))];
 
-    private string[] Listed => [.. _h.Workspaces.Repositories[0].Groups.SelectMany(g => g.Rows).Select(r => r.Id)];
+    private string[] Listed => [.. _h.Workspaces.Rows().Select(r => r.Id)];
 
     [Fact]
     [Trait("AC", "waiting-truth.text-question")]
@@ -87,7 +87,7 @@ public sealed class ListHoldTests : IDisposable
         _h.Put(A, new Shop("run") { Activity = AgentActivity.Running, At = Now }, new Shop("w1"), new Shop("w2"), new Shop("new") { Questions = 1 });
 
         Assert.Equal(["run", "w1", "w2", "new"], Listed);
-        Assert.Equal("2 等你 · 1 執行中 · 1 閒置", _h.Workspaces.Repositories[0].StateText);
+        Assert.Contains("等你 2 在上面, 1 執行中 · 1 閒置", _h.Workspaces.Repositories[0].HeaderAccessibleName, StringComparison.Ordinal);
         Assert.True(_h.Workspaces.HasNewOrder);
 
         await _h.Workspaces.RefreshCommand.ExecuteAsync(null);
@@ -122,11 +122,11 @@ public sealed class ListHoldTests : IDisposable
         var chat = _h.Chat(A, "Add an option", newTask: true);
         _h.EndTurn(chat);
         PendingRowViewModel Pending() => Assert.Single(_h.Workspaces.Repositories[0].Groups.SelectMany(g => g.PendingRows));
-        Assert.Equal(("paused", "agent 停下來了，還沒有建立工作區", "ok"), (Pending().StateKey, Pending().StatusText, Pending().LastText));
+        Assert.Equal(("paused", "agent 停下來了，還沒有建立工作區", "ok"), (Pending().StateKey, Pending().ReasonText, Pending().LastText));
 
         _h.Hub.Apply(new AgentPauseDismissed(chat, Now));
 
-        Assert.Equal(("idle", "還沒有建立工作區。看對話了解原因。", null), (Pending().StateKey, Pending().StatusText, Pending().LastText));
+        Assert.Equal(("idle", "還沒有建立工作區。看對話了解原因。", null), (Pending().StateKey, Pending().ReasonText, Pending().LastText));
     }
 
     [Theory]

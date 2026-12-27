@@ -14,7 +14,7 @@ public sealed class MainViewModelTests : IDisposable
     public MainViewModelTests()
     {
         var localizer = new Localizer(AppLocale.English);
-        _viewModel = new MainViewModel(_navigation, localizer, new ChatPanelViewModel(_theme, localizer));
+        _viewModel = new MainViewModel(_navigation, localizer);
     }
 
     public void Dispose() => _theme.Dispose();
@@ -66,7 +66,7 @@ public sealed class MainViewModelTests : IDisposable
     {
         using var theme = new ThemeService(new FakeWindowsThemeSource(appsUseLightTheme: true), new NullThemeApplier());
         var localizer = new Localizer(AppLocale.TraditionalChinese);
-        var main = new MainViewModel(new FakeNavigationService(), localizer, new ChatPanelViewModel(theme, localizer));
+        var main = new MainViewModel(new FakeNavigationService(), localizer);
 
         Assert.Equal(["工作區", "Issues", "對話", "筆記"], main.NavigationItems.Select(i => i.Title));
     }

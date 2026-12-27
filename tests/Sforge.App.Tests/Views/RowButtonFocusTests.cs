@@ -14,35 +14,41 @@ namespace Sforge.App.Tests.Views;
 public sealed class RowButtonFocusTests
 {
     private const string FirstRow = "WorkspaceRow-b-b1";
-    private const string FirstButton = "WorkspaceOpenPr-b-b1";
+    private const string FirstButton = "WorkspaceOpen-b-b1";
 
     [Fact]
-    public void ACardThatWasAnswered_LeavesTheFocusOnItsRow() => OnTheButton((h, host) =>
+    public void ARowThatStopsWaiting_KeepsTheFocusOnItsButton() => OnTheButton((h, host) =>
     {
-        // The next question of the same agent is the reason of the row now, without a button.
-        h.Hub.Apply(new PermissionResolved("pr", GroupHarness.Now) { Answer = PermissionAnswer.AllowOnce });
+        h.Hub.Apply(new PermissionResolved("q", GroupHarness.Now) { Answer = PermissionAnswer.AllowOnce });
         ViewHost.Drain();
 
-        Assert.False(host.Shows(FirstButton));
-        Assert.True(host[FirstRow].IsKeyboardFocusWithin);
+        Assert.False(h.List.Rows().Single(r => r.Id == "b1").IsWaiting);
+        Assert.Equal(FirstButton, ViewHost.Focused);
     });
 
     [Fact]
     public void ARowThatMoves_KeepsTheFocusOnItsButton() => OnTheButton((h, host) =>
     {
-        DependencyObject list = host[FirstRow];
-        while (list is not KeptItemsControl { Rows: not null })
-        {
-            list = VisualTreeHelper.GetParent(list);
-        }
+        var list = (WorkListBox)host["WorkspacesListBox"];
 
-        ((KeptItemsControl)list).Rows = h.List.Rows().Reverse().ToList();
+        list.Rows = h.List.Rows().Reverse().ToList();
         ViewHost.Drain();
 
         Assert.Equal(FirstButton, ViewHost.Focused);
     });
 
-    // b1's agent waits on a PR card and then on a plain question, b2's on a question; the focus is on the PR card's button.
+    [Fact]
+    public void WhenTheRowIsGone_TheRowInItsPlaceTakesTheFocus() => OnTheButton((h, host) =>
+    {
+        h.Hub.Apply(new PermissionResolved("q", GroupHarness.Now));
+        h.Read(GroupHarness.B, [GroupHarness.Ws(GroupHarness.B, "b2")]);
+        ViewHost.Drain();
+
+        Assert.False(host.Shows(FirstRow));
+        Assert.Equal("WorkspaceRow-b-b2", ViewHost.Focused);
+    });
+
+    // The agents of b1 and b2 wait on a question each; the focus is on 開啟 of the first.
     private static void OnTheButton(Action<GroupHarness, ViewHost> test) => AppResources.Run(() =>
     {
         ViewLoadTests.EnsureAppResources();
@@ -50,10 +56,9 @@ public sealed class RowButtonFocusTests
         h.Open.Open(GroupHarness.Group);
         h.Open.Enter(GroupHarness.A);
         h.Hub.Apply(new RepositoryOpened(GroupHarness.A, GroupHarness.Now));
-        h.Read(GroupHarness.B, [GroupHarness.Ws(GroupHarness.B, "b1", "pr"), GroupHarness.Ws(GroupHarness.B, "b2")]);
+        h.Read(GroupHarness.B, [GroupHarness.Ws(GroupHarness.B, "b1"), GroupHarness.Ws(GroupHarness.B, "b2")]);
         var session = Guid.NewGuid();
         h.Hub.Apply(new AgentSessionOpened(session, "b1", "b1-lead", GroupHarness.Now) { Repository = GroupHarness.B });
-        h.Hub.Apply(new PermissionRequested(PrCardAsk(session, "pr"), GroupHarness.Now));
         h.Hub.Apply(new PermissionRequested(Card(session, "q", "範圍", "Which scope?", "小", "大"), GroupHarness.Now));
         var other = Guid.NewGuid();
         h.Hub.Apply(new AgentSessionOpened(other, "b2", "b2-lead", GroupHarness.Now) { Repository = GroupHarness.B });

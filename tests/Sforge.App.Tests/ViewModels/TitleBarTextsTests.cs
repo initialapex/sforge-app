@@ -20,7 +20,7 @@ public sealed class TitleBarTextsTests : IDisposable
         var localizer = new Localizer(locale);
         var files = new FakeFileSystem();
         var sforge = new FakeSforgeService();
-        var shell = new MainViewModel(new FakeNavigationService(), localizer, new ChatPanelViewModel(_theme, localizer));
+        var shell = new MainViewModel(new FakeNavigationService(), localizer);
         var recent = new RecentFolders(Data, files);
         return new AppWindowViewModel(
             shell,
