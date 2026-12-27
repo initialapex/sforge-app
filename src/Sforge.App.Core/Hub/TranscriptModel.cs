@@ -42,8 +42,8 @@ public sealed record ToolCallEntry(int Id, DateTimeOffset At, string ToolUseId, 
     public ImmutableList<SubagentStep> Steps { get; init; } = [];
 
     /// <summary>
-    /// True for an Agent call that launched a background subagent: it runs until the subagent ends, also across the
-    /// lead's turn end (row-state decision).
+    /// True for a call that launched a background subagent or command: it runs until that ends, also across the lead's
+    /// turn end (row-state, lead-command-row decisions).
     /// </summary>
     public bool Background { get; init; }
 
@@ -115,6 +115,9 @@ public sealed record Transcript(
 
     /// <summary>The background subagents of its claude that still run, oldest first (stream-lines decision).</summary>
     public ImmutableList<RunningSubagent> Subagents { get; init; } = [];
+
+    /// <summary>The background commands of its lead that still run, oldest first (separate-command-list decision).</summary>
+    public ImmutableList<BackgroundCommand> Commands { get; init; } = [];
 
     /// <summary>How its last turn ended, until the next message or 不用處理; null when it did not end by itself (paused-state decision).</summary>
     public AgentPause? Pause { get; init; }
@@ -287,13 +290,13 @@ public static class TranscriptReducer
         {
             case AgentSessionOpened:
                 edit.Settle(processEnded: true);
-                edit.Transcript = edit.Transcript with { TurnRunning = false, QuestionAnsweredInTurn = false, LimitInTurn = null, Subagents = [] };
+                edit.Transcript = edit.Transcript with { TurnRunning = false, QuestionAnsweredInTurn = false, LimitInTurn = null, Subagents = [], Commands = [] };
                 break;
 
             case AgentSessionEnded ended:
-                // The subagents run inside its claude and end with it (stream-lines decision).
+                // The subagents and commands run inside its claude and end with it (stream-lines decision).
                 edit.Settle(processEnded: true);
-                edit.Transcript = edit.Transcript with { TurnRunning = false, QuestionAnsweredInTurn = false, Subagents = [] };
+                edit.Transcript = edit.Transcript with { TurnRunning = false, QuestionAnsweredInTurn = false, Subagents = [], Commands = [] };
                 if (!ended.Stopped)
                 {
                     edit.Add(id => new SessionFailedEntry(id, at, ended.ExitCode, ended.StdErrTail));
@@ -363,6 +366,10 @@ public static class TranscriptReducer
                 edit.Transcript = edit.Transcript with { Subagents = [.. changed.Running.OrderBy(r => r.StartedAt ?? DateTimeOffset.MaxValue)] };
                 break;
 
+            case ChatEventReceived { Event: BackgroundCommandsChanged changed }:
+                edit.Transcript = edit.Transcript with { Commands = [.. changed.Running.OrderBy(r => r.StartedAt ?? DateTimeOffset.MaxValue)] };
+                break;
+
             case ChatEventReceived received:
                 edit.Transcript = edit.Transcript with { HasConversation = true };
                 Next(edit, received.Event, at);
@@ -428,7 +435,7 @@ public static class TranscriptReducer
                 break;
 
             case SubagentEnded ended:
-                // Only completed is a finished subagent; stopped or killed did not do its work (row-stopped decision).
+                // Only completed is a finished subagent or command; stopped or killed did not do its work (row-stopped decision).
                 edit.Update<ToolCallEntry>(
                     t => t.ToolUseId == ended.ToolUseId,
                     t => t with { State = ended.Status == "completed" ? ToolCallState.Done : ToolCallState.Failed });
@@ -578,7 +585,7 @@ public static class TranscriptReducer
                         Replace(at, text with { IsComplete = true });
                         break;
                     case ToolCallEntry tool when (tool.State == ToolCallState.Running && (processEnded || !tool.Background)) || (processEnded && tool.Steps.Exists(IsRunning)):
-                        // A background subagent outlives the lead's turn: only the end of claude ends its row and steps.
+                        // A background subagent or command outlives the lead's turn: only the end of claude ends its row and steps.
                         Replace(at, tool with
                         {
                             State = tool.State == ToolCallState.Running ? ToolCallState.Failed : tool.State,
@@ -750,19 +757,19 @@ public static class WorkspaceSessions
 
     /// <summary>
     /// What the session's agent is doing; a chat without a workspace has no other state (chat-page-layout). An idle agent
-    /// whose background subagents still run is working (other-screens decision).
+    /// whose background subagents or commands still run is working (other-screens, endless-command decisions).
     /// </summary>
     public static SessionActivity ActivityOf(HubState state, AgentSessionInfo session)
     {
         var turn = TurnActivityOf(state, session);
-        return turn is SessionActivity.Idle && state.Transcripts.GetValueOrDefault(session.SessionId)?.Subagents.Count > 0
+        return turn is SessionActivity.Idle && state.Transcripts.GetValueOrDefault(session.SessionId) is { Subagents.Count: > 0 } or { Commands.Count: > 0 }
             ? SessionActivity.Working
             : turn;
     }
 
     /// <summary>
-    /// What the session's agent itself is doing, without its background subagents: the composer and the stop button
-    /// follow it, because a message reaches an agent that waits for its subagents (other-screens decision).
+    /// What the session's agent itself is doing, without its background subagents and commands: the composer and the stop
+    /// button follow it, because a message reaches an agent that waits for them (other-screens decision).
     /// </summary>
     public static SessionActivity TurnActivityOf(HubState state, AgentSessionInfo session)
     {

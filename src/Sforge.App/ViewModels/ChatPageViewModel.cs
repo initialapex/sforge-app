@@ -105,7 +105,7 @@ public sealed partial class ChatPageViewModel : ConversationPageClient
                 Mode: ModeView(row.SessionId));
     }
 
-    // The agent itself, not its background subagents: a message reaches an agent that waits for them.
+    // The agent itself, not its background subagents or commands: a message reaches an agent that waits for them.
     private static bool IsAtWork(HubState state, AgentSessionInfo? session) =>
         session is not null && WorkspaceSessions.TurnActivityOf(state, session) is SessionActivity.Working or SessionActivity.Waiting;
 

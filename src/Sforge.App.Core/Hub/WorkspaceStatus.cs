@@ -15,6 +15,12 @@ public sealed record WorkspaceStatus(SessionActivity Activity, bool IsTerminal, 
     /// </summary>
     public IReadOnlyList<RunningSubagent> Subagents { get; init; } = [];
 
+    /// <summary>
+    /// The lead's own background commands that make the workspace <see cref="SessionActivity.Working"/> while its agent
+    /// itself is idle, oldest first; empty otherwise (endless-command decision).
+    /// </summary>
+    public IReadOnlyList<BackgroundCommand> Commands { get; init; } = [];
+
     /// <summary>The app's chat of another workspace whose state this is, while it works here; null otherwise (visiting-agent-label).</summary>
     public Guid? VisitorId { get; init; }
 
@@ -22,7 +28,8 @@ public sealed record WorkspaceStatus(SessionActivity Activity, bool IsTerminal, 
     /// The app's agent while it works, waits or has failed, otherwise the terminal's; a terminal's that waits comes before
     /// the app's that works, because only the waiting one needs the developer (both-active decision). After both comes the
     /// app's chat of another workspace that works or waits here (visiting-agent-label). When no agent runs a turn,
-    /// background subagents that still run make the workspace work: the app's, then the terminal's (banner-layout decision).
+    /// background subagents that still run make the workspace work, and the commands of the app's agent: the app's, then
+    /// the terminal's (banner-layout, endless-command decisions).
     /// </summary>
     public static WorkspaceStatus Of(HubState state, WorkspaceInfo workspace)
     {
@@ -52,9 +59,10 @@ public sealed record WorkspaceStatus(SessionActivity Activity, bool IsTerminal, 
             return new(visiting, false, WorkspaceSessions.LastActivityAt(state, visitor)) { VisitorId = visitor.SessionId };
         }
 
-        if (session is not null && state.Transcripts.GetValueOrDefault(session.SessionId)?.Subagents is { Count: > 0 } own)
+        if (session is not null && state.Transcripts.GetValueOrDefault(session.SessionId) is { Subagents: var own, Commands: var commands }
+            && own.Count + commands.Count > 0)
         {
-            return new(SessionActivity.Working, false, last) { Subagents = own };
+            return new(SessionActivity.Working, false, last) { Subagents = own, Commands = commands };
         }
 
         if (WorkspaceSessions.TerminalSubagentsOf(state, workspace) is { Count: > 0 } terminals)

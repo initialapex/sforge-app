@@ -324,7 +324,7 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
     private string PlaceholderOf(HubState state, AgentSessionInfo? session) =>
         Localizer.Get(IsAtWork(state, session) ? "chat.composer.working" : "chat.composer.placeholder");
 
-    // The agent itself, not its background subagents: a message reaches an agent that waits for them.
+    // The agent itself, not its background subagents or commands: a message reaches an agent that waits for them.
     private static bool IsAtWork(HubState state, AgentSessionInfo? session) =>
         session is not null && WorkspaceSessions.TurnActivityOf(state, session) is SessionActivity.Working or SessionActivity.Waiting;
 

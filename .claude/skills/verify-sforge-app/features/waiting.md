@@ -34,7 +34,7 @@ the same everywhere (card or banner, `DetailBadge-Spec`, the rows): those that c
 agent 停下來了 (neutral, never counted): the app's agent ended its turn and none of the matters above applies. Nothing guesses
 whether its text asks something. The row's tooltip has the end of what it said, the banner all of it with a reply box
 ([detail.md](detail.md)); 不用處理 makes this one stop idle, also after a restart. After a usage limit it says which limit and when
-it resets (`rate_limit_event`), later that it has reset. Not after 停止 by the developer, not while a background subagent runs,
+it resets (`rate_limit_event`), later that it has reset. Not after 停止 by the developer, not while a background subagent or command runs,
 not when merged, and not when a terminal's agent was active later. A new task that only got a text is stopped too.
 
 Rules of the matters:

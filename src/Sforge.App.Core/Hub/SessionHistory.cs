@@ -99,7 +99,7 @@ public sealed class SessionHistory : IDisposable
                     Append(session, resolved);
                 }
             },
-            ChatEventReceived { Event: not (TextDelta or SessionStarted or SubagentsChanged) } received => () =>
+            ChatEventReceived { Event: not (TextDelta or SessionStarted or SubagentsChanged or BackgroundCommandsChanged) } received => () =>
             {
                 Append(received.Event.SessionId, received);
 

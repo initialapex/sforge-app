@@ -272,8 +272,8 @@ public sealed record PermissionModeChoice(PermissionMode Mode, string Text, stri
 /// notice in place of or under the conversation.
 /// <see cref="Conversation"/> is the key the page sends back with what it asks of the shown conversation; null means
 /// <see cref="WorkspaceId"/> is the key. <see cref="Page"/> is what differs between the pages that show a conversation.
-/// <see cref="TypingText"/> is the typing line while only subagents work (typing-subagent decision); null means the
-/// page's default, agent 正在工作….
+/// <see cref="TypingText"/> is the typing line while only subagents work or background commands run
+/// (typing-subagent, waiting-text decisions); null means the page's default, agent 正在工作….
 /// </summary>
 public sealed record HeaderView(
     string? WorkspaceId,
