@@ -75,6 +75,29 @@ internal static class ConversationText
     /// <summary>A subagent's name without its plugin prefix, as the workspace banner and the typing line show it (subagent-name).</summary>
     public static string SubagentName(RunningSubagent subagent) => subagent.Name[(subagent.Name.LastIndexOf(':') + 1)..];
 
+    /// <summary>
+    /// Who waits for which background command, and how many more wait, as the workspace banner and the typing line show it:
+    /// the subagents, then the lead; null while a subagent works or when nobody waits (waiting-text decision).
+    /// </summary>
+    public static string? Waits(IReadOnlyList<RunningSubagent> subagents, IReadOnlyList<BackgroundCommand> commands, Localizer localizer)
+    {
+        if (subagents.Any(s => s.WaitsFor is null) || subagents.Count + commands.Count == 0)
+        {
+            return null;
+        }
+
+        var more = subagents.Count + commands.Count - 1;
+        if (subagents.Count > 0)
+        {
+            var (name, command) = (SubagentName(subagents[0]), subagents[0].WaitsFor!);
+            return more == 0 ? localizer.Format("chat.waits.subagent", name, command) : localizer.Format("chat.waits.subagentMore", name, command, more);
+        }
+
+        return more == 0
+            ? localizer.Format("chat.waits.agent", commands[0].Description)
+            : localizer.Format("chat.waits.agentMore", commands[0].Description, more);
+    }
+
     /// <summary>The name of a permission mode as the mode button and its menu show it.</summary>
     public static string ModeName(PermissionMode mode, Localizer localizer) => localizer.Get("chat.mode." + mode.ToCliValue());
 
