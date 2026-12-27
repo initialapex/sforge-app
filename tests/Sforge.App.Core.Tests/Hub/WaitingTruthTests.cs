@@ -183,6 +183,24 @@ public sealed class WaitingTruthTests : IDisposable
     }
 
     [Fact]
+    public void SentAnswersThatWereNotTaken_WaitAgain_WhileTheLeadsCommandRuns_ButNotWhileASubagentWaits()
+    {
+        List(Ws("w"));
+        Read("w", Req([Open("a")]));
+        Start(S1, "w");
+        _hub.Apply(new DraftSent("w", new Dictionary<string, CardAnswer> { ["a"] = new(0, null) }, Now));
+        Chat(new BackgroundCommandsChanged(S1, [new BackgroundCommand("b", "Development server", Now)]));
+
+        EndTurn(S1);
+        Assert.Equal((AttentionRule.Open, 1), (Attention("w").Rule, Attention("w").UnlockedOpen));
+        Assert.Equal(["a"], Attention("w").NotTaken);
+
+        Chat(new SubagentsChanged(S1, [new RunningSubagent("t", "Explore", "look", Now) { WaitsFor = "Run the tests" }]));
+        Assert.Equal(AttentionRule.Working, Attention("w").Rule);
+        Assert.Empty(Attention("w").NotTaken);
+    }
+
+    [Fact]
     [Trait("AC", "waiting-truth.partial-sent")]
     public void AQuestionThatWasNotSent_StillWaits_WhileTheOtherAnswerIsOnItsWay()
     {

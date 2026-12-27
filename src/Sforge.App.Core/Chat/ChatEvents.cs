@@ -41,8 +41,8 @@ public sealed record ToolResult(Guid SessionId, string ToolUseId, string Content
     public string? ParentToolUseId { get; init; }
 
     /// <summary>
-    /// True when it is the launch of a background subagent: the Agent call runs on until <see cref="SubagentEnded"/>
-    /// (row-shape decision).
+    /// True when it is the launch of a background subagent or command: the call runs on until <see cref="SubagentEnded"/>
+    /// (row-shape, lead-command-row decisions).
     /// </summary>
     public bool Background { get; init; }
 }
@@ -72,8 +72,9 @@ public sealed record TurnCompleted(Guid SessionId, string Subtype, bool IsError,
 public sealed record UsageLimitReached(Guid SessionId, string? LimitType, DateTimeOffset? ResetsAt) : ChatEvent(SessionId);
 
 /// <summary>
-/// The background subagent that the lead's Agent call <paramref name="ToolUseId"/> started ended with claude's
-/// <paramref name="Status"/> (completed, failed, stopped, killed; row-state decision).
+/// The background subagent or command that the lead's call <paramref name="ToolUseId"/> started, or the subagent that its
+/// message woke, ended with claude's <paramref name="Status"/> (completed, failed, stopped, killed; row-state,
+/// lead-command-row decisions). A subagent that waits for its own command has not ended (agent-row-end decision).
 /// </summary>
 public sealed record SubagentEnded(Guid SessionId, string ToolUseId, string Status) : ChatEvent(SessionId);
 
@@ -122,8 +123,8 @@ public sealed record BackgroundCommandsChanged(Guid SessionId, IReadOnlyList<Bac
 }
 
 /// <summary>
-/// The session's running background subagents changed; <paramref name="Running"/> is the whole list, oldest first, and
-/// empty when none runs any more (stream-lines decision).
+/// The session's running background subagents changed; <paramref name="Running"/> is the whole list, also the ones that
+/// wait for a command, oldest first, and empty when none runs any more (stream-lines, waiting-source decisions).
 /// </summary>
 public sealed record SubagentsChanged(Guid SessionId, IReadOnlyList<RunningSubagent> Running) : ChatEvent(SessionId)
 {
