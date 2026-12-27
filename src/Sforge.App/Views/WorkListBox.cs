@@ -202,6 +202,12 @@ public class WorkListBox : ListBox
         Select();
         if (held is not null)
         {
+            // The row of a new task goes when its workspace has one: that is the same row for the developer.
+            if (!holders.Contains(held))
+            {
+                held = holders.Find(h => h.Row is WorkspaceRowViewModel { FormerAutomationId: { } former } && former == held.Row.AutomationId) ?? held;
+            }
+
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => RestoreFocus(held, at));
         }
     }

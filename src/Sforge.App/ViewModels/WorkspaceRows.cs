@@ -99,6 +99,12 @@ public sealed record RepositoryChoice(string Key, string Path)
 /// <summary>The row of a workspace.</summary>
 public sealed record WorkspaceRowViewModel(string Id, string Type, bool ShowTerminal, string TerminalText, string PhaseText) : WorkRowView
 {
+    /// <summary>The row of the new task that created the workspace, which this one took the place of; null without one.</summary>
+    public string? FormerAutomationId => NewTask is { } task ? "PendingRow-" + Key[..^Id.Length] + task.ToString("D") : null;
+
+    /// <summary>The session of that new task.</summary>
+    public Guid? NewTask { get; init; }
+
     /// <summary>True when the workspace's app session ended on its own.</summary>
     public bool IsFailed => StateKey == "failed";
 

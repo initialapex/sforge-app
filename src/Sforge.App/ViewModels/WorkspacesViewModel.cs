@@ -650,6 +650,7 @@ public partial class WorkspacesViewModel : ObservableObject
                 Title = workspace.Title,
                 Target = target,
                 ChatTarget = new WorkspaceChatTarget(folder, workspace.Id),
+                NewTask = state.Sessions.LastOrDefault(s => s.IsNewTask && s.WorkspaceId == workspace.Id && state.Owns(s))?.SessionId,
                 TimeText = active is { } at ? _localizer.Format("workspaces.updated", Ago(at)) : null,
                 ShortTimeText = active is { } seen ? Ago(seen) : null,
             },
