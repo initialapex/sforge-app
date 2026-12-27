@@ -118,7 +118,8 @@ public partial class AppWindowViewModel
         }
     }
 
-    private async Task SwitchAsync(string repository, OpenTarget? target)
+    /// <param name="from">The page that asks: once another one shows, the developer has gone on, and nothing opens.</param>
+    private async Task SwitchAsync(string repository, OpenTarget? target, object? from = null)
     {
         if (Group is not { } group || group.Folders.FirstOrDefault(f => IsSame(f, repository)) is not { } folder)
         {
@@ -139,12 +140,12 @@ public partial class AppWindowViewModel
             return;
         }
 
-        await GoToAsync(folder, target).ConfigureAwait(true);
+        await GoToAsync(folder, target, from).ConfigureAwait(true);
     }
 
     // Enters the repository, at once when its check is known to be fine, otherwise after a check. What the developer picked in
     // the list shows also when something is left to fix there: only the environment button warns (repo-check decision).
-    private async Task GoToAsync(string folder, OpenTarget? target)
+    private async Task GoToAsync(string folder, OpenTarget? target, object? from = null)
     {
         var opening = ++_opening;
         var known = _groupChecks.GetValueOrDefault(folder);
@@ -167,7 +168,7 @@ public partial class AppWindowViewModel
             }
 
             await known.Run.ConfigureAwait(true);
-            if (opening != _opening)
+            if (opening != _opening || !IsStillAt(from))
             {
                 return;
             }
@@ -388,7 +389,7 @@ public partial class AppWindowViewModel
 
         if (Shell.Home is { } home)
         {
-            home.OpenRequested += (_, target) => _ = OpenAsync(target);
+            home.OpenRequested += (_, target) => _ = OpenAsync(target, home);
         }
     }
 
@@ -400,17 +401,25 @@ public partial class AppWindowViewModel
         RequestTitleFocus(target, list.Detail?.WaitCard.Item?.Matter ?? "banner");
     }
 
-    // Opens the target as a click on its row does.
-    private Task OpenAsync(OpenTarget target)
+    // Opens the target as a click on its row does; what a page asked for only while that page shows. A start takes a moment,
+    // and its row is in the list anyway.
+    private Task OpenAsync(OpenTarget target, object? from = null)
     {
+        if (!IsStillAt(from))
+        {
+            return Task.CompletedTask;
+        }
+
         if (Group is not null)
         {
-            return SwitchAsync(target.Repository, target);
+            return SwitchAsync(target.Repository, target, from);
         }
 
         ShowTarget(target);
         return Task.CompletedTask;
     }
+
+    private bool IsStillAt(object? page) => page is null || (IsShellVisible && ReferenceEquals(Shell.CurrentViewModel, page));
 
     private void ShowGroupEditor(RepositoryGroup? group)
     {

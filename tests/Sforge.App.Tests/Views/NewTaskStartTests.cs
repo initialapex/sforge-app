@@ -111,4 +111,47 @@ public sealed class NewTaskStartTests
         Assert.True(b.IsSelected("WorkspaceRow-app-w1"));
         Assert.False(b.Shows("WorkspaceRow-app-w2"));
     });
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("app")]
+    [InlineData("tools")]
+    [Trait("AC", "home.start")]
+    public void AStartThatEndsAfterTheDeveloperWentOn_LeavesThemWhereTheyAre(string? repository)
+    {
+        void Test(AppBench b)
+        {
+            var gate = new TaskCompletionSource();
+            b.Hub.Changed += (_, _) => b.Claudes.ForEach(c => c.NextGate = gate);
+            b.WaitFor("HomePage");
+            if (repository is not null)
+            {
+                b.Pick("NewTaskRepoComboBox", repository);
+            }
+
+            b.Type("NewTaskBox", Request);
+            b.Click("NewTaskStart");
+            Assert.False(b.IsEnabled("NewTaskBox"));
+            b.Click("NavNotes");
+
+            gate.SetResult();
+            ViewHost.Drain();
+
+            Assert.True(b.IsSelected("NavNotes"));
+            Assert.Equal("app", b.Repository);
+            b.Click("NavWorkspaces");
+            Assert.True(b.Shows($"PendingRow-{(repository is null ? string.Empty : repository + "-")}{Assert.Single(b.Claudes).SessionId:D}"));
+            b.Click("NewTaskButton");
+            Assert.Equal(string.Empty, b.Typed("NewTaskBox"));
+        }
+
+        if (repository is null)
+        {
+            Alone(_ => { }, Test);
+        }
+        else
+        {
+            InGroup(_ => { }, Test);
+        }
+    }
 }
