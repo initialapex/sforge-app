@@ -104,8 +104,10 @@ public static class WorkRows
     // Place is where the row's matter stands in its section of the inbox; the rows of one place are the latest first.
     private static IEnumerable<(WorkRow Row, int Place, DateTimeOffset At)> Placed(HubState state)
     {
+        // The developer took a new task off the list when its agent had failed: only its chat still says so (pending-remove).
         var items = InboxBuilder.Build(state).Sections
             .SelectMany(section => section.Items.Select((item, place) => (section.Key, Item: item, Place: place)))
+            .Where(i => i.Item is not FailedSessionItem { Session: { WorkspaceId: null, HiddenFromPending: true } })
             .ToList();
         var taken = new HashSet<InboxItem>(ReferenceEqualityComparer.Instance);
 
