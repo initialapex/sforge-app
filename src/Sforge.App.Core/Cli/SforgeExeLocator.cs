@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
+using Sforge.App.Core.Hub;
 using Sforge.App.Core.Processes;
 
 namespace Sforge.App.Core.Cli;
@@ -16,7 +18,24 @@ public sealed class SforgeExeLocator(IProcessRunner runner, Func<string, bool> f
     private static readonly TimeSpan GitTimeout = TimeSpan.FromSeconds(20);
     private static readonly TimeSpan PluginListTimeout = TimeSpan.FromSeconds(60);
 
+    // What was found last for each folder; null when nothing was.
+    private readonly ConcurrentDictionary<string, string?> _found = new(RepositoryPaths.Comparer);
+
+    /// <summary>The exe that the last search for the folder found, when it still exists; null before the first one.</summary>
+    public string? Known(string folder) => Existing(_found.GetValueOrDefault(folder));
+
     public async Task<ExeLocation> LocateAsync(string? option, string? folder, CancellationToken cancellationToken = default)
+    {
+        var location = await SearchAsync(option, folder, cancellationToken).ConfigureAwait(false);
+        if (!string.IsNullOrWhiteSpace(folder))
+        {
+            _found[folder] = location.Path;
+        }
+
+        return location;
+    }
+
+    private async Task<ExeLocation> SearchAsync(string? option, string? folder, CancellationToken cancellationToken)
     {
         var looked = new List<string>();
         if (!string.IsNullOrWhiteSpace(option))

@@ -118,8 +118,7 @@ public partial class AppWindowViewModel
         }
     }
 
-    /// <param name="from">The page that asks: once another one shows, the developer has gone on, and nothing opens.</param>
-    private async Task SwitchAsync(string repository, OpenTarget? target, object? from = null)
+    private async Task SwitchAsync(string repository, OpenTarget? target)
     {
         if (Group is not { } group || group.Folders.FirstOrDefault(f => IsSame(f, repository)) is not { } folder)
         {
@@ -140,12 +139,12 @@ public partial class AppWindowViewModel
             return;
         }
 
-        await GoToAsync(folder, target, from).ConfigureAwait(true);
+        await GoToAsync(folder, target).ConfigureAwait(true);
     }
 
     // Enters the repository, at once when its check is known to be fine, otherwise after a check. What the developer picked in
-    // the list shows also when something is left to fix there: only the environment button warns (repo-check decision).
-    private async Task GoToAsync(string folder, OpenTarget? target, object? from = null)
+    // the list shows at once in any case: the check goes on, and only the environment button warns (repo-check decision).
+    private async Task GoToAsync(string folder, OpenTarget? target)
     {
         var opening = ++_opening;
         var known = _groupChecks.GetValueOrDefault(folder);
@@ -153,34 +152,60 @@ public partial class AppWindowViewModel
         if (known is not { IsAccepted: true } || IsUnreadable(folder))
         {
             known = known is { Run.IsCompleted: false } ? known : StartCheck(folder);
-            known.Target = target;
-            var check = known.Check;
-
-            // The first repository has no page to stay on while its check runs.
-            if (_isInGroup && showsCheck)
+            if (showsCheck && !await PassesCheckAsync(known, target, opening).ConfigureAwait(true))
             {
-                await Task.WhenAny(known.Run, Task.Delay(QuietCheck)).ConfigureAwait(true);
-            }
-
-            if (showsCheck && opening == _opening && !known.Run.IsCompleted)
-            {
-                Page = check;
-            }
-
-            await known.Run.ConfigureAwait(true);
-            if (opening != _opening || !IsStillAt(from))
-            {
-                return;
-            }
-
-            if (showsCheck && !check.AllOk)
-            {
-                Page = check;
                 return;
             }
         }
 
         await EnterGroupAsync(known, target).ConfigureAwait(true);
+    }
+
+    // False when something is left to fix, which its page shows, or when the developer opened something else meanwhile.
+    private async Task<bool> PassesCheckAsync(GroupCheck known, OpenTarget? target, int opening)
+    {
+        known.Target = target;
+
+        // The first repository has no page to stay on while its check runs.
+        if (_isInGroup)
+        {
+            await Task.WhenAny(known.Run, Task.Delay(QuietCheck)).ConfigureAwait(true);
+        }
+
+        if (opening == _opening && !known.Run.IsCompleted)
+        {
+            Page = known.Check;
+        }
+
+        await known.Run.ConfigureAwait(true);
+        if (opening != _opening)
+        {
+            return false;
+        }
+
+        if (!known.Check.AllOk)
+        {
+            Page = known.Check;
+        }
+
+        return known.Check.AllOk;
+    }
+
+    // The repository was entered while its check runs: the title bar says then what it found, and what ran another exe until
+    // then takes the one of the check.
+    private async Task FollowCheckAsync(GroupCheck known, string? exe)
+    {
+        await known.Run.ConfigureAwait(true);
+        if (!IsWorkOpen || _check != known.Check)
+        {
+            return;
+        }
+
+        ShowEnvironmentOf(known.Check);
+        if (known.Check.ExePath is { } found && found != exe)
+        {
+            UseExe(known.Check);
+        }
     }
 
     // Back from a repository that is not ready: the one before is still the current one.
@@ -212,6 +237,11 @@ public partial class AppWindowViewModel
 
         // Opening shows the start page once the hub has the whole group.
         Enter(known.Check);
+        if (!known.Run.IsCompleted)
+        {
+            _ = FollowCheckAsync(known, known.Check.ExePath);
+        }
+
         StoreLast(folder);
         await HubAtAsync(folder).ConfigureAwait(true);
         if (opening != _opening)
@@ -417,7 +447,7 @@ public partial class AppWindowViewModel
 
         if (Group is not null)
         {
-            return SwitchAsync(target.Repository, target, from);
+            return SwitchAsync(target.Repository, target);
         }
 
         ShowTarget(target);

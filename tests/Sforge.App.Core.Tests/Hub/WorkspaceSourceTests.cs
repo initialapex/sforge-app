@@ -68,6 +68,22 @@ public sealed class WorkspaceSourceTests : IDisposable
         Assert.Equal([PathA, PathB], paths);
     }
 
+    // The environment check that finds the exe still runs.
+    [Fact]
+    public async Task Open_WithoutAnExe_ReadsNothing_UntilItIsOpenedWithOne()
+    {
+        await _source.OpenAsync(Repo, string.Empty);
+        await _source.RefreshAsync();
+
+        Assert.Empty(_runner.Requests);
+        Assert.Equal((Repo, false, null), (_hub.State.RepositoryPath, _hub.State.Refreshing, _hub.State.Error));
+
+        await _source.OpenAsync(Repo, Exe);
+
+        Assert.Equal(Exe, Assert.Single(_runner.Requests).FileName);
+        Assert.True(_hub.State.Loaded);
+    }
+
     [Fact]
     [Trait("AC", "workspaces.refresh-triggers")]
     public async Task FileEventBurst_RunsOnce_300msAfterTheLastEvent()

@@ -48,6 +48,22 @@ public class SforgeExeLocatorTests
         Assert.Equal(Option, found.Path);
     }
 
+    // An app that opens a repository again must not wait for git and claude.
+    [Fact]
+    public async Task TheExeFoundLast_IsKnownPerFolder_WhileItExists()
+    {
+        _files.UnionWith([Recorded, Plugin]);
+        var locator = Locator;
+        Assert.Null(locator.Known(Folder));
+
+        var found = await locator.LocateAsync(null, Folder);
+
+        Assert.Equal(found.Path, locator.Known(Folder.ToUpperInvariant()));
+        Assert.Null(locator.Known(@"C:\work\other"));
+        _files.Clear();
+        Assert.Null(locator.Known(Folder));
+    }
+
     [Fact]
     [Trait("AC", "cli.exe-locator")]
     public async Task NoOption_TakesTheRepositorysConfigValue()

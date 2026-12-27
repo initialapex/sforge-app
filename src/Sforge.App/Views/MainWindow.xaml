@@ -421,6 +421,9 @@
                                     <DataTrigger Binding="{Binding EnvironmentNeedsAttention}" Value="True">
                                         <Setter Property="Kind" Value="Wrench" />
                                     </DataTrigger>
+                                    <DataTrigger Binding="{Binding IsEnvironmentChecking}" Value="True">
+                                        <Setter Property="Kind" Value="TimerSand" />
+                                    </DataTrigger>
                                 </Style.Triggers>
                             </Style>
                         </materialDesign:PackIcon.Style>
