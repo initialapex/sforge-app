@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Sforge.App.Core.Chat;
 
 namespace Sforge.App.Core.Hub;
 
@@ -91,5 +92,149 @@ public sealed record AgentStage(StageAgent? Lead, ImmutableList<StageAgent> Agen
     /// the ones that ended.
     /// </summary>
     public static AgentStage Of(HubState state, WorkspaceInfo workspace, DateTimeOffset now, TimeSpan quietAfter) =>
-        throw new NotImplementedException();
+        new Builder(state, workspace, now, quietAfter).Build();
+
+    private sealed class Builder(HubState state, WorkspaceInfo workspace, DateTimeOffset now, TimeSpan quietAfter)
+    {
+        public AgentStage Build()
+        {
+            ArgumentNullException.ThrowIfNull(state);
+            ArgumentNullException.ThrowIfNull(workspace);
+            var agents = new List<StageAgent>();
+            StageAgent? lead = null;
+            if (WorkspaceSessions.Find(state, workspace.Id) is { } session)
+            {
+                var transcript = state.Transcripts.GetValueOrDefault(session.SessionId);
+                var asks = state.Permissions.Where(p => p.Ask.SessionId == session.SessionId).Select(p => p.Ask.ToolUseId).ToList();
+                var runs = transcript?.Agents ?? [];
+                var asking = runs.Where(r => asks.Exists(call => IsCallOf(r, call))).ToHashSet();
+                lead = Lead(session, transcript, asks.Exists(call => !asking.Any(r => IsCallOf(r, call))));
+                agents.AddRange(runs.Select(r => Agent(r, StateOf(r, asking.Contains(r)))));
+            }
+
+            foreach (var listed in (workspace.Sessions ?? Enumerable.Empty<ListedSession>())
+                .Where(s => !string.IsNullOrEmpty(s.Id) && WorkspaceSessions.IsTerminals(state, workspace.Id, s)))
+            {
+                var transcript = state.ReadTranscripts.GetValueOrDefault(listed.Id!);
+                agents.Add(Listed(listed, transcript));
+                if (transcript is not null)
+                {
+                    agents.AddRange(AgentsOf(listed, transcript));
+                }
+            }
+
+            // The sort is stable: of those that started at the same time, the one that started the other is before it.
+            return new(lead, [.. agents.OrderBy(a => a.StartedAt ?? DateTimeOffset.MaxValue)]);
+        }
+
+        private static bool IsCallOf(AgentRun run, string? toolUseId) =>
+            toolUseId is not null && run.Conversation.Entries.Exists(e => e is ToolCallEntry t && t.ToolUseId == toolUseId);
+
+        private StageAgent Lead(AgentSessionInfo session, Transcript? transcript, bool isAsking)
+        {
+            var isAlone = transcript?.Agents.Exists(r => r.End is null) != true;
+            var waits = transcript is { TurnRunning: false } && transcript.Agents.Exists(r => r.End is null)
+                && transcript.Agents.TrueForAll(r => r.End is not null || r.IsCommand);
+            var state = session.State == AgentSessionState.Failed ? StageAgentState.Failed
+                : isAsking ? StageAgentState.NeedsYou
+                : waits ? StageAgentState.WaitsForCommand
+                : transcript?.TurnRunning != true ? StageAgentState.Idle
+
+                // While others work it may be waiting for them.
+                : isAlone && IsQuiet(transcript.LastActionAt) ? StageAgentState.Quiet
+                : StageAgentState.Working;
+            return Talker(LeadId, StageAgentKind.Lead, "lead", state, transcript) with
+            {
+                WaitsSince = waits ? transcript!.Entries.FindLast(e => e is TurnEndEntry)?.At : null,
+            };
+        }
+
+        private StageAgent Listed(ListedSession listed, Transcript? transcript)
+        {
+            var stoppedAt = WorkspaceSessions.StoppedAt(state, listed);
+            var agentState = stoppedAt is not null ? StageAgentState.StoppedByDeveloper
+                : listed.Activity == AgentActivity.Waiting ? StageAgentState.NeedsYou
+                : listed.Activity == AgentActivity.Idle ? StageAgentState.Idle
+                : IsQuiet(transcript?.LastActionAt) ? StageAgentState.Quiet
+                : StageAgentState.Working;
+            var isLead = listed.Role is null or "lead";
+            return Talker(listed.Id!, isLead ? StageAgentKind.Terminal : StageAgentKind.Role, listed.Role ?? "lead", agentState, transcript) with
+            {
+                EndedAt = stoppedAt,
+                ListedSessionId = listed.Id,
+            };
+        }
+
+        // One that gets messages: its turn began with the last one, and what it said before that was about something else.
+        private static StageAgent Talker(string id, StageAgentKind kind, string name, StageAgentState agentState, Transcript? transcript)
+        {
+            var entries = transcript?.Entries ?? [];
+            var message = entries.FindLastIndex(e => e is DeveloperMessage);
+            var said = entries.FindLastIndex(IsText);
+            return new(id, kind, name, message < 0 ? string.Empty : FirstLine(((DeveloperMessage)entries[message]).Text), agentState)
+            {
+                StartedAt = message < 0 ? null : entries[message].At,
+                LastActionAt = transcript?.LastActionAt,
+                LastText = said > message ? ((AgentMessage)entries[said]).Text : null,
+            };
+        }
+
+        // Claude Code does not write how the agents of a session end that ends itself: without a turn of the session the
+        // ones it waited for are over, and a background one that writes nothing any more is taken as gone with it.
+        private IEnumerable<StageAgent> AgentsOf(ListedSession listed, Transcript transcript)
+        {
+            var isAtWork = WorkspaceSessions.ActivityOf(state, listed) != AgentActivity.Idle;
+            var isStopped = WorkspaceSessions.StoppedAt(state, listed) is not null;
+            var running = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var run in transcript.Agents)
+            {
+                var runs = run.End is null && !isStopped
+                    && (run.IsBackground ? isAtWork || now - run.LastActionAt < ClaudeSubagents.StaleAfter
+                        : run.Parent is { } parent ? running.Contains(parent)
+                        : isAtWork);
+                if (runs)
+                {
+                    running.Add(run.ToolUseId);
+                }
+
+                var agentState = run.End is null && !runs ? StageAgentState.Stopped : StateOf(run, isAsking: false);
+                yield return Agent(run, agentState) with { Parent = run.Parent ?? listed.Id, ListedSessionId = listed.Id };
+            }
+        }
+
+        private static StageAgent Agent(AgentRun run, StageAgentState agentState) => new(
+            run.ToolUseId,
+            run.IsCommand ? StageAgentKind.Command : StageAgentKind.Subagent,
+            run.Name[(run.Name.LastIndexOf(':') + 1)..],
+            run.Task,
+            agentState)
+        {
+            Parent = run.Parent,
+            StartedAt = run.StartedAt,
+            LastActionAt = run.LastActionAt,
+            WaitsSince = run.WaitsSince,
+            EndedAt = run.EndedAt,
+            LastText = (run.Conversation.Entries.FindLast(IsText) as AgentMessage)?.Text,
+            TaskId = run.TaskId,
+        };
+
+        private StageAgentState StateOf(AgentRun run, bool isAsking) => run.End switch
+        {
+            AgentRunEnd.Done => StageAgentState.Done,
+            AgentRunEnd.Failed => StageAgentState.Failed,
+            AgentRunEnd.Stopped => StageAgentState.Stopped,
+            AgentRunEnd.StoppedByDeveloper => StageAgentState.StoppedByDeveloper,
+            _ => isAsking ? StageAgentState.NeedsYou
+                : run.WaitsFor is not null ? StageAgentState.WaitsForCommand
+                : !run.IsCommand && IsQuiet(run.LastActionAt) ? StageAgentState.Quiet
+                : StageAgentState.Working,
+        };
+
+        private bool IsQuiet(DateTimeOffset? lastActionAt) => now - lastActionAt >= quietAfter;
+
+        // A text that still grows is said when it is whole.
+        private static bool IsText(TranscriptEntry entry) => entry is AgentMessage { IsComplete: true } said && !string.IsNullOrWhiteSpace(said.Text);
+
+        private static string FirstLine(string text) => text.Trim().Split('\n')[0].TrimEnd();
+    }
 }
