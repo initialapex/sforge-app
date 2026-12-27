@@ -128,10 +128,31 @@
         </Style>
 
         <!-- 開啟 and 對話: the one that shows beside the list is filled. Tab goes from row to row; → goes to them. -->
+        <!-- The outlined button of the toolkit loses its fill under the pointer, and with it its text: this one is only tinted. -->
         <Style x:Key="RowButton" TargetType="Button" BasedOn="{StaticResource MaterialDesignOutlinedButton}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="3">
+                            <Grid>
+                                <Border x:Name="Hover" Background="{TemplateBinding Foreground}" CornerRadius="2" Opacity="0" />
+                                <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Hover" Property="Opacity" Value="0.12" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Hover" Property="Opacity" Value="0.24" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
             <Setter Property="Height" Value="26" />
             <Setter Property="MinWidth" Value="0" />
-            <Setter Property="Padding" Value="9,0" />
+            <Setter Property="Padding" Value="8,0" />
             <Setter Property="Margin" Value="4,0,0,0" />
             <Setter Property="FontSize" Value="12" />
             <Setter Property="FontWeight" Value="Normal" />
