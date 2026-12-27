@@ -3,6 +3,8 @@ using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using MaterialDesignThemes.Wpf;
 using Microsoft.Win32;
 
@@ -168,6 +170,71 @@ public sealed class ClipboardService : IClipboardService
         {
             return false;
         }
+    }
+}
+
+/// <summary>What Ctrl+V takes, from the Windows clipboard; a picture is encoded as PNG here.</summary>
+public sealed class ClipboardReader : IClipboardReader
+{
+    // The name list that programs give for files which exist only inside them, such as an attachment of a mail.
+    private const string VirtualFiles = "FileGroupDescriptorW";
+
+    public ClipboardContent? Read()
+    {
+        try
+        {
+            if (Clipboard.GetDataObject() is not { } data)
+            {
+                return new ClipboardContent();
+            }
+
+            // Excel and Word offer text and a picture of it: the text is what they mean (text-and-picture).
+            if (data.GetDataPresent(DataFormats.UnicodeText) || data.GetDataPresent(DataFormats.Text))
+            {
+                return new ClipboardContent { HasText = true };
+            }
+
+            if (data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } files)
+            {
+                return new ClipboardContent { Paths = files };
+            }
+
+            if (data.GetDataPresent(VirtualFiles))
+            {
+                return new ClipboardContent { HasFilesWithoutPath = true };
+            }
+
+            return new ClipboardContent { Image = Picture(data) };
+        }
+        catch (Exception e) when (e is ExternalException or IOException or NotSupportedException or ArgumentException or InvalidOperationException or OutOfMemoryException)
+        {
+            return null;
+        }
+    }
+
+    // The PNG that a browser or a screenshot tool offers keeps its transparency; WPF's own bitmap loses it.
+    private static ClipboardImage? Picture(IDataObject data)
+    {
+        if (data.GetData("PNG") is Stream { Length: > 0 } png)
+        {
+            using var copy = new MemoryStream();
+            png.CopyTo(copy);
+            copy.Position = 0;
+            var frame = BitmapFrame.Create(copy, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
+            return new ClipboardImage(copy.ToArray(), frame.PixelWidth, frame.PixelHeight);
+        }
+
+        if (Clipboard.GetImage() is not { } image)
+        {
+            return null;
+        }
+
+        var encoder = new PngBitmapEncoder();
+        // A screenshot's bitmap leaves its alpha byte at 0, which would make every point invisible.
+        encoder.Frames.Add(BitmapFrame.Create(new FormatConvertedBitmap(image, PixelFormats.Bgr24, null, 0)));
+        using var encoded = new MemoryStream();
+        encoder.Save(encoded);
+        return new ClipboardImage(encoded.ToArray(), image.PixelWidth, image.PixelHeight);
     }
 }
 

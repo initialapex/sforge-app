@@ -21,6 +21,8 @@
             <ResourceDictionary Source="WorkRows.xaml" />
         </ResourceDictionary.MergedDictionaries>
 
+        <views:HalfConverter x:Key="Half" />
+
         <!-- A container UI Automation can see (a Grid or StackPanel has no automation peer), drawing only its content. -->
         <Style x:Key="AutomationGroup" TargetType="GroupBox">
             <Setter Property="Focusable" Value="False" />
@@ -614,7 +616,7 @@
                                    Visibility="{Binding DataContext.ShowsContent, RelativeSource={RelativeSource AncestorType=views:WorkspacesView}, Converter={StaticResource BooleanToVisibilityConverter}}" />
 
         <!-- The chat, below the same header (chat-place decision). -->
-        <DockPanel Grid.Column="1" Visibility="{Binding ShowsChat, Converter={StaticResource BooleanToVisibilityConverter}}">
+        <DockPanel x:Name="ChatArea" Grid.Column="1" Visibility="{Binding ShowsChat, Converter={StaticResource BooleanToVisibilityConverter}}">
             <GroupBox DockPanel.Dock="Top" Style="{StaticResource AutomationGroup}" AutomationProperties.AutomationId="DetailHeader" AutomationProperties.Name="{Binding ChatTitle}">
                 <Border BorderBrush="{DynamicResource App.Brush.Line}" BorderThickness="0,0,0,1" Padding="24,10,24,8">
                     <StackPanel>
@@ -663,6 +665,9 @@
                     </Style>
                 </TextBlock.Style>
             </TextBlock>
+            <views:MessageBoxView x:Name="ChatBox" DockPanel.Dock="Bottom" DataContext="{Binding ChatSide.Box}"
+                                  TextMaxHeight="{Binding ActualHeight, ElementName=ChatArea, Converter={StaticResource Half}}"
+                                  Visibility="{Binding DataContext.ChatSide.HasBox, ElementName=ChatArea, Converter={StaticResource BooleanToVisibilityConverter}}" />
             <web:BridgedWebView x:Name="ChatPage" DataContext="{Binding ChatSide}" Source="{Binding Source}" Client="{Binding}" Style="{StaticResource App.WebPageUnderDialog}"
                                 AutomationProperties.AutomationId="ChatWebView" />
         </DockPanel>

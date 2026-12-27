@@ -52,14 +52,14 @@ public sealed class VisitingChatPlacesTests : IDisposable
     public void StartingAnotherAgentHere_Warns_AndNamesTheAppsChat()
     {
         _h.Panel.ShowToStart(B);
-        AssertNamesTheChat(_h.Header.Composer!.Warning);
+        AssertNamesTheChat(_h.Panel.Box.Warning);
 
-        _h.Page.Receive(new SendMessage(B, "go"));
+        _h.Panel.Box.Send("go");
 
         Assert.Empty(_h.Conversations.Sent);
-        AssertNamesTheChat(Assert.Single(_h.Page.Posted.OfType<ConfirmStartMessage>()).Question);
+        AssertNamesTheChat(_h.Panel.Box.Question);
 
-        _h.Page.Receive(new SendMessage(B, "go", Confirmed: true));
+        _h.Panel.Box.ConfirmCommand.Execute(null);
 
         Assert.Equal([(B, "go")], _h.Conversations.Sent);
     }

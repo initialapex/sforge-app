@@ -53,6 +53,49 @@ public sealed class NoBreakShortcutConverter : IValueConverter
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
 }
 
+/// <summary>
+/// A file name for a narrow card: a long one is shortened in the middle, so its beginning and its extension show. A Chinese
+/// character is as wide as two Latin ones.
+/// </summary>
+public sealed class ShortFileNameConverter : IValueConverter
+{
+    private const int Room = 14;
+
+    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        if (value is not string name || WidthOf(name) <= Room)
+        {
+            return value;
+        }
+
+        var extension = Path.GetExtension(name);
+        var stem = name[..^extension.Length];
+        if (stem.Length < 3 || WidthOf(extension) > Room / 2)
+        {
+            return name;
+        }
+
+        var end = stem[^1] + extension;
+        var room = Room - 1 - WidthOf(end);
+        var head = string.Concat(stem.TakeWhile(c => (room -= WidthOf(c)) >= 0));
+        return head + "…" + end;
+    }
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+
+    private static int WidthOf(string text) => text.Sum(WidthOf);
+
+    private static int WidthOf(char letter) => letter < 0x1100 ? 1 : 2;
+}
+
+/// <summary>Half of a height, for a text that grows until half of the page.</summary>
+public sealed class HalfConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) => value is double and > 0 and var height ? height / 2 : double.PositiveInfinity;
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
 /// <summary>A zero-based index (ItemsControl.AlternationIndex) as the one-based number people count with.</summary>
 public sealed class OrdinalConverter : IValueConverter
 {

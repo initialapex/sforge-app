@@ -1,8 +1,7 @@
 // @ts-check
 // The agent conversation of a workspace (the chat panel) or of a chat (the 對話 page). The app sends what to show;
-// the page keeps only what is expanded, the typed texts, and the scroll position.
+// the page keeps only what is expanded, and the scroll position. The message box under it is the app's.
 import { connect, send, t } from '../shared/bridge.js';
-import { focusComposer, initComposer, keyOfHeader, onConfirmStart, onSendResult, showComposer } from './composer.js';
 import { clearCopyResult, onCopyResult } from './copy.js';
 import { byId, create, createButton, setText, showText } from './dom.js';
 import { createEntry, keyOf, refreshTimes } from './entries.js';
@@ -17,8 +16,6 @@ const stream = byId('stream');
 const notice = byId('notice');
 const typing = byId('typing');
 const stop = byId('stop');
-const form = byId('composer');
-const newChat = byId('new');
 const wsChip = /** @type {HTMLButtonElement} */ (byId('ws-chip'));
 const readOnly = byId('readonly');
 
@@ -27,6 +24,22 @@ const entries = new Map();
 
 /** @type {HeaderView | null} */
 let header = null;
+
+/**
+ * The key of the shown conversation: the header's conversation, else its workspace (beside the workspace list).
+ * @param {HeaderView | null} header
+ * @returns {string | null}
+ */
+function keyOfHeader(header) {
+  return header?.conversation ?? header?.workspaceId ?? null;
+}
+
+// What had the focus here is gone: the keyboard goes to the message box, but only from this page.
+function focusBox() {
+  if (document.hasFocus()) {
+    send({ type: 'focus-box' });
+  }
+}
 
 // ---------- scroll ----------
 
@@ -170,24 +183,12 @@ function placeFailureActions() {
   }
 }
 
-// The new-chat prompt takes the place of the conversation, with the composer in it.
-/** @param {boolean} isNew */
-function showNew(isNew) {
-  newChat.hidden = !isNew;
-  stream.hidden = isNew;
-  if (isNew && form.parentElement !== byId('new-slot')) {
-    byId('new-slot').append(form);
-  } else if (!isNew && form.previousElementSibling !== newChat) {
-    newChat.after(form);
-  }
-  document.body.classList.toggle('new', isNew);
-}
-
 // ---------- content ----------
 
 /** @param {HeaderView} next */
 function showHeader(next) {
   header = next;
+  // The app's new-chat prompt stands in the page's place.
   const isNew = next.page?.isNew === true;
   byId('head').hidden = !keyOfHeader(next) || isNew;
   const title = byId('title');
@@ -202,18 +203,17 @@ function showHeader(next) {
   typing.hidden = next.stateKey !== 'working' || isNew;
   // Who works: null is the lead agent, a text names a background subagent (typing-subagent).
   setText(typing, next.typingText ?? t('chat.typing'));
-  showNew(isNew);
-  showComposer(next);
+  stream.hidden = isNew;
   readOnly.hidden = next.page?.isReadOnly !== true;
   if (!next.canStop && document.activeElement === stop) {
-    focusComposer();
+    focusBox();
   }
   stop.hidden = !next.canStop;
   showWorkspace(next.page?.workspace);
   showNotice();
 }
 
-// In place of the conversation while it is empty, above the composer otherwise.
+// In place of the conversation while it is empty, below it otherwise.
 function showNotice() {
   const isEmpty = entries.size === 0;
   if (isEmpty) {
@@ -259,7 +259,7 @@ function showEntry(view) {
     if (target) {
       target.focus();
     } else {
-      focusComposer();
+      focusBox();
     }
   }
   return false;
@@ -311,14 +311,10 @@ function showConversation(nextHeader, views) {
   showHeader(nextHeader);
 }
 
-/** @param {'none' | 'permission' | 'end' | 'composer'} target */
+/** @param {'none' | 'permission' | 'end'} target */
 function focusOn(target) {
   if (target === 'end') {
     goToEnd();
-  }
-  if (target === 'composer') {
-    focusComposer();
-    return;
   }
   // A waiting permission card or question card, whichever comes first; one whose answer was refused waits for nothing.
   const card = target === 'permission'
@@ -367,14 +363,11 @@ connect(
   () => {
     setText(byId('role'), t('chat.role.lead'));
     setText(stop, t('chat.stop'));
-    setText(byId('new-title'), t('chat.new.title'));
-    setText(byId('new-intro'), t('chat.new.intro'));
     setText(wsGo, t('chat.workspace.go'));
     setText(retryButton, t('chat.retry'));
     setText(dismissButton, t('inbox.failed.dismiss'));
     setText(byId('readonly-text'), t('chat.readOnly.note'));
     setText(byId('readonly-new'), t('chat.readOnly.new'));
-    initComposer();
   },
   (message) => {
     readPinned();
@@ -402,12 +395,6 @@ connect(
       }
       case 'focus':
         focusOn(message.target);
-        break;
-      case 'send-result':
-        onSendResult(message.conversation ?? message.workspaceId ?? '', message.sent);
-        break;
-      case 'confirm-start':
-        onConfirmStart(message.conversation ?? message.workspaceId ?? '', message.question);
         break;
     }
     placeFailureActions();

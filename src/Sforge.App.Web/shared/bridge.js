@@ -39,28 +39,22 @@
  * all of its kept output in `detail`, or `noOutputText`.
  * @typedef {{ id: number, kind: EntryKind, text: string, detail?: string | null, result?: string | null, tone?: 'busy' | 'good' | 'bad' | null, at?: string | null, permission?: PermissionView | null, dataId?: string | null, ask?: AskView | null, argument?: string | null, isCommand: boolean, isDetailCut: boolean, lastLine?: string | null, noOutputText?: string | null }} EntryView
  */
-/** @typedef {'manual' | 'acceptEdits' | 'auto'} PermissionMode */
-/** @typedef {{ mode: PermissionMode, text: string, detail: string }} PermissionModeChoice */
-/** @typedef {{ mode: PermissionMode, label: string, text: string, isSwitching: boolean, menuTitle: string, choices: PermissionModeChoice[], error?: string | null, retryText?: string | null }} PermissionModeView The permission mode button and its menu. */
-/** @typedef {{ isEnabled: boolean, placeholder: string, buttonText: string, prefill?: string | null, warning?: string | null, hint?: string | null, mode?: PermissionModeView | null }} ComposerView */
 /** @typedef {{ id: string, title: string, detail: string, isNew: boolean, afterEntry?: number | null, endedText?: string | null }} OpenedWorkspaceView `endedText` once the workspace has ended: nothing opens it any more. */
 /** @typedef {{ isNew: boolean, isChat: boolean, workspace?: OpenedWorkspaceView | null, canRetry: boolean, isReadOnly: boolean, hidesTitle?: boolean }} ChatPageView What differs between the pages that show a conversation. */
 /**
  * The head of the shown conversation. `conversation` is the key the page sends back with what it asks of it; without
  * one (the chat panel) the workspace is the key.
- * @typedef {{ workspaceId?: string | null, title?: string | null, stateKey: 'none' | 'working' | 'waiting' | 'idle' | 'failed' | 'readonly', stateText: string, canStop: boolean, notice?: string | null, composer?: ComposerView | null, conversation?: string | null, page?: ChatPageView | null, typingText?: string | null }} HeaderView
+ * @typedef {{ workspaceId?: string | null, title?: string | null, stateKey: 'none' | 'working' | 'waiting' | 'idle' | 'failed' | 'readonly', stateText: string, canStop: boolean, notice?: string | null, conversation?: string | null, page?: ChatPageView | null, typingText?: string | null }} HeaderView
  */
 
 /** @typedef {{ type: 'conversation', header: HeaderView, entries: EntryView[] }} ConversationMessage */
 /** @typedef {{ type: 'header', header: HeaderView }} HeaderMessage */
 /** @typedef {{ type: 'entry', entry: EntryView }} EntryMessage */
-/** @typedef {{ type: 'focus', target: 'none' | 'permission' | 'end' | 'composer' }} FocusMessage */
-/** @typedef {{ type: 'send-result', workspaceId?: string | null, sent: boolean, conversation?: string | null }} SendResultMessage */
-/** @typedef {{ type: 'confirm-start', workspaceId?: string | null, question: string, conversation?: string | null }} ConfirmStartMessage */
+/** @typedef {{ type: 'focus', target: 'none' | 'permission' | 'end' }} FocusMessage */
 /** @typedef {{ type: 'copy-result', id: string, copied: boolean }} CopyResultMessage Exactly one for every copy, with its id. */
-/** @typedef {ConversationMessage | HeaderMessage | EntryMessage | FocusMessage | SendResultMessage | ConfirmStartMessage | CopyResultMessage} ChatMessage */
+/** @typedef {ConversationMessage | HeaderMessage | EntryMessage | FocusMessage | CopyResultMessage} ChatMessage */
 
-/** @typedef {{ type: 'send', workspaceId: string | null, text: string, confirmed: boolean, conversation: string | null }} SendMessage */
+/** @typedef {{ type: 'focus-box' }} FocusBoxMessage What had the focus in the page is gone: the keyboard goes to the app's message box. */
 /** @typedef {{ type: 'stop', workspaceId: string | null, conversation: string | null }} StopTurnMessage */
 /** @typedef {{ type: 'answer', requestId: string, allow: boolean, reason: string | null, forSession?: boolean }} AnswerMessage */
 /** @typedef {{ type: 'deny-reason', requestId: string, reason: string }} DenyReasonMessage The reason in the box of 拒絕… changed; the app answers with the entry. */
@@ -71,16 +65,13 @@
 /** @typedef {{ type: 'dismiss-permission', requestId: string }} DismissPermissionMessage 關閉 on a card whose answer was refused. */
 /** @typedef {{ type: 'open-link', url: string }} OpenLinkMessage */
 /** @typedef {{ type: 'copy', id: string, text: string }} CopyMessage */
-/** @typedef {{ type: 'draft', text: string, conversation: string | null }} DraftMessage */
 /** @typedef {{ type: 'retry', conversation: string }} RetryMessage */
 /** @typedef {{ type: 'dismiss-failure', conversation: string }} DismissFailureMessage */
 /** @typedef {{ type: 'new-chat' }} NewChatMessage */
 /** @typedef {{ type: 'open-workspace', workspaceId: string }} OpenWorkspaceMessage */
-/** @typedef {{ type: 'permission-mode', workspaceId: string | null, mode: PermissionMode, conversation: string | null }} PermissionModeMessage */
-/** @typedef {{ type: 'permission-mode-retry', workspaceId: string | null, conversation: string | null }} PermissionModeRetryMessage */
 
 /** @typedef {InitMessage | ThemeMessage | ChatMessage} AppMessage Sent by the app. */
-/** @typedef {ReadyMessage | InitAckMessage | SendMessage | StopTurnMessage | AnswerMessage | DenyReasonMessage | AskPickMessage | AskUndoMessage | AskSendNowMessage | AskHoldMessage | DismissPermissionMessage | OpenLinkMessage | CopyMessage | DraftMessage | RetryMessage | DismissFailureMessage | NewChatMessage | OpenWorkspaceMessage | PermissionModeMessage | PermissionModeRetryMessage} PageMessage Sent by the page. */
+/** @typedef {ReadyMessage | InitAckMessage | FocusBoxMessage | StopTurnMessage | AnswerMessage | DenyReasonMessage | AskPickMessage | AskUndoMessage | AskSendNowMessage | AskHoldMessage | DismissPermissionMessage | OpenLinkMessage | CopyMessage | RetryMessage | DismissFailureMessage | NewChatMessage | OpenWorkspaceMessage} PageMessage Sent by the page. */
 
 /**
  * The WebView2 channel; undefined when the page is opened in a normal browser.

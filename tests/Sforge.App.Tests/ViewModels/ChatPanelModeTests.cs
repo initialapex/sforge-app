@@ -38,7 +38,7 @@ public sealed class ChatPanelModeTests : IDisposable
 
     private PermissionModeView Mode()
     {
-        var mode = _h.Header.Composer?.Mode;
+        var mode = _h.Panel.Box.Mode;
         Assert.NotNull(mode);
         return mode;
     }
@@ -59,9 +59,9 @@ public sealed class ChatPanelModeTests : IDisposable
         }
     }
 
-    private void Pick(PermissionMode mode) => Inline(() => _h.Page.Receive(new PermissionModeMessage(A, mode)));
+    private void Pick(PermissionMode mode) => Inline(() => _h.Panel.Box.PickModeCommand.Execute(mode));
 
-    private void Retry() => Inline(() => _h.Page.Receive(new PermissionModeRetryMessage(A)));
+    private void Retry() => Inline(() => _h.Panel.Box.RetryModeCommand.Execute(null));
 
     // claude answers the switch with success: the set completes, and the session's event reaches the hub.
     private void Switched(PermissionMode mode)

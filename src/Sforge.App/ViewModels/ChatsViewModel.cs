@@ -111,14 +111,15 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
         IWorkspaceOpener workspaces,
         INavigationService navigation,
         IClipboardService? clipboard = null,
-        QuestionDesk? desk = null)
+        QuestionDesk? desk = null,
+        MessageBoxServices? box = null)
         : this(hub, conversations, sessions, transcripts, localizer, time)
     {
         _workspaces = workspaces;
         _navigation = navigation;
 
         // After the list subscribed to the hub: the page reads the rows the list has just rebuilt.
-        Page = new ChatPageViewModel(this, theme, localizer, hub, conversations, sessions, links, time, workspaces, clipboard, desk);
+        Page = new ChatPageViewModel(this, theme, localizer, hub, conversations, sessions, links, time, workspaces, clipboard, desk, box);
     }
 
     /// <summary>The conversation of the selected row, drawn by the chat web page; null where there is no page.</summary>
@@ -163,26 +164,33 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
     public string DraftText
     {
         get => SelectedDraft?.Text ?? _unsent.PendingText;
-        set
+        set => EditDraft(value, null);
+    }
+
+    /// <summary>What the selected draft's box holds: its text, and the name of its first attachment.</summary>
+    internal void EditDraft(string text, string? attachment)
+    {
+        if (SelectedDraft is { } draft)
         {
-            if (value == DraftText)
+            if ((text, attachment) == (draft.Text, draft.Attachment))
             {
                 return;
             }
 
-            if (SelectedDraft is { } draft)
-            {
-                // Its row's title and delete follow the text.
-                draft.Text = value;
-                Build(_hub.State);
-            }
-            else
-            {
-                _unsent.PendingText = value;
-            }
-
-            OnPropertyChanged();
+            // Its row's title and delete follow.
+            (draft.Text, draft.Attachment) = (text, attachment);
+            Build(_hub.State);
         }
+        else if ((text, attachment) == (_unsent.PendingText, _unsent.PendingAttachment))
+        {
+            return;
+        }
+        else
+        {
+            (_unsent.PendingText, _unsent.PendingAttachment) = (text, attachment);
+        }
+
+        OnPropertyChanged(nameof(DraftText));
     }
 
     /// <summary>The key the next draft gets: the prompt's key while nothing is selected.</summary>
@@ -218,9 +226,7 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
         // The prompt with nothing selected (no chat yet) becomes the draft that is sent, under the key it showed.
         if (Selected is null)
         {
-            var next = AddDraft(_unsent.PendingText);
-            _unsent.PendingText = string.Empty;
-            Select(next);
+            Select(AddPendingDraft());
         }
 
         if (Selected is not { IsReadOnly: false } row)
@@ -270,18 +276,24 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
     private void NewChat()
     {
         // Text typed with nothing selected is the next draft's: it keeps that draft as a row.
-        if (Selected is null && !string.IsNullOrWhiteSpace(_unsent.PendingText))
+        if (Selected is null && !(string.IsNullOrWhiteSpace(_unsent.PendingText) && _unsent.PendingAttachment is null))
         {
-            AddDraft(_unsent.PendingText);
-            _unsent.PendingText = string.Empty;
+            AddPendingDraft();
         }
 
-        Select(_unsent.Drafts.Find(d => string.IsNullOrWhiteSpace(d.Text)) ?? AddDraft(string.Empty));
+        Select(_unsent.Drafts.Find(d => d.IsEmpty) ?? AddDraft(string.Empty, null));
     }
 
-    private DraftSlot AddDraft(string text)
+    private DraftSlot AddPendingDraft()
     {
-        var draft = new DraftSlot(_unsent.NextKey) { Text = text };
+        var draft = AddDraft(_unsent.PendingText, _unsent.PendingAttachment);
+        (_unsent.PendingText, _unsent.PendingAttachment) = (string.Empty, null);
+        return draft;
+    }
+
+    private DraftSlot AddDraft(string text, string? attachment)
+    {
+        var draft = new DraftSlot(_unsent.NextKey) { Text = text, Attachment = attachment };
         _unsent.NextKey = NewDraftKey();
         _unsent.Drafts.Insert(0, draft);
         return draft;
@@ -350,11 +362,13 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
         {
             _unsent.Drafts.RemoveAll(d => d.Key == row.Key);
             Build(_hub.State);
+            Page?.Box.Drop(row.Key);
             OnPropertyChanged(nameof(DraftText));
         }
         else if (row.CanDelete && row.SessionId is { } id)
         {
             await _conversations.DeleteChatAsync(id).ConfigureAwait(true);
+            Page?.Box.Drop(row.Key);
         }
     }
 
@@ -415,7 +429,7 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
         }
 
         if (oldValue is { IsDraft: true } && newValue?.Key != oldValue.Key
-            && _unsent.Drafts.Find(d => d.Key == oldValue.Key) is { } left && string.IsNullOrWhiteSpace(left.Text))
+            && _unsent.Drafts.Find(d => d.Key == oldValue.Key) is { IsEmpty: true } left)
         {
             _unsent.Drafts.Remove(left);
             Build(_hub.State);
@@ -586,11 +600,11 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
         };
     }
 
-    // A draft is titled with its first line; one that holds text can be deleted like a chat.
+    // A draft is titled with its first line, else with its first attachment; one that holds something can be deleted like a chat.
     private ChatRowLook DraftLook(DraftSlot draft)
     {
-        var title = FirstLine(draft.Text) ?? _localizer.Get("chats.new");
-        var hasText = !string.IsNullOrWhiteSpace(draft.Text);
+        var title = FirstLine(draft.Text) ?? draft.Attachment ?? _localizer.Get("chats.new");
+        var isKept = !draft.IsEmpty;
         return new ChatRowLook(
             draft.Key,
             null,
@@ -601,9 +615,9 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
             _localizer.Get("chats.draft"),
             string.Empty,
             null,
-            CanDelete: hasText,
-            hasText ? _localizer.Format("chats.delete.question", title) : string.Empty,
-            hasText ? _localizer.Get("chats.delete.draftNote") : string.Empty,
+            CanDelete: isKept,
+            isKept ? _localizer.Format("chats.delete.question", title) : string.Empty,
+            isKept ? _localizer.Get(draft.Attachment is null ? "chats.delete.draftNote" : "chats.delete.draftNoteWithAttachments") : string.Empty,
             IsWaiting: false,
             IsDraft: true,
             IsReadOnly: false,
@@ -665,6 +679,8 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
 
         public string PendingText { get; set; } = string.Empty;
 
+        public string? PendingAttachment { get; set; }
+
         // The chat that starts from a draft: selected once the hub lists it.
         public Guid? SelectWhenListed { get; set; }
 
@@ -678,6 +694,11 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
         public string Key { get; } = key;
 
         public string Text { get; set; } = string.Empty;
+
+        // The name of the first attachment; null without one.
+        public string? Attachment { get; set; }
+
+        public bool IsEmpty => string.IsNullOrWhiteSpace(Text) && Attachment is null;
     }
 }
 

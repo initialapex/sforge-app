@@ -3,7 +3,6 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-             xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
              xmlns:vm="clr-namespace:Sforge.App.ViewModels"
              xmlns:views="clr-namespace:Sforge.App.Views"
              mc:Ignorable="d"
@@ -11,17 +10,6 @@
              d:DataContext="{d:DesignInstance Type=vm:HomeViewModel, IsDesignTimeCreatable=False}">
 
     <UserControl.Resources>
-        <!-- A container UI Automation can see (a Border has no automation peer), drawing only its content. -->
-        <Style x:Key="AutomationGroup" TargetType="GroupBox">
-            <Setter Property="Focusable" Value="False" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="GroupBox">
-                        <ContentPresenter />
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
         <Style x:Key="ErrorLine" TargetType="TextBlock">
             <Setter Property="FontSize" Value="12" />
             <Setter Property="TextWrapping" Value="Wrap" />
@@ -34,86 +22,32 @@
         <StackPanel MaxWidth="680" Margin="24,24,24,72" VerticalAlignment="Center">
             <TextBlock Style="{StaticResource App.PageTitle}" Margin="0,0,0,16" Text="{Binding Title}" AutomationProperties.AutomationId="HomePageTitle" />
 
-            <!-- Enter is a new line, Ctrl+Enter starts. The start button is for the mouse and takes no focus, so the box keeps it. -->
-            <GroupBox Style="{StaticResource AutomationGroup}" AutomationProperties.AutomationId="NewTaskPanel" AutomationProperties.Name="{Binding NewTaskPlaceholder}">
-                <Border CornerRadius="12">
-                    <Border.Style>
-                        <Style TargetType="Border">
-                            <Setter Property="Background" Value="{DynamicResource App.Brush.Surface}" />
-                            <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Muted}" />
-                            <Setter Property="BorderThickness" Value="1" />
-                            <Setter Property="Padding" Value="12" />
-                            <Style.Triggers>
-                                <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                                    <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Ink}" />
-                                    <!-- The thicker line takes its room from the padding, so nothing moves. -->
-                                    <Setter Property="BorderThickness" Value="2" />
-                                    <Setter Property="Padding" Value="11" />
-                                </Trigger>
-                                <DataTrigger Binding="{Binding IsNewTaskAvailable}" Value="False">
-                                    <Setter Property="Background" Value="{DynamicResource App.Brush.Sunken}" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </Border.Style>
-                    <StackPanel>
-                        <!-- Three lines, growing to eight, then it scrolls. -->
-                        <Grid>
-                            <TextBox x:Name="NewTaskBox" Style="{StaticResource MaterialDesignTextBox}" FontSize="16" Padding="2,0"
-                                     MinLines="3" MaxLines="8" VerticalContentAlignment="Top" TextAlignment="Left" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"
-                                     BorderThickness="0"
-                                     materialDesign:TextFieldAssist.DecorationVisibility="Collapsed"
-                                     IsEnabled="{Binding IsBoxEnabled}" ToolTip="{Binding NewTaskPlaceholder}"
-                                     Text="{Binding NewTaskText, UpdateSourceTrigger=PropertyChanged}"
-                                     AutomationProperties.AutomationId="NewTaskBox"
-                                     AutomationProperties.Name="{Binding NewTaskPlaceholder}">
-                                <TextBox.InputBindings>
-                                    <KeyBinding Key="Enter" Modifiers="Control" Command="{Binding StartNewTaskCommand}" />
-                                </TextBox.InputBindings>
-                            </TextBox>
-                            <!-- The toolkit draws the hint of a box of several lines in its middle, away from the caret. -->
-                            <TextBlock FontSize="16" Margin="4,0" TextWrapping="Wrap" IsHitTestVisible="False" Text="{Binding NewTaskPlaceholder}">
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock" BasedOn="{StaticResource App.Muted}">
-                                        <Setter Property="Visibility" Value="Collapsed" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding Text, ElementName=NewTaskBox}" Value="">
-                                                <Setter Property="Visibility" Value="Visible" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
-                        </Grid>
-                        <DockPanel Margin="0,8,0,0" LastChildFill="False">
-                            <Button DockPanel.Dock="Right" Style="{StaticResource MaterialDesignRaisedButton}" Height="32" Padding="16,0" Margin="12,0,0,0" Focusable="False"
-                                    Content="{Binding NewTaskStartLabel}" Command="{Binding StartNewTaskCommand}"
-                                    AutomationProperties.AutomationId="NewTaskStart" />
-                            <!-- In a group: where it starts. Work across repositories starts in any one of them (new-task-repo). -->
-                            <DockPanel Visibility="{Binding NewTaskRepositories.Count, Converter={StaticResource PresenceToVisibilityConverter}}">
-                                <TextBlock x:Name="NewTaskRepoLabel" DockPanel.Dock="Left" FontSize="13" Margin="2,0,8,0" VerticalAlignment="Center" Text="{Binding NewTaskRepositoryLabel}"
-                                           AutomationProperties.AutomationId="NewTaskRepoLabel" />
-                                <ComboBox Style="{StaticResource MaterialDesignOutlinedComboBox}" Height="32" MaxWidth="220" Padding="10,4" FontSize="13"
-                                          VerticalContentAlignment="Center"
-                                          IsEnabled="{Binding IsBoxEnabled}" ToolTip="{Binding NewTaskRepository.Label}"
-                                          ItemsSource="{Binding NewTaskRepositories}" SelectedItem="{Binding NewTaskRepository}"
-                                          AutomationProperties.AutomationId="NewTaskRepoComboBox" AutomationProperties.LabeledBy="{Binding ElementName=NewTaskRepoLabel}">
-                                    <ComboBox.ItemTemplate>
-                                        <DataTemplate>
-                                            <TextBlock TextTrimming="CharacterEllipsis" Text="{Binding Label}" />
-                                        </DataTemplate>
-                                    </ComboBox.ItemTemplate>
-                                    <ComboBox.ItemContainerStyle>
-                                        <Style TargetType="ComboBoxItem" BasedOn="{StaticResource MaterialDesignComboBoxItemStyle}">
-                                            <Setter Property="IsEnabled" Value="{Binding CanStart}" />
-                                        </Style>
-                                    </ComboBox.ItemContainerStyle>
-                                </ComboBox>
-                            </DockPanel>
-                        </DockPanel>
-                    </StackPanel>
-                </Border>
-            </GroupBox>
+            <views:MessageBoxView x:Name="NewTaskBox" DataContext="{Binding Box}" Place="Home">
+                <views:MessageBoxView.RowContent>
+                    <!-- In a group: where it starts. Work across repositories starts in any one of them (new-task-repo). -->
+                    <DockPanel DataContext="{Binding DataContext, RelativeSource={RelativeSource AncestorType=views:HomeView}}"
+                               Visibility="{Binding NewTaskRepositories.Count, Converter={StaticResource PresenceToVisibilityConverter}}">
+                        <TextBlock DockPanel.Dock="Left" FontSize="13" Margin="2,0,8,0" VerticalAlignment="Center" Text="{Binding NewTaskRepositoryLabel}"
+                                   AutomationProperties.AutomationId="NewTaskRepoLabel" />
+                        <ComboBox Style="{StaticResource MaterialDesignOutlinedComboBox}" Height="32" MaxWidth="220" Padding="10,4" FontSize="13" HorizontalAlignment="Left"
+                                  VerticalContentAlignment="Center"
+                                  IsEnabled="{Binding IsBoxEnabled}" ToolTip="{Binding NewTaskRepository.Label}"
+                                  ItemsSource="{Binding NewTaskRepositories}" SelectedItem="{Binding NewTaskRepository}"
+                                  AutomationProperties.AutomationId="NewTaskRepoComboBox" AutomationProperties.Name="{Binding NewTaskRepositoryLabel}">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock TextTrimming="CharacterEllipsis" Text="{Binding Label}" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                            <ComboBox.ItemContainerStyle>
+                                <Style TargetType="ComboBoxItem" BasedOn="{StaticResource MaterialDesignComboBoxItemStyle}">
+                                    <Setter Property="IsEnabled" Value="{Binding CanStart}" />
+                                </Style>
+                            </ComboBox.ItemContainerStyle>
+                        </ComboBox>
+                    </DockPanel>
+                </views:MessageBoxView.RowContent>
+            </views:MessageBoxView>
 
             <!-- One line below the box: that no task can start here, why the last one did not, or the hint. -->
             <Grid Margin="0,10,0,0">
@@ -135,7 +69,7 @@
                         </Style>
                     </TextBlock.Style>
                 </TextBlock>
-                <TextBlock FontSize="12" Text="{Binding NewTaskHint}" AutomationProperties.AutomationId="NewTaskHint">
+                <TextBlock FontSize="12" Text="{Binding Box.Hint}" TextWrapping="Wrap" AutomationProperties.AutomationId="NewTaskHint">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock" BasedOn="{StaticResource App.Muted}">
                             <Setter Property="Visibility" Value="Collapsed" />

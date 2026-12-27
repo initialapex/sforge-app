@@ -148,8 +148,8 @@ public sealed class KeptTextsTests : IDisposable
         _h.Switch(B);
         chats.Selected = chats.Rows.Single(r => r.WorkspaceId == Id);
         Assert.NotEqual(ofA, Key(web));
-        web.Receive(new SendMessage(Id, "for a", false, ofA));
-        web.Receive(new SendMessage(Id, "for b", false, Key(web)));
+        Assert.False((await chats.Page!.SendAsync(ofA!, "for a", isConfirmed: false)).IsSent);
+        chats.Page.Box.Send("for b");
 
         Assert.Equal(("hi", "for b"), (_h.Claudes[0].Sent[^1], _h.Claudes[1].Sent[^1]));
         Assert.Equal(2, _h.Claudes[1].Sent.Count);

@@ -16,9 +16,7 @@ namespace Sforge.App.Core.Bridge;
 [JsonDerivedType(typeof(HeaderMessage), "header")]
 [JsonDerivedType(typeof(EntryMessage), "entry")]
 [JsonDerivedType(typeof(FocusMessage), "focus")]
-[JsonDerivedType(typeof(SendResultMessage), "send-result")]
-[JsonDerivedType(typeof(ConfirmStartMessage), "confirm-start")]
-[JsonDerivedType(typeof(SendMessage), "send")]
+[JsonDerivedType(typeof(FocusBoxMessage), "focus-box")]
 [JsonDerivedType(typeof(StopTurnMessage), "stop")]
 [JsonDerivedType(typeof(AnswerMessage), "answer")]
 [JsonDerivedType(typeof(DenyReasonMessage), "deny-reason")]
@@ -30,14 +28,11 @@ namespace Sforge.App.Core.Bridge;
 [JsonDerivedType(typeof(OpenLinkMessage), "open-link")]
 [JsonDerivedType(typeof(CopyMessage), "copy")]
 [JsonDerivedType(typeof(CopyResultMessage), "copy-result")]
-[JsonDerivedType(typeof(DraftMessage), "draft")]
 [JsonDerivedType(typeof(RetryMessage), "retry")]
 [JsonDerivedType(typeof(DismissFailureMessage), "dismiss-failure")]
 [JsonDerivedType(typeof(DismissPermissionMessage), "dismiss-permission")]
 [JsonDerivedType(typeof(NewChatMessage), "new-chat")]
 [JsonDerivedType(typeof(OpenWorkspaceMessage), "open-workspace")]
-[JsonDerivedType(typeof(PermissionModeMessage), "permission-mode")]
-[JsonDerivedType(typeof(PermissionModeRetryMessage), "permission-mode-retry")]
 public abstract record BridgeMessage;
 
 /// <summary>Page to app: the page is loaded and waits for <see cref="InitMessage"/>.</summary>

@@ -16,6 +16,8 @@ using Sforge.App.Core.Hub;
 using Sforge.App.Core.Instance;
 using Sforge.App.Core.Issues;
 using Sforge.App.Core.Localization;
+using Sforge.App.Core.Mentions;
+using Sforge.App.Core.Messages;
 using Sforge.App.Core.Notes;
 using Sforge.App.Core.Permissions;
 using Sforge.App.Core.Processes;
@@ -74,6 +76,9 @@ public partial class App : Application
         }
 
         _host = BuildHost(options, Dispatcher);
+
+        // The pictures that a run left without sending them (screenshot-files); this one is the only app in the folder now.
+        _ = Task.Run(_host.Services.GetRequiredService<AttachmentStore>().ClearDrafts);
 
         // The hub takes SynchronizationContext.Current when it is created: create it here, on the UI thread, before
         // anything else can resolve it from another thread.
@@ -312,6 +317,12 @@ public partial class App : Application
         services.AddSingleton<IFolderPicker, FolderPicker>();
         services.AddSingleton<IClipboardService, ClipboardService>();
 
+        // The message box of the chats and of the start page: what Ctrl+V takes, and the files that @ finds.
+        services.AddSingleton<IClipboardReader, ClipboardReader>();
+        services.AddSingleton(_ => new AttachmentStore(options.DataRoot));
+        services.AddSingleton<IMentionFiles, GitMentionFiles>();
+        services.AddSingleton<MessageBoxServices>();
+
         // The repository button's menu on the title bar: File Explorer, and the main window's Snackbar for
         // "path copied" (MainWindow shows this queue; created with the window, on the UI thread).
         services.AddSingleton<IFolderOpener, FolderOpener>();
@@ -428,7 +439,8 @@ public partial class App : Application
             settings,
             sp.GetRequiredService<ISforgeFinder>(),
             sp.GetRequiredService<IReferenceSource>(),
-            sp.GetRequiredService<AgentModelSetting>()));
+            sp.GetRequiredService<AgentModelSetting>(),
+            sp.GetRequiredService<AttachmentStore>()));
         services.AddSingleton<IAgentSessions>(sp => sp.GetRequiredService<AgentSessions>());
         services.AddSingleton<IConversations>(sp => sp.GetRequiredService<AgentSessions>());
         services.AddSingleton(sp => new SessionHistory(

@@ -24,11 +24,17 @@ public sealed class BridgedWebView : ContentControl
     public static readonly DependencyProperty ClientProperty =
         DependencyProperty.Register(nameof(Client), typeof(IWebPageClient), typeof(BridgedWebView), new PropertyMetadata(null, OnPartChanged));
 
+    /// <summary>
+    /// True while something of the app stands in the page's place: a WebView2 is a window of its own, which WPF cannot draw
+    /// over. The page stays loaded, and this control stays where it is.
+    /// </summary>
+    public static readonly DependencyProperty IsPageHiddenProperty =
+        DependencyProperty.Register(nameof(IsPageHidden), typeof(bool), typeof(BridgedWebView), new PropertyMetadata(false, (d, _) => ((BridgedWebView)d).ShowOrHidePage()));
+
     /// <summary>For tests: gives the bridge of a page that is no browser; null in the app.</summary>
     internal static Func<BridgedWebView, IWebBridge>? PageForTests { get; set; }
 
     private bool _started;
-    private bool _focusWhenReady;
 
     // The bridge each client was attached to last: a page that leaves the window detaches its client only when a newer
     // page (the same page shown again) has not attached it meanwhile.
@@ -56,16 +62,17 @@ public sealed class BridgedWebView : ContentControl
         set => SetValue(ClientProperty, value);
     }
 
-    /// <summary>Gives the page the keyboard focus, once the web view is there.</summary>
-    public void FocusPage()
+    public bool IsPageHidden
     {
-        if (Content is IWebView2 { CoreWebView2: not null } && Content is UIElement view)
+        get => (bool)GetValue(IsPageHiddenProperty);
+        set => SetValue(IsPageHiddenProperty, value);
+    }
+
+    private void ShowOrHidePage()
+    {
+        if (Content is UIElement page)
         {
-            view.Focus();
-        }
-        else
-        {
-            _focusWhenReady = true;
+            page.Visibility = IsPageHidden ? Visibility.Hidden : Visibility.Visible;
         }
     }
 
@@ -123,6 +130,7 @@ public sealed class BridgedWebView : ContentControl
             // The host has no automation peer of its own; UI tools find the web view by this control's id.
             AutomationProperties.SetAutomationId(element, AutomationProperties.GetAutomationId(this));
             Content = element;
+            ShowOrHidePage();
             var view = (IWebView2)element;
             await view.EnsureCoreWebView2Async(await WebViewEnvironment.GetAsync());
 
@@ -155,11 +163,6 @@ public sealed class BridgedWebView : ContentControl
             Attached.AddOrUpdate(client, bridge);
             client.Attach(bridge);
             core.Navigate(source.AbsoluteUri);
-            if (_focusWhenReady)
-            {
-                _focusWhenReady = false;
-                element.Focus();
-            }
         }
         catch (Exception ex) when (ex is WebView2RuntimeNotFoundException or COMException or IOException or UnauthorizedAccessException or ArgumentException)
         {

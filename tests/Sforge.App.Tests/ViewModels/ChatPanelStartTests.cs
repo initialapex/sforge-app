@@ -22,10 +22,10 @@ public sealed class ChatPanelStartTests : IDisposable
         Assert.Equal("lead 還沒啟動。", _h.Header.Notice);
         Assert.Equal("未啟動", _h.Header.StateText);
         Assert.Equal("none", _h.Header.StateKey);
-        Assert.Equal("/sforge:forge", _h.Header.Composer!.Prefill);
-        Assert.Equal("啟動", _h.Header.Composer.ButtonText);
-        Assert.True(_h.Header.Composer.IsEnabled);
-        Assert.Null(_h.Header.Composer.Warning);
+        Assert.Equal("/sforge:forge", _h.Panel.Box.Text);
+        Assert.Equal("啟動", _h.Panel.Box.ButtonText);
+        Assert.True(_h.Panel.Box.IsEnabled);
+        Assert.Null(_h.Panel.Box.Warning);
         Assert.False(_h.Header.CanStop);
         Assert.Empty(_h.Entries);
     }
@@ -36,10 +36,10 @@ public sealed class ChatPanelStartTests : IDisposable
     {
         _h.Panel.Show(A);
 
-        _h.Page.Receive(new SendMessage(A, "/sforge:forge"));
+        _h.Panel.Box.SendCommand.Execute(null);
 
         Assert.Equal([(A, "/sforge:forge")], _h.Conversations.Sent);
-        Assert.True(Assert.Single(_h.Page.Posted.OfType<SendResultMessage>()).Sent);
+        Assert.Empty(_h.Panel.Box.Text);
     }
 
     [Theory]
@@ -50,14 +50,14 @@ public sealed class ChatPanelStartTests : IDisposable
     {
         _h.List(Ws(A, "量測匯出", activity));
         _h.Panel.Show(A);
-        Assert.Equal("終端機裡已有 agent 在這個工作區工作，再啟動一個會兩個同時改檔案。", _h.Header.Composer!.Warning);
+        Assert.Equal("終端機裡已有 agent 在這個工作區工作，再啟動一個會兩個同時改檔案。", _h.Panel.Box.Warning);
 
-        _h.Page.Receive(new SendMessage(A, "go"));
+        _h.Panel.Box.Send("go");
 
         Assert.Empty(_h.Conversations.Sent);
-        Assert.Single(_h.Page.Posted.OfType<ConfirmStartMessage>());
+        Assert.NotNull(_h.Panel.Box.Question);
 
-        _h.Page.Receive(new SendMessage(A, "go", Confirmed: true));
+        _h.Panel.Box.ConfirmCommand.Execute(null);
 
         Assert.Equal([(A, "go")], _h.Conversations.Sent);
     }
@@ -69,16 +69,16 @@ public sealed class ChatPanelStartTests : IDisposable
         _h.Panel.Show(A);
         _h.Conversations.Result = false;
 
-        _h.Page.Receive(new SendMessage(A, "go"));
+        _h.Panel.Box.Send("go");
         _h.Open(SA, A);
         _h.Hub.Apply(new AgentSessionEnded(SA, false, -1, "claude was not found", Now));
 
-        Assert.False(Assert.Single(_h.Page.Posted.OfType<SendResultMessage>()).Sent);
+        Assert.Equal("go", _h.Panel.Box.Text);
         Assert.Equal("failed", _h.Header.StateKey);
         Assert.Equal("失敗", _h.Header.StateText);
         var line = Assert.Single(_h.Entries);
         Assert.Equal(EntryKind.Failure, line.Kind);
         Assert.Equal("無法啟動 agent：claude was not found", line.Text);
-        Assert.True(_h.Header.Composer!.IsEnabled);
+        Assert.True(_h.Panel.Box.IsEnabled);
     }
 }

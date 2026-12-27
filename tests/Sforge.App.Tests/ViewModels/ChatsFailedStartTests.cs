@@ -51,9 +51,8 @@ public sealed class ChatsFailedStartTests : IDisposable
         _h.Hub.Apply(new AgentSessionEnded(earlier, false, -1, Reason, Now.AddMinutes(-5)));
         var chats = Create();
         chats.NewChatCommand.Execute(null);
-        _web.Receive(new DraftMessage("look at X", "ChatRow-draft"));
 
-        _web.Receive(new SendMessage(null, "look at X", false, "ChatRow-draft"));
+        chats.Page!.Box.Send("look at X");
         await Task.Yield();
 
         var failed = Assert.Single(_h.Hub.State.Sessions, s => s.SessionId != earlier);
@@ -63,7 +62,7 @@ public sealed class ChatsFailedStartTests : IDisposable
         var shown = _web.Posted.OfType<ConversationMessage>().Last();
         Assert.Contains(shown.Entries, e => e.Text == "look at X");
         Assert.Contains(shown.Entries, e => e.Text.Contains(Reason, StringComparison.Ordinal));
-        Assert.Contains(new SendResultMessage(null, true, "ChatRow-draft"), _web.Posted);
+        Assert.False(chats.Page.Box.HasDraft("ChatRow-draft"));
     }
 
     private sealed class NoSforge : ISforgeFinder

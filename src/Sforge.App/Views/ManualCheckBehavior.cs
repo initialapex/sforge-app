@@ -215,7 +215,7 @@ public static class ManualCheckBehavior
             // raised: the reader would read the newer one twice.
             element.Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
             {
-                if (Equals(GetAnnounces(element), e.NewValue))
+                if (element.IsVisible && Equals(GetAnnounces(element), e.NewValue))
                 {
                     UIElementAutomationPeer.CreatePeerForElement(element)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
                 }
