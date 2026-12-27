@@ -74,6 +74,9 @@ public partial class WorkspacesViewModel : ObservableObject
     // What every workspace says was read once: before that the rows have no order that is worth keeping.
     private bool _isOrderKnown;
 
+    // Something was opened, and its row has not been seen since.
+    private bool _isRowToShow;
+
     private string? _groupId;
     private bool _isRefreshing;
 
@@ -162,6 +165,11 @@ public partial class WorkspacesViewModel : ObservableObject
         }
 
         _right.Changed += (_, _) => OnRightChanged();
+        _right.Opened += (_, _) =>
+        {
+            _isRowToShow = true;
+            Build(_hub.State);
+        };
         Build(hub.State);
         ShowRight();
     }
@@ -494,6 +502,7 @@ public partial class WorkspacesViewModel : ObservableObject
             .Where(r => r.Part.Shows(r.Row))
             .Select(r => Row(r.Part.State!, r.Row, r.Part.Path, r.Part.Key)).OfType<LiveRow>()]);
         var standing = Stand(rows, hidesIdle: true, parts.TrueForAll(p => !p.IsReading && (p.State is null || HasDetails(p.State))));
+        ExpandOpened(standing.Shown);
         Groups = GroupsOf(standing.Shown.FindAll(r => r.GroupKey == "waiting"), _ => 0);
         NothingWaitingText = !parts.Exists(p => p.IsReading) && rows.Count > 0 && !rows.Exists(AsksForMore) ? _localizer.Get("workspaces.nothingWaiting") : null;
         Repositories = [.. parts.Select(p => Section(p, rows.FindAll(r => IsOf(r, p)), standing.Shown.FindAll(r => IsOf(r, p) && r.GroupKey != "waiting")))];
@@ -506,6 +515,21 @@ public partial class WorkspacesViewModel : ObservableObject
             : GroupRepository.RefreshText(parts, _localizer, _time);
 
         static bool IsOf(LiveRow row, GroupRepository part) => RepositoryPaths.Same(row.View.Repository, part.Path);
+    }
+
+    // A new task, or a click on another page, may open what a collapsed section hides. Its row can come a moment later.
+    private void ExpandOpened(List<LiveRow> shown)
+    {
+        if (!_isRowToShow || shown.Find(r => r.View.Shows != RightSideKind.None) is not { } opened)
+        {
+            return;
+        }
+
+        _isRowToShow = false;
+        if (opened is { GroupKey: not "waiting", View.Repository: { } repository })
+        {
+            _collapsed?.Set(repository, false);
+        }
     }
 
     private static bool AsksForMore(LiveRow row) => row.View.IsWaiting || row.GroupKey is "waiting" or "paused";

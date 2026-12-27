@@ -75,4 +75,40 @@ public sealed class NewTaskStartTests
             var (at, list) = (b.Place(row), b.Place("WorkspacesListPane"));
             Assert.True(at.Top > list.Top && at.Bottom <= list.Bottom + 1, $"{at} is not in {list}.");
         });
+
+    [Fact]
+    [Trait("AC", "home.start")]
+    public void AStartInACollapsedSection_ExpandsIt_AndOnlyThen() => InGroup(b => b.Put(B, new BenchWork("w1")), b =>
+    {
+        b.Click("NavWorkspaces");
+        b.Click("WorkspaceRepoToggle-tools");
+        Assert.False(b.Shows("WorkspaceRow-tools-w1"));
+
+        b.Click("NewTaskButton");
+        b.Pick("NewTaskRepoComboBox", "tools");
+        b.Type("NewTaskBox", Request);
+        b.Click("NewTaskStart");
+        b.WaitForRightChat(Request);
+        var row = $"PendingRow-tools-{Assert.Single(b.Claudes).SessionId:D}";
+        Assert.True(b.IsSelected(row));
+
+        // The developer may collapse it again, whatever the agent does.
+        b.Click("WorkspaceRepoToggle-tools");
+        b.Link(B, b.Claudes[0].SessionId, "w9");
+        Assert.False(b.Shows("WorkspaceRow-tools-w9"));
+    });
+
+    [Fact]
+    [Trait("AC", "workspaces.next-waiting")]
+    public void WhatWaitsAboveACollapsedSection_LeavesItCollapsed() => InGroup(b => b.Put(A, new BenchWork("w1"), new BenchWork("w2")), b =>
+    {
+        b.AskIn(A, "w1", "q1");
+        b.Click("NavWorkspaces");
+        b.Click("WorkspaceRepoToggle-app");
+
+        b.Shortcut(Key.F8);
+
+        Assert.True(b.IsSelected("WorkspaceRow-app-w1"));
+        Assert.False(b.Shows("WorkspaceRow-app-w2"));
+    });
 }

@@ -26,10 +26,14 @@ public sealed class RightSide(INavigationService? navigation = null)
 
     public event EventHandler? Changed;
 
+    /// <summary>Something was opened, also what showed already; after <see cref="Changed"/>.</summary>
+    public event EventHandler? Opened;
+
     /// <summary>Shows it, on the workspaces page.</summary>
     internal void Open(RightSideKind kind, WaitAddress address, bool isFinished = false)
     {
         Set(kind, address, isFinished);
+        Opened?.Invoke(this, EventArgs.Empty);
         navigation?.NavigateTo<WorkspacesViewModel>();
     }
 
