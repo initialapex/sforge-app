@@ -124,11 +124,13 @@ public sealed partial class MessageBoxView : UserControl
         };
         if (isHome)
         {
+            // A text box with a height of its own ignores its numbers of lines, and it had one before its place was known.
+            Input.ClearValue(MinHeightProperty);
+            Input.ClearValue(MaxHeightProperty);
             (Input.MinLines, Input.MaxLines) = (3, 8);
         }
         else
         {
-            // A text box with a height of its own ignores its numbers of lines.
             (Input.MinHeight, Input.MaxHeight) = (Place == MessageBoxPlace.NewChat ? 110 : 44, TextMaxHeight);
         }
 

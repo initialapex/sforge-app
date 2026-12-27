@@ -78,6 +78,24 @@ public sealed class MessageBoxViewTests
         Assert.True(b["chat-send"].IsEnabled);
     });
 
+    [Fact]
+    [Trait("AC", "message-box.shared")]
+    public void OnTheStartPage_TheTextHasThreeLines_AndGrowsToEight() => Alone(_ => { }, b =>
+    {
+        b.WaitFor("NewTaskBox");
+        double HeightOf(int lines)
+        {
+            b.Type("NewTaskBox", string.Join('\n', Enumerable.Range(1, lines)));
+            return b["NewTaskBox"].ActualHeight;
+        }
+
+        var (one, three, four, eight) = (HeightOf(1), HeightOf(3), HeightOf(4), HeightOf(8));
+
+        Assert.Equal(three, one, 1.0);
+        Assert.True(three < four && four < eight, $"{three}, {four}, {eight}");
+        Assert.Equal(eight, HeightOf(45), 1.0);
+    });
+
     [Theory]
     [InlineData("https://sforge-ui.invalid/chat/index.html?in=page", true)]
     [InlineData("https://sforge-ui.invalid/chat/none.html", false)]
