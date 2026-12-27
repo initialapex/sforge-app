@@ -211,14 +211,19 @@ public sealed class ClipboardReader : IClipboardReader
     {
         try
         {
-            // While another program holds the clipboard, content that was read before comes without formats, not with an error.
-            var data = get();
-            string[] formats;
-            for (var tries = 1; (formats = data?.GetFormats() ?? []).Length == 0; tries++)
+            for (var tries = 1; ; tries++)
             {
-                if (countFormats() == 0)
+                var data = get();
+                if (data?.GetFormats() is not { Length: > 0 } formats)
                 {
-                    return new ClipboardContent();
+                    if (countFormats() == 0)
+                    {
+                        return new ClipboardContent();
+                    }
+                }
+                else if (ContentOf(data, formats) is { } content)
+                {
+                    return content;
                 }
 
                 if (tries == Tries)
@@ -227,34 +232,37 @@ public sealed class ClipboardReader : IClipboardReader
                 }
 
                 wait();
-                data = get();
             }
-
-            // Excel and Word offer text and a picture of it: the text is what they mean (text-and-picture).
-            if (data!.GetDataPresent(DataFormats.UnicodeText) || data.GetDataPresent(DataFormats.Text))
-            {
-                return new ClipboardContent { HasText = true };
-            }
-
-            if (data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } files)
-            {
-                return new ClipboardContent { Paths = files };
-            }
-
-            if (data.GetDataPresent(VirtualFiles))
-            {
-                return new ClipboardContent { HasFilesWithoutPath = true };
-            }
-
-            // Named but not there: the other program took the clipboard in between.
-            return Picture(data) is { } picture ? new ClipboardContent { Image = picture }
-                : formats.Intersect([DataFormats.FileDrop, DataFormats.Bitmap, Png]).Any() ? null
-                : new ClipboardContent();
         }
         catch (Exception e) when (e is ExternalException or IOException or NotSupportedException or ArgumentException or InvalidOperationException or OutOfMemoryException)
         {
             return null;
         }
+    }
+
+    // Null when a format is named but its content is not there: while another program holds the clipboard, content that was
+    // read before keeps its names, and WPF gives null for each of them instead of an error.
+    private static ClipboardContent? ContentOf(IDataObject data, string[] formats)
+    {
+        // Excel and Word offer text and a picture of it: the text is what they mean (text-and-picture).
+        if (data.GetDataPresent(DataFormats.UnicodeText) || data.GetDataPresent(DataFormats.Text))
+        {
+            return (data.GetData(DataFormats.UnicodeText) ?? data.GetData(DataFormats.Text)) is null ? null : new ClipboardContent { HasText = true };
+        }
+
+        if (data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } files)
+        {
+            return new ClipboardContent { Paths = files };
+        }
+
+        if (data.GetDataPresent(VirtualFiles))
+        {
+            return new ClipboardContent { HasFilesWithoutPath = true };
+        }
+
+        return Picture(data) is { } picture ? new ClipboardContent { Image = picture }
+            : formats.Intersect([DataFormats.FileDrop, DataFormats.Bitmap, Png]).Any() ? null
+            : new ClipboardContent();
     }
 
     [DllImport("user32.dll")]
