@@ -1,4 +1,5 @@
 using System.IO;
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using Sforge.App.Core.Bridge;
@@ -97,6 +98,32 @@ public sealed class MessageBoxViewTests
     });
 
     [Theory]
+    [InlineData("NavChat")]
+    [InlineData("WorkspaceChat-w1")]
+    [Trait("AC", "message-box.shared")]
+    public void Tab_GoesFromTheText_ToTheMode_ThenToTheButton(string place) => Alone(b => b.Put(A, new BenchWork("w1")), b =>
+    {
+        b.Click("NavWorkspaces");
+        b.Click(place);
+        b.WaitFor("chat-composer");
+        b.Type("chat-composer", "hello");
+        b.Focus("chat-composer");
+
+        Assert.Equal(("chat-mode", "chat-send"), (Tab(), Tab()));
+    });
+
+    [Fact]
+    [Trait("AC", "message-box.shared")]
+    public void OnTheStartPage_Tab_GoesFromTheTextToTheRepository() => InGroup(_ => { }, b =>
+    {
+        b.WaitFor("NewTaskBox");
+        b.Type("NewTaskBox", "hello");
+        b.Focus("NewTaskBox");
+
+        Assert.Equal("NewTaskRepoComboBox", Tab());
+    });
+
+    [Theory]
     [InlineData("https://sforge-ui.invalid/chat/index.html?in=page", true)]
     [InlineData("https://sforge-ui.invalid/chat/none.html", false)]
     [InlineData("https://sforge-ui.invalid/%2e%2e%5csforge-app.dll", false)]
@@ -112,5 +139,12 @@ public sealed class MessageBoxViewTests
     {
         Assert.Equal("named x", WebContent.FileOf("https://sforge-ui.invalid" + WebPages.SentPath + "x", part => "named " + part));
         Assert.Null(WebContent.FileOf("https://sforge-ui.invalid" + WebPages.SentPath + "x", _ => null));
+    }
+
+    private static string? Tab()
+    {
+        Assert.IsType<UIElement>(Keyboard.FocusedElement, exactMatch: false).MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+        ViewHost.Drain();
+        return Focused;
     }
 }

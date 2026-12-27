@@ -348,8 +348,7 @@
                         </Grid>
 
                         <DockPanel Margin="0,8,0,0">
-                            <Button x:Name="Send" DockPanel.Dock="Right" Style="{StaticResource MaterialDesignRaisedButton}" Height="32" Padding="16,0" Margin="12,0,0,0"
-                                    Content="{Binding ButtonText}" Command="{Binding SendCommand}" Click="OnSendClick" />
+                            <!-- In the order of the Tab key: the button that sends comes last. -->
                             <Button x:Name="ModeButton" DockPanel.Dock="Left" Style="{StaticResource MaterialDesignOutlinedButton}" Height="32" Padding="10,0" FontSize="13" Margin="0,0,8,0"
                                     materialDesign:ButtonAssist.CornerRadius="16" BorderBrush="{DynamicResource App.Brush.Line}" Foreground="{DynamicResource App.Brush.Ink}"
                                     Visibility="{Binding Mode, Converter={StaticResource PresenceToVisibilityConverter}}" Click="OnModeClick" PreviewKeyDown="OnModeKeyDown"
@@ -391,6 +390,8 @@
                                 </Grid>
                             </Button>
                             <ContentPresenter x:Name="RowHost" DockPanel.Dock="Left" Content="{Binding RowContent, ElementName=Root}" />
+                            <Button x:Name="Send" DockPanel.Dock="Right" Style="{StaticResource MaterialDesignRaisedButton}" Height="32" Padding="16,0" Margin="12,0,0,0"
+                                    Content="{Binding ButtonText}" Command="{Binding SendCommand}" Click="OnSendClick" />
                             <TextBlock x:Name="HintLine" Style="{StaticResource App.Muted}" FontSize="12" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                                        Text="{Binding Hint}" ToolTip="{Binding Hint}" AutomationProperties.AutomationId="ChatMessageHint" />
                         </DockPanel>
