@@ -14,7 +14,7 @@ selection, a composer's unsent text, opened tool outputs and the draft's prompt 
 - Several unsent drafts: Ctrl+N or 新對話 while a draft holds text keeps it as its own row (titled with its first
   line, 尚未送出, with delete) and selects a new empty draft; a selected empty draft is reused. Drafts are on top,
   newest first, and live only while the app runs. Each has its own key: `ChatRow-draft`, then `ChatRow-draft-2`, ...
-  (never reused in a run); the page's `draft` message names it. Selecting a draft puts the focus in its box, so the
+  (never reused in a run). A draft with attachments only is titled with the first one. Selecting a draft puts the focus in its box, so the
   Delete key deletes a draft only from the list (Tab from the search box); its delete button works on hover or
   selection. A chat's own unsent composer text is kept per chat, as before.
 - A chat links to a workspace the moment its lead's EnterWorktree result arrives (`tool_use_result.worktreePath` of a
@@ -60,10 +60,10 @@ selection, a composer's unsent text, opened tool outputs and the draft's prompt 
 
 ## The page's `data-id`s
 
-Those of [conversation.md](conversation.md), plus: `chat-new-title`, `chat-new-intro` (the draft's prompt, with
-`chat-composer` and `chat-send`); `chat-workspace` (header chip); `chat-workspace-opened`, `chat-workspace-go` (the
+Those of [conversation.md](conversation.md), plus: `chat-workspace` (header chip); `chat-workspace-opened`, `chat-workspace-go` (the
 已開工作區 card); `chat-failed`, `chat-retry`; `chat-readonly`, `chat-readonly-new`. Read the page with
-`scripts/chat-page.ps1 -Page page` (the default `-Page panel` is the page beside the workspace list).
+`scripts/chat-page.ps1 -Page page` (the default `-Page panel` is the page beside the workspace list). A draft's prompt is not in
+the page but the app's own, with the message box ([message-box.md](message-box.md)); the page is hidden meanwhile.
 
 Ctrl+N and Ctrl+F are keys, not clicks: bring the window to the front (`scripts/window.ps1 -Action front`) and send
 them with `[System.Windows.Forms.SendKeys]::SendWait('^n')` after `Add-Type -AssemblyName System.Windows.Forms`.
@@ -89,8 +89,7 @@ them with `[System.Windows.Forms.SendKeys]::SendWait('^n')` after `Add-Type -Ass
   conversation.md (a real, logged-in claude; a few cents) and `--remote-debugging-port` for the page.
 - Steps:
   1. `sforge ui click NavChat` -> `ChatListPane`, `NewChatButton`, `ChatPageWebView`.
-  2. Ctrl+N -> `ChatRow-draft`; the page has `chat-new-title` 要做什麼? and `document.activeElement` is
-     `chat-composer`.
+  2. Ctrl+N -> `ChatRow-draft`; `chat-new-title` 要做什麼？ shows and `chat-composer` has the focus.
   3. Type a question (set the box as conversation.md shows), Ctrl+Enter -> a `ChatRow-<session id>` titled with the
      first line; the reply streams in `chat-stream`; the row shows the reply's first line.
   4. `sforge ui close`, launch again with the same data folder, `NavChat` -> the row is there and selecting it shows
@@ -139,8 +138,8 @@ them with `[System.Windows.Forms.SendKeys]::SendWait('^n')` after `Add-Type -Ass
 
 ### chats.draft-ctrl-n  [agent]
 - Preconditions: as chats.page (probe repository, `--claude-args`, a DevTools port); one chat made by sending
-  "Reply with the single word OK." from the prompt. Type with real keys (`scripts/send-keys.ps1 -ProcessId`), so the
-  page's input events fire; after clicking a chat row, click `ChatPageWebView` before typing into its composer.
+  "Reply with the single word OK." from the prompt. Type with real keys (`scripts/send-keys.ps1 -ProcessId`); after
+  clicking a chat row, click `chat-composer` before typing.
 - Steps:
   1. Type `unsent new-chat text` in 要做什麼?, Ctrl+N -> an empty, focused box (`chat-composer`) under 要做什麼?; the
      list has a new 新對話 row on top and a row titled `unsent new-chat text` (尚未送出).

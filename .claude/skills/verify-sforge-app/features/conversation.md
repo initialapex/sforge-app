@@ -74,16 +74,13 @@ message; in the DOM but hidden on a short one), the question card's ids ([ask.md
 `perm-deny-cancel-<request>`, `perm-allow-session-<request>` (這段 session 都允許 <rule>), `perm-kind-`, `perm-unchecked-`, `perm-why-`,
 `perm-action-`, `perm-path-`, `perm-summary-`, `perm-command-`, `perm-fields-`, `perm-show-all-`, `perm-description-`, `perm-hint-`,
 `perm-send-error-` and `perm-close-<request>` (the parts of the card, [wait-card.md](wait-card.md)), `perm-answer-<request>`
-(the line after the answer); `failure-last-line-<n>`, `failure-no-output-<n>`, `failure-output-toggle-<n>`, `failure-output-<n>`; `chat-composer` (the text box), `chat-send`, `chat-warning`, `chat-confirm`,
-`chat-confirm-yes`, `chat-confirm-no`; `chat-mode` (the permission mode button, aria-disabled while it switches),
-`chat-mode-menu`, `chat-mode-manual`, `chat-mode-acceptEdits`, `chat-mode-auto` (menuitemradio, aria-checked on the
-current mode), `chat-retry` (再試一次 of a failed chat without a workspace), `chat-mode-error` (role=alert) with `chat-mode-retry`, `chat-mode-line` (權限模式改為「X」 in the stream).
+(the line after the answer); `failure-last-line-<n>`, `failure-no-output-<n>`, `failure-output-toggle-<n>`, `failure-output-<n>`; `me-attachment-<n>-<i>`, `me-mention-<n>-<i>` ([message-box.md](message-box.md)); `chat-retry` (再試一次 of a failed chat without a workspace), `chat-mode-line` (權限模式改為「X」 in the stream).
 
-Set the box and send from a check:
+The message box is not in the page ([message-box.md](message-box.md)). Set it and send from a check:
 
-```js
-(() => { const b = document.querySelector('[data-id=chat-composer]'); b.value = 'text';
-  b.dispatchEvent(new InputEvent('input', { bubbles: true })); document.querySelector('[data-id=chat-send]').click(); })()
+```powershell
+& $sforge ui type chat-composer "text"
+& $sforge ui click chat-send
 ```
 
 ## Live cases: the probe repository
@@ -122,7 +119,7 @@ that folder's `events.jsonl`).
 ### chat.keeps-text  [agent]
 - Steps:
   1. With a conversation on the right, type into `chat-composer` and set a mark: `window.mark = 'keep'`; read it with
-     `performance.timeOrigin` and the box's text.
+     `performance.timeOrigin`, and the box's text with `sforge ui read`.
   2. `DetailShowContent`, `DetailShowChat`; `NavIssues`, `NavWorkspaces`; another workspace's 對話 and back -> each time the same
      mark, time origin and text: the page was not loaded again.
 - Evidence: the values before and after.

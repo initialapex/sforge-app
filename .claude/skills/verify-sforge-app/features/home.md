@@ -3,7 +3,8 @@
 The page every repository and every group opens on: one box for a new task. It lists nothing; what waits is the count on
 `NavWorkspaces` ([waiting.md](waiting.md)).
 
-The box takes one or more lines (Enter; three lines high, growing to eight), Ctrl+Enter or `NewTaskStart` starts. The task's chat starts with
+The box is the app's message box, with attachments and marked files ([message-box.md](message-box.md)); in a group every mark names
+its repository. It takes one or more lines (Enter; three lines high, growing to eight), Ctrl+Enter or `NewTaskStart` starts. The task's chat starts with
 `/sforge:forge` and the request as its first message. The app then goes to the workspaces page with the new row selected, its
 conversation on the right and the focus in the message box ([workspaces.md](workspaces.md)), unless the developer went to
 another page meanwhile. In a group the task starts in the repository picked in `NewTaskRepoComboBox`, which is the current one
@@ -21,7 +22,7 @@ until the app ends.
 | AutomationId | What it is |
 |---|---|
 | `HomePage`, `HomePageTitle` | The page and its title 要做什麼？ |
-| `NewTaskPanel`, `NewTaskBox`, `NewTaskStart` | The box and 開始 (正在開始… while it starts; disabled while the box is blank). The box is locked while it starts |
+| `NewTaskPanel`, `NewTaskBox`, `NewTaskStart` | The box and 開始 (正在開始… while it starts; disabled while the box has no text, also with attachments). The box is locked while it starts |
 | `NewTaskRepoLabel`, `NewTaskRepoComboBox` | 開在, group only: the repositories by name, "<r>（目前）", and disabled "<r>（讀不到）" |
 | `NewTaskHint` | Ctrl+Enter 開始 and what starts |
 | `NewTaskError` | In place of the hint: 沒有開始：<reason>。 |

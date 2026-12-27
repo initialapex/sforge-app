@@ -4,7 +4,8 @@ The web page of the conversations (`https://sforge-ui.invalid/chat/index.html`, 
 to C# only through the WebView2 message channel, JSON `{ "type": ... }` (`Sforge.App.Core/Bridge`). On load the page
 sends `ready`; C# answers `init` with theme, locale and the whole string table; the page writes them on its `html`
 element (`lang`, `data-theme`, `data-string-count`) and answers `init-ack`; C# then sends the conversation
-([conversation.md](conversation.md)). Later `theme` messages switch the page's theme. An unknown or malformed message is
+([conversation.md](conversation.md)). `WebContent` answers every request on the page's origin: the files of the web folder, and
+below `/sent/` a picture of a sent message, which the page names by its place in the conversation, never by a path. Later `theme` messages switch the page's theme. An unknown or malformed message is
 dropped and logged. Navigation to any other origin is blocked.
 
 ## Entry points

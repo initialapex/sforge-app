@@ -4,12 +4,12 @@ Every session the app starts runs claude with `--permission-mode <mode>` (manual
 the default in `<data folder>\settings.json` (`permissionMode`, beside `locale`): auto until the developer picks
 another, then the last pick. New chats, workspace leads, resumed and restarted sessions all start in it.
 
-The composer of every conversation shows the mode (`chat-mode`, "權限 自動 ▼") and opens a menu upward
+The message box of every conversation ([message-box.md](message-box.md)) shows the mode (`chat-mode`, "權限 自動 ▼") and opens a menu upward
 (`chat-mode-menu`, items `chat-mode-manual`, `chat-mode-acceptEdits`, `chat-mode-auto`). A pick saves the default;
 when the session's claude runs it is switched at once with the stream-json `control_request`
-`set_permission_mode` (`IConversations.SetPermissionModeAsync`), the button reads "切換到<mode>…" (aria-disabled)
+`set_permission_mode` (`IConversations.SetPermissionModeAsync`), the button reads "切換到<mode>…" and opens no menu
 until claude answers, and the stream gets the line `chat-mode-line` "權限模式改為「<mode>」". An error answer, no
-answer in 10 s, or a claude that ended shows `chat-mode-error` (role=alert) with `chat-mode-retry`; the button keeps
+answer in 10 s, or a claude that ended shows `chat-mode-error` with `chat-mode-retry`; the button keeps
 the actual mode and the default stays the pick. Without a running claude a pick only saves the default.
 
 Every session also gets `--settings <data folder>\sessions\<id>\settings.json`, a PreToolUse `Bash|PowerShell` hook
@@ -90,10 +90,13 @@ A Normal permission prompt with a rule (see [permission.md](permission.md), `Ses
 - Evidence: page values and screenshots per step, the claude command lines (`Get-CimInstance Win32_Process`).
 
 ### permission-mode.switch-failed-view  [agent]
-- The failure itself is chat-mode.pick; this checks how the page draws it. Deliver through the page's bridge
-  (`scripts/chat-page.ps1` dispatching a `MessageEvent` on `chrome.webview`) a captured header changed to the failed
-  shape of chat-mode.pick step 4 -> `chat-mode-error` with `chat-mode-retry`, `chat-mode` on the actual mode, the text
-  box still takes input. A switching header -> `chat-mode` reads 切換到手動確認… with aria-disabled; `chat-send` works.
+- The failure itself is chat-mode.pick; this checks how the message box draws it. Preconditions: as permission-mode.live, an
+  idle chat whose claude runs.
+- Steps:
+  1. Suspend that claude process (only the one whose command line holds the chat's session id), pick another mode ->
+     `chat-mode` reads 切換到<mode>… and opens no menu; the text box still takes input.
+  2. After 10 s without an answer -> `chat-mode-error` with `chat-mode-retry`, and `chat-mode` on the actual mode.
+  3. Resume the process, `chat-mode-retry` -> the new mode, no error.
 
 ## Gotchas
 - claude answers `set_permission_mode` manual with `{"mode":"default"}`: manual is claude's default mode.
