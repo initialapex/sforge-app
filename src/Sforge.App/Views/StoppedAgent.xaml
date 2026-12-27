@@ -6,7 +6,7 @@
                     xmlns:md="clr-namespace:Sforge.App.Views.Markdown"
                     xmlns:views="clr-namespace:Sforge.App.Views">
 
-    <!-- What an agent that stopped or failed left, on the detail page and in an expanded row (shared-source decision). -->
+    <!-- What an agent that stopped or failed left, on the detail page. -->
 
     <!-- A container UI Automation can see (a Grid or StackPanel has no automation peer), drawing only its content. -->
     <Style x:Key="StoppedAgent.AutomationGroup" TargetType="GroupBox">

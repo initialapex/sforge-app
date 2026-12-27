@@ -36,6 +36,11 @@
     <ProjectReference Include="..\Sforge.App.Core\Sforge.App.Core.csproj" />
   </ItemGroup>
 
+  <!-- The tests put the app together themselves (App.BuildHost) and give its web views pages without a browser. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="Sforge.App.Tests" />
+  </ItemGroup>
+
   <!-- The web pages are plain files (no build step); they are served from the output folder web\. -->
   <ItemGroup>
     <None Include="..\Sforge.App.Web\**\*" LinkBase="web" CopyToOutputDirectory="PreserveNewest" />

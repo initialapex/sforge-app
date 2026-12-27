@@ -32,7 +32,7 @@ internal static class WorkRowTexts
         { Kind: WorkRowKind.NewTask, Item: FailedSessionItem failed } => localizer.Format("workspaces.pending.failed", WorkspacesViewModel.Reason(localizer, failed.Session)),
         { Item: { } item } => Reason(localizer, item),
         { Section: InboxSectionKey.Verify, Attention.Rule: AttentionRule.ChecksUndelivered } => localizer.Get("wsSummary.now.undelivered"),
-        { Section: InboxSectionKey.Verify, Attention: { } attention } => localizer.Format("overview.verify", attention.ManualCases),
+        { Section: InboxSectionKey.Verify, Attention: { } attention } => localizer.Format("row.verify", attention.ManualCases),
         { Attention: { Rule: AttentionRule.PrOpen, PullRequest: { } card } } => PrOpen(localizer, card),
         _ => localizer.Get("wsSummary.now.visitorWaiting"),
     };
@@ -52,7 +52,7 @@ internal static class WorkRowTexts
             case PermissionItem { Permission.Ask.Questions: { Count: > 0 } questions }:
                 return questions.Count == 1 ? questions[0].Question : localizer.Format("notice.questions", questions[0].Question, questions.Count);
             case PermissionItem permission:
-                return localizer.Format("overview.permission", permission.Permission.Ask.ToolName);
+                return localizer.Format("row.permission", permission.Permission.Ask.ToolName);
             case DecisionGroupItem group when group.Cards.Where(c => told.Contains(WaitingMatters.CardKey(group.Workspace.Id, c))).ToList() is [{ Question: { Length: > 0 } question }]:
                 return question;
             default:
@@ -75,6 +75,21 @@ internal static class WorkRowTexts
             : age < TimeSpan.FromHours(1) ? localizer.Format("time.waiting.minutes", (int)age.TotalMinutes)
             : age < TimeSpan.FromDays(1) ? localizer.Format("time.waiting.hours", (int)age.TotalHours)
             : localizer.Format("time.waiting.days", (int)age.TotalDays);
+    }
+
+    /// <summary>"12 分": how long the row waits, as short as the list needs it; null when nobody knows since when.</summary>
+    public static string? WaitedShort(Localizer localizer, TimeProvider time, DateTimeOffset? since)
+    {
+        if (since is not { } at)
+        {
+            return null;
+        }
+
+        var age = time.GetUtcNow() - at;
+        return age < TimeSpan.FromMinutes(1) ? localizer.Get("time.justNow")
+            : age < TimeSpan.FromHours(1) ? localizer.Format("time.short.minutes", (int)age.TotalMinutes)
+            : age < TimeSpan.FromDays(1) ? localizer.Format("time.short.hours", (int)age.TotalHours)
+            : localizer.Format("time.short.days", (int)age.TotalDays);
     }
 
     /// <summary>What stands beside the reason: what else waits, and that the agent did not take the answers; null without either.</summary>
@@ -126,7 +141,7 @@ internal static class WorkRowTexts
             }
         }
 
-        return localizer.Format("overview.others", string.Join(localizer.Get("inbox.verify.separator"), texts));
+        return localizer.Format("row.others", string.Join(localizer.Get("inbox.verify.separator"), texts));
     }
 
     /// <summary>The tab of the detail page where the row's most urgent matter is handled (row-target).</summary>
@@ -139,7 +154,7 @@ internal static class WorkRowTexts
     };
 
     /// <summary>What a click on the row opens (row-target); a row that waits for nothing opens its page as the list does.</summary>
-    public static OverviewTarget Target(string repository, WorkRow row) =>
+    public static OpenTarget Target(string repository, WorkRow row) =>
         row.SessionId is { } session ? new ChatTarget(repository, session)
         : row.IsWaiting ? new DetailTarget(repository, row.WorkspaceId!, Tab(row))
         : new WorkspaceTarget(repository, row.WorkspaceId!);
@@ -163,13 +178,13 @@ internal static class WorkRowTexts
     private static string Reason(Localizer localizer, InboxItem item) => item switch
     {
         PermissionItem { Permission.Ask.Questions: { } questions } => localizer.Format("wsSummary.now.question", questions.Count, Headers(localizer, questions)),
-        PermissionItem permission => localizer.Format("overview.permission", Command(localizer, permission.Permission.Ask)),
-        FailedSessionItem failed => localizer.Format("overview.runFailed", failed.Session.ExitCode ?? 0),
+        PermissionItem permission => localizer.Format("row.permission", Command(localizer, permission.Permission.Ask)),
+        FailedSessionItem failed => localizer.Format("row.runFailed", failed.Session.ExitCode ?? 0),
         TerminalWaitItem => localizer.Get("inbox.terminal.title"),
         ReviewStopItem stop => ReviewStopTexts.Sentence(localizer, stop.Stop, stop.LowConfidenceCount),
         DecisionGroupItem group => localizer.Format("inbox.decide.count", group.Cards.Count),
-        VerifyItem verify => localizer.Format("overview.verify", verify.ManualCaseIds.Count),
-        CloseItem close => localizer.Format("overview.merged", close.BaseBranch ?? localizer.Get("inbox.close.baseUnknown")),
+        VerifyItem verify => localizer.Format("row.verify", verify.ManualCaseIds.Count),
+        CloseItem close => localizer.Format("row.merged", close.BaseBranch ?? localizer.Get("inbox.close.baseUnknown")),
         _ => throw new ArgumentException($"The work list does not know the item {item.GetType().Name}.", nameof(item)),
     };
 

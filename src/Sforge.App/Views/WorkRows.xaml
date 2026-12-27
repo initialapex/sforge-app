@@ -4,60 +4,9 @@
                     xmlns:vm="clr-namespace:Sforge.App.ViewModels"
                     xmlns:views="clr-namespace:Sforge.App.Views">
 
-    <!-- The parts of a row of work, shared by the overview and the workspaces page. The templates show a vm:WorkRowView; the
-         commands are the page's, by the same names on both, and the labels its Actions. -->
+    <!-- What the workspace list and the page beside it have in common. -->
 
-    <!-- A row: the whole width opens the item. Its focus frame is inside it, so the card's edge does not cut it. -->
-    <Style x:Key="Row" TargetType="Button">
-        <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
-        <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="FontWeight" Value="Normal" />
-        <Setter Property="MinHeight" Value="60" />
-        <Setter Property="Padding" Value="12,7" />
-        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="Button">
-                    <Border x:Name="Frame" Background="Transparent" BorderThickness="2" BorderBrush="Transparent"
-                            CornerRadius="8" Padding="{TemplateBinding Padding}">
-                        <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Frame" Property="Background" Value="{DynamicResource App.Brush.Sunken}" />
-                        </Trigger>
-                        <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource App.Brush.Ink}" />
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-    <!-- The surface of a work row under its texts and buttons. A row that waits keeps its tint under the mouse. -->
-    <Style x:Key="WorkRowSurface" TargetType="Button" BasedOn="{StaticResource Row}">
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="Button">
-                    <Border x:Name="Frame" Background="Transparent" BorderThickness="2" BorderBrush="Transparent" CornerRadius="8" />
-                    <ControlTemplate.Triggers>
-                        <MultiDataTrigger>
-                            <MultiDataTrigger.Conditions>
-                                <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}" Value="True" />
-                                <Condition Binding="{Binding IsWaiting}" Value="False" />
-                            </MultiDataTrigger.Conditions>
-                            <Setter TargetName="Frame" Property="Background" Value="{DynamicResource App.Brush.Sunken}" />
-                        </MultiDataTrigger>
-                        <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource App.Brush.Ink}" />
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-    <!-- The actions of a row; a ring outside the button shows the keyboard focus also on the filled one. -->
+    <!-- A ring outside the button shows the keyboard focus also on the filled one. -->
     <Style x:Key="ActionFocus" TargetType="Control">
         <Setter Property="Template">
             <Setter.Value>
@@ -67,6 +16,7 @@
             </Setter.Value>
         </Setter>
     </Style>
+
     <!-- An underlined text that acts. -->
     <Style x:Key="LinkButton" TargetType="Button">
         <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
@@ -85,300 +35,85 @@
             </Setter.Value>
         </Setter>
     </Style>
-    <Style x:Key="RowAction" TargetType="Button" BasedOn="{StaticResource MaterialDesignOutlinedButton}">
-        <Setter Property="Height" Value="32" />
-        <Setter Property="Padding" Value="12,0" />
-        <Setter Property="Margin" Value="8,0,0,0" />
-        <Setter Property="VerticalAlignment" Value="Center" />
+
+    <!-- 進行中 | 已結束 and 內容 | 對話: the one that shows is filled. -->
+    <Style x:Key="SegmentBox" TargetType="Border">
+        <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Muted}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="6" />
         <Setter Property="Background" Value="{DynamicResource App.Brush.Surface}" />
-        <Setter Property="FocusVisualStyle" Value="{StaticResource ActionFocus}" />
-    </Style>
-    <Style x:Key="RowPrimaryAction" TargetType="Button" BasedOn="{StaticResource MaterialDesignRaisedButton}">
-        <Setter Property="Height" Value="32" />
-        <Setter Property="Padding" Value="12,0" />
-        <Setter Property="Margin" Value="8,0,0,0" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
         <Setter Property="VerticalAlignment" Value="Center" />
-        <Setter Property="materialDesign:ElevationAssist.Elevation" Value="Dp0" />
-        <Setter Property="FocusVisualStyle" Value="{StaticResource ActionFocus}" />
     </Style>
-    <!-- 順序有更新 in the title line of a list. It takes no focus, so the row that has it keeps it; the key is F5. -->
-    <Style x:Key="NewOrderButton" TargetType="Button" BasedOn="{StaticResource MaterialDesignOutlinedButton}">
-        <Setter Property="Height" Value="24" />
-        <Setter Property="Padding" Value="10,0" />
-        <Setter Property="FontSize" Value="12" />
-        <Setter Property="VerticalAlignment" Value="Center" />
-        <Setter Property="Focusable" Value="False" />
-        <Setter Property="ToolTip" Value="F5" />
+    <Style x:Key="Segment" TargetType="{x:Type ButtonBase}">
         <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Ink}" />
-        <Setter Property="Background" Value="{DynamicResource App.Brush.Surface}" />
-        <Setter Property="materialDesign:ButtonAssist.CornerRadius" Value="12" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Height" Value="28" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource ActionFocus}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ButtonBase">
+                    <Border x:Name="Box" Background="{TemplateBinding Background}" CornerRadius="5" Padding="12,0">
+                        <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Box" Property="TextElement.FontWeight" Value="Medium" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
-    <!-- What deletes work: a red outline, as 放棄 of the detail page. -->
-    <Style x:Key="RowDangerAction" TargetType="Button" BasedOn="{StaticResource RowAction}">
+    <Style x:Key="SegmentShown" TargetType="ButtonBase" BasedOn="{StaticResource Segment}">
+        <Setter Property="Foreground" Value="{DynamicResource App.Brush.OnPrimary}" />
+        <Setter Property="Background" Value="{DynamicResource App.Brush.Primary}" />
+    </Style>
+
+    <!-- The header of the right side: the content and the chat have the same one, so a switch moves nothing. -->
+    <Style x:Key="HeaderTitle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="18" />
+        <Setter Property="FontWeight" Value="Medium" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        <!-- As wide as its text: the mark of the focus goes around the whole element. -->
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Margin" Value="0,0,12,0" />
+        <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}" />
+    </Style>
+    <Style x:Key="HeaderSub" TargetType="TextBlock" BasedOn="{StaticResource App.Muted}">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}" />
+    </Style>
+    <Style x:Key="HeaderIcon" TargetType="Button" BasedOn="{StaticResource MaterialDesignIconButton}">
+        <Setter Property="Width" Value="30" />
+        <Setter Property="Height" Value="30" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Margin" Value="4,0,0,0" />
+        <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
+    </Style>
+
+    <!-- Small outlined buttons of the header. -->
+    <Style x:Key="SmallOutlined" TargetType="Button" BasedOn="{StaticResource MaterialDesignOutlinedButton}">
+        <Setter Property="Height" Value="32" />
+        <Setter Property="Padding" Value="10,0" />
+        <Setter Property="Margin" Value="8,0,0,0" />
+    </Style>
+
+    <!-- 放棄 of the header: a red outline, set apart from the buttons that only open something (abandon-mockup). -->
+    <Style x:Key="AbandonButton" TargetType="Button" BasedOn="{StaticResource SmallOutlined}">
+        <Setter Property="Margin" Value="20,0,0,0" />
         <Setter Property="Foreground" Value="{DynamicResource App.Brush.Error}" />
         <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Error}" />
     </Style>
-    <!-- The confirmation or an error, on its own line over the tint. -->
-    <Style x:Key="RowStrip" TargetType="Border">
-        <Setter Property="CornerRadius" Value="8" />
-        <Setter Property="Margin" Value="0,8,0,0" />
-        <Setter Property="Padding" Value="12,8" />
-        <Setter Property="Cursor" Value="Arrow" />
-        <Setter Property="Background" Value="{DynamicResource App.Brush.Surface}" />
-    </Style>
-    <Style x:Key="RowError" TargetType="TextBlock">
-        <Setter Property="FontSize" Value="13" />
-        <Setter Property="TextWrapping" Value="Wrap" />
-        <Setter Property="Foreground" Value="{DynamicResource App.Brush.Failed}" />
-    </Style>
-
-    <!-- At most two lines; the tooltip has all of it. -->
-    <Style x:Key="RowTitle" TargetType="TextBlock">
-        <Setter Property="FontSize" Value="14" />
-        <Setter Property="FontWeight" Value="Medium" />
-        <Setter Property="LineHeight" Value="20" />
-        <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
-        <Setter Property="MaxHeight" Value="40" />
-        <Setter Property="TextWrapping" Value="Wrap" />
-        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-        <Setter Property="ToolTip" Value="{Binding Title}" />
-    </Style>
-    <Style x:Key="RowDetail" TargetType="TextBlock" BasedOn="{StaticResource App.Muted}">
+    <Style x:Key="HeaderAbandonButton" TargetType="Button" BasedOn="{StaticResource AbandonButton}">
+        <Setter Property="Height" Value="26" />
         <Setter Property="FontSize" Value="12" />
-        <Setter Property="VerticalAlignment" Value="Center" />
-        <Setter Property="TextWrapping" Value="NoWrap" />
-        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        <Setter Property="Margin" Value="6,2,0,0" />
     </Style>
-    <Style x:Key="BadgeText" TargetType="TextBlock" BasedOn="{StaticResource App.Muted}">
-        <Setter Property="FontSize" Value="11" />
-        <Setter Property="FontWeight" Value="Medium" />
-        <Setter Property="TextWrapping" Value="NoWrap" />
-        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-    </Style>
-    <!-- Muted is too weak on the tint of a row that waits. -->
-    <Style x:Key="WorkRowMuted" TargetType="TextBlock" BasedOn="{StaticResource RowDetail}">
-        <Style.Triggers>
-            <DataTrigger Binding="{Binding IsWaiting}" Value="True">
-                <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
-                <Setter Property="Opacity" Value="0.75" />
-            </DataTrigger>
-        </Style.Triggers>
-    </Style>
-    <!-- The row expands in its place or collapses, or its page opens. -->
-    <DataTemplate x:Key="WorkRowChevron">
-        <materialDesign:PackIcon Width="20" Height="20" Margin="8,0,0,0" VerticalAlignment="Top" IsHitTestVisible="False"
-                                 Foreground="{DynamicResource App.Brush.Ink}">
-            <materialDesign:PackIcon.Style>
-                <Style TargetType="materialDesign:PackIcon" BasedOn="{StaticResource {x:Type materialDesign:PackIcon}}">
-                    <Setter Property="Kind" Value="ArrowRight" />
-                    <Setter Property="Visibility" Value="{Binding InPlace, Converter={StaticResource PresenceToVisibilityConverter}}" />
-                    <Style.Triggers>
-                        <DataTrigger Binding="{Binding InPlace.CanExpand}" Value="True">
-                            <Setter Property="Kind" Value="ChevronDown" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding InPlace.IsExpanded}" Value="True">
-                            <Setter Property="Kind" Value="ChevronUp" />
-                        </DataTrigger>
-                    </Style.Triggers>
-                </Style>
-            </materialDesign:PackIcon.Style>
-        </materialDesign:PackIcon>
-    </DataTemplate>
-
-    <!-- Something was typed or picked in the row and not sent. -->
-    <DataTemplate x:Key="WorkRowDraft">
-        <TextBlock FontSize="12" FontWeight="Medium" Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource App.Brush.Ink}"
-                   Text="{Binding InPlace.DraftText, StringFormat='✎ {0}'}"
-                   Visibility="{Binding InPlace.DraftText, Converter={StaticResource PresenceToVisibilityConverter}, FallbackValue=Collapsed}"
-                   AutomationProperties.AutomationId="{Binding DraftAutomationId}" />
-    </DataTemplate>
-
-    <!-- What an expanded row shows below itself; the row gives it the AutomationIds. -->
-    <DataTemplate x:Key="WorkRowCard">
-        <GroupBox AutomationProperties.AutomationId="{Binding CardAutomationId}" AutomationProperties.Name="{Binding Title}" Focusable="False" Cursor="Arrow"
-                  Visibility="{Binding InPlace.IsExpanded, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}">
-            <GroupBox.Template>
-                <ControlTemplate TargetType="GroupBox">
-                    <ContentPresenter />
-                </ControlTemplate>
-            </GroupBox.Template>
-            <ContentPresenter Content="{Binding InPlace.Card}" Margin="10,0,14,12">
-                <ContentPresenter.Resources>
-                    <!-- By its type, so a collapsed row builds nothing. -->
-                    <DataTemplate DataType="{x:Type vm:InPlaceCardViewModel}">
-                        <views:InPlaceCard />
-                    </DataTemplate>
-                </ContentPresenter.Resources>
-            </ContentPresenter>
-        </GroupBox>
-    </DataTemplate>
-
-    <!-- The color of what waits: orange, red after a failure, green when it can be closed; gray for what does not wait, such
-         as an agent that stopped (paused-state). -->
-    <Style x:Key="WorkRowMark" TargetType="Border">
-        <Setter Property="Background" Value="{DynamicResource App.Brush.AttentionSmallText}" />
-        <Style.Triggers>
-            <DataTrigger Binding="{Binding IsWaiting}" Value="False">
-                <Setter Property="Background" Value="{DynamicResource App.Brush.Muted}" />
-            </DataTrigger>
-            <DataTrigger Binding="{Binding StateKey}" Value="failed">
-                <Setter Property="Background" Value="{DynamicResource App.Brush.Failed}" />
-            </DataTrigger>
-            <DataTrigger Binding="{Binding StateKey}" Value="close">
-                <Setter Property="Background" Value="{DynamicResource App.Brush.Ok}" />
-            </DataTrigger>
-        </Style.Triggers>
-    </Style>
-
-    <!-- The last line of the agent goes beside it; below it in a compact list. -->
-    <Style x:Key="WorkRowReasonText" TargetType="TextBlock">
-        <Setter Property="DockPanel.Dock" Value="Left" />
-        <Setter Property="FontSize" Value="13" />
-        <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-        <Setter Property="VerticalAlignment" Value="Center" />
-        <Setter Property="Foreground" Value="{DynamicResource App.Brush.AttentionSmallText}" />
-        <Style.Triggers>
-            <DataTrigger Binding="{Binding IsWaiting}" Value="False">
-                <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
-            </DataTrigger>
-            <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=views:KeptItemsControl}}" Value="True">
-                <Setter Property="DockPanel.Dock" Value="Top" />
-            </DataTrigger>
-            <DataTrigger Binding="{Binding StateKey}" Value="failed">
-                <Setter Property="Foreground" Value="{DynamicResource App.Brush.Failed}" />
-            </DataTrigger>
-            <DataTrigger Binding="{Binding StateKey}" Value="close">
-                <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ok}" />
-            </DataTrigger>
-            <DataTrigger Binding="{Binding HasSendError}" Value="True">
-                <Setter Property="Foreground" Value="{DynamicResource App.Brush.Error}" />
-            </DataTrigger>
-        </Style.Triggers>
-    </Style>
-
-    <!-- The tint and the bar of a row that waits, in the color of its mark; a gray bar alone when the agent stopped. -->
-    <Style x:Key="WorkRowTint" TargetType="Border">
-        <Setter Property="BorderThickness" Value="4,0,0,0" />
-        <Setter Property="BorderBrush" Value="Transparent" />
-        <Style.Triggers>
-            <DataTrigger Binding="{Binding IsWaiting}" Value="True">
-                <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Attention}" />
-                <Setter Property="Background" Value="{DynamicResource App.Brush.AttentionBackground}" />
-            </DataTrigger>
-            <DataTrigger Binding="{Binding StateKey}" Value="failed">
-                <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Failed}" />
-                <Setter Property="Background" Value="{DynamicResource App.Brush.FailedBackground}" />
-            </DataTrigger>
-            <DataTrigger Binding="{Binding StateKey}" Value="close">
-                <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Ok}" />
-                <Setter Property="Background" Value="{DynamicResource App.Brush.OkBackground}" />
-            </DataTrigger>
-            <DataTrigger Binding="{Binding StateKey}" Value="paused">
-                <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Muted}" />
-            </DataTrigger>
-        </Style.Triggers>
-    </Style>
-    <Style x:Key="WorkRowDot" TargetType="Ellipse" BasedOn="{StaticResource App.StateDot}">
-        <Setter Property="Margin" Value="0,0,6,0" />
-        <Style.Triggers>
-            <DataTrigger Binding="{Binding StateKey}" Value="close">
-                <Setter Property="Fill" Value="{DynamicResource App.Brush.Ok}" />
-            </DataTrigger>
-            <DataTrigger Binding="{Binding StateKey}" Value="paused">
-                <Setter Property="Fill" Value="Transparent" />
-                <Setter Property="Stroke" Value="{DynamicResource App.Brush.Muted}" />
-                <Setter Property="StrokeThickness" Value="1.5" />
-            </DataTrigger>
-        </Style.Triggers>
-    </Style>
-
-    <!-- ! waits, ✕ failed, ✓ can be closed, … stopped: the color never says it alone. -->
-    <DataTemplate x:Key="WorkRowGlyph">
-        <Border Style="{StaticResource WorkRowMark}" Width="16" Height="16" CornerRadius="8" VerticalAlignment="Center">
-            <TextBlock FontSize="11" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"
-                       Foreground="{DynamicResource App.Brush.Surface}">
-                <TextBlock.Style>
-                    <Style TargetType="TextBlock">
-                        <Setter Property="Text" Value="!" />
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding IsWaiting}" Value="False">
-                                <Setter Property="Text" Value="…" />
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding StateKey}" Value="failed">
-                                <Setter Property="Text" Value="✕" />
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding StateKey}" Value="close">
-                                <Setter Property="Text" Value="✓" />
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding IsSent, FallbackValue=False}" Value="True">
-                                <Setter Property="Text" Value="✓" />
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </TextBlock.Style>
-            </TextBlock>
-        </Border>
-    </DataTemplate>
-
-    <!-- What the agent said last, or its usage limit, beside why the row is in the list. -->
-    <Style x:Key="WorkRowLastText" TargetType="TextBlock" BasedOn="{StaticResource App.Muted}">
-        <Setter Property="FontSize" Value="13" />
-        <Setter Property="Margin" Value="8,0,0,0" />
-        <Setter Property="VerticalAlignment" Value="Center" />
-        <Setter Property="TextWrapping" Value="NoWrap" />
-        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-        <Setter Property="Text" Value="{Binding LastText}" />
-        <Setter Property="ToolTip" Value="{Binding LastText}" />
-        <Setter Property="Visibility" Value="{Binding LastText, Converter={StaticResource PresenceToVisibilityConverter}}" />
-        <Setter Property="AutomationProperties.AutomationId" Value="{Binding LastTextAutomationId}" />
-        <Style.Triggers>
-            <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=views:KeptItemsControl}}" Value="True">
-                <Setter Property="Margin" Value="0" />
-            </DataTrigger>
-        </Style.Triggers>
-    </Style>
-
-    <!-- Why the row waits, and what else does. -->
-    <DataTemplate x:Key="WorkRowReason">
-        <DockPanel Margin="0,2,0,0" HorizontalAlignment="Left"
-                   Visibility="{Binding ReasonText, Converter={StaticResource PresenceToVisibilityConverter}}">
-            <ContentPresenter DockPanel.Dock="Left" VerticalAlignment="Top" Margin="0,0,8,0" Content="{Binding}" ContentTemplate="{StaticResource WorkRowGlyph}" />
-            <!-- On a line of its own: beside the reason it cut the words that say what waits. -->
-            <Border DockPanel.Dock="Bottom" HorizontalAlignment="Left" CornerRadius="9" BorderThickness="1" Padding="7,0" Margin="0,2,0,0"
-                    BorderBrush="{Binding Foreground, ElementName=Reason}"
-                    Visibility="{Binding OtherText, Converter={StaticResource PresenceToVisibilityConverter}}">
-                <TextBlock FontSize="11" FontWeight="Medium" TextTrimming="CharacterEllipsis"
-                           Foreground="{Binding Foreground, ElementName=Reason}" Text="{Binding OtherText}" ToolTip="{Binding OtherText}"
-                           AutomationProperties.AutomationId="{Binding OtherAutomationId}" />
-            </Border>
-            <ContentPresenter DockPanel.Dock="Right" Content="{Binding}" ContentTemplate="{StaticResource WorkRowDraft}" />
-            <!-- While an answer counts down it is what the row says (undo-on-leave). -->
-            <TextBlock x:Name="Reason" AutomationProperties.AutomationId="{Binding ReasonAutomationId}">
-                <TextBlock.Style>
-                    <Style TargetType="TextBlock" BasedOn="{StaticResource WorkRowReasonText}">
-                        <Setter Property="Text" Value="{Binding ReasonText}" />
-                        <Setter Property="ToolTip" Value="{Binding ReasonText}" />
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding Countdown, Converter={StaticResource PresenceToVisibilityConverter}}" Value="Visible">
-                                <Setter Property="Text">
-                                    <Setter.Value>
-                                        <MultiBinding StringFormat="{}{0} · {1}">
-                                            <Binding Path="Countdown.Text" />
-                                            <Binding Path="Countdown.RemainingText" />
-                                        </MultiBinding>
-                                    </Setter.Value>
-                                </Setter>
-                                <Setter Property="ToolTip" Value="{Binding Countdown.Text}" />
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </TextBlock.Style>
-            </TextBlock>
-            <TextBlock Style="{StaticResource WorkRowLastText}" />
-        </DockPanel>
-    </DataTemplate>
 
     <!-- What the agent said last, and when: of whatever has a LastLine. A click shows the conversation; its changes are not announced. -->
     <Style x:Key="LastLineButton" TargetType="Button">
@@ -409,107 +144,4 @@
             </Setter.Value>
         </Setter>
     </Style>
-    <DataTemplate x:Key="WorkRowLastLine">
-        <Button Style="{StaticResource LastLineButton}" Margin="0,2,0,0"
-                Command="{Binding DataContext.ChatCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
-                AutomationProperties.AutomationId="{Binding LastLineAutomationId}" />
-    </DataTemplate>
-
-    <DataTemplate x:Key="WorkRowPhaseBar">
-        <ItemsControl Width="74" Margin="0,0,6,0" VerticalAlignment="Center" IsTabStop="False" Focusable="False"
-                      ItemsSource="{Binding}">
-            <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate>
-                    <UniformGrid Rows="1" />
-                </ItemsPanelTemplate>
-            </ItemsControl.ItemsPanel>
-            <ItemsControl.ItemTemplate>
-                <DataTemplate>
-                    <Border Height="5" CornerRadius="2.5" Margin="0,0,2,0">
-                        <Border.Style>
-                            <Style TargetType="Border">
-                                <Setter Property="Background" Value="{DynamicResource App.Brush.Ink}" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding}" Value="{x:Static vm:PhaseSegment.Todo}">
-                                        <Setter Property="Opacity" Value="0.18" />
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding}" Value="{x:Static vm:PhaseSegment.Done}">
-                                        <Setter Property="Background" Value="{DynamicResource App.Brush.Muted}" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Border.Style>
-                    </Border>
-                </DataTemplate>
-            </ItemsControl.ItemTemplate>
-        </ItemsControl>
-    </DataTemplate>
-
-    <DataTemplate x:Key="WorkRowButtons">
-        <StackPanel Orientation="Horizontal">
-            <!-- The countdown stands still while the pointer or the focus is on it. -->
-            <Button Style="{StaticResource RowAction}" Content="{Binding Countdown.UndoLabel}" Command="{Binding Countdown.UndoCommand}"
-                    Visibility="{Binding Countdown, Converter={StaticResource PresenceToVisibilityConverter}}"
-                    views:CountdownArea.Countdown="{Binding Countdown}" AutomationProperties.HelpText="{Binding Countdown.Text}"
-                    AutomationProperties.AutomationId="{Binding UndoAutomationId}" />
-            <Button Style="{StaticResource RowAction}" Content="{Binding OpenPrText}" Command="{Binding OpenPrCommand}"
-                    Visibility="{Binding OpenPrText, Converter={StaticResource PresenceToVisibilityConverter}}"
-                    AutomationProperties.AutomationId="{Binding OpenPrAutomationId}" AutomationProperties.Name="{Binding OpenPrAccessibleName}" />
-            <Button Style="{StaticResource RowAction}" Content="{Binding DataContext.Actions.DismissLabel, RelativeSource={RelativeSource AncestorType=UserControl}}" Command="{Binding DataContext.DismissCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
-                    Visibility="{Binding CanDismiss, Converter={StaticResource BooleanToVisibilityConverter}}"
-                    AutomationProperties.AutomationId="{Binding DismissAutomationId}" />
-            <Button Style="{StaticResource RowPrimaryAction}" Content="{Binding DataContext.Actions.RestartLabel, RelativeSource={RelativeSource AncestorType=UserControl}}" Command="{Binding DataContext.RestartCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
-                    IsEnabled="{Binding CanRestartNow}"
-                    Visibility="{Binding CanRestart, Converter={StaticResource BooleanToVisibilityConverter}}"
-                    AutomationProperties.AutomationId="{Binding RestartAutomationId}" />
-            <Button Style="{StaticResource RowPrimaryAction}" Content="{Binding DataContext.Actions.CloseLabel, RelativeSource={RelativeSource AncestorType=UserControl}}" Command="{Binding DataContext.CloseCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
-                    Visibility="{Binding CanClose, Converter={StaticResource BooleanToVisibilityConverter}}"
-                    AutomationProperties.AutomationId="{Binding CloseAutomationId}" />
-            <Button Style="{StaticResource RowAction}" Content="{Binding OpenText, FallbackValue={x:Null}}" Command="{Binding OpenCommand, FallbackValue={x:Null}}"
-                    Visibility="{Binding OpenText, Converter={StaticResource PresenceToVisibilityConverter}, FallbackValue=Collapsed}"
-                    AutomationProperties.AutomationId="{Binding OpenAutomationId, FallbackValue=''}" />
-        </StackPanel>
-    </DataTemplate>
-
-    <!-- The confirmation of 收尾, or why a button did not work, on its own line. -->
-    <DataTemplate x:Key="WorkRowStrips">
-        <StackPanel>
-            <Border Style="{StaticResource RowStrip}" views:CloseQuestion.Strip="{Binding CloseStrip}"
-                    Visibility="{Binding IsConfirmingClose, Converter={StaticResource BooleanToVisibilityConverter}}">
-                <views:TextAndActionsPanel MinTextWidth="300">
-                    <StackPanel VerticalAlignment="Center">
-                        <TextBlock FontSize="13" TextWrapping="Wrap" Text="{Binding CloseStrip.Text}" AutomationProperties.AutomationId="{Binding CloseTextAutomationId}" />
-                        <ListBox Style="{StaticResource App.FileList}" Margin="0,8,0,0" ItemsSource="{Binding CloseStrip.Files}"
-                                 Visibility="{Binding CloseStrip.IsDirty, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}"
-                                 AutomationProperties.Name="{Binding CloseStrip.Text}" AutomationProperties.AutomationId="{Binding CloseFilesAutomationId}" />
-                    </StackPanel>
-                    <views:ActionsWrapPanel ItemHeight="36" HorizontalAlignment="Right" VerticalAlignment="Center"
-                                             IsEnabled="{Binding CloseStrip.CanAnswer, FallbackValue=True}">
-                        <Button Style="{StaticResource RowAction}" Content="{Binding DataContext.Actions.CloseCancelLabel, RelativeSource={RelativeSource AncestorType=UserControl}}" Command="{Binding DataContext.CancelCloseCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
-                                AutomationProperties.AutomationId="{Binding CloseCancelAutomationId}" />
-                        <Button Style="{StaticResource RowPrimaryAction}" Content="{Binding CloseStrip.ConfirmLabel}" Command="{Binding DataContext.ConfirmCloseCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
-                                Visibility="{Binding CloseStrip.IsClean, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}"
-                                AutomationProperties.AutomationId="{Binding CloseConfirmAutomationId}" />
-                        <Button Style="{StaticResource RowDangerAction}" Content="{Binding CloseStrip.ConfirmLabel}" Command="{Binding DataContext.ConfirmCloseCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
-                                Visibility="{Binding CloseStrip.IsDirty, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}"
-                                AutomationProperties.AutomationId="{Binding CloseDiscardAutomationId}" />
-                        <Button Style="{StaticResource RowPrimaryAction}" Content="{Binding DataContext.Actions.OpenFolderLabel, RelativeSource={RelativeSource AncestorType=UserControl}}" Command="{Binding DataContext.OpenCloseFolderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
-                                Visibility="{Binding CloseStrip.IsDirty, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}"
-                                AutomationProperties.AutomationId="{Binding CloseOpenFolderAutomationId}" />
-                        <Button Style="{StaticResource RowPrimaryAction}" Content="{Binding DataContext.Actions.CloseRetryLabel, RelativeSource={RelativeSource AncestorType=UserControl}}" Command="{Binding DataContext.RetryCloseCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
-                                Visibility="{Binding CloseStrip.IsUnreadable, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}"
-                                AutomationProperties.AutomationId="{Binding CloseRetryAutomationId}" />
-                    </views:ActionsWrapPanel>
-                </views:TextAndActionsPanel>
-            </Border>
-            <Border Style="{StaticResource RowStrip}"
-                    Visibility="{Binding CloseError, Converter={StaticResource PresenceToVisibilityConverter}}">
-                <TextBlock Style="{StaticResource RowError}" Text="{Binding CloseError}" AutomationProperties.AutomationId="{Binding CloseErrorAutomationId}" />
-            </Border>
-            <Border Style="{StaticResource RowStrip}"
-                    Visibility="{Binding RestartError, Converter={StaticResource PresenceToVisibilityConverter}}">
-                <TextBlock Style="{StaticResource RowError}" Text="{Binding RestartError}" AutomationProperties.AutomationId="{Binding RestartErrorAutomationId}" />
-            </Border>
-        </StackPanel>
-    </DataTemplate>
 </ResourceDictionary>

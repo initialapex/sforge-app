@@ -45,17 +45,16 @@ public sealed class OneCardBench : IDisposable
             Hub.Apply(new AgentSessionOpened(S, "w1", "w1-lead", Time));
         }
 
-        Settings = new AppSettings(DataFolder, Files);
         Agents = new AnsweringAgents(Hub, H.Time);
         Desk = new QuestionDesk(Hub, Agents, H.Time, run => run());
         _theme.Start();
-        Panel = new ChatPanelViewModel(_theme, Localizer, Hub, Conversations, Agents, Links, H.Time, new FakeClipboard(), Desk, Settings);
+        Panel = new ChatPanelViewModel(_theme, Localizer, Hub, Conversations, Agents, Links, H.Time, new FakeClipboard(), Desk, Right) { IsShown = true };
         Panel.Attach(Web);
         Web.Receive(new ReadyMessage());
         Web.Receive(new InitAckMessage(AppTheme.Light, "zh-TW", 1));
         Page = new WorkspaceDetailViewModel(
             Hub, H.Details, H.Navigation, H.Folders, H.Terminal, Localizer, H.Time, Panel, null, Conversations, H.Notifications, H.Motion,
-            Archive, new RecordingFileOpener(), Links, Reviews, Agents, Stops, desk: Desk, clipboard: Clipboard) { IsShown = true };
+            Archive, new RecordingFileOpener(), Links, Reviews, Agents, Stops, desk: Desk, clipboard: Clipboard, right: Right) { IsShown = true };
     }
 
     public DetailHarness H { get; } = new();
@@ -67,8 +66,6 @@ public sealed class OneCardBench : IDisposable
     public Localizer Localizer { get; }
 
     public FakeFileSystem Files { get; } = new();
-
-    public AppSettings Settings { get; }
 
     public AnsweringAgents Agents { get; }
 
@@ -89,6 +86,9 @@ public sealed class OneCardBench : IDisposable
     public FakeWebBridge Web { get; } = new();
 
     public ChatPanelViewModel Panel { get; }
+
+    /// <summary>What stands beside the workspace list.</summary>
+    public RightSide Right { get; } = new();
 
     public WorkspaceDetailViewModel Page { get; }
 

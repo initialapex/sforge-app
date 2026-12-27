@@ -44,31 +44,4 @@ public sealed class LastLineRowTests
         Say("d");
         Assert.Equal(("lead：d", "· 剛剛 ›"), (line.Text, line.AgeText));
     }
-
-    [Fact]
-    public async Task TheRows_FollowTheAgentWhileItWorks_AndAClickOnTheOverviewShowsTheChatBesideThePage()
-    {
-        using var h = new OneListHarness();
-        await h.OpenGroupAsync();
-        h.Put(OneListHarness.A, new Shop("run"), new Shop("terminal") { Activity = AgentActivity.Running, At = Now });
-        var agent = h.Agent(OneListHarness.A, "run");
-        h.Hub.Apply(new MessageSent(agent, "go", Now));
-        OverviewWorkspace Row(string id) => h.Overview.Workspaces.Single(w => w.Id == id);
-        var line = Row("run").LastLine!;
-        Assert.Null(line.Text);
-        Assert.Null(Row("terminal").LastLine);
-
-        h.Hub.Apply(new ChatEventReceived(new AssistantText(agent, "正在改橫幅。"), Now));
-        h.Hub.Apply(new ChatEventReceived(new AssistantText(agent, "subagent 說的話。") { ParentToolUseId = "t" }, Now));
-        Assert.Equal("lead：正在改橫幅。", line.Text);
-        Assert.Same(line, Row("run").LastLine);
-
-        h.Overview.ChatCommand.Execute(Row("run"));
-        Assert.Same(h.Detail, h.Shell.CurrentViewModel);
-        Assert.Equal("run", h.Detail.WorkspaceId);
-        Assert.Equal("run", Assert.Single(h.Panel.Shown).WorkspaceId);
-
-        h.EndTurn(agent);
-        Assert.Null(Row("run").LastLine);
-    }
 }

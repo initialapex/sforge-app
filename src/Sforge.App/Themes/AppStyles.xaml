@@ -3,6 +3,7 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
                     xmlns:views="clr-namespace:Sforge.App.Views"
+                    xmlns:web="clr-namespace:Sforge.App.Views.Web"
                     xmlns:chrome="clr-namespace:Sforge.App.Views.Chrome">
 
     <!-- Roboto for Latin text, Microsoft JhengHei UI for Chinese (wpf-theme default for Chinese text). -->
@@ -25,9 +26,10 @@
 
     <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
     <views:PresenceToVisibilityConverter x:Key="PresenceToVisibilityConverter" />
+    <views:ListWidthConverter x:Key="WorkspaceListWidth" Wide="300" Narrow="248" />
+    <views:ListWidthConverter x:Key="IssueListWidth" Wide="380" Narrow="320" />
     <views:NoBreakShortcutConverter x:Key="NoBreakShortcutConverter" />
     <views:InverseBooleanToVisibilityConverter x:Key="InverseBooleanToVisibilityConverter" />
-    <views:ChatPanelWidthConverter x:Key="ChatPanelWidthConverter" />
 
     <!-- A 6 px scroll bar. The toolkit sets the bar's size in a trigger, so only a trigger overrides it. -->
     <Style x:Key="App.ThinScrollBar" TargetType="ScrollBar" BasedOn="{StaticResource MaterialDesignScrollBarMinimal}">
@@ -362,5 +364,17 @@
         <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Line}" />
         <Setter Property="Background" Value="{DynamicResource App.Brush.Sunken}" />
         <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- A web page beside a list. WPF cannot draw over it, so it hides while a dialog of the window is open. -->
+    <Style x:Key="App.WebPageUnderDialog" TargetType="web:BridgedWebView">
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding DataContext.IsClosing, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                <Setter Property="Visibility" Value="Hidden" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding DataContext.IsRestartConfirming, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                <Setter Property="Visibility" Value="Hidden" />
+            </DataTrigger>
+        </Style.Triggers>
     </Style>
 </ResourceDictionary>

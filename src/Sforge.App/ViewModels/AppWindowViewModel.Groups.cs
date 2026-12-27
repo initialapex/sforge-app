@@ -20,7 +20,7 @@ public partial class AppWindowViewModel
     // True once a repository of the open group was entered: Back and Cancel then return to it, not to the start screen.
     private bool _isInGroup;
     private bool _pagesHooked;
-    private bool _detailHooked;
+    private bool _workHooked;
 
     /// <summary>The open repository group; null when a single repository is open.</summary>
     public RepositoryGroup? Group => groups?.Open.Current;
@@ -34,13 +34,13 @@ public partial class AppWindowViewModel
             return;
         }
 
-        HookPages(groups.Overview, groups.Workspaces);
+        HookPages(groups.Status, groups.Workspaces);
         IsWorkOpen &= Group?.Id == group.Id;
         _isInGroup = false;
         var folder = new[] { repository, group.Last }
             .Where(f => f is not null && group.Folders.Any(g => IsSame(g, f)))
             .Concat(group.Folders)
-            .FirstOrDefault(f => groups.Overview.FolderExists(f!));
+            .FirstOrDefault(f => groups.Status.FolderExists(f!));
         LeaveRemovedRepository(group, folder);
         groups.Open.Open(group);
         if (folder is null)
@@ -85,47 +85,47 @@ public partial class AppWindowViewModel
 
     private bool CanSwitchToPlace(int place) => IsShellVisible && Group is { } group && place >= 1 && place <= group.Folders.Count;
 
-    /// <summary>Ctrl+0: 總覽.</summary>
-    [RelayCommand(CanExecute = nameof(CanShowOverview))]
-    private void ShowOverview() => Shell.ShowOverview();
-
-    private bool CanShowOverview() => IsShellVisible && Group is not null;
-
-    /// <summary>F5 on 總覽.</summary>
-    [RelayCommand(CanExecute = nameof(CanRefreshOverview))]
-    private void RefreshOverview() => groups!.Overview.RefreshCommand.Execute(null);
+    /// <summary>Ctrl+0: the start page, with the focus in its box (shortcuts decision).</summary>
+    [RelayCommand]
+    private void ShowHome()
+    {
+        if (IsShellVisible)
+        {
+            Shell.Start();
+        }
+    }
 
     /// <summary>
-    /// F8, 下一件等你: on the detail page the next matter opens, in its repository; on 總覽 and the workspace list the focus goes
-    /// to the next row that waits, which stays collapsed (next-key, f8-on-lists decisions).
+    /// F8, 下一件: opens the next thing that waits beside the list, in its repository, from the workspace or the chat that shows
+    /// there or on the 對話 page (next-key decision).
     /// </summary>
     [RelayCommand]
     private void NextWaiting()
     {
-        switch (Shell.CurrentViewModel)
+        if (!IsShellVisible || groups?.Workspaces is not { Waiting: { } waiting } list)
         {
-            case OverviewViewModel overview:
-                overview.InPlace?.RequestNext();
-                break;
-            case WorkspacesViewModel workspaces:
-                workspaces.InPlace?.RequestNext();
-                break;
-            case WorkspaceDetailViewModel detail when IsShellVisible:
-                detail.OpenNextCommand.Execute(null);
-                break;
+            return;
+        }
+
+        var at = Shell.CurrentViewModel is ChatsViewModel { Selected: { SessionId: { } session } chat }
+            ? new WaitAddress(RepositoryPath ?? string.Empty, chat.WorkspaceId, chat.WorkspaceId is null ? session : null)
+            : list.Shown;
+
+        // From another page also the one that stands beside the list already: it is not in sight there.
+        if ((waiting.NextFrom(at) ?? (list.IsShown ? null : waiting.NextFrom(null))) is { } next)
+        {
+            _ = OpenNextAsync(list, next.Target);
         }
     }
 
-    private bool CanRefreshOverview() => IsShellVisible && Shell.CurrentViewModel is OverviewViewModel { RefreshCommand.IsRunning: false };
-
-    private async Task SwitchAsync(string repository, OverviewTarget? target)
+    private async Task SwitchAsync(string repository, OpenTarget? target)
     {
         if (Group is not { } group || group.Folders.FirstOrDefault(f => IsSame(f, repository)) is not { } folder)
         {
             return;
         }
 
-        if (!groups!.Overview.FolderExists(folder))
+        if (!groups!.Status.FolderExists(folder))
         {
             ShowGroupEditor(group);
             return;
@@ -142,42 +142,70 @@ public partial class AppWindowViewModel
         await GoToAsync(folder, target).ConfigureAwait(true);
     }
 
-    // Enters the repository, at once when its check is known to be fine, otherwise after a check.
-    private async Task GoToAsync(string folder, OverviewTarget? target)
+    // Enters the repository, at once when its check is known to be fine, otherwise after a check. What the developer picked in
+    // the list shows at once in any case: the check goes on, and only the environment button warns (repo-check decision).
+    private async Task GoToAsync(string folder, OpenTarget? target)
     {
         var opening = ++_opening;
         var known = _groupChecks.GetValueOrDefault(folder);
+        var showsCheck = !_isInGroup || target is null or RepositoryTarget;
         if (known is not { IsAccepted: true } || IsUnreadable(folder))
         {
             known = known is { Run.IsCompleted: false } ? known : StartCheck(folder);
-            known.Target = target;
-            var check = known.Check;
-
-            // The first repository has no page to stay on while its check runs.
-            if (_isInGroup)
+            if (showsCheck && !await PassesCheckAsync(known, target, opening).ConfigureAwait(true))
             {
-                await Task.WhenAny(known.Run, Task.Delay(QuietCheck)).ConfigureAwait(true);
-            }
-
-            if (opening == _opening && !known.Run.IsCompleted)
-            {
-                Page = check;
-            }
-
-            await known.Run.ConfigureAwait(true);
-            if (opening != _opening)
-            {
-                return;
-            }
-
-            if (!check.AllOk)
-            {
-                Page = check;
                 return;
             }
         }
 
         await EnterGroupAsync(known, target).ConfigureAwait(true);
+    }
+
+    // False when something is left to fix, which its page shows, or when the developer opened something else meanwhile.
+    private async Task<bool> PassesCheckAsync(GroupCheck known, OpenTarget? target, int opening)
+    {
+        known.Target = target;
+
+        // The first repository has no page to stay on while its check runs.
+        if (_isInGroup)
+        {
+            await Task.WhenAny(known.Run, Task.Delay(QuietCheck)).ConfigureAwait(true);
+        }
+
+        if (opening == _opening && !known.Run.IsCompleted)
+        {
+            Page = known.Check;
+        }
+
+        await known.Run.ConfigureAwait(true);
+        if (opening != _opening)
+        {
+            return false;
+        }
+
+        if (!known.Check.AllOk)
+        {
+            Page = known.Check;
+        }
+
+        return known.Check.AllOk;
+    }
+
+    // The repository was entered while its check runs: the title bar says then what it found, and what ran another exe until
+    // then takes the one of the check.
+    private async Task FollowCheckAsync(GroupCheck known, string? exe)
+    {
+        await known.Run.ConfigureAwait(true);
+        if (!IsWorkOpen || _check != known.Check)
+        {
+            return;
+        }
+
+        ShowEnvironmentOf(known.Check);
+        if (known.Check.ExePath is { } found && found != exe)
+        {
+            UseExe(known.Check);
+        }
     }
 
     // Back from a repository that is not ready: the one before is still the current one.
@@ -190,11 +218,11 @@ public partial class AppWindowViewModel
 
         _opening++;
         ShowShell();
-        Shell.ShowOverview();
+        Shell.Show("NavWorkspaces");
         return Task.CompletedTask;
     }
 
-    private async Task EnterGroupAsync(GroupCheck known, OverviewTarget? target)
+    private async Task EnterGroupAsync(GroupCheck known, OpenTarget? target)
     {
         var opening = ++_opening;
         var isOpening = !_isInGroup;
@@ -204,12 +232,16 @@ public partial class AppWindowViewModel
         // page stays behind the environment button, from where Back no longer leaves the group.
         known.IsAccepted = true;
         known.Target = null;
-        known.Check.BackText = localizer.Get("check.backToOverview");
+        known.Check.BackText = localizer.Get("check.backToGroup");
         var folder = known.Check.Folder;
 
-        // A group lands on 總覽, not where the shell starts for a single repository.
-        _shellStarted = true;
+        // Opening shows the start page once the hub has the whole group.
         Enter(known.Check);
+        if (!known.Run.IsCompleted)
+        {
+            _ = FollowCheckAsync(known, known.Check.ExePath);
+        }
+
         StoreLast(folder);
         await HubAtAsync(folder).ConfigureAwait(true);
         if (opening != _opening)
@@ -219,7 +251,7 @@ public partial class AppWindowViewModel
 
         if (isOpening)
         {
-            Shell.ShowOverview();
+            Shell.Start();
             _ = CheckOthersAsync();
             return;
         }
@@ -234,7 +266,7 @@ public partial class AppWindowViewModel
         }
     }
 
-    private void ShowTarget(OverviewTarget? target)
+    private void ShowTarget(OpenTarget? target)
     {
         if (target is not null and not RepositoryTarget)
         {
@@ -274,7 +306,7 @@ public partial class AppWindowViewModel
         var id = Group?.Id;
         foreach (var folder in Group?.Folders ?? [])
         {
-            if (_groupChecks.ContainsKey(folder) || !groups!.Overview.FolderExists(folder))
+            if (_groupChecks.ContainsKey(folder) || !groups!.Status.FolderExists(folder))
             {
                 continue;
             }
@@ -292,7 +324,7 @@ public partial class AppWindowViewModel
         var check = createCheck(folder);
         if (_isInGroup)
         {
-            check.BackText = localizer.Get("check.backToOverview");
+            check.BackText = localizer.Get("check.backToGroup");
         }
 
         var known = new GroupCheck(check);
@@ -311,7 +343,7 @@ public partial class AppWindowViewModel
         return _groupChecks[folder] = known;
     }
 
-    private bool IsUnreadable(string folder) => groups!.Overview.Repositories.Any(r => r.IsUnreadable && IsSame(r.Path, folder));
+    private bool IsUnreadable(string folder) => groups!.Status.Repositories.Any(r => r.IsUnreadable && IsSame(r.Path, folder));
 
     private void StoreLast(string folder)
     {
@@ -340,7 +372,7 @@ public partial class AppWindowViewModel
         {
             groups!.Open.Close();
 
-            // The check behind the environment button was the group's; there is no 總覽 to go back to any more.
+            // The check behind the environment button was the group's; there is no group to go back to any more.
             if (_check is not null)
             {
                 _check.BackText = localizer.Get("check.back");
@@ -349,7 +381,7 @@ public partial class AppWindowViewModel
     }
 
     // The pages live as long as the app, so they are subscribed once.
-    private void HookPages(OverviewViewModel overview, WorkspacesViewModel? list)
+    private void HookPages(GroupStatus status, WorkspacesViewModel? list)
     {
         if (_pagesHooked)
         {
@@ -357,47 +389,62 @@ public partial class AppWindowViewModel
         }
 
         _pagesHooked = true;
-        overview.OpenRequested += (_, target) => _ = SwitchAsync(target.Repository, target);
         if (list is not null)
         {
             list.OpenRequested += (_, target) => _ = SwitchAsync(target.Repository, target);
         }
 
-        overview.EditRequested += (_, _) => ShowGroupEditor(Group);
-        overview.RefreshRequested += (_, _) => _ = workspaces.RefreshAsync();
-        overview.PropertyChanged += (_, e) =>
+        status.Changed += (_, _) =>
         {
-            if (e.PropertyName is nameof(OverviewViewModel.Repositories) or nameof(OverviewViewModel.AgentsReadText) && RepoMenu is { } menu)
+            if (RepoMenu is { } menu)
             {
                 FillGroupMenu(menu);
             }
         };
     }
 
-    // 下一件等你 of the detail page may be in another repository, and a page opened from no list goes by the workspaces.
-    private void HookDetail()
+    // 下一件 of the list, a new task that started, and what an issue has; all also without a group.
+    private void HookWork()
     {
-        if (_detailHooked || groups?.Detail is not { } detail)
+        if (_workHooked)
         {
             return;
         }
 
-        _detailHooked = true;
-        detail.List = groups.Workspaces?.InPlace;
-        detail.OpenRequested += (_, target) => _ = OpenNextAsync(detail, target);
+        _workHooked = true;
+        if (groups?.Workspaces is { } list)
+        {
+            list.NextRequested += (_, _) => NextWaiting();
+        }
+
+        if (Shell.Home is { } home)
+        {
+            home.OpenRequested += (_, target) => _ = OpenAsync(target, home);
+        }
+
+        if (groups?.Issues is { } issues)
+        {
+            issues.OpenRequested += (_, target) => _ = OpenAsync(target, issues);
+        }
     }
 
-    // The page before had the focus: it goes to the title of what waits here, where Enter presses nothing. A failed agent, or
-    // checks without an agent, have no card: the status banner says what waits.
-    private async Task OpenNextAsync(WorkspaceDetailViewModel detail, OverviewTarget target)
+    // The focus goes to the title of what waits here, where Enter presses nothing. A failed agent, or checks without an agent,
+    // have no card: the status banner says what waits.
+    private async Task OpenNextAsync(WorkspacesViewModel list, OpenTarget target)
     {
         await OpenAsync(target).ConfigureAwait(true);
-        RequestTitleFocus(target, detail.WaitCard.Item?.Matter ?? "banner");
+        RequestTitleFocus(target, list.Detail?.WaitCard.Item?.Matter ?? "banner");
     }
 
-    // Opens the target as a click on its row does.
-    private Task OpenAsync(OverviewTarget target)
+    // Opens the target as a click on its row does; what a page asked for only while that page shows. A start takes a moment,
+    // and its row is in the list anyway.
+    private Task OpenAsync(OpenTarget target, object? from = null)
     {
+        if (!IsStillAt(from))
+        {
+            return Task.CompletedTask;
+        }
+
         if (Group is not null)
         {
             return SwitchAsync(target.Repository, target);
@@ -406,6 +453,8 @@ public partial class AppWindowViewModel
         ShowTarget(target);
         return Task.CompletedTask;
     }
+
+    private bool IsStillAt(object? page) => page is null || (IsShellVisible && ReferenceEquals(Shell.CurrentViewModel, page));
 
     private void ShowGroupEditor(RepositoryGroup? group)
     {
@@ -492,14 +541,14 @@ public partial class AppWindowViewModel
 
         foreach (var item in menu.Repositories)
         {
-            var card = groups!.Overview.Repositories.FirstOrDefault(r => IsSame(r.Path, item.Path));
-            item.WaitingCount = card is { IsUnreadable: false } ? card.WaitingCount : 0;
+            var card = groups!.Status.Repositories.FirstOrDefault(r => IsSame(r.Path, item.Path));
+            item.WaitingCount = card?.WaitingCount ?? 0;
             item.IsUnreadable = card?.IsUnreadable == true;
-            item.AccessibleName = card is { IsWaiting: true } or { IsUnreadable: true } ? item.Key + ", " + card.StateText : item.Key;
+            item.AccessibleName = card?.StateText is { } state ? item.Key + ", " + state : item.Key;
         }
 
         menu.GroupText = localizer.Format("repoMenu.group", group.Name);
-        menu.AgentsReadText = groups!.Overview.AgentsReadText;
+        menu.AgentsReadText = groups!.Status.AgentsReadText;
     }
 
     private static bool IsSame(string? a, string? b) => RepositoryPaths.Same(a, b);
@@ -514,7 +563,7 @@ public partial class AppWindowViewModel
         public Task Run { get; } = check.CheckAsync();
 
         /// <summary>What the developer wanted to open there; shown once the repository is entered from the check page.</summary>
-        public OverviewTarget? Target { get; set; }
+        public OpenTarget? Target { get; set; }
 
         public bool IsAccepted
         {

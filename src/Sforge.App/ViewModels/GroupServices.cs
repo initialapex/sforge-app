@@ -7,7 +7,7 @@ public sealed record GroupServices(
     IGroupStore Store,
     IOpenGroup Open,
     Func<RepositoryGroup?, GroupEditorViewModel> CreateEditor,
-    OverviewViewModel Overview,
-    IOverviewTargets Targets,
+    GroupStatus Status,
+    IOpenTargets Targets,
     WorkspacesViewModel? Workspaces = null,
-    WorkspaceDetailViewModel? Detail = null);
+    IssuesViewModel? Issues = null);

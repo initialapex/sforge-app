@@ -126,6 +126,7 @@ public sealed class WaitingNoticesTests : IDisposable
     {
         await _h.StartSingleAsync(new Shop("a"), new Shop("b"));
         _h.Foreground.IsForeground = true;
+        _h.App.Shell.Show("NavWorkspaces");
         Assert.Same(_h.App.Workspaces, _h.App.Shell.CurrentViewModel);
 
         _h.App.Put(A, new Shop("a") { Questions = 1 }, new Shop("b"));

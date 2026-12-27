@@ -62,20 +62,6 @@
             <Setter Property="Margin" Value="0,0,0,8" />
         </Style>
 
-        <!-- Small outlined buttons of the header. -->
-        <Style x:Key="SmallOutlined" TargetType="Button" BasedOn="{StaticResource MaterialDesignOutlinedButton}">
-            <Setter Property="Height" Value="32" />
-            <Setter Property="Padding" Value="10,0" />
-            <Setter Property="Margin" Value="8,0,0,0" />
-        </Style>
-
-        <!-- 放棄 of the header: a red outline, set apart from the buttons that only open something (abandon-mockup). -->
-        <Style x:Key="AbandonButton" TargetType="Button" BasedOn="{StaticResource SmallOutlined}">
-            <Setter Property="Margin" Value="20,0,0,0" />
-            <Setter Property="Foreground" Value="{DynamicResource App.Brush.Error}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Error}" />
-        </Style>
-
         <!-- 放棄工作區: the saturated red of a real deletion, white text in both themes (as ChatsView's DangerButton). -->
         <Style x:Key="AbandonConfirmButton" TargetType="Button" BasedOn="{StaticResource MaterialDesignRaisedButton}">
             <Setter Property="Margin" Value="8,0,0,0" />
@@ -93,33 +79,6 @@
         <Style x:Key="AbandonNoteText" TargetType="TextBlock">
             <Setter Property="FontSize" Value="13" />
             <Setter Property="TextWrapping" Value="Wrap" />
-        </Style>
-
-        <!-- 「‹ 回總覽」 or 「‹ 回工作區」: muted text, ink on hover. -->
-        <Style x:Key="BackButton" TargetType="Button">
-            <Setter Property="Foreground" Value="{DynamicResource App.Brush.Muted}" />
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="FontSize" Value="13" />
-            <Setter Property="MinHeight" Value="28" />
-            <Setter Property="HorizontalAlignment" Value="Left" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}">
-                            <ContentPresenter VerticalAlignment="Center" />
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
-                </Trigger>
-                <Trigger Property="IsKeyboardFocused" Value="True">
-                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
-                </Trigger>
-            </Style.Triggers>
         </Style>
 
         <!-- A tab of the strip: muted, the selected one ink and bold with a 3 px ink line under it. -->
@@ -455,83 +414,50 @@
             <ScrollViewer.Resources>
                 <Style TargetType="ScrollBar" BasedOn="{StaticResource App.ThinScrollBar}" />
             </ScrollViewer.Resources>
-            <StackPanel Margin="24,14,24,0">
+            <StackPanel Margin="24,10,24,0">
                 <!-- 放大畫面 of 草圖 folds everything above the tab strip (sketch-tab-v2). -->
                 <StackPanel Visibility="{Binding Sketch.IsFocusMode, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
-                <!-- Where the developer came from, and the next matter that waits (next-waiting). -->
-                <views:TextAndActionsPanel MinTextWidth="96" RowGap="0">
-                    <Button Style="{StaticResource BackButton}" Content="{Binding BackText}" Command="{Binding BackCommand}" ToolTip="Alt+←"
-                            VerticalAlignment="Top" AutomationProperties.AutomationId="DetailBack" />
-                    <DockPanel MinHeight="28">
-                        <!-- The gap to the buttons of the page. It stays when the last matter goes, so nothing below moves. -->
-                        <DockPanel.Style>
-                            <Style TargetType="DockPanel">
-                                <Setter Property="Margin" Value="0,0,0,8" />
-                                <Style.Triggers>
-                                    <MultiDataTrigger>
-                                        <MultiDataTrigger.Conditions>
-                                            <Condition Binding="{Binding NextText}" Value="{x:Null}" />
-                                            <Condition Binding="{Binding NextNoneText}" Value="{x:Null}" />
-                                        </MultiDataTrigger.Conditions>
-                                        <Setter Property="Margin" Value="0" />
-                                    </MultiDataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </DockPanel.Style>
-                        <TextBlock DockPanel.Dock="Left" Style="{StaticResource App.Muted}" FontSize="13" Margin="0,0,10,0" VerticalAlignment="Center"
-                                   Text="{Binding NextRepoNote}" Visibility="{Binding NextRepoNote, Converter={StaticResource PresenceToVisibilityConverter}}"
-                                   AutomationProperties.AutomationId="DetailNextRepoNote" />
-                        <TextBlock DockPanel.Dock="Left" Style="{StaticResource App.Muted}" FontSize="13" VerticalAlignment="Center"
-                                   Text="{Binding NextNoneText}" Visibility="{Binding NextNoneText, Converter={StaticResource PresenceToVisibilityConverter}}"
-                                   AutomationProperties.AutomationId="DetailNextNoneText" />
-                        <Button x:Name="NextButton" Style="{StaticResource MaterialDesignOutlinedButton}" Height="28" Padding="10,0" FontSize="13" MaxWidth="560"
-                                HorizontalAlignment="Right" Command="{Binding OpenNextCommand}" ToolTip="{Binding NextText}"
-                                Visibility="{Binding NextText, Converter={StaticResource PresenceToVisibilityConverter}}"
-                                IsVisibleChanged="OnNextButtonVisibleChanged"
-                                AutomationProperties.AutomationId="DetailNextWaiting" AutomationProperties.Name="{Binding NextText}" AutomationProperties.AcceleratorKey="F8">
-                            <DockPanel>
-                                <Border DockPanel.Dock="Right" Margin="8,0,0,0" Padding="4,0" CornerRadius="4" BorderThickness="1" VerticalAlignment="Center"
-                                        BorderBrush="{DynamicResource App.Brush.Muted}">
-                                    <TextBlock Style="{StaticResource App.Mono}" FontSize="11" Text="F8" />
-                                </Border>
-                                <TextBlock Text="{Binding NextText}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                            </DockPanel>
-                        </Button>
-                    </DockPanel>
+                <!-- The buttons go below the title in a page too narrow for both. -->
+                <views:TextAndActionsPanel MinTextWidth="100" RowGap="4">
+                    <TextBlock Style="{StaticResource HeaderTitle}" MinHeight="32" Padding="0,4,0,0" Text="{Binding Title}" views:TitleFocus.Of="page"
+                               AutomationProperties.AutomationId="DetailTitle" />
+                    <Grid>
+                        <!-- A finished workshop has no worktree, branch or chat left: only its PR (finished-design). -->
+                        <Button Style="{StaticResource SmallOutlined}" Height="28" Content="{Binding OpenPrText}" Command="{Binding OpenPrCommand}"
+                                Visibility="{Binding OpenPrText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                AutomationProperties.AutomationId="DetailOpenPr" />
+                        <WrapPanel Visibility="{Binding IsFinished, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
+                            <Border Style="{StaticResource SegmentBox}">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Style="{StaticResource SegmentShown}" Content="{Binding ContentText}" AutomationProperties.AutomationId="DetailShowContent" />
+                                    <Button Style="{StaticResource Segment}" Content="{Binding ChatText}" Command="{Binding OpenChatCommand}" AutomationProperties.AutomationId="DetailShowChat" />
+                                </StackPanel>
+                            </Border>
+                            <Button Style="{StaticResource HeaderIcon}" ToolTip="{Binding OpenFolderText}" Command="{Binding OpenFolderCommand}"
+                                    AutomationProperties.AutomationId="DetailOpenFolder" AutomationProperties.Name="{Binding OpenFolderText}">
+                                <materialDesign:PackIcon Kind="FolderOutline" Width="18" Height="18" />
+                            </Button>
+                            <Button Style="{StaticResource HeaderIcon}" ToolTip="{Binding OpenTerminalText}" Command="{Binding OpenTerminalCommand}"
+                                    AutomationProperties.AutomationId="DetailOpenTerminal" AutomationProperties.Name="{Binding OpenTerminalText}">
+                                <materialDesign:PackIcon Kind="Console" Width="18" Height="18" />
+                            </Button>
+                            <Button Style="{StaticResource HeaderAbandonButton}" Content="{Binding AbandonText}" Command="{Binding AbandonCommand}"
+                                    AutomationProperties.AutomationId="DetailAbandon" />
+                        </WrapPanel>
+                    </Grid>
                 </views:TextAndActionsPanel>
-
-                <!-- The buttons go below the title in a window too narrow for both. -->
-                <views:TextAndActionsPanel MinTextWidth="160">
-                    <TextBlock FontSize="21" FontWeight="Medium" TextWrapping="Wrap" VerticalAlignment="Center" Text="{Binding Title}"
-                               views:TitleFocus.Of="page" AutomationProperties.AutomationId="DetailTitle" />
-                    <!-- A finished workshop has no worktree or branch left: no folder, terminal or 放棄 (finished-design). -->
-                    <WrapPanel VerticalAlignment="Center" Margin="-8,-8,0,0"
-                               Visibility="{Binding IsFinished, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
-                        <Button Style="{StaticResource SmallOutlined}" Margin="8,8,0,0" Content="{Binding OpenFolderText}" Command="{Binding OpenFolderCommand}"
-                                AutomationProperties.AutomationId="DetailOpenFolder" />
-                        <Button Style="{StaticResource SmallOutlined}" Margin="8,8,0,0" Content="{Binding OpenTerminalText}" Command="{Binding OpenTerminalCommand}"
-                                AutomationProperties.AutomationId="DetailOpenTerminal" />
-                        <Button Style="{StaticResource AbandonButton}" Margin="20,8,0,0" Content="{Binding AbandonText}" Command="{Binding AbandonCommand}"
-                                AutomationProperties.AutomationId="DetailAbandon" />
-                    </WrapPanel>
-                </views:TextAndActionsPanel>
-
-                <WrapPanel Margin="0,4,0,0">
-                    <TextBlock Style="{StaticResource App.Mono}" Margin="0,0,10,0" VerticalAlignment="Center" Text="{Binding WorkspaceId}"
-                               AutomationProperties.AutomationId="DetailId" />
-                    <TextBlock Style="{StaticResource App.Mono}" Margin="0,0,10,0" VerticalAlignment="Center" Text="{Binding Branch}"
-                               AutomationProperties.AutomationId="DetailBranch" />
-                    <Border Style="{StaticResource App.Badge}">
-                        <TextBlock FontSize="12" Foreground="{DynamicResource App.Brush.Muted}" Text="{Binding Type}"
-                                   AutomationProperties.AutomationId="DetailType" />
-                    </Border>
+                <DockPanel LastChildFill="True">
                     <!-- In a group: whose workspace it is. -->
-                    <Border Style="{StaticResource App.Badge}" Margin="6,0,0,0"
-                            Visibility="{Binding RepositoryText, Converter={StaticResource PresenceToVisibilityConverter}}">
-                        <TextBlock FontSize="12" Foreground="{DynamicResource App.Brush.Muted}" Text="{Binding RepositoryText}"
-                                   AutomationProperties.AutomationId="DetailRepo" />
-                    </Border>
-                </WrapPanel>
+                    <StackPanel Orientation="Horizontal" Visibility="{Binding RepositoryText, Converter={StaticResource PresenceToVisibilityConverter}}">
+                        <TextBlock Style="{StaticResource HeaderSub}" Text="{Binding RepositoryText}" AutomationProperties.AutomationId="DetailRepo" />
+                        <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Text=" · " />
+                    </StackPanel>
+                    <TextBlock Style="{StaticResource HeaderSub}" Text="{Binding WorkspaceId}" AutomationProperties.AutomationId="DetailId" />
+                    <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Text=" · " />
+                    <TextBlock Style="{StaticResource HeaderSub}" Text="{Binding Type}" AutomationProperties.AutomationId="DetailType" />
+                    <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Text=" · " />
+                    <TextBlock Style="{StaticResource HeaderSub}" Text="{Binding Branch}" AutomationProperties.AutomationId="DetailBranch" />
+                </DockPanel>
 
                 <!-- What waits for an answer takes the place of the banner (one-place-card). -->
                 <views:WaitCard x:Name="Waiting" DataContext="{Binding WaitCard}" />
@@ -894,10 +820,6 @@
                                     </TextBlock.Style>
                                 </TextBlock>
                             </Border>
-                            <Button DockPanel.Dock="Right" Style="{StaticResource SmallOutlined}" Margin="14,0,0,0" VerticalAlignment="Center"
-                                    Content="{Binding OpenPrText}" Command="{Binding OpenPrCommand}"
-                                    Visibility="{Binding OpenPrText, Converter={StaticResource PresenceToVisibilityConverter}}"
-                                    AutomationProperties.AutomationId="DetailOpenPr" />
                             <StackPanel VerticalAlignment="Center">
                                 <WrapPanel>
                                     <TextBlock FontSize="13" FontWeight="Bold" Margin="0,0,10,0" VerticalAlignment="Center"

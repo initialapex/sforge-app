@@ -233,7 +233,7 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
             // Its draft is one of these also when the developer is in another repository once the chat has started.
             var (home, unsent) = (RepositoryHome.Of(_hub), _unsent);
             var before = _hub.State.Sessions.Select(s => s.SessionId).ToHashSet();
-            var started = await _conversations.StartChatAsync(text).ConfigureAwait(true) ?? FailedStart(home, before, text);
+            var started = await _conversations.StartChatAsync(text).ConfigureAwait(true) ?? FailedStart(_hub.State, home.Repository, before, text)?.SessionId;
             if (started is not { } id)
             {
                 return false;
@@ -253,13 +253,14 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
             : row.WorkspaceId is { } workspace && await _conversations.SendAsync(workspace, text).ConfigureAwait(true);
     }
 
-    // The chat that StartChatAsync could not start: the hub keeps it as failed, with its first message.
-    private Guid? FailedStart(RepositoryHome home, HashSet<Guid> before, string text) =>
-        _hub.State.Sessions.LastOrDefault(s =>
+    /// <summary>The chat that the app could not start with this first message: the hub keeps it as failed.</summary>
+    /// <param name="before">The sessions that were there before the start.</param>
+    internal static AgentSessionInfo? FailedStart(HubState state, string? repository, HashSet<Guid> before, string text) =>
+        state.Sessions.LastOrDefault(s =>
             s is { IsChat: true, State: AgentSessionState.Failed }
             && !before.Contains(s.SessionId)
-            && (s.Repository is null || home.Repository is null || RepositoryPaths.Same(s.Repository, home.Repository))
-            && _hub.State.Transcripts.GetValueOrDefault(s.SessionId)?.Entries.OfType<DeveloperMessage>().FirstOrDefault()?.Text == text)?.SessionId;
+            && (s.Repository is null || repository is null || RepositoryPaths.Same(s.Repository, repository))
+            && state.Transcripts.GetValueOrDefault(s.SessionId)?.Entries.OfType<DeveloperMessage>().FirstOrDefault()?.Text == text);
 
     /// <summary>
     /// 新對話: an empty draft row on top, selected, and the new-chat prompt (Ctrl+N goes through the shell). Drafts

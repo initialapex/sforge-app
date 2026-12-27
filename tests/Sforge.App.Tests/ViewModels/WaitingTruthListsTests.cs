@@ -8,7 +8,7 @@ using static Sforge.App.Tests.Fakes.OneListHarness;
 
 namespace Sforge.App.Tests.ViewModels;
 
-/// <summary>總覽 and 工作區 say what waits, since when, and what only stopped, and keep their rows in place while in use.</summary>
+/// <summary>工作區 says what waits, since when, and what only stopped, and keeps its rows in place while in use.</summary>
 public sealed class WaitingTruthListsTests : IDisposable
 {
     private readonly OneListHarness _h = new();
@@ -30,11 +30,11 @@ public sealed class WaitingTruthListsTests : IDisposable
         _h.Hub.Apply(new PermissionRequested(InboxHub.Ask(session, "p-" + workspace, "dotnet test", PermissionRisk.Normal), Now.AddMinutes(-minutesAgo)));
     }
 
-    private OverviewWorkspace Row(string id) => Assert.Single(_h.Overview.Workspaces, r => r.Id == id);
+    private WorkspaceRowViewModel Row(string id) => Assert.Single(_h.Workspaces.Rows(), r => r.Id == id);
 
     [Fact]
     [Trait("AC", "waiting-truth.text-question")]
-    public async Task InAGroup_AStoppedAgentsRow_IsNeutral_WithItsLastLine_BetweenWhatWaitsAndWhatRuns()
+    public async Task InAGroup_AStoppedAgentsRow_IsNeutral_WithItsLastLine_BelowWhatWaitsAndAboveWhatRuns()
     {
         await _h.OpenGroupAsync();
         _h.Put(A, new Shop("run") { Activity = AgentActivity.Running, At = Now }, new Shop("stopped"));
@@ -42,13 +42,14 @@ public sealed class WaitingTruthListsTests : IDisposable
         _h.Put(C);
         Stop(A, "stopped");
 
-        Assert.Equal(["decide", "stopped", "run"], _h.Overview.Workspaces.Select(r => r.Id));
+        Assert.Equal(["decide", "stopped", "run"], _h.Workspaces.Rows().Select(r => r.Id));
         var row = Row("stopped");
-        Assert.Equal(("停下來了", "Which one do you want?", false, true), (row.StateText, row.LastText, row.IsWaiting, row.CanDismiss));
-        Assert.Equal((1, 1), (_h.Overview.WaitingCount, _h.Rail("NavOverview").Count));
+        Assert.Equal(("停下來了", "Which one do you want?", "Which one do you want?", false), (row.StateText, row.LastText, row.ReasonLine, row.IsWaiting));
+        Assert.Equal((1, 1), (WorkRows.CountWaiting(_h.Hub.State), _h.Rail("NavWorkspaces").Count));
 
-        _h.Overview.DismissCommand.Execute(row);
-        Assert.Equal(("idle", null, false), (Row("stopped").StateKey, Row("stopped").LastText, Row("stopped").CanDismiss));
+        _h.Detail.Open("stopped");
+        _h.Detail.DismissFailureCommand.Execute(null);
+        Assert.Equal(("idle", null, null), (Row("stopped").StateKey, Row("stopped").LastText, Row("stopped").ReasonLine));
     }
 
     [Fact]
@@ -61,7 +62,7 @@ public sealed class WaitingTruthListsTests : IDisposable
 
         Assert.Equal(["waiting", "paused", "running"], _h.Workspaces.Groups.Select(g => g.Key));
         var row = Assert.Single(_h.Workspaces.Groups[1].Rows);
-        Assert.Equal(("stopped", "Which one do you want?", true), (row.Id, row.LastText, row.CanDismiss));
+        Assert.Equal(("stopped", "Which one do you want?"), (row.Id, row.LastText));
         Assert.Equal(1, _h.Rail("NavWorkspaces").Count);
     }
 
@@ -78,64 +79,62 @@ public sealed class WaitingTruthListsTests : IDisposable
         var failed = _h.Chat(A, "Add another", newTask: true);
         _h.Fail(failed);
 
-        var rows = _h.Overview.Workspaces.ToDictionary(r => r.SessionId!.Value);
+        var rows = _h.Workspaces.PendingRows().ToDictionary(r => r.SessionId);
         Assert.Equal(("停下來了", "Which option?", false), (rows[stopped].StateText, rows[stopped].LastText, rows[stopped].IsWaiting));
         Assert.True(rows[failed].IsWaiting);
-        Assert.Equal(1, _h.Overview.WaitingCount);
+        Assert.Equal(1, _h.Rail("NavWorkspaces").Count);
     }
 
     [Fact]
     [Trait("AC", "waiting-truth.order")]
-    public async Task WaitingRows_SayHowLong_LongestFirstAcrossRepositories_AndAnUnknownStartSaysNothing()
+    public async Task WaitingRows_SayHowLong_LongestFirst_AndAnUnknownStartSaysNothing()
     {
         await _h.OpenGroupAsync();
-        _h.Put(A, new Shop("young"), new Shop("now"), new Shop("unknown") { Activity = AgentActivity.Waiting });
-        _h.Put(B, new Shop("old"));
+        _h.Put(A, new Shop("young"), new Shop("now"), new Shop("unknown") { Activity = AgentActivity.Waiting }, new Shop("old"));
+        _h.Put(B);
         _h.Put(C);
         Ask(A, "young", 4);
         Ask(A, "now", 0);
-        Ask(B, "old", 26);
+        Ask(A, "old", 26);
 
-        Assert.Equal(["old", "young", "now", "unknown"], _h.Overview.Workspaces.Select(r => r.Id));
-        Assert.Equal(["已等 26 分鐘", "已等 4 分鐘", "剛剛開始等", string.Empty], _h.Overview.Workspaces.Select(r => r.Ago ?? string.Empty));
-        var listed = _h.Workspaces.Repositories.SelectMany(r => r.Groups).SelectMany(g => g.Rows).ToDictionary(r => r.Id, r => r.TimeText);
-        Assert.Equal(("已等 26 分鐘", "已等 4 分鐘", null), (listed["old"], listed["young"], listed["unknown"]));
+        Assert.Equal(["old", "young", "now", "unknown"], _h.Workspaces.Rows().Select(r => r.Id));
+        Assert.Equal(["已等 26 分鐘", "已等 4 分鐘", "剛剛開始等", null], _h.Workspaces.Rows().Select(r => r.TimeText));
     }
 
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
     [Trait("AC", "waiting-truth.no-reorder")]
-    public async Task WhileTheOverviewIsInUse_TheRowsStay_AndTakeTheirPlacesAfterwards(bool byButton)
+    public async Task WhileTheListIsInUse_TheRowsStay_AndTakeTheirPlacesAfterwards(bool byButton)
     {
         await _h.OpenGroupAsync();
         _h.Put(A, new Shop("one"), new Shop("two"), new Shop("three"));
         _h.Put(B);
         _h.Put(C);
-        Assert.Equal(["one", "two", "three"], _h.Overview.Workspaces.Select(r => r.Id));
+        Assert.Equal(["one", "two", "three"], _h.Workspaces.Rows().Select(r => r.Id));
 
-        _h.Overview.IsListInUse = true;
-        Assert.False(_h.Overview.HasNewOrder);
+        _h.Workspaces.IsListInUse = true;
+        Assert.False(_h.Workspaces.HasNewOrder);
         Ask(A, "three", 1);
-        Assert.Equal(["one", "two", "three"], _h.Overview.Workspaces.Select(r => r.Id));
+        Assert.Equal(["one", "two", "three"], _h.Workspaces.Rows().Select(r => r.Id));
         Assert.True(Row("three").IsWaiting);
-        Assert.True(_h.Overview.HasNewOrder);
+        Assert.True(_h.Workspaces.HasNewOrder);
 
         // A row that ended goes, a new one comes last (hold-details).
         _h.Put(A, new Shop("one"), new Shop("three"), new Shop("new") { Questions = 1 });
-        Assert.Equal(["one", "three", "new"], _h.Overview.Workspaces.Select(r => r.Id));
+        Assert.Equal(["one", "three", "new"], _h.Workspaces.Rows().Select(r => r.Id));
 
         if (byButton)
         {
-            _h.Overview.ApplyOrderCommand.Execute(null);
+            _h.Workspaces.ApplyOrderCommand.Execute(null);
         }
         else
         {
-            _h.Overview.IsListInUse = false;
+            _h.Workspaces.IsListInUse = false;
         }
 
-        Assert.Equal(["three", "new", "one"], _h.Overview.Workspaces.Select(r => r.Id));
-        Assert.False(_h.Overview.HasNewOrder);
+        Assert.Equal(["three", "new", "one"], _h.Workspaces.Rows().Select(r => r.Id));
+        Assert.False(_h.Workspaces.HasNewOrder);
     }
 
     [Fact]
@@ -168,59 +167,10 @@ public sealed class WaitingTruthListsTests : IDisposable
         _h.Put(C);
         Stop(A, "stopped");
 
-        Assert.Equal((0, null, null), (_h.Overview.WaitingCount, _h.Overview.WaitingText, _h.Overview.NothingWaitingText));
-        Assert.Equal(["1 件停下來了", "沒有事等你", "沒有事等你"], _h.Overview.Repositories.Select(r => r.StateText));
-        Assert.False(_h.Rail("NavOverview").HasCount);
+        Assert.All(_h.Status.Repositories, r => Assert.Equal((0, null), (r.WaitingCount, r.StateText)));
+        Assert.False(_h.Rail("NavWorkspaces").HasCount);
         Assert.Null(_h.Workspaces.NothingWaitingText);
-        Assert.Contains("1 停下來了", _h.Workspaces.Repositories[0].OtherCountsText, StringComparison.Ordinal);
-    }
-}
-
-/// <summary>The issues of 總覽: what could not be read is not said to be empty.</summary>
-public sealed class WaitingTruthIssuesTests : IDisposable
-{
-    private readonly GroupHarness _h = new();
-
-    public WaitingTruthIssuesTests()
-    {
-        _h.Open.Open(GroupHarness.Group);
-        _h.Open.Enter(GroupHarness.A);
-        _h.Hub.Apply(new RepositoryOpened(GroupHarness.A, GroupHarness.Now));
-        _h.Hub.Apply(new WorkspacesListed([], GroupHarness.Now));
-        _h.Read(GroupHarness.B, []);
-        _h.Read(GroupHarness.C, []);
-    }
-
-    public void Dispose() => _h.Dispose();
-
-    [Fact]
-    [Trait("AC", "waiting-truth.issues-unread")]
-    public async Task NoOpenIssue_IsOnlySaidWhenEveryRepositoryWasRead()
-    {
-        _h.Issues.Results[GroupHarness.C] = CliResult<IssueList>.Failed("gh is not logged in");
-        await _h.Overview.ShowAsync();
-        Assert.Equal("讀不到 c 的 issue：gh is not logged in", _h.Overview.IssuesError);
-        Assert.Null(_h.Overview.IssuesEmptyText);
-
-        _h.Issues.Results.Remove(GroupHarness.C);
-        await _h.Overview.RefreshCommand.ExecuteAsync(null);
-        Assert.Null(_h.Overview.IssuesError);
-        Assert.Equal("這一組沒有 open issue。", _h.Overview.IssuesEmptyText);
-        Assert.Equal("0", _h.Overview.IssueCountText);
-    }
-
-    [Fact]
-    [Trait("AC", "waiting-truth.quiet-texts")]
-    public async Task WhenNoIssuesCouldBeRead_NoNumberShows()
-    {
-        foreach (var repository in (string[])[GroupHarness.A, GroupHarness.B, GroupHarness.C])
-        {
-            _h.Issues.Results[repository] = CliResult<IssueList>.Failed("offline");
-        }
-
-        await _h.Overview.ShowAsync();
-
-        Assert.NotNull(_h.Overview.IssuesError);
-        Assert.Null(_h.Overview.IssueCountText);
+        _h.Workspaces.ToggleRepositoryCommand.Execute(_h.Workspaces.Repositories[0]);
+        Assert.Contains("1 停下來了", _h.Workspaces.Repositories[0].CountsText, StringComparison.Ordinal);
     }
 }

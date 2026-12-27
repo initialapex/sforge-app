@@ -38,6 +38,20 @@ public sealed class WorkRowsTests
         Assert.Equal(3, rows.Count(r => r.IsWaiting));
     }
 
+    [Theory]
+    [InlineData(true, 0)]
+    [InlineData(false, 1)]
+    [Trait("AC", "workspaces.pending")]
+    public void ANewTaskThatFailed_AndWasTakenOffTheList_IsNoRow(bool isRemoved, int rows)
+    {
+        var state = Listed() with
+        {
+            Sessions = [new AgentSessionInfo(Guid.NewGuid(), null, "chat", AgentSessionState.Failed, 1, "boom", Now) { IsChat = true, IsNewTask = true, HiddenFromPending = isRemoved }],
+        };
+
+        Assert.Equal(rows, WorkRows.Of(state).Count(r => r.IsWaiting));
+    }
+
     [Fact]
     [Trait("AC", "waiting.counts")]
     public void AWorkspaceWithSeveralMatters_AndAChat_AreOneRowEach_InTheGroupsOrder()

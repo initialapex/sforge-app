@@ -23,7 +23,7 @@ public sealed class ListUseTests
         using var h = Opened();
         var view = new WorkspacesView { DataContext = h.Workspaces };
         using var window = Show(view);
-        var list = (UIElement)view.FindName("LiveList");
+        var list = (UIElement)view.FindName("List");
 
         list.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = Mouse.MouseEnterEvent });
         Assert.True(h.Workspaces.IsListInUse);
@@ -38,42 +38,39 @@ public sealed class ListUseTests
     {
         ViewLoadTests.EnsureAppResources();
         using var h = Opened();
-        var view = new OverviewView { DataContext = h.Overview };
+        var view = new WorkspacesView { DataContext = h.Workspaces };
         using var window = Show(view);
-        var list = (RowList)view.FindName("WorkspaceList");
-        Assert.True(list.FocusRow(0));
-        var focused = (UIElement)Keyboard.FocusedElement;
+        var focused = (UIElement)DetailLayout.Element(view, "WorkspaceOpen-app-one");
+        Assert.True(focused.Focus());
         focused.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(focused)!, 0, Key.F2) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
 
         // The other row begins to wait: it stays below.
         h.Put(A, new Shop("one"), new Shop("two") { Questions = 1 });
         Drain();
-        Assert.True(h.Overview.HasNewOrder);
-        Assert.Equal("one", h.Overview.Workspaces[0].Id);
+        Assert.True(h.Workspaces.HasNewOrder);
+        Assert.Equal("one", h.Workspaces.Rows()[0].Id);
 
-        var button = Assert.IsType<Button>(DetailLayout.Element(view, "OverviewApplyOrder"));
+        var button = Assert.IsType<Button>(DetailLayout.Element(view, "WorkspacesApplyOrder"));
         button.Command.Execute(null);
         Drain();
 
-        Assert.Equal(["two", "one"], h.Overview.Workspaces.Select(r => r.Id));
-        Assert.Equal("one", ((Sforge.App.ViewModels.OverviewWorkspace?)list.FocusedRow)?.Id);
-        Assert.Null(DetailLayout.Find(view, "OverviewApplyOrder"));
+        Assert.Equal(["two", "one"], h.Workspaces.Rows().Select(r => r.Id));
+        Assert.Same(focused, Keyboard.FocusedElement);
+        Assert.Null(DetailLayout.Find(view, "WorkspacesApplyOrder"));
     });
 
-    // Navigation makes a new view for every showing of a page and takes the view model away from the old one.
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void AViewThatIsReplaced_EndsItsUse_AndTheNextOneBeginsItsOwn(bool isOverview) => AppResources.Run(() =>
+    // A host may make a new view for every showing of a page, and take the view model away from the old one.
+    [Fact]
+    public void AViewThatIsReplaced_EndsItsUse_AndTheNextOneBeginsItsOwn() => AppResources.Run(() =>
     {
         ViewLoadTests.EnsureAppResources();
         using var h = Opened();
-        object page = isOverview ? h.Overview : h.Workspaces;
-        bool IsInUse() => isOverview ? h.Overview.IsListInUse : h.Workspaces.IsListInUse;
-        var host = new ContentControl { Content = page };
+        var page = h.Workspaces;
+        bool IsInUse() => page.IsListInUse;
+        var host = HostOf(page);
         using var window = Show(host);
 
-        var first = ListIn(host, isOverview);
+        var first = ListIn(host);
         Point(first, Mouse.MouseEnterEvent);
         Assert.True(IsInUse());
 
@@ -83,7 +80,7 @@ public sealed class ListUseTests
 
         host.Content = page;
         Drain();
-        var second = ListIn(host, isOverview);
+        var second = ListIn(host);
         Assert.NotSame(first, second);
         Assert.False(IsInUse());
         Point(second, Mouse.MouseEnterEvent);
@@ -92,33 +89,36 @@ public sealed class ListUseTests
         Assert.False(IsInUse());
     });
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void AnOldViewThatGoesLate_DoesNotEndTheUseOfTheNewOne(bool isOverview) => AppResources.Run(() =>
+    [Fact]
+    public void AnOldViewThatGoesLate_DoesNotEndTheUseOfTheNewOne() => AppResources.Run(() =>
     {
         ViewLoadTests.EnsureAppResources();
         using var h = Opened();
-        object page = isOverview ? h.Overview : h.Workspaces;
-        bool IsInUse() => isOverview ? h.Overview.IsListInUse : h.Workspaces.IsListInUse;
-        var old = new ContentControl { Content = page };
+        var page = h.Workspaces;
+        bool IsInUse() => page.IsListInUse;
+        var old = HostOf(page);
         using var oldWindow = Show(old);
-        Point(ListIn(old, isOverview), Mouse.MouseEnterEvent);
-        var next = new ContentControl { Content = page };
+        Point(ListIn(old), Mouse.MouseEnterEvent);
+        var next = HostOf(page);
         using var window = Show(next);
-        Point(ListIn(next, isOverview), Mouse.MouseEnterEvent);
+        Point(ListIn(next), Mouse.MouseEnterEvent);
 
         old.Content = "another page";
         Drain();
         Assert.True(IsInUse());
 
-        Point(ListIn(next, isOverview), Mouse.MouseLeaveEvent);
+        Point(ListIn(next), Mouse.MouseLeaveEvent);
         Assert.False(IsInUse());
     });
 
-    private static UIElement ListIn(ContentControl host, bool isOverview) => isOverview
-        ? (UIElement)DetailLayout.Descendants(host).OfType<OverviewView>().Single().FindName("WorkspaceList")
-        : (UIElement)DetailLayout.Descendants(host).OfType<WorkspacesView>().Single().FindName("LiveList");
+    private static ContentControl HostOf(object page)
+    {
+        var template = new DataTemplate(page.GetType()) { VisualTree = new FrameworkElementFactory(typeof(WorkspacesView)) };
+        return new ContentControl { Content = page, Resources = { [new DataTemplateKey(page.GetType())] = template } };
+    }
+
+    private static UIElement ListIn(ContentControl host) =>
+        DetailLayout.Descendants(host).OfType<WorkListBox>().Single();
 
     private static void Point(UIElement list, RoutedEvent at) =>
         list.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = at });

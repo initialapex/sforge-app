@@ -70,7 +70,7 @@ public sealed class WorkspaceBadgesTests
         var waiting = page.Groups[0];
         Assert.Equal("waiting", waiting.Key);
 
-        // The agents that stopped are first, the longest wait before the others, as on 總覽 (waiting-order).
+        // The agents that stopped are first, the longest wait before the others (waiting-order).
         Assert.Equal([W3.Id, W2.Id, W1.Id], waiting.Rows.Take(3).Select(r => r.Id));
         var w2 = waiting.Rows[1];
         Assert.Equal("failed", w2.StateKey);

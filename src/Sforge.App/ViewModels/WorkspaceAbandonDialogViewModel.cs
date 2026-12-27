@@ -222,6 +222,7 @@ public sealed partial class WorkspaceAbandonDialogViewModel : ObservableObject
             return;
         }
 
+        IsDone = true;
         IsOpen = false;
         if (_home.IsCurrent)
         {
@@ -230,6 +231,9 @@ public sealed partial class WorkspaceAbandonDialogViewModel : ObservableObject
 
         _notifications.Show(_localizer.Format("detail.abandon.done", _title));
     }
+
+    /// <summary>True once the workspace is deleted.</summary>
+    public bool IsDone { get; private set; }
 
     /// <summary>取消: closes the dialog without running anything.</summary>
     [RelayCommand(CanExecute = nameof(IsIdle))]

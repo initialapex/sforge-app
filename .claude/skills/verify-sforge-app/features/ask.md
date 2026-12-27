@@ -4,8 +4,7 @@ An app session's agent that calls AskUserQuestion is never asked for permission.
 permission tool like any tool (in every permission mode); `PermissionBroker` raises `PermissionAsked` as for any tool,
 but its `Questions` (`AskUserQuestion.Read`) are set, it has no session rule and no guard run. The screens show it as a
 question card instead of a permission card. It waits on the workspace's detail page ([wait-card.md](wait-card.md)); the
-conversation shows it as one line, 在左邊回答, while that page shows it, and as the full card otherwise
-([chat-panel.md](chat-panel.md)). An input without readable questions (no `questions`
+conversation shows the same card ([conversation.md](conversation.md)). An input without readable questions (no `questions`
 array, a question without text or an option without label) keeps the ordinary permission card. The workspace's Open cards
 stay away meanwhile ([waiting.md](waiting.md)).
 
@@ -22,7 +21,7 @@ stay away meanwhile ([waiting.md](waiting.md)).
 - The picks are one draft in the hub (`QuestionDraft`, by request id), the same in every place that shows the question. It
   survives a page change, not an app restart.
 - One question with one pick: the pick counts down 5 s (將送出：<option>, 復原, 立即送出) and is then sent. The countdown is
-  the app's (`QuestionDesk`), so it goes on when the page is left; the workspace row, the 總覽 row and the line on the other tabs show it with 復原,
+  the app's (`QuestionDesk`), so it goes on when the page is left; the workspace's row and the line on the other tabs show it with 復原,
   and the row still counts as 等你. It stands still while the pointer or the focus is on the countdown or on a 復原, not on an
   option. Another pick starts again at 5 s, 其他 stops it, and closing the app sends nothing.
 - Several questions, multiSelect and 其他 have no countdown: 送出回答, disabled with the names of the unanswered questions.
@@ -31,9 +30,9 @@ stay away meanwhile ([waiting.md](waiting.md)).
 - A card that came or moved by itself takes no click, Enter, Space or Ctrl+Enter for 0.5 s and says so (`ArrivalGuard`,
   `chat/arrival.js`); 復原 and Esc always work, and what the developer picks is no arrival. It never takes the focus.
 - Nothing that arrives moves the card in use, that is while the pointer or the focus is on a card that takes an answer or a
-  judgement. The panel stays (`chat/place.js`); 規格 and 驗收 scroll by what stands above them grows or shrinks
+  judgement. The conversation stays (`chat/place.js`); 規格 and 驗收 scroll by what stands above them grows or shrinks
   (`WaitingCards`). After it they go back, or stay where the developer has scrolled
-  since. Otherwise nothing scrolls and no empty room is left, and a panel at its end follows, also after a pick on the detail page.
+  since. Otherwise nothing scrolls and no empty room is left, and a conversation at its end follows, also after a pick on the detail page.
 - A screen reader hears each start, undo, send, failed send and cancellation once, from the window's `QuestionStatus`,
   never from the page.
 - Answer: `PermissionAnswer.Answered`, sent to claude as `{"behavior":"allow","updatedInput":{...input,"answers":
@@ -41,7 +40,7 @@ stay away meanwhile ([waiting.md](waiting.md)).
   tool result reads `Your questions have been answered: "<question>"="<answer>"...` (or `The user answered: ...`).
 - After it: answered -> the grey summary 你回答了 with header → answer, the AskUserQuestion tool line ends 已回答;
   withdrawn (停止, claude cancelled, the process ended) -> the line 這些問題已取消 · time, the tool line 已取消. When an answer
-  was begun, a card stays on the detail page that says 你的回答沒有送出, with the questions, the answers, 複製我的回答 and 關閉; the panel
+  was begun, a card stays on the detail page that says 你的回答沒有送出, with the questions, the answers, 複製我的回答 and 關閉; the conversation
   shows the answers below its line. It does not count as waiting, and leaves with 關閉, the workspace or the app.
 - While it waits: the card's title reads agent 等你回答 N 個問題：<headers joined with 、, at most 3 then 等>; the chat header and the 對話 row read 等你回答 (a permission keeps 等你允許).
 - PR / MR and Merge cards: [wait-card.md](wait-card.md).
@@ -74,7 +73,7 @@ Each starts with `DetailQuestion`.
 
 The Open cards of 規格 have the same parts as `InboxCard…-<ws>-<slug>` ([waiting.md](waiting.md)), with `Evidence`, `EvidenceText` and
 `IfWrong`, without 背景, index, countdown and cancelled card. Elsewhere: `DetailBannerCountdown`, `DetailBannerUndo`,
-`WorkspaceUndo-<ws>`, `OverviewUndo-<key>`, `QuestionStatus`.
+`WorkspaceUndo-<ws>`, `QuestionStatus`.
 
 ## Cases
 
@@ -83,8 +82,7 @@ The Open cards of 規格 have the same parts as `InboxCard…-<ws>-<slug>` ([wai
   ChatPanelAskTests; DetailQuestionCardTests, QuestionWaitingTextsTests, ChatRowQuestionTests).
 
 ### inbox.pr-link, inbox.pr-link-only-pr  [auto]
-- `dotnet test -c Release --filter "AC=<case id>"` (DetailPrLinkTests). Driven live by overview.live-pr-link
-  ([groups.md](groups.md)).
+- `dotnet test -c Release --filter "AC=<case id>"` (DetailPrLinkTests).
 
 ### decision-card.full-format, .missing-fields, .unknown-format, .original-text-back, .background, .recommend-match, .preview, .shared-picks, .multi-index, .countdown, .countdown-pause, .countdown-leave, .countdown-pr, .countdown-ends, .cancelled, .spec-cards  [auto]
 - `dotnet test -c Release --filter "AC=decision-card.<name>"` (DecisionFormatTests; DecisionCardTests, QuestionCountdownTests,
@@ -107,13 +105,13 @@ The Open cards of 規格 have the same parts as `InboxCard…-<ws>-<slug>` ([wai
 ### decision-card.accessible  [agent]
 - Steps:
   1. The option's Name holds the label and 建議, its HelpText the pros and cons.
-  2. Listen for LiveRegionChanged from another process, the card and the chat panel both open -> start, undo and send once each, no seconds.
+  2. Listen for LiveRegionChanged from another process, the card on the detail page, then in the conversation -> start, undo and send once each, no seconds.
 
 ### decision-card.live  [agent]
-- Preconditions: Live cases in [chat-panel.md](chat-panel.md); the agent asks in the format.
+- Preconditions: Live cases in [conversation.md](conversation.md); the agent asks in the format.
 - Steps:
   1. The card, and the 對話 page for the same question -> the same content.
-  2. Pick, then open the workspace list -> the row says 將送出：<option>; after 5 s claude's transcript has the original label.
+  2. Pick -> the row in the list says 將送出：<option> with `WorkspaceUndo-<id>`; after 5 s claude's transcript has the original label.
   3. Ask again, pick, `chat-stop` -> the card keeps the answer and says that it was not sent.
 
 ### decision-card.layout  [agent]
@@ -123,8 +121,7 @@ The Open cards of 規格 have the same parts as `InboxCard…-<ws>-<slug>` ([wai
   2. Start the countdown at the start, the middle and the end of the page -> the options have not moved; 復原 is in sight.
 
 ### ask.live-chat  [agent]
-- Preconditions: Live cases in [chat-panel.md](chat-panel.md) (probe repository, haiku, a DevTools port); the page is 工作區, not the
-  workspace's detail page, so the chat keeps the full card.
+- Preconditions: Live cases in [conversation.md](conversation.md) (probe repository, haiku, a DevTools port).
 - Steps:
   1. Ask the agent to use AskUserQuestion once with two questions, one multiSelect, one option with a long
      description -> `ask-<r>` with readable text and wrapped tiles, no `perm-<r>`; `WorkspaceReason-<id>` names the questions.
@@ -132,9 +129,9 @@ The Open cards of 規格 have the same parts as `InboxCard…-<ws>-<slug>` ([wai
      lists both answers, the row no longer waits, the agent's next text states them.
 - Evidence: DOM dumps, screenshots, the session's `events.jsonl`.
 
-### ask.live-inbox  [agent]  (on the detail page; not driven since the inbox was removed)
+### ask.live-inbox  [agent]  (on the detail page; not driven yet)
 - Steps:
-  1. One question; `DetailQuestionOption-<r>-0-1`, `DetailQuestionSendNow-<r>` -> the card leaves, the panel shows
+  1. One question; `DetailQuestionOption-<r>-0-1`, `DetailQuestionSendNow-<r>` -> the card leaves, the conversation shows
      `ask-answered-<r>`, the agent states the answer.
   2. Ask again, `chat-stop` while it waits -> `ask-withdrawn-<r>`, the tool line 已取消, the card leaves.
 - Evidence: UI trees, DOM dumps, screenshots.

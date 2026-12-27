@@ -43,7 +43,7 @@ public sealed class QuestionStatusTests : IDisposable
     {
         if (!hasPanel)
         {
-            _b.Panel.IsExpanded = false;
+            _b.Panel.IsShown = false;
         }
 
         _b.Page.IsShown = true;
@@ -97,7 +97,7 @@ public sealed class QuestionStatusTests : IDisposable
     public void TheUndoOfARow_IsSaid_WithNoDetailShown()
     {
         var list = new WorkspacesViewModel(
-            _b.Hub, new FakeWorkspaceSource(), _b.Localizer, _b.H.Time, null, null, null, null, null, _b.Agents, null, desk: _b.Desk);
+            _b.Hub, new FakeWorkspaceSource(), _b.Localizer, _b.H.Time, null, null, null, desk: _b.Desk);
         _b.Page.IsShown = false;
         _b.Ask("q", Scope);
         _b.Desk.Pick("q", 0, new QuestionPick([0]));

@@ -3,7 +3,7 @@
 `Sforge.App.Core.Chat`: the app starts and resumes headless claude sessions (APP-22) and reports what happens in
 them as `ChatEvent` records (`SessionStarted`, `SessionInitialized`, `TextDelta`, `AssistantText`, `ToolCalled`,
 `ToolResult`, `TurnCompleted`, `SessionEnded`), raised as `IClaudeSession.EventReceived`. `AgentSessions` feeds
-them into the state hub, where the chat panel reads them ([chat-panel.md](chat-panel.md)).
+them into the state hub, where the conversation pages read them ([conversation.md](conversation.md)).
 
 Each session is one `claude -p --input-format stream-json --output-format stream-json --verbose
 --include-partial-messages (--session-id|--resume) <id> --name <workshop id>-<role> --mcp-config

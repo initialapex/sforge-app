@@ -59,18 +59,39 @@ public sealed class FakeGroupIssues : IGroupIssues
 
         return Task.FromResult(Results.GetValueOrDefault(repository) ?? CliResult<IssueList>.Ok(new IssueList("github", []), string.Empty));
     }
+
+    public Task<CliResult<IssueList>> ListAsync(string repository, bool assignedToMe, CancellationToken cancellationToken = default) => ListAsync(repository, cancellationToken);
+
+    /// <summary>The bodies by repository and number.</summary>
+    public Dictionary<(string Repository, int Number), string> Bodies { get; } = [];
+
+    public List<(string Repository, string Title)> Created { get; } = [];
+
+    public Task<CliResult<IssueDetail>> ShowAsync(string repository, int number, CancellationToken cancellationToken = default)
+    {
+        var issue = Results[repository].Value!.Issues.Single(i => i.Number == number);
+        return Task.FromResult(CliResult<IssueDetail>.Ok(
+            new IssueDetail(number, issue.Title, issue.Url, [], [], null, null, issue.UpdatedAt, null, Bodies.GetValueOrDefault((repository, number)) ?? string.Empty, "open", issue.UpdatedAt),
+            string.Empty));
+    }
+
+    public Task<CliResult<CreatedIssue>> CreateAsync(string repository, string title, string? body, CancellationToken cancellationToken = default)
+    {
+        Created.Add((repository, title));
+        return Task.FromResult(CliResult<CreatedIssue>.Ok(new CreatedIssue(99, "https://x/99"), string.Empty));
+    }
 }
 
-public sealed class FakeOverviewTargets : IOverviewTargets
+public sealed class FakeOpenTargets : IOpenTargets
 {
-    public List<OverviewTarget> Shown { get; } = [];
+    public List<OpenTarget> Shown { get; } = [];
 
-    public void Show(OverviewTarget target) => Shown.Add(target);
+    public void Show(OpenTarget target) => Shown.Add(target);
 }
 
 /// <summary>
 /// The window over a group of three repositories <see cref="A"/>, <see cref="B"/> and <see cref="C"/>, with the real hub,
-/// group and overview, and fakes for everything outside.
+/// group and workspaces page, and fakes for everything outside.
 /// </summary>
 public sealed class GroupHarness : IDisposable
 {
@@ -94,9 +115,10 @@ public sealed class GroupHarness : IDisposable
         Store = new GroupStore(Data, Files);
         Store.Save(Group);
         Open = new OpenGroup(Hub, r => Feeds[r] = new SilentFeed(), new NoReferenceCopies(), Time);
-        Overview = new OverviewViewModel(Hub, Open, Issues, Files, Localizer, Time, Links);
+        Status = new GroupStatus(Hub, Open, Files, Localizer);
+        List = new WorkspacesViewModel(Hub, new FakeWorkspaceSource(), Localizer, Time, null, null, null, Open, files: Files);
         Sforge.Then(Doctor.AllOk(A));
-        Shell = new MainViewModel(Navigation, Localizer, new ChatPanelViewModel(_theme, Localizer), Hub);
+        Shell = new MainViewModel(Navigation, Localizer, Hub);
     }
 
     public static RepositoryGroup Group { get; } = new("g1", "sforge", [A, B, C]);
@@ -109,15 +131,13 @@ public sealed class GroupHarness : IDisposable
 
     public FakeSforgeService Sforge { get; } = new();
 
-    public FakeGroupIssues Issues { get; } = new();
-
     public FakeNavigationService Navigation { get; } = new();
 
     public FakeIssueSource IssueSource { get; } = new();
 
     public FakeWorkspaceCloser Closer { get; } = new();
 
-    public FakeOverviewTargets Targets { get; } = new();
+    public FakeOpenTargets Targets { get; } = new();
 
     public FakeLinkOpener Links { get; } = new();
 
@@ -131,7 +151,9 @@ public sealed class GroupHarness : IDisposable
 
     public OpenGroup Open { get; }
 
-    public OverviewViewModel Overview { get; }
+    public GroupStatus Status { get; }
+
+    public WorkspacesViewModel List { get; }
 
     public MainViewModel Shell { get; }
 
@@ -155,8 +177,9 @@ public sealed class GroupHarness : IDisposable
                 Store,
                 Open,
                 g => new GroupEditorViewModel(g, Store, recent, new FakeFolderPicker(), Files, Localizer),
-                Overview,
-                Targets));
+                Status,
+                Targets,
+                List));
     }
 
     public static WorkspaceInfo Ws(string repository, string id, string phase = "implement", AgentActivity activity = AgentActivity.Idle, DateTimeOffset? at = null) =>

@@ -29,29 +29,11 @@ public sealed class CloseQuestionViewTests
     private static int _answered;
     private static readonly string[] Many = [.. Enumerable.Range(1, 400).Select(i => $"src/a-folder-with-a-long-name/another-folder-with-a-long-name/File{i:000}.cs")];
 
-    public enum Place
-    {
-        Overview,
-        List,
-        Detail,
-    }
-
-    public static TheoryData<Place, double> Sizes()
-    {
-        var sizes = new TheoryData<Place, double>();
-        foreach (var place in Enum.GetValues<Place>())
-        {
-            sizes.Add(place, 1200);
-            sizes.Add(place, 720);
-            sizes.Add(place, 400);
-        }
-
-        return sizes;
-    }
-
     [Theory]
-    [MemberData(nameof(Sizes))]
-    public void TheFilesAndButtons_AreNotCut_AndTheListStaysLow(Place place, double width) => Show(place, width, (_, view, id) =>
+    [InlineData(1200)]
+    [InlineData(720)]
+    [InlineData(400)]
+    public void TheFilesAndButtons_AreNotCut_AndTheListStaysLow(double width) => Show(width, (_, view, id) =>
     {
         var files = Element(view, id("CloseFiles"));
         Assert.InRange(files.ActualHeight, 100, 150);
@@ -70,11 +52,8 @@ public sealed class CloseQuestionViewTests
         Assert.False(Has(view, id("CloseRetry")));
     });
 
-    [Theory]
-    [InlineData(Place.Overview)]
-    [InlineData(Place.List)]
-    [InlineData(Place.Detail)]
-    public void AChangeOfTheHub_KeepsTheScrollPosition_AndANewListStartsAtCancel(Place place) => Show(place, 1000, (h, view, id) =>
+    [Fact]
+    public void AChangeOfTheHub_KeepsTheScrollPosition_AndANewListStartsAtCancel() => Show(1000, (h, view, id) =>
     {
         Assert.Equal(id("CloseCancel"), Focused());
         var scroller = Descendants(Element(view, id("CloseFiles"))).OfType<ScrollViewer>().First();
@@ -111,47 +90,10 @@ public sealed class CloseQuestionViewTests
         Assert.Equal(id("CloseCancel"), Focused());
     });
 
-    [Fact]
-    public void InTheOverview_TheArrowsReachTheFiles_AndScrollThem() => Show(Place.Overview, 1000, (_, view, id) =>
-    {
-        var files = (ListBox)Element(view, id("CloseFiles"));
-        Press(Key.Left);
-        Assert.True(files.IsKeyboardFocusWithin);
-        Press(Key.Down);
-        Press(Key.Down);
-        Assert.True(files.IsKeyboardFocusWithin);
-        Assert.Equal(1, files.SelectedIndex);
-        Press(Key.Right);
-        Assert.Equal(id("CloseCancel"), Focused());
-        Press(Key.Left);
-        Press(Key.Escape);
-        Assert.False(Has(view, id("CloseCancel")));
-    });
-
-    [Fact]
-    public void InTheList_EscapeOnAFile_TakesTheQuestionBack() => Show(Place.List, 1000, (_, view, id) =>
-    {
-        ((ListBox)Element(view, id("CloseFiles"))).Focus();
-        Press(Key.Down);
-        Assert.IsType<ListBoxItem>(Keyboard.FocusedElement);
-        Press(Key.Escape);
-        Assert.False(Has(view, id("CloseCancel")));
-    });
-
-    public static TheoryData<Place, bool> Presses() => new()
-    {
-        { Place.Overview, true },
-        { Place.Overview, false },
-        { Place.List, true },
-        { Place.List, false },
-        { Place.Detail, true },
-        { Place.Detail, false },
-    };
-
     [Theory]
-    [MemberData(nameof(Presses))]
-    public void InALowWindow_EachStepOfTheQuestion_ScrollsIntoView_AndARebuildDoesNot(Place place, bool hasFocus) => Show(
-        place,
+    [InlineData(true)]
+    [InlineData(false)]
+    public void InALowWindow_EachStepOfTheQuestion_ScrollsIntoView_AndARebuildDoesNot(bool hasFocus) => Show(
         1000,
         (h, view, id) =>
         {
@@ -173,16 +115,12 @@ public sealed class CloseQuestionViewTests
             Assert.Empty(h.Closer.Closed);
             AssertInView(view, id, "CloseText", "CloseFiles", "CloseCancel", "CloseDiscard", "CloseOpenFolder");
         },
-        height: place == Place.Detail ? 440 : 400,
+        height: 440,
         above: 12,
         hasFocus: hasFocus);
 
-    [Theory]
-    [InlineData(Place.Overview)]
-    [InlineData(Place.List)]
-    [InlineData(Place.Detail)]
-    public void AQuestionTallerThanTheWindow_ShowsItsButtons(Place place) => Show(
-        place,
+    [Fact]
+    public void AQuestionTallerThanTheWindow_ShowsItsButtons() => Show(
         1000,
         (_, view, id) =>
         {
@@ -190,14 +128,12 @@ public sealed class CloseQuestionViewTests
             Assert.True(page.ViewportHeight < Element(view, id("CloseFiles")).ActualHeight + 60, $"{page.ViewportHeight} is not low.");
             AssertInView(view, id, "CloseCancel", "CloseDiscard", "CloseOpenFolder");
         },
-        height: place == Place.Detail ? 260 : 150,
+        height: 260,
         above: 12);
 
     [Theory]
-    [InlineData(Place.Overview, 380)]
-    [InlineData(Place.List, 360)]
-    [InlineData(Place.Detail, 330)]
-    public void EveryLineOfButtons_EndsAtTheRightEdge(Place place, double width) => Show(place, width, (_, view, id) =>
+    [InlineData(330)]
+    public void EveryLineOfButtons_EndsAtTheRightEdge(double width) => Show(width, (_, view, id) =>
     {
         var files = Element(view, id("CloseFiles"));
         var panel = (FrameworkElement)VisualTreeHelper.GetParent(Element(view, id("CloseCancel")));
@@ -208,15 +144,22 @@ public sealed class CloseQuestionViewTests
         Assert.Equal(BoxIn(view, files).Right, right, 0.5);
     });
 
+    [Fact]
+    public void EscapeOnAFile_TakesTheQuestionBack() => Show(1000, (_, view, id) =>
+    {
+        ((ListBox)Element(view, id("CloseFiles"))).Focus();
+        Press(Key.Down);
+        Assert.IsType<ListBoxItem>(Keyboard.FocusedElement);
+
+        Press(Key.Escape);
+
+        Assert.False(Has(view, id("CloseCancel")));
+    });
+
     [Theory]
-    [InlineData(Place.Overview, "CloseDiscard")]
-    [InlineData(Place.Overview, "CloseConfirm")]
-    [InlineData(Place.List, "CloseDiscard")]
-    [InlineData(Place.List, "CloseConfirm")]
-    [InlineData(Place.Detail, "CloseDiscard")]
-    [InlineData(Place.Detail, "CloseConfirm")]
-    public void TheSecondClickOfADoubleClick_ClosesNothing_AndALaterClickDoes(Place place, string answer) => Show(
-        place,
+    [InlineData("CloseDiscard")]
+    [InlineData("CloseConfirm")]
+    public void TheSecondClickOfADoubleClick_ClosesNothing_AndALaterClickDoes(string answer) => Show(
         1000,
         (h, view, id) =>
         {
@@ -237,11 +180,8 @@ public sealed class CloseQuestionViewTests
         },
         files: answer == "CloseConfirm" ? [] : Many);
 
-    [Theory]
-    [InlineData(Place.Overview)]
-    [InlineData(Place.List)]
-    [InlineData(Place.Detail)]
-    public void ANewListOfFiles_WaitsAgain_AndARebuildDoesNot(Place place) => Show(place, 1000, (h, view, id) =>
+    [Fact]
+    public void ANewListOfFiles_WaitsAgain_AndARebuildDoesNot() => Show(1000, (h, view, id) =>
     {
         h.Closer.Uncommitted = new([.. Many, "new.txt"], null);
         var discard = (Button)Element(view, id("CloseDiscard"));
@@ -262,37 +202,6 @@ public sealed class CloseQuestionViewTests
         Drain();
         Click(discard, shown + 520);
         Assert.Single(h.Closer.Closed);
-    });
-
-    // 收尾 goes away with the first click: what is under the pointer then may be the row itself.
-    [Theory]
-    [InlineData(Place.Overview)]
-    [InlineData(Place.List)]
-    public void TheSecondClickOfADoubleClick_DoesNotOpenTheRow(Place place) => Show(place, 1000, (h, view, id) =>
-    {
-        var opened = 0;
-        h.Overview.OpenRequested += (_, _) => opened++;
-        h.Workspaces.OpenRequested += (_, _) => opened++;
-        var row = ItemsControl.ContainerFromElement(null, Element(view, id("CloseText")))!;
-        UIElement part = place == Place.Overview
-            ? Descendants(row).OfType<Button>().First()
-            : Descendants(row).OfType<TextBlock>().First(t => t.Text.Length > 0);
-        var shown = Environment.TickCount;
-        Click(part, _answered + 300);
-        Assert.Equal(0, opened);
-        Click(part, shown + Settled);
-        Assert.Equal(1, opened);
-    });
-
-    [Fact]
-    public void WhenTheQuestionIsTakenBackAtOnce_TheRowOpensAtOnce() => Show(Place.List, 1000, (h, view, id) =>
-    {
-        var opened = 0;
-        h.Workspaces.OpenRequested += (_, _) => opened++;
-        var row = ItemsControl.ContainerFromElement(null, Element(view, id("CloseText")))!;
-        Press(Key.Escape);
-        Click(Descendants(row).OfType<TextBlock>().First(t => t.Text.Length > 0), Environment.TickCount);
-        Assert.Equal(1, opened);
     });
 
     private static Rect BoxIn(Visual view, FrameworkElement element) => element.TransformToAncestor(view).TransformBounds(new Rect(element.RenderSize));
@@ -322,7 +231,6 @@ public sealed class CloseQuestionViewTests
     // A merged workspace whose close asks about the many files, after 收尾 was pressed. It is below the others, and in a low
     // window at the bottom edge. Without the focus, the developer has gone elsewhere with it, as the mouse can.
     private static void Show(
-        Place place,
         double width,
         Action<OneListHarness, FrameworkElement, Func<string, string>> test,
         int height = 900,
@@ -339,23 +247,9 @@ public sealed class CloseQuestionViewTests
         h.Put(B);
         h.Put(C);
         h.Closer.Uncommitted = new(files ?? Many, null);
-        if (place == Place.Detail)
-        {
-            h.Detail.Open(Id);
-        }
-
-        FrameworkElement view = place switch
-        {
-            Place.Overview => new OverviewView { DataContext = h.Overview },
-            Place.List => new WorkspacesView { DataContext = h.Workspaces },
-            _ => new WorkspaceDetailView { DataContext = h.Detail },
-        };
-        Func<string, string> id = place switch
-        {
-            Place.Overview => part => $"Overview{part}-app-{Id}",
-            Place.List => part => $"Workspace{part}-app-{Id}",
-            _ => part => "Detail" + part,
-        };
+        h.Detail.Open(Id);
+        var view = new WorkspaceDetailView { DataContext = h.Detail };
+        Func<string, string> id = part => "Detail" + part;
         using var window = new HwndSource(new HwndSourceParameters("close-question", (int)width, height) { WindowStyle = 0 }) { RootVisual = view };
         view.Width = width;
         view.Height = height;

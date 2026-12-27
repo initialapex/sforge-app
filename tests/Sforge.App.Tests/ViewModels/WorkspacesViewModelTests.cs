@@ -75,8 +75,8 @@ public sealed class WorkspacesViewModelTests
         var w1 = Row(page, W1.Id);
         Assert.Equal(W1.Title, w1.Title);
         Assert.Equal("feat", w1.Type);
-        Assert.Equal("target · 2/6", w1.PhaseText);
-        Assert.Equal(TargetSegments, w1.Segments);
+        Assert.Equal("鎖定測試 2/6", w1.PhaseText);
+        Assert.Equal(TargetSegments, WorkspacesViewModel.Segments(W1.Phase));
         Assert.Equal("waiting", w1.StateKey);
         Assert.Equal("等你", w1.StateText);
         Assert.Equal("已等 5 分鐘", w1.TimeText);
@@ -90,12 +90,12 @@ public sealed class WorkspacesViewModelTests
         var w3 = Row(page, W3.Id);
         Assert.False(w3.ShowTerminal);
         Assert.Null(w3.TimeText);
-        Assert.Equal("spec · 1/6", w3.PhaseText);
+        Assert.Equal("規格 1/6", w3.PhaseText);
         Assert.Equal("閒置", w3.StateText);
 
         var w4 = Row(page, W4.Id);
         Assert.Equal("close", w4.PhaseText);
-        Assert.Equal(NoSegment, w4.Segments);
+        Assert.Equal(NoSegment, WorkspacesViewModel.Segments(W4.Phase));
     }
 
     [Fact]
@@ -150,7 +150,8 @@ public sealed class WorkspacesViewModelTests
 
         Assert.False(page.IsLoading);
         Assert.True(page.IsEmpty);
-        Assert.Equal("這個 repo 沒有還沒結束的工作區。在上面寫一句需求，按 Ctrl+Enter 開始一個新工作。", page.EmptyText);
+        Assert.Equal("這個 repo 沒有還沒結束的工作區。", page.EmptyText);
+        Assert.Equal("按左邊的「新工作」，用一句話說要做什麼。（Ctrl+0）", page.NoneText);
         Assert.Equal(0, page.Count);
     }
 
@@ -195,6 +196,5 @@ public sealed class WorkspacesViewModelTests
 
         Assert.Equal(1, _source.Refreshes);
         Assert.Equal("重新整理", page.RefreshLabel);
-        Assert.Equal("這個 repo 所有還沒結束的工作區。", page.Lead);
     }
 }

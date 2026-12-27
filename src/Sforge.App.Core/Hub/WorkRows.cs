@@ -42,7 +42,7 @@ public sealed record WorkRow(WorkRowKind Kind, string? WorkspaceId, Guid? Sessio
 public sealed record GroupWorkRow(string Repository, WorkRow Row);
 
 /// <summary>
-/// The one rule of what waits (one-waiting-rule): the rows of 總覽 and the workspaces page, the numbers of the rail and
+/// The one rule of what waits (one-waiting-rule): the rows of the workspaces page, the numbers of the rail and
 /// the repository cards all come from here. A number is the count of the rows that wait.
 /// </summary>
 public static class WorkRows
@@ -104,8 +104,10 @@ public static class WorkRows
     // Place is where the row's matter stands in its section of the inbox; the rows of one place are the latest first.
     private static IEnumerable<(WorkRow Row, int Place, DateTimeOffset At)> Placed(HubState state)
     {
+        // The developer took a new task off the list when its agent had failed: only its chat still says so (pending-remove).
         var items = InboxBuilder.Build(state).Sections
             .SelectMany(section => section.Items.Select((item, place) => (section.Key, Item: item, Place: place)))
+            .Where(i => i.Item is not FailedSessionItem { Session: { WorkspaceId: null, HiddenFromPending: true } })
             .ToList();
         var taken = new HashSet<InboxItem>(ReferenceEqualityComparer.Instance);
 

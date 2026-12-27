@@ -51,7 +51,7 @@ public sealed class VisitingChatPlacesTests : IDisposable
     [Trait("AC", "agent-state.visiting-chat")]
     public void StartingAnotherAgentHere_Warns_AndNamesTheAppsChat()
     {
-        _h.Panel.Follow(B);
+        _h.Panel.ShowToStart(B);
         AssertNamesTheChat(_h.Header.Composer!.Warning);
 
         _h.Page.Receive(new SendMessage(B, "go"));

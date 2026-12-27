@@ -149,7 +149,9 @@ public sealed class IssuesHarness
     public IssuesViewModel Create(AppLocale locale = AppLocale.TraditionalChinese)
     {
         OpenRepository();
-        return new(Hub, Source, new IssueSettings(DataDir, Files), new Localizer(locale), Time, Opener, Panel, Links, Conversations, Sessions, Claude, Notifications);
+        var page = new IssuesViewModel(Hub, Source, new IssueSettings(DataDir, Files), new Localizer(locale), Time, Links, Conversations, Sessions, Claude, Notifications);
+        page.OpenRequested += (_, target) => new OpenTargets(Opener, Panel).Show(target);
+        return page;
     }
 
     /// <summary>An open issue as <c>sforge issue list</c> gives it, updated <paramref name="minutesAgo"/> minutes before <see cref="Now"/>.</summary>

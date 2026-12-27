@@ -2,58 +2,24 @@ using Sforge.App.Core.Bridge;
 
 namespace Sforge.App.Services;
 
-/// <summary>The chat panel as other screens use it (panel-scope and entry-points decisions).</summary>
+/// <summary>The chat beside the workspace list, as other screens open it (chat-place, entry-points decisions).</summary>
 public interface IChatPanel
 {
-    /// <summary>
-    /// Shows the workspace's conversation without expanding a collapsed panel (its detail page opened). Another workspace
-    /// than the shown one brings back what the panel's own button last set (chat-remember decision).
-    /// </summary>
-    void Follow(string workspaceId);
-
-    /// <summary>Expands the panel and shows the workspace's conversation, at <paramref name="focus"/>.</summary>
+    /// <summary>Shows the workspace's conversation beside the list, on the workspaces page, at <paramref name="focus"/>.</summary>
     void Show(string workspaceId, ChatFocus focus = ChatFocus.None);
 
     /// <summary>
-    /// Expands the panel at the workspace's own conversation, where its lead starts (啟動 lead), also while another chat
-    /// of the app is there, which <see cref="Show"/> would open.
+    /// Shows the workspace's own conversation, where its lead starts (啟動 lead), also while another chat of the app is
+    /// there, which <see cref="Show"/> would open.
     /// </summary>
     void ShowToStart(string workspaceId) => Show(workspaceId);
 
     /// <summary>
-    /// True while the panel is expanded; 放大畫面 of the 草圖 tab folds it and unfolds it again. A panel that cannot fold
-    /// stays as it is. Nothing of this is remembered: only the panel's own button is.
+    /// Shows the session's conversation: a chat without a workspace yet; once it links, it goes on as its workspace's
+    /// conversation. Only <see cref="ChatFocus.Composer"/> takes the keyboard to the chat (after-start).
     /// </summary>
-    bool IsExpanded
+    void ShowSession(Guid sessionId, ChatFocus focus = ChatFocus.None)
     {
-        get => true;
-        set { }
-    }
-
-    /// <summary>
-    /// Expands the panel and shows the session's conversation without taking the focus (after-send): a chat without a
-    /// workspace yet; once it links, the panel goes on showing it as its workspace's conversation. A panel that shows
-    /// workspaces only does nothing.
-    /// </summary>
-    void ShowSession(Guid sessionId)
-    {
-    }
-
-    /// <summary>
-    /// The question that the card of the shown detail page asks: the panel shows only a line for it (chat-one-question).
-    /// Null while no such card shows.
-    /// </summary>
-    string? LeftRequestId
-    {
-        get => null;
-        set { }
-    }
-
-    /// <summary>The developer pressed the line of <see cref="LeftRequestId"/>: the focus goes to its card.</summary>
-    event EventHandler? LeftRequested
-    {
-        add { }
-        remove { }
     }
 }
 

@@ -8,8 +8,7 @@ namespace Sforge.App.Core.Localization;
 /// <summary>
 /// The app's own settings, kept in <c>&lt;data-dir&gt;\settings.json</c>: the UI language (<c>locale</c>), the
 /// permission mode of new sessions (<c>permissionMode</c>, settings-file), the model of new agents (<c>model</c>,
-/// settings-key), what the Windows notices show (<c>noticeNamesOnly</c>, tray-options), and whether the chat panel is
-/// expanded (<c>chatPanel</c>, chat-state-store). Saving one key keeps the others.
+/// settings-key), and what the Windows notices show (<c>noticeNamesOnly</c>, tray-options). Saving one key keeps the others.
 /// </summary>
 public sealed class AppSettings(string dataRoot, IFileSystem files) : IPermissionModeStore
 {
@@ -17,7 +16,6 @@ public sealed class AppSettings(string dataRoot, IFileSystem files) : IPermissio
     private const string PermissionModeKey = "permissionMode";
     private const string ModelKey = "model";
     private const string NoticeNamesOnlyKey = "noticeNamesOnly";
-    private const string ChatPanelKey = "chatPanel";
     private const string SystemValue = "system";
     private const string DefaultModelValue = "default";
 
@@ -62,12 +60,6 @@ public sealed class AppSettings(string dataRoot, IFileSystem files) : IPermissio
 
     /// <summary>Saves whether the Windows notices show only the workspace's name; a failed write throws the file system's exception.</summary>
     public void SaveNoticeNamesOnly(bool only) => Write(NoticeNamesOnlyKey, only);
-
-    /// <summary>Whether the developer left the chat panel expanded (chat-state-store); false when nothing usable is saved.</summary>
-    public bool LoadChatPanelExpanded() => ReadFlag(ChatPanelKey);
-
-    /// <summary>Saves whether the chat panel is expanded; a failed write throws the file system's exception.</summary>
-    public void SaveChatPanelExpanded(bool isExpanded) => Write(ChatPanelKey, isExpanded);
 
     private string? ReadString(string key) =>
         ReadObject() is { } settings && settings[key] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;

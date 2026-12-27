@@ -5,7 +5,7 @@ using Sforge.App.Core.Localization;
 
 namespace Sforge.App.ViewModels;
 
-/// <summary>How many rows wait for the developer, for the tray and the taskbar: the number of 總覽 (count-always-shown decision).</summary>
+/// <summary>How many rows wait for the developer, for the tray and the taskbar: the number of NavWorkspaces in a group (count-always-shown decision).</summary>
 public sealed class WaitingCount : ObservableObject
 {
     // The largest number that the small icons can show.

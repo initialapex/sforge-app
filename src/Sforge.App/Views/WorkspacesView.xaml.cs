@@ -1,5 +1,4 @@
 using System.Windows;
-using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -8,23 +7,55 @@ using Sforge.App.ViewModels;
 
 namespace Sforge.App.Views;
 
+/// <summary>The workspaces page. The main window keeps one instance and hides it on other pages, as the 對話 page.</summary>
 public partial class WorkspacesView : UserControl
 {
-    // The scroll position of 已結束. Navigation builds a new view for every showing of the page, so the position is
-    // kept here, outside the instance: ‹ 回工作區 from a finished workshop returns to it (finished-design).
-    private static double _finishedOffset;
+    // How far 進行中 or 已結束 was scrolled, whichever does not show.
+    private double _otherOffset;
 
-    // False until this view restored the position: the first layout of a new view scrolls to the top and must not
-    // overwrite it.
-    private bool _restored;
-
-    private readonly InPlaceUse<WorkspacesViewModel> _inPlace;
+    // Something was opened whose row was not scrolled into sight yet: a hidden page has no layout to scroll. True at first,
+    // for the page gets its data only when the first thing opens on it.
+    private bool _isRowOpened = true;
 
     public WorkspacesView()
     {
         InitializeComponent();
-        ListUse<WorkspacesViewModel>.Follow(LiveList, (page, isInUse) => page.IsListInUse = isInUse);
-        _inPlace = InPlaceUse<WorkspacesViewModel>.Follow(LiveList, page => page.InPlace, FocusButton);
+        IsVisibleChanged += (_, _) => ShowOpenedRow();
+        ListUse<WorkspacesViewModel>.Follow(List, (page, isInUse) => page.IsListInUse = isInUse);
+        DataContextChanged += (_, e) =>
+        {
+            (e.OldValue as WorkspacesViewModel)?.PropertyChanging -= OnPageChanging;
+            (e.NewValue as WorkspacesViewModel)?.PropertyChanging += OnPageChanging;
+            (e.OldValue as WorkspacesViewModel)?.RowOpened -= OnRowOpened;
+            (e.NewValue as WorkspacesViewModel)?.RowOpened += OnRowOpened;
+            (e.OldValue as WorkspacesViewModel)?.ChatSide?.KeyboardRequested -= OnKeyboardRequested;
+            (e.NewValue as WorkspacesViewModel)?.ChatSide?.KeyboardRequested += OnKeyboardRequested;
+        };
+    }
+
+    // Each of the two lists comes back where it was left.
+    private void OnPageChanging(object? sender, System.ComponentModel.PropertyChangingEventArgs e)
+    {
+        if (e.PropertyName == nameof(WorkspacesViewModel.ShowFinished) && ScrollerOf(List) is { } scroller)
+        {
+            var offset = _otherOffset;
+            _otherOffset = scroller.VerticalOffset;
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => scroller.ScrollToVerticalOffset(offset));
+        }
+    }
+
+    private static ScrollViewer? ScrollerOf(DependencyObject parent)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if ((child as ScrollViewer ?? ScrollerOf(child)) is { } scroller)
+            {
+                return scroller;
+            }
+        }
+
+        return null;
     }
 
     // Ctrl+F moves to the search box of 已結束 (finished-search); 進行中 has none.
@@ -38,113 +69,28 @@ public partial class WorkspacesView : UserControl
         }
     }
 
-    // Esc takes back the question whether to close the row's workspace.
-    private void OnKeyDown(object sender, KeyEventArgs e)
+    // What was opened from elsewhere may stand below many that wait.
+    private void OnRowOpened(object? sender, EventArgs e)
     {
-        if (e.Key == Key.Escape
-            && DataContext is WorkspacesViewModel page
-            && AskingRowOf(Keyboard.FocusedElement as DependencyObject) is { } row)
-        {
-            e.Handled = true;
-            page.CancelCloseCommand.Execute(row);
-        }
+        _isRowOpened = true;
+        ShowOpenedRow();
     }
 
-    // The focus may be on a file of the question, whose DataContext is not the row.
-    private static WorkspaceRowViewModel? AskingRowOf(DependencyObject? element)
+    private void ShowOpenedRow() => Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
     {
-        for (; element is Visual; element = VisualTreeHelper.GetParent(element))
+        if (_isRowOpened && IsVisible && List.SelectedItem is { } row)
         {
-            if (element is FrameworkElement { DataContext: WorkspaceRowViewModel row })
-            {
-                return row.IsConfirmingClose ? row : null;
-            }
+            _isRowOpened = false;
+            List.ScrollIntoView(row);
         }
+    });
 
-        return null;
-    }
-
-    // A click beside the answers of the question must not open the row.
-    private void OnStripMouseDown(object sender, MouseButtonEventArgs e) => e.Handled = true;
-
-    // The row with the focus left its list: it follows the row to its new group, else it goes to the new-task box.
-    private void OnRowFocusLost(object? sender, RowFocusLostEventArgs e)
+    // A new task that just started has the keyboard in its message box (after-start).
+    private void OnKeyboardRequested(object? sender, EventArgs e) => Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
     {
-        if (Keyboard.FocusedElement is UIElement { IsVisible: true, IsEnabled: true } and not Window)
+        if (ChatPage.IsVisible)
         {
-            return;
+            ChatPage.FocusPage();
         }
-
-        if (!FocusButton(e.ButtonId) && !NewTaskBox.Focus())
-        {
-            RefreshButton.Focus();
-        }
-    }
-
-    // The button is gone then: the focus goes to the first row that it added.
-    private void OnMoreIdleClick(object sender, RoutedEventArgs e)
-    {
-        var button = (Button)sender;
-
-        // Click comes before the command: look once the list has its rows.
-        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
-        {
-            if (button.DataContext is WorkspaceRepositoryViewModel { Groups: [.., { Rows: { Count: > WorkspacesViewModel.IdleShown } rows }] })
-            {
-                FocusButton("WorkspaceChat-" + rows[WorkspacesViewModel.IdleShown].Key);
-            }
-        });
-    }
-
-    private bool FocusButton(string automationId) => automationId.Length > 0 && FindButton(this, automationId)?.Focus() == true;
-
-    private static Button? FindButton(DependencyObject parent, string automationId)
-    {
-        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
-        {
-            var child = VisualTreeHelper.GetChild(parent, i);
-            if ((child is Button { IsVisible: true, IsEnabled: true } button && AutomationProperties.GetAutomationId(button) == automationId ? button : FindButton(child, automationId)) is { } found)
-            {
-                return found;
-            }
-        }
-
-        return null;
-    }
-
-    // The new-task box takes the focus whenever it shows: the page opened under 進行中, or 進行中 was picked (mockup-v1). After
-    // 返回 of the detail page the row that was left has it.
-    private void OnNewTaskBoxShown(object sender, DependencyPropertyChangedEventArgs e)
-    {
-        if (e.NewValue is true)
-        {
-            // After layout: a control that has just become visible cannot take the focus yet.
-            NewTaskBox.Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
-            {
-                if (!_inPlace.Restore())
-                {
-                    NewTaskBox.Focus();
-                }
-            });
-        }
-    }
-
-    private void OnScrollerLoaded(object sender, RoutedEventArgs e)
-    {
-        if (DataContext is WorkspacesViewModel { ShowFinished: true })
-        {
-            Scroller.ScrollToVerticalOffset(_finishedOffset);
-        }
-
-        _restored = true;
-    }
-
-    private void OnScrollChanged(object sender, ScrollChangedEventArgs e)
-    {
-        // The search box's own scroll viewer raises this event too.
-        if (_restored && ReferenceEquals(e.OriginalSource, Scroller) && DataContext is WorkspacesViewModel { ShowFinished: true })
-        {
-            _finishedOffset = e.VerticalOffset;
-        }
-    }
+    });
 }

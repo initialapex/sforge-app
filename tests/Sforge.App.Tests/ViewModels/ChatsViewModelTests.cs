@@ -190,7 +190,7 @@ public sealed class ChatsViewModelTests : IDisposable
         OpenChat(C1, "Fix login", 30);
         var page = Create();
         var navigation = new FakeNavigationService();
-        var shell = new MainViewModel(navigation, _localizer, _h.Panel, _h.Hub, page);
+        var shell = new MainViewModel(navigation, _localizer, _h.Hub, page);
         shell.SelectedNavigationItem = shell.NavigationItems[0];
 
         shell.NewChatCommand.Execute(null);

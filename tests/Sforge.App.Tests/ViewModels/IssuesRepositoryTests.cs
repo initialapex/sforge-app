@@ -18,7 +18,10 @@ public sealed class IssuesRepositoryTests : IDisposable
         CliResult<IssueList>.Ok(new IssueList("github", [.. numbers.Select(n => IssuesHarness.Issue(n, "Issue " + n))]), string.Empty);
 
     private IssuesViewModel IssuesPage(FakeIssueSource source) => new(
-        _h.Hub, source, new IssueSettings(@"C:\data", new FakeFileSystem()), _h.Localizer, _h.Time, null, _h.Panel, null, _h.Sessions, _h.Sessions, new FakeClaudeAvailability(true), _h.Notifications);
+        _h.Hub, source, new IssueSettings(@"C:\data", new FakeFileSystem()), _h.Localizer, _h.Time, null, _h.Sessions, _h.Sessions, new FakeClaudeAvailability(true), _h.Notifications);
+
+    // The page of a group; a switch between its repositories is not another page.
+    private IssuesViewModel GroupPage(HeldGroupIssues issues) => issues.Page(_h, new SettableGroup(new("g1", "work", [A, B])));
 
     [Theory]
     [InlineData("create")]
@@ -74,20 +77,19 @@ public sealed class IssuesRepositoryTests : IDisposable
     [Fact]
     public async Task ACreateThatFailsAfterTheSwitch_SaysItInTheFormOfItsRepository()
     {
-        var source = new FakeIssueSource { HeldCreate = new() };
-        var page = IssuesPage(source);
+        var issues = new HeldGroupIssues { HeldCreate = new() };
+        var page = GroupPage(issues);
         page.NewIssueCommand.Execute(null);
         page.NewIssueTitle = "Crash";
         var running = page.CreateIssueCommand.ExecuteAsync(null);
         Assert.True(page.IsCreating);
 
         _h.Switch(B);
-        Assert.False(page.IsCreating);
-        source.HeldCreate.SetResult(CliResult<CreatedIssue>.Failed("no network"));
+        Assert.True(page.IsCreating);
+        issues.HeldCreate.SetResult(CliResult<CreatedIssue>.Failed("no network"));
         await running;
-        Assert.Equal((false, null), (page.IsNewIssueOpen, page.NewIssueErrorText));
-
-        _h.Switch(A);
+        Assert.Equal((A, "Crash"), Assert.Single(issues.Created));
+        Assert.Equal(A, page.NewIssueRepository!.Path);
         Assert.Equal((true, "Crash", false), (page.IsNewIssueOpen, page.NewIssueTitle, page.IsCreating));
         Assert.Contains("no network", page.NewIssueErrorText, StringComparison.Ordinal);
     }
@@ -95,19 +97,16 @@ public sealed class IssuesRepositoryTests : IDisposable
     [Fact]
     public void AHalfWrittenIssue_IsThereAgainAfterTheDeveloperWasElsewhere()
     {
-        var page = IssuesPage(new FakeIssueSource());
+        var page = GroupPage(new HeldGroupIssues());
         page.NewIssueCommand.Execute(null);
         (page.NewIssueTitle, page.NewIssueBody) = ("Crash", "It crashes.");
 
-        _h.Switch(B);
-        Assert.Equal((false, string.Empty, string.Empty), (page.IsNewIssueOpen, page.NewIssueTitle, page.NewIssueBody));
-        page.NewIssueCommand.Execute(null);
-        page.NewIssueTitle = "Slow";
-
-        _h.Switch(A);
-        Assert.Equal((true, "Crash", "It crashes."), (page.IsNewIssueOpen, page.NewIssueTitle, page.NewIssueBody));
-        _h.Switch(B);
-        Assert.Equal((true, "Slow", string.Empty), (page.IsNewIssueOpen, page.NewIssueTitle, page.NewIssueBody));
+        foreach (var repository in (string[])[B, A])
+        {
+            _h.Switch(repository);
+            Assert.Equal((true, "Crash", "It crashes."), (page.IsNewIssueOpen, page.NewIssueTitle, page.NewIssueBody));
+            Assert.Equal(A, page.NewIssueRepository!.Path);
+        }
     }
 
     [Fact]

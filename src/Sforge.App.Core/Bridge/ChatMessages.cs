@@ -157,7 +157,7 @@ public sealed record AskView(string RequestId, string Title, IReadOnlyList<AskQu
     /// <summary>Why the last send did not reach the agent; null otherwise.</summary>
     public string? SendErrorText { get; init; }
 
-    /// <summary>"在左邊回答" while the detail page's card shows this prompt: the chat draws only that line (chat-one-question); null otherwise.</summary>
+    /// <summary>Always null: a question of the chat is whole, for no other card shows beside it (chat-place decision).</summary>
     public string? LeftText { get; init; }
 }
 
@@ -241,7 +241,7 @@ public sealed record PermissionModeChoice(PermissionMode Mode, string Text, stri
 /// The head of the panel: the workspace, its state (none, working, waiting, idle, failed), whether 停止 shows, a
 /// notice in place of or under the conversation, and the composer (null before any workspace is picked).
 /// <see cref="Conversation"/> is the key the page sends back with what it asks of the shown conversation; null means
-/// <see cref="WorkspaceId"/> is the key (the chat panel). <see cref="Page"/> is what only the 對話 page shows.
+/// <see cref="WorkspaceId"/> is the key. <see cref="Page"/> is what differs between the pages that show a conversation.
 /// <see cref="TypingText"/> is the typing line while only subagents work (typing-subagent decision); null means the
 /// page's default, agent 正在工作….
 /// </summary>
@@ -262,7 +262,12 @@ public sealed record HeaderView(
 /// conversation is a chat (no lead role), the workspace a chat opened, 再試一次 on its failure card, and the read-only
 /// note with 開新對話 in place of the composer.
 /// </summary>
-public sealed record ChatPageView(bool IsNew = false, bool IsChat = false, OpenedWorkspaceView? Workspace = null, bool CanRetry = false, bool IsReadOnly = false);
+public sealed record ChatPageView(bool IsNew = false, bool IsChat = false, OpenedWorkspaceView? Workspace = null, bool CanRetry = false, bool IsReadOnly = false)
+{
+    /// <summary>True beside the workspace list, whose header has the title: the page's own head keeps the state and 停止.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool HidesTitle { get; init; }
+}
 
 /// <summary>
 /// The workspace a chat opened: its header chip and the green 已開工作區 card, which follows entry
@@ -343,9 +348,6 @@ public sealed record AskSendNowMessage(string RequestId) : BridgeMessage;
 
 /// <summary>From the page: the pointer or the focus came to the countdown, or left it (pause-area).</summary>
 public sealed record AskHoldMessage(string RequestId, bool Held) : BridgeMessage;
-
-/// <summary>From the page: the line of a question that the card on the left asks (<see cref="AskView.LeftText"/>).</summary>
-public sealed record AskLeftMessage(string RequestId) : BridgeMessage;
 
 /// <summary>What the developer chose for one question: the picked labels, and 其他's text when 其他 is picked.</summary>
 public sealed record AskPick(IReadOnlyList<string> Picked, string? Other = null);

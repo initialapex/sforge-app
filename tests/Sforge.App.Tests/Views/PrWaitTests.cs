@@ -135,7 +135,7 @@ public sealed class PrWaitTests
 
     [Fact]
     [Trait("AC", "pr-wait.no-card")]
-    public void TheListAndTheOverview_CountItAsWaiting() => AppResources.Run(() =>
+    public void TheList_CountsItAsWaiting() => AppResources.Run(() =>
     {
         ViewLoadTests.EnsureAppResources();
         using var h = new OneListHarness();
@@ -149,11 +149,9 @@ public sealed class PrWaitTests
         h.Hub.Apply(new PermissionResolved("r", OneListHarness.Now) { Answer = PermissionAnswer.AllowOnce });
         h.EndTurn(agent);
 
-        Assert.True(h.Overview.Workspaces.Single(w => w.AutomationId == "OverviewWorkspace-app-ship").IsWaiting);
+        Assert.True(Assert.Single(h.Workspaces.Rows()).IsWaiting);
         using var list = new ViewHost(new WorkspacesView { DataContext = h.Workspaces });
-        using var overview = new ViewHost(new OverviewView { DataContext = h.Overview });
         Assert.Contains(Waits, OneCardBench.TextOf(list["WorkspaceReason-app-ship"]), StringComparison.Ordinal);
-        Assert.Contains(Waits, OneCardBench.TextOf(overview["OverviewWorkspaceReason-app-ship"]), StringComparison.Ordinal);
     });
 
     [Fact]

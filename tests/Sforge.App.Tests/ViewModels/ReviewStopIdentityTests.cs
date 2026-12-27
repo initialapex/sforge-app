@@ -14,14 +14,14 @@ public sealed class ReviewStopIdentityTests
     public ReviewStopIdentityTests() => _s.Workspace(DetailHarness.Req(), session: false);
 
     [Fact]
-    public void AMockupAndASpecThatBothWait_HaveTheirOwnAutomationIds()
+    public void AMockupAndASpecThatBothWait_AreTheReasonAndTheRestOfTheTooltip()
     {
         Show(MockupStop(2), SpecFinal());
         var list = new WorkspacesViewModel(_s.Hub, new FakeWorkspaceSource(), _s.Localizer, _s.Time);
 
         var row = Assert.Single(list.Groups.SelectMany(g => g.Rows));
-        Assert.Equal(("WorkspaceReason-w1", "WorkspaceOther-w1"), (row.ReasonAutomationId, row.OtherAutomationId));
         Assert.Equal(("等你審查 mockup v2", "另有 審查規格"), (row.ReasonText, row.OtherText));
+        Assert.Contains("另有 審查規格", row.ToolTipText, StringComparison.Ordinal);
     }
 
     private void Show(params ReviewStop[] stops) => _s.Hub.Apply(new ReviewStopsRead(Id, stops, [], DetailHarness.Now));

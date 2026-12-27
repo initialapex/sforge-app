@@ -32,6 +32,9 @@ public interface ISforgeService
 {
     Task<CheckOutcome> CheckAsync(string folder, CancellationToken cancellationToken = default);
 
+    /// <summary>The exe that was found last for the folder, by a check or by a list; null when none was.</summary>
+    string? KnownExe(string folder) => null;
+
     Task<FolderBadge> DescribeAsync(string folder, CancellationToken cancellationToken = default);
 }
 
@@ -62,6 +65,8 @@ public sealed class SforgeService(string? sforgeOption, SforgeExeLocator locator
             : await new SforgeCli(location.Path, runner, VersionTimeout).VersionAsync(cancellationToken).ConfigureAwait(false);
         return new CheckOutcome(result.Value, problem, location.Path, location.Looked, result.Message, version);
     }
+
+    public string? KnownExe(string folder) => locator.Known(folder);
 
     public async Task<FolderBadge> DescribeAsync(string folder, CancellationToken cancellationToken = default)
     {

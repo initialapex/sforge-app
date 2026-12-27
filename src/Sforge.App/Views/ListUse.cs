@@ -11,7 +11,7 @@ namespace Sforge.App.Views;
 /// while the pointer is over it, and while the focus is in it once a key or a mouse button was pressed there. A focus that
 /// the page sets by itself is no use of it.
 /// </summary>
-/// <typeparam name="TPage">The view model of the page. It outlives its views: navigation makes a new one for every showing.</typeparam>
+/// <typeparam name="TPage">The view model of the page. It may outlive its view.</typeparam>
 internal sealed class ListUse<TPage>
     where TPage : class
 {

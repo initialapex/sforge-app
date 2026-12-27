@@ -14,30 +14,16 @@ public sealed class WorkspaceDetailViewModelTests
 
     [Fact]
     [Trait("AC", "detail.entry")]
-    public void Open_NavigatesToTheDetailPage_AndAsksForFreshDetailsOnce()
+    public void Open_NavigatesToTheListWithThePageBesideIt_AndAsksForFreshDetailsOnce()
     {
         _h.List(Ws("w1"), Ws("w2"));
         var page = _h.Create();
 
         page.Open("w1");
 
-        Assert.Equal([typeof(WorkspaceDetailViewModel)], _h.Navigation.Requested);
+        Assert.Equal([typeof(WorkspacesViewModel)], _h.Navigation.Requested);
         Assert.Equal("w1", page.WorkspaceId);
         Assert.Equal(["w1"], _h.Details.Refreshed);
-    }
-
-    [Fact]
-    [Trait("AC", "detail.entry")]
-    public void Back_ShowsTheWorkspaceList()
-    {
-        _h.List(Ws("w1"));
-        var page = _h.Create();
-        page.Open("w1");
-
-        page.BackCommand.Execute(null);
-
-        Assert.Equal(typeof(WorkspacesViewModel), _h.Navigation.Requested[^1]);
-        Assert.Equal("‹ 回工作區", page.BackText);
     }
 
     [Fact]
@@ -46,13 +32,13 @@ public sealed class WorkspaceDetailViewModelTests
     {
         _h.List(Ws("w1"), Ws("w2"));
         var opener = new FakeWorkspaceOpener();
-        var list = new WorkspacesViewModel(_h.Hub, new FakeWorkspaceSource(), new Localizer(AppLocale.TraditionalChinese), _h.Time, opener);
+        var list = new WorkspacesViewModel(_h.Hub, new FakeWorkspaceSource(), new Localizer(AppLocale.TraditionalChinese), _h.Time, opener, new FakeChatPanel());
         var row = list.Groups.SelectMany(g => g.Rows).Single(r => r.Id == "w1");
 
         list.OpenCommand.Execute(row);
 
         Assert.Equal(["w1"], opener.Opened);
-        Assert.Equal("開啟工作區", list.OpenLabel);
+        Assert.Equal("開啟", list.OpenLabel);
     }
 
     [Fact]
@@ -60,18 +46,17 @@ public sealed class WorkspaceDetailViewModelTests
     public void RailItem_SelectedAlready_ShowsItsPageAgain()
     {
         var localizer = new Localizer(AppLocale.TraditionalChinese);
-        using var theme = new Core.Theming.ThemeService(new FakeWindowsThemeSource(true), new NullThemeApplier());
-        var main = new MainViewModel(_h.Navigation, localizer, new ChatPanelViewModel(theme, localizer));
-        main.Start();
+        var main = new MainViewModel(_h.Navigation, localizer);
+        main.Show("NavWorkspaces");
         _h.Navigation.Requested.Clear();
         _h.List(Ws("w1"));
         var page = _h.Create();
         page.Open("w1");
 
-        main.ShowNavigationItemCommand.Execute(main.NavigationItems[0]);
+        main.ShowNavigationItemCommand.Execute(main.NavigationItems[1]);
 
         Assert.Equal(typeof(WorkspacesViewModel), _h.Navigation.Requested[^1]);
-        Assert.Same(main.NavigationItems[0], main.SelectedNavigationItem);
+        Assert.Same(main.NavigationItems[1], main.SelectedNavigationItem);
     }
 
     // ---------- detail.default-tab ----------

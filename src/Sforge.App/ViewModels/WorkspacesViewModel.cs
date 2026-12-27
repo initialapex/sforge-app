@@ -19,18 +19,18 @@ public enum PhaseSegment
 }
 
 /// <summary>
-/// The workspace list (screen B, APP-15). In a group it has a section per repository in the group's order
-/// (workspaces-multi-repo); without one the groups 等你 / 停下來了 / 執行中 / 閒置. What waits, its order and its words come from
-/// <see cref="WorkRows"/>, as on 總覽. A singleton that subscribes to the hub once (threading-and-lifetime decision).
+/// The workspaces page: the list, and beside it the content or the chat of the selected row (right-side-structure). In a group
+/// what waits in every repository stands on top, then a section per repository (group-list-order); without one the groups are
+/// 等你 / 停下來了 / 執行中 / 閒置. What waits, its order and its words come from <see cref="WorkRows"/>. A singleton that
+/// subscribes to the hub once (threading-and-lifetime decision).
 /// </summary>
 /// <remarks>
-/// The rows are derived again on every hub change. The View keeps their controls by AutomationId, and what the developer
-/// began on a row is kept by <see cref="Actions"/>.
+/// The rows are derived again on every hub change. The View keeps their controls by AutomationId.
 /// </remarks>
 public partial class WorkspacesViewModel : ObservableObject
 {
     /// <summary>The phases of the bar, in order; any other phase shows its name and no filled segment.</summary>
-    internal static readonly string[] Phases =["spec", "target", "implement", "verify", "integrate", "pr"];
+    internal static readonly string[] Phases = ["spec", "target", "implement", "verify", "integrate", "pr"];
 
     /// <summary>The groups in the order the page shows them.</summary>
     private static readonly string[] GroupOrder = ["waiting", "paused", "running", "idle"];
@@ -45,29 +45,22 @@ public partial class WorkspacesViewModel : ObservableObject
     private readonly Localizer _localizer;
     private readonly TimeProvider _time;
 
-    // The new-task box and its rows (new-task-entry, pending-model); null in the constructors without them.
-    private readonly IConversations? _conversations;
-    private readonly IAgentSessions? _sessions;
-    private readonly IClaudeAvailability? _claude;
-
     // The repository sections of an open group (workspaces-multi-repo).
     private readonly IOpenGroup? _openGroup;
     private readonly ICollapsedRepositories? _collapsed;
     private readonly IFileSystem? _files;
 
-    // The new tasks that are not sent, of the group's repositories that are not shown.
-    private readonly KeptByRepository<NewTaskDraft> _drafts;
-
     // The sections that show every idle row.
     private readonly HashSet<string> _showsIdle = new(RepositoryPaths.Comparer);
 
-    // The rows that expand in their place; null in a page that only opens them.
-    private readonly InPlaceRows? _inPlace;
+    private readonly WaitingRows? _waiting;
+    private readonly Countdowns? _countdowns;
 
     private readonly IWorkspaceOpener? _opener;
     private readonly IChatPanel? _chat;
+    private readonly RightSide _right;
     private readonly IArchiveReader? _archive;
-    private readonly ILinkOpener? _links;
+    private readonly INotificationService? _notifications;
 
     // What the live list shows; the page shows it while 進行中 is selected.
     private int _liveCount;
@@ -78,13 +71,14 @@ public partial class WorkspacesViewModel : ObservableObject
     // Where the rows that show stand: their group and their place; empty when they take the places of the rule.
     private Dictionary<string, (string GroupKey, int Place)> _places = new(StringComparer.Ordinal);
 
+    // What every workspace says was read once: before that the rows have no order that is worth keeping.
+    private bool _isOrderKnown;
+
+    // Something was opened, and its row has not been seen since.
+    private bool _isRowToShow;
+
     private string? _groupId;
     private bool _isRefreshing;
-
-    // Where the new task starts when the developer picked another repository than the current one; and whether the page
-    // itself changes the choice.
-    private string? _chosenPath;
-    private bool _isChoosing;
 
     public WorkspacesViewModel(ForgeHub hub, IWorkspaceSource source, Localizer localizer, TimeProvider time)
         : this(hub, source, localizer, time, null)
@@ -92,33 +86,18 @@ public partial class WorkspacesViewModel : ObservableObject
     }
 
     /// <summary>
-    /// The app's constructor: <paramref name="opener"/> shows a workspace's detail page (screen D), <paramref name="chat"/>
-    /// its agent's conversation.
+    /// With <paramref name="opener"/>, which shows a workspace's content (screen D), and <paramref name="chat"/>, its agent's
+    /// conversation.
     /// </summary>
     public WorkspacesViewModel(ForgeHub hub, IWorkspaceSource source, Localizer localizer, TimeProvider time, IWorkspaceOpener? opener, IChatPanel? chat = null)
-        : this(hub, source, localizer, time, opener, chat, null, null)
-    {
-    }
-
-    /// <summary>With <paramref name="archive"/>, which reads the finished workshops of 已結束 (archive-reads), and <paramref name="links"/>, which opens a PR.</summary>
-    public WorkspacesViewModel(
-        ForgeHub hub,
-        IWorkspaceSource source,
-        Localizer localizer,
-        TimeProvider time,
-        IWorkspaceOpener? opener,
-        IChatPanel? chat,
-        IArchiveReader? archive,
-        ILinkOpener? links)
-        : this(hub, source, localizer, time, opener, chat, archive, links, null, null, null)
+        : this(hub, source, localizer, time, opener, chat, null)
     {
     }
 
     /// <summary>
-    /// The container's constructor with the new-task box (new-task-entry): <paramref name="conversations"/> starts the
-    /// chat, <paramref name="sessions"/> restarts a failed one, <paramref name="claude"/> says whether Claude Code was found.
-    /// <paramref name="groups"/> gives the repository sections, <paramref name="collapsed"/> which of them are closed,
-    /// <paramref name="files"/> whether a repository's folder is there, and <paramref name="closer"/> closes a merged workspace.
+    /// The container's constructor: <paramref name="archive"/> reads the finished workshops of 已結束 (archive-reads).
+    /// <paramref name="groups"/> gives the repository sections, <paramref name="collapsed"/> which of them are closed, and
+    /// <paramref name="files"/> whether a repository's folder is there. <paramref name="right"/> is what stands beside the list, which the opener and the chat share.
     /// </summary>
     public WorkspacesViewModel(
         ForgeHub hub,
@@ -128,18 +107,13 @@ public partial class WorkspacesViewModel : ObservableObject
         IWorkspaceOpener? opener,
         IChatPanel? chat,
         IArchiveReader? archive,
-        ILinkOpener? links,
-        IConversations? conversations,
-        IAgentSessions? sessions,
-        IClaudeAvailability? claude,
         IOpenGroup? groups = null,
-        IWorkspaceCloser? closer = null,
         ICollapsedRepositories? collapsed = null,
         IFileSystem? files = null,
         INotificationService? notifications = null,
-        IFolderOpener? folders = null,
         QuestionDesk? desk = null,
-        WaitDesk? waits = null)
+        WaitDesk? waits = null,
+        RightSide? right = null)
     {
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(localizer);
@@ -155,38 +129,25 @@ public partial class WorkspacesViewModel : ObservableObject
         _opener = opener;
         _chat = chat;
         _archive = archive;
-        _links = links;
-        _conversations = conversations;
-        _sessions = sessions;
-        _claude = claude;
+        _notifications = notifications;
+        _right = right ?? new RightSide();
         _openGroup = groups;
         _collapsed = collapsed;
         _files = files;
-        _drafts = new(hub.State.RepositoryPath);
-        _inPlace = waits is null ? null : new InPlaceRows(waits, () => Build(_hub.State));
-        Actions = new WorkRowActions(hub, localizer, time, () => Build(_hub.State), closer, sessions, links, notifications, folders, desk);
+        _waiting = waits is null ? null : new WaitingRows(waits, () => Build(_hub.State));
+        _countdowns = desk is null ? null : new Countdowns(desk, hub, time, localizer);
         Title = localizer.Get("nav.workspaces");
         RefreshLabel = localizer.Get("workspaces.refresh");
-        _lead = localizer.Get("workspaces.lead");
         _loadingText = localizer.Get("workspaces.loading");
         _emptyText = localizer.Get("workspaces.empty");
-        OpenLabel = localizer.Get("inPlace.openWorkspace");
-        OpenFinishedLabel = localizer.Get("workspaces.open");
+        OpenLabel = localizer.Get("workspaces.open");
+        ContentLabel = localizer.Get("workspaces.content");
+        NextLabel = localizer.Get("workspaces.next");
+        NewOrderLabel = localizer.Get("row.newOrder");
         ChatLabel = localizer.Get("workspaces.chat");
         ActiveFilterText = localizer.Get("finished.filter.active");
         FinishedFilterText = localizer.Get("finished.filter.finished");
         ClearSearchText = localizer.Get("finished.search.clear");
-        OpenPrToolTip = localizer.Get("finished.openPr");
-        if (claude is not null)
-        {
-            claude.Changed += (_, _) =>
-            {
-                OnPropertyChanged(nameof(IsNewTaskAvailable));
-                OnPropertyChanged(nameof(NewTaskUnavailableText));
-                StartNewTaskCommand.NotifyCanExecuteChanged();
-            };
-        }
-
         // Relative times are recomputed on every hub change, so they are at most one safety refresh (60 s) old.
         // Of a conversation the rows show only whether the agent works: its other inputs (many a second) do not rebuild them.
         // A chat that links to its workspace through its own stream (link-on-enter) changes a row too: its new task's row
@@ -203,26 +164,30 @@ public partial class WorkspacesViewModel : ObservableObject
             groups.Changed += (_, _) => Build(_hub.State);
         }
 
+        _right.Changed += (_, _) => OnRightChanged();
+        _right.Opened += (_, _) =>
+        {
+            _isRowToShow = true;
+            Build(_hub.State);
+            RowOpened?.Invoke(this, EventArgs.Empty);
+        };
         Build(hub.State);
+        ShowRight();
     }
 
-    /// <summary>The labels of the rows' buttons, and what was begun on them (handle-place).</summary>
-    public WorkRowActions Actions { get; }
-
-    /// <summary>The expanded row; the View moves the focus for it.</summary>
-    internal InPlaceRows? InPlace => _inPlace;
+    /// <summary>What is next of all that waits; null without what waits on the detail page.</summary>
+    internal WaitingRows? Waiting => _waiting;
 
     public string Title { get; }
-
-    /// <summary>The line under the title; it follows the filter.</summary>
-    [ObservableProperty]
-    private string _lead;
 
     public string RefreshLabel { get; }
 
     /// <summary>True while the developer uses the list, with the pointer over it or keys in it: its rows keep their places (no-reorder-in-use decision).</summary>
     [ObservableProperty]
     private bool _isListInUse;
+
+    /// <summary>順序有更新 (WorkspacesApplyOrder).</summary>
+    public string NewOrderLabel { get; }
 
     /// <summary>順序有更新: the rows would stand in another order now (reorder-hold decision).</summary>
     [ObservableProperty]
@@ -233,14 +198,12 @@ public partial class WorkspacesViewModel : ObservableObject
     private void ApplyOrder()
     {
         _places.Clear();
-        _inPlace?.ForgetSent();
         Build(_hub.State);
     }
 
-    // resume-sorting: an expanded row holds the places also while nothing else does.
     partial void OnIsListInUseChanged(bool value)
     {
-        if (!value && _inPlace is not { IsExpanded: true })
+        if (!value)
         {
             ApplyOrder();
         }
@@ -254,7 +217,11 @@ public partial class WorkspacesViewModel : ObservableObject
     [ObservableProperty]
     private string _emptyText;
 
-    /// <summary>The groups that have workspaces, in the order 等你, 停下來了, 執行中, 閒置; empty in a group of repositories.</summary>
+    /// <summary>The list from top to bottom: the headers and the rows, of 進行中 or of 已結束.</summary>
+    [ObservableProperty]
+    private IReadOnlyList<IListRow> _items = [];
+
+    /// <summary>The groups that have rows, in the order 等你, 停下來了, 執行中, 閒置; in a group of repositories only 等你, of all of them.</summary>
     [ObservableProperty]
     private IReadOnlyList<WorkspaceGroupViewModel> _groups = [];
 
@@ -262,21 +229,12 @@ public partial class WorkspacesViewModel : ObservableObject
     [ObservableProperty]
     private IReadOnlyList<WorkspaceRepositoryViewModel> _repositories = [];
 
-    /// <summary>"✓ 沒有事等你。…" (WorkspacesNothingWaiting) of a single repository; null while something waits or an agent stopped.</summary>
+    /// <summary>"✓ 沒有事等你。…" (WorkspacesNothingWaiting); null while something waits or an agent stopped.</summary>
     [ObservableProperty]
     private string? _nothingWaitingText;
 
-    /// <summary>The repositories a new task can start in (NewTaskRepoComboBox); empty without a group.</summary>
-    [ObservableProperty]
-    private IReadOnlyList<RepositoryChoice> _newTaskRepositories = [];
-
-    /// <summary>Where the next new task starts: the current repository until the developer picks another one.</summary>
-    [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(StartNewTaskCommand))]
-    private RepositoryChoice? _newTaskRepository;
-
     /// <summary>In a group: the row to open, which the window does after it switched to the row's repository.</summary>
-    public event EventHandler<OverviewTarget>? OpenRequested;
+    public event EventHandler<OpenTarget>? OpenRequested;
 
     /// <summary>WorkspaceRepoToggle-…: collapses or expands the section; kept on this computer.</summary>
     [RelayCommand]
@@ -311,59 +269,6 @@ public partial class WorkspacesViewModel : ObservableObject
     /// <summary>WorkspaceRepoFix-…: the check page of the repository, or the editor of the group when its folder is gone.</summary>
     [RelayCommand]
     private void FixRepository(WorkspaceRepositoryViewModel section) => OpenRequested?.Invoke(this, new RepositoryTarget(section.Path));
-
-    /// <summary>WorkspaceClose-…: reads the uncommitted files, and the row asks for the confirmation.</summary>
-    [RelayCommand(AllowConcurrentExecutions = true)]
-    private Task CloseAsync(WorkspaceRowViewModel row) => Actions.AskToCloseAsync(row.ActionKey, row.Repository, row);
-
-    /// <summary>WorkspaceCloseRetry-…: reads the uncommitted files again.</summary>
-    [RelayCommand(AllowConcurrentExecutions = true)]
-    private Task RetryCloseAsync(WorkspaceRowViewModel row) => CloseAsync(row);
-
-    /// <summary>WorkspaceCloseOpenFolder-…: opens the workspace's folder.</summary>
-    [RelayCommand]
-    private void OpenCloseFolder(WorkspaceRowViewModel row) => Actions.OpenFolder(row);
-
-    /// <summary>WorkspaceCloseCancel-….</summary>
-    [RelayCommand]
-    private void CancelClose(WorkspaceRowViewModel row) => Actions.CancelClose(row.ActionKey);
-
-    /// <summary>WorkspaceCloseConfirm-… and WorkspaceCloseDiscard-…: closes the workspace in the row's repository; the app stays where it is.</summary>
-    [RelayCommand(AllowConcurrentExecutions = true)]
-    private Task ConfirmCloseAsync(WorkspaceRowViewModel row) => Actions.ConfirmCloseAsync(row.ActionKey);
-
-    /// <summary>WorkspaceRestart-…: starts the row's failed agent again.</summary>
-    [RelayCommand(AllowConcurrentExecutions = true)]
-    private Task RestartAsync(WorkspaceRowViewModel row)
-    {
-        _inPlace?.Act(row.AutomationId);
-        return Actions.RestartAsync(row.ActionKey, row.FailedSessionId);
-    }
-
-    /// <summary>WorkspaceDismiss-…: the row's failure, or its agent that stopped, needs nothing.</summary>
-    [RelayCommand]
-    private void Dismiss(WorkspaceRowViewModel row)
-    {
-        _inPlace?.Act(row.AutomationId);
-        Actions.Dismiss(row);
-    }
-
-    /// <summary>
-    /// WorkspaceToggle-… and a click on a row: it expands where what waits can be handled here, else its page opens
-    /// (which-rows). A new task has no page.
-    /// </summary>
-    [RelayCommand]
-    private void Press(IListRow row)
-    {
-        if (row is PendingRowViewModel { InPlace.ToggleCommand: { } toggle })
-        {
-            toggle.Execute(null);
-        }
-        else if (row is WorkspaceRowViewModel workspace)
-        {
-            (workspace.InPlace?.ToggleCommand ?? new RelayCommand(() => Open(workspace))).Execute(null);
-        }
-    }
 
     /// <summary>The number of workspaces of the selected filter (the rows the search leaves), shown next to the title.</summary>
     [ObservableProperty]
@@ -420,192 +325,47 @@ public partial class WorkspacesViewModel : ObservableObject
         }
     }
 
-    /// <summary>The 開啟工作區 button of a row (entry-and-back decision).</summary>
+    /// <summary>開啟 of a row.</summary>
     public string OpenLabel { get; }
-
-    /// <summary>開啟 of a row of 已結束, where it is the only button.</summary>
-    public string OpenFinishedLabel { get; }
 
     /// <summary>The 對話 button of a row (entry-points decision).</summary>
     public string ChatLabel { get; }
 
-    /// <summary>WorkspaceChat-… and WorkspaceLastLineButton-…: the conversation of the row's agent, in the panel.</summary>
+    /// <summary>WorkspaceChat-… and PendingChat-…: the conversation of the row's agent, beside the list.</summary>
     [RelayCommand]
-    private void Chat(WorkspaceRowViewModel row)
-    {
-        if (!OpenInGroup(row.Repository, repository => new WorkspaceChatTarget(repository, row.Id)))
-        {
-            _chat?.Show(row.Id);
-        }
-    }
+    private void Chat(WorkRowView row) => Go(row.ChatTarget);
 
+    /// <summary>A click on the row, Enter, and 開啟.</summary>
     [RelayCommand]
-    private void Open(WorkspaceRowViewModel row)
+    private void Open(IOpenableRow row)
     {
-        if (OpenInGroup(row.Repository, _ => row.Target!))
+        switch (row)
         {
-            return;
-        }
-
-        if (row.Target is DetailTarget detail)
-        {
-            _opener?.Open(row.Id, detail.Tab);
-        }
-        else
-        {
-            _opener?.Open(row.Id);
+            case WorkRowView work:
+                Go(work.Target);
+                break;
+            case FinishedRowViewModel finished:
+                Go(new FinishedTarget(finished.Repository ?? string.Empty, finished.Id));
+                break;
         }
     }
 
-    // In a group the window opens it, after it switched to the row's repository; false without a group.
-    private bool OpenInGroup(string? repository, Func<string, OverviewTarget> target)
+    // In a group the window opens it, after it switched to the target's repository.
+    private void Go(OpenTarget target)
     {
-        if (_openGroup?.Current is null || repository is null)
+        if (_openGroup?.Current is not null)
         {
-            return false;
+            OpenRequested?.Invoke(this, target);
         }
-
-        OpenRequested?.Invoke(this, target(repository));
-        return true;
-    }
-
-    /// <summary>The new-task box (NewTaskBox): one sentence of what to do (new-task-entry).</summary>
-    [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(StartNewTaskCommand))]
-    private string _newTaskText = string.Empty;
-
-    /// <summary>True while 進行中 is selected: the new-task box shows only there (NewTaskPanel).</summary>
-    public bool IsNewTaskVisible => !ShowFinished;
-
-    /// <summary>False when Claude Code was not found: the box and 開始 are disabled and the reason shows.</summary>
-    public bool IsNewTaskAvailable => _claude?.IsAvailable ?? true;
-
-    /// <summary>The reason the box is disabled (NewTaskUnavailableText); null while it is available.</summary>
-    public string? NewTaskUnavailableText => IsNewTaskAvailable ? null : _localizer.Get("workspaces.newTask.unavailable");
-
-    /// <summary>The box's placeholder.</summary>
-    public string NewTaskPlaceholder => _localizer.Get("workspaces.newTask.placeholder");
-
-    /// <summary>The hint under the box (NewTaskHint).</summary>
-    public string NewTaskHint => _localizer.Get(_openGroup?.Current is null ? "workspaces.newTask.hint" : "workspaces.newTask.hintGroup");
-
-    /// <summary>The label of NewTaskRepoComboBox.</summary>
-    public string NewTaskRepositoryLabel => _localizer.Get("workspaces.newTask.repository");
-
-    /// <summary>The 開始 button (NewTaskStart).</summary>
-    public string NewTaskStartLabel => _localizer.Get("workspaces.newTask.start");
-
-    /// <summary>再試一次 of a failed new task's row.</summary>
-    public string RetryLabel => _localizer.Get("workspaces.pending.retry");
-
-    /// <summary>移除 of a new task's row.</summary>
-    public string RemoveLabel => _localizer.Get("workspaces.pending.remove");
-
-    /// <summary>
-    /// Ctrl+Enter and 開始: starts a chat that opens a new task in the chosen repository, clears the box, and shows the chat
-    /// in the panel without taking the focus (after-send). A task of another repository leaves the panel and the app where
-    /// they are. A start that failed keeps the text and the choice, so nothing typed is lost.
-    /// </summary>
-    [RelayCommand(CanExecute = nameof(CanStartNewTask))]
-    private async Task StartNewTaskAsync()
-    {
-        var home = RepositoryHome.Of(_hub);
-        var chosen = NewTaskRepository;
-        var text = NewTaskText;
-        var id = await _conversations!.StartNewTaskAsync(chosen?.Path, text.Trim()).ConfigureAwait(true);
-        if (id is not { } session)
+        else if (_opener is not null && _chat is not null)
         {
-            return;
+            new OpenTargets(_opener, _chat).Show(target);
         }
-
-        // The box shows the text of another repository by now; its panel has no such chat either.
-        if (!home.IsCurrent)
-        {
-            if (_drafts.Of(home.Repository)?.Text == text)
-            {
-                _drafts.Put(home.Repository, new NewTaskDraft(string.Empty, null));
-            }
-
-            return;
-        }
-
-        // What was typed while it started stays.
-        if (string.Equals(NewTaskText, text, StringComparison.Ordinal))
-        {
-            NewTaskText = string.Empty;
-            Choose(null);
-        }
-
-        if (chosen is null || RepositoryPaths.Same(chosen.Path, home.Repository))
-        {
-            _chat?.ShowSession(session);
-        }
-    }
-
-    private bool CanStartNewTask() =>
-        _conversations is not null && IsNewTaskAvailable && NewTaskRepository is not { CanStart: false } && !string.IsNullOrWhiteSpace(NewTaskText);
-
-    // The list of the combo box clears the choice while it gets new items; the page keeps it.
-    partial void OnNewTaskRepositoryChanged(RepositoryChoice? value)
-    {
-        if (!_isChoosing && value is not null)
-        {
-            _chosenPath = RepositoryPaths.Same(value.Path, _hub.State.RepositoryPath) ? null : value.Path;
-        }
-    }
-
-    // The repository at the path, else the current one.
-    private void Choose(string? path)
-    {
-        _chosenPath = path;
-        _isChoosing = true;
-        NewTaskRepository = NewTaskRepositories.FirstOrDefault(r => RepositoryPaths.Same(r.Path, path))
-            ?? NewTaskRepositories.FirstOrDefault(r => RepositoryPaths.Same(r.Path, _hub.State.RepositoryPath));
-        _isChoosing = false;
-    }
-
-    /// <summary>對話 of a new task's row (PendingChat-&lt;sid&gt;): the panel shows its chat.</summary>
-    [RelayCommand]
-    private void ChatPending(PendingRowViewModel row)
-    {
-        if (!OpenInGroup(row.Repository, repository => new SessionChatTarget(repository, row.SessionId)))
-        {
-            _chat?.ShowSession(row.SessionId);
-        }
-    }
-
-    /// <summary>再試一次 of a failed new task (PendingRetry-&lt;sid&gt;): the same session starts again (pending-retry).</summary>
-    [RelayCommand]
-    private async Task RetryPendingAsync(PendingRowViewModel row)
-    {
-        if (_sessions is null)
-        {
-            return;
-        }
-
-        _inPlace?.Act(row.AutomationId);
-        try
-        {
-            await _sessions.RestartAsync(row.SessionId).ConfigureAwait(true);
-        }
-        catch (InvalidOperationException)
-        {
-            // Nothing is left to restart: the row and its chat still say that it failed.
-        }
-    }
-
-    /// <summary>移除 of a new task's row (PendingRemove-&lt;sid&gt;): only the row goes, the chat stays (pending-remove).</summary>
-    [RelayCommand]
-    private void RemovePending(PendingRowViewModel row)
-    {
-        _inPlace?.Act(row.AutomationId);
-        _hub.Apply(new PendingTaskRemoved(row.SessionId, _time.GetUtcNow()));
     }
 
     /// <summary>True while 已結束 is selected; false (進行中) at the start (finished-design).</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowActive))]
-    [NotifyPropertyChangedFor(nameof(IsNewTaskVisible))]
     private bool _showFinished;
 
     /// <summary>True while 進行中 is selected: the other radio button of the filter.</summary>
@@ -626,9 +386,9 @@ public partial class WorkspacesViewModel : ObservableObject
             IsEmpty = _liveEmpty;
             ErrorText = _liveError;
             IsCountShown = !IsLoading && (Repositories.Count == 0 || Repositories.Any(r => !r.IsReading));
-            Lead = group is null ? _localizer.Get("workspaces.lead") : _localizer.Format("workspaces.leadGroup", group.Name);
             LoadingText = _localizer.Get("workspaces.loading");
             EmptyText = _localizer.Get("workspaces.empty");
+            ShowItems();
             return;
         }
 
@@ -637,10 +397,23 @@ public partial class WorkspacesViewModel : ObservableObject
         ErrorText = FinishedErrorText();
         IsEmpty = _archivesToCome == 0 && _archives.Count > 0 && _archives.Values.All(a => a.Count == 0) && ErrorText is null;
         IsCountShown = !IsLoading && _archives.Count > 0;
-        Lead = group is null ? _localizer.Get("finished.lead") : _localizer.Format("finished.leadGroup", group.Name);
         LoadingText = _localizer.Get("finished.loading");
         EmptyText = _localizer.Get(group is null ? "finished.empty" : "finished.emptyGroup");
+        ShowItems();
     }
+
+    private void ShowItems()
+    {
+        Items = ShowFinished
+            ? [.. FinishedGroups.SelectMany(g => g.Rows.Select(r => (IListRow)(r with { Shows = ShownOf(r.Repository, r.Id, null, isFinished: true) })).Prepend(g))]
+            : [.. Groups.SelectMany(g => g.Items.Prepend<IListRow>(g)), .. Repositories.SelectMany(SectionItems)];
+        ShowNone();
+    }
+
+    private static IEnumerable<IListRow> SectionItems(WorkspaceRepositoryViewModel section) =>
+        section.IsCollapsed ? [section]
+        : section.MoreText is null ? [section, .. section.Groups.SelectMany(g => g.Items)]
+        : [section, .. section.Groups.SelectMany(g => g.Items), new MoreRowsViewModel(section)];
 
     /// <summary>The bar's six segments: done before the phase, current at it, todo after; a phase outside the six fills none.</summary>
     internal static IReadOnlyList<PhaseSegment> Segments(string phase)
@@ -652,11 +425,7 @@ public partial class WorkspacesViewModel : ObservableObject
     /// <summary>The phase in the language of the app; an unknown phase as it is.</summary>
     internal static string PhaseName(Localizer localizer, string phase) => Phases.Contains(phase) ? localizer.Get("phase." + phase) : phase;
 
-    /// <summary>"verify · 4/6"; an unknown phase alone.</summary>
-    internal static string PhaseText(string phase) =>
-        Array.IndexOf(Phases, phase) is >= 0 and var at ? $"{phase} · {at + 1}/{Phases.Length}" : phase;
-
-    /// <summary>The key of a <see cref="WorkspaceAttention"/> in the list and the overview: waiting, running, idle, or failed.</summary>
+    /// <summary>The key of a <see cref="WorkspaceAttention"/> in the list: waiting, running, idle, or failed.</summary>
     internal static string StateKey(SessionActivity activity) => activity switch
     {
         SessionActivity.Waiting => "waiting",
@@ -681,16 +450,14 @@ public partial class WorkspacesViewModel : ObservableObject
         if (group?.Id != _groupId)
         {
             _groupId = group?.Id;
+            _isOrderKnown = false;
             _showsIdle.Clear();
-            _inPlace?.Leave();
-            _inPlace?.ForgetSent();
-            Actions.Clear();
-            OnPropertyChanged(nameof(NewTaskHint));
+            _countdowns?.Release();
         }
 
         TrackArchive(state);
+        TrackRight(state);
         var parts = group is null ? [] : GroupRepository.Of(state, group, _files!);
-        BuildNewTask(state, parts);
         if (group is null)
         {
             BuildSingle(state);
@@ -702,37 +469,26 @@ public partial class WorkspacesViewModel : ObservableObject
 
         ShowView();
 
-        // Last: it may change the hub.
-        _inPlace?.Settle([.. Stops()]);
+        // From top to bottom, also what a collapsed section hides.
+        _waiting?.Settle([.. Groups.Concat(Repositories.SelectMany(r => r.Groups)).SelectMany(g => g.Items)
+            .Select(r => new ListStop(r.AutomationId, r.IsWaiting && r.Countdown is null))]);
     }
-
-    // From top to bottom; the rows of a collapsed section stop at its header (next-order decision).
-    private IEnumerable<InPlaceStop> Stops() =>
-        Repositories.SelectMany(s => s.Groups.SelectMany(g => StopsOf(g, s.IsCollapsed ? "WorkspaceRepoToggle-" + s.Key : null)))
-            .Concat(Groups.SelectMany(g => StopsOf(g, null)));
-
-    private static IEnumerable<InPlaceStop> StopsOf(WorkspaceGroupViewModel group, string? header) =>
-    [
-        .. group.PendingRows.Select(r => new InPlaceStop(r.AutomationId, header ?? r.ToggleAutomationId, r.IsWaiting)),
-        .. group.Rows.Select(r => new InPlaceStop(r.AutomationId, header ?? r.ToggleAutomationId, r.IsWaiting && r.Countdown is null)),
-    ];
 
     private void BuildSingle(HubState state)
     {
-        var rows = KeepBegun(Expand(RowsOf(state, state.RepositoryPath, null, WorkRows.Of(state)), _ => null));
+        var rows = WithWaiting([.. WorkRows.Of(state).Select(r => Row(state, r, state.RepositoryPath, null)).OfType<LiveRow>()]);
         Repositories = [];
         ToggleAllText = null;
-        var standing = Stand(rows, hidesIdle: false);
-        Keep([standing]);
-        Groups = GroupsOf(standing, null);
+        var standing = Stand(rows, hidesIdle: false, state.Loaded && HasDetails(state));
+        Groups = GroupsOf(standing.Shown, _ => 0);
         _liveCount = rows.Count;
         _liveLoading = state.RepositoryPath is not null && !state.Loaded;
         _liveEmpty = state.Loaded && rows.Count == 0;
         _liveError = state.Error is { } error ? _localizer.Format("workspaces.error", error) : null;
 
         // A list alone, without what each workspace says, would read as "nothing waits"; so would an agent that stopped.
-        NothingWaitingText = state.Loaded && rows.Count > 0 && !rows.Exists(r => r.StateGroup is "waiting" or "paused") && state.Workspaces.All(w => state.Details.ContainsKey(w.Id))
-            ? _localizer.Get("overview.nothingWaiting")
+        NothingWaitingText = state.Loaded && rows.Count > 0 && !rows.Exists(AsksForMore) && HasDetails(state)
+            ? _localizer.Get("workspaces.nothingWaiting")
             : null;
         RefreshText = state.Refreshing ? _localizer.Get("workspaces.refreshing")
             : state.RefreshedAt is { } at ? _localizer.Format("workspaces.refreshed", Ago(at))
@@ -741,14 +497,18 @@ public partial class WorkspacesViewModel : ObservableObject
 
     private void BuildSections(HubState state, List<GroupRepository> parts)
     {
-        var rows = KeepBegun(Expand(
-            [.. parts.Where(p => p.State is not null).SelectMany(p => RowsOf(p.State!, p.Path, p.Key, p.Rows.Where(p.Shows)))],
-            path => parts.Find(p => RepositoryPaths.Same(p.Path, path))?.Key));
-        Groups = [];
-        NothingWaitingText = null;
-        List<Standing> standings = parts.ConvertAll(p => Stand(rows.FindAll(r => RepositoryPaths.Same(r.Repository, p.Path)), !_showsIdle.Contains(p.Path)));
-        Keep(standings);
-        Repositories = [.. parts.Select((p, i) => Section(p, standings[i]))];
+        var known = parts.FindAll(p => p.State is not null);
+        var rows = WithWaiting([.. WorkRows.Of(state, [.. known.Select(p => p.Path)])
+            .Select(r => (Part: known.Find(p => RepositoryPaths.Same(p.Path, r.Repository))!, r.Row))
+            .Where(r => r.Part.Shows(r.Row))
+            .Select(r => Row(r.Part.State!, r.Row, r.Part.Path, r.Part.Key)).OfType<LiveRow>()]);
+        var standing = Stand(rows, hidesIdle: true, parts.TrueForAll(p => !p.IsReading && (p.State is null || HasDetails(p.State))));
+        ExpandOpened(standing.Shown);
+        Groups = GroupsOf(standing.Shown.FindAll(r => r.GroupKey == "waiting"), _ => 0);
+        NothingWaitingText = !parts.Exists(p => p.IsReading) && rows.Count > 0 && !rows.Exists(AsksForMore) ? _localizer.Get("workspaces.nothingWaiting") : null;
+        var places = standing.Shown.Select(r => r.Key).ToHashSet(StringComparer.Ordinal);
+        Repositories = [.. parts.Select(p => Section(
+            p, rows.FindAll(r => IsOf(r, p)), standing.Shown.FindAll(r => IsOf(r, p) && r.GroupKey != "waiting"), rows.Count(r => IsOf(r, p) && !places.Contains(r.Key))))];
         var sections = Repositories.Where(s => s.HasRows).ToList();
         ToggleAllText = sections.Count == 0 ? null : _localizer.Get(sections.TrueForAll(s => s.IsCollapsed) ? "workspaces.expandAll" : "workspaces.collapseAll");
         _liveCount = rows.Count;
@@ -756,68 +516,95 @@ public partial class WorkspacesViewModel : ObservableObject
         RefreshText = _isRefreshing || state.Refreshing || parts.Exists(p => p.IsReading)
             ? _localizer.Get("workspaces.refreshing")
             : GroupRepository.RefreshText(parts, _localizer, _time);
+
+        static bool IsOf(LiveRow row, GroupRepository part) => RepositoryPaths.Same(row.View.Repository, part.Path);
     }
 
-    // Where the rows of one repository stand. While the list is in use they keep their group and their place, also when
-    // they begin to wait; new ones come after all of them (no-reorder-in-use, hold-details decisions).
-    private Standing Stand(List<LiveRow> rows, bool hidesIdle)
+    // A new task, or a click on another page, may open what a collapsed section hides. Its row can come a moment later.
+    private void ExpandOpened(List<LiveRow> shown)
     {
-        List<LiveRow> ruled = [.. rows.OrderBy(r => Array.IndexOf(GroupOrder, r.StateGroup)).ThenBy(r => r.Workspace is not null)];
-        var idle = ruled.FindAll(r => r.StateGroup == "idle");
-        HashSet<string> hidden = hidesIdle && idle.Count > IdleAllowed
-            ? [.. idle.FindAll(r => r.Workspace is not null).TakeLast(idle.Count - IdleShown).Select(r => r.Key)]
-            : [];
-        var shown = ruled.FindAll(r => !hidden.Contains(r.Key));
-        var known = rows.FindAll(r => _places.ContainsKey(r.Key));
-        if ((!IsListInUse && _inPlace is not { IsExpanded: true }) || known.Count == 0)
+        if (!_isRowToShow || shown.Find(r => r.View.Shows != RightSideKind.None) is not { } opened)
         {
-            return new Standing(rows, shown, false);
+            return;
         }
 
-        var last = known.Select(r => _places[r.Key].GroupKey).MaxBy(g => Array.IndexOf(GroupOrder, g))!;
-        List<LiveRow> held = [.. ruled
-            .Where(r => _places.ContainsKey(r.Key) || !hidden.Contains(r.Key))
-            .Select(r => r with { GroupKey = _places.TryGetValue(r.Key, out var place) ? place.GroupKey : last })
-            .OrderBy(r => Array.IndexOf(GroupOrder, r.GroupKey))
-            .ThenBy(r => r.Workspace is not null)
-            .ThenBy(r => _places.TryGetValue(r.Key, out var place) ? place.Place : int.MaxValue)];
-        return new Standing(rows, held, !held.Select(r => (r.Key, r.GroupKey)).SequenceEqual(shown.Select(r => (r.Key, r.GroupKey))));
-    }
-
-    private void Keep(List<Standing> standings)
-    {
-        HasNewOrder = standings.Exists(s => s.IsOutOfOrder);
-        _places = standings.SelectMany(s => s.Shown).DistinctBy(r => r.Key).Select((r, i) => (r.Key, r.GroupKey, Place: i))
-            .ToDictionary(r => r.Key, r => (r.GroupKey, r.Place), StringComparer.Ordinal);
-    }
-
-    private WorkspaceRepositoryViewModel Section(GroupRepository part, Standing standing)
-    {
-        var rows = standing.Rows;
-        int CountOf(string key) => rows.Count(r => r.StateGroup == key);
-        string? CountText(string key) => CountOf(key) is > 0 and var count ? _localizer.Format("workspaces.count." + key, count) : null;
-
-        var hidden = rows.Count - standing.Shown.Count;
-        var waiting = CountText("waiting");
-        var others = string.Join(" · ", new[] { CountText("paused"), CountText("running"), CountText("idle") }.OfType<string>());
-        var message = part.IsReading ? _localizer.Get("overview.reading")
-            : part.IsUnreadable ? part.UnreadableText(_localizer)
-            : rows.Count == 0 ? _localizer.Get("workspaces.noWork")
-            : null;
-        var counts = string.Join(" · ", new[] { waiting, others }.Where(t => !string.IsNullOrEmpty(t)));
-        var current = part.IsCurrent ? _localizer.Get("overview.current") : null;
-        var isCollapsed = rows.Count > 0 && _collapsed?.IsCollapsed(part.Path) == true;
-        return new WorkspaceRepositoryViewModel(
-            part.Key,
-            part.Path,
-            counts.Length > 0 ? counts : message ?? string.Empty,
-            message,
-            GroupsOf(standing, part.Key))
+        _isRowToShow = false;
+        if (opened is { GroupKey: not "waiting", View.Repository: { } repository })
         {
-            HeaderAccessibleName = string.Join(", ", new[] { part.Key, current, counts, _localizer.Get(isCollapsed ? "workspaces.collapsed" : "workspaces.expanded") }.Where(t => !string.IsNullOrEmpty(t))),
+            _collapsed?.Set(repository, false);
+        }
+    }
+
+    private static bool AsksForMore(LiveRow row) => row.View.IsWaiting || row.GroupKey is "waiting" or "paused";
+
+    private static bool HasDetails(HubState state) => state.Workspaces.All(w => state.Details.ContainsKey(w.Id));
+
+    // Where the rows stand: by the group of their state, a new task before the others there. While the list is in use they
+    // keep their group and their place, also when they begin to wait; new ones come after the others of their repository
+    // (no-reorder-in-use, hold-details decisions).
+    private Standing Stand(List<LiveRow> rows, bool hidesIdle, bool isRead)
+    {
+        var ruled = Ordered(rows, _ => 0);
+        var hidden = hidesIdle ? rows.GroupBy(r => r.View.Repository ?? string.Empty, RepositoryPaths.Comparer).SelectMany(HiddenIdle).ToHashSet(StringComparer.Ordinal) : [];
+        var shown = ruled.FindAll(r => !hidden.Contains(r.Key));
+        var standing = shown;
+        if (IsListInUse && _isOrderKnown && rows.Exists(r => _places.ContainsKey(r.Key)))
+        {
+            standing = Ordered(
+                [.. ruled.Where(r => _places.ContainsKey(r.Key) || !hidden.Contains(r.Key)).Select(r => r with { GroupKey = HeldGroup(r, rows) })],
+                r => _places.TryGetValue(r.Key, out var place) ? place.Place : int.MaxValue);
+        }
+
+        _isOrderKnown |= isRead;
+
+        // The sections do not stand in each other's order, so only a change inside one is a new order.
+        HasNewOrder = !InPlaces(standing).SequenceEqual(InPlaces(shown));
+        _places = standing.DistinctBy(r => r.Key).Select((r, i) => (r.Key, r.GroupKey, Place: i)).ToDictionary(r => r.Key, r => (r.GroupKey, r.Place), StringComparer.Ordinal);
+        return new Standing(standing);
+
+        static IEnumerable<string> InPlaces(List<LiveRow> at) =>
+            at.Select(r => (Section: r.GroupKey == "waiting" ? string.Empty : r.View.Repository ?? string.Empty, r)).OrderBy(r => r.Section, StringComparer.OrdinalIgnoreCase).Select(r => r.r.GroupKey + "\n" + r.r.Key);
+    }
+
+    private static List<LiveRow> Ordered(List<LiveRow> rows, Func<LiveRow, int> place) =>
+        [.. rows.OrderBy(r => Array.IndexOf(GroupOrder, r.GroupKey)).ThenBy(r => r.View is not PendingRowViewModel).ThenBy(place)];
+
+    private string HeldGroup(LiveRow row, List<LiveRow> rows) =>
+        _places.TryGetValue(row.Key, out var place) ? place.GroupKey
+        : rows.Where(r => RepositoryPaths.Same(r.View.Repository, row.View.Repository) && _places.ContainsKey(r.Key)).Select(r => _places[r.Key].GroupKey).MaxBy(g => Array.IndexOf(GroupOrder, g))
+            ?? row.GroupKey;
+
+    // The idle rows of a repository that its section does not show; the selected one always shows.
+    private IEnumerable<string> HiddenIdle(IGrouping<string, LiveRow> repository)
+    {
+        var idle = repository.Where(r => r.GroupKey == "idle").ToList();
+        return _showsIdle.Contains(repository.Key ?? string.Empty) || idle.Count <= IdleAllowed
+            ? []
+            : idle.FindAll(r => r.View is WorkspaceRowViewModel).TakeLast(idle.Count - IdleShown).Where(r => r.View.Shows == RightSideKind.None).Select(r => r.Key);
+    }
+
+    private WorkspaceRepositoryViewModel Section(GroupRepository part, List<LiveRow> all, List<LiveRow> shown, int hidden)
+    {
+        string? CountText(string key) => all.Count(r => r.GroupKey == key) is > 0 and var count ? _localizer.Format("workspaces.count." + key, count) : null;
+
+        var groups = GroupsOf(shown, key => key == "idle" ? hidden : 0);
+        var others = Join(CountText("paused"), CountText("running"), CountText("idle"));
+        var held = shown.Count(r => r.View.IsWaiting);
+        var above = all.Count(r => r.View.IsWaiting) - held;
+        var waiting = Join(
+            above > 0 ? _localizer.Format("workspaces.waitingAbove", above) : null,
+            held > 0 ? _localizer.Format("workspaces.count.waiting", held) : null);
+        var message = part.IsReading ? _localizer.Get("repo.reading")
+            : part.IsUnreadable ? part.UnreadableText(_localizer)
+            : all.Count == 0 ? _localizer.Get("workspaces.noWork")
+            : null;
+        var current = part.IsCurrent ? _localizer.Get("workspaces.current") : null;
+        var isCollapsed = groups.Count > 0 && _collapsed?.IsCollapsed(part.Path) == true;
+        return new WorkspaceRepositoryViewModel(part.Key, part.Path, Join(message, waiting), groups)
+        {
+            HeaderAccessibleName = string.Join(", ", new[] { part.Key, current, waiting, others, _localizer.Get(isCollapsed ? "workspaces.collapsed" : "workspaces.expanded") }.Where(t => !string.IsNullOrEmpty(t))),
             CurrentText = current,
-            WaitingText = waiting,
-            OtherCountsText = others.Length > 0 ? others : null,
+            CountsText = isCollapsed ? others : null,
             IsCollapsed = isCollapsed,
             IsReading = part.IsReading,
             IsUnreadable = part.IsUnreadable,
@@ -829,129 +616,124 @@ public partial class WorkspacesViewModel : ObservableObject
         };
     }
 
-    // The choice follows the current repository until the developer picks another one; both go with the text.
-    private void BuildNewTask(HubState state, List<GroupRepository> parts)
+    private static string Join(params string?[] texts) => string.Join(" · ", texts.Where(t => !string.IsNullOrEmpty(t)));
+
+    // The rows with what was begun there.
+    private List<LiveRow> WithWaiting(List<LiveRow> rows)
     {
-        var isSwitched = _drafts.HasSwitched(state, () => new NewTaskDraft(NewTaskText, _chosenPath), out var found, out var isLeftKept);
-        if (isSwitched && (found is not null || isLeftKept))
-        {
-            NewTaskText = found?.Text ?? string.Empty;
-        }
-
-        List<RepositoryChoice> choices = parts.ConvertAll(p => new RepositoryChoice(p.Key, p.Path)
-        {
-            Label = p.IsUnreadable ? _localizer.Format("workspaces.newTask.unreadable", p.Key)
-                : p.IsCurrent ? _localizer.Format("workspaces.newTask.current", p.Key)
-                : p.Key,
-            CanStart = !p.IsUnreadable,
-        });
-        if (!choices.SequenceEqual(NewTaskRepositories))
-        {
-            NewTaskRepositories = choices;
-        }
-
-        Choose(isSwitched ? found?.Repository : _chosenPath);
-    }
-
-    // The rows with what they show of their expansion. A new task whose agent goes on, or that is no row any more, stays while
-    // its card says how its matter ended.
-    private List<LiveRow> Expand(List<LiveRow> rows, Func<string?, string?> nameOf)
-    {
-        if (_inPlace is null)
+        if (_waiting is null)
         {
             return rows;
         }
 
-        var kept = _inPlace.Update(rows.ConvertAll(r => r.Workspace is { } w
-            ? new InPlaceSource(w.AutomationId, w.Repository, w.Origin.Row, w.Origin.State) { Title = w.Title }
-            : new InPlaceSource(r.NewTask!.AutomationId, r.NewTask.Repository, r.NewTask.Origin.Row, r.NewTask.Origin.State) { Title = r.NewTask.Title }));
-        if (kept is not null && kept.State.Sessions.Any(s => s.SessionId == kept.Row.SessionId))
-        {
-            rows.AddRange(RowsOf(kept.State, kept.Repository, nameOf(kept.Repository), [kept.Row]));
-        }
-
-        return rows.ConvertAll(r => r with
-        {
-            Workspace = r.Workspace is { } w ? _inPlace.Show(w) : null,
-            NewTask = r.NewTask is { } n ? _inPlace.Show(n) : null,
-        });
+        _waiting.Update(rows.Select(r => new WaitingRow(r.Key, r.View.Repository, r.View.Origin.Row, r.View.Origin.State)));
+        return rows.ConvertAll(r => r with { View = _waiting.Show(r.View) });
     }
 
-    // What is begun on the rows; a row that is gone forgets it.
-    private List<LiveRow> KeepBegun(List<LiveRow> rows)
-    {
-        Actions.KeepOnly([.. rows.Select(r => r.Workspace).OfType<WorkspaceRowViewModel>()], r => r.ActionKey);
-        return rows.ConvertAll(r => r.Workspace is { } row ? r with { Workspace = Actions.WithState(row.ActionKey, row) } : r);
-    }
+    private List<WorkspaceGroupViewModel> GroupsOf(List<LiveRow> shown, Func<string, int> hidden) =>
+        [.. GroupOrder.Select(key => (Key: key, Rows: shown.FindAll(r => r.GroupKey == key))).Where(g => g.Rows.Count > 0)
+            .Select(g => new WorkspaceGroupViewModel(g.Key, _localizer.Get("workspaces.state." + g.Key), g.Rows.Count + hidden(g.Key), [.. g.Rows.Select(r => r.View)]))];
 
-    // The workspaces and the new tasks in the order of the rule. A chat that waits is on 總覽 and in the number of 對話.
-    private List<LiveRow> RowsOf(HubState state, string? path, string? repository, IEnumerable<WorkRow> rows) =>
-        [.. rows.Where(r => r.Kind != WorkRowKind.Chat).Select(row => new LiveRow(
-            row.IsWaiting ? "waiting" : row.Pause is not null ? "paused" : row.Activity == SessionActivity.Working ? "running" : "idle",
-            row.Kind == WorkRowKind.Workspace ? Row(state, state.Workspaces.First(w => w.Id == row.WorkspaceId), row, path, repository) : null,
-            row.Kind == WorkRowKind.NewTask ? PendingRow(state, state.Sessions.First(s => s.SessionId == row.SessionId), row, path) : null))];
-
-    private List<WorkspaceGroupViewModel> GroupsOf(Standing standing, string? repository)
+    // Null for a chat that does not wait: it has no place in the list.
+    private LiveRow? Row(HubState state, WorkRow row, string? path, string? repository)
     {
-        List<WorkspaceGroupViewModel> groups = [];
-        foreach (var key in GroupOrder)
+        var folder = path ?? string.Empty;
+        var key = row.WorkspaceId ?? row.SessionId!.Value.ToString("D");
+        var target = WorkRowTexts.Target(folder, row);
+        var active = row.Attention?.Status.At;
+        var view = row.Kind switch
         {
-            var mine = standing.Shown.FindAll(r => r.GroupKey == key);
-            if (mine.Count > 0)
+            WorkRowKind.Workspace when state.Workspaces.First(w => w.Id == row.WorkspaceId) is var workspace => new WorkspaceRowViewModel(
+                workspace.Id, workspace.Type, row.Attention?.Status.IsTerminal == true, _localizer.Get("workspaces.terminal"), PhaseWithPlace(workspace.Phase))
             {
-                groups.Add(new WorkspaceGroupViewModel(
-                    key,
-                    _localizer.Get("workspaces.state." + key),
-                    mine.Count + (key == "idle" ? standing.Rows.Count - standing.Shown.Count : 0),
-                    [.. mine.Select(r => r.Workspace).OfType<WorkspaceRowViewModel>()])
-                {
-                    Repository = repository,
-                    PendingRows = [.. mine.Select(r => r.NewTask).OfType<PendingRowViewModel>()],
-                });
-            }
+                Key = key,
+                Title = workspace.Title,
+                Target = target,
+                ChatTarget = new WorkspaceChatTarget(folder, workspace.Id),
+                NewTask = state.Sessions.LastOrDefault(s => s.IsNewTask && s.WorkspaceId == workspace.Id && state.Owns(s))?.SessionId,
+                TimeText = active is { } at ? _localizer.Format("workspaces.updated", Ago(at)) : null,
+                ShortTimeText = active is { } seen ? Ago(seen) : null,
+            },
+            WorkRowKind.NewTask => PendingRow(state, state.Sessions.First(s => s.SessionId == row.SessionId), key, target),
+            _ when row.IsWaiting => new WaitingChatRowViewModel(row.SessionId!.Value)
+            {
+                Key = key,
+                Title = ChatsViewModel.TitleOf(state, state.Sessions.First(s => s.SessionId == row.SessionId)),
+                Target = target,
+                ChatTarget = target,
+            },
+            _ => (WorkRowView?)null,
+        };
+        if (view is null)
+        {
+            return null;
         }
 
-        return groups;
+        var reason = WorkRowTexts.Reason(_localizer, row);
+        view = Describe(
+            view with
+            {
+                Key = repository is null ? key : $"{repository}-{key}",
+                Repository = path,
+                RepositoryName = repository,
+                Origin = (row, state),
+                ReasonText = row.Kind == WorkRowKind.Chat ? _localizer.Format("row.chat", reason ?? string.Empty) : reason ?? view.ReasonText,
+                Shows = ShownOf(path, row.WorkspaceId, row.SessionId, isFinished: false),
+            },
+            row,
+            state);
+        return new LiveRow(row.IsWaiting ? "waiting" : row.Pause is not null ? "paused" : row.Activity == SessionActivity.Working ? "running" : "idle", view);
     }
 
-    private WorkspaceRowViewModel Row(HubState state, WorkspaceInfo workspace, WorkRow row, string? path, string? repository) => Actions.Describe(
-        new WorkspaceRowViewModel(
-            workspace.Id,
-            workspace.Title,
-            workspace.Type,
-            ShowTerminal: row.Attention?.Status.IsTerminal == true,
-            _localizer.Get("workspaces.terminal"),
-            PhaseText(workspace.Phase),
-            Segments(workspace.Phase),
-            row.IsWaiting ? WorkRowTexts.Waited(_localizer, _time, row.WaitingSince)
-                : row.Attention?.Status.At is { } active ? _localizer.Format("workspaces.updated", Ago(active)) : null)
+    // What every row says, whatever it stands for.
+    private WorkRowView Describe(WorkRowView view, WorkRow row, HubState state)
+    {
+        string[] prompts = [.. row.Others.Prepend(row.Item).OfType<PermissionItem>().Select(p => p.Permission.Ask.RequestId)];
+        var countdown = prompts.Select(id => _countdowns?.Of(state, id, view.UndoAutomationId)).FirstOrDefault(c => c is not null);
+        var error = prompts.Select(id => state.QuestionDrafts.GetValueOrDefault(id)?.SendError).FirstOrDefault(e => e is not null);
+        return view with
         {
-            Key = repository is null ? workspace.Id : $"{repository}-{workspace.Id}",
-            Repository = path,
-            Target = WorkRowTexts.Target(path ?? string.Empty, row),
-            Origin = (row, state),
-        },
-        row,
-        state);
+            StateKey = WorkRowTexts.StateKey(row),
+            StateText = countdown is null ? WorkRowTexts.State(_localizer, row) : _localizer.Get("ask.willSendState"),
+            IsWaiting = row.IsWaiting,
+            ReasonText = error is null ? view.ReasonText : _localizer.Format("ask.rowError", _localizer.Get(error)),
+            HasSendError = error is not null,
+            Countdown = countdown,
+            OtherText = WorkRowTexts.Others(_localizer, row),
+            LastText = row.Pause is { } pause ? AgentPauseTexts.InList(_localizer, _time, pause) : LastSaid(state, row),
+            TimeText = row.IsWaiting ? WorkRowTexts.Waited(_localizer, _time, row.WaitingSince) : view.TimeText,
+            ShortTimeText = row.IsWaiting ? WorkRowTexts.WaitedShort(_localizer, _time, row.WaitingSince) : view.ShortTimeText,
+        };
+    }
 
-    private PendingRowViewModel PendingRow(HubState state, AgentSessionInfo session, WorkRow row, string? path)
+    // What the agent said last while it works, for the tooltip; a terminal's agent has no conversation here.
+    private string? LastSaid(HubState state, WorkRow row) =>
+        row is { IsWaiting: false, Attention: { Rule: AttentionRule.Working, Status: { IsTerminal: false } status } }
+        && (status.VisitorId ?? WorkspaceSessions.Find(state, row.WorkspaceId!)?.SessionId) is { } session
+        && state.Transcripts.GetValueOrDefault(session) is { } said && LastLine.Of(said) is { } line
+            ? _localizer.Format("lastLine.text", line.Text)
+            : null;
+
+    private PendingRowViewModel PendingRow(HubState state, AgentSessionInfo session, string key, OpenTarget target)
     {
         var first = state.Transcripts.GetValueOrDefault(session.SessionId)?.Entries.OfType<DeveloperMessage>().FirstOrDefault();
         var request = first is null ? session.Name : NewTaskPrompt.RequestOf(first.Text);
-        return new PendingRowViewModel(
-            session.SessionId,
-            FirstLine(request) ?? session.Name,
-            request,
-            WorkRowTexts.Reason(_localizer, row) ?? _localizer.Get("workspaces.pending.creating"),
-            WorkRowTexts.StateKey(row),
-            WorkRowTexts.State(_localizer, row),
-            Sent(first?.At ?? session.At))
+        var sent = Sent(first?.At ?? session.At);
+        return new PendingRowViewModel(session.SessionId, request)
         {
-            Repository = path,
-            Origin = (row, state),
-            LastText = row.Pause is { } pause ? AgentPauseTexts.InList(_localizer, _time, pause) : null,
+            Key = key,
+            Title = FirstLine(request) ?? session.Name,
+            Target = target,
+            ChatTarget = target,
+            ReasonText = _localizer.Get("workspaces.pending.creating"),
+            TimeText = sent,
+            ShortTimeText = sent,
         };
     }
+
+    /// <summary>"驗證 4/6"; an unknown phase alone.</summary>
+    private string PhaseWithPlace(string phase) =>
+        Array.IndexOf(Phases, phase) is >= 0 and var at ? $"{PhaseName(_localizer, phase)} {at + 1}/{Phases.Length}" : phase;
 
     /// <summary>Why a new task's claude did not start: the last line it wrote before it ended, else its exit code.</summary>
     internal static string Reason(Localizer localizer, AgentSessionInfo session) =>
@@ -976,20 +758,12 @@ public partial class WorkspacesViewModel : ObservableObject
 
     private string Ago(DateTimeOffset at) => Ago(_localizer, _time, at);
 
-    /// <summary>A row of 進行中, a workspace or a new task, with the key of the group that its state belongs to.</summary>
-    private sealed record LiveRow(string StateGroup, WorkspaceRowViewModel? Workspace, PendingRowViewModel? NewTask)
+    /// <summary>A row of 進行中 with the key of the group where it stands: another one than its state's while the list is in use.</summary>
+    private sealed record LiveRow(string GroupKey, WorkRowView View)
     {
-        /// <summary>The group where it stands: another one while the list is in use.</summary>
-        public string GroupKey { get; init; } = StateGroup;
-
-        public string Key => Workspace?.ActionKey ?? NewTask!.AutomationId;
-
-        public string? Repository => Workspace?.Repository ?? NewTask?.Repository;
+        public string Key => View.AutomationId;
     }
 
-    /// <summary>All rows of one repository, and those that show, where they stand.</summary>
-    private sealed record Standing(List<LiveRow> Rows, List<LiveRow> Shown, bool IsOutOfOrder);
-
-    /// <summary>What is typed and not sent, and where it would start; null for the repository that it is kept for.</summary>
-    private sealed record NewTaskDraft(string Text, string? Repository);
+    /// <summary>The rows that show, where they stand.</summary>
+    private sealed record Standing(List<LiveRow> Shown);
 }

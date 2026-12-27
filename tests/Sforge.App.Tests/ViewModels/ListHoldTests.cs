@@ -32,9 +32,7 @@ public sealed class ListHoldTests : IDisposable
 
     private static Shop[] Idle(int count) => [.. Enumerable.Range(1, count).Select(i => new Shop("w" + i))];
 
-    private string[] Overview => [.. _h.Overview.Workspaces.Select(r => r.Id)];
-
-    private string[] Listed => [.. _h.Workspaces.Repositories[0].Groups.SelectMany(g => g.Rows).Select(r => r.Id)];
+    private string[] Listed => [.. _h.Workspaces.Rows().Select(r => r.Id)];
 
     [Fact]
     [Trait("AC", "waiting-truth.text-question")]
@@ -47,8 +45,8 @@ public sealed class ListHoldTests : IDisposable
         Stop(A, "w11");
         Stop(A, "w12");
 
-        Assert.Equal((10, "再顯示 2 個"), (Overview.Length, _h.Overview.MoreWorkspacesText));
-        Assert.Equal(["停下來了", "停下來了", "閒置"], _h.Overview.Workspaces.Take(3).Select(r => r.StateText));
+        Assert.Equal((4, "再顯示 8 個閒置"), (Listed.Length, _h.Workspaces.Repositories[0].MoreText));
+        Assert.Equal(["停下來了", "停下來了", "閒置"], _h.Workspaces.Rows().Take(3).Select(r => r.StateText));
     }
 
     [Fact]
@@ -59,20 +57,19 @@ public sealed class ListHoldTests : IDisposable
         _h.Put(A, [new Shop("ask") { Questions = 1 }, .. Idle(10)]);
         _h.Put(B);
         _h.Put(C);
-        Assert.Equal(9, Overview.Length);
-        var before = Overview;
-        _h.Overview.IsListInUse = true;
+        Assert.Equal(["ask", "w1", "w2"], Listed);
+        _h.Workspaces.IsListInUse = true;
 
         Ask(A, "w10");
-        Assert.Equal([.. before, "w10"], Overview);
+        Assert.Equal(["ask", "w1", "w2", "w10"], Listed);
 
         // The question is answered: its row is one of those that "show more" counts now, and stays.
         _h.Put(A, [new Shop("ask"), .. Idle(10)]);
-        Assert.Equal([.. before, "w10"], Overview);
+        Assert.Equal(["ask", "w1", "w2", "w10"], Listed);
 
-        _h.Overview.IsListInUse = false;
-        Assert.Equal("w10", Overview[0]);
-        Assert.Equal((9, false), (Overview.Length, _h.Overview.HasNewOrder));
+        _h.Workspaces.IsListInUse = false;
+        Assert.Equal("w10", Listed[0]);
+        Assert.Equal((3, false), (Listed.Length, _h.Workspaces.HasNewOrder));
     }
 
     [Fact]
@@ -90,12 +87,33 @@ public sealed class ListHoldTests : IDisposable
         _h.Put(A, new Shop("run") { Activity = AgentActivity.Running, At = Now }, new Shop("w1"), new Shop("w2"), new Shop("new") { Questions = 1 });
 
         Assert.Equal(["run", "w1", "w2", "new"], Listed);
-        Assert.Equal("2 等你 · 1 執行中 · 1 閒置", _h.Workspaces.Repositories[0].StateText);
+        Assert.Contains("2 等你, 1 執行中 · 1 閒置", _h.Workspaces.Repositories[0].HeaderAccessibleName, StringComparison.Ordinal);
         Assert.True(_h.Workspaces.HasNewOrder);
 
         await _h.Workspaces.RefreshCommand.ExecuteAsync(null);
         Assert.Equal(["w2", "new", "run", "w1"], Listed);
         Assert.False(_h.Workspaces.HasNewOrder);
+    }
+
+    // The app starts with the pointer over the list: a row that waits must not be left in its section because it was read late.
+    [Fact]
+    [Trait("AC", "waiting-truth.no-reorder")]
+    public async Task InUse_TheRowsAreInOrder_UntilAllOfThemWereRead()
+    {
+        await _h.OpenGroupAsync();
+        _h.Workspaces.IsListInUse = true;
+        _h.Put(A, new Shop("a1"), new Shop("a2"));
+        _h.Put(B, new Shop("b1") { Questions = 1 });
+        Assert.Equal("b1", Listed[0]);
+
+        _h.Put(C, new Shop("c1") { Questions = 1 });
+        Assert.Equal(["b1", "c1"], Listed.Take(2));
+        Assert.False(_h.Workspaces.HasNewOrder);
+
+        // From now on the rows keep their places.
+        _h.Put(A, new Shop("a1"), new Shop("a2") { Questions = 1 });
+        Assert.Equal(["b1", "c1", "a1", "a2"], Listed);
+        Assert.True(_h.Workspaces.HasNewOrder);
     }
 
     [Fact]
@@ -116,6 +134,24 @@ public sealed class ListHoldTests : IDisposable
         Assert.Equal("再顯示 2 個閒置", _h.Workspaces.Repositories[0].MoreText);
     }
 
+    // It stands under 等你 while the list is in use, so its section has nothing more to show.
+    [Theory]
+    [InlineData(2, null)]
+    [InlineData(5, "再顯示 3 個閒置")]
+    public async Task InUse_ARowHeldOnTopThatWaitsNoLonger_IsNotCountedAsHidden(int idle, string? more)
+    {
+        await _h.OpenGroupAsync();
+        _h.Put(A, [new Shop("ask") { Questions = 1 }, .. Idle(idle)]);
+        _h.Put(B);
+        _h.Put(C);
+        _h.Workspaces.IsListInUse = true;
+
+        _h.Put(A, [new Shop("ask"), .. Idle(idle)]);
+
+        Assert.Equal(["ask", "w1", "w2"], Listed);
+        Assert.Equal(more, _h.Workspaces.Repositories[0].MoreText);
+    }
+
     [Fact]
     [Trait("AC", "waiting-truth.new-task")]
     public async Task ADismissedNewTask_OnlySaysThatItHasNoWorkspace()
@@ -125,11 +161,11 @@ public sealed class ListHoldTests : IDisposable
         var chat = _h.Chat(A, "Add an option", newTask: true);
         _h.EndTurn(chat);
         PendingRowViewModel Pending() => Assert.Single(_h.Workspaces.Repositories[0].Groups.SelectMany(g => g.PendingRows));
-        Assert.Equal(("paused", "agent 停下來了，還沒有建立工作區", "ok"), (Pending().StateKey, Pending().StatusText, Pending().LastText));
+        Assert.Equal(("paused", "agent 停下來了，還沒有建立工作區", "ok"), (Pending().StateKey, Pending().ReasonText, Pending().LastText));
 
-        _h.Overview.DismissCommand.Execute(Assert.Single(_h.Overview.Workspaces));
+        _h.Hub.Apply(new AgentPauseDismissed(chat, Now));
 
-        Assert.Equal(("idle", "還沒有建立工作區。看對話了解原因。", null), (Pending().StateKey, Pending().StatusText, Pending().LastText));
+        Assert.Equal(("idle", "還沒有建立工作區。看對話了解原因。", null), (Pending().StateKey, Pending().ReasonText, Pending().LastText));
     }
 
     [Theory]
@@ -147,7 +183,7 @@ public sealed class ListHoldTests : IDisposable
         _h.Hub.Apply(new ChatEventReceived(new AssistantText(session, text), Now));
         _h.Hub.Apply(new ChatEventReceived(new TurnCompleted(session, "success", false, text, 0.1m, 0.1m), Now));
 
-        Assert.Equal(("paused", last), (Assert.Single(_h.Overview.Workspaces).StateKey, _h.Overview.Workspaces[0].LastText));
+        Assert.Equal(("paused", last), (Assert.Single(_h.Workspaces.Rows()).StateKey, _h.Workspaces.Rows()[0].LastText));
     }
 
     // By position only (paused-no-guess): a place that may be no end of a sentence keeps the whole line.
@@ -179,6 +215,6 @@ public sealed class ListHoldTests : IDisposable
         _h.Hub.Apply(new ChatEventReceived(new AssistantText(session, text), Now));
         _h.Hub.Apply(new ChatEventReceived(new TurnCompleted(session, "success", false, text, 0.1m, 0.1m), Now));
 
-        Assert.Equal(last, Assert.Single(_h.Overview.Workspaces).LastText);
+        Assert.Equal(last, Assert.Single(_h.Workspaces.Rows()).LastText);
     }
 }

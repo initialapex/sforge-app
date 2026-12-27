@@ -12,16 +12,16 @@ public sealed class WaitingCountTests : IDisposable
 
     [Fact]
     [Trait("AC", "waiting-count.source")]
-    public async Task TheCount_IsTheNumberOfTheOverview_AndGoesWithTheRepository()
+    public async Task TheCount_IsTheNumberOfTheRail_AndGoesWithTheRepository()
     {
         await _h.StartGroupAsync([new Shop("a1") { Questions = 2 }, new Shop("a2", "pr") { Merged = true }], [new Shop("b") { Questions = 1 }]);
         var changed = new List<string?>();
         _h.Count.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
-        Assert.Equal((3, 3, "3"), (_h.Count.Count, _h.App.Overview.WaitingCount, _h.Count.Badge));
+        Assert.Equal((3, 3, "3"), (_h.Count.Count, _h.App.Rail("NavWorkspaces").Count, _h.Count.Badge));
 
         _h.App.Put(B, new Shop("b"));
 
-        Assert.Equal((2, 2, "2"), (_h.Count.Count, _h.App.Overview.WaitingCount, _h.Count.Badge));
+        Assert.Equal((2, 2, "2"), (_h.Count.Count, _h.App.Rail("NavWorkspaces").Count, _h.Count.Badge));
         Assert.Contains("Badge", changed);
         Assert.Contains("ToolTipText", changed);
 

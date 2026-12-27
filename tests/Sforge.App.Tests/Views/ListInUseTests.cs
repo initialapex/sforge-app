@@ -9,7 +9,7 @@ using Sforge.App.Views;
 
 namespace Sforge.App.Tests.Views;
 
-/// <summary>When the work list of 總覽 counts as in use, so that its rows keep their places (reorder-hold).</summary>
+/// <summary>When the list of the workspaces counts as in use, so that its rows keep their places (reorder-hold).</summary>
 [Collection(nameof(KeyboardFocusCollection))]
 public sealed class ListInUseTests
 {
@@ -18,17 +18,17 @@ public sealed class ListInUseTests
     public void TheFocusThatThePageSets_IsNoUse_AKeyIs_UntilTheFocusLeaves() => Shown((h, list, view) =>
     {
         Assert.True(list.IsKeyboardFocusWithin);
-        Assert.False(h.Overview.IsListInUse);
+        Assert.False(h.List.IsListInUse);
 
         var target = Assert.IsAssignableFrom<UIElement>(Keyboard.FocusedElement);
         target.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(target)!, 0, Key.Down) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
         Drain();
         Assert.True(list.IsKeyboardFocusWithin);
-        Assert.True(h.Overview.IsListInUse);
+        Assert.True(h.List.IsListInUse);
 
-        Assert.True(((UIElement)view.FindName("RefreshButton")).Focus());
+        Assert.True(DetailLayout.Element(view, "WorkspacesRefresh").Focus());
         Drain();
-        Assert.False(h.Overview.IsListInUse);
+        Assert.False(h.List.IsListInUse);
     });
 
     [Fact]
@@ -36,13 +36,13 @@ public sealed class ListInUseTests
     public void ThePointerOverTheList_IsUse_UntilItLeaves() => Shown((h, list, _) =>
     {
         list.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = Mouse.MouseEnterEvent });
-        Assert.True(h.Overview.IsListInUse);
+        Assert.True(h.List.IsListInUse);
 
         list.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = Mouse.MouseLeaveEvent });
-        Assert.False(h.Overview.IsListInUse);
+        Assert.False(h.List.IsListInUse);
     });
 
-    private static void Shown(Action<GroupHarness, RowList, OverviewView> test) => AppResources.Run(() =>
+    private static void Shown(Action<GroupHarness, UIElement, WorkspacesView> test) => AppResources.Run(() =>
     {
         ViewLoadTests.EnsureAppResources();
         using var h = new GroupHarness();
@@ -53,15 +53,12 @@ public sealed class ListInUseTests
             GroupHarness.B,
             [GroupHarness.Ws(GroupHarness.B, "b1"), GroupHarness.Ws(GroupHarness.B, "b2")],
             [GroupHarness.Asks("b1", 1), GroupHarness.Asks("b2", 1)]);
-        var view = new OverviewView { DataContext = h.Overview };
+        var view = new WorkspacesView { DataContext = h.List };
         using var window = new HwndSource(new HwndSourceParameters("list-in-use", 1100, 900) { WindowStyle = 0 }) { RootVisual = view };
         view.UpdateLayout();
         Drain();
-        var list = (RowList)view.FindName("WorkspaceList");
-        if (!list.IsKeyboardFocusWithin)
-        {
-            Assert.True(list.FocusRow(0));
-        }
+        var list = (UIElement)view.FindName("List");
+        Assert.True(DetailLayout.Element(view, "WorkspaceOpen-b-b1").Focus());
 
         test(h, list, view);
     });

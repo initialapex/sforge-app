@@ -73,7 +73,7 @@ public partial class App : Application
             return;
         }
 
-        _host = BuildHost(options);
+        _host = BuildHost(options, Dispatcher);
 
         // The hub takes SynchronizationContext.Current when it is created: create it here, on the UI thread, before
         // anything else can resolve it from another thread.
@@ -263,7 +263,8 @@ public partial class App : Application
         Dispatcher.PushFrame(frame);
     }
 
-    private IHost BuildHost(AppOptions options)
+    /// <summary>Registers everything the app is made of; <paramref name="replace"/> puts other services in the place of some.</summary>
+    internal static IHost BuildHost(AppOptions options, Dispatcher dispatcher, Action<IServiceCollection>? replace = null)
     {
         var builder = Host.CreateApplicationBuilder();
 
@@ -365,14 +366,14 @@ public partial class App : Application
         // The Windows notices and the counts of what waits. Windows answers a click only once the app can open its target.
         services.AddSingleton(new WindowsNotices(
             NoticeIdentity.Of(options.DataRoot, AppOptions.DefaultDataRoot(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)), Environment.ProcessPath ?? "sforge-app.exe"),
-            click => WhenReady(_ =>
+            click => ((App)Current).WhenReady(_ =>
             {
                 click();
                 return Task.CompletedTask;
             })));
         services.AddSingleton<IWindowsNotices>(sp => sp.GetRequiredService<WindowsNotices>());
         services.AddSingleton<IWindowForeground, WindowForeground>();
-        services.AddSingleton<Action<Action>>(action => Dispatcher.BeginInvoke(action));
+        services.AddSingleton<Action<Action>>(action => dispatcher.BeginInvoke(action));
         services.AddSingleton<WaitingNotices>();
         services.AddSingleton<WaitingCount>();
         services.AddSingleton<NoteBoxViewModel>();
@@ -390,7 +391,9 @@ public partial class App : Application
         services.AddSingleton<Func<string, EnvironmentCheckViewModel>>(sp => folder =>
             ActivatorUtilities.CreateInstance<EnvironmentCheckViewModel>(sp, folder));
         services.AddSingleton<MainViewModel>();
-        // The chat panel shows one workspace's conversation; the other screens pick which.
+        // The chat beside the workspace list shows one conversation; the other screens pick which. It and the content say in
+        // RightSide which of them shows.
+        services.AddSingleton<RightSide>(sp => new RightSide(sp.GetRequiredService<INavigationService>()));
         services.AddSingleton<ChatPanelViewModel>();
         services.AddSingleton<IChatPanel>(sp => sp.GetRequiredService<ChatPanelViewModel>());
         services.AddSingleton<IChatsPage>(sp => sp.GetRequiredService<ChatsViewModel>());
@@ -452,10 +455,12 @@ public partial class App : Application
         services.AddSingleton<IIssueSource, IssueSource>();
         services.AddSingleton(sp => new IssueSettings(options.DataRoot, sp.GetRequiredService<IFileSystem>()));
 
-        // Pages. The workspace list subscribes to the hub once, so it lives as long as the app. Its new-task box starts chats
-        // only where the environment check found Claude Code.
+        // Pages. The workspace list subscribes to the hub once, so it lives as long as the app.
         services.AddSingleton<ClaudeAvailability>();
         services.AddSingleton<IClaudeAvailability>(sp => sp.GetRequiredService<ClaudeAvailability>());
+
+        // The start page starts chats only where the environment check found Claude Code.
+        services.AddSingleton<HomeViewModel>();
         services.AddSingleton(sp => new WorkspacesViewModel(
             sp.GetRequiredService<ForgeHub>(),
             sp.GetRequiredService<IWorkspaceSource>(),
@@ -464,18 +469,13 @@ public partial class App : Application
             sp.GetRequiredService<IWorkspaceOpener>(),
             sp.GetRequiredService<IChatPanel>(),
             sp.GetRequiredService<IArchiveReader>(),
-            sp.GetRequiredService<ILinkOpener>(),
-            sp.GetRequiredService<IConversations>(),
-            sp.GetRequiredService<IAgentSessions>(),
-            sp.GetRequiredService<IClaudeAvailability>(),
             sp.GetRequiredService<IOpenGroup>(),
-            sp.GetRequiredService<IWorkspaceCloser>(),
             sp.GetRequiredService<ICollapsedRepositories>(),
             sp.GetRequiredService<IFileSystem>(),
             sp.GetRequiredService<INotificationService>(),
-            sp.GetRequiredService<IFolderOpener>(),
             sp.GetRequiredService<QuestionDesk>(),
-            sp.GetRequiredService<WaitDesk>()));
+            sp.GetRequiredService<WaitDesk>(),
+            sp.GetRequiredService<RightSide>()));
         // The workspace detail (screen D) shows one workspace at a time and subscribes once, like the list. Its 規格
         // tab keeps line comments in the worktree's .sforge/review.json (feature F).
         services.AddSingleton<IReviewStore, ReviewStore>();
@@ -487,7 +487,7 @@ public partial class App : Application
         services.AddSingleton<ICheckHandoffStore, CheckHandoffStore>();
         services.AddSingleton<ICheckEvidence, CheckEvidence>();
         services.AddSingleton<ManualCheckDesk>();
-        // What waits, for every screen that handles it: the detail page and the rows of the two lists (shared-source).
+        // What waits: the detail page handles it, and the rows of the workspaces say what was begun there (shared-source).
         services.AddSingleton(sp => new WaitDesk(
             sp.GetRequiredService<ForgeHub>(),
             sp.GetRequiredService<IAgentSessions>(),
@@ -497,7 +497,6 @@ public partial class App : Application
             sp.GetRequiredService<Localizer>(),
             sp.GetRequiredService<TimeProvider>(),
             sp.GetRequiredService<ManualCheckDesk>(),
-            sp.GetRequiredService<IReviewStore>(),
             sp.GetRequiredService<ILinkOpener>(),
             sp.GetRequiredService<IClipboardService>()));
         // The 草圖 tab's sketches (.sforge/sketches), their PNG, and the capture of the mockup on screen (handoff-format,
@@ -517,18 +516,18 @@ public partial class App : Application
             sp.GetRequiredService<IssueSettings>(),
             sp.GetRequiredService<Localizer>(),
             sp.GetRequiredService<TimeProvider>(),
-            sp.GetRequiredService<IWorkspaceOpener>(),
-            sp.GetRequiredService<IChatPanel>(),
             sp.GetRequiredService<ILinkOpener>(),
             sp.GetRequiredService<IConversations>(),
             sp.GetRequiredService<IAgentSessions>(),
             sp.GetRequiredService<IClaudeAvailability>(),
-            sp.GetRequiredService<INotificationService>()));
+            sp.GetRequiredService<INotificationService>(),
+            sp.GetRequiredService<IOpenGroup>(),
+            sp.GetRequiredService<IGroupIssues>(),
+            sp.GetRequiredService<IFileSystem>()));
 
-        // Repository groups: the editor per use, and 總覽 of the open group, which subscribes to the hub once too. A click
-        // on it opens the page that handles the item.
-        services.AddSingleton<OverviewViewModel>();
-        services.AddSingleton<IOverviewTargets, OverviewTargets>();
+        // Repository groups: the editor per use, and the state of the open group, which subscribes to the hub once too.
+        services.AddSingleton<GroupStatus>();
+        services.AddSingleton<IOpenTargets, OpenTargets>();
         services.AddSingleton(sp => new GroupServices(
             sp.GetRequiredService<IGroupStore>(),
             sp.GetRequiredService<IOpenGroup>(),
@@ -539,11 +538,12 @@ public partial class App : Application
                 sp.GetRequiredService<IFolderPicker>(),
                 sp.GetRequiredService<IFileSystem>(),
                 sp.GetRequiredService<Localizer>()),
-            sp.GetRequiredService<OverviewViewModel>(),
-            sp.GetRequiredService<IOverviewTargets>(),
+            sp.GetRequiredService<GroupStatus>(),
+            sp.GetRequiredService<IOpenTargets>(),
             sp.GetRequiredService<WorkspacesViewModel>(),
-            sp.GetRequiredService<WorkspaceDetailViewModel>()));
+            sp.GetRequiredService<IssuesViewModel>()));
 
+        replace?.Invoke(services);
         return builder.Build();
     }
 

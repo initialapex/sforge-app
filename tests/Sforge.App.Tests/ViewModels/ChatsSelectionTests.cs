@@ -150,14 +150,14 @@ public sealed class ChatsSelectionTests : IDisposable
         OpenChat(C1, "Fix login", 30);
         var chats = Create();
         var navigation = new ShellNavigation(chats);
-        var shell = new MainViewModel(navigation, new Localizer(AppLocale.TraditionalChinese), _h.Panel, _h.Hub, chats);
+        var shell = new MainViewModel(navigation, new Localizer(AppLocale.TraditionalChinese), _h.Hub, chats);
         navigation.Shell = shell;
         shell.NewChatCommand.Execute(null);
         _web.Receive(new DraftMessage("half a thought"));
         _web.Receive(new DraftMessage(string.Empty));
 
         // The window keeps the 對話 page (Chats) and shows another page beside it hidden (OtherPage).
-        shell.SelectedNavigationItem = shell.NavigationItems[0];
+        shell.SelectedNavigationItem = shell.NavigationItems.Single(i => i.AutomationId == "NavWorkspaces");
         Assert.Equal(nameof(WorkspacesViewModel), shell.OtherPage);
         Assert.Same(chats, shell.Chats);
         Reply(C1, "done");

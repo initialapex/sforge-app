@@ -4,9 +4,10 @@ Opening a folder runs `sforge doctor --repo <folder> --json` and shows its items
 Code, sforge plugin, sforge CLI, git, the gh/glab login) and "這個 repo" (git repo, sforge settings, git hooks of
 this clone, sforge.exe of this clone). Each row has a status mark (✓ ok, orange ! need, red ! block, · wait), the
 app's title, a detail built from the doctor's facts (otherwise the CLI's English text), and the reason when the item
-is not ok. When every item is ok the app opens at once; otherwise the check page stays, and "進入 <name>" is enabled
-as long as no item is red. In the app the top bar shows the repository name and path and the environment button:
-"環境正常", or "環境：N 項要修" in a white frame with a wrench (orange is only for what waits); it opens the last check again.
+is not ok. When every item is ok the app opens at once on the start page ([home.md](home.md)); otherwise the check page stays, and "進入 <name>" is enabled
+as long as no item is red. A repository of the open group that a row of the list opens shows no check page: its check runs in
+the background and only the environment button tells ([groups.md](groups.md)). In the app the top bar shows the repository name and path and the environment button:
+"環境正常", or "環境：N 項要修" in a white frame with a wrench (orange is only for what waits); it opens the last check again; 檢查中… while one runs in the background.
 
 Fixes come from the doctor. An app fix runs its PowerShell commands (spinner on the row, then the check runs again;
 rows with the same commands share one button, the others say "和「<title>」一起處理"). Setting up a repository
@@ -27,7 +28,7 @@ message instead of rows.
 | AutomationId | What it is |
 |---|---|
 | `CheckPage` | The page |
-| `CheckBack` | "‹ 換資料夾": back to the start screen |
+| `CheckBack` | "‹ 換資料夾": back to the start screen; "‹ 回工作區" for another repository of the open group |
 | `CheckRepoName`, `CheckRepoPath` | Folder name and full path |
 | `CheckProgress` | Indeterminate bar while doctor runs |
 | `CheckCliError` | Warning-red text when the CLI gave no report |
@@ -67,7 +68,7 @@ message instead of rows.
   `--data-dir`.
 - Steps:
   1. Launch -> the app directly: `TopBarRepoName` = folder name, `TopBarRepoPath` = full path (click `TopBarRepoButton` to open its menu), `TopBarEnvironment`
-     "環境正常", `Navigation` and `ChatPanel` without `ChatPanelStatus`; no `CheckPage`.
+     "環境正常", `HomePage`; no `CheckPage`.
   2. Click `TopBarEnvironment` -> `CheckPage`, every `CheckStatus_<id>` "正常" (9 rows with the gh login),
      `CheckEnter` enabled.
   3. Click `CheckEnter` -> the app again.

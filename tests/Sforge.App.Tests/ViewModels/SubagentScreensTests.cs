@@ -73,7 +73,7 @@ public sealed class SubagentScreensTests : IDisposable
         var sforge = new FakeSforgeService();
         var recent = new RecentFolders(@"C:\data", files);
         var window = new AppWindowViewModel(
-            new MainViewModel(new FakeNavigationService(), localizer, new ChatPanelViewModel(_theme, localizer)),
+            new MainViewModel(new FakeNavigationService(), localizer),
             () => new StartViewModel(recent, sforge, new FakeFolderPicker(), files, localizer, @"C:\Users\dev"),
             folder => new EnvironmentCheckViewModel(folder, sforge, new FakeCommandRunner(), new FakeTerminalLauncher(), new FakeClipboard(), localizer),
             recent,

@@ -31,7 +31,7 @@
 /**
  * An AskUserQuestion request: the waiting card (kind ask, `title` is agent 問你 N 個問題) or its summary (kind answered,
  * `title` is 你回答了). A line has it for withdrawn questions whose answers were begun.
- * @typedef {{ requestId: string, title: string, questions: AskQuestionView[], countdown?: AskCountdownView | null, sendErrorText?: string | null, leftText?: string | null }} AskView
+ * @typedef {{ requestId: string, title: string, questions: AskQuestionView[], countdown?: AskCountdownView | null, sendErrorText?: string | null }} AskView
  */
 /**
  * One entry. `argument` is a tool's argument without the tool's name, and `isCommand` says that it is a shell command;
@@ -44,7 +44,7 @@
 /** @typedef {{ mode: PermissionMode, label: string, text: string, isSwitching: boolean, menuTitle: string, choices: PermissionModeChoice[], error?: string | null, retryText?: string | null }} PermissionModeView The permission mode button and its menu. */
 /** @typedef {{ isEnabled: boolean, placeholder: string, buttonText: string, prefill?: string | null, warning?: string | null, hint?: string | null, mode?: PermissionModeView | null }} ComposerView */
 /** @typedef {{ id: string, title: string, detail: string, isNew: boolean, afterEntry?: number | null, endedText?: string | null }} OpenedWorkspaceView `endedText` once the workspace has ended: nothing opens it any more. */
-/** @typedef {{ isNew: boolean, isChat: boolean, workspace?: OpenedWorkspaceView | null, canRetry: boolean, isReadOnly: boolean }} ChatPageView What only the 對話 page shows. */
+/** @typedef {{ isNew: boolean, isChat: boolean, workspace?: OpenedWorkspaceView | null, canRetry: boolean, isReadOnly: boolean, hidesTitle?: boolean }} ChatPageView What differs between the pages that show a conversation. */
 /**
  * The head of the shown conversation. `conversation` is the key the page sends back with what it asks of it; without
  * one (the chat panel) the workspace is the key.
@@ -68,7 +68,6 @@
 /** @typedef {{ type: 'ask-undo', requestId: string }} AskUndoMessage */
 /** @typedef {{ type: 'ask-send-now', requestId: string }} AskSendNowMessage Sends the picks that the app has. */
 /** @typedef {{ type: 'ask-hold', requestId: string, held: boolean }} AskHoldMessage The countdown stands still while it is held. */
-/** @typedef {{ type: 'ask-left', requestId: string }} AskLeftMessage The line of a question that the card on the left asks. */
 /** @typedef {{ type: 'dismiss-permission', requestId: string }} DismissPermissionMessage 關閉 on a card whose answer was refused. */
 /** @typedef {{ type: 'open-link', url: string }} OpenLinkMessage */
 /** @typedef {{ type: 'copy', id: string, text: string }} CopyMessage */
@@ -81,7 +80,7 @@
 /** @typedef {{ type: 'permission-mode-retry', workspaceId: string | null, conversation: string | null }} PermissionModeRetryMessage */
 
 /** @typedef {InitMessage | ThemeMessage | ChatMessage} AppMessage Sent by the app. */
-/** @typedef {ReadyMessage | InitAckMessage | SendMessage | StopTurnMessage | AnswerMessage | DenyReasonMessage | AskPickMessage | AskUndoMessage | AskSendNowMessage | AskHoldMessage | AskLeftMessage | DismissPermissionMessage | OpenLinkMessage | CopyMessage | DraftMessage | RetryMessage | DismissFailureMessage | NewChatMessage | OpenWorkspaceMessage | PermissionModeMessage | PermissionModeRetryMessage} PageMessage Sent by the page. */
+/** @typedef {ReadyMessage | InitAckMessage | SendMessage | StopTurnMessage | AnswerMessage | DenyReasonMessage | AskPickMessage | AskUndoMessage | AskSendNowMessage | AskHoldMessage | DismissPermissionMessage | OpenLinkMessage | CopyMessage | DraftMessage | RetryMessage | DismissFailureMessage | NewChatMessage | OpenWorkspaceMessage | PermissionModeMessage | PermissionModeRetryMessage} PageMessage Sent by the page. */
 
 /**
  * The WebView2 channel; undefined when the page is opened in a normal browser.

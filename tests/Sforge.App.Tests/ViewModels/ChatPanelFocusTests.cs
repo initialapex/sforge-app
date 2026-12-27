@@ -26,30 +26,20 @@ public sealed class ChatPanelFocusTests : IDisposable
 
     [Fact]
     [Trait("AC", "chat.focus")]
-    public void Follow_ShowsTheWorkspace_AndLeavesACollapsedPanelCollapsed()
-    {
-        _h.Panel.Follow(A);
-
-        Assert.Equal(A, _h.Panel.WorkspaceId);
-        Assert.Equal((A, "量測匯出"), (_h.Header.WorkspaceId, _h.Header.Title));
-        Assert.False(_h.Panel.IsExpanded);
-    }
-
-    [Fact]
-    [Trait("AC", "chat.focus")]
-    public void Show_Expands_AndSwitchesTheConversation()
+    public void Show_StandsBesideTheList_AndSwitchesTheConversation()
     {
         _h.Open(SA, A);
         _h.Say(SA, "to a");
         _h.Open(SB, B);
         _h.Say(SB, "to b");
-        _h.Panel.Follow(A);
+        _h.Panel.Show(A);
+        Assert.Equal((A, "量測匯出"), (_h.Header.WorkspaceId, _h.Header.Title));
         Assert.Equal("to a", Assert.Single(_h.Entries).Text);
-        _h.Panel.ToggleCommand.Execute(null);
+        _h.Right.Clear();
 
         _h.Panel.Show(B);
 
-        Assert.True(_h.Panel.IsExpanded);
+        Assert.Equal((RightSideKind.Chat, B), (_h.Right.Kind, _h.Right.Address?.WorkspaceId));
         Assert.Equal("設定視窗", _h.Header.Title);
         Assert.Equal("to b", Assert.Single(_h.Entries).Text);
     }
@@ -68,16 +58,15 @@ public sealed class ChatPanelFocusTests : IDisposable
 
     [Fact]
     [Trait("AC", "chat.focus")]
-    public void OpeningADetailPage_Follows_AndTheRowsButton_Shows()
+    public void OpeningTheContent_ShowsNoChat_AndTheRowsButton_Does()
     {
         var chat = new FakeChatPanel();
         var localizer = new Localizer(AppLocale.TraditionalChinese);
         var detail = new WorkspaceDetailViewModel(
             _h.Hub, new FakeWorkspaceDetailSource(), new FakeNavigationService(), new RecordingFolderOpener(), new FakeTerminalLauncher(), localizer, _h.Time, chat);
-        var list = new WorkspacesViewModel(_h.Hub, new FakeWorkspaceSource(), localizer, _h.Time, null, chat);
+        var list = new WorkspacesViewModel(_h.Hub, new FakeWorkspaceSource(), localizer, _h.Time, detail, chat);
 
         detail.Open(A);
-        Assert.Equal([A], chat.Followed);
         Assert.Empty(chat.Shown);
 
         Assert.Equal("對話", list.ChatLabel);

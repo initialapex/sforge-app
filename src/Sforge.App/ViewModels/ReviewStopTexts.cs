@@ -14,7 +14,7 @@ internal static class ReviewStopTexts
         _ => localizer.Format("wsBanner.specMid", lowConfidence),
     };
 
-    /// <summary>The badge of the workspace list, which the overview's workspace row repeats (stop-reason-place decision).</summary>
+    /// <summary>The badge of the workspace list (stop-reason-place decision).</summary>
     public static string Badge(Localizer localizer, ReviewStop stop, int lowConfidence) => stop.Kind switch
     {
         ReviewStopKind.Mockup => localizer.Format("workspaces.badge.mockup", stop.Version ?? 0),

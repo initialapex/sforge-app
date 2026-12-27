@@ -30,10 +30,10 @@ a color of its own, `App.Brush.SnackbarAction` in `Themes/Palette.*.xaml`: at le
 - Evidence: `dotnet test -c Release --filter "AC=snackbar.action-contrast"` (SnackbarActionColorTests).
 
 ### snackbar.action-look  [agent]
-- Steps, in light and in dark (the developer switches Windows):
+- Steps, in light and in dark (Gotchas):
   1. Pick the other language in `TopBarLanguage` -> `MainSnackbar` with `MainSnackbarAction`: the text is readable, also
      under the pointer.
-  2. The same on the 對話 page -> the narrow bar over the list pane, the action below the text, as readable.
+  2. The same on the 對話 page and on 工作區 -> the narrow bar over the list pane, the action below the text, as readable.
   3. Click the action -> it runs (here the app restarts).
 - Evidence: screenshots of both bars in both themes.
 
@@ -105,7 +105,7 @@ loading, empty, disabled: n/a
 
 ## Gotchas
 - The Snackbar message has no AutomationId (MaterialDesign builds it): find it by its text. `MainSnackbarAction`
-  is the AutomationId of every Snackbar action button (看對話 after 送出 review, 立即重新啟動 here).
+  is the AutomationId of every Snackbar action button (看對話 after an answer, 立即重新啟動 here).
 - The menu items show their check visually only; they expose no TogglePattern.
 - `sforge ui` sends no keys: the menu's keyboard (opens on the checked item, arrows, Esc back to the button) was
   checked with SendKeys after making sure the foreground window was the instance under test.
@@ -114,7 +114,17 @@ loading, empty, disabled: n/a
 - After OK on the start-up error dialog the process needs about 2 s to end; checking at once still finds it
   running.
 - Do not change the Windows theme or language to verify: that is the developer's system setting. Use
-  `--locale`; the live theme switch is covered by the auto tests.
+  `--locale` for the language; the live theme switch is covered by the auto tests.
+- The other theme: build a copy of the source outside the tree with the theme fixed, and launch its exe as `$exe`:
+
+  ```powershell
+  $copy = "$env:TEMP\sforge-app-dark"
+  New-Item -ItemType Directory $copy | Out-Null
+  git archive -o "$copy.tar" HEAD; tar -xf "$copy.tar" -C $copy
+  $file = "$copy\src\Sforge.App\Services\WindowsThemeSource.cs"
+  (Get-Content $file -Raw) -replace 'return key[^;]*;', 'return false;' | Set-Content $file -Encoding utf8   # true: light
+  dotnet build "$copy\src\Sforge.App" -c Release
+  ```
 - Only when the developer agreed to a theme switch: set `AppsUseLightTheme` (0 dark, 1 light) in
   `HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize`, then broadcast WM_SETTINGCHANGE with
   "ImmersiveColorSet" (`SendMessageTimeout` to HWND_BROADCAST); without it a running app does not follow. Restore the old

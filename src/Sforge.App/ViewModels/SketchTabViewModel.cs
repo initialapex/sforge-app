@@ -54,9 +54,6 @@ public sealed partial class SketchTabViewModel : ObservableObject
     // given to another sketch.
     private int _lastNumber;
 
-    // Whether the chat panel was expanded before 放大畫面 folded it.
-    private bool _chatWasExpanded;
-
     public SketchTabViewModel(
         ForgeHub hub,
         IReviewStopStore? stops,
@@ -170,26 +167,12 @@ public sealed partial class SketchTabViewModel : ObservableObject
 
     private bool CanNewSketch() => _workspaceId is not null && !IsReadOnly;
 
-    /// <summary>放大畫面 (F): folds the header and the chat panel, or brings them back.</summary>
+    /// <summary>放大畫面 (F): folds the header and covers the workspace list, or brings them back.</summary>
     [RelayCommand]
     private void ToggleFocus()
     {
         IsFocusMode = !IsFocusMode;
         FocusText = _localizer.Get(IsFocusMode ? "sketch.unfocus" : "sketch.focus");
-        if (_chat is null)
-        {
-            return;
-        }
-
-        if (IsFocusMode)
-        {
-            _chatWasExpanded = _chat.IsExpanded;
-            _chat.IsExpanded = false;
-        }
-        else if (_chatWasExpanded)
-        {
-            _chat.IsExpanded = true;
-        }
     }
 
     private void RequestFocus(string automationId) => FocusRequested?.Invoke(this, automationId);

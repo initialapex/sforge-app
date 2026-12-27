@@ -17,9 +17,8 @@ public sealed class ChatPanelRepositoryTests : IDisposable
     public async Task ANewTaskStartedBeforeTheSwitch_DoesNotShowInThePanelOfTheOtherRepository()
     {
         _h.SendGate = new TaskCompletionSource();
-        var page = new WorkspacesViewModel(
-            _h.Hub, new FakeWorkspaceSource(), _h.Localizer, _h.Time, null, _h.Panel, null, null, _h.Sessions, _h.Sessions, new FakeClaudeAvailability(true))
-        { NewTaskText = "Add a guard" };
+        var page = new HomeViewModel(_h.Hub, _h.Localizer, _h.Sessions, new FakeClaudeAvailability(true)) { NewTaskText = "Add a guard" };
+        page.OpenRequested += (_, target) => new OpenTargets(new FakeWorkspaceOpener(), _h.Panel).Show(target);
 
         var running = page.StartNewTaskCommand.ExecuteAsync(null);
         _h.Switch(B);
@@ -39,11 +38,10 @@ public sealed class ChatPanelRepositoryTests : IDisposable
     {
         await _h.Sessions.SendAsync(A, Id, "hi");
         _h.Switch(B);
-        _h.Panel.IsExpanded = false;
 
         _h.Panel.ShowSession(_h.Claudes[0].SessionId);
 
-        Assert.Equal((null, false), (_h.Panel.WorkspaceId, _h.Panel.IsExpanded));
+        Assert.Equal((null, RightSideKind.None), (_h.Panel.WorkspaceId, _h.Right.Kind));
     }
 
     [Fact]

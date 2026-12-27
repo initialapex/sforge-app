@@ -1,6 +1,6 @@
 # Copy buttons of the conversation
 
-Each text block of the chat page, in the panel and on the 對話 page, has a copy button that always shows, in a column of
+Each text block of a conversation, beside the workspace list and on the 對話 page, has a copy button that always shows, in a column of
 its own beside the text. The page sends `copy` with an id and the original text; C# writes it through
 `IClipboardService` and answers `copy-result` with the id. The page cannot do it alone: `navigator.clipboard.writeText`
 resolves also when Windows refused the write.
@@ -34,7 +34,7 @@ button (已複製…); scrolling takes the text away, not the mark. Refused: aft
      included; the check mark and the text show for 2 s.
   2. Read and the long output -> 複製參數 and 複製輸出的最後 200 行.
   3. A tool without argument or output, a failure of one line -> no visible button.
-- Evidence: clipboard read-backs, DOM values, screenshots; the panel and the 對話 page.
+- Evidence: clipboard read-backs, DOM values, screenshots; beside the workspace list and on the 對話 page.
 
 ### chat-copy.own-message  [agent]
 - Steps:
@@ -64,7 +64,7 @@ button (已複製…); scrolling takes the text away, not the mark. Refused: aft
 
 ### chat-copy.layout  [agent]
 - Steps:
-  1. The panel at its least width (320 px, window 800) and the 對話 page, light and dark -> no button over text.
+  1. Beside the workspace list at window width 800 and on the 對話 page, light and dark -> no button over text.
   2. Default, hover, focus, pending, copied, refused -> each looks different; nothing moves when copied.
 
 ## Gotchas

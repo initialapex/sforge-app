@@ -13,7 +13,7 @@
     before -> after, the page's focused element after, and whether the page's address changed.
 
 .PARAMETER Page
-    panel (default): the chat panel on the right (AutomationId ChatWebView); page: the 對話 page (ChatPageWebView).
+    panel (default): the conversation beside the workspace list (ChatWebView); page: the 對話 page (ChatPageWebView).
 
 .EXAMPLE
     powershell -NoProfile -File web-key-probe.ps1 -ProcessId 1234 -Port 9333 -Page page

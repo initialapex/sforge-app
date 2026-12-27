@@ -5,9 +5,9 @@ description: Drive the real sforge-app WPF desktop app (sforge-app.exe) to prove
 
 # Verify sforge-app
 
-sforge-app is a WPF window: a navigation rail (Overview with a repository group only, Workspaces, Issues, Chat, Notes), the page of the selected item, and a
-collapsible chat panel on the right that hosts a WebView2 page talking to C# through `bridge.js`. Drive it only
-with `sforge ui` and AutomationIds, never with coordinates.
+sforge-app is a WPF window: a navigation rail (New task, Workspaces, Issues, Chat, Notes) and the page of the selected
+item. The conversations, beside the workspace list and on the Chat page, are WebView2 pages that talk to C# through
+`bridge.js`. Drive it only with `sforge ui` and AutomationIds, never with coordinates.
 
 `$sforge` below is the executable that git config records for this repository. Set it once per shell, from the
 worktree root, where every command runs:
@@ -49,25 +49,28 @@ A repository whose doctor has orange items (a fresh fixture repository, see feat
 environment check, where `TopBarRepoName` is empty and this wait times out: there, wait for `CheckEnter` instead,
 click it, then wait for the page the case needs.
 
-Ready when the first list of the workspaces is read (its count is absent until then):
+The app opens on the start page ([features/home.md](features/home.md)), with a group or without. It is ready when the first
+list of the workspaces is read (the count is absent until then):
 
 ```powershell
-& $sforge ui wait WorkspacesCount --match "." --timeout 30      # with a group, NavOverview is selected instead: click NavWorkspaces first
+& $sforge ui wait HomePageTitle --match "." --timeout 30
+& $sforge ui click NavWorkspaces
+& $sforge ui wait WorkspacesCount --match "." --timeout 30
 ```
 
-The chat panel starts collapsed, and its web page exists only after the first expand. For a case that needs the page, expand it
-(`ChatPanelToggle`; the data folder remembers that), then wait until `sforge ui tree --id ChatPanel` shows `ChatWebView` and no
-`ChatPanelStatus`: the page has answered the bridge handshake.
+The web page of the conversations beside the list loads with the first visit of the workspaces page. For a case that needs
+it, show a conversation (`WorkspaceChat-<id>` or `DetailShowChat`), then wait until `sforge ui tree` shows `ChatWebView` and
+no `ChatStatus`: the page has answered the bridge handshake.
 
 To read or drive the page itself, launch with a DevTools port of this run (a free one: `Get-NetTCPConnection -LocalPort <port> -State Listen` finds nothing, since another sforge-app may already use it), and ask the page:
 
 ```powershell
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9333'   # before the launch; remove it after
-$page = '.claude\skills\verify-sforge-app\scripts\chat-page.ps1'       # needs the panel expanded once in this run
+$page = '.claude\skills\verify-sforge-app\scripts\chat-page.ps1'       # needs NavWorkspaces clicked once in this run
 powershell -NoProfile -File $page -Port 9333 -Expr "document.documentElement.dataset.stringCount"
 ```
 
-The page's elements carry `data-id`s; [features/chat-panel.md](features/chat-panel.md) lists them.
+The page's elements carry `data-id`s; [features/conversation.md](features/conversation.md) lists them.
 
 Run `sforge ui launch` in the background: it can keep its shell until the app ends. Then wait with `sforge ui wait`.
 Do not pipe the output of `sforge ui launch` into another command (for example `Select-String`), store it in a
@@ -92,25 +95,26 @@ sees only the quick-note windows (`FloatingNoteWindow`): the process still runs.
 |---|---|
 | `TitleBarAppName`, `TopBarRepoButton`, `TopBarLanguage`, `TopBarEnvironment`, `TitleBarMinimize`, `TitleBarMaximize`, `TitleBarClose` | The title bar: see [features/titlebar.md](features/titlebar.md) (the repository menu, window state, hit areas) |
 | `Navigation` | The navigation rail (tab control) |
-| `NavWorkspaces`, `NavIssues`, `NavChat`, `NavNotes`, and `NavOverview` with a repository group open | Navigation items; `click` selects the page, but on the selected item it does nothing: a detail page is left with `DetailBack`. What waits is counted in `NavOverviewCount`, `NavWorkspacesCount`, `NavChatCount`: [features/waiting.md](features/waiting.md) |
+| `NewTaskButton`, `NavWorkspaces`, `NavIssues`, `NavChat`, `NavNotes` | Navigation items; `click` selects the page. What waits is counted in `NavWorkspacesCount` and `NavChatCount`: [features/waiting.md](features/waiting.md) |
+| `HomePage`, `NewTaskBox`, `NewTaskStart`, ... | The start page: see [features/home.md](features/home.md) |
 | `FloatingNoteButton`, `NoteBoxText`, `Notes...`, `Note...-<id>` | Quick notes: see [features/quick-notes.md](features/quick-notes.md); keys with [scripts/send-keys.ps1](scripts/send-keys.ps1) |
-| `OverviewPageTitle`, `WorkspacesPageTitle`, `ChatPageTitle` | Title text of each page (the app starts on 總覽 with a group, else on Workspaces, and stays there) |
+| `HomePageTitle`, `WorkspacesPageTitle`, `IssuesPageTitle`, `NotesPageTitle` | Title text of each page; the Chat page has none, its list is `ChatListPane` |
 | `WorkspacesCount`, `WorkspaceGroup-<key>`, `WorkspaceRow-<id>`, ... | The workspace list: see [features/workspaces.md](features/workspaces.md), which also says how to make a fixture repository |
-| `WorkspaceOpen-<id>`, `DetailTitle`, `DetailTab-<tab>`, ... | The workspace detail: see [features/detail.md](features/detail.md) |
-| `DetailWaitCard`, `DetailWaitLineButton`, ... | What the agent asks, on the detail page: see [features/wait-card.md](features/wait-card.md) |
+| `WorkspaceOpen-<id>`, `DetailTitle`, `DetailTab-<tab>`, ... | The workspace's content beside the list: see [features/detail.md](features/detail.md) |
+| `DetailWaitCard`, `DetailWaitLineButton`, ... | What the agent asks, in the content: see [features/wait-card.md](features/wait-card.md) |
 | `SketchStrip`, `MockupView`, `SketchCanvas`, ... | The 草圖 tab: see [features/sketch.md](features/sketch.md); drawing needs [scripts/mouse-drag.ps1](scripts/mouse-drag.ps1) |
-| `ChatPanel` | The chat panel |
-| `ChatPanelToggle` | Expands the panel, or collapses it to a thin edge (how it starts) |
-| `ChatPanelStatus` | Only while the page loads (正在連線網頁…) or failed (網頁無法載入：<reason>) |
-| `ChatPanelState` | Only while the panel is collapsed: the shown agent's state (its Name) |
-| `ChatWebView` | Only while the panel is expanded: the WebView2 hosting `https://sforge-ui.invalid/chat/index.html` |
+| `WorkspaceChat-<id>`, `DetailShowChat`, `DetailShowContent` | The conversation in place of the content, and back: see [features/conversation.md](features/conversation.md) |
+| `ChatStatus` | Only while the page loads (正在連線網頁…) or failed (網頁無法載入：<reason>) |
+| `ChatWebView` | Only while a conversation shows beside the list: the WebView2 hosting `https://sforge-ui.invalid/chat/index.html` |
+| `ChatPageWebView` | The conversation of the Chat page: see [features/chats.md](features/chats.md) |
 
 ```powershell
 & $sforge ui tree --depth 4
 & $sforge ui click NavWorkspaces
 & $sforge ui read WorkspacesPageTitle
-& $sforge ui click ChatPanelToggle
-& $sforge ui tree --id ChatPanel
+& $sforge ui tree --id WorkspacesListPane
+& $sforge ui click WorkspaceOpen-<id>
+& $sforge ui read DetailTitle
 ```
 
 The content of the web page is not readable through UI Automation text: read it with
@@ -146,7 +150,7 @@ from the `Start-Process` run above.
 
 ## Live claude (chat back end)
 
-A conversation through the app's own chat panel is driven as [features/chat-panel.md](features/chat-panel.md) says. The
+A conversation in the app itself is driven as [features/conversation.md](features/conversation.md) says. The
 agent cases of the back end alone (chat-session.live, permission.mcp-mode) are driven by live xUnit tests that start a real, logged-in claude, only in the probe repo
 (`%USERPROFILE%\.sforge\probe\repo`), with `--setting-sources project --strict-mcp-config --model haiku` so the
 developer's own Claude settings, plugins and MCP servers stay out. They need no `--plugin-dir`: the app's session passes
@@ -192,11 +196,12 @@ A final screenshot alone is not proof.
 ## Cleanup
 
 ```powershell
-& $sforge ui close
+powershell -NoProfile -File .claude\skills\verify-sforge-app\scripts\tray-menu.ps1 -ProcessId <pid> -Item TrayMenuExit
 ```
 
-The main window only hides when closed, so `sforge ui close` ends the process by force: OnExit does not run, and a
-stale tray icon may stay until the mouse passes over it. Never kill by process name: the developer may run their own sforge-app. Evidence and the data folder stay; the
+This is the app's own 結束: it asks first while agents work ([features/conversation.md](features/conversation.md),
+app.close-while-running). The main window only hides when closed, so `sforge ui close` ends the process by force: OnExit
+does not run, and a stale tray icon may stay until the mouse passes over it. Never kill by process name: the developer may run their own sforge-app. Evidence and the data folder stay; the
 data folder under `.sforge/scratch/` is ignored by git.
 
 ## Helpers
@@ -223,6 +228,10 @@ data folder under `.sforge/scratch/` is ignored by git.
   (its help has an example), for the cases where a terminal's agent works beside the app. It costs tokens: use haiku, and
   only the probe repository. End it with `/exit`, or stop the process of its `pid.txt`.
 - [scripts/click-notice.ps1](scripts/click-notice.ps1) `-Text <part>`: clicks a Windows notice (features/notices.md).
+- [scripts/tray-menu.ps1](scripts/tray-menu.ps1) `-ProcessId <pid> -Item <id>`: presses an item of the tray menu of that
+  process ([features/quick-notes.md](features/quick-notes.md)). It moves the real mouse.
+- [scripts/read-tooltip.ps1](scripts/read-tooltip.ps1) `-ProcessId <pid> -Id <AutomationId>`: hovers the element with the
+  real mouse and prints its tooltip.
 - A folder that must not be a git repository (for example for `envcheck.not-a-repo`) has to be outside this
   worktree: a folder under `.sforge/scratch/` is inside the repository and doctor sees it as one.
 

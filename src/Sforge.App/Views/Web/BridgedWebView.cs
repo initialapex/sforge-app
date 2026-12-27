@@ -19,10 +19,13 @@ namespace Sforge.App.Views.Web;
 public sealed class BridgedWebView : ContentControl
 {
     public static readonly DependencyProperty SourceProperty =
-        DependencyProperty.Register(nameof(Source), typeof(Uri), typeof(BridgedWebView));
+        DependencyProperty.Register(nameof(Source), typeof(Uri), typeof(BridgedWebView), new PropertyMetadata(null, OnPartChanged));
 
     public static readonly DependencyProperty ClientProperty =
-        DependencyProperty.Register(nameof(Client), typeof(IWebPageClient), typeof(BridgedWebView));
+        DependencyProperty.Register(nameof(Client), typeof(IWebPageClient), typeof(BridgedWebView), new PropertyMetadata(null, OnPartChanged));
+
+    /// <summary>For tests: gives the bridge of a page that is no browser; null in the app.</summary>
+    internal static Func<BridgedWebView, IWebBridge>? PageForTests { get; set; }
 
     private bool _started;
     private bool _focusWhenReady;
@@ -37,7 +40,7 @@ public sealed class BridgedWebView : ContentControl
     public BridgedWebView()
     {
         Focusable = false;
-        Loaded += OnLoaded;
+        Loaded += (_, _) => Start();
         Unloaded += OnUnloaded;
     }
 
@@ -93,14 +96,26 @@ public sealed class BridgedWebView : ContentControl
     // panel; popups (menus, tooltips) may. WebView2CompositionControl is the swap-in if overlays must cover it.
     private static FrameworkElement CreateWebView() => new AppWebView();
 
-    private async void OnLoaded(object sender, RoutedEventArgs e)
+    // A page that stays in the window may get its ViewModel after it was loaded.
+    private static void OnPartChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) => ((BridgedWebView)d).Start();
+
+    private async void Start()
     {
-        if (_started || Source is not { } source || Client is not { } client)
+        if (_started || !IsLoaded || Source is not { } source || Client is not { } client)
         {
             return;
         }
 
         _started = true;
+        if (PageForTests is { } createPage)
+        {
+            var page = createPage(this);
+            _attached = (client, page);
+            Attached.AddOrUpdate(client, page);
+            client.Attach(page);
+            return;
+        }
+
         try
         {
             var element = CreateWebView();

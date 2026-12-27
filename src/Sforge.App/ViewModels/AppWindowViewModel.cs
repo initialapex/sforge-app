@@ -188,7 +188,6 @@ public partial class AppWindowViewModel(
 
     // The check of the opened folder: the top bar's environment button shows it again without running doctor.
     private EnvironmentCheckViewModel? _check;
-    private bool _shellStarted;
 
     public MainViewModel Shell { get; } = shell;
 
@@ -220,12 +219,16 @@ public partial class AppWindowViewModel(
     [ObservableProperty]
     private string? _repositoryPath;
 
-    /// <summary>"環境正常", or "環境：N 項要修" when items are left to fix.</summary>
+    /// <summary>"環境正常", "環境：N 項要修" when items are left to fix, or "檢查中…" until the check has ended.</summary>
     [ObservableProperty]
     private string _environmentText = string.Empty;
 
     [ObservableProperty]
     private bool _environmentNeedsAttention;
+
+    /// <summary>True while the check of the current repository runs: nobody knows yet whether something is left to fix.</summary>
+    [ObservableProperty]
+    private bool _isEnvironmentChecking;
 
     /// <summary>
     /// Called once after the window is shown: <c>--group</c> opens that group at <c>--repo</c>, <c>--repo</c> alone opens
@@ -292,8 +295,7 @@ public partial class AppWindowViewModel(
         await check.OnWindowActivatedAsync().ConfigureAwait(true);
         if (IsShellVisible && check == _check)
         {
-            UpdateTopBar(check);
-            claude?.Set(check.Report);
+            ShowEnvironmentOf(check);
             await workspaces.RefreshAsync().ConfigureAwait(true);
 
             // A PR may have been merged while the developer was away (close-section).
@@ -423,7 +425,7 @@ public partial class AppWindowViewModel(
     private void Enter(EnvironmentCheckViewModel check)
     {
         _check = check;
-        HookDetail();
+        HookWork();
         try
         {
             recent.Add(check.Folder);
@@ -439,38 +441,49 @@ public partial class AppWindowViewModel(
 
         RepositoryName = KeyInGroup(check.Folder) ?? check.Name;
         RepositoryPath = check.Folder;
+        var isOpening = !IsWorkOpen;
         IsWorkOpen = true;
-        UpdateTopBar(check);
-
-        // The workspaces page starts new tasks only where the check found Claude Code (new-task-unavailable).
-        claude?.Set(check.Report);
+        ShowEnvironmentOf(check);
         RepoMenu = CreateRepoMenu(check.Folder);
         if (Group is not null)
         {
             groups!.Open.Enter(check.Folder);
         }
 
-        // The list runs the exe the check used (exe-for-the-list); the source reports its own failures on the page.
-        _ = workspaces.OpenAsync(check.Folder, check.ExePath ?? string.Empty);
+        UseExe(check);
 
-        // 可以收尾: the merge check fetches the base branch now and then on its triggers, and 收尾 runs
-        // sforge close with the same exe in this repository (close-section); 放棄 runs sforge abandon and 已結束 reads
-        // sforge archive the same way, and the Issues page sforge issue.
-        closer?.Use(check.Folder, check.ExePath ?? string.Empty);
-        abandoner?.Use(check.Folder, check.ExePath ?? string.Empty);
-        archive?.Use(check.Folder, check.ExePath ?? string.Empty);
-        issues?.Use(check.Folder, check.ExePath ?? string.Empty);
-        checkRecorder?.Use(check.Folder, check.ExePath ?? string.Empty);
+        // 可以收尾: the merge check fetches the base branch now and then on its triggers (close-section).
         _ = merges?.OpenAsync(check.Folder);
-
-        // The sessions the chat panel starts have their commands checked (sforge guard) with the same exe.
-        conversations?.Use(check.ExePath ?? string.Empty, check.Folder);
         Page = null;
-        if (!_shellStarted)
+        if (isOpening && Group is null)
         {
-            _shellStarted = true;
             Shell.Start();
         }
+    }
+
+    // The exe is null while the check runs and nothing has looked for it: the repository is open then, the list reads nothing,
+    // and an agent that starts looks for its own. What acts on workspaces waits, for without a list there are none.
+    private void UseExe(EnvironmentCheckViewModel check)
+    {
+        var exe = check.ExePath ?? string.Empty;
+
+        // The list runs the exe the check used (exe-for-the-list); the source reports its own failures on the page.
+        _ = workspaces.OpenAsync(check.Folder, exe);
+
+        // The sessions the app starts have their commands checked (sforge guard) with the same exe.
+        conversations?.Use(exe, check.Folder);
+        if (exe.Length == 0)
+        {
+            return;
+        }
+
+        // 收尾 runs sforge close with the same exe in this repository (close-section); 放棄 runs sforge abandon and 已結束
+        // reads sforge archive the same way, and the Issues page sforge issue.
+        closer?.Use(check.Folder, exe);
+        abandoner?.Use(check.Folder, exe);
+        archive?.Use(check.Folder, exe);
+        issues?.Use(check.Folder, exe);
+        checkRecorder?.Use(check.Folder, exe);
     }
 
     // "Change folder" leaves the repository, and its group, the same way the check page's Back does.
@@ -484,6 +497,11 @@ public partial class AppWindowViewModel(
         var menu = createRepoMenu(folder);
         menu.ChangeFolderRequested += (_, _) => _ = ShowStartAsync();
         menu.EditGroupRequested += (_, _) => ShowGroupEditor(Group);
+        if (Group is not null)
+        {
+            groups!.Status.ReadBaseBranches();
+        }
+
         FillGroupMenu(menu);
         return menu;
     }
@@ -503,11 +521,19 @@ public partial class AppWindowViewModel(
         }
     }
 
-    private void UpdateTopBar(EnvironmentCheckViewModel check)
+    private void ShowEnvironmentOf(EnvironmentCheckViewModel check)
     {
-        EnvironmentNeedsAttention = check.NeedCount > 0;
-        EnvironmentText = EnvironmentNeedsAttention
-            ? localizer.Format("top.environmentNeed", check.NeedCount)
+        IsEnvironmentChecking = check.IsChecking;
+        EnvironmentNeedsAttention = !check.IsChecking && check.OpenCount > 0;
+        EnvironmentText = check.IsChecking ? check.CheckingText
+            : EnvironmentNeedsAttention ? localizer.Format("top.environmentNeed", check.OpenCount)
             : localizer.Get("top.environmentOk");
+
+        // The start page starts new tasks only where the check found Claude Code (new-task-unavailable). While a check runs,
+        // what the last one found holds: it is of this computer, not of the repository.
+        if (!check.IsChecking)
+        {
+            claude?.Set(check.Report);
+        }
     }
 }

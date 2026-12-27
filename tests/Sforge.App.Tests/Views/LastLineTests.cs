@@ -152,39 +152,17 @@ public sealed class LastLineTests
         Assert.False(b.Shows(Line));
     });
 
-    [Fact]
-    [Trait("AC", "last-line.banner")]
-    public void TheRunningRows_OfTheListAndTheOverview_HaveTheLine() => AppResources.Run(() =>
-    {
-        ViewLoadTests.EnsureAppResources();
-        using var h = new OneListHarness();
-        h.Open.Open(OneListHarness.Group);
-        h.Open.Enter(OneListHarness.A);
-        h.Hub.Apply(new RepositoryOpened(OneListHarness.A, OneListHarness.Now));
-        h.Put(OneListHarness.A, new Shop("run"));
-        var agent = h.Agent(OneListHarness.A, "run");
-        h.Hub.Apply(new MessageSent(agent, "go", OneListHarness.Now));
-        h.Hub.Apply(new ChatEventReceived(new AssistantText(agent, "正在改橫幅。"), OneListHarness.Now));
-
-        using var list = new ViewHost(new WorkspacesView { DataContext = h.Workspaces });
-        using var overview = new ViewHost(new OverviewView { DataContext = h.Overview });
-
-        Assert.Contains("正在改橫幅。", OneCardBench.TextOf(list["WorkspaceLastLineButton-app-run"]), StringComparison.Ordinal);
-        Assert.Contains("正在改橫幅。", OneCardBench.TextOf(overview["OverviewLastLineButton-app-run"]), StringComparison.Ordinal);
-    });
-
     // ---------- last-line.open-chat ----------
 
     [Fact]
     [Trait("AC", "last-line.open-chat")]
-    public void AClickOnTheLine_ExpandsTheChatOfThisWorkspace() => Run(b =>
+    public void AClickOnTheLine_ShowsTheChatOfThisWorkspaceBesideTheList() => Run(b =>
     {
         b.Say("正在改橫幅。");
-        b.Panel.IsExpanded = false;
 
         b.Click(Line);
 
-        Assert.Equal((true, "w1"), (b.Panel.IsExpanded, b.Panel.WorkspaceId));
+        Assert.Equal((RightSideKind.Chat, "w1"), (b.Right.Kind, b.Panel.WorkspaceId));
     });
 
     [Fact]

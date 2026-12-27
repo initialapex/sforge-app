@@ -31,7 +31,7 @@ so nothing is cut. zh-TW fits at 1280 in every state; at 1280 English folds with
 Editor: tools 選取 V, 方塊 R, 筆 P, 箭頭 A; 格線 G (16-unit grid, on by default); ↶ Ctrl+Z, ↷ Ctrl+Y; 刪除 Delete; 清除
 (復原 in the Snackbar); F2 or a double click edits the selected box's label; the arrows move it by a grid step
 (Shift: four); Esc selects nothing; Ctrl+N new sketch; Ctrl+Enter sends; F 放大畫面 (folds the header above the tab
-strip and the chat panel; leaving the tab restores them). A drag with 方塊 draws a snapped box, opens its label box
+strip and covers the workspace list; leaving the tab restores them). A drag with 方塊 draws a snapped box, opens its label box
 (Enter keeps, Esc leaves it) and returns to 選取; a corner of the selected box resizes it; a box inside another
 moves with it, and its parent is the smallest box that holds it. Every change is saved at once as
 `sketch-<n>.draft.json`. Units are base pixels ÷ scale: 1280×720 for a blank base.
@@ -82,7 +82,7 @@ whole in the tooltip) with 複製成新草圖. At 800 x 800 in English without a
 ## Fixture
 
 A workspace in the probe repository (the send needs an app session; see "Live cases" in
-[chat-panel.md](chat-panel.md) for the launch with haiku claude-args and a DevTools port):
+[conversation.md](conversation.md) for the launch with haiku claude-args and a DevTools port):
 
 ```powershell
 $env:CLAUDE_CODE_SESSION_ID = 'fixture-sketch-verify'
@@ -100,7 +100,7 @@ Push-Location $ws; & $cli phase set spec; Pop-Location
 ```
 
 An app session: `SketchStartSession`, then set the chat composer to a harmless prompt ("Reply with the single word OK
-and do nothing else.") and send it with `scripts/chat-page.ps1` (chat-panel.md shows the expression); confirm
+and do nothing else.") and send it with `scripts/chat-page.ps1` (conversation.md shows the expression); confirm
 `chat-confirm-yes` if the fixture's terminal session triggers the warning. Remove the workspace at the end with
 `sforge abandon <id> --yes --reason verify`.
 
@@ -168,7 +168,7 @@ and do nothing else.") and send it with `scripts/chat-page.ps1` (chat-panel.md s
 
 ### sketch.narrow-window  [agent]
 - Preconditions: the fixture with a waiting mockup v3 (give it a `summary`), a spec-final stop and an open question (the
-  badges make the tab strip widest), and a draft; the chat panel expanded. Window 1280, 985 and 800 px wide (800 high), zh-TW and en.
+  badges make the tab strip widest), and a draft. Window 1280, 985 and 800 px wide (800 high), zh-TW and en.
 - Steps:
   1. `DetailBannerAction` -> `DetailTab-Sketch` lies whole inside `DetailTabs`. The wheel over the strip brings
      `DetailTab-Summary` into view and a click selects it; Tab three times, then Space -> `DetailTab-Sketch` is in view and
