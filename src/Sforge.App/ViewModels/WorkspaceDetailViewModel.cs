@@ -1282,7 +1282,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     {
         if (_workspace is { } workspace)
         {
-            _folders.Open(workspace.Path);
+            OpenFolderAt(workspace.Path);
         }
     }
 
@@ -1291,9 +1291,14 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     {
         if (_workspace is { } workspace)
         {
-            _terminal.Open([], workspace.Path);
+            OpenTerminalAt(workspace.Path);
         }
     }
+
+    /// <summary>For the header of the chat, whose workspace this page may not show.</summary>
+    internal void OpenFolderAt(string path) => _folders.Open(path);
+
+    internal void OpenTerminalAt(string path) => _terminal.Open([], path);
 
     /// <summary>放棄: opens the confirmation for the open workspace and starts reading what would be lost.</summary>
     [RelayCommand(CanExecute = nameof(CanUseWorktree))]

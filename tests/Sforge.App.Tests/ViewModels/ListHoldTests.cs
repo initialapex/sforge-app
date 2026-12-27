@@ -87,12 +87,33 @@ public sealed class ListHoldTests : IDisposable
         _h.Put(A, new Shop("run") { Activity = AgentActivity.Running, At = Now }, new Shop("w1"), new Shop("w2"), new Shop("new") { Questions = 1 });
 
         Assert.Equal(["run", "w1", "w2", "new"], Listed);
-        Assert.Contains("等你 2 在上面, 1 執行中 · 1 閒置", _h.Workspaces.Repositories[0].HeaderAccessibleName, StringComparison.Ordinal);
+        Assert.Contains("2 等你, 1 執行中 · 1 閒置", _h.Workspaces.Repositories[0].HeaderAccessibleName, StringComparison.Ordinal);
         Assert.True(_h.Workspaces.HasNewOrder);
 
         await _h.Workspaces.RefreshCommand.ExecuteAsync(null);
         Assert.Equal(["w2", "new", "run", "w1"], Listed);
         Assert.False(_h.Workspaces.HasNewOrder);
+    }
+
+    // The app starts with the pointer over the list: a row that waits must not be left in its section because it was read late.
+    [Fact]
+    [Trait("AC", "waiting-truth.no-reorder")]
+    public async Task InUse_TheRowsAreInOrder_UntilAllOfThemWereRead()
+    {
+        await _h.OpenGroupAsync();
+        _h.Workspaces.IsListInUse = true;
+        _h.Put(A, new Shop("a1"), new Shop("a2"));
+        _h.Put(B, new Shop("b1") { Questions = 1 });
+        Assert.Equal("b1", Listed[0]);
+
+        _h.Put(C, new Shop("c1") { Questions = 1 });
+        Assert.Equal(["b1", "c1"], Listed.Take(2));
+        Assert.False(_h.Workspaces.HasNewOrder);
+
+        // From now on the rows keep their places.
+        _h.Put(A, new Shop("a1"), new Shop("a2") { Questions = 1 });
+        Assert.Equal(["b1", "c1", "a1", "a2"], Listed);
+        Assert.True(_h.Workspaces.HasNewOrder);
     }
 
     [Fact]

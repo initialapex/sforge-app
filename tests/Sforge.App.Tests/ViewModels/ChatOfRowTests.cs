@@ -54,4 +54,23 @@ public sealed class ChatOfRowTests : IDisposable
         Assert.Equal([("w1", ChatFocus.None)], _h.Panel.Shown);
         Assert.Empty(_h.Panel.ShownSessions);
     }
+
+    // The content page may show another workspace, or none.
+    [Fact]
+    public async Task TheFolderButtonOfTheChat_OpensTheFolderOfItsWorkspace()
+    {
+        await _h.OpenGroupAsync();
+        _h.Put(A, new Shop("w1"), new Shop("w2"));
+        _h.Put(B);
+        _h.Put(C);
+        await _h.Window.OpenTargetAsync(new WorkspaceTarget(A, "w1"), string.Empty);
+        await _h.Window.OpenTargetAsync(new WorkspaceChatTarget(A, "w2"), string.Empty);
+
+        _h.Workspaces.OpenChatFolderCommand.Execute(null);
+
+        Assert.Equal(_h.Hub.State.Workspaces.Single(w => w.Id == "w2").Path, Assert.Single(_h.Folders.Opened));
+        var chat = _h.Chat(A, "a question");
+        await _h.Window.OpenTargetAsync(new ChatTarget(A, chat), string.Empty);
+        Assert.False(_h.Workspaces.OpenChatFolderCommand.CanExecute(null));
+    }
 }

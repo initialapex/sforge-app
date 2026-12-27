@@ -11,6 +11,9 @@ public partial class WorkspacesViewModel
     private bool _isRightListed;
     private bool _isTracking;
 
+    // The worktree of the workspace whose chat shows.
+    private string? _chatFolder;
+
     /// <summary>The content of a workspace, live or finished.</summary>
     public WorkspaceDetailViewModel? Detail => _opener as WorkspaceDetailViewModel;
 
@@ -183,11 +186,13 @@ public partial class WorkspacesViewModel
             : null;
         HasContent = address.WorkspaceId is not null;
         RemovableTask = null;
+        _chatFolder = null;
         if (address.WorkspaceId is { } id)
         {
             var workspace = state.Workspaces.FirstOrDefault(w => w.Id == id);
             ChatTitle = workspace?.Title ?? id;
             ChatSubText = Join(repository, id, workspace?.Branch);
+            _chatFolder = workspace?.Path;
         }
         else if (state.Sessions.FirstOrDefault(s => s.SessionId == address.SessionId) is { } session)
         {
@@ -197,7 +202,20 @@ public partial class WorkspacesViewModel
             ChatSubText = Join(repository, _localizer.Get(row is null ? "workspaces.chat.alone" : hasFailed ? "workspaces.chat.taskFailed" : "workspaces.chat.task"));
             RemovableTask = row is not null && Row(state, row, address.Repository, repository)?.View is PendingRowViewModel { CanRemove: true } pending ? pending : null;
         }
+
+        OpenChatFolderCommand.NotifyCanExecuteChanged();
+        OpenChatTerminalCommand.NotifyCanExecuteChanged();
     }
+
+    /// <summary>The folder button of the chat's header, as the content's (DetailOpenFolder).</summary>
+    [RelayCommand(CanExecute = nameof(HasChatFolder))]
+    private void OpenChatFolder() => Detail?.OpenFolderAt(_chatFolder!);
+
+    /// <summary>The terminal button of the chat's header (DetailOpenTerminal).</summary>
+    [RelayCommand(CanExecute = nameof(HasChatFolder))]
+    private void OpenChatTerminal() => Detail?.OpenTerminalAt(_chatFolder!);
+
+    private bool HasChatFolder() => _chatFolder is not null;
 
     private void ShowNone()
     {

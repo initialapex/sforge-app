@@ -464,7 +464,7 @@
                     <!-- In a group: whose workspace it is. -->
                     <StackPanel Orientation="Horizontal" Visibility="{Binding RepositoryText, Converter={StaticResource PresenceToVisibilityConverter}}">
                         <TextBlock Style="{StaticResource HeaderSub}" Text="{Binding RepositoryText}" AutomationProperties.AutomationId="DetailRepo" />
-                        <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Text=" / " />
+                        <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Text=" · " />
                     </StackPanel>
                     <TextBlock Style="{StaticResource HeaderSub}" Text="{Binding WorkspaceId}" AutomationProperties.AutomationId="DetailId" />
                     <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Text=" · " />

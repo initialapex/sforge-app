@@ -678,20 +678,32 @@
             <GroupBox DockPanel.Dock="Top" Style="{StaticResource AutomationGroup}" AutomationProperties.AutomationId="DetailHeader" AutomationProperties.Name="{Binding ChatTitle}">
                 <Border BorderBrush="{DynamicResource App.Brush.Line}" BorderThickness="0,0,0,1" Padding="24,10,24,8">
                     <StackPanel>
-                        <DockPanel MinHeight="32">
-                            <Button DockPanel.Dock="Right" Style="{StaticResource MaterialDesignOutlinedButton}" Height="28" Padding="12,0" FontSize="13"
-                                    DataContext="{Binding RemovableTask}" Content="{Binding DataContext.RemoveLabel, RelativeSource={RelativeSource AncestorType=views:WorkspacesView}}"
-                                    Command="{Binding DataContext.RemovePendingCommand, RelativeSource={RelativeSource AncestorType=views:WorkspacesView}}" CommandParameter="{Binding}"
-                                    Visibility="{Binding Converter={StaticResource PresenceToVisibilityConverter}}"
-                                    AutomationProperties.AutomationId="{Binding Key, StringFormat='PendingRemove-{0}'}" />
-                            <Border DockPanel.Dock="Right" Style="{StaticResource SegmentBox}" Visibility="{Binding HasContent, Converter={StaticResource BooleanToVisibilityConverter}}">
-                                <StackPanel Orientation="Horizontal">
-                                    <Button Style="{StaticResource Segment}" Content="{Binding ContentLabel}" Command="{Binding ShowContentCommand}" AutomationProperties.AutomationId="DetailShowContent" />
-                                    <Button Style="{StaticResource SegmentShown}" Content="{Binding ChatLabel}" AutomationProperties.AutomationId="DetailShowChat" />
-                                </StackPanel>
-                            </Border>
-                            <TextBlock Style="{StaticResource HeaderTitle}" Text="{Binding ChatTitle}" views:TitleFocus.Of="page" AutomationProperties.AutomationId="DetailTitle" />
-                        </DockPanel>
+                        <views:TextAndActionsPanel MinTextWidth="100" RowGap="4">
+                            <TextBlock Style="{StaticResource HeaderTitle}" MinHeight="32" Padding="0,4,0,0" Text="{Binding ChatTitle}" views:TitleFocus.Of="page" AutomationProperties.AutomationId="DetailTitle" />
+                            <Grid>
+                                <Button Style="{StaticResource MaterialDesignOutlinedButton}" Height="28" Padding="12,0" FontSize="13"
+                                        DataContext="{Binding RemovableTask}" Content="{Binding DataContext.RemoveLabel, RelativeSource={RelativeSource AncestorType=views:WorkspacesView}}"
+                                        Command="{Binding DataContext.RemovePendingCommand, RelativeSource={RelativeSource AncestorType=views:WorkspacesView}}" CommandParameter="{Binding}"
+                                        Visibility="{Binding Converter={StaticResource PresenceToVisibilityConverter}}"
+                                        AutomationProperties.AutomationId="{Binding Key, StringFormat='PendingRemove-{0}'}" />
+                                <WrapPanel Visibility="{Binding HasContent, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                    <Border Style="{StaticResource SegmentBox}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Button Style="{StaticResource Segment}" Content="{Binding ContentLabel}" Command="{Binding ShowContentCommand}" AutomationProperties.AutomationId="DetailShowContent" />
+                                            <Button Style="{StaticResource SegmentShown}" Content="{Binding ChatLabel}" AutomationProperties.AutomationId="DetailShowChat" />
+                                        </StackPanel>
+                                    </Border>
+                                    <Button Style="{StaticResource HeaderIcon}" ToolTip="{Binding Detail.OpenFolderText}" Command="{Binding OpenChatFolderCommand}"
+                                            AutomationProperties.AutomationId="DetailOpenFolder" AutomationProperties.Name="{Binding Detail.OpenFolderText}">
+                                        <materialDesign:PackIcon Kind="FolderOutline" Width="18" Height="18" />
+                                    </Button>
+                                    <Button Style="{StaticResource HeaderIcon}" ToolTip="{Binding Detail.OpenTerminalText}" Command="{Binding OpenChatTerminalCommand}"
+                                            AutomationProperties.AutomationId="DetailOpenTerminal" AutomationProperties.Name="{Binding Detail.OpenTerminalText}">
+                                        <materialDesign:PackIcon Kind="Console" Width="18" Height="18" />
+                                    </Button>
+                                </WrapPanel>
+                            </Grid>
+                        </views:TextAndActionsPanel>
                         <TextBlock Style="{StaticResource HeaderSub}" Text="{Binding ChatSubText}" AutomationProperties.AutomationId="DetailId" />
                     </StackPanel>
                 </Border>

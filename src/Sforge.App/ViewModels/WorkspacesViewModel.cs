@@ -78,6 +78,9 @@ public partial class WorkspacesViewModel : ObservableObject
     // Where the rows that show stand: their group and their place; empty when they take the places of the rule.
     private Dictionary<string, (string GroupKey, int Place)> _places = new(StringComparer.Ordinal);
 
+    // What every workspace says was read once: before that the rows have no order that is worth keeping.
+    private bool _isOrderKnown;
+
     private string? _groupId;
     private bool _isRefreshing;
 
@@ -562,6 +565,7 @@ public partial class WorkspacesViewModel : ObservableObject
         if (group?.Id != _groupId)
         {
             _groupId = group?.Id;
+            _isOrderKnown = false;
             _showsIdle.Clear();
             _countdowns?.Release();
             OnPropertyChanged(nameof(NewTaskHint));
@@ -592,7 +596,7 @@ public partial class WorkspacesViewModel : ObservableObject
         var rows = WithWaiting([.. WorkRows.Of(state).Select(r => Row(state, r, state.RepositoryPath, null)).OfType<LiveRow>()]);
         Repositories = [];
         ToggleAllText = null;
-        var standing = Stand(rows, hidesIdle: false);
+        var standing = Stand(rows, hidesIdle: false, state.Loaded && HasDetails(state));
         Groups = GroupsOf(standing.Shown, _ => 0);
         _liveCount = rows.Count;
         _liveLoading = state.RepositoryPath is not null && !state.Loaded;
@@ -600,7 +604,7 @@ public partial class WorkspacesViewModel : ObservableObject
         _liveError = state.Error is { } error ? _localizer.Format("workspaces.error", error) : null;
 
         // A list alone, without what each workspace says, would read as "nothing waits"; so would an agent that stopped.
-        NothingWaitingText = state.Loaded && rows.Count > 0 && !rows.Exists(AsksForMore) && state.Workspaces.All(w => state.Details.ContainsKey(w.Id))
+        NothingWaitingText = state.Loaded && rows.Count > 0 && !rows.Exists(AsksForMore) && HasDetails(state)
             ? _localizer.Get("workspaces.nothingWaiting")
             : null;
         RefreshText = state.Refreshing ? _localizer.Get("workspaces.refreshing")
@@ -615,7 +619,7 @@ public partial class WorkspacesViewModel : ObservableObject
             .Select(r => (Part: known.Find(p => RepositoryPaths.Same(p.Path, r.Repository))!, r.Row))
             .Where(r => r.Part.Shows(r.Row))
             .Select(r => Row(r.Part.State!, r.Row, r.Part.Path, r.Part.Key)).OfType<LiveRow>()]);
-        var standing = Stand(rows, hidesIdle: true);
+        var standing = Stand(rows, hidesIdle: true, parts.TrueForAll(p => !p.IsReading && (p.State is null || HasDetails(p.State))));
         Groups = GroupsOf(standing.Shown.FindAll(r => r.GroupKey == "waiting"), _ => 0);
         NothingWaitingText = !parts.Exists(p => p.IsReading) && rows.Count > 0 && !rows.Exists(AsksForMore) ? _localizer.Get("workspaces.nothingWaiting") : null;
         Repositories = [.. parts.Select(p => Section(p, rows.FindAll(r => IsOf(r, p)), standing.Shown.FindAll(r => IsOf(r, p) && r.GroupKey != "waiting")))];
@@ -632,21 +636,25 @@ public partial class WorkspacesViewModel : ObservableObject
 
     private static bool AsksForMore(LiveRow row) => row.View.IsWaiting || row.GroupKey is "waiting" or "paused";
 
+    private static bool HasDetails(HubState state) => state.Workspaces.All(w => state.Details.ContainsKey(w.Id));
+
     // Where the rows stand: by the group of their state, a new task before the others there. While the list is in use they
     // keep their group and their place, also when they begin to wait; new ones come after the others of their repository
     // (no-reorder-in-use, hold-details decisions).
-    private Standing Stand(List<LiveRow> rows, bool hidesIdle)
+    private Standing Stand(List<LiveRow> rows, bool hidesIdle, bool isRead)
     {
         var ruled = Ordered(rows, _ => 0);
         var hidden = hidesIdle ? rows.GroupBy(r => r.View.Repository ?? string.Empty, RepositoryPaths.Comparer).SelectMany(HiddenIdle).ToHashSet(StringComparer.Ordinal) : [];
         var shown = ruled.FindAll(r => !hidden.Contains(r.Key));
         var standing = shown;
-        if (IsListInUse && rows.Exists(r => _places.ContainsKey(r.Key)))
+        if (IsListInUse && _isOrderKnown && rows.Exists(r => _places.ContainsKey(r.Key)))
         {
             standing = Ordered(
                 [.. ruled.Where(r => _places.ContainsKey(r.Key) || !hidden.Contains(r.Key)).Select(r => r with { GroupKey = HeldGroup(r, rows) })],
                 r => _places.TryGetValue(r.Key, out var place) ? place.Place : int.MaxValue);
         }
+
+        _isOrderKnown |= isRead;
 
         // The sections do not stand in each other's order, so only a change inside one is a new order.
         HasNewOrder = !InPlaces(standing).SequenceEqual(InPlaces(shown));
@@ -681,7 +689,11 @@ public partial class WorkspacesViewModel : ObservableObject
         var groups = GroupsOf(shown, key => key == "idle" ? all.Count(r => r.GroupKey == key) - shown.Count(r => r.GroupKey == key) : 0);
         var hidden = all.Count(r => !r.View.IsWaiting) - shown.Count(r => !r.View.IsWaiting);
         var others = Join(CountText("paused"), CountText("running"), CountText("idle"));
-        var waiting = all.Count(r => r.View.IsWaiting) is > 0 and var count ? _localizer.Format("workspaces.waitingAbove", count) : null;
+        var held = shown.Count(r => r.View.IsWaiting);
+        var above = all.Count(r => r.View.IsWaiting) - held;
+        var waiting = Join(
+            above > 0 ? _localizer.Format("workspaces.waitingAbove", above) : null,
+            held > 0 ? _localizer.Format("workspaces.count.waiting", held) : null);
         var message = part.IsReading ? _localizer.Get("repo.reading")
             : part.IsUnreadable ? part.UnreadableText(_localizer)
             : all.Count == 0 ? _localizer.Get("workspaces.noWork")
