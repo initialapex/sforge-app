@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Sforge.App.Core.Groups;
+using Sforge.App.Core.Messages;
 using Sforge.App.Core.Permissions;
 
 namespace Sforge.App.Core.Chat;
@@ -129,18 +130,59 @@ internal sealed class ClaudeSession(
             throw new InvalidOperationException("The session is not running.");
         }
 
+        var content = await ImagesOfAsync(text, cancellationToken).ConfigureAwait(false);
+        content.Add(new JsonObject { ["type"] = "text", ["text"] = text });
         var line = new JsonObject
         {
             ["type"] = "user",
             ["message"] = new JsonObject
             {
                 ["role"] = "user",
-                ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = text }),
+                ["content"] = content,
             },
         }.ToJsonString();
 
         await WriteLineAsync(process, line, cancellationToken).ConfigureAwait(false);
     }
+
+    // The content of the pictures the message names (image-transport): claude drops a larger one that it only gets as an
+    // @ path, without an error. One that is gone or cannot be read is left out; its path is still in the text.
+    private static async Task<JsonArray> ImagesOfAsync(string text, CancellationToken cancellationToken)
+    {
+        var images = new JsonArray();
+        foreach (var image in MessageFormat.Parse(text).Attachments.Where(a => a.Kind == AttachmentKind.Image))
+        {
+            if (MediaTypeOf(image.Path) is not { } mediaType)
+            {
+                continue;
+            }
+
+            try
+            {
+                var bytes = await File.ReadAllBytesAsync(image.Path, cancellationToken).ConfigureAwait(false);
+                images.Add(new JsonObject
+                {
+                    ["type"] = "image",
+                    ["source"] = new JsonObject { ["type"] = "base64", ["media_type"] = mediaType, ["data"] = Convert.ToBase64String(bytes) },
+                });
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // The text goes without it.
+            }
+        }
+
+        return images;
+    }
+
+    private static string? MediaTypeOf(string path) => Path.GetExtension(path).ToLowerInvariant() switch
+    {
+        ".png" => "image/png",
+        ".jpg" or ".jpeg" => "image/jpeg",
+        ".gif" => "image/gif",
+        ".webp" => "image/webp",
+        _ => null,
+    };
 
     public async Task InterruptAsync(CancellationToken cancellationToken = default)
     {
