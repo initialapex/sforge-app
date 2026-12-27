@@ -54,6 +54,9 @@ public sealed partial class MessageBoxView : UserControl
     // The next change of the text comes from a key; a paste, or a text that the app puts there, opens no list.
     private bool _isTyping;
 
+    // What was typed ends with an @.
+    private bool _isAt;
+
     // An input method is at work: its keys and its unfinished text are its own.
     private bool _isComposing;
 
@@ -189,7 +192,7 @@ public sealed partial class MessageBoxView : UserControl
 
     private void OnTyped(object sender, TextCompositionEventArgs e)
     {
-        _isTyping = true;
+        (_isTyping, _isAt) = (true, e.Text.EndsWith('@'));
         if (_isComposing)
         {
             _isComposing = false;
@@ -214,7 +217,7 @@ public sealed partial class MessageBoxView : UserControl
         if (_isTyping)
         {
             _isTyping = false;
-            _box.Type(Input.Text, Input.CaretIndex);
+            _box.Type(Input.Text, Input.CaretIndex, _isAt);
         }
         else
         {
@@ -267,7 +270,7 @@ public sealed partial class MessageBoxView : UserControl
         }
         else if (e.Key is Key.Back or Key.Delete)
         {
-            _isTyping = true;
+            (_isTyping, _isAt) = (true, false);
         }
     }
 

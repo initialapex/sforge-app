@@ -313,14 +313,15 @@ public sealed partial class MessageBoxViewModel : ObservableObject
     }
 
     /// <summary>The developer typed: the list of files opens, follows or closes. Text set in any other way never opens it.</summary>
-    public void Type(string text, int caret)
+    /// <param name="isAt">True when an @ was typed for certain: the text alone cannot tell one over a selected @ from a deletion behind it.</param>
+    public void Type(string text, int caret, bool isAt = false)
     {
         ArgumentNullException.ThrowIfNull(text);
         var before = Text;
         _isFollowed = true;
         Text = text;
         _isFollowed = false;
-        _finder.Typed(before, text, Math.Clamp(caret, 0, text.Length));
+        _finder.Typed(before, text, Math.Clamp(caret, 0, text.Length), isAt);
     }
 
     /// <summary>The caret moved without typing; away from the mark that is being typed the list closes.</summary>

@@ -46,6 +46,35 @@ public sealed class MessageBoxViewTests
 
     [Fact]
     [Trait("AC", "mention.pick")]
+    public void AnAtTypedOverASelectedOne_OpensTheList_ButDeletingBehindOneDoesNot() => Alone(b => b.Mentions.Paths[A] = ["src/one.cs"], b =>
+    {
+        b.Click("NavChat");
+        var text = (TextBox)b.WaitFor("chat-composer");
+        b.Focus("chat-composer");
+        var mention = ((MessageBoxViewModel)text.DataContext).Mention;
+
+        b.Type("chat-composer", "@wt");
+        text.Select(1, 2);
+        ViewHost.Press(Key.Delete);
+        text.SelectedText = string.Empty;
+        ViewHost.Drain();
+        Assert.Equal("@", text.Text);
+        Assert.False(mention.IsOpen);
+
+        b.Type("chat-composer", "@wt");
+        text.SelectAll();
+        foreach (var typed in new[] { TextCompositionManager.PreviewTextInputEvent, TextCompositionManager.TextInputEvent })
+        {
+            text.RaiseEvent(new TextCompositionEventArgs(Keyboard.PrimaryDevice, new TextComposition(InputManager.Current, text, "@")) { RoutedEvent = typed });
+        }
+
+        ViewHost.Drain();
+        Assert.Equal("@", text.Text);
+        Assert.True(mention.IsOpen);
+    });
+
+    [Fact]
+    [Trait("AC", "mention.pick")]
     public void AfterTheFilesWereReadAgain_TheFirstRowIsSelected()
     {
         using var h = new BoxHarness();

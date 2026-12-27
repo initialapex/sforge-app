@@ -126,9 +126,9 @@ internal sealed class MentionFinder(MessageBoxServices services, IMessageBoxOwne
     public (int At, int End)? Token => _token;
 
     /// <summary>The developer typed; only an @ that he typed opens the list.</summary>
-    public void Typed(string before, string text, int caret)
+    public void Typed(string before, string text, int caret, bool isAt)
     {
-        if (IsNewAt(before, text, caret))
+        if (IsNewAt(before, text, caret, isAt))
         {
             _token = (caret - 1, caret);
             Read();
@@ -257,7 +257,7 @@ internal sealed class MentionFinder(MessageBoxServices services, IMessageBoxOwne
     }
 
     // True when the change put an @ in front of the caret, where a mark can begin: not in an e-mail address.
-    private static bool IsNewAt(string before, string text, int caret)
+    private static bool IsNewAt(string before, string text, int caret, bool isAt)
     {
         if (caret == 0 || text[caret - 1] != '@' || (caret > 1 && (char.IsAsciiLetterOrDigit(text[caret - 2]) || "._%+-".Contains(text[caret - 2], StringComparison.Ordinal))))
         {
@@ -269,7 +269,7 @@ internal sealed class MentionFinder(MessageBoxServices services, IMessageBoxOwne
             && before.StartsWith(head, StringComparison.Ordinal)
             && before.EndsWith(tail, StringComparison.Ordinal)
             // It stood there already, and what followed it was deleted.
-            && !before[head.Length..(before.Length - tail.Length)].StartsWith('@');
+            && (isAt || !before[head.Length..(before.Length - tail.Length)].StartsWith('@'));
     }
 
     // What to search for; null behind a blank, which ends a mark unless it is quoted, and behind the closing quote.
