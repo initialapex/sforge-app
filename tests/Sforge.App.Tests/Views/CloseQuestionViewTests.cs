@@ -144,6 +144,18 @@ public sealed class CloseQuestionViewTests
         Assert.Equal(BoxIn(view, files).Right, right, 0.5);
     });
 
+    [Fact]
+    public void EscapeOnAFile_TakesTheQuestionBack() => Show(1000, (_, view, id) =>
+    {
+        ((ListBox)Element(view, id("CloseFiles"))).Focus();
+        Press(Key.Down);
+        Assert.IsType<ListBoxItem>(Keyboard.FocusedElement);
+
+        Press(Key.Escape);
+
+        Assert.False(Has(view, id("CloseCancel")));
+    });
+
     [Theory]
     [InlineData("CloseDiscard")]
     [InlineData("CloseConfirm")]
