@@ -94,7 +94,32 @@ public sealed record SessionEnded(Guid SessionId, bool Stopped, int ExitCode, st
 /// <paramref name="Description"/> the Agent call's description, <paramref name="StartedAt"/> when it started, null when
 /// unknown (subagent-text decision).
 /// </summary>
-public sealed record RunningSubagent(string Id, string Name, string Description, DateTimeOffset? StartedAt);
+public sealed record RunningSubagent(string Id, string Name, string Description, DateTimeOffset? StartedAt)
+{
+    /// <summary>
+    /// The description of the background command that it ended its turn to wait for; claude wakes it when the command
+    /// ends. Null while it works (waiting-source decision).
+    /// </summary>
+    public string? WaitsFor { get; init; }
+}
+
+/// <summary>
+/// A command that the lead itself runs in the background: <paramref name="Id"/> is claude's task id,
+/// <paramref name="Description"/> the call's description (separate-command-list decision).
+/// </summary>
+public sealed record BackgroundCommand(string Id, string Description, DateTimeOffset? StartedAt);
+
+/// <summary>
+/// The lead's own background commands changed; <paramref name="Running"/> is the whole list, oldest first
+/// (separate-command-list decision). A command that ended stays in it until claude goes on (lead-command-end decision).
+/// </summary>
+public sealed record BackgroundCommandsChanged(Guid SessionId, IReadOnlyList<BackgroundCommand> Running) : ChatEvent(SessionId)
+{
+    public bool Equals(BackgroundCommandsChanged? other) =>
+        other is not null && SessionId == other.SessionId && Running.SequenceEqual(other.Running);
+
+    public override int GetHashCode() => HashCode.Combine(SessionId, Running.Count);
+}
 
 /// <summary>
 /// The session's running background subagents changed; <paramref name="Running"/> is the whole list, oldest first, and

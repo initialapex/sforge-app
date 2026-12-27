@@ -15,6 +15,12 @@ public sealed record WorkspaceStatus(SessionActivity Activity, bool IsTerminal, 
     /// </summary>
     public IReadOnlyList<RunningSubagent> Subagents { get; init; } = [];
 
+    /// <summary>
+    /// The lead's own background commands that make the workspace <see cref="SessionActivity.Working"/> while its agent
+    /// itself is idle, oldest first; empty otherwise (endless-command decision).
+    /// </summary>
+    public IReadOnlyList<BackgroundCommand> Commands { get; init; } = [];
+
     /// <summary>The app's chat of another workspace whose state this is, while it works here; null otherwise (visiting-agent-label).</summary>
     public Guid? VisitorId { get; init; }
 

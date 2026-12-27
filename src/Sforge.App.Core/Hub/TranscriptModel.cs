@@ -116,6 +116,9 @@ public sealed record Transcript(
     /// <summary>The background subagents of its claude that still run, oldest first (stream-lines decision).</summary>
     public ImmutableList<RunningSubagent> Subagents { get; init; } = [];
 
+    /// <summary>The background commands of its lead that still run, oldest first (separate-command-list decision).</summary>
+    public ImmutableList<BackgroundCommand> Commands { get; init; } = [];
+
     /// <summary>How its last turn ended, until the next message or 不用處理; null when it did not end by itself (paused-state decision).</summary>
     public AgentPause? Pause { get; init; }
 
