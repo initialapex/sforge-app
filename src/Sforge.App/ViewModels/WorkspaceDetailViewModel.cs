@@ -1610,8 +1610,10 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
                 return (BannerState.Waiting, _localizer.Get("wsSummary.now.undelivered"), false,
                     ("wsSummary.now.goToChecks", DetailTab.Checks, null, null));
             case AttentionRule.Working:
-                // The agent itself is idle while its background subagents work (banner-layout decision).
-                var text = status.Subagents.Count > 0 ? _localizer.Get("wsSummary.now.subagent") : null;
+                // The agent itself is idle while its background subagents work or background commands run (banner-layout,
+                // waiting-text decisions).
+                var text = ConversationText.Waits(status.Subagents, status.Commands, _localizer)
+                    ?? (status.Subagents.Count > 0 ? _localizer.Get("wsSummary.now.subagent") : null);
                 return status.IsTerminal
                     ? (BannerState.Running, text ?? _localizer.Get("wsSummary.now.running"), true, null)
                     : (BannerState.Running,

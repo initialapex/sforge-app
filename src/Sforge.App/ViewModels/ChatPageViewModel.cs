@@ -61,7 +61,7 @@ public sealed class ChatPageViewModel : ConversationPageClient
             return new HeaderView(null, null, "none", Localizer.Get("chat.state.none"), false, null, prompt, SelectedKey(state), new ChatPageView(IsNew: true, IsChat: true));
         }
 
-        // The agent itself, not its background subagents: a message reaches an agent that waits for them.
+        // The agent itself, not its background subagents or commands: a message reaches an agent that waits for them.
         var session = state.Sessions.FirstOrDefault(s => s.SessionId == row.SessionId);
         var atWork = session is not null
             && WorkspaceSessions.TurnActivityOf(state, session) is SessionActivity.Working or SessionActivity.Waiting;

@@ -262,24 +262,31 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
 
     /// <summary>
     /// The typing line while the session's agent has no turn of its own but background subagents run (typing-subagent
-    /// decision): the oldest one by the name the workspace banner shows, and how many more run. Null otherwise, which
-    /// is the page's default, agent 正在工作….
+    /// decision): the oldest one that works, by the name the workspace banner shows, and how many more work; when none
+    /// works, who waits for which background command (waiting-text decision). Null otherwise, which is the page's
+    /// default, agent 正在工作….
     /// </summary>
     protected string? TypingText(HubState state, AgentSessionInfo? session)
     {
         ArgumentNullException.ThrowIfNull(state);
         if (session is null
             || WorkspaceSessions.TurnActivityOf(state, session) != SessionActivity.Idle
-            || state.Transcripts.GetValueOrDefault(session.SessionId)?.Subagents is not { Count: > 0 } running)
+            || state.Transcripts.GetValueOrDefault(session.SessionId) is not { } transcript)
         {
             return null;
         }
 
-        var oldest = running[0];
+        var working = transcript.Subagents.FindAll(s => s.WaitsFor is null);
+        if (working.IsEmpty)
+        {
+            return ConversationText.Waits(transcript.Subagents, transcript.Commands, Localizer);
+        }
+
+        var oldest = working[0];
         var name = ConversationText.SubagentName(oldest);
-        return running.Count == 1
+        return working.Count == 1
             ? Localizer.Format("chat.typing.subagent", name, oldest.Description)
-            : Localizer.Format("chat.typing.subagentMore", name, oldest.Description, running.Count - 1);
+            : Localizer.Format("chat.typing.subagentMore", name, oldest.Description, working.Count - 1);
     }
 
     /// <summary>

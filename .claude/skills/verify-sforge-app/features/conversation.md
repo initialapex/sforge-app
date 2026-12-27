@@ -40,12 +40,16 @@ become entries: they are the steps of the Agent call that started it, and its ex
 call's own output (a tool as "<name> <argument> · 完成/失敗/執行中", a text as its first line); a step under an unknown
 call is dropped. events.jsonl keeps the parent (`parentToolUseId`), so a restore folds the same way; sessions recorded
 before that show the subagent's steps as entries. A background Agent call reads 執行中 from its launch, also after 這一輪結束, until the
-subagent's task_notification: 完成 when it completed, 失敗 when it failed, was stopped or killed, or claude ended first.
+subagent's task_notification: 完成 when it completed, 失敗 when it failed, was stopped or killed, or claude ended first. A
+notification of a subagent that only waits for its background command does not end it ([detail.md](detail.md),
+background-wait). The lead's own background command reads 執行中 until it ends in the same way, and so does a SendMessage call
+that woke a finished subagent.
 The turn claude runs for that notification without a model call (`num_turns` 0) adds no 這一輪結束, so the follow-up
 text has one. events.jsonl keeps the launch (`background`), the end (`subagentEnded`) and the empty turn (`empty`);
 sessions recorded before that show the row 完成 at launch and both turn lines. While the agent has no turn of its own but a background subagent
 runs (header 執行中), the typing line reads "subagent 正在工作：<name> - <description>" (oldest one, "（另 N 個）" for
-more; the name as the workspace banner shows it), otherwise "agent 正在工作…". The 對話 page does the same.
+more; the name as the workspace banner shows it); when only waits for background commands are left, it reads as the banner
+does ("<name> 在等背景指令：<description>"); otherwise "agent 正在工作…". The 對話 page does the same.
 
 The page (`src/Sforge.App.Web/chat`) draws what C# sends. Agent text is markdown without raw HTML or images, cleaned by
 DOMPurify; a link opens in the browser.

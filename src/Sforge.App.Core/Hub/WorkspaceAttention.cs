@@ -167,7 +167,8 @@ public sealed record WorkspaceAttention(AttentionRule Rule, WorkspaceStatus Stat
             ? [.. req.Open.Select(o => o.Name).Where(sent.Answers.ContainsKey)]
             : [];
 
-    // Its turn runs, also while a prompt waits in it, or its background subagents do.
+    // Its turn runs, also while a prompt waits in it, or its background subagents do. Not its own background commands: an
+    // answer it did not take must show again, also while a server that never ends runs (sent-answers decision).
     private static bool IsAtWork(HubState state, AgentSessionInfo? session) =>
         session is not null && state.Transcripts.GetValueOrDefault(session.SessionId) is { TurnRunning: true } or { Subagents.Count: > 0 };
 
