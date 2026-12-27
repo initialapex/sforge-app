@@ -39,15 +39,6 @@ public sealed partial class QuestionItemViewModel : AgentCardViewModel
     // Per question, the last pick of this card that the hub has not told yet: what it tells before that is older.
     private readonly QuestionPick?[] _untold;
 
-    // The last pick of this card until its countdown shows: the hub may take it only after the press has returned.
-    private QuestionPick? _picked;
-
-    // The countdown that runs is of a pick of this card.
-    private bool _countsHere;
-
-    // This card sent its answers: the prompt goes once the hub has heard of it, which other changes may come before.
-    private bool _isSent;
-
     /// <summary>
     /// A PR / MR card adds 開啟 PR (via <paramref name="links"/>) and the auto-answer line. One single-select question
     /// sends its pick after the countdown (one-click), and a Merge card confirms option 1 with 確定合併到 the base of <paramref name="merge"/>, naming the merge of its branch
@@ -140,9 +131,6 @@ public sealed partial class QuestionItemViewModel : AgentCardViewModel
     /// <summary>送出回答.</summary>
     public string SendLabel { get; }
 
-    /// <summary>True once an answer goes out from this card: it was sent, or it counts down.</summary>
-    internal bool IsAnsweredHere => _isSent || _countsHere;
-
     public IReadOnlyList<QuestionCardViewModel> Cards { get; }
 
     /// <summary>The PR, MR or Merge card the prompt is; null for any other question.</summary>
@@ -204,7 +192,7 @@ public sealed partial class QuestionItemViewModel : AgentCardViewModel
     {
         if (IsConfirming)
         {
-            Send();
+            _desk.Send(RequestId);
         }
     }
 
@@ -247,11 +235,7 @@ public sealed partial class QuestionItemViewModel : AgentCardViewModel
 
     // The item leaves once the hub resolves the request; a send that failed is in the draft, which Sync shows.
     [RelayCommand(CanExecute = nameof(CanSend))]
-    private void Send()
-    {
-        _isSent = true;
-        _isSent = _desk.Send(RequestId);
-    }
+    private void Send() => _desk.Send(RequestId);
 
     /// <summary>Shows the draft that the hub has now, and what became of its countdown and its send.</summary>
     /// <returns>True when the options moved without the developer: the text before the question was completed only now.</returns>
@@ -268,9 +252,6 @@ public sealed partial class QuestionItemViewModel : AgentCardViewModel
         var backgrounds = Cards.Select(c => c.BackgroundText).ToList();
         var background = Cards.Any(c => c.Content.Cause is null) ? QuestionBackground.Of(state, _sessionId, RequestId) : null;
         Countdown = _countdowns.Of(state, RequestId, "DetailQuestionCountdown");
-        var isPickOfHere = Countdown is not null && _picked is not null && draft!.Picks[0] == _picked;
-        _countsHere = Countdown is not null && (_countsHere || isPickOfHere);
-        _picked = isPickOfHere ? null : _picked;
         foreach (var (card, index) in Cards.Select((c, i) => (c, i)))
         {
             var told = draft?.Picks[index] ?? QuestionPick.None;
@@ -304,7 +285,6 @@ public sealed partial class QuestionItemViewModel : AgentCardViewModel
     // The hub's answer comes back through the page; a pick that it did not take is taken back here.
     private void Pick(int question, QuestionPick pick)
     {
-        _picked = pick;
         _untold[question] = _desk.Pick(RequestId, question, pick);
         Sync(_hub.State);
     }

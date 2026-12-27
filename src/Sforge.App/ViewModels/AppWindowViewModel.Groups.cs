@@ -86,20 +86,27 @@ public partial class AppWindowViewModel
     private bool CanSwitchToPlace(int place) => IsShellVisible && Group is { } group && place >= 1 && place <= group.Folders.Count;
 
     /// <summary>
-    /// F8, 下一件等你: on the detail page the next matter opens, in its repository; on the workspace list the focus goes
-    /// to the next row that waits, which stays collapsed (next-key, f8-on-lists decisions).
+    /// F8, 下一件等你: opens the next thing that waits, in its repository, from the workspace or the chat that shows; from
+    /// every other page the first one (next-key decision).
     /// </summary>
     [RelayCommand]
     private void NextWaiting()
     {
-        switch (Shell.CurrentViewModel)
+        if (!IsShellVisible || groups is not { Detail: { } detail })
         {
-            case WorkspacesViewModel workspaces:
-                workspaces.InPlace?.RequestNext();
-                break;
-            case WorkspaceDetailViewModel detail when IsShellVisible:
-                detail.OpenNextCommand.Execute(null);
-                break;
+            return;
+        }
+
+        if (Shell.CurrentViewModel == detail)
+        {
+            detail.OpenNextCommand.Execute(null);
+            return;
+        }
+
+        var at = Shell.CurrentViewModel is ChatsViewModel { Selected.SessionId: { } session } ? new WaitAddress(RepositoryPath ?? string.Empty, null, session) : null;
+        if (groups.Workspaces?.Waiting?.NextFrom(at, null) is { } next)
+        {
+            _ = OpenNextAsync(detail, next.Target);
         }
     }
 
@@ -365,7 +372,7 @@ public partial class AppWindowViewModel
         }
 
         _detailHooked = true;
-        detail.List = groups.Workspaces?.InPlace;
+        detail.List = groups.Workspaces?.Waiting;
         detail.OpenRequested += (_, target) => _ = OpenNextAsync(detail, target);
     }
 

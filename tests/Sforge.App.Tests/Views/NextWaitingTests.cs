@@ -1,9 +1,10 @@
+using Sforge.App.Core.Permissions;
 using Sforge.App.Tests.Fakes;
 using static Sforge.App.Tests.Fakes.OneListHarness;
 
 namespace Sforge.App.Tests.Views;
 
-/// <summary>下一件等你 on the detail page, and F8 on the lists: nothing moves until it is pressed (next-waiting, f8-on-lists decisions).</summary>
+/// <summary>下一件等你 on the detail page, and F8 on every page: nothing moves until it is pressed (next-waiting decision).</summary>
 [Collection(nameof(KeyboardFocusCollection))]
 public sealed class NextWaitingTests
 {
@@ -112,13 +113,68 @@ public sealed class NextWaitingTests
 
     [Fact]
     [Trait("AC", "next-waiting.lists")]
-    public void F8_GoesThroughTheRowsThatWait() => PagesBench.Run(TwoOfThree, b =>
+    public void F8_GoesThroughWhatWaits() => PagesBench.Run(TwoOfThree, b =>
     {
-        const string row = "WorkspaceToggle-";
-        b.Focus(row + "app-a1");
         b.Next();
-        Assert.Equal(row + "tools-b1", ViewHost.Focused);
+        PagesBench.Until(() => b.Shows("DetailPermission-p1"), "The first row that waits");
         b.Next();
-        Assert.Equal(row + "app-a1", ViewHost.Focused);
+        PagesBench.Until(() => b.Shows("DetailPermission-p2"), "The next one, of another repository");
+        Assert.Equal(B, b.H.Window.RepositoryPath);
+        b.Next();
+        PagesBench.Until(() => b.Shows("DetailPermission-p1"), "The first one again");
+    });
+
+    [Theory]
+    [Trait("AC", "next-waiting.lists")]
+    [InlineData("NavChat")]
+    [InlineData("NavIssues")]
+    public void F8_OpensWhatWaits_FromTheOtherPages(string page) => PagesBench.Run(TwoOfThree, b =>
+    {
+        b.H.Shell.Show(page);
+        ViewHost.Drain();
+
+        b.Next();
+
+        PagesBench.Until(() => b.Shows("DetailPermission-p1"), "The first row that waits");
+    });
+
+    [Fact]
+    [Trait("AC", "next-waiting.lists")]
+    public void F8_OpensAChatThatWaits_AfterTheRows_AndGoesOnFromIt()
+    {
+        var chat = Guid.Empty;
+        PagesBench.Run(
+            b =>
+            {
+                chat = b.H.Chat(B, "A question");
+                b.Prompt(InboxHub.Ask(chat, "p", "dotnet test", PermissionRisk.Normal));
+                b.H.Put(A, new Shop("a1"));
+                b.AskCommand(A, "a1", "p1");
+            },
+            b =>
+            {
+                b.Next();
+                PagesBench.Until(() => b.Shows("DetailPermission-p1"), "The row");
+                Assert.Contains("A question", b.Text(NextButton), StringComparison.Ordinal);
+                b.Next();
+                PagesBench.Until(() => ReferenceEquals(b.H.Shell.CurrentViewModel, b.H.Chats) && b.H.Chats.Selected?.SessionId == chat, "The chat");
+                b.Next();
+                PagesBench.Until(() => b.Shows("DetailPermission-p1"), "The row again");
+            });
+    }
+
+    [Theory]
+    [Trait("AC", "next-waiting.lists")]
+    [InlineData("NavWorkspaces")]
+    [InlineData("NavChat")]
+    public void F8_WithNothingThatWaits_LeavesThePage(string page) => PagesBench.Run(b => b.H.Put(A, new Shop("a1")), b =>
+    {
+        b.H.Shell.Show(page);
+        ViewHost.Drain();
+        var shown = b.H.Shell.CurrentViewModel;
+
+        b.Next();
+
+        Assert.Same(shown, b.H.Shell.CurrentViewModel);
     });
 }

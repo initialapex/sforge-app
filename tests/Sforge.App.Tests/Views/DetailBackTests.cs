@@ -51,7 +51,7 @@ public sealed class DetailBackTests
 
             Assert.Same(b.H.Workspaces, b.H.Shell.CurrentViewModel);
             Assert.Equal(offset, b.Scroller.VerticalOffset, 1.0);
-            Assert.Equal("WorkspaceToggle-tools-b10", ViewHost.Focused);
+            Assert.Equal("WorkspaceSurface-tools-b10", ViewHost.Focused);
         },
         height: 500);
 
@@ -71,7 +71,7 @@ public sealed class DetailBackTests
 
             Assert.Same(b.H.Workspaces, b.H.Shell.CurrentViewModel);
             Assert.Equal(offset, b.Scroller.VerticalOffset, 1.0);
-            Assert.Equal("WorkspaceToggle-tools-b13", ViewHost.Focused);
+            Assert.Equal("WorkspaceSurface-tools-b13", ViewHost.Focused);
         },
         height: 500);
 
@@ -97,7 +97,7 @@ public sealed class DetailBackTests
             b.Click(Back);
 
             Assert.Same(b.H.Workspaces, b.H.Shell.CurrentViewModel);
-            Assert.Equal("WorkspaceToggle-tools-b3", ViewHost.Focused);
+            Assert.Equal("WorkspaceSurface-tools-b3", ViewHost.Focused);
         });
 
     [Fact]

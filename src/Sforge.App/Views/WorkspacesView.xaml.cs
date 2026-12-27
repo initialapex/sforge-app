@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -18,13 +19,65 @@ public partial class WorkspacesView : UserControl
     // overwrite it.
     private bool _restored;
 
-    private readonly InPlaceUse<WorkspacesViewModel> _inPlace;
-
     public WorkspacesView()
     {
         InitializeComponent();
         ListUse<WorkspacesViewModel>.Follow(LiveList, (page, isInUse) => page.IsListInUse = isInUse);
-        _inPlace = InPlaceUse<WorkspacesViewModel>.Follow(LiveList, page => page.InPlace, FocusButton);
+        LiveList.AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler(OnRowPressed), handledEventsToo: true);
+        LiveList.AddHandler(Mouse.PreviewMouseDownEvent, new MouseButtonEventHandler(OnRowPressed), handledEventsToo: true);
+        LiveList.IsVisibleChanged += (_, e) =>
+        {
+            if (e.NewValue is true)
+            {
+                Waiting?.Refresh();
+            }
+        };
+    }
+
+    private WaitingRows? Waiting => (DataContext as WorkspacesViewModel)?.Waiting;
+
+    // Before what the press does: it may open the page of the row, and 返回 comes back to it.
+    private void OnRowPressed(object sender, RoutedEventArgs e)
+    {
+        for (var at = e.OriginalSource as DependencyObject; at is not null; at = at is Visual ? VisualTreeHelper.GetParent(at) : LogicalTreeHelper.GetParent(at))
+        {
+            if (at is FrameworkElement { DataContext: IListRow row })
+            {
+                if (row is WorkspaceRowViewModel or PendingRowViewModel)
+                {
+                    Waiting?.Press(row.AutomationId, Scroller.VerticalOffset);
+                }
+
+                return;
+            }
+        }
+    }
+
+    // After 返回 the list stands as the developer left it, with the focus on the same row or the one in its place
+    // (back-to-origin decision). False when the page opens as always.
+    private bool Restore()
+    {
+        if (Waiting?.TakeReturn() is not var (button, offset))
+        {
+            return false;
+        }
+
+        LiveList.UpdateLayout();
+        if (!FocusButton(button))
+        {
+            return false;
+        }
+
+        // The focus scrolls to all of the row, of which only a part may have been in view.
+        Scroller.ScrollToVerticalOffset(offset);
+        Scroller.UpdateLayout();
+        if (Keyboard.FocusedElement is FrameworkElement row
+            && row.TranslatePoint(default, Scroller).Y is var top && (top + row.ActualHeight <= 0 || top >= Scroller.ViewportHeight))
+        {
+            row.BringIntoView();
+        }
+
+        return true;
     }
 
     // Ctrl+F moves to the search box of 已結束 (finished-search); 進行中 has none.
@@ -121,7 +174,7 @@ public partial class WorkspacesView : UserControl
             // After layout: a control that has just become visible cannot take the focus yet.
             NewTaskBox.Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
             {
-                if (!_inPlace.Restore())
+                if (!Restore())
                 {
                     NewTaskBox.Focus();
                 }

@@ -160,7 +160,7 @@ public partial class MainViewModel : ObservableObject
             // Going on to the next matter keeps the page, and with it where the developer came from.
             if (!ReferenceEquals(oldValue, newValue))
             {
-                newDetail.Origin = (oldValue as WorkspacesViewModel)?.InPlace?.LeftFor(newDetail.Address);
+                newDetail.Origin = (oldValue as WorkspacesViewModel)?.Waiting?.LeftFor(newDetail.Address);
             }
 
             newDetail.PropertyChanged += OnDetailChanged;

@@ -55,7 +55,7 @@ public sealed class RowTextTests
         {
             host.View.Width = width;
             ViewHost.Drain();
-            return host["WorkspaceToggle-app-asks"].ActualHeight;
+            return host["WorkspaceSurface-app-asks"].ActualHeight;
         }
     });
 
@@ -78,7 +78,7 @@ public sealed class RowTextTests
     private static void Run(AppLocale locale, Action<OneListHarness, Localizer, WaitDesk> test) => AppResources.Run(() =>
     {
         ViewLoadTests.EnsureAppResources();
-        using var h = new OneListHarness(isInPlace: true);
+        using var h = new OneListHarness(hasPages: true);
         var open = h.OpenGroupAsync();
         Assert.True(open.IsCompleted);
         h.Put(A, new Shop("fails"), new Shop("stops"), new Shop("asks"), new Shop("closes", "pr") { Merged = true });
@@ -92,7 +92,7 @@ public sealed class RowTextTests
         h.AskPermission(several);
         h.Hub.Apply(new PermissionRequested(InboxHub.Ask(several, "p-more", "dotnet build", PermissionRisk.Normal), Now));
         var localizer = new Localizer(locale);
-        test(h, localizer, new WaitDesk(h.Hub, h.Sessions, h.Talks, h.Desk, h.Folders, localizer, h.Time, h.Checks, h.Reviews, new FakeLinkOpener(), h.Clipboard));
+        test(h, localizer, new WaitDesk(h.Hub, h.Sessions, h.Talks, h.Desk, h.Folders, localizer, h.Time, h.Checks, new FakeLinkOpener(), h.Clipboard));
     });
 
     private static bool IsCut(TextBlock text)

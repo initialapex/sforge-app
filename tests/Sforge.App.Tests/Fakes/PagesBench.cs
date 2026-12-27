@@ -28,7 +28,7 @@ public sealed class PagesBench : IDisposable
         _host = new ViewHost(page, height: height);
     }
 
-    public OneListHarness H { get; } = new(isInPlace: true);
+    public OneListHarness H { get; } = new(hasPages: true);
 
     public ForgeHub Hub => H.Hub;
 

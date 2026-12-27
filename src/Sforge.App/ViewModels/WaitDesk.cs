@@ -1,20 +1,19 @@
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Localization;
 using Sforge.App.Core.Permissions;
-using Sforge.App.Core.Review;
 using Sforge.App.Services;
 
 namespace Sforge.App.ViewModels;
 
 /// <summary>
 /// Where something waits: a workspace of a repository, or a session of it without a workspace. Two repositories may hold a
-/// workspace with the same id, so every action in place names all of it (action-address decision).
+/// workspace with the same id, so every action names all of it (action-address decision).
 /// </summary>
 public sealed record WaitAddress(string Repository, string? WorkspaceId, Guid? SessionId = null);
 
 /// <summary>
-/// What waits in every workspace, and in every session without one, and the card that shows it: the one source of the
-/// detail page and of the rows that expand in place (shared-source decision). It never changes the current repository.
+/// What waits in every workspace, and in every session without one: the one source of the detail page and of the rows that
+/// open it (shared-source decision). It never changes the current repository.
 /// </summary>
 /// <remarks>Each screen has a <see cref="WaitPlace"/> of its own; what the developer has begun is kept in the hub and here.</remarks>
 public sealed class WaitDesk
@@ -29,7 +28,6 @@ public sealed class WaitDesk
     /// <param name="conversations">Takes the answers to the Open entries and the replies to an agent that stopped.</param>
     /// <param name="questions">Answers the questions; null without <paramref name="sessions"/>.</param>
     /// <param name="checks">The manual checks; null shows none.</param>
-    /// <param name="reviews">The line comments of the 規格 tab, which an answer in place does not send (decision-send decision).</param>
     public WaitDesk(
         ForgeHub hub,
         IAgentSessions? sessions,
@@ -39,7 +37,6 @@ public sealed class WaitDesk
         Localizer localizer,
         TimeProvider time,
         ManualCheckDesk? checks = null,
-        IReviewStore? reviews = null,
         ILinkOpener? links = null,
         IClipboardService? clipboard = null)
     {
@@ -53,7 +50,6 @@ public sealed class WaitDesk
         Localizer = localizer;
         Time = time;
         Checks = checks;
-        Reviews = reviews;
         Links = links;
         Clipboard = clipboard;
     }
@@ -77,8 +73,6 @@ public sealed class WaitDesk
 
     internal ManualCheckDesk? Checks { get; }
 
-    internal IReviewStore? Reviews { get; }
-
     internal ILinkOpener? Links { get; }
 
     internal IClipboardService? Clipboard { get; }
@@ -97,7 +91,7 @@ public sealed class WaitDesk
         var prompt = home.State is { } state && SessionAt(state, workspaceId, sessionId) is { } session
             ? state.Permissions.FirstOrDefault(p => p.Ask.RequestId == requestId && p.Ask.SessionId == session.SessionId)
             : null;
-        var error = prompt is null ? Localizer.Get("inPlace.notHere")
+        var error = prompt is null ? Localizer.Get("ask.notHere")
             : (prompt.Ask.Questions is null ? Sessions?.AnswerPermission(requestId, answer) : Questions?.Answer(requestId, answer)) == true ? null
             : Localizer.Get("ask.notReceived");
 
@@ -168,10 +162,6 @@ public sealed class WaitDesk
     internal static AgentSessionInfo? SessionAt(HubState state, string? workspaceId, Guid? sessionId) =>
         workspaceId is not null ? WorkspaceSessions.Find(state, workspaceId) : state.Sessions.FirstOrDefault(s => s.SessionId == sessionId);
 
-    /// <summary>Why the last message did not reach the agent.</summary>
-    internal string ReasonAt(RepositoryHome home, string? id) =>
-        id is null ? Localizer.Get("inbox.send.noAnswer") : DecisionGroupViewModel.FailureReason(home, id, Localizer);
-
     /// <summary>無法送出：… when the agent did not get the message; null when it did.</summary>
     internal async Task<string?> SendAsync(RepositoryHome home, string id, string text) =>
         await DeliverAsync(home, id, text).ConfigureAwait(true) is { } reason ? Localizer.Format("inbox.send.error", reason) : null;
@@ -181,12 +171,6 @@ public sealed class WaitDesk
         Conversations is not null && await Conversations.SendAsync(home.Repository, id, text).ConfigureAwait(true)
             ? null
             : DecisionGroupViewModel.FailureReason(home, id, Localizer);
-
-    /// <summary>The same as <see cref="SendAsync"/> to a session without a workspace.</summary>
-    internal async Task<string?> SendAsync(Guid sessionId, string text) =>
-        Conversations is not null && await Conversations.SendToSessionAsync(sessionId, text).ConfigureAwait(true)
-            ? null
-            : Localizer.Format("inbox.send.error", Localizer.Get("inbox.send.noAnswer"));
 
     /// <summary>send-beside-terminal: the question before a message starts a second agent; null when none works there.</summary>
     internal string? OtherAgentQuestion(RepositoryHome home, string? id) =>

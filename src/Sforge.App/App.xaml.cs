@@ -488,7 +488,7 @@ public partial class App : Application
         services.AddSingleton<ICheckHandoffStore, CheckHandoffStore>();
         services.AddSingleton<ICheckEvidence, CheckEvidence>();
         services.AddSingleton<ManualCheckDesk>();
-        // What waits, for every screen that handles it: the detail page and the rows of the two lists (shared-source).
+        // What waits: the detail page handles it, and the rows of the workspaces say what was begun there (shared-source).
         services.AddSingleton(sp => new WaitDesk(
             sp.GetRequiredService<ForgeHub>(),
             sp.GetRequiredService<IAgentSessions>(),
@@ -498,7 +498,6 @@ public partial class App : Application
             sp.GetRequiredService<Localizer>(),
             sp.GetRequiredService<TimeProvider>(),
             sp.GetRequiredService<ManualCheckDesk>(),
-            sp.GetRequiredService<IReviewStore>(),
             sp.GetRequiredService<ILinkOpener>(),
             sp.GetRequiredService<IClipboardService>()));
         // The 草圖 tab's sketches (.sforge/sketches), their PNG, and the capture of the mockup on screen (handoff-format,

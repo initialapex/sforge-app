@@ -126,7 +126,7 @@ public sealed class DetailRouteTests
     {
         b.Open("WorkspaceOpen-app-a3");
         b.Click("DetailBack");
-        Assert.Equal("WorkspaceToggle-app-a3", ViewHost.Focused);
+        Assert.Equal("WorkspaceSurface-app-a3", ViewHost.Focused);
 
         b.H.Shell.Show("NavChat");
         ViewHost.Drain();

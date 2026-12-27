@@ -174,8 +174,8 @@ public sealed class OneListHarness : IDisposable
     private readonly ThemeService _theme = new(new FakeWindowsThemeSource(appsUseLightTheme: true), new NullThemeApplier());
 
     /// <param name="files">The files of an earlier run of the app; null for a new computer.</param>
-    /// <param name="isInPlace">True for the cards in the rows: <see cref="Talks"/> takes the messages, and an answer resolves its prompt.</param>
-    public OneListHarness(FakeFileSystem? files = null, bool isInPlace = false)
+    /// <param name="hasPages">True for the pages of the rows: <see cref="Talks"/> takes the messages, and an answer resolves its prompt.</param>
+    public OneListHarness(FakeFileSystem? files = null, bool hasPages = false)
     {
         Files = files ?? new FakeFileSystem();
         foreach (var folder in (string[])[A, B, C])
@@ -199,11 +199,11 @@ public sealed class OneListHarness : IDisposable
             new SilentPermissions(),
             Time);
         Desk = new QuestionDesk(Hub, Sessions, Time, run => run());
-        IConversations talks = isInPlace ? Talks : Agents;
+        IConversations talks = hasPages ? Talks : Agents;
         Checks = new ManualCheckDesk(
             Hub, new FakeWorkspaceDetailSource(), Recorder, Handoffs, new FakeCheckEvidence(), Talks, new RecordingFileOpener(), Folders, Clipboard, Localizer, Time);
-        Waits = isInPlace ? new WaitDesk(Hub, Sessions, Talks, Desk, Folders, Localizer, Time, Checks, Reviews, new FakeLinkOpener(), Clipboard) : null;
-        if (isInPlace)
+        Waits = hasPages ? new WaitDesk(Hub, Sessions, Talks, Desk, Folders, Localizer, Time, Checks, new FakeLinkOpener(), Clipboard) : null;
+        if (hasPages)
         {
             Sessions.OnAnswer = (id, answer) => Hub.Apply(new PermissionResolved(id, Time.GetUtcNow()) { Answer = answer });
 
@@ -222,8 +222,8 @@ public sealed class OneListHarness : IDisposable
         var issues = new FakeIssueSource();
         Detail = new WorkspaceDetailViewModel(
             Hub, new FakeWorkspaceDetailSource(), navigation, Folders, new FakeTerminalLauncher(), Localizer, Time, Panel, null,
-            talks, new FakeNotifications(), null, Archives, null, null, isInPlace ? Reviews : null, Sessions, closer: Closer,
-            checkDesk: isInPlace ? Checks : null, desk: Desk, clipboard: isInPlace ? Clipboard : null, waits: Waits, groups: isInPlace ? Open : null);
+            talks, new FakeNotifications(), null, Archives, null, null, hasPages ? Reviews : null, Sessions, closer: Closer,
+            checkDesk: hasPages ? Checks : null, desk: Desk, clipboard: hasPages ? Clipboard : null, waits: Waits, groups: hasPages ? Open : null);
         Workspaces = new WorkspacesViewModel(
             Hub, new FakeWorkspaceSource(), Localizer, Time, Detail, Panel, Archives, new FakeLinkOpener(), Agents, Sessions,
             new FakeClaudeAvailability(isAvailable: true), Open, Closer, new CollapsedRepositories(Data, Files), Files, folders: Folders, desk: Desk, waits: Waits);
@@ -259,7 +259,7 @@ public sealed class OneListHarness : IDisposable
                 Status,
                 new OpenTargets(Shell, Detail, Chats, Panel),
                 Workspaces,
-                isInPlace ? Detail : null));
+                hasPages ? Detail : null));
     }
 
     private readonly Dictionary<string, Shop[]> _shops = new(StringComparer.OrdinalIgnoreCase);
@@ -289,7 +289,7 @@ public sealed class OneListHarness : IDisposable
     /// <summary>Answers the questions of every page.</summary>
     public QuestionDesk Desk { get; }
 
-    /// <summary>What the cards in the rows, and the detail page beside them, send to the agents.</summary>
+    /// <summary>What the detail page sends to the agents.</summary>
     public FakeConversations Talks { get; } = new();
 
     public FakeCheckRecorder Recorder { get; } = new();
@@ -302,7 +302,7 @@ public sealed class OneListHarness : IDisposable
 
     public ManualCheckDesk Checks { get; }
 
-    /// <summary>What waits, for the rows and the detail page; null unless the cards show in the rows.</summary>
+    /// <summary>What waits, for the rows and the detail page; null unless the pages of the rows show.</summary>
     public WaitDesk? Waits { get; }
 
     /// <summary>The app's real conversations over <see cref="Claudes"/>.</summary>

@@ -197,21 +197,15 @@
             <GroupBox Style="{StaticResource AutomationGroup}" DataContext="{Binding Row}"
                       AutomationProperties.AutomationId="{Binding AutomationId}" AutomationProperties.Name="{Binding AccessibleName}">
                 <views:RoundedBorder Style="{StaticResource RowCard}">
-                    <StackPanel>
                     <Border Style="{StaticResource WorkRowTint}">
                         <Border.InputBindings>
                             <MouseBinding MouseAction="LeftClick" CommandParameter="{Binding}"
-                                          Command="{Binding DataContext.PressCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                                          Command="{Binding DataContext.ChatPendingCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
                         </Border.InputBindings>
                         <Grid>
                         <Button Style="{StaticResource WorkRowSurface}" CommandParameter="{Binding}"
-                                Command="{Binding DataContext.PressCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                Visibility="{Binding InPlace.CanExpand, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}"
-                                AutomationProperties.AutomationId="{Binding ToggleAutomationId}" AutomationProperties.Name="{Binding AccessibleName}"
-                                AutomationProperties.HelpText="{Binding InPlace.ActionText}" />
-                        <DockPanel>
-                        <ContentPresenter DockPanel.Dock="Right" Margin="0,9,14,9" Content="{Binding}" ContentTemplate="{StaticResource WorkRowChevron}"
-                                          Visibility="{Binding InPlace.CanExpand, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}" />
+                                Command="{Binding DataContext.ChatPendingCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                AutomationProperties.AutomationId="{Binding SurfaceAutomationId}" AutomationProperties.Name="{Binding AccessibleName}" />
                         <Grid Margin="10,9,14,9">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition />
@@ -292,11 +286,8 @@
                                         AutomationProperties.AutomationId="{Binding SessionId, StringFormat='PendingRemove-{0}'}" />
                             </StackPanel>
                         </Grid>
-                        </DockPanel>
                         </Grid>
                     </Border>
-                    <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource WorkRowCard}" />
-                    </StackPanel>
                 </views:RoundedBorder>
             </GroupBox>
         </DataTemplate>
@@ -305,21 +296,16 @@
             <GroupBox Style="{StaticResource AutomationGroup}" DataContext="{Binding Row}"
                       AutomationProperties.AutomationId="{Binding AutomationId}" AutomationProperties.Name="{Binding AccessibleName}">
                 <views:RoundedBorder Style="{StaticResource RowCard}">
-                    <StackPanel>
                     <Border Style="{StaticResource ClickableRow}">
                         <Border.InputBindings>
                             <MouseBinding MouseAction="LeftClick" CommandParameter="{Binding}"
-                                          Command="{Binding DataContext.PressCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                                          Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
                         </Border.InputBindings>
                         <Grid>
-                        <!-- Below the texts, for the keyboard: a press expands the row in its place, or opens its page. -->
+                        <!-- Below the texts, for the keyboard: a press opens the row. -->
                         <Button Style="{StaticResource WorkRowSurface}" CommandParameter="{Binding}"
-                                Command="{Binding DataContext.PressCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                Visibility="{Binding InPlace, Converter={StaticResource PresenceToVisibilityConverter}}"
-                                AutomationProperties.AutomationId="{Binding ToggleAutomationId}" AutomationProperties.Name="{Binding AccessibleName}"
-                                AutomationProperties.HelpText="{Binding InPlace.ActionText}" />
-                        <DockPanel>
-                        <ContentPresenter DockPanel.Dock="Right" Margin="0,9,14,9" Content="{Binding}" ContentTemplate="{StaticResource WorkRowChevron}" />
+                                Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                AutomationProperties.AutomationId="{Binding SurfaceAutomationId}" AutomationProperties.Name="{Binding AccessibleName}" />
                         <Grid Margin="10,9,14,9">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition />
@@ -441,11 +427,8 @@
                                 <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource WorkRowStrips}" />
                             </Border>
                         </Grid>
-                        </DockPanel>
                         </Grid>
                     </Border>
-                    <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource WorkRowCard}" />
-                    </StackPanel>
                 </views:RoundedBorder>
             </GroupBox>
         </DataTemplate>

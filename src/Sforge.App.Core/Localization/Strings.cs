@@ -341,6 +341,7 @@ public static class Strings
         ("inbox.card.unformatted", "這題沒有照 req 格式寫，無法顯示問題和選項。請問 agent 這題在問什麼；卡片可以作答時，也能用「其他」直接回答。", "This question is not written in the req format, so its question and options cannot be shown. Ask the agent what it asks; when the card can be answered, you can also answer with Other."),
         ("inbox.verify.separator", "、",                               ", "),
 
+        ("workspaces.openWorkspace", "開啟工作區",                     "Open workspace"),
         ("workspaces.open",      "開啟",                               "Open"),
         ("workspaces.chat",      "對話",                               "Chat"),
 
@@ -803,6 +804,7 @@ public static class Strings
         ("repo.toEdit", "編輯專案組 ›", "Edit group ›"),
         ("workspaces.nothingWaiting", "✓ 沒有事等你。agent 有需要時會排到這裡最上面。", "✓ Nothing waits for you. When an agent needs you, it moves to the top here."),
         ("row.others", "另有 {0}", "Also: {0}"),
+        ("row.draft", "有草稿", "Draft"),
         ("row.newOrder", "順序有更新", "Order changed"),
         ("row.permission", "等你允許：{0}", "Waiting for your permission: {0}"),
         ("row.runFailed", "執行失敗（exit code {0}）", "Run failed (exit code {0})"),
@@ -897,6 +899,7 @@ public static class Strings
         ("ask.cancelledShow",    "看原本的題目與選項",                 "Show the original questions and options"),
         ("ask.cancelledHide",    "收起原本的題目與選項",               "Hide the original questions and options"),
         ("ask.sendError",        "無法送出：{0}",                      "Could not send: {0}"),
+        ("ask.notHere",          "這件事不在這個工作區等",             "it does not wait in this workspace"),
         ("ask.notReceived",      "agent 沒有收到",                     "the agent did not get it"),
         ("ask.headerSep",        "、",                                 ", "),
         ("ask.headersMore",      "{0}等",                              "{0}, …"),
@@ -916,19 +919,6 @@ public static class Strings
         ("waitCard.sent",        "上一題已送出：{0}",                  "Sent: {0}"),
         ("waitCard.sendError",   "沒有送出：{0}。答案還在，可以再送一次。", "Not sent: {0}. Your answers are kept; send them again."),
         ("waitCard.comments",    "規格分頁有 {0} 則留言還沒送出，這次只送答案。", "{0} comment on the Spec tab is not sent; this sends only the answers.|{0} comments on the Spec tab are not sent; this sends only the answers."),
-
-        // The rows that expand in place (expand-in-place decision).
-        ("inPlace.notHere",      "這件事不在這個工作區等",             "it does not wait in this workspace"),
-        ("inPlace.handled",      "這件事已在別處處理。",               "This was handled elsewhere."),
-        ("inPlace.handledWith",  "已在別處回答：{0}",                  "Answered elsewhere: {0}"),
-        ("inPlace.stop",         "。",                                 "."),
-        ("inPlace.kept",         "你打的字還在，可以選取複製：",       "What you typed is still here to copy:"),
-        ("inPlace.next",         "到下一件",                           "Go on"),
-        ("inPlace.draft",        "有草稿",                             "Draft"),
-        ("inPlace.sent",         "已送出",                             "Sent"),
-        ("inPlace.sentText",     "已送出：{0}",                        "Sent: {0}"),
-        ("inPlace.openWorkspace", "開啟工作區",                        "Open workspace"),
-        ("inPlace.openChat",     "開啟對話",                           "Open chat"),
 
         ("detailCard.openPr",    "開啟 PR #{0} ↗",                     "Open PR #{0} ↗"),
         ("detailCard.openMr",    "開啟 MR !{0} ↗",                     "Open MR !{0} ↗"),

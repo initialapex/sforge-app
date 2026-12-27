@@ -321,7 +321,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         _closer = closer;
         _stops = stops;
         _waits = waits ?? new WaitDesk(
-            hub, sessions, conversations, desk ?? (sessions is null ? null : new QuestionDesk(hub, sessions, time)), folders, localizer, time, checkDesk, reviews, links, clipboard);
+            hub, sessions, conversations, desk ?? (sessions is null ? null : new QuestionDesk(hub, sessions, time)), folders, localizer, time, checkDesk, links, clipboard);
         _place = new WaitPlace(_waits, () => Build(_hub.State), text => _notifications?.Show(text));
         _place.PropertyChanged += (_, e) => OnPropertyChanged(e);
         _lastLines = new LastLines(hub, localizer, time);
@@ -443,7 +443,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     }
 
     /// <summary>The rows of the workspace list, whose order "next" follows.</summary>
-    internal InPlaceRows? List
+    internal WaitingRows? List
     {
         get;
         set
@@ -485,7 +485,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
 
         var next = rows.NextFrom(Address, Origin);
         var other = next is null || RepositoryPaths.Same(next.Address.Repository, Address.Repository) ? null : NameIn(_hub.State, next.Address.Repository);
-        _next = next is null ? null : WorkRowTexts.Target(next.Address.Repository, next.Row);
+        _next = next?.Target;
         NextText = next is null ? null
             : other is null ? _localizer.Format("wsDetail.next", next.Title)
             : _localizer.Format("wsDetail.nextOther", other, next.Title);

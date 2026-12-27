@@ -133,7 +133,7 @@ public sealed class RowAndPageTests
         Assert.False(b.Shows("DetailPermissionAllow-p2"));
         Assert.DoesNotContain("允許一次", b.Text("WorkspaceRow-" + key), StringComparison.Ordinal);
 
-        b.Enter("WorkspaceToggle-" + key);
+        b.Enter("WorkspaceSurface-" + key);
         ViewHost.Press(Key.Enter);
         Assert.Empty(b.H.Sessions.Answers);
     });
@@ -272,6 +272,13 @@ public sealed class RowAndPageTests
 
     [Theory]
     [Trait("AC", "answer-in-place.which-rows")]
+    [InlineData("question", DetailTab.Summary)]
+    [InlineData("permission", DetailTab.Summary)]
+    [InlineData("decisions", DetailTab.Summary)]
+    [InlineData("manual", DetailTab.Checks)]
+    [InlineData("undelivered", DetailTab.Checks)]
+    [InlineData("failure", DetailTab.Summary)]
+    [InlineData("paused", null)]
     [InlineData("spec-stop", DetailTab.Spec)]
     [InlineData("mockup-stop", DetailTab.Sketch)]
     [InlineData("terminal", DetailTab.Summary)]
@@ -282,7 +289,7 @@ public sealed class RowAndPageTests
     [InlineData("idle", null)]
     public void APressOnARow_OpensItsPage(string reason, DetailTab? tab) => PagesBench.Run(b => Arrange(b, reason), b =>
     {
-        b.Click("WorkspaceToggle-tools-w");
+        b.Click("WorkspaceSurface-tools-w");
 
         PagesBench.Until(() => ReferenceEquals(b.H.Shell.CurrentViewModel, b.H.Detail), "The detail page");
         Assert.Equal(("w", B), (b.H.Detail.WorkspaceId, b.H.Window.RepositoryPath));
@@ -291,6 +298,38 @@ public sealed class RowAndPageTests
             Assert.Equal(tab, b.H.Detail.SelectedTab);
         }
     });
+
+    [Fact]
+    [Trait("AC", "answer-in-place.which-rows")]
+    public void EnterOnARow_OpensItsPage() => PagesBench.Run(b => Arrange(b, "question"), b =>
+    {
+        b.Enter("WorkspaceSurface-tools-w");
+
+        PagesBench.Until(() => ReferenceEquals(b.H.Shell.CurrentViewModel, b.H.Detail), "The detail page");
+        Assert.True(b.Shows("DetailQuestion-q"));
+        Assert.Empty(b.H.Sessions.Answers);
+    });
+
+    // A new task has no page of its own yet.
+    [Fact]
+    [Trait("AC", "answer-in-place.which-rows")]
+    public void APressOnANewTask_ShowsItsChat()
+    {
+        var session = Guid.Empty;
+        PagesBench.Run(
+            b =>
+            {
+                session = b.H.Chat(B, "Add an option", newTask: true);
+                b.Prompt(InboxHub.Ask(session, "p", "dotnet test", PermissionRisk.Normal));
+            },
+            b =>
+            {
+                b.Click($"WorkspaceSurface-{session:D}");
+
+                PagesBench.Until(() => b.H.Panel.ShownSessions.Contains(session), "The chat of the new task");
+                Assert.Same(b.H.Workspaces, b.H.Shell.CurrentViewModel);
+            });
+    }
 
     // The workspace w of tools with one matter.
     private static void Arrange(PagesBench b, string reason)
