@@ -4,7 +4,7 @@
                     xmlns:vm="clr-namespace:Sforge.App.ViewModels"
                     xmlns:views="clr-namespace:Sforge.App.Views">
 
-    <!-- The parts of a row of work, shared by the overview and the workspaces page. The templates show a vm:WorkRowView; the
+    <!-- The parts of a row of work, of the workspaces page. The templates show a vm:WorkRowView; the
          commands are the page's, by the same names on both, and the labels its Actions. -->
 
     <!-- A row: the whole width opens the item. Its focus frame is inside it, so the card's edge does not cut it. -->

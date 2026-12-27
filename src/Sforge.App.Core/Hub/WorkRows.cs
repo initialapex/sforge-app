@@ -42,7 +42,7 @@ public sealed record WorkRow(WorkRowKind Kind, string? WorkspaceId, Guid? Sessio
 public sealed record GroupWorkRow(string Repository, WorkRow Row);
 
 /// <summary>
-/// The one rule of what waits (one-waiting-rule): the rows of 總覽 and the workspaces page, the numbers of the rail and
+/// The one rule of what waits (one-waiting-rule): the rows of the workspaces page, the numbers of the rail and
 /// the repository cards all come from here. A number is the count of the rows that wait.
 /// </summary>
 public static class WorkRows

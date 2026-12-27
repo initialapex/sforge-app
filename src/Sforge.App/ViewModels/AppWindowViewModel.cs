@@ -484,6 +484,11 @@ public partial class AppWindowViewModel(
         var menu = createRepoMenu(folder);
         menu.ChangeFolderRequested += (_, _) => _ = ShowStartAsync();
         menu.EditGroupRequested += (_, _) => ShowGroupEditor(Group);
+        if (Group is not null)
+        {
+            groups!.Status.ReadBaseBranches();
+        }
+
         FillGroupMenu(menu);
         return menu;
     }

@@ -168,9 +168,6 @@ public sealed record FinishedResultViewModel(
     string? StoppedText,
     string? PrUrl);
 
-/// <summary>The list with the row that opened the detail page, and where the developer was in it.</summary>
-internal sealed record DetailOrigin(InPlaceRows Rows, ListPlace Place, bool IsOverview);
-
 /// <summary>
 /// The workspace detail page (screen D, APP-16): header, tabs 概要 | 規格 | 驗收, read from the hub's workspace
 /// list and details slice. A singleton that subscribes to the hub once and shows one workspace at a time
@@ -428,38 +425,36 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         }
     }
 
-    /// <summary>‹ 回總覽 or ‹ 回工作區: where <see cref="BackCommand"/> goes (back-to-origin decision).</summary>
-    public string BackText => _localizer.Get(Origin is { IsOverview: true } ? "wsDetail.backOverview" : "wsDetail.back");
+    /// <summary>‹ 回工作區.</summary>
+    public string BackText => _localizer.Get("wsDetail.back");
 
     /// <summary>下一件等你 opens it; the window switches to its repository first.</summary>
     public event EventHandler<OpenTarget>? OpenRequested;
 
-    /// <summary>Where the developer came from; null when no row of a list opened the page: 返回 goes to the workspaces then. The shell sets it.</summary>
-    internal DetailOrigin? Origin
+    /// <summary>Where the developer was in the list whose row opened the page; null when none did. The shell sets it.</summary>
+    internal ListPlace? Origin
     {
         get;
         set
         {
             field = value;
-            FollowRows();
-            OnPropertyChanged(nameof(BackText));
             ShowNext();
         }
     }
 
-    /// <summary>The rows of the workspace list, whose order "next" follows when <see cref="Origin"/> is null.</summary>
+    /// <summary>The rows of the workspace list, whose order "next" follows.</summary>
     internal InPlaceRows? List
     {
         get;
         set
         {
+            field?.Settled -= OnRowsSettled;
             field = value;
-            FollowRows();
+            field?.Settled += OnRowsSettled;
             ShowNext();
         }
     }
 
-    private InPlaceRows? _rows;
     private OpenTarget? _next;
 
     /// <summary>"下一件等你：…" (DetailNextWaiting), with the repository when it is another one; null when nothing else waits.</summary>
@@ -477,31 +472,18 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     /// <summary>The open workspace.</summary>
     internal WaitAddress Address => new(_home.Repository ?? string.Empty, WorkspaceId);
 
-    private void FollowRows()
-    {
-        var rows = Origin?.Rows ?? List;
-        if (ReferenceEquals(rows, _rows))
-        {
-            return;
-        }
-
-        _rows?.Settled -= OnRowsSettled;
-        _rows = rows;
-        _rows?.Settled += OnRowsSettled;
-    }
-
     private void OnRowsSettled(object? sender, EventArgs e) => ShowNext();
 
     private void ShowNext()
     {
-        if (!IsShown || _rows is not { } rows)
+        if (!IsShown || List is not { } rows)
         {
             _next = null;
             NextText = NextRepoNote = NextNoneText = null;
             return;
         }
 
-        var next = rows.NextFrom(Address, Origin?.Place);
+        var next = rows.NextFrom(Address, Origin);
         var other = next is null || RepositoryPaths.Same(next.Address.Repository, Address.Repository) ? null : NameIn(_hub.State, next.Address.Repository);
         _next = next is null ? null : WorkRowTexts.Target(next.Address.Repository, next.Row);
         NextText = next is null ? null
@@ -1368,15 +1350,12 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     [RelayCommand]
     private void Back()
     {
-        Origin?.Rows.Return(Origin.Place);
-        if (Origin is { IsOverview: true })
+        if (Origin is { } place)
         {
-            _navigation.NavigateTo<OverviewViewModel>();
+            List?.Return(place);
         }
-        else
-        {
-            _navigation.NavigateTo<WorkspacesViewModel>();
-        }
+
+        _navigation.NavigateTo<WorkspacesViewModel>();
     }
 
     [RelayCommand]

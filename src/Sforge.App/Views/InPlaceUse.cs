@@ -113,6 +113,7 @@ internal sealed class InPlaceUse<TPage>
         {
             rows.FocusRequested += OnFocusRequested;
             rows.NextRequested += OnNextRequested;
+            rows.Refresh();
         }
     }
 
@@ -166,7 +167,7 @@ internal sealed class InPlaceUse<TPage>
         {
             if (at is FrameworkElement { DataContext: IListRow row })
             {
-                return row is OverviewWorkspace or WorkspaceRowViewModel or PendingRowViewModel ? row.AutomationId : null;
+                return row is WorkspaceRowViewModel or PendingRowViewModel ? row.AutomationId : null;
             }
         }
 

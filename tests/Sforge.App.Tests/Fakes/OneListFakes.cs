@@ -130,6 +130,16 @@ public sealed class RepositoryArchives : IArchiveReader
     public string? FolderOf(string taskId) => _current + @"\.sforge\archive\" + taskId;
 }
 
+/// <summary>What the workspaces page lists, from top to bottom, with or without the sections of a group.</summary>
+public static class ListedRows
+{
+    public static IReadOnlyList<WorkspaceRowViewModel> Rows(this WorkspacesViewModel list) => [.. Groups(list).SelectMany(g => g.Rows)];
+
+    public static IReadOnlyList<PendingRowViewModel> PendingRows(this WorkspacesViewModel list) => [.. Groups(list).SelectMany(g => g.PendingRows)];
+
+    private static IEnumerable<WorkspaceGroupViewModel> Groups(WorkspacesViewModel list) => list.Repositories.SelectMany(r => r.Groups).Concat(list.Groups);
+}
+
 /// <summary>One workspace as a repository of the harness holds it.</summary>
 public sealed record Shop(string Id, string Phase = "implement")
 {
@@ -150,7 +160,7 @@ public sealed record Shop(string Id, string Phase = "implement")
 }
 
 /// <summary>
-/// The app as the window shows it, over the real hub, shell, overview, workspaces page, detail page, chats page and
+/// The app as the window shows it, over the real hub, shell, workspaces page, detail page, chats page and
 /// targets, with fakes for claude, sforge and the files. The group is <see cref="A"/>, <see cref="B"/>, <see cref="C"/>.
 /// </summary>
 public sealed class OneListHarness : IDisposable
@@ -207,9 +217,9 @@ public sealed class OneListHarness : IDisposable
             };
         }
 
+        Status = new GroupStatus(Hub, Open, Files, Localizer);
         var navigation = new ShellNavigation(this);
         var issues = new FakeIssueSource();
-        Overview = new OverviewViewModel(Hub, Open, new FakeGroupIssues(), Files, Localizer, Time, new FakeLinkOpener(), Closer, Sessions, folders: Folders, desk: Desk, waits: Waits);
         Detail = new WorkspaceDetailViewModel(
             Hub, new FakeWorkspaceDetailSource(), navigation, Folders, new FakeTerminalLauncher(), Localizer, Time, Panel, null,
             talks, new FakeNotifications(), null, Archives, null, null, isInPlace ? Reviews : null, Sessions, closer: Closer,
@@ -220,7 +230,7 @@ public sealed class OneListHarness : IDisposable
         Chats = new ChatsViewModel(Hub, Agents, Sessions, new FakeClaudeTranscripts(), Localizer, Time, _theme, new FakeLinkOpener(), Detail, navigation);
         Shell = new MainViewModel(navigation, Localizer, new ChatPanelViewModel(_theme, Localizer), Hub, Chats);
         var issuesPage = new IssuesViewModel(Hub, issues, null, Localizer, Time, Detail, Panel, null, null, null, null, null);
-        Pages = [Overview, Workspaces, Detail, Chats, issuesPage];
+        Pages = [Workspaces, Detail, Chats, issuesPage];
         Closer.OnClosed = (repository, id) =>
         {
             var folder = repository ?? Hub.State.RepositoryPath!;
@@ -246,8 +256,8 @@ public sealed class OneListHarness : IDisposable
                 Store,
                 Open,
                 g => new GroupEditorViewModel(g, Store, recent, new FakeFolderPicker(), Files, Localizer),
-                Overview,
-                new OpenTargets(Shell, issuesPage, Detail, Chats, Panel),
+                Status,
+                new OpenTargets(Shell, Detail, Chats, Panel),
                 Workspaces,
                 isInPlace ? Detail : null));
     }
@@ -307,7 +317,7 @@ public sealed class OneListHarness : IDisposable
 
     public FakeSessionChatPanel Panel { get; } = new();
 
-    public OverviewViewModel Overview { get; }
+    public GroupStatus Status { get; }
 
     public WorkspacesViewModel Workspaces { get; }
 

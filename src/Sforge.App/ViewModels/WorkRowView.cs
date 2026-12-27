@@ -196,7 +196,7 @@ public sealed class WorkRowActions(
     public string DismissLabel => localizer.Get("inbox.failed.dismiss");
 
     /// <summary>順序有更新 of the list (reorder-hold decision).</summary>
-    public string NewOrderLabel => localizer.Get("overview.newOrder");
+    public string NewOrderLabel => localizer.Get("row.newOrder");
 
     /// <summary>The view with what the row says and offers; <paramref name="state"/> is that of the row's repository.</summary>
     internal T Describe<T>(T view, WorkRow row, HubState state)

@@ -31,7 +31,6 @@ public sealed class CloseQuestionViewTests
 
     public enum Place
     {
-        Overview,
         List,
         Detail,
     }
@@ -71,7 +70,6 @@ public sealed class CloseQuestionViewTests
     });
 
     [Theory]
-    [InlineData(Place.Overview)]
     [InlineData(Place.List)]
     [InlineData(Place.Detail)]
     public void AChangeOfTheHub_KeepsTheScrollPosition_AndANewListStartsAtCancel(Place place) => Show(place, 1000, (h, view, id) =>
@@ -112,23 +110,6 @@ public sealed class CloseQuestionViewTests
     });
 
     [Fact]
-    public void InTheOverview_TheArrowsReachTheFiles_AndScrollThem() => Show(Place.Overview, 1000, (_, view, id) =>
-    {
-        var files = (ListBox)Element(view, id("CloseFiles"));
-        Press(Key.Left);
-        Assert.True(files.IsKeyboardFocusWithin);
-        Press(Key.Down);
-        Press(Key.Down);
-        Assert.True(files.IsKeyboardFocusWithin);
-        Assert.Equal(1, files.SelectedIndex);
-        Press(Key.Right);
-        Assert.Equal(id("CloseCancel"), Focused());
-        Press(Key.Left);
-        Press(Key.Escape);
-        Assert.False(Has(view, id("CloseCancel")));
-    });
-
-    [Fact]
     public void InTheList_EscapeOnAFile_TakesTheQuestionBack() => Show(Place.List, 1000, (_, view, id) =>
     {
         ((ListBox)Element(view, id("CloseFiles"))).Focus();
@@ -140,8 +121,6 @@ public sealed class CloseQuestionViewTests
 
     public static TheoryData<Place, bool> Presses() => new()
     {
-        { Place.Overview, true },
-        { Place.Overview, false },
         { Place.List, true },
         { Place.List, false },
         { Place.Detail, true },
@@ -178,7 +157,6 @@ public sealed class CloseQuestionViewTests
         hasFocus: hasFocus);
 
     [Theory]
-    [InlineData(Place.Overview)]
     [InlineData(Place.List)]
     [InlineData(Place.Detail)]
     public void AQuestionTallerThanTheWindow_ShowsItsButtons(Place place) => Show(
@@ -194,7 +172,6 @@ public sealed class CloseQuestionViewTests
         above: 12);
 
     [Theory]
-    [InlineData(Place.Overview, 380)]
     [InlineData(Place.List, 360)]
     [InlineData(Place.Detail, 330)]
     public void EveryLineOfButtons_EndsAtTheRightEdge(Place place, double width) => Show(place, width, (_, view, id) =>
@@ -209,8 +186,6 @@ public sealed class CloseQuestionViewTests
     });
 
     [Theory]
-    [InlineData(Place.Overview, "CloseDiscard")]
-    [InlineData(Place.Overview, "CloseConfirm")]
     [InlineData(Place.List, "CloseDiscard")]
     [InlineData(Place.List, "CloseConfirm")]
     [InlineData(Place.Detail, "CloseDiscard")]
@@ -238,7 +213,6 @@ public sealed class CloseQuestionViewTests
         files: answer == "CloseConfirm" ? [] : Many);
 
     [Theory]
-    [InlineData(Place.Overview)]
     [InlineData(Place.List)]
     [InlineData(Place.Detail)]
     public void ANewListOfFiles_WaitsAgain_AndARebuildDoesNot(Place place) => Show(place, 1000, (h, view, id) =>
@@ -265,18 +239,13 @@ public sealed class CloseQuestionViewTests
     });
 
     // 收尾 goes away with the first click: what is under the pointer then may be the row itself.
-    [Theory]
-    [InlineData(Place.Overview)]
-    [InlineData(Place.List)]
-    public void TheSecondClickOfADoubleClick_DoesNotOpenTheRow(Place place) => Show(place, 1000, (h, view, id) =>
+    [Fact]
+    public void TheSecondClickOfADoubleClick_DoesNotOpenTheRow() => Show(Place.List, 1000, (h, view, id) =>
     {
         var opened = 0;
-        h.Overview.OpenRequested += (_, _) => opened++;
         h.Workspaces.OpenRequested += (_, _) => opened++;
         var row = ItemsControl.ContainerFromElement(null, Element(view, id("CloseText")))!;
-        UIElement part = place == Place.Overview
-            ? Descendants(row).OfType<Button>().First()
-            : Descendants(row).OfType<TextBlock>().First(t => t.Text.Length > 0);
+        var part = Descendants(row).OfType<TextBlock>().First(t => t.Text.Length > 0);
         var shown = Environment.TickCount;
         Click(part, _answered + 300);
         Assert.Equal(0, opened);
@@ -346,13 +315,11 @@ public sealed class CloseQuestionViewTests
 
         FrameworkElement view = place switch
         {
-            Place.Overview => new OverviewView { DataContext = h.Overview },
             Place.List => new WorkspacesView { DataContext = h.Workspaces },
             _ => new WorkspaceDetailView { DataContext = h.Detail },
         };
         Func<string, string> id = place switch
         {
-            Place.Overview => part => $"Overview{part}-app-{Id}",
             Place.List => part => $"Workspace{part}-app-{Id}",
             _ => part => "Detail" + part,
         };

@@ -154,7 +154,7 @@ public sealed class LastLineTests
 
     [Fact]
     [Trait("AC", "last-line.banner")]
-    public void TheRunningRows_OfTheListAndTheOverview_HaveTheLine() => AppResources.Run(() =>
+    public void TheRunningRows_OfTheList_HaveTheLine() => AppResources.Run(() =>
     {
         ViewLoadTests.EnsureAppResources();
         using var h = new OneListHarness();
@@ -167,10 +167,8 @@ public sealed class LastLineTests
         h.Hub.Apply(new ChatEventReceived(new AssistantText(agent, "正在改橫幅。"), OneListHarness.Now));
 
         using var list = new ViewHost(new WorkspacesView { DataContext = h.Workspaces });
-        using var overview = new ViewHost(new OverviewView { DataContext = h.Overview });
 
         Assert.Contains("正在改橫幅。", OneCardBench.TextOf(list["WorkspaceLastLineButton-app-run"]), StringComparison.Ordinal);
-        Assert.Contains("正在改橫幅。", OneCardBench.TextOf(overview["OverviewLastLineButton-app-run"]), StringComparison.Ordinal);
     });
 
     // ---------- last-line.open-chat ----------

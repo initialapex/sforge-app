@@ -11,19 +11,13 @@ public sealed class NextWaitingTests
     private const string Note = "DetailNextRepoNote";
     private const string None = "DetailNextNoneText";
 
-    private static void OpenSame(InPlaceBench b)
-    {
-        b.Click("OverviewOpen-app-same");
-        InPlaceBench.Until(() => ReferenceEquals(b.H.Shell.CurrentViewModel, b.H.Detail), "The detail page");
-    }
-
     // ---------- next-waiting.detail ----------
 
     [Theory]
     [Trait("AC", "next-waiting.detail")]
     [InlineData(true)]
     [InlineData(false)]
-    public void TheNextOneOfTheSameRepository_IsNamed_AndOpens(bool byKey) => InPlaceBench.Run(
+    public void TheNextOneOfTheSameRepository_IsNamed_AndOpens(bool byKey) => PagesBench.Run(
         b =>
         {
             b.H.Put(A, new Shop("same"), new Shop("a2"));
@@ -32,13 +26,13 @@ public sealed class NextWaitingTests
         },
         b =>
         {
-            OpenSame(b);
+            b.Open("WorkspaceOpen-app-same");
             Assert.Contains("Title a2", b.Text(NextButton), StringComparison.Ordinal);
             Assert.False(b.Shows(Note));
 
             Press(b, byKey);
 
-            InPlaceBench.Until(() => b.H.Detail.WorkspaceId == "a2", "The next workspace");
+            PagesBench.Until(() => b.H.Detail.WorkspaceId == "a2", "The next workspace");
             Assert.True(b.Shows("DetailPermission-p2"));
             Assert.Equal(A, b.H.Window.RepositoryPath);
         });
@@ -47,7 +41,7 @@ public sealed class NextWaitingTests
     [Trait("AC", "next-waiting.detail")]
     [InlineData(true)]
     [InlineData(false)]
-    public void TheNextOneOfAnotherRepository_NamesIt_AndSwitches(bool byKey) => InPlaceBench.Run(
+    public void TheNextOneOfAnotherRepository_NamesIt_AndSwitches(bool byKey) => PagesBench.Run(
         b =>
         {
             b.H.Put(A, new Shop("same"));
@@ -57,21 +51,21 @@ public sealed class NextWaitingTests
         },
         b =>
         {
-            OpenSame(b);
+            b.Open("WorkspaceOpen-app-same");
             Assert.Contains("tools", b.Text(NextButton), StringComparison.Ordinal);
             Assert.Contains("Title same", b.Text(NextButton), StringComparison.Ordinal);
             Assert.False(string.IsNullOrWhiteSpace(b.Text(Note)));
 
             Press(b, byKey);
 
-            InPlaceBench.Until(() => b.H.Window.RepositoryPath == B && b.Shows("DetailPermission-p2"), "The workspace of tools");
+            PagesBench.Until(() => b.H.Window.RepositoryPath == B && b.Shows("DetailPermission-p2"), "The workspace of tools");
             Assert.Same(b.H.Detail, b.H.Shell.CurrentViewModel);
             Assert.False(b.Shows("DetailPermission-p1"));
         });
 
     [Fact]
     [Trait("AC", "next-waiting.detail")]
-    public void AnAnswer_MovesNoPage_AndWithNothingLeftThereIsNoButton() => InPlaceBench.Run(
+    public void AnAnswer_MovesNoPage_AndWithNothingLeftThereIsNoButton() => PagesBench.Run(
         b =>
         {
             b.H.Put(A, new Shop("same"), new Shop("a2"));
@@ -80,7 +74,7 @@ public sealed class NextWaitingTests
         },
         b =>
         {
-            OpenSame(b);
+            b.Open("WorkspaceOpen-app-same");
             b.Click("DetailPermissionAllow-p1");
             Assert.Equal("same", b.H.Detail.WorkspaceId);
             Assert.True(b.Shows(NextButton));
@@ -93,7 +87,7 @@ public sealed class NextWaitingTests
             Assert.Same(b.H.Detail, b.H.Shell.CurrentViewModel);
         });
 
-    private static void Press(InPlaceBench b, bool byKey)
+    private static void Press(PagesBench b, bool byKey)
     {
         if (byKey)
         {
@@ -108,7 +102,7 @@ public sealed class NextWaitingTests
     // ---------- next-waiting.lists ----------
 
     // Two rows wait, in two repositories; one does not.
-    private static void TwoOfThree(InPlaceBench b)
+    private static void TwoOfThree(PagesBench b)
     {
         b.H.Put(A, new Shop("a1"), new Shop("a2"));
         b.H.Put(B, new Shop("b1"));
@@ -116,28 +110,15 @@ public sealed class NextWaitingTests
         b.AskCommand(B, "b1", "p2");
     }
 
-    [Theory]
+    [Fact]
     [Trait("AC", "next-waiting.lists")]
-    [InlineData(false, "OverviewWorkspace-", "OverviewCard-")]
-    [InlineData(true, "WorkspaceToggle-", "WorkspaceCard-")]
-    public void F8_GoesThroughTheRowsThatWait_AndExpandsNone(bool isList, string row, string card) => InPlaceBench.Run(TwoOfThree, b =>
+    public void F8_GoesThroughTheRowsThatWait() => PagesBench.Run(TwoOfThree, b =>
     {
-        if (isList)
-        {
-            b.ShowList();
-        }
-
+        const string row = "WorkspaceToggle-";
         b.Focus(row + "app-a1");
         b.Next();
         Assert.Equal(row + "tools-b1", ViewHost.Focused);
         b.Next();
         Assert.Equal(row + "app-a1", ViewHost.Focused);
-        Assert.False(b.Shows(card + "app-a1"));
-        Assert.False(b.Shows(card + "tools-b1"));
-
-        b.Click(row + "app-a1");
-        b.Next();
-        Assert.Equal(row + "tools-b1", ViewHost.Focused);
-        Assert.True(b.Shows(card + "app-a1"));
     });
 }

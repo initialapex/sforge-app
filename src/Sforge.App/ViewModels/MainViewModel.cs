@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -13,10 +12,7 @@ public partial class MainViewModel : ObservableObject
 {
     private readonly Localizer _localizer;
     private readonly ChatsViewModel? _chats;
-    private readonly ObservableCollection<NavigationItem> _items;
-
-    // 總覽, in the rail only while a repository group is open (overview-page).
-    private readonly NavigationItem _overview;
+    private readonly IReadOnlyList<NavigationItem> _items;
 
     /// <param name="hub">The hub the rail's counts read; null shows no count.</param>
     /// <param name="chats">The 對話 page that <see cref="NewChatCommand"/> (Ctrl+N) opens with a new draft.</param>
@@ -27,10 +23,6 @@ public partial class MainViewModel : ObservableObject
         _chats = chats;
         Title = localizer.Get("app.title");
         ChatPanel = chatPanel;
-        _overview = new NavigationItem(localizer.Get("nav.overview"), "ViewDashboardOutline", "NavOverview", () => navigation.NavigateTo<OverviewViewModel>())
-        {
-            ToolTipText = "Ctrl+0",
-        };
         _items =
         [
             new NavigationItem(localizer.Get("nav.workspaces"), "FolderOutline", "NavWorkspaces", () => navigation.NavigateTo<WorkspacesViewModel>()),
@@ -45,16 +37,16 @@ public partial class MainViewModel : ObservableObject
             {
                 if (!e.IsConversationOnly)
                 {
-                    OnHubChanged(e.State);
+                    ShowCounts(e.State);
                 }
             };
-            OnHubChanged(hub.State);
+            ShowCounts(hub.State);
         }
     }
 
     public string Title { get; }
 
-    /// <summary>The rail from top to bottom; 總覽 comes and goes with the group, the other items stay.</summary>
+    /// <summary>The rail from top to bottom.</summary>
     public IReadOnlyList<NavigationItem> NavigationItems => _items;
 
     public ChatPanelViewModel ChatPanel { get; }
@@ -66,10 +58,10 @@ public partial class MainViewModel : ObservableObject
     private object? _currentViewModel;
 
     /// <summary>
-    /// False on the 對話 page, whose middle is the same conversation (chat-page-layout), on the detail page of a
-    /// finished workshop, which has no chat (finished-design), and on 總覽, which belongs to no single repository.
+    /// False on the 對話 page, whose middle is the same conversation (chat-page-layout), and on the detail page of a
+    /// finished workshop, which has no chat (finished-design).
     /// </summary>
-    public bool IsChatPanelShown => CurrentViewModel is not ChatsViewModel and not OverviewViewModel and not WorkspaceDetailViewModel { IsFinished: true };
+    public bool IsChatPanelShown => CurrentViewModel is not ChatsViewModel and not WorkspaceDetailViewModel { IsFinished: true };
 
     /// <summary>True on the 對話 page: the window shows it in place of <see cref="OtherPage"/>.</summary>
     public bool IsChatsPageShown => CurrentViewModel is ChatsViewModel;
@@ -88,6 +80,8 @@ public partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     private NavigationItem? _selectedNavigationItem;
+
+    private NavigationItem Workspaces => Item("NavWorkspaces");
 
     private NavigationItem Chat => Item("NavChat");
 
@@ -115,19 +109,7 @@ public partial class MainViewModel : ObservableObject
     }
 
     /// <summary>Called once when a repository is entered: shows the workspace list. What waits moves nobody (landing).</summary>
-    public void Start() => SelectedNavigationItem = Item("NavWorkspaces");
-
-    /// <summary>
-    /// Shows 總覽: when a group was opened, and on Ctrl+0. No read moves the developer from it, because it shows what
-    /// waits itself. Nothing while no group is open.
-    /// </summary>
-    public void ShowOverview()
-    {
-        if (_items.Contains(_overview))
-        {
-            ShowNavigationItem(_overview);
-        }
-    }
+    public void Start() => SelectedNavigationItem = Workspaces;
 
     /// <summary>Shows the page of the rail item with this AutomationId, also when it is the selected one.</summary>
     public void Show(string automationId) => ShowNavigationItem(Item(automationId));
@@ -178,12 +160,7 @@ public partial class MainViewModel : ObservableObject
             // Going on to the next matter keeps the page, and with it where the developer came from.
             if (!ReferenceEquals(oldValue, newValue))
             {
-                newDetail.Origin = oldValue switch
-                {
-                    OverviewViewModel { InPlace: { } rows } when rows.LeftFor(newDetail.Address) is { } place => new DetailOrigin(rows, place, IsOverview: true),
-                    WorkspacesViewModel { InPlace: { } rows } when rows.LeftFor(newDetail.Address) is { } place => new DetailOrigin(rows, place, IsOverview: false),
-                    _ => null,
-                };
+                newDetail.Origin = (oldValue as WorkspacesViewModel)?.InPlace?.LeftFor(newDetail.Address);
             }
 
             newDetail.PropertyChanged += OnDetailChanged;
@@ -200,7 +177,7 @@ public partial class MainViewModel : ObservableObject
     }
 
     // The 對話 page opened from another screen (a row of a chat) selects its rail item. The Issues page reads
-    // its list every time it shows (refresh-trigger), and so does 總覽.
+    // its list every time it shows (refresh-trigger).
     partial void OnCurrentViewModelChanged(object? value)
     {
         if (value is IssuesViewModel issues)
@@ -208,21 +185,10 @@ public partial class MainViewModel : ObservableObject
             _ = issues.ShowAsync();
         }
 
-        if (value is OverviewViewModel overview)
-        {
-            _ = overview.ShowAsync();
-        }
-
         var chat = Chat;
         if (value is ChatsViewModel && !ReferenceEquals(SelectedNavigationItem, chat))
         {
             Follow(chat);
-        }
-
-        // 返回 of a detail page that was opened from 總覽.
-        if (value is OverviewViewModel && _items.Contains(_overview) && !ReferenceEquals(SelectedNavigationItem, _overview))
-        {
-            Follow(_overview);
         }
     }
 
@@ -240,39 +206,7 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
-    private void OnHubChanged(HubState state)
-    {
-        ShowOverviewItem(state);
-        ShowCounts(state);
-    }
-
-    // The hub holds other repositories only while a group is open.
-    private void ShowOverviewItem(HubState state)
-    {
-        if (state.Others.Count == 0)
-        {
-            // The page goes with its item: a group that closed leaves the repository's own pages.
-            if (ReferenceEquals(SelectedNavigationItem, _overview))
-            {
-                SelectedNavigationItem = Item("NavWorkspaces");
-            }
-
-            _items.Remove(_overview);
-            if (CurrentViewModel is WorkspaceDetailViewModel { Origin.IsOverview: true } detail)
-            {
-                detail.Origin = null;
-            }
-
-            return;
-        }
-
-        if (!_items.Contains(_overview))
-        {
-            _items.Insert(0, _overview);
-        }
-    }
-
-    // count-scope: every number is the count of rows that wait (WorkRows). In a group 總覽 has the total of all repositories
+    // count-scope: every number is the count of rows that wait (WorkRows). In a group 工作區 has the total of all repositories
     // and the chats' number is a part of it; without one the pages count their own.
     private void ShowCounts(HubState state)
     {
@@ -282,23 +216,23 @@ public partial class MainViewModel : ObservableObject
         if (isGroup)
         {
             var all = WorkRows.CountWaiting(state);
-            Show(_overview, all, "nav.overviewPending", all > 0 ? _localizer.Format("nav.overviewTip", all) : "Ctrl+0");
+            Show(Workspaces, all, "nav.workspacesAllPending", _localizer.Format("nav.workspacesAllTip", all));
             Show(Chat, chats, "nav.chatPending", _localizer.Format("nav.chatGroupTip", chats, FolderName(state.RepositoryPath), all));
         }
         else
         {
+            var workspaces = own.Count - chats;
+            Show(Workspaces, workspaces, "nav.workspacesPending", _localizer.Format("nav.workspacesTip", workspaces));
             Show(Chat, chats, "nav.chatPending", _localizer.Format("nav.chatTip", chats));
         }
 
         Chat.IsCountIncluded = isGroup;
-        var workspaces = isGroup ? 0 : own.Count - chats;
-        Show(Item("NavWorkspaces"), workspaces, "nav.workspacesPending", _localizer.Format("nav.workspacesTip", workspaces));
 
         void Show(NavigationItem item, int count, string nameKey, string toolTip)
         {
             item.Count = count;
             item.AccessibleName = count > 0 ? _localizer.Format(nameKey, count) : item.Title;
-            item.ToolTipText = count > 0 || ReferenceEquals(item, _overview) ? toolTip : null;
+            item.ToolTipText = count > 0 ? toolTip : null;
         }
     }
 

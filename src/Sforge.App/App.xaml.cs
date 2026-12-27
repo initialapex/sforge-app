@@ -526,9 +526,8 @@ public partial class App : Application
             sp.GetRequiredService<IClaudeAvailability>(),
             sp.GetRequiredService<INotificationService>()));
 
-        // Repository groups: the editor per use, and 總覽 of the open group, which subscribes to the hub once too. A click
-        // on it opens the page that handles the item.
-        services.AddSingleton<OverviewViewModel>();
+        // Repository groups: the editor per use, and the state of the open group, which subscribes to the hub once too.
+        services.AddSingleton<GroupStatus>();
         services.AddSingleton<IOpenTargets, OpenTargets>();
         services.AddSingleton(sp => new GroupServices(
             sp.GetRequiredService<IGroupStore>(),
@@ -540,7 +539,7 @@ public partial class App : Application
                 sp.GetRequiredService<IFolderPicker>(),
                 sp.GetRequiredService<IFileSystem>(),
                 sp.GetRequiredService<Localizer>()),
-            sp.GetRequiredService<OverviewViewModel>(),
+            sp.GetRequiredService<GroupStatus>(),
             sp.GetRequiredService<IOpenTargets>(),
             sp.GetRequiredService<WorkspacesViewModel>(),
             sp.GetRequiredService<WorkspaceDetailViewModel>()));

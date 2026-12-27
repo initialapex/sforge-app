@@ -60,7 +60,7 @@ public sealed class WaitingNoticeClickTests : IDisposable
 
         await _h.Notices.OpenAsync(Assert.Single(_h.Windows.Popped).Argument);
 
-        Assert.Same(group ? _h.App.Overview : _h.App.Workspaces, _h.App.Shell.CurrentViewModel);
+        Assert.Same(_h.App.Workspaces, _h.App.Shell.CurrentViewModel);
         Assert.Equal(1, _h.WindowShown);
     }
 
@@ -100,7 +100,7 @@ public sealed class WaitingNoticeClickTests : IDisposable
 
         await _h.Notices.OpenAsync(notice.Argument);
 
-        Assert.Same(group ? _h.App.Overview : _h.App.Workspaces, _h.App.Shell.CurrentViewModel);
+        Assert.Same(_h.App.Workspaces, _h.App.Shell.CurrentViewModel);
         Assert.Contains("已結束", Assert.Single(_h.Messages.Messages), StringComparison.Ordinal);
     }
 }

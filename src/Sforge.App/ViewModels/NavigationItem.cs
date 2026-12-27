@@ -17,7 +17,7 @@ public sealed partial class NavigationItem(string title, string icon, string aut
     [NotifyPropertyChangedFor(nameof(HasCount))]
     private int _count;
 
-    /// <summary>The name screen readers read: the title, plus the count when there is one ("總覽，6 件等你").</summary>
+    /// <summary>The name screen readers read: the title, plus the count when there is one ("工作區，6 件等你").</summary>
     [ObservableProperty]
     private string _accessibleName = title;
 

@@ -96,7 +96,7 @@ public partial class AppWindowViewModel
 
         if (Group is not null)
         {
-            // The group shows 總覽 once the hub has it; what comes next must not be before that.
+            // The group shows its workspaces once the hub has it; what comes next must not be before that.
             await HubAtAsync(repository).ConfigureAwait(true);
         }
 
@@ -120,7 +120,7 @@ public partial class AppWindowViewModel
         PropertyChanged -= OnChanged;
     }
 
-    /// <summary>Opens the target as a click on its row of 總覽 does, and puts the focus on the title.</summary>
+    /// <summary>Opens the target as a click on its row does, and puts the focus on the title.</summary>
     /// <param name="matter">The key of what waits there (<see cref="Core.Hub.WaitingMatter"/>).</param>
     public async Task OpenTargetAsync(OpenTarget target, string matter)
     {
@@ -137,19 +137,11 @@ public partial class AppWindowViewModel
     private void RequestTitleFocus(OpenTarget target, string? matter) =>
         TitleFocusRequested?.Invoke(this, target is ChatTarget chat ? "chat:" + chat.SessionId.ToString("D") : matter);
 
-    /// <summary>Shows the list of all work: 總覽 of a group, the workspaces of a single repository.</summary>
+    /// <summary>Shows the list of all work.</summary>
     public void ShowWork()
     {
         LeaveFullPage();
-        if (Group is null)
-        {
-            Shell.Show("NavWorkspaces");
-        }
-        else
-        {
-            Shell.ShowOverview();
-        }
-
+        Shell.Show("NavWorkspaces");
         TitleFocusRequested?.Invoke(this, null);
     }
 

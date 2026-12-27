@@ -1,6 +1,7 @@
 using Sforge.App.Core.Chat;
 using Sforge.App.Core.Cli;
 using Sforge.App.Core.Hub;
+using Sforge.App.Core.Review;
 using Sforge.App.Tests.Fakes;
 using Sforge.App.ViewModels;
 using static Sforge.App.Tests.Fakes.OneListHarness;
@@ -255,15 +256,261 @@ public sealed class OneListWorkspacesTests : IDisposable
         _h.Put(B);
         _h.Put(C);
         var id = Assert.NotNull(await _h.Agents.StartNewTaskAsync("Change both repositories"));
-        Assert.Contains(_h.Overview.Workspaces, r => r.AutomationId == $"OverviewPending-app-{id}");
+        Assert.Contains(Section("app").Groups.SelectMany(g => g.PendingRows), r => r.SessionId == id);
         var opened = await _h.Agents.OpenTaskAsync(id, "The part of tools", "tools");
         Assert.Null(opened.Error);
-        Assert.Contains(_h.Overview.Workspaces, r => r.AutomationId == $"OverviewPending-app-{id}");
+        Assert.Contains(Section("app").Groups.SelectMany(g => g.PendingRows), r => r.SessionId == id);
 
         _h.EndTurn(id);
 
-        Assert.Equal([$"OverviewPending-tools-{opened.SessionId}"], _h.Overview.Workspaces.Select(r => r.AutomationId));
+        Assert.Equal(opened.SessionId, Assert.Single(_h.Workspaces.PendingRows()).SessionId);
+        Assert.Equal(opened.SessionId, Assert.Single(Section("tools").Groups.SelectMany(g => g.PendingRows)).SessionId);
         Assert.Contains(_h.Chats.Rows, r => r.SessionId == id);
+    }
+
+    [Fact]
+    [Trait("AC", "overview.one-row")]
+    public async Task AWorkspaceWithTwoMatters_IsOneRow_WithTheMostUrgentReason_AndTheRestBehindIt()
+    {
+        await _h.OpenGroupAsync();
+        _h.Put(A, new Shop("a-run") { Activity = AgentActivity.Running, At = Now }, new Shop("a-idle"));
+        _h.Put(B, new Shop("b-both") { Questions = 2 });
+        _h.Put(C);
+        _h.AskPermission(_h.Agent(B, "b-both"), "git push");
+
+        Assert.Equal(["app-a-run", "app-a-idle", "tools-b-both"], _h.Workspaces.Rows().Select(r => r.Key));
+        var both = Row("tools", "b-both");
+        Assert.True(both.IsWaiting);
+        Assert.Equal(("等你允許：Bash · git push", "另有 2 待決定"), (both.ReasonText, both.OtherText));
+        Assert.All(_h.Workspaces.Rows().Take(2), r => Assert.Equal((false, null, null), (r.IsWaiting, r.ReasonText, r.OtherText)));
+    }
+
+    [Fact]
+    [Trait("AC", "overview.order")]
+    public async Task TheRowsAreInTheOrderOfUrgency_AndMoreCountsOnlyIdleOnes()
+    {
+        await _h.OpenGroupAsync();
+        _h.Put(
+            A,
+            [
+                new Shop("merged", "pr") { Merged = true },
+                new Shop("manual", "verify") { ManualCases = 3 },
+                .. Enumerable.Range(1, 6).Select(i => new Shop("idle" + i)),
+                .. Enumerable.Range(1, 5).Select(i => new Shop("run" + i) { Activity = AgentActivity.Running, At = Now }),
+                new Shop("decide") { Questions = 1 },
+                new Shop("stopped"),
+            ]);
+        _h.Put(B);
+        _h.Put(C);
+        _h.Fail(_h.Agent(A, "stopped"));
+
+        var rows = _h.Workspaces.Rows();
+        Assert.Equal(
+            [("stopped", "執行失敗（exit code 1）"), ("decide", null), ("manual", "還有 3 個 case 要你手動檢查"), ("merged", "分支已合併進 develop，可以收尾")],
+            rows.TakeWhile(r => r.IsWaiting).Select(r => (r.Id, r.Id == "decide" ? null : r.ReasonText)));
+        Assert.Equal([.. Enumerable.Repeat("running", 5), "idle", "idle"], rows.Skip(4).Select(r => r.StateKey));
+        Assert.Equal("再顯示 4 個閒置", Section("app").MoreText);
+
+        _h.Workspaces.ShowIdleCommand.Execute(Section("app"));
+
+        Assert.Equal((15, null), (_h.Workspaces.Rows().Count, Section("app").MoreText));
+    }
+
+    [Fact]
+    [Trait("AC", "overview.order")]
+    public async Task ManyWaitingRows_AreAllShown()
+    {
+        await _h.OpenGroupAsync();
+        _h.Put(A, [.. Enumerable.Range(1, 10).Select(i => new Shop("wait" + i) { Questions = 1 }), .. Enumerable.Range(1, 9).Select(i => new Shop("idle" + i))]);
+        _h.Put(B);
+        _h.Put(C);
+
+        Assert.Equal((10, 12), (_h.Workspaces.Rows().Count(r => r.IsWaiting), _h.Workspaces.Rows().Count));
+        Assert.Equal("再顯示 7 個閒置", Section("app").MoreText);
+    }
+
+    [Fact]
+    [Trait("AC", "overview.chat-row")]
+    public async Task ChatsThatWait_AreInTheCount_AndANewTaskThatAnswered_HasARowThatDoesNotWait()
+    {
+        await _h.OpenGroupAsync();
+        _h.Put(A);
+        _h.Put(B);
+        _h.Put(C);
+        _h.AskPermission(_h.Chat(B, "Can the clock run at 1 MHz?"), "idf.py monitor");
+        _h.Fail(_h.Chat(B, "Explain the build"));
+        _h.EndTurn(_h.Chat(B, "Nothing to answer here"));
+        var task = _h.Chat(B, "Add an option", newTask: true);
+        _h.EndTurn(task);
+
+        Assert.Equal(2, _h.Rail("NavWorkspaces").Count);
+        var pending = Assert.Single(Section("tools").Groups.SelectMany(g => g.PendingRows));
+        Assert.Equal((task, "Add an option", false), (pending.SessionId, pending.Title, pending.IsWaiting));
+    }
+
+    [Fact]
+    [Trait("AC", "overview.row-actions")]
+    public async Task Close_AsksInTheRow_AndRunsInTheRowsRepository()
+    {
+        await _h.OpenGroupAsync();
+        _h.Put(A, new Shop("same"));
+        _h.Put(B, new Shop("same", "pr") { Merged = true });
+        _h.Put(C);
+        WorkspaceRowViewModel Same() => Row("tools", "same");
+        Assert.True(Same().CanClose);
+        Assert.False(Row("app", "same").CanClose);
+
+        _h.Workspaces.CloseCommand.Execute(Same());
+        Assert.True(Same().IsConfirmingClose);
+        Assert.Empty(_h.Closer.Closed);
+
+        _h.Workspaces.CancelCloseCommand.Execute(Same());
+        Assert.False(Same().IsConfirmingClose);
+        Assert.Empty(_h.Closer.Closed);
+
+        _h.Closer.Error = "the worktree is in use";
+        _h.Workspaces.CloseCommand.Execute(Same());
+        await _h.Workspaces.ConfirmCloseCommand.ExecuteAsync(Same());
+        Assert.Equal("無法收尾：the worktree is in use", Same().CloseError);
+
+        _h.Closer.Error = null;
+        _h.Workspaces.CloseCommand.Execute(Same());
+        await _h.Workspaces.ConfirmCloseCommand.ExecuteAsync(Same());
+
+        Assert.Equal([(B, "same"), (B, "same")], _h.Closer.Closed);
+        Assert.Equal(["app-same"], _h.Workspaces.Rows().Select(r => r.Key));
+        Assert.Equal(A, _h.Window.RepositoryPath);
+    }
+
+    [Fact]
+    [Trait("AC", "overview.row-actions")]
+    public async Task RestartAndDismiss_WorkOnTheRowsAgent_WithoutASwitch()
+    {
+        await _h.OpenGroupAsync();
+        _h.Put(A, new Shop("same"));
+        _h.Put(B, new Shop("same"));
+        _h.Put(C);
+        var own = _h.Agent(A, "same");
+        _h.EndTurn(own);
+        var failed = _h.Agent(B, "same");
+        _h.Fail(failed);
+        WorkspaceRowViewModel Same() => Row("tools", "same");
+        Assert.Equal((true, true), (Same().CanRestart, Same().CanDismiss));
+
+        _h.Sessions.RestartError = "claude was not found";
+        await _h.Workspaces.RestartCommand.ExecuteAsync(Same());
+        Assert.Equal([failed], _h.Sessions.Restarts);
+        Assert.Equal("無法重新啟動 agent：claude was not found", Same().RestartError);
+
+        _h.Workspaces.DismissCommand.Execute(Same());
+
+        Assert.False(Same().IsWaiting);
+        Assert.Equal(AgentSessionState.Stopped, _h.Hub.State.Sessions.Single(s => s.SessionId == failed).State);
+        Assert.Equal(AgentSessionState.Running, _h.Hub.State.Sessions.Single(s => s.SessionId == own).State);
+        Assert.Equal(A, _h.Window.RepositoryPath);
+    }
+
+    // The phase of each workspace is one whose page opens on another tab by itself.
+    public static TheoryData<string, DetailTab> Reasons => new()
+    {
+        { "permission", DetailTab.Summary },
+        { "question", DetailTab.Summary },
+        { "failure", DetailTab.Summary },
+        { "terminal", DetailTab.Summary },
+        { "close", DetailTab.Summary },
+        { "decisions", DetailTab.Spec },
+        { "spec-stop", DetailTab.Spec },
+        { "mockup-stop", DetailTab.Sketch },
+        { "manual", DetailTab.Checks },
+    };
+
+    [Theory]
+    [MemberData(nameof(Reasons))]
+    [Trait("AC", "overview.open-row")]
+    public async Task AWaitingRow_OpensItsWorkspace_WhereTheReasonIsHandled(string reason, DetailTab expected)
+    {
+        await _h.OpenGroupAsync();
+        _h.Put(A);
+        _h.Put(C);
+        _h.Put(B, reason switch
+        {
+            "terminal" => new Shop("w", "spec") { Activity = AgentActivity.Waiting, At = Now },
+            "close" => new Shop("w", "pr") { Merged = true },
+            "decisions" => new Shop("w") { Questions = 1 },
+            "spec-stop" => new Shop("w") { Stop = ReviewStopKind.SpecFinal },
+            "mockup-stop" => new Shop("w", "spec") { Stop = ReviewStopKind.Mockup },
+            "manual" => new Shop("w", "pr") { ManualCases = 1 },
+            _ => new Shop("w", "spec"),
+        });
+        if (reason is "permission" or "question" or "failure")
+        {
+            var session = _h.Agent(B, "w");
+            Action<Guid> happen = reason == "permission" ? s => _h.AskPermission(s) : reason == "question" ? _h.AskQuestion : _h.Fail;
+            happen(session);
+        }
+
+        var row = Row("tools", "w");
+        Assert.True(row.IsWaiting);
+
+        _h.Workspaces.OpenCommand.Execute(row);
+
+        await Until(() => ReferenceEquals(_h.Shell.CurrentViewModel, _h.Detail));
+        Assert.Equal(B, _h.Window.RepositoryPath);
+        Assert.Equal(("w", expected), (_h.Detail.WorkspaceId, _h.Detail.SelectedTab));
+    }
+
+    [Fact]
+    [Trait("AC", "overview.states")]
+    public async Task WhileReading_ASectionSaysSo_AndThenWhatWaits()
+    {
+        await _h.OpenGroupAsync();
+        Assert.Equal("正在更新…", _h.Workspaces.RefreshText);
+        Assert.All(_h.Workspaces.Repositories, r => Assert.Equal((true, "讀取中…"), (r.IsReading, r.MessageText)));
+
+        _h.Put(A, new Shop("a-idle"));
+        _h.Put(B, new Shop("b-decide") { Questions = 1 });
+        _h.Put(C);
+
+        Assert.All(_h.Workspaces.Repositories, r => Assert.False(r.IsReading));
+        Assert.Equal([null, "1 等你", null], _h.Workspaces.Repositories.Select(r => r.WaitingText));
+    }
+
+    [Fact]
+    [Trait("AC", "overview.states")]
+    public async Task ARepositoryThatCannotBeRead_SaysWhyInItsSection()
+    {
+        await _h.OpenGroupAsync();
+        _h.Put(A, new Shop("a-idle"));
+        _h.Put(B);
+        _h.Break(C, "sforge list timed out");
+
+        Assert.Equal((true, "讀不到：sforge list timed out"), (Section("docs").IsUnreadable, Section("docs").MessageText));
+        Assert.Equal([false, false, true], _h.Workspaces.Repositories.Select(r => r.IsUnreadable));
+    }
+
+    [Fact]
+    [Trait("AC", "overview.waiting")]
+    public async Task AListWithoutItsWorkspacesRead_IsNotYetNothingToDo()
+    {
+        await _h.OpenSingleAsync();
+        _h.Hub.Apply(new WorkspacesListed([GroupHarness.Ws(A, "a1")], Now));
+        Assert.Single(_h.Workspaces.Rows());
+        Assert.Null(_h.Workspaces.NothingWaitingText);
+
+        _h.Put(A, new Shop("a1") { Questions = 1 });
+        Assert.Null(_h.Workspaces.NothingWaitingText);
+
+        _h.Put(A, new Shop("a1"));
+        Assert.NotNull(_h.Workspaces.NothingWaitingText);
+    }
+
+    // A switch to a repository that was not checked yet goes through its check first.
+    private static async Task Until(Func<bool> condition)
+    {
+        for (var i = 0; i < 100 && !condition(); i++)
+        {
+            await Task.Delay(20);
+        }
     }
 
     private static ArchivedTask Finished(string id, DateTimeOffset closed) =>

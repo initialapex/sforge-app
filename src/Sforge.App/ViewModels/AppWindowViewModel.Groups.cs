@@ -34,13 +34,13 @@ public partial class AppWindowViewModel
             return;
         }
 
-        HookPages(groups.Overview, groups.Workspaces);
+        HookPages(groups.Status, groups.Workspaces);
         IsWorkOpen &= Group?.Id == group.Id;
         _isInGroup = false;
         var folder = new[] { repository, group.Last }
             .Where(f => f is not null && group.Folders.Any(g => IsSame(g, f)))
             .Concat(group.Folders)
-            .FirstOrDefault(f => groups.Overview.FolderExists(f!));
+            .FirstOrDefault(f => groups.Status.FolderExists(f!));
         LeaveRemovedRepository(group, folder);
         groups.Open.Open(group);
         if (folder is null)
@@ -85,18 +85,8 @@ public partial class AppWindowViewModel
 
     private bool CanSwitchToPlace(int place) => IsShellVisible && Group is { } group && place >= 1 && place <= group.Folders.Count;
 
-    /// <summary>Ctrl+0: 總覽.</summary>
-    [RelayCommand(CanExecute = nameof(CanShowOverview))]
-    private void ShowOverview() => Shell.ShowOverview();
-
-    private bool CanShowOverview() => IsShellVisible && Group is not null;
-
-    /// <summary>F5 on 總覽.</summary>
-    [RelayCommand(CanExecute = nameof(CanRefreshOverview))]
-    private void RefreshOverview() => groups!.Overview.RefreshCommand.Execute(null);
-
     /// <summary>
-    /// F8, 下一件等你: on the detail page the next matter opens, in its repository; on 總覽 and the workspace list the focus goes
+    /// F8, 下一件等你: on the detail page the next matter opens, in its repository; on the workspace list the focus goes
     /// to the next row that waits, which stays collapsed (next-key, f8-on-lists decisions).
     /// </summary>
     [RelayCommand]
@@ -104,9 +94,6 @@ public partial class AppWindowViewModel
     {
         switch (Shell.CurrentViewModel)
         {
-            case OverviewViewModel overview:
-                overview.InPlace?.RequestNext();
-                break;
             case WorkspacesViewModel workspaces:
                 workspaces.InPlace?.RequestNext();
                 break;
@@ -116,8 +103,6 @@ public partial class AppWindowViewModel
         }
     }
 
-    private bool CanRefreshOverview() => IsShellVisible && Shell.CurrentViewModel is OverviewViewModel { RefreshCommand.IsRunning: false };
-
     private async Task SwitchAsync(string repository, OpenTarget? target)
     {
         if (Group is not { } group || group.Folders.FirstOrDefault(f => IsSame(f, repository)) is not { } folder)
@@ -125,7 +110,7 @@ public partial class AppWindowViewModel
             return;
         }
 
-        if (!groups!.Overview.FolderExists(folder))
+        if (!groups!.Status.FolderExists(folder))
         {
             ShowGroupEditor(group);
             return;
@@ -190,7 +175,7 @@ public partial class AppWindowViewModel
 
         _opening++;
         ShowShell();
-        Shell.ShowOverview();
+        Shell.Show("NavWorkspaces");
         return Task.CompletedTask;
     }
 
@@ -204,10 +189,10 @@ public partial class AppWindowViewModel
         // page stays behind the environment button, from where Back no longer leaves the group.
         known.IsAccepted = true;
         known.Target = null;
-        known.Check.BackText = localizer.Get("check.backToOverview");
+        known.Check.BackText = localizer.Get("check.backToGroup");
         var folder = known.Check.Folder;
 
-        // A group lands on 總覽, not where the shell starts for a single repository.
+        // Entering shows the workspaces page once the hub has the whole group.
         _shellStarted = true;
         Enter(known.Check);
         StoreLast(folder);
@@ -219,7 +204,7 @@ public partial class AppWindowViewModel
 
         if (isOpening)
         {
-            Shell.ShowOverview();
+            Shell.Show("NavWorkspaces");
             _ = CheckOthersAsync();
             return;
         }
@@ -274,7 +259,7 @@ public partial class AppWindowViewModel
         var id = Group?.Id;
         foreach (var folder in Group?.Folders ?? [])
         {
-            if (_groupChecks.ContainsKey(folder) || !groups!.Overview.FolderExists(folder))
+            if (_groupChecks.ContainsKey(folder) || !groups!.Status.FolderExists(folder))
             {
                 continue;
             }
@@ -292,7 +277,7 @@ public partial class AppWindowViewModel
         var check = createCheck(folder);
         if (_isInGroup)
         {
-            check.BackText = localizer.Get("check.backToOverview");
+            check.BackText = localizer.Get("check.backToGroup");
         }
 
         var known = new GroupCheck(check);
@@ -311,7 +296,7 @@ public partial class AppWindowViewModel
         return _groupChecks[folder] = known;
     }
 
-    private bool IsUnreadable(string folder) => groups!.Overview.Repositories.Any(r => r.IsUnreadable && IsSame(r.Path, folder));
+    private bool IsUnreadable(string folder) => groups!.Status.Repositories.Any(r => r.IsUnreadable && IsSame(r.Path, folder));
 
     private void StoreLast(string folder)
     {
@@ -340,7 +325,7 @@ public partial class AppWindowViewModel
         {
             groups!.Open.Close();
 
-            // The check behind the environment button was the group's; there is no 總覽 to go back to any more.
+            // The check behind the environment button was the group's; there is no group to go back to any more.
             if (_check is not null)
             {
                 _check.BackText = localizer.Get("check.back");
@@ -349,7 +334,7 @@ public partial class AppWindowViewModel
     }
 
     // The pages live as long as the app, so they are subscribed once.
-    private void HookPages(OverviewViewModel overview, WorkspacesViewModel? list)
+    private void HookPages(GroupStatus status, WorkspacesViewModel? list)
     {
         if (_pagesHooked)
         {
@@ -357,17 +342,14 @@ public partial class AppWindowViewModel
         }
 
         _pagesHooked = true;
-        overview.OpenRequested += (_, target) => _ = SwitchAsync(target.Repository, target);
         if (list is not null)
         {
             list.OpenRequested += (_, target) => _ = SwitchAsync(target.Repository, target);
         }
 
-        overview.EditRequested += (_, _) => ShowGroupEditor(Group);
-        overview.RefreshRequested += (_, _) => _ = workspaces.RefreshAsync();
-        overview.PropertyChanged += (_, e) =>
+        status.Changed += (_, _) =>
         {
-            if (e.PropertyName is nameof(OverviewViewModel.Repositories) or nameof(OverviewViewModel.AgentsReadText) && RepoMenu is { } menu)
+            if (RepoMenu is { } menu)
             {
                 FillGroupMenu(menu);
             }
@@ -492,14 +474,14 @@ public partial class AppWindowViewModel
 
         foreach (var item in menu.Repositories)
         {
-            var card = groups!.Overview.Repositories.FirstOrDefault(r => IsSame(r.Path, item.Path));
-            item.WaitingCount = card is { IsUnreadable: false } ? card.WaitingCount : 0;
+            var card = groups!.Status.Repositories.FirstOrDefault(r => IsSame(r.Path, item.Path));
+            item.WaitingCount = card?.WaitingCount ?? 0;
             item.IsUnreadable = card?.IsUnreadable == true;
-            item.AccessibleName = card is { IsWaiting: true } or { IsUnreadable: true } ? item.Key + ", " + card.StateText : item.Key;
+            item.AccessibleName = card?.StateText is { } state ? item.Key + ", " + state : item.Key;
         }
 
         menu.GroupText = localizer.Format("repoMenu.group", group.Name);
-        menu.AgentsReadText = groups!.Overview.AgentsReadText;
+        menu.AgentsReadText = groups!.Status.AgentsReadText;
     }
 
     private static bool IsSame(string? a, string? b) => RepositoryPaths.Same(a, b);

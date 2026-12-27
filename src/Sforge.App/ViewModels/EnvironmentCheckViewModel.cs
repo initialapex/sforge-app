@@ -48,7 +48,7 @@ public partial class EnvironmentCheckViewModel(
     public string Name =>
         Path.GetFileName(Folder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)) is { Length: > 0 } name ? name : Folder;
 
-    /// <summary>Where Back goes: ‹ 換資料夾, or ‹ 回總覽 for a repository of the open group (repo-switch).</summary>
+    /// <summary>Where Back goes: ‹ 換資料夾, or ‹ 回工作區 for a repository of the open group (repo-switch).</summary>
     public string BackText { get; set; } = localizer.Get("check.back");
 
     public string MachineTitle { get; } = localizer.Get("check.machine");

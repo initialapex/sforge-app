@@ -12,7 +12,7 @@ public sealed class DetailBackTests
     private const string Back = "DetailBack";
 
     // Fourteen rows that wait, more than the window shows; b10 is among those below its edge.
-    private static void ManyRows(InPlaceBench b)
+    private static void ManyRows(PagesBench b)
     {
         b.H.Put(A, new Shop("a1"));
         b.H.Put(B, [.. Enumerable.Range(1, 14).Select(i => new Shop("b" + i))]);
@@ -25,13 +25,13 @@ public sealed class DetailBackTests
     }
 
     // Opens a row from a list that is scrolled to it, and returns how far.
-    private static double OpenScrolled(InPlaceBench b, string open)
+    private static double OpenScrolled(PagesBench b, string open)
     {
         b.Focus(open);
         var offset = b.Scroller.VerticalOffset;
         Assert.True(offset > 0, "The list is not scrolled.");
         ViewHost.Press(Key.Enter);
-        InPlaceBench.Until(() => ReferenceEquals(b.H.Shell.CurrentViewModel, b.H.Detail), "The detail page");
+        PagesBench.Until(() => ReferenceEquals(b.H.Shell.CurrentViewModel, b.H.Detail), "The detail page");
         return offset;
     }
 
@@ -39,24 +39,7 @@ public sealed class DetailBackTests
 
     [Fact]
     [Trait("AC", "detail-back.origin")]
-    public void FromTheOverview_BackIsTheOverview_AtTheSamePlace() => InPlaceBench.Run(
-        ManyRows,
-        b =>
-        {
-            var offset = OpenScrolled(b, "OverviewOpen-tools-b10");
-            Assert.Equal("‹ 回總覽", b.Text(Back));
-
-            b.Click(Back);
-
-            Assert.Same(b.H.Overview, b.H.Shell.CurrentViewModel);
-            Assert.Equal(offset, b.Scroller.VerticalOffset, 1.0);
-            Assert.Equal("OverviewWorkspace-tools-b10", ViewHost.Focused);
-        },
-        height: 500);
-
-    [Fact]
-    [Trait("AC", "detail-back.origin")]
-    public void FromTheWorkspaceList_BackIsTheList_AtTheSamePlace() => InPlaceBench.Run(
+    public void FromTheWorkspaceList_BackIsTheList_AtTheSamePlace() => PagesBench.Run(
         ManyRows,
         b =>
         {
@@ -74,27 +57,27 @@ public sealed class DetailBackTests
 
     [Fact]
     [Trait("AC", "detail-back.origin")]
-    public void AfterTwoTimesNext_BackIsTheFirstPlace() => InPlaceBench.Run(
+    public void AfterTwoTimesNext_BackIsTheFirstPlace() => PagesBench.Run(
         ManyRows,
         b =>
         {
-            var offset = OpenScrolled(b, "OverviewOpen-tools-b13");
+            var offset = OpenScrolled(b, "WorkspaceOpen-tools-b13");
             b.Next();
-            InPlaceBench.Until(() => b.H.Detail.WorkspaceId == "b14", "The next workspace");
+            PagesBench.Until(() => b.H.Detail.WorkspaceId == "b14", "The next workspace");
             b.Next();
-            InPlaceBench.Until(() => b.H.Detail.WorkspaceId == "a1" && b.H.Window.RepositoryPath == A, "The workspace of app");
+            PagesBench.Until(() => b.H.Detail.WorkspaceId == "a1" && b.H.Window.RepositoryPath == A, "The workspace of app");
 
             b.Click(Back);
 
-            Assert.Same(b.H.Overview, b.H.Shell.CurrentViewModel);
+            Assert.Same(b.H.Workspaces, b.H.Shell.CurrentViewModel);
             Assert.Equal(offset, b.Scroller.VerticalOffset, 1.0);
-            Assert.Equal("OverviewWorkspace-tools-b13", ViewHost.Focused);
+            Assert.Equal("WorkspaceToggle-tools-b13", ViewHost.Focused);
         },
         height: 500);
 
     [Fact]
     [Trait("AC", "detail-back.origin")]
-    public void WhenTheRowIsGone_TheRowInItsPlaceTakesTheFocus() => InPlaceBench.Run(
+    public void WhenTheRowIsGone_TheRowInItsPlaceTakesTheFocus() => PagesBench.Run(
         b =>
         {
             b.H.Put(B, new Shop("b1"), new Shop("b2"), new Shop("b3"));
@@ -104,22 +87,22 @@ public sealed class DetailBackTests
         },
         b =>
         {
-            b.Click("OverviewOpen-tools-b2");
-            InPlaceBench.Until(() => ReferenceEquals(b.H.Shell.CurrentViewModel, b.H.Detail), "The detail page");
+            b.Click("WorkspaceOpen-tools-b2");
+            PagesBench.Until(() => ReferenceEquals(b.H.Shell.CurrentViewModel, b.H.Detail), "The detail page");
             b.Next();
-            InPlaceBench.Until(() => b.H.Detail.WorkspaceId == "b3", "The next workspace");
+            PagesBench.Until(() => b.H.Detail.WorkspaceId == "b3", "The next workspace");
             b.Withdraw("p2");
             b.H.Put(B, new Shop("b1"), new Shop("b3"));
 
             b.Click(Back);
 
-            Assert.Same(b.H.Overview, b.H.Shell.CurrentViewModel);
-            Assert.Equal("OverviewWorkspace-tools-b3", ViewHost.Focused);
+            Assert.Same(b.H.Workspaces, b.H.Shell.CurrentViewModel);
+            Assert.Equal("WorkspaceToggle-tools-b3", ViewHost.Focused);
         });
 
     [Fact]
     [Trait("AC", "detail-back.origin")]
-    public void FromAnotherPage_BackIsTheWorkspaceList() => InPlaceBench.Run(b => b.H.Put(A, new Shop("a1")), b =>
+    public void FromAnotherPage_BackIsTheWorkspaceList() => PagesBench.Run(b => b.H.Put(A, new Shop("a1")), b =>
     {
         b.H.Shell.Show("NavChat");
         b.H.Shell.ShowUnder("NavWorkspaces", () => b.H.Detail.Open("a1"));
@@ -133,13 +116,13 @@ public sealed class DetailBackTests
 
     // ---------- detail-back.alt-left ----------
 
-    private static void OneQuestion(InPlaceBench b)
+    private static void OneQuestion(PagesBench b)
     {
         b.H.Put(A, new Shop("a1"));
         b.Ask(A, "a1", "q", Scope);
     }
 
-    private static void Open(InPlaceBench b)
+    private static void Open(PagesBench b)
     {
         b.H.Shell.ShowUnder("NavWorkspaces", () => b.H.Detail.Open("a1"));
         ViewHost.Drain();
@@ -149,7 +132,7 @@ public sealed class DetailBackTests
     [Trait("AC", "detail-back.alt-left")]
     [InlineData("DetailOpenFolder")]
     [InlineData("DetailTab-Spec")]
-    public void AltLeft_OnAButtonOrATab_GoesBack(string focused) => InPlaceBench.Run(OneQuestion, b =>
+    public void AltLeft_OnAButtonOrATab_GoesBack(string focused) => PagesBench.Run(OneQuestion, b =>
     {
         Open(b);
         b.Focus(focused);
@@ -161,7 +144,7 @@ public sealed class DetailBackTests
 
     [Fact]
     [Trait("AC", "detail-back.alt-left")]
-    public void AltLeft_InATextBox_StaysThere() => InPlaceBench.Run(OneQuestion, b =>
+    public void AltLeft_InATextBox_StaysThere() => PagesBench.Run(OneQuestion, b =>
     {
         const string Box = "DetailQuestionOtherText-q-0";
         Open(b);

@@ -46,14 +46,14 @@ public sealed class LastLineRowTests
     }
 
     [Fact]
-    public async Task TheRows_FollowTheAgentWhileItWorks_AndAClickOnTheOverviewShowsTheChatBesideThePage()
+    public async Task TheRows_FollowTheAgentWhileItWorks_AndAClickShowsTheChatBesideTheList()
     {
         using var h = new OneListHarness();
         await h.OpenGroupAsync();
         h.Put(OneListHarness.A, new Shop("run"), new Shop("terminal") { Activity = AgentActivity.Running, At = Now });
         var agent = h.Agent(OneListHarness.A, "run");
         h.Hub.Apply(new MessageSent(agent, "go", Now));
-        OverviewWorkspace Row(string id) => h.Overview.Workspaces.Single(w => w.Id == id);
+        WorkspaceRowViewModel Row(string id) => h.Workspaces.Rows().Single(w => w.Id == id);
         var line = Row("run").LastLine!;
         Assert.Null(line.Text);
         Assert.Null(Row("terminal").LastLine);
@@ -63,9 +63,8 @@ public sealed class LastLineRowTests
         Assert.Equal("lead：正在改橫幅。", line.Text);
         Assert.Same(line, Row("run").LastLine);
 
-        h.Overview.ChatCommand.Execute(Row("run"));
-        Assert.Same(h.Detail, h.Shell.CurrentViewModel);
-        Assert.Equal("run", h.Detail.WorkspaceId);
+        h.Workspaces.ChatCommand.Execute(Row("run"));
+        Assert.Same(h.Workspaces, h.Shell.CurrentViewModel);
         Assert.Equal("run", Assert.Single(h.Panel.Shown).WorkspaceId);
 
         h.EndTurn(agent);

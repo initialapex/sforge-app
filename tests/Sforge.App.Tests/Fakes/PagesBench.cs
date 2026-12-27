@@ -16,11 +16,11 @@ namespace Sforge.App.Tests.Fakes;
 /// The pages of the window over a <see cref="OneListHarness"/>, drawn as the shell shows them: a page gets a new view each
 /// time it is navigated to. The group is app (current), tools and docs.
 /// </summary>
-public sealed class InPlaceBench : IDisposable
+public sealed class PagesBench : IDisposable
 {
     private readonly ViewHost _host;
 
-    private InPlaceBench(int height)
+    private PagesBench(int height)
     {
         // As the window does, the root takes the focus of an element that goes.
         var page = new ContentControl { IsTabStop = false };
@@ -32,17 +32,11 @@ public sealed class InPlaceBench : IDisposable
 
     public ForgeHub Hub => H.Hub;
 
-    /// <summary>The ids of the rows of 總覽 from top to bottom.</summary>
-    public string[] Rows => [.. H.Overview.Workspaces.Select(r => r.AutomationId)];
-
-    /// <summary>The same, only of those that wait.</summary>
-    public string[] Waiting => [.. H.Overview.Workspaces.Where(r => r.IsWaiting).Select(r => r.AutomationId)];
-
-    /// <summary>Runs a test on the thread of the views, with 總覽 of the group shown after <paramref name="before"/>.</summary>
-    public static void Run(Action<InPlaceBench> before, Action<InPlaceBench> test, int height = 900) => AppResources.Run(() =>
+    /// <summary>Runs a test on the thread of the views, with the workspaces of the group shown after <paramref name="before"/>.</summary>
+    public static void Run(Action<PagesBench> before, Action<PagesBench> test, int height = 900) => AppResources.Run(() =>
     {
         ViewLoadTests.EnsureAppResources();
-        using var b = new InPlaceBench(height);
+        using var b = new PagesBench(height);
         b.Wait(b.H.OpenGroupAsync());
         foreach (var repository in (string[])[A, B, C])
         {
@@ -80,11 +74,15 @@ public sealed class InPlaceBench : IDisposable
         ViewHost.Drain();
     }
 
-    public void ShowOverview()
+    /// <summary>Clicks 開啟 of a row, and waits until the detail page shows.</summary>
+    public void Open(string button)
     {
-        H.Shell.ShowOverview();
-        ViewHost.Drain();
+        Click(button);
+        Until(() => ReferenceEquals(H.Shell.CurrentViewModel, H.Detail), "The detail page");
     }
+
+    /// <summary>The row of a workspace, such as "tools-b1".</summary>
+    public WorkspaceRowViewModel Row(string key) => H.Workspaces.Rows().Single(r => r.Key == key);
 
     /// <summary>The app's agent of a workspace asks these questions, a second after the one before.</summary>
     public Guid Ask(string repository, string workspace, string requestId, params AskedQuestion[] questions)
@@ -115,9 +113,6 @@ public sealed class InPlaceBench : IDisposable
         Hub.Apply(new PermissionResolved(requestId, H.Time.GetUtcNow()));
         ViewHost.Drain();
     }
-
-    /// <summary>"OverviewWorkspace-x" with another part of the row for "Workspace", such as Card.</summary>
-    public static string Part(string row, string part) => row.Replace("OverviewWorkspace-", $"Overview{part}-", StringComparison.Ordinal);
 
     /// <summary>The page's own scroll viewer.</summary>
     public ScrollViewer Scroller => OneCardBench.Shown(_host.View).OfType<ScrollViewer>().First();
@@ -153,14 +148,6 @@ public sealed class InPlaceBench : IDisposable
     public bool Shows(string id) => _host.Shows(id);
 
     public FrameworkElement this[string id] => _host[id];
-
-    /// <summary>The element of this id inside another one; the test fails when either does not show.</summary>
-    public FrameworkElement In(string container, string id)
-    {
-        var (outer, inner) = (this[container], this[id]);
-        Assert.True(outer.IsAncestorOf(inner), $"{id} is not in {container}.");
-        return inner;
-    }
 
     public string Text(string id) => OneCardBench.TextOf(this[id]);
 
@@ -201,13 +188,6 @@ public sealed class InPlaceBench : IDisposable
     public void Next()
     {
         H.Window.NextWaitingCommand.Execute(null);
-        ViewHost.Drain();
-    }
-
-    /// <summary>The pointer and the focus leave the lists.</summary>
-    public void LeaveList()
-    {
-        Keyboard.ClearFocus();
         ViewHost.Drain();
     }
 

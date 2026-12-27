@@ -21,7 +21,7 @@ public enum PhaseSegment
 /// <summary>
 /// The workspace list (screen B, APP-15). In a group it has a section per repository in the group's order
 /// (workspaces-multi-repo); without one the groups 等你 / 停下來了 / 執行中 / 閒置. What waits, its order and its words come from
-/// <see cref="WorkRows"/>, as on 總覽. A singleton that subscribes to the hub once (threading-and-lifetime decision).
+/// <see cref="WorkRows"/>. A singleton that subscribes to the hub once (threading-and-lifetime decision).
 /// </summary>
 /// <remarks>
 /// The rows are derived again on every hub change. The View keeps their controls by AutomationId, and what the developer
@@ -656,7 +656,7 @@ public partial class WorkspacesViewModel : ObservableObject
     internal static string PhaseText(string phase) =>
         Array.IndexOf(Phases, phase) is >= 0 and var at ? $"{phase} · {at + 1}/{Phases.Length}" : phase;
 
-    /// <summary>The key of a <see cref="WorkspaceAttention"/> in the list and the overview: waiting, running, idle, or failed.</summary>
+    /// <summary>The key of a <see cref="WorkspaceAttention"/> in the list: waiting, running, idle, or failed.</summary>
     internal static string StateKey(SessionActivity activity) => activity switch
     {
         SessionActivity.Waiting => "waiting",
@@ -732,7 +732,7 @@ public partial class WorkspacesViewModel : ObservableObject
 
         // A list alone, without what each workspace says, would read as "nothing waits"; so would an agent that stopped.
         NothingWaitingText = state.Loaded && rows.Count > 0 && !rows.Exists(r => r.StateGroup is "waiting" or "paused") && state.Workspaces.All(w => state.Details.ContainsKey(w.Id))
-            ? _localizer.Get("overview.nothingWaiting")
+            ? _localizer.Get("workspaces.nothingWaiting")
             : null;
         RefreshText = state.Refreshing ? _localizer.Get("workspaces.refreshing")
             : state.RefreshedAt is { } at ? _localizer.Format("workspaces.refreshed", Ago(at))
@@ -800,12 +800,12 @@ public partial class WorkspacesViewModel : ObservableObject
         var hidden = rows.Count - standing.Shown.Count;
         var waiting = CountText("waiting");
         var others = string.Join(" · ", new[] { CountText("paused"), CountText("running"), CountText("idle") }.OfType<string>());
-        var message = part.IsReading ? _localizer.Get("overview.reading")
+        var message = part.IsReading ? _localizer.Get("repo.reading")
             : part.IsUnreadable ? part.UnreadableText(_localizer)
             : rows.Count == 0 ? _localizer.Get("workspaces.noWork")
             : null;
         var counts = string.Join(" · ", new[] { waiting, others }.Where(t => !string.IsNullOrEmpty(t)));
-        var current = part.IsCurrent ? _localizer.Get("overview.current") : null;
+        var current = part.IsCurrent ? _localizer.Get("workspaces.current") : null;
         var isCollapsed = rows.Count > 0 && _collapsed?.IsCollapsed(part.Path) == true;
         return new WorkspaceRepositoryViewModel(
             part.Key,
@@ -884,7 +884,7 @@ public partial class WorkspacesViewModel : ObservableObject
         return rows.ConvertAll(r => r.Workspace is { } row ? r with { Workspace = Actions.WithState(row.ActionKey, row) } : r);
     }
 
-    // The workspaces and the new tasks in the order of the rule. A chat that waits is on 總覽 and in the number of 對話.
+    // The workspaces and the new tasks in the order of the rule. A chat that waits is in the numbers of the rail.
     private List<LiveRow> RowsOf(HubState state, string? path, string? repository, IEnumerable<WorkRow> rows) =>
         [.. rows.Where(r => r.Kind != WorkRowKind.Chat).Select(row => new LiveRow(
             row.IsWaiting ? "waiting" : row.Pause is not null ? "paused" : row.Activity == SessionActivity.Working ? "running" : "idle",

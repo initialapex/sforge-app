@@ -108,6 +108,9 @@ internal sealed class InPlaceRows
 
     internal void RequestNext() => NextRequested?.Invoke(this, EventArgs.Empty);
 
+    /// <summary>The list shows again: what was typed on another page is no change of the hub.</summary>
+    internal void Refresh() => _changed();
+
     /// <summary>The developer pressed a row, or a button of it: it may open the page of the row.</summary>
     internal void Press(string key, double offset) => _pressed = new ListPlace(key, offset, Standing());
 

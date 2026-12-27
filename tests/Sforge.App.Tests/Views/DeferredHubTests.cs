@@ -9,16 +9,14 @@ using static Sforge.App.Tests.Fakes.OneListHarness;
 
 namespace Sforge.App.Tests.Views;
 
-/// <summary>The cards in the rows over a hub that applies an input only after the press or key that gave it, as the app's does.</summary>
+/// <summary>The cards of the detail page over a hub that applies an input only after the press or key that gave it, as the app's does.</summary>
 [Collection(nameof(KeyboardFocusCollection))]
 public sealed class DeferredHubTests
 {
-    private const string Row1 = "OverviewWorkspace-tools-b1";
-    private const string Row2 = "OverviewWorkspace-tools-b2";
-    private const string Card1 = "OverviewCard-tools-b1";
+    private const string Row1 = "WorkspaceOpen-tools-b1";
     private const string Reason = "DetailPermissionDenyReason-p1";
 
-    private static void Run(Action<InPlaceBench> before, Action<InPlaceBench> test) => InPlaceBench.Run(
+    private static void Run(Action<PagesBench> before, Action<PagesBench> test) => PagesBench.Run(
         b =>
         {
             AppHub.Defer(b.Hub);
@@ -26,7 +24,7 @@ public sealed class DeferredHubTests
         },
         test);
 
-    private static void TwoCommands(InPlaceBench b)
+    private static void TwoCommands(PagesBench b)
     {
         b.H.Put(B, new Shop("b1"), new Shop("b2"));
         b.AskCommand(B, "b1", "p1");
@@ -34,7 +32,7 @@ public sealed class DeferredHubTests
     }
 
     // The reason that the chat page has sent.
-    private static void TypeInTheChat(InPlaceBench b, params string[] values)
+    private static void TypeInTheChat(PagesBench b, params string[] values)
     {
         foreach (var value in values)
         {
@@ -44,7 +42,7 @@ public sealed class DeferredHubTests
 
     // Lets the hub apply what it has got, and what that makes the cards send. Values that go round without end would hold the
     // test host for as long as the prompt waits, so that ends it.
-    private static void ApplyInputs(InPlaceBench b)
+    private static void ApplyInputs(PagesBench b)
     {
         var changes = 0;
         b.Hub.Changed += (_, _) => changes++;
@@ -82,60 +80,9 @@ public sealed class DeferredHubTests
     });
 
     [Fact]
-    public void APick_MovesTheFocusAtOnce_WithUndoOnTheRow() => Run(
-        b =>
-        {
-            b.H.Put(B, new Shop("b1"), new Shop("b2"));
-            b.Ask(B, "b1", "q", Scope);
-            b.AskCommand(B, "b2", "p2");
-        },
-        b =>
-        {
-            b.Click(Row1);
-            b.Click("DetailQuestionOption-q-0-1");
-
-            Assert.Equal(Row2, ViewHost.Focused);
-            Assert.False(b.Shows(Card1));
-            Assert.True(b.Shows("OverviewUndo-tools-b1"));
-
-            b.Click("OverviewUndo-tools-b1");
-            b.Pass(10);
-            Assert.Empty(b.H.Sessions.Answers);
-        });
-
-    [Fact]
-    public void AnotherChangeBeforeTheAnswerIsApplied_DoesNotMakeItSomebodyElses() => Run(
-        b =>
-        {
-            b.H.Put(B, new Shop("b1"), new Shop("b2"));
-            b.Ask(B, "b1", "q", Scope, Notice);
-            b.AskCommand(B, "b2", "p2");
-        },
-        b =>
-        {
-            b.Click(Row1);
-            b.Click("DetailQuestionOption-q-0-1");
-            b.Click("DetailQuestionOption-q-1-0");
-
-            // What another agent wrote stands before the answer in the queue of the hub.
-            var resolve = b.H.Sessions.OnAnswer!;
-            var other = b.SessionOf(B, "b2");
-            b.H.Sessions.OnAnswer = (id, answer) =>
-            {
-                b.Hub.Apply(new MessageSent(other, "go on", Now));
-                resolve(id, answer);
-            };
-            b.Click("DetailQuestionSend-q");
-
-            Assert.False(b.Shows("OverviewHandled-tools-b1"));
-            Assert.Contains("已送出", b.Text("OverviewWorkspaceReason-tools-b1"), StringComparison.Ordinal);
-            Assert.Equal(Row2, ViewHost.Focused);
-        });
-
-    [Fact]
     public void FastTypingInTheChat_ComesToTheCard_AndIsNotSentBack() => Run(TwoCommands, b =>
     {
-        b.Click(Row1);
+        b.Open(Row1);
         b.Click("DetailPermissionDeny-p1");
         List<string> told = [];
         b.Hub.Changed += (_, e) => told.AddRange(e.Changes.OfType<DenyReasonChanged>().Select(_ => e.State.DenyReasons.GetValueOrDefault("p1") ?? string.Empty));
@@ -150,7 +97,7 @@ public sealed class DeferredHubTests
     [Fact]
     public void WhatTheHubTellsLate_DoesNotReplaceNewerTyping() => Run(TwoCommands, b =>
     {
-        b.Click(Row1);
+        b.Open(Row1);
         b.Click("DetailPermissionDeny-p1");
         var box = Assert.IsType<TextBox>(b[Reason]);
         List<string> shown = [];
@@ -169,13 +116,14 @@ public sealed class DeferredHubTests
     [Fact]
     public void AReasonTypedInTheChat_OpensTheBoxOfACardThatIsThere_AndTakesNoFocus() => Run(TwoCommands, b =>
     {
-        b.Click(Row1);
+        b.Open(Row1);
         Assert.False(b.Shows(Reason));
+        b.Focus("DetailBack");
 
         TypeInTheChat(b, "not now");
         ViewHost.Drain();
         Assert.Equal("not now", b.Typed(Reason));
-        Assert.Equal(Row1, ViewHost.Focused);
+        Assert.Equal("DetailBack", ViewHost.Focused);
 
         // 取消 keeps the text and closes the box, until there is more to show.
         b.Click("DetailPermissionDenyCancel-p1");
@@ -194,15 +142,16 @@ public sealed class DeferredHubTests
         b =>
         {
             b.H.Sessions.RefusesAnswers = true;
-            b.Click(Row1);
+            b.Open(Row1);
             b.Click("DetailPermissionAllow-p1");
 
             // The app's sessions tell the hub of the refusal themselves.
             b.Hub.Apply(new PermissionResolved("p1", Now) { Refused = true });
             ViewHost.Drain();
 
+            b.Click("DetailCancelledToggle-p1");
             Assert.True(b.Shows("DetailPermissionClose-p1"));
-            Assert.False(b.H.Overview.Workspaces.Single(r => r.AutomationId == Row1).HasSendError);
+            Assert.False(b.Row("tools-b1").HasSendError);
         });
 
     [Theory]
@@ -223,7 +172,7 @@ public sealed class DeferredHubTests
         },
         b =>
         {
-            b.Click(Row1);
+            b.Open(Row1);
             b.Click($"{other}-{key}");
             b.Focus($"{other}Text-{key}");
             var box = Assert.IsType<TextBox>(b[$"{other}Text-{key}"]);

@@ -18,32 +18,12 @@ namespace Sforge.App.Tests.Views;
 /// </summary>
 public sealed class RowTextTests
 {
-    // The width that 總覽 has beside its scroll bar in a window of 1280, 985 and 800.
-    public static TheoryData<AppLocale, double> OverviewWidths => new()
-    {
-        { AppLocale.TraditionalChinese, 1168 }, { AppLocale.TraditionalChinese, 873 }, { AppLocale.TraditionalChinese, 688 },
-        { AppLocale.English, 1168 }, { AppLocale.English, 873 }, { AppLocale.English, 688 },
-    };
-
-    // That of 工作區, beside the closed chat panel too.
+    // The width that 工作區 has beside its scroll bar and the closed chat panel in a window of 1280, 985 and 800.
     public static TheoryData<AppLocale, double> WorkspacesWidths => new()
     {
         { AppLocale.TraditionalChinese, 1121 }, { AppLocale.TraditionalChinese, 826 }, { AppLocale.TraditionalChinese, 641 },
         { AppLocale.English, 1121 }, { AppLocale.English, 826 }, { AppLocale.English, 641 },
     };
-
-    [Theory]
-    [MemberData(nameof(OverviewWidths))]
-    public void NoTextOfARowOfTheOverview_IsCut(AppLocale locale, double width) => Run(locale, (h, localizer, waits) =>
-    {
-        var page = new OverviewViewModel(h.Hub, h.Open, new FakeGroupIssues(), h.Files, localizer, h.Time, new FakeLinkOpener(), h.Closer, h.Sessions, folders: h.Folders, desk: h.Desk, waits: waits);
-
-        using var host = new ViewHost(new OverviewView { DataContext = page }, (int)width);
-
-        Assert.True(host.Shows("OverviewRestart-app-fails"));
-        Assert.True(host.Shows("OverviewDismiss-app-stops"));
-        Assert.Empty(TextsOf(host["OverviewWorkspacesList"]).Where(IsCut).Select(t => $"{t.Text} has {t.ActualWidth:0}"));
-    });
 
     [Theory]
     [MemberData(nameof(WorkspacesWidths))]
@@ -54,6 +34,7 @@ public sealed class RowTextTests
         using var host = new ViewHost(new WorkspacesView { DataContext = page }, (int)width);
 
         Assert.True(host.Shows("WorkspaceRestart-app-fails"));
+        Assert.True(host.Shows("WorkspaceDismiss-app-stops"));
         Assert.True(host.Shows("WorkspaceOpen-tools-decides"));
         Assert.Empty(TextsOf((FrameworkElement)((WorkspacesView)host.View).FindName("LiveList")).Where(IsCut).Select(t => $"{t.Text} has {t.ActualWidth:0}"));
     });

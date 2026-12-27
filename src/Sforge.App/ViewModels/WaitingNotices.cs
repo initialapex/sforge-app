@@ -110,7 +110,7 @@ public sealed partial class WaitingNotices(
         notices.Clear();
     }
 
-    /// <summary>Opens what a clicked notice is about, as its row of 總覽 does, or says that it is handled already.</summary>
+    /// <summary>Opens what a clicked notice is about, as its row does, or says that it is handled already.</summary>
     public async Task OpenAsync(string argument)
     {
         window.Show();
@@ -404,7 +404,6 @@ public sealed partial class WaitingNotices(
         var isCurrent = RepositoryPaths.Same(repository, window.RepositoryPath);
         return window.Shell.CurrentViewModel switch
         {
-            OverviewViewModel => window.Group is not null,
             WorkspacesViewModel list => !list.Repositories.Any(r => r.IsCollapsed && RepositoryPaths.Same(r.Path, repository)),
             WorkspaceDetailViewModel detail => isCurrent && !detail.IsFinished && row.WorkspaceId is not null && detail.WorkspaceId == row.WorkspaceId,
             ChatsViewModel { Selected.SessionId: { } selected } => isCurrent

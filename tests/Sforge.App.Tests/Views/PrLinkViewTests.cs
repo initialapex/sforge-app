@@ -1,15 +1,6 @@
-using System.Windows;
-using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
-using System.Windows.Controls;
-using System.Windows.Documents;
-using System.Windows.Input;
-using System.Windows.Interop;
-using System.Windows.Media;
-using System.Windows.Threading;
 using Sforge.App.Core.Hub;
-using Sforge.App.Core.Localization;
 using Sforge.App.Tests.Brand;
 using Sforge.App.Tests.Fakes;
 using Sforge.App.ViewModels;
@@ -18,35 +9,27 @@ using static Sforge.App.Tests.ViewModels.MergeAnswererTests;
 
 namespace Sforge.App.Tests.Views;
 
-/// <summary>The PR / MR link as 總覽 draws it, and the keys that reach it on 總覽 (overview-keyboard).</summary>
+/// <summary>The PR / MR link as a row of the workspaces draws it.</summary>
 [Collection(nameof(KeyboardFocusCollection))]
 public sealed class PrLinkViewTests
 {
-    private const string PrRow = "OverviewWorkspace-b-b1";
-    private const string PrButton = "OverviewOpenPr-b-b1";
-    private const string PlainRow = "OverviewWorkspace-c-c1";
-    private const string PlainButton = "OverviewOpenPr-c-c1";
+    private const string PrButton = "WorkspaceOpenPr-b-b1";
     private const string PrUrl = "https://github.com/o/r/pull/41";
 
     [Fact]
     [Trait("AC", "overview.pr-link")]
-    public void TheOverviewButton_ShowsOnThePrRowOnly_AndOpensThePage() => AppResources.Run(() =>
+    public void TheButton_ShowsOnThePrRowOnly_AndOpensThePage() => Shown((h, host) =>
     {
-        ViewLoadTests.EnsureAppResources();
-        using var h = Group();
         List<OpenTarget> opened = [];
-        h.Overview.OpenRequested += (_, target) => opened.Add(target);
-        var view = new OverviewView { DataContext = h.Overview };
-        Layout(view);
+        h.List.OpenRequested += (_, target) => opened.Add(target);
 
-        Assert.True(Shown(view, PrRow));
-        Assert.True(Shown(view, PlainRow));
-        Assert.True(Shown(view, PrButton), PrButton + " is not shown");
-        Assert.False(Shown(view, PlainButton));
+        Assert.True(host.Shows("WorkspaceRow-b-b1"));
+        Assert.True(host.Shows("WorkspaceRow-c-c1"));
+        Assert.True(host.Shows(PrButton));
+        Assert.False(host.Shows("WorkspaceOpenPr-c-c1"));
 
-        var button = Named(view, PrButton);
-        ((IInvokeProvider)UIElementAutomationPeer.CreatePeerForElement(button).GetPattern(PatternInterface.Invoke)).Invoke();
-        Drain();
+        ((IInvokeProvider)UIElementAutomationPeer.CreatePeerForElement(host[PrButton]).GetPattern(PatternInterface.Invoke)).Invoke();
+        ViewHost.Drain();
 
         Assert.Equal([PrUrl], h.Links.Opened);
         Assert.Empty(opened);
@@ -54,55 +37,25 @@ public sealed class PrLinkViewTests
 
     [Fact]
     [Trait("AC", "overview.pr-link-keyboard")]
-    public void TheArrows_ReachTheButton_AndMoveBetweenTheRows() => AppResources.Run(() =>
+    public void TheButton_KeepsTheFocus_WhenTheListUpdates() => Shown((h, host) =>
     {
-        ViewLoadTests.EnsureAppResources();
-        using var h = Group();
-        var view = new OverviewView { DataContext = h.Overview };
-        using var window = Host(view);
-        Assert.True(Named(view, PrRow).Focus());
-        Assert.Equal(PrRow, Focused());
-
-        Press(Key.Right);
-        Assert.Equal(PrButton, Focused());
-
-        Press(Key.Left);
-        Assert.Equal(PrRow, Focused());
-
-        Press(Key.Right);
-        Press(Key.Down);
-        Assert.Equal(PlainRow, Focused());
-
-        Press(Key.Left);
-        Assert.Equal(PrRow, Focused());
-    });
-
-    [Fact]
-    [Trait("AC", "overview.pr-link-keyboard")]
-    public void TheButton_KeepsTheFocus_WhenTheListUpdates() => AppResources.Run(() =>
-    {
-        ViewLoadTests.EnsureAppResources();
-        using var h = Group();
-        var view = new OverviewView { DataContext = h.Overview };
-        using var window = Host(view);
-        Named(view, PrRow).Focus();
-        Press(Key.Right);
-        Assert.Equal(PrButton, Focused());
-        var before = h.Overview.Workspaces;
+        Assert.True(host[PrButton].Focus());
+        var before = h.List.Rows();
 
         h.Time.Advance(TimeSpan.FromMinutes(5));
         h.Read(GroupHarness.C, [GroupHarness.Ws(GroupHarness.C, "c1"), GroupHarness.Ws(GroupHarness.C, "c2")], [GroupHarness.Asks("c2", 1)]);
-        Drain();
+        ViewHost.Drain();
 
-        Assert.NotSame(before, h.Overview.Workspaces);
-        Assert.Equal(3, h.Overview.Workspaces.Count);
-        Assert.Equal(PrButton, Focused());
+        Assert.NotSame(before[0], h.List.Rows()[0]);
+        Assert.Equal(3, h.List.Rows().Count);
+        Assert.Equal(PrButton, ViewHost.Focused);
     });
 
-    // b1's agent waits on a PR card, c1's on a plain question; the rows stand in this order.
-    private static GroupHarness Group()
+    // b1's agent waits on a PR card, c1's on a plain question.
+    private static void Shown(Action<GroupHarness, ViewHost> test) => AppResources.Run(() =>
     {
-        var h = new GroupHarness();
+        ViewLoadTests.EnsureAppResources();
+        using var h = new GroupHarness();
         h.Open.Open(GroupHarness.Group);
         h.Open.Enter(GroupHarness.A);
         h.Hub.Apply(new RepositoryOpened(GroupHarness.A, GroupHarness.Now));
@@ -113,61 +66,7 @@ public sealed class PrLinkViewTests
         h.Hub.Apply(new AgentSessionOpened(c, "c1", "c1-lead", GroupHarness.Now) { Repository = GroupHarness.C });
         h.Hub.Apply(new PermissionRequested(PrCardAsk(b, "pr"), GroupHarness.Now));
         h.Hub.Apply(new PermissionRequested(Card(c, "q", "範圍", "Which scope?", "小", "大"), GroupHarness.Now));
-        Assert.Equal([PrRow, PlainRow], h.Overview.Workspaces.Select(w => w.AutomationId));
-        return h;
-    }
-
-    // The keyboard focus needs a window; this one is never shown on the screen.
-    private static HwndSource Host(FrameworkElement view)
-    {
-        var source = new HwndSource(new HwndSourceParameters("pr-link", 1100, 900) { WindowStyle = 0 }) { RootVisual = view };
-        view.UpdateLayout();
-        Drain();
-        return source;
-    }
-
-    private static void Press(Key key)
-    {
-        var target = Assert.IsAssignableFrom<UIElement>(Keyboard.FocusedElement);
-        var source = PresentationSource.FromVisual(target)!;
-        var preview = new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent };
-        target.RaiseEvent(preview);
-        if (!preview.Handled)
-        {
-            target.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, key) { RoutedEvent = Keyboard.KeyDownEvent });
-        }
-
-        Drain();
-    }
-
-    private static string? Focused() =>
-        Keyboard.FocusedElement is DependencyObject element ? AutomationProperties.GetAutomationId(element) : null;
-
-    private static void Drain() => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
-
-    private static void Layout(FrameworkElement view)
-    {
-        view.Measure(new Size(1100, 6000));
-        view.Arrange(new Rect(0, 0, 1100, 6000));
-        view.UpdateLayout();
-    }
-
-    private static FrameworkElement Named(DependencyObject root, string id) =>
-        Descendants(root).OfType<FrameworkElement>().First(e => AutomationProperties.GetAutomationId(e) == id);
-
-    private static bool Shown(DependencyObject root, string id) =>
-        Descendants(root).OfType<FrameworkElement>().Any(e => AutomationProperties.GetAutomationId(e) == id && e.ActualHeight > 0);
-
-    private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
-    {
-        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
-        {
-            var child = VisualTreeHelper.GetChild(root, i);
-            yield return child;
-            foreach (var below in Descendants(child))
-            {
-                yield return below;
-            }
-        }
-    }
+        using var host = new ViewHost(new WorkspacesView { DataContext = h.List });
+        test(h, host);
+    });
 }

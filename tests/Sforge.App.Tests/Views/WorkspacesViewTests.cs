@@ -201,12 +201,7 @@ public sealed class WorkspacesViewTests
         var finished = CutAt(view, widths);
         Assert.Equal(3, page.FinishedGroups.Sum(g => g.Rows.Count));
 
-        // 總覽 has no chat panel beside it, and the same rows.
-        var overview = new OverviewView { DataContext = h.Overview };
-        var all = CutAt(overview, [688, 760, 860, 940, 1100]);
-        Assert.Contains("OverviewWorkspacesList", Ids(overview));
-
-        string[] cut = [.. active, .. finished, .. all];
+        string[] cut = [.. active, .. finished];
         Assert.True(cut.Length == 0, string.Join("\n", cut));
     });
 

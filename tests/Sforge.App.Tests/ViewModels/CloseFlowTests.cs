@@ -12,7 +12,7 @@ public sealed class CloseFlowTests : IDisposable
 
     public void Dispose() => _h.Dispose();
 
-    private OverviewWorkspace Row(string id) => _h.Overview.Workspaces.Single(r => r.Id == id);
+    private WorkspaceRowViewModel Row(string id) => _h.Workspaces.Rows().Single(r => r.Id == id);
 
     private async Task OpenAsync()
     {
@@ -28,10 +28,10 @@ public sealed class CloseFlowTests : IDisposable
         await OpenAsync();
         _h.Detail.Open("one");
         var gate = _h.Closer.ReadGate = new TaskCompletionSource();
-        var row = _h.Overview.CloseCommand.ExecuteAsync(Row("one"));
+        var row = _h.Workspaces.CloseCommand.ExecuteAsync(Row("one"));
         var page = _h.Detail.AskCloseCommand.ExecuteAsync(null);
 
-        _h.Overview.CancelCloseCommand.Execute(Row("one"));
+        _h.Workspaces.CancelCloseCommand.Execute(Row("one"));
         _h.Detail.CancelCloseCommand.Execute(null);
         gate.SetResult();
         await Task.WhenAll(row, page);
@@ -47,7 +47,7 @@ public sealed class CloseFlowTests : IDisposable
         _h.Closer.ReadGate = new TaskCompletionSource();
         _h.Closer.ReadGate.SetException(new InvalidOperationException("boom"));
 
-        await _h.Overview.CloseCommand.ExecuteAsync(Row("one"));
+        await _h.Workspaces.CloseCommand.ExecuteAsync(Row("one"));
 
         Assert.Equal(CloseStep.Unreadable, Row("one").CloseStrip?.Step);
         Assert.Contains("boom", Row("one").CloseStrip!.Text, StringComparison.Ordinal);
@@ -59,7 +59,7 @@ public sealed class CloseFlowTests : IDisposable
         await OpenAsync();
         _h.Closer.Uncommitted = new(null, "The .git link may be broken.") { IsLinkBroken = true };
 
-        await _h.Overview.CloseCommand.ExecuteAsync(Row("one"));
+        await _h.Workspaces.CloseCommand.ExecuteAsync(Row("one"));
 
         Assert.Equal("無法檢查還沒提交的檔案：這個資料夾的 git 連結可能壞了。沒有這份清單就不能收尾。", Row("one").CloseStrip?.Text);
         Assert.Equal("the git link of this folder may be broken", new Localizer(AppLocale.English).Get("inbox.close.linkBroken"));

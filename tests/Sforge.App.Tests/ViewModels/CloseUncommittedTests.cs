@@ -16,12 +16,11 @@ public sealed class CloseUncommittedTests : IDisposable
 
     public enum Place
     {
-        Overview,
         List,
         Detail,
     }
 
-    public static TheoryData<Place> Places => [Place.Overview, Place.List, Place.Detail];
+    public static TheoryData<Place> Places => [Place.List, Place.Detail];
 
     public void Dispose() => _h.Dispose();
 
@@ -151,22 +150,20 @@ public sealed class CloseUncommittedTests : IDisposable
         Assert.Equal([(A, Id)], _h.Closer.Closed);
     }
 
-    [Theory]
-    [InlineData(Place.Overview)]
-    [InlineData(Place.List)]
+    [Fact]
     [Trait("AC", "close.other-repo")]
-    public async Task ARowOfAnotherRepository_UsesItsOwnFolderAndRepository(Place place)
+    public async Task ARowOfAnotherRepository_UsesItsOwnFolderAndRepository()
     {
         await _h.OpenGroupAsync();
         _h.Put(A, new Shop(Id, "pr") { Merged = true });
         _h.Put(B, new Shop(Id, "pr") { Merged = true });
         _h.Put(C);
-        var page = On(place, "tools");
+        var page = On(Place.List, "tools");
         _h.Closer.Uncommitted = new(Files, null);
 
         await page.Ask();
         Assert.Equal(CloseStep.Dirty, page.Strip()?.Step);
-        Assert.Null(On(place, "app").Strip());
+        Assert.Null(On(Place.List, "app").Strip());
         page.OpenFolder();
         await page.Confirm();
 
@@ -213,15 +210,6 @@ public sealed class CloseUncommittedTests : IDisposable
     {
         switch (place)
         {
-            case Place.Overview:
-                OverviewWorkspace? Row() => _h.Overview.Workspaces.OfType<OverviewWorkspace>().SingleOrDefault(r => r.AutomationId == $"OverviewWorkspace-{repository}-{Id}");
-                return new(
-                    () => Row()?.CloseStrip,
-                    () => _h.Overview.CloseCommand.ExecuteAsync(Row()!),
-                    () => _h.Overview.ConfirmCloseCommand.ExecuteAsync(Row()!),
-                    () => _h.Overview.RetryCloseCommand.ExecuteAsync(Row()!),
-                    () => _h.Overview.CancelCloseCommand.Execute(Row()),
-                    () => _h.Overview.OpenCloseFolderCommand.Execute(Row()));
             case Place.List:
                 WorkspaceRowViewModel? Item() => _h.Workspaces.Repositories.Single(r => r.Key == repository).Groups.SelectMany(g => g.Rows).SingleOrDefault(r => r.Id == Id);
                 return new(

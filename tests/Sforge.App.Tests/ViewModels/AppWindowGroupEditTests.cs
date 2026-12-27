@@ -63,7 +63,7 @@ public sealed class AppWindowGroupEditTests : IDisposable
         Assert.Equal(
             window.Group!.Folders.Where(f => f != expected).Order(),
             _h.Feeds.Where(f => !f.Value.Disposed).Select(f => f.Key).Order());
-        Assert.Equal("NavOverview", _h.Shell.SelectedNavigationItem?.AutomationId);
+        Assert.Equal("NavWorkspaces", _h.Shell.SelectedNavigationItem?.AutomationId);
     }
 
     [Fact]
@@ -80,7 +80,6 @@ public sealed class AppWindowGroupEditTests : IDisposable
 
         check.EnterCommand.Execute(null);
         Assert.Equal((A, true), (window.RepositoryPath, window.IsShellVisible));
-        Assert.NotEqual(typeof(OverviewViewModel), _h.Navigation.Requested[^1]);
 
         window.ShowEnvironmentCommand.Execute(null);
         ((EnvironmentCheckViewModel)window.Page!).BackCommand.Execute(null);

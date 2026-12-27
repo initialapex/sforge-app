@@ -32,8 +32,6 @@ public sealed class ListHoldTests : IDisposable
 
     private static Shop[] Idle(int count) => [.. Enumerable.Range(1, count).Select(i => new Shop("w" + i))];
 
-    private string[] Overview => [.. _h.Overview.Workspaces.Select(r => r.Id)];
-
     private string[] Listed => [.. _h.Workspaces.Repositories[0].Groups.SelectMany(g => g.Rows).Select(r => r.Id)];
 
     [Fact]
@@ -47,8 +45,8 @@ public sealed class ListHoldTests : IDisposable
         Stop(A, "w11");
         Stop(A, "w12");
 
-        Assert.Equal((10, "再顯示 2 個"), (Overview.Length, _h.Overview.MoreWorkspacesText));
-        Assert.Equal(["停下來了", "停下來了", "閒置"], _h.Overview.Workspaces.Take(3).Select(r => r.StateText));
+        Assert.Equal((4, "再顯示 8 個閒置"), (Listed.Length, _h.Workspaces.Repositories[0].MoreText));
+        Assert.Equal(["停下來了", "停下來了", "閒置"], _h.Workspaces.Rows().Take(3).Select(r => r.StateText));
     }
 
     [Fact]
@@ -59,20 +57,19 @@ public sealed class ListHoldTests : IDisposable
         _h.Put(A, [new Shop("ask") { Questions = 1 }, .. Idle(10)]);
         _h.Put(B);
         _h.Put(C);
-        Assert.Equal(9, Overview.Length);
-        var before = Overview;
-        _h.Overview.IsListInUse = true;
+        Assert.Equal(["ask", "w1", "w2"], Listed);
+        _h.Workspaces.IsListInUse = true;
 
         Ask(A, "w10");
-        Assert.Equal([.. before, "w10"], Overview);
+        Assert.Equal(["ask", "w1", "w2", "w10"], Listed);
 
         // The question is answered: its row is one of those that "show more" counts now, and stays.
         _h.Put(A, [new Shop("ask"), .. Idle(10)]);
-        Assert.Equal([.. before, "w10"], Overview);
+        Assert.Equal(["ask", "w1", "w2", "w10"], Listed);
 
-        _h.Overview.IsListInUse = false;
-        Assert.Equal("w10", Overview[0]);
-        Assert.Equal((9, false), (Overview.Length, _h.Overview.HasNewOrder));
+        _h.Workspaces.IsListInUse = false;
+        Assert.Equal("w10", Listed[0]);
+        Assert.Equal((3, false), (Listed.Length, _h.Workspaces.HasNewOrder));
     }
 
     [Fact]
@@ -127,7 +124,7 @@ public sealed class ListHoldTests : IDisposable
         PendingRowViewModel Pending() => Assert.Single(_h.Workspaces.Repositories[0].Groups.SelectMany(g => g.PendingRows));
         Assert.Equal(("paused", "agent 停下來了，還沒有建立工作區", "ok"), (Pending().StateKey, Pending().StatusText, Pending().LastText));
 
-        _h.Overview.DismissCommand.Execute(Assert.Single(_h.Overview.Workspaces));
+        _h.Hub.Apply(new AgentPauseDismissed(chat, Now));
 
         Assert.Equal(("idle", "還沒有建立工作區。看對話了解原因。", null), (Pending().StateKey, Pending().StatusText, Pending().LastText));
     }
@@ -147,7 +144,7 @@ public sealed class ListHoldTests : IDisposable
         _h.Hub.Apply(new ChatEventReceived(new AssistantText(session, text), Now));
         _h.Hub.Apply(new ChatEventReceived(new TurnCompleted(session, "success", false, text, 0.1m, 0.1m), Now));
 
-        Assert.Equal(("paused", last), (Assert.Single(_h.Overview.Workspaces).StateKey, _h.Overview.Workspaces[0].LastText));
+        Assert.Equal(("paused", last), (Assert.Single(_h.Workspaces.Rows()).StateKey, _h.Workspaces.Rows()[0].LastText));
     }
 
     // By position only (paused-no-guess): a place that may be no end of a sentence keeps the whole line.
@@ -179,6 +176,6 @@ public sealed class ListHoldTests : IDisposable
         _h.Hub.Apply(new ChatEventReceived(new AssistantText(session, text), Now));
         _h.Hub.Apply(new ChatEventReceived(new TurnCompleted(session, "success", false, text, 0.1m, 0.1m), Now));
 
-        Assert.Equal(last, Assert.Single(_h.Overview.Workspaces).LastText);
+        Assert.Equal(last, Assert.Single(_h.Workspaces.Rows()).LastText);
     }
 }

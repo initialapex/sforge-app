@@ -95,7 +95,7 @@
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
 
-        <!-- 「‹ 回總覽」 or 「‹ 回工作區」: muted text, ink on hover. -->
+        <!-- 「‹ 回工作區」: muted text, ink on hover. -->
         <Style x:Key="BackButton" TargetType="Button">
             <Setter Property="Foreground" Value="{DynamicResource App.Brush.Muted}" />
             <Setter Property="Background" Value="Transparent" />

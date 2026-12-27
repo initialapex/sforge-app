@@ -24,12 +24,10 @@ public sealed class ChatOfRowTests : IDisposable
         var chat = _h.Chat(A, "工作區清單加上篩選\n細節");
         _h.Fail(chat);
 
-        var row = Assert.Single(_h.Overview.Workspaces);
-        Assert.Equal("工作區清單加上篩選", row.Title);
-        row.OpenCommand.Execute(null);
+        await _h.Window.OpenTargetAsync(new ChatTarget(A, chat), string.Empty);
 
         Assert.Same(_h.Chats, _h.Shell.CurrentViewModel);
-        Assert.Equal(chat, _h.Chats.Selected?.SessionId);
+        Assert.Equal((chat, "工作區清單加上篩選"), (_h.Chats.Selected?.SessionId, _h.Chats.Selected?.Title));
         Assert.Empty(_h.Panel.Shown);
     }
 

@@ -8,7 +8,7 @@ namespace Sforge.App.ViewModels;
 
 /// <summary>
 /// One repository of the open group as a build of a page sees it; <see cref="State"/> is null while the hub does not hold
-/// it. <see cref="IsUnsettled"/>: listed, but its workspaces are still being read and nothing has shown up that waits.
+/// it.
 /// </summary>
 internal sealed record GroupRepository(
     string Key,
@@ -21,12 +21,8 @@ internal sealed record GroupRepository(
     bool IsMissing,
     bool IsSetUp,
     IReadOnlyList<WorkRow> Rows,
-    int WaitingCount,
-    bool IsUnsettled)
+    int WaitingCount)
 {
-    /// <summary>How many rows have an agent that stopped (paused-state decision).</summary>
-    public int PausedCount => Rows.Count(r => r.Pause is not null);
-
     /// <summary>The repositories in the group's order.</summary>
     public static List<GroupRepository> Of(HubState state, RepositoryGroup group, IFileSystem files)
     {
@@ -35,7 +31,6 @@ internal sealed record GroupRepository(
         {
             var slice = state.In(folder);
             var rows = slice is null ? [] : WorkRows.Of(slice);
-            var waiting = WorkRows.CountWaiting(rows);
 
             // A list that fails later keeps the rows it had; only what makes every later read fail too takes them away.
             var isMissing = slice?.Error is not null && !files.DirectoryExists(folder);
@@ -53,8 +48,7 @@ internal sealed record GroupRepository(
                 isMissing,
                 isSetUp,
                 rows,
-                waiting,
-                IsUnsettled: slice is { Loaded: true } && !isMissing && isSetUp && waiting == 0 && !slice.Workspaces.All(w => slice.Details.ContainsKey(w.Id)));
+                WorkRows.CountWaiting(rows));
         })];
     }
 
@@ -65,12 +59,12 @@ internal sealed record GroupRepository(
 
     /// <summary>Why it cannot be read.</summary>
     public string UnreadableText(Localizer localizer) =>
-        IsMissing ? localizer.Get("overview.missing")
-        : !IsSetUp ? localizer.Get("overview.notSetUp")
-        : localizer.Format("overview.failed", State?.Error ?? string.Empty);
+        IsMissing ? localizer.Get("repo.missing")
+        : !IsSetUp ? localizer.Get("repo.notSetUp")
+        : localizer.Format("repo.failed", State?.Error ?? string.Empty);
 
     /// <summary>"編輯專案組 ›" or "到檢查頁 ›": where one that cannot be read is repaired; null for the others.</summary>
-    public string? FixText(Localizer localizer) => !IsUnreadable ? null : localizer.Get(IsMissing ? "overview.toEdit" : "overview.toCheck");
+    public string? FixText(Localizer localizer) => !IsUnreadable ? null : localizer.Get(IsMissing ? "repo.toEdit" : "repo.toCheck");
 
     /// <summary>The oldest read counts: the page is no newer than that. A read that failed after a good one says so.</summary>
     public static string RefreshText(IReadOnlyList<GroupRepository> repositories, Localizer localizer, TimeProvider time)

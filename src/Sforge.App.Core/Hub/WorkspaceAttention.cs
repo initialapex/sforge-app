@@ -49,7 +49,7 @@ public enum AttentionRule
 }
 
 /// <summary>
-/// Which rule gives the state of a workspace, for the detail page's banner, the workspace list and the overview alike,
+/// Which rule gives the state of a workspace, for the detail page's banner and the workspace list alike,
 /// and what the rules counted. <see cref="Status"/> is what its agent does, whatever the rule is.
 /// </summary>
 public sealed record WorkspaceAttention(AttentionRule Rule, WorkspaceStatus Status)

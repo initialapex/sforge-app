@@ -6,14 +6,14 @@ using static Sforge.App.Tests.Fakes.OneListHarness;
 
 namespace Sforge.App.Tests.ViewModels;
 
-/// <summary>The countdown goes on after the developer left the page; the rows of both lists show it with 復原 (undo-on-leave).</summary>
+/// <summary>The countdown goes on after the developer left the page; the row of the list shows it with 復原 (undo-on-leave).</summary>
 public sealed class QuestionCountdownRowsTests : IDisposable
 {
     private readonly OneListHarness _h = new();
 
     public void Dispose() => _h.Dispose();
 
-    // w1's agent asks one question, the developer picks b on its page and leaves for the overview.
+    // w1's agent asks one question, the developer picks b on its page and leaves for the list.
     private async Task<string> PickAndLeave()
     {
         await _h.OpenGroupAsync();
@@ -27,13 +27,12 @@ public sealed class QuestionCountdownRowsTests : IDisposable
         _h.Detail.Open("w1");
         var card = Assert.IsType<QuestionItemViewModel>(Assert.Single(_h.Detail.AgentCards));
         card.Cards[0].Options[1].IsSelected = true;
-        _h.Shell.CurrentViewModel = _h.Overview;
+        _h.Shell.CurrentViewModel = _h.Workspaces;
         return card.RequestId;
     }
 
     private WorkRowView[] Rows() =>
     [
-        Assert.Single(_h.Overview.Workspaces, r => r.Title == "Title w1"),
         Assert.Single(_h.Workspaces.Repositories.Single(r => r.Path == A).Groups.SelectMany(g => g.Rows), r => r.Id == "w1"),
     ];
 

@@ -26,9 +26,6 @@ public sealed record WorkspaceChatTarget(string Repository, string WorkspaceId) 
 /// <summary>The conversation of a session in the chat panel (對話 of a new task's row); the page stays.</summary>
 public sealed record SessionChatTarget(string Repository, Guid SessionId) : OpenTarget(Repository);
 
-/// <summary>The issue on the Issues page, selected.</summary>
-public sealed record IssueTarget(string Repository, int Number) : OpenTarget(Repository);
-
 /// <summary>Shows a target on the page that handles it; the window calls it once the target's repository is the current one.</summary>
 public interface IOpenTargets
 {
@@ -36,7 +33,7 @@ public interface IOpenTargets
 }
 
 /// <summary>Opens what a row stands for, on the page of the repository that handles it.</summary>
-public sealed class OpenTargets(MainViewModel shell, IssuesViewModel issues, IWorkspaceOpener workspaces, IChatsPage chats, IChatPanel panel) : IOpenTargets
+public sealed class OpenTargets(MainViewModel shell, IWorkspaceOpener workspaces, IChatsPage chats, IChatPanel panel) : IOpenTargets
 {
     public void Show(OpenTarget target)
     {
@@ -44,10 +41,6 @@ public sealed class OpenTargets(MainViewModel shell, IssuesViewModel issues, IWo
         {
             case WorkspaceTarget workspace:
                 shell.ShowUnder("NavWorkspaces", () => workspaces.Open(workspace.WorkspaceId));
-                break;
-            case IssueTarget issue:
-                issues.ShowIssue(issue.Number);
-                shell.Show("NavIssues");
                 break;
             case DetailTarget detail:
                 shell.ShowUnder("NavWorkspaces", () => workspaces.Open(detail.WorkspaceId, detail.Tab));

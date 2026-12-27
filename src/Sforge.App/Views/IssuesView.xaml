@@ -9,7 +9,7 @@
              xmlns:vm="clr-namespace:Sforge.App.ViewModels"
              mc:Ignorable="d"
              PreviewKeyDown="OnPreviewKeyDown"
-             Loaded="OnLoaded" Unloaded="OnUnloaded"
+             Loaded="OnLoaded"
              d:DataContext="{d:DesignInstance Type=vm:IssuesViewModel, IsDesignTimeCreatable=False}">
 
     <!-- The Issues page (issues-mockup, .sforge/scratch/issues-v2.html): toolbar, new-issue form, the list (380 wide)

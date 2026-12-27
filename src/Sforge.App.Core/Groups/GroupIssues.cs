@@ -3,7 +3,7 @@ using Sforge.App.Core.Processes;
 
 namespace Sforge.App.Core.Groups;
 
-/// <summary>Reads the open issues of any repository of the group, for the overview.</summary>
+/// <summary>Reads the open issues of any repository of the group.</summary>
 public interface IGroupIssues
 {
     Task<CliResult<IssueList>> ListAsync(string repository, CancellationToken cancellationToken = default);
