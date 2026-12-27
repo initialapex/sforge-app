@@ -86,7 +86,11 @@ public sealed class MessageBoxPlacesTests
         BoxAround(b, "chat-composer");
         b.Focus("chat-composer");
 
-        TextCompositionManager.StartComposition(new TextComposition(InputManager.Current, b["chat-composer"], "@"));
+        // Not StartComposition: a fake keyboard of an earlier test completes the same composition once more.
+        foreach (var typed in new[] { TextCompositionManager.PreviewTextInputEvent, TextCompositionManager.TextInputEvent })
+        {
+            b["chat-composer"].RaiseEvent(new TextCompositionEventArgs(Keyboard.PrimaryDevice, new TextComposition(InputManager.Current, b["chat-composer"], "@")) { RoutedEvent = typed });
+        }
         ViewHost.Drain();
 
         var worktree = b.Hub.State.Workspaces.Single(w => w.Id == "w1").Path;
