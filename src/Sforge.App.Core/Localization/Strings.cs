@@ -1323,6 +1323,16 @@ public static class Strings
         ("threadDecision.readOnly", "沒有 session，現在不能回答。", "No session: it cannot be answered now."),
         ("threadDecision.resolveBlocked", "還有待決定沒有回答，先回答再解決", "A decision is not answered yet; answer it before resolving"),
         ("openCard.source", "來自留言 {0} · {1}", "From comment {0} · {1}"),
+
+        // What the developer does about a quiet agent: the messages to the lead, and what went wrong
+        ("agentAct.agent",       "{0}「{1}」",                         "{0} \"{1}\""),
+        ("agentAct.ask",         "{0}{1} 分鐘沒有新動作，請看一下它的狀況，需要時停掉重做。", "{0} has done nothing new for {1} min. Please check on it, and stop and redo it if needed."),
+        ("agentAct.roleStopped", "我停止了會議室的 {0}。它不會再回覆，不用再等它；做到一半的檔案還在。", "I stopped {0} of the meeting room. It will not answer any more, so do not wait for it. Its half-done files are still there."),
+        ("agentAct.notStopped",  "沒有停止：{0}",                      "Not stopped: {0}"),
+        ("agentAct.cannotStop",  "這裡不能停止它。",                   "It cannot be stopped here."),
+        ("agentAct.noLead",      "沒有送出：lead 不是在 app 裡執行，請回到它的終端機告訴它。", "Not sent: the lead does not run in the app. Tell it in its terminal."),
+        ("agentAct.notSent",     "沒有送出：lead 沒有收到這則訊息，請再試一次。", "Not sent: the lead did not get the message. Try again."),
+        ("agentAct.leadNotTold", "已經停止，但是沒有告訴 lead，請到對話告訴它。", "Stopped, but the lead was not told. Tell it in the chat."),
     ];
 
     private static readonly FrozenDictionary<string, (string ZhTw, string En)> ByKey =
