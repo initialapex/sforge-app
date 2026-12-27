@@ -163,6 +163,7 @@ internal sealed class MentionFinder(MessageBoxServices services, IMessageBoxOwne
     {
         _token = null;
         list.IsOpen = false;
+        list.SpokenText = null;
     }
 
     /// <summary>Reads the files of every repository again, except where a read is under way.</summary>

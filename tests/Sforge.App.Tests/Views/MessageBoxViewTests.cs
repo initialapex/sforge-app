@@ -183,6 +183,24 @@ public sealed class MessageBoxViewTests
     });
 
     [Theory]
+    [InlineData(MentionKey.Escape)]
+    [InlineData(MentionKey.Enter)]
+    [Trait("AC", "mention.pick")]
+    public void AClosedList_LeavesNothingToRead(MentionKey key)
+    {
+        using var h = new BoxHarness();
+        h.Mentions.Paths[BoxHarness.App] = ["one.cs"];
+        h.Box.Show("c");
+        h.Type("@o");
+        Assert.NotNull(h.Box.Mention.SpokenText);
+
+        h.Box.Press(key);
+
+        Assert.False(h.Box.Mention.IsOpen);
+        Assert.Null(h.Box.Mention.SpokenText);
+    }
+
+    [Theory]
     [InlineData("https://sforge-ui.invalid/chat/index.html?in=page", true)]
     [InlineData("https://sforge-ui.invalid/chat/none.html", false)]
     [InlineData("https://sforge-ui.invalid/%2e%2e%5csforge-app.dll", false)]
