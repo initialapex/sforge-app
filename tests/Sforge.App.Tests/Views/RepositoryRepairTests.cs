@@ -19,6 +19,7 @@ public sealed class RepositoryRepairTests
         b =>
         {
             Assert.Contains("找不到資料夾", b.Text("WorkspaceRepo-docs"), StringComparison.Ordinal);
+            Assert.Contains(C, Assert.IsType<string>(b["WorkspaceRepoState-docs"].ToolTip), StringComparison.Ordinal);
 
             b.Click("WorkspaceRepoFix-docs");
             Assert.IsType<GroupEditorViewModel>(b.H.Window.Page);

@@ -52,6 +52,9 @@ public sealed record WorkspaceRepositoryViewModel(string Key, string Path, strin
     /// <summary>True when <see cref="MessageText"/> says why the repository could not be read.</summary>
     public bool IsUnreadable { get; init; }
 
+    /// <summary>The message with the folder of a repository that cannot be read, which has no room in the line; null for the others.</summary>
+    public string? MessageToolTip => IsUnreadable ? MessageText + Environment.NewLine + Path : null;
+
     /// <summary>"編輯專案組 ›" or "到檢查頁 ›" of one that cannot be read (WorkspaceRepoFix-…); null otherwise.</summary>
     public string? FixText { get; init; }
 

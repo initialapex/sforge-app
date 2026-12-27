@@ -517,7 +517,7 @@
                                 <ContentPresenter Margin="0,0,16,0" VerticalAlignment="Center" Content="{Binding}" ContentTemplate="{StaticResource RepositoryName}" />
                                 <WrapPanel VerticalAlignment="Center">
                                     <TextBlock FontSize="13" Margin="0,0,12,0" VerticalAlignment="Center" TextWrapping="Wrap"
-                                               Text="{Binding StateText}"
+                                               Text="{Binding StateText}" ToolTip="{Binding MessageToolTip}"
                                                AutomationProperties.AutomationId="{Binding Key, StringFormat='WorkspaceRepoState-{0}'}">
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock" BasedOn="{StaticResource App.Muted}">

@@ -168,6 +168,8 @@ public sealed class RowAndPageTests
 
             b.Open("WorkspaceOpen-tools-b1");
             Assert.Contains("Line 8", b.Text("DetailPausedText"), StringComparison.Ordinal);
+            b.Click("DetailPausedToggle");
+            Assert.Contains("Line 1", b.Text("DetailPausedText"), StringComparison.Ordinal);
             b.Type("DetailPausedReply", "Take the second one");
             b.Click("DetailPausedSend");
 
