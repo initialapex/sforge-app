@@ -1,3 +1,4 @@
+using System.Globalization;
 using Sforge.App.Core.Localization;
 
 namespace Sforge.App.Core;
@@ -54,6 +55,7 @@ public sealed record AppOptions(string DataRoot, AppLocale? Locale, string? Repo
         string? repo = null;
         string? sforge = null;
         string? group = null;
+        var quietAfter = Hub.AgentStage.DefaultQuietAfter;
         IReadOnlyList<string> claudeArguments = [];
         for (var i = 0; i < args.Count; i++)
         {
@@ -80,6 +82,12 @@ public sealed record AppOptions(string DataRoot, AppLocale? Locale, string? Repo
                 case "--group":
                     group = ValueOf(args, ref i);
                     break;
+                case "--quiet-after":
+                    var text = ValueOf(args, ref i);
+                    quietAfter = int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds) && seconds > 0
+                        ? TimeSpan.FromSeconds(seconds)
+                        : throw new ArgumentException($"--quiet-after takes a number of seconds above 0, not '{text}'.");
+                    break;
                 case "--claude-args":
                     // Its value is a list of claude options, so it may start with "--".
                     claudeArguments = ValueOf(args, ref i, mayStartWithDashes: true).Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -87,7 +95,7 @@ public sealed record AppOptions(string DataRoot, AppLocale? Locale, string? Repo
             }
         }
 
-        return new AppOptions(dataRoot, locale, repo, sforge) { Group = group, ClaudeArguments = claudeArguments, NotesFolder = notesFolder };
+        return new AppOptions(dataRoot, locale, repo, sforge) { Group = group, ClaudeArguments = claudeArguments, NotesFolder = notesFolder, QuietAfter = quietAfter };
     }
 
     private static string ValueOf(IReadOnlyList<string> args, ref int i, bool mayStartWithDashes = false)

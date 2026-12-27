@@ -8,7 +8,8 @@ namespace Sforge.App.Core.Localization;
 /// <summary>
 /// The app's own settings, kept in <c>&lt;data-dir&gt;\settings.json</c>: the UI language (<c>locale</c>), the
 /// permission mode of new sessions (<c>permissionMode</c>, settings-file), the model of new agents (<c>model</c>,
-/// settings-key), and what the Windows notices show (<c>noticeNamesOnly</c>, tray-options). Saving one key keeps the others.
+/// settings-key), what the Windows notices show (<c>noticeNamesOnly</c>, tray-options), and whether the stage of the agents
+/// is folded (<c>stageFolded</c>, fold-setting). Saving one key keeps the others.
 /// </summary>
 public sealed class AppSettings(string dataRoot, IFileSystem files) : IPermissionModeStore
 {
@@ -16,6 +17,7 @@ public sealed class AppSettings(string dataRoot, IFileSystem files) : IPermissio
     private const string PermissionModeKey = "permissionMode";
     private const string ModelKey = "model";
     private const string NoticeNamesOnlyKey = "noticeNamesOnly";
+    private const string StageFoldedKey = "stageFolded";
     private const string SystemValue = "system";
     private const string DefaultModelValue = "default";
 
@@ -62,10 +64,10 @@ public sealed class AppSettings(string dataRoot, IFileSystem files) : IPermissio
     public void SaveNoticeNamesOnly(bool only) => Write(NoticeNamesOnlyKey, only);
 
     /// <summary>Whether the developer folded the stage of the agents (fold-setting); false when nothing is saved.</summary>
-    public bool LoadStageFolded() => throw new NotImplementedException();
+    public bool LoadStageFolded() => ReadFlag(StageFoldedKey);
 
     /// <summary>Saves whether the stage is folded; a failed write throws the file system's exception.</summary>
-    public void SaveStageFolded(bool folded) => throw new NotImplementedException();
+    public void SaveStageFolded(bool folded) => Write(StageFoldedKey, folded);
 
     private string? ReadString(string key) =>
         ReadObject() is { } settings && settings[key] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
