@@ -119,6 +119,15 @@ public sealed record Transcript(
     /// <summary>The background commands of its lead that still run, oldest first (separate-command-list decision).</summary>
     public ImmutableList<BackgroundCommand> Commands { get; init; } = [];
 
+    /// <summary>
+    /// Every subagent at any depth and every background command of the lead, in the order they started, each with its own
+    /// conversation (agent-transcripts decision).
+    /// </summary>
+    public ImmutableList<AgentRun> Agents { get; init; } = [];
+
+    /// <summary>True when earlier content was not read (更早的內容沒有顯示).</summary>
+    public bool IsCut { get; init; }
+
     /// <summary>How its last turn ended, until the next message or 不用處理; null when it did not end by itself (paused-state decision).</summary>
     public AgentPause? Pause { get; init; }
 

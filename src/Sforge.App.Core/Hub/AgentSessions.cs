@@ -44,7 +44,7 @@ public interface IAgentSessions
 /// <see cref="PermissionResolved"/>). What a session can continue with comes back out of its transcript. An agent of one
 /// of them opens new tasks with <see cref="OpenTaskAsync"/>.
 /// </summary>
-public sealed class AgentSessions : IAgentSessions, IConversations, ITaskOpener
+public sealed class AgentSessions : IAgentSessions, IConversations, ITaskOpener, IAgentTasks
 {
     private static readonly TimeSpan StopAllLimit = TimeSpan.FromSeconds(5);
 
@@ -350,6 +350,8 @@ public sealed class AgentSessions : IAgentSessions, IConversations, ITaskOpener
         RunningSessionOf(sessionId) is { } session && IsTurnRunning(_hub.State, sessionId)
             ? session.InterruptAsync(cancellationToken)
             : Task.CompletedTask;
+
+    public Task StopTaskAsync(Guid sessionId, string taskId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
 
     public async Task DeleteChatAsync(Guid sessionId, CancellationToken cancellationToken = default)
     {

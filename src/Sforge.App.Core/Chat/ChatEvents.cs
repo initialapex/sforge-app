@@ -45,7 +45,34 @@ public sealed record ToolResult(Guid SessionId, string ToolUseId, string Content
     /// (row-shape, lead-command-row decisions).
     /// </summary>
     public bool Background { get; init; }
+
+    /// <summary>The file that a launched background command writes its output to; null otherwise (command-output decision).</summary>
+    public string? OutputPath { get; init; }
 }
+
+/// <summary>
+/// A message that an agent got, with what it works on: what a subagent was told, or what the developer or a lead wrote to a
+/// session that the app did not start.
+/// </summary>
+public sealed record UserText(Guid SessionId, string Text) : ChatEvent(SessionId)
+{
+    /// <summary>The id of the Agent call whose subagent got it; null for the session's own agent.</summary>
+    public string? ParentToolUseId { get; init; }
+}
+
+/// <summary>
+/// claude started a subagent at any depth, in the foreground or the background, or a background command of the lead
+/// (<paramref name="IsCommand"/>); also when it wakes one that waited, by the same <paramref name="TaskId"/>.
+/// <paramref name="ToolUseId"/> is the call that started it.
+/// </summary>
+public sealed record AgentTaskStarted(Guid SessionId, string TaskId, string ToolUseId, string Name, string Description, bool IsCommand)
+    : ChatEvent(SessionId);
+
+/// <summary>
+/// The task of an <see cref="AgentTaskStarted"/> ended with claude's <paramref name="Status"/> (completed, failed, stopped,
+/// killed). A subagent that waits for its own command has not ended.
+/// </summary>
+public sealed record AgentTaskEnded(Guid SessionId, string TaskId, string Status) : ChatEvent(SessionId);
 
 /// <summary>
 /// One turn ended (claude's <c>result</c> line). <paramref name="TotalCostUsd"/> is the session's total, also across

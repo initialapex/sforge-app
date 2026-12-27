@@ -34,6 +34,8 @@ namespace Sforge.App.Core.Bridge;
 [JsonDerivedType(typeof(DismissPermissionMessage), "dismiss-permission")]
 [JsonDerivedType(typeof(NewChatMessage), "new-chat")]
 [JsonDerivedType(typeof(OpenWorkspaceMessage), "open-workspace")]
+[JsonDerivedType(typeof(ShowAgentMessage), "show-agent")]
+[JsonDerivedType(typeof(LeaveAgentMessage), "leave-agent")]
 public abstract record BridgeMessage;
 
 /// <summary>Page to app: the page is loaded and waits for <see cref="InitMessage"/>.</summary>

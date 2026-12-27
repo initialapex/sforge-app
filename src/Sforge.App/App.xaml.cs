@@ -456,6 +456,17 @@ public partial class App : Application
             sp.GetRequiredService<ForgeHub>(), sp.GetRequiredService<IAgentSessions>(), desk: sp.GetRequiredService<QuestionDesk>()));
         services.AddSingleton<IClaudeSubagents>(sp => new ClaudeSubagents(new SystemEnvironmentSource(), sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton<TerminalSubagentSource>();
+
+        // The stage above 內容 and 對話: the transcripts of the agents that the app did not start, the output of background
+        // commands, and what the developer can do about a quiet agent.
+        services.AddSingleton<ITranscriptReader>(_ => new ClaudeTranscriptReader(new SystemEnvironmentSource()));
+        services.AddSingleton<TranscriptSource>();
+        services.AddSingleton<ICommandOutputReader, CommandOutputReader>();
+        services.AddSingleton<IRoleStopper>(sp => new ClaudeRoleStopper(sp.GetRequiredService<IProcessRunner>(), "claude"));
+        services.AddSingleton<IAgentTasks>(sp => sp.GetRequiredService<AgentSessions>());
+        services.AddSingleton<AgentActions>();
+        services.AddSingleton<StageClock>();
+        services.AddSingleton<StageViewModel>();
         services.AddSingleton<IWorkspaceCloser, WorkspaceCloser>();
         // 放棄 on the detail page runs sforge abandon like 收尾 runs sforge close (abandon-shapes).
         services.AddSingleton<IWorkspaceAbandoner, WorkspaceAbandoner>();

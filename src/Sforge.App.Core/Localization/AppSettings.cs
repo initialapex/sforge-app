@@ -61,6 +61,12 @@ public sealed class AppSettings(string dataRoot, IFileSystem files) : IPermissio
     /// <summary>Saves whether the Windows notices show only the workspace's name; a failed write throws the file system's exception.</summary>
     public void SaveNoticeNamesOnly(bool only) => Write(NoticeNamesOnlyKey, only);
 
+    /// <summary>Whether the developer folded the stage of the agents (fold-setting); false when nothing is saved.</summary>
+    public bool LoadStageFolded() => throw new NotImplementedException();
+
+    /// <summary>Saves whether the stage is folded; a failed write throws the file system's exception.</summary>
+    public void SaveStageFolded(bool folded) => throw new NotImplementedException();
+
     private string? ReadString(string key) =>
         ReadObject() is { } settings && settings[key] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
 

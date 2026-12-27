@@ -170,6 +170,18 @@ public sealed class HeldClaude(ClaudeSessionSpec spec) : IClaudeSession
         return (NextGate ?? SendGate)?.Task ?? Task.CompletedTask;
     }
 
+    /// <summary>The tasks that were stopped, by claude's task id.</summary>
+    public List<string> StoppedTasks { get; } = [];
+
+    /// <summary>When set, a stop of a task fails with it.</summary>
+    public string? StopTaskError { get; set; }
+
+    public Task StopTaskAsync(string taskId, CancellationToken cancellationToken = default)
+    {
+        StoppedTasks.Add(taskId);
+        return StopTaskError is { } reason ? Task.FromException(new StopTaskException(reason)) : Task.CompletedTask;
+    }
+
     public int Interrupts { get; private set; }
 
     public int ModeChanges { get; private set; }

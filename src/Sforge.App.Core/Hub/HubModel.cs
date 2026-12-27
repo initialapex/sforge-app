@@ -37,7 +37,11 @@ public sealed record WorkspaceInfo(
 }
 
 /// <summary>One claude session of a workspace, as <c>sforge list</c> reports it.</summary>
-public sealed record ListedSession(string? Id, AgentActivity Activity, DateTimeOffset? UpdatedAt);
+public sealed record ListedSession(string? Id, AgentActivity Activity, DateTimeOffset? UpdatedAt)
+{
+    /// <summary>lead, or the role of the meeting room, such as ui-ux; null when the CLI does not say.</summary>
+    public string? Role { get; init; }
+}
 
 /// <summary>The sessions of one workspace. Two with the same content are equal, so an unchanged row stays an unchanged row.</summary>
 public sealed class ListedSessions(IEnumerable<ListedSession> sessions) : IReadOnlyList<ListedSession>, IEquatable<ListedSessions>
@@ -112,6 +116,8 @@ public sealed record HubState(
     private static readonly IReadOnlyDictionary<Guid, Transcript> NoTranscripts = new Dictionary<Guid, Transcript>();
     private static readonly IReadOnlyDictionary<string, IReadOnlyList<RunningSubagent>> NoTerminalSubagents =
         new Dictionary<string, IReadOnlyList<RunningSubagent>>(StringComparer.OrdinalIgnoreCase);
+
+    private static readonly IReadOnlyDictionary<string, Transcript> NoReadTranscripts = new Dictionary<string, Transcript>(StringComparer.OrdinalIgnoreCase);
 
     private static readonly IReadOnlyDictionary<string, RepositorySlice> NoOthers =
         new Dictionary<string, RepositorySlice>(RepositoryPaths.Comparer);
@@ -264,6 +270,12 @@ public sealed record HubState(
     /// names it; a session without one has no entry (terminal-sessions decision).
     /// </summary>
     public IReadOnlyDictionary<string, IReadOnlyList<RunningSubagent>> TerminalSubagents { get; init; } = NoTerminalSubagents;
+
+    /// <summary>
+    /// The conversations of the listed sessions that the app did not start, by their session id, as far as Claude Code's
+    /// files were read (role-data decision).
+    /// </summary>
+    public IReadOnlyDictionary<string, Transcript> ReadTranscripts { get; init; } = NoReadTranscripts;
 }
 
 /// <summary>The running subagents of a session the app did not start were read from its transcript.</summary>

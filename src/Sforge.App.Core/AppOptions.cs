@@ -20,6 +20,12 @@ public sealed record AppOptions(string DataRoot, AppLocale? Locale, string? Repo
     public IReadOnlyList<string> ClaudeArguments { get; init; } = [];
 
     /// <summary>
+    /// After how long without a new action an agent counts as quiet (<c>--quiet-after &lt;seconds&gt;</c>), so that the live
+    /// checks need not wait for the normal time.
+    /// </summary>
+    public TimeSpan QuietAfter { get; init; } = Hub.AgentStage.DefaultQuietAfter;
+
+    /// <summary>
     /// The quick notes folder: <c>%USERPROFILE%\.sforge\notes</c>, or <c>&lt;data-dir&gt;\notes</c> when <c>--data-dir</c> is given.
     /// </summary>
     public string NotesFolder

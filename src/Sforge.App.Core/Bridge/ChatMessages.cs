@@ -150,6 +150,9 @@ public sealed record EntryView(
     /// <summary>The marked files inside <see cref="Text"/>, in order; null without one.</summary>
     public IReadOnlyList<SentMentionView>? Mentions { get; init; }
 
+    /// <summary>The agent that this row says was started or has ended, with its link; null for every other entry.</summary>
+    public AgentLinkView? Agent { get; init; }
+
     /// <summary>What was attached to the developer's message; null without one.</summary>
     public IReadOnlyList<SentAttachmentView>? Attachments { get; init; }
 }
@@ -400,3 +403,12 @@ public sealed record NewChatMessage : BridgeMessage;
 
 /// <summary>Page to app: 到工作區 or the header chip: the workspace's detail page.</summary>
 public sealed record OpenWorkspaceMessage(string WorkspaceId) : BridgeMessage;
+
+/// <summary>The link of an agent's row: <paramref name="Id"/> is its <see cref="Hub.StageAgent.Id"/>, <paramref name="LinkText"/> 看對話 or 看輸出.</summary>
+public sealed record AgentLinkView(string Id, string LinkText);
+
+/// <summary>Page to app: show the conversation of this agent instead of the lead's.</summary>
+public sealed record ShowAgentMessage(string AgentId) : BridgeMessage;
+
+/// <summary>Page to app: Esc was pressed in the conversation of an agent, which goes back to the lead.</summary>
+public sealed record LeaveAgentMessage : BridgeMessage;

@@ -57,4 +57,8 @@ public sealed record WorkshopSummary(string Id, string Title, string Type, strin
 }
 
 /// <summary>One session of a workshop: the id claude gave it, and the state it really has.</summary>
-public sealed record WorkshopSession(string? Id, string? State, DateTimeOffset? UpdatedAt);
+public sealed record WorkshopSession(string? Id, string? State, DateTimeOffset? UpdatedAt)
+{
+    /// <summary>lead, or the role of the meeting room, such as ui-ux.</summary>
+    public string? Role { get; init; }
+}

@@ -78,6 +78,14 @@ public interface IClaudeSession
     /// </summary>
     Task SetPermissionModeAsync(PermissionMode mode, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Stops one subagent at any depth or one background command by claude's task id, with one <c>stop_task</c> control
+    /// request; the rest of the session goes on. Completes when claude answers success; throws
+    /// <see cref="StopTaskException"/> when claude answers with an error, does not answer within 10 s, or does not run
+    /// (then nothing is written).
+    /// </summary>
+    Task StopTaskAsync(string taskId, CancellationToken cancellationToken = default);
+
     /// <summary>Closes claude's stdin and, if it has not exited 5 s later, kills its process tree.</summary>
     Task StopAsync();
 }

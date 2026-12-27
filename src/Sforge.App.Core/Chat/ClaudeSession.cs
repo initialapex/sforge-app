@@ -280,6 +280,8 @@ internal sealed class ClaudeSession(
         }
     }
 
+    public Task StopTaskAsync(string taskId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+
     private async Task WriteLineAsync(IInteractiveProcess process, string line, CancellationToken cancellationToken)
     {
         await _stdinLock.WaitAsync(cancellationToken).ConfigureAwait(false);
