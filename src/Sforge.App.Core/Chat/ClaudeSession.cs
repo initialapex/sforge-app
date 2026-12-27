@@ -416,7 +416,7 @@ internal sealed class ClaudeSession(
         foreach (var copy in references)
         {
             note.Append($"- {copy.Name}: `{copy.Path}`, at {copy.Ref} ({copy.Commit}).\n");
-            note.Append($"  The developer's own checkout is `{copy.Source}`: do not read or change it.\n");
+            note.Append($"  The developer's own checkout is `{copy.Source}`: do not read or change it, except that you may read a file the developer marked with @ (or the files of a folder marked so). Change nothing there.\n");
         }
 
         note.Append("\nThe copies are refreshed when a session starts. The developer's local branches, also unpushed ones, are in\n");
