@@ -522,6 +522,13 @@
                                         ItemsSource="{Binding NavigationItems}"
                                         SelectedItem="{Binding SelectedNavigationItem}"
                                         AutomationProperties.AutomationId="Navigation">
+                                <TabControl.Resources>
+                                    <!-- What holds the page in the rail's template. The focus falls back to it when the control that had it goes with
+                                         its page, and the mark would then stand around the whole page. -->
+                                    <Style TargetType="materialDesign:ColorZone" BasedOn="{StaticResource {x:Type materialDesign:ColorZone}}">
+                                        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                                    </Style>
+                                </TabControl.Resources>
                                 <TabControl.ItemContainerStyle>
                                     <Style TargetType="TabItem" BasedOn="{StaticResource MaterialDesignNavigationRailTabItem}">
                                         <!-- Wide enough for "Workspaces" in English. -->

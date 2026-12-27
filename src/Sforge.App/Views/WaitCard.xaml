@@ -43,6 +43,8 @@
                 <Setter Property="FontWeight" Value="Medium" />
                 <Setter Property="Margin" Value="0,0,10,0" />
                 <Setter Property="TextWrapping" Value="Wrap" />
+                <!-- As wide as its text: the mark of the focus goes around the whole element. -->
+                <Setter Property="HorizontalAlignment" Value="Left" />
                 <Setter Property="VerticalAlignment" Value="Center" />
                 <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
             </Style>

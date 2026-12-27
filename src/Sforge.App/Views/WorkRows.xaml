@@ -77,6 +77,8 @@
         <Setter Property="FontSize" Value="18" />
         <Setter Property="FontWeight" Value="Medium" />
         <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        <!-- As wide as its text: the mark of the focus goes around the whole element. -->
+        <Setter Property="HorizontalAlignment" Value="Left" />
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="Margin" Value="0,0,12,0" />
         <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}" />
