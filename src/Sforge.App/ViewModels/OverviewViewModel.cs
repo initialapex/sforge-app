@@ -99,7 +99,7 @@ public sealed partial class OverviewViewModel : ObservableObject
     }
 
     /// <summary>The developer chose something to open.</summary>
-    public event EventHandler<OverviewTarget>? OpenRequested;
+    public event EventHandler<OpenTarget>? OpenRequested;
 
     /// <summary>The group's settings were asked for (the link, or the line of a folder that is gone).</summary>
     public event EventHandler? EditRequested;
@@ -697,7 +697,7 @@ public sealed partial class OverviewViewModel : ObservableObject
             : null;
     }
 
-    private RelayCommand Open(OverviewTarget target) => new(() => OpenRequested?.Invoke(this, target));
+    private RelayCommand Open(OpenTarget target) => new(() => OpenRequested?.Invoke(this, target));
 
     private string Names(IEnumerable<GroupRepository> parts) => Join(parts.Select(p => p.Key));
 

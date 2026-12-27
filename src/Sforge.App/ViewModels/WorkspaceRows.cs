@@ -96,7 +96,7 @@ public sealed record WorkspaceRowViewModel(
     public string? Repository { get; init; }
 
     /// <summary>What 開啟 and a click open: a row that waits opens where its most urgent matter is handled (row-target).</summary>
-    public OverviewTarget? Target { get; init; }
+    public OpenTarget? Target { get; init; }
 
     /// <summary>What is begun on the row is kept by it: two repositories may have the same id.</summary>
     public string ActionKey => $"{Repository}\n{Id}";

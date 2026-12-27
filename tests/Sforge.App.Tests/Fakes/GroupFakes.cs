@@ -82,11 +82,11 @@ public sealed class FakeGroupIssues : IGroupIssues
     }
 }
 
-public sealed class FakeOverviewTargets : IOverviewTargets
+public sealed class FakeOpenTargets : IOpenTargets
 {
-    public List<OverviewTarget> Shown { get; } = [];
+    public List<OpenTarget> Shown { get; } = [];
 
-    public void Show(OverviewTarget target) => Shown.Add(target);
+    public void Show(OpenTarget target) => Shown.Add(target);
 }
 
 /// <summary>
@@ -138,7 +138,7 @@ public sealed class GroupHarness : IDisposable
 
     public FakeWorkspaceCloser Closer { get; } = new();
 
-    public FakeOverviewTargets Targets { get; } = new();
+    public FakeOpenTargets Targets { get; } = new();
 
     public FakeLinkOpener Links { get; } = new();
 

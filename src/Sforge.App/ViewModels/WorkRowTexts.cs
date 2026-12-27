@@ -139,7 +139,7 @@ internal static class WorkRowTexts
     };
 
     /// <summary>What a click on the row opens (row-target); a row that waits for nothing opens its page as the list does.</summary>
-    public static OverviewTarget Target(string repository, WorkRow row) =>
+    public static OpenTarget Target(string repository, WorkRow row) =>
         row.SessionId is { } session ? new ChatTarget(repository, session)
         : row.IsWaiting ? new DetailTarget(repository, row.WorkspaceId!, Tab(row))
         : new WorkspaceTarget(repository, row.WorkspaceId!);

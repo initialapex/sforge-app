@@ -122,7 +122,7 @@ public partial class AppWindowViewModel
 
     /// <summary>Opens the target as a click on its row of 總覽 does, and puts the focus on the title.</summary>
     /// <param name="matter">The key of what waits there (<see cref="Core.Hub.WaitingMatter"/>).</param>
-    public async Task OpenTargetAsync(OverviewTarget target, string matter)
+    public async Task OpenTargetAsync(OpenTarget target, string matter)
     {
         ArgumentNullException.ThrowIfNull(target);
         if (IsSame(target.Repository, RepositoryPath))
@@ -134,7 +134,7 @@ public partial class AppWindowViewModel
         RequestTitleFocus(target, matter);
     }
 
-    private void RequestTitleFocus(OverviewTarget target, string? matter) =>
+    private void RequestTitleFocus(OpenTarget target, string? matter) =>
         TitleFocusRequested?.Invoke(this, target is ChatTarget chat ? "chat:" + chat.SessionId.ToString("D") : matter);
 
     /// <summary>Shows the list of all work: 總覽 of a group, the workspaces of a single repository.</summary>

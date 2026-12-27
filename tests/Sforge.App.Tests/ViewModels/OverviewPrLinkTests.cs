@@ -15,7 +15,7 @@ public sealed class OverviewPrLinkTests : IDisposable
     private const string MrUrl = "https://gitlab.example.com/g/p/-/merge_requests/7";
 
     private readonly GroupHarness _h = new();
-    private readonly List<OverviewTarget> _opened = [];
+    private readonly List<OpenTarget> _opened = [];
 
     public OverviewPrLinkTests()
     {

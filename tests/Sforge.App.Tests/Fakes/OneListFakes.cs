@@ -247,7 +247,7 @@ public sealed class OneListHarness : IDisposable
                 Open,
                 g => new GroupEditorViewModel(g, Store, recent, new FakeFolderPicker(), Files, Localizer),
                 Overview,
-                new OverviewTargets(Shell, issuesPage, Detail, Chats, Panel),
+                new OpenTargets(Shell, issuesPage, Detail, Chats, Panel),
                 Workspaces,
                 isInPlace ? Detail : null));
     }

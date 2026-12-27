@@ -529,7 +529,7 @@ public partial class App : Application
         // Repository groups: the editor per use, and 總覽 of the open group, which subscribes to the hub once too. A click
         // on it opens the page that handles the item.
         services.AddSingleton<OverviewViewModel>();
-        services.AddSingleton<IOverviewTargets, OverviewTargets>();
+        services.AddSingleton<IOpenTargets, OpenTargets>();
         services.AddSingleton(sp => new GroupServices(
             sp.GetRequiredService<IGroupStore>(),
             sp.GetRequiredService<IOpenGroup>(),
@@ -541,7 +541,7 @@ public partial class App : Application
                 sp.GetRequiredService<IFileSystem>(),
                 sp.GetRequiredService<Localizer>()),
             sp.GetRequiredService<OverviewViewModel>(),
-            sp.GetRequiredService<IOverviewTargets>(),
+            sp.GetRequiredService<IOpenTargets>(),
             sp.GetRequiredService<WorkspacesViewModel>(),
             sp.GetRequiredService<WorkspaceDetailViewModel>()));
 

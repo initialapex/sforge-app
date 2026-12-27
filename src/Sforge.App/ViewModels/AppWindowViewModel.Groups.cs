@@ -118,7 +118,7 @@ public partial class AppWindowViewModel
 
     private bool CanRefreshOverview() => IsShellVisible && Shell.CurrentViewModel is OverviewViewModel { RefreshCommand.IsRunning: false };
 
-    private async Task SwitchAsync(string repository, OverviewTarget? target)
+    private async Task SwitchAsync(string repository, OpenTarget? target)
     {
         if (Group is not { } group || group.Folders.FirstOrDefault(f => IsSame(f, repository)) is not { } folder)
         {
@@ -143,7 +143,7 @@ public partial class AppWindowViewModel
     }
 
     // Enters the repository, at once when its check is known to be fine, otherwise after a check.
-    private async Task GoToAsync(string folder, OverviewTarget? target)
+    private async Task GoToAsync(string folder, OpenTarget? target)
     {
         var opening = ++_opening;
         var known = _groupChecks.GetValueOrDefault(folder);
@@ -194,7 +194,7 @@ public partial class AppWindowViewModel
         return Task.CompletedTask;
     }
 
-    private async Task EnterGroupAsync(GroupCheck known, OverviewTarget? target)
+    private async Task EnterGroupAsync(GroupCheck known, OpenTarget? target)
     {
         var opening = ++_opening;
         var isOpening = !_isInGroup;
@@ -234,7 +234,7 @@ public partial class AppWindowViewModel
         }
     }
 
-    private void ShowTarget(OverviewTarget? target)
+    private void ShowTarget(OpenTarget? target)
     {
         if (target is not null and not RepositoryTarget)
         {
@@ -389,14 +389,14 @@ public partial class AppWindowViewModel
 
     // The page before had the focus: it goes to the title of what waits here, where Enter presses nothing. A failed agent, or
     // checks without an agent, have no card: the status banner says what waits.
-    private async Task OpenNextAsync(WorkspaceDetailViewModel detail, OverviewTarget target)
+    private async Task OpenNextAsync(WorkspaceDetailViewModel detail, OpenTarget target)
     {
         await OpenAsync(target).ConfigureAwait(true);
         RequestTitleFocus(target, detail.WaitCard.Item?.Matter ?? "banner");
     }
 
     // Opens the target as a click on its row does.
-    private Task OpenAsync(OverviewTarget target)
+    private Task OpenAsync(OpenTarget target)
     {
         if (Group is not null)
         {
@@ -514,7 +514,7 @@ public partial class AppWindowViewModel
         public Task Run { get; } = check.CheckAsync();
 
         /// <summary>What the developer wanted to open there; shown once the repository is entered from the check page.</summary>
-        public OverviewTarget? Target { get; set; }
+        public OpenTarget? Target { get; set; }
 
         public bool IsAccepted
         {

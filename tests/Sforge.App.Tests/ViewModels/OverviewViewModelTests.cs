@@ -114,7 +114,7 @@ public sealed class OverviewViewModelTests : IDisposable
         Assert.Equal((3, "OverviewIssue-b-1"), (Overview.IssueCount, Overview.Issues[1].AutomationId));
         Assert.Equal("讀不到 c 的 issue：gh is not logged in", Overview.IssuesError);
 
-        var opened = new List<OverviewTarget>();
+        var opened = new List<OpenTarget>();
         Overview.OpenRequested += (_, target) => opened.Add(target);
         Overview.Issues[1].OpenCommand.Execute(null);
         Assert.Equal([new IssueTarget(B, 1)], opened);

@@ -34,7 +34,7 @@ public sealed class PrLinkViewTests
     {
         ViewLoadTests.EnsureAppResources();
         using var h = Group();
-        List<OverviewTarget> opened = [];
+        List<OpenTarget> opened = [];
         h.Overview.OpenRequested += (_, target) => opened.Add(target);
         var view = new OverviewView { DataContext = h.Overview };
         Layout(view);

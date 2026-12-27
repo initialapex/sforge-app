@@ -8,9 +8,9 @@ namespace Sforge.App.Tests.Views;
 [Collection(nameof(KeyboardFocusCollection))]
 public sealed class OverviewTopTests
 {
-    private static List<OverviewTarget> Opened(InPlaceBench b)
+    private static List<OpenTarget> Opened(InPlaceBench b)
     {
-        List<OverviewTarget> opened = [];
+        List<OpenTarget> opened = [];
         b.H.Overview.OpenRequested += (_, target) => opened.Add(target);
         return opened;
     }

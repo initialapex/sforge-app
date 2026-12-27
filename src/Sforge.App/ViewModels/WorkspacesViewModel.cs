@@ -276,7 +276,7 @@ public partial class WorkspacesViewModel : ObservableObject
     private RepositoryChoice? _newTaskRepository;
 
     /// <summary>In a group: the row to open, which the window does after it switched to the row's repository.</summary>
-    public event EventHandler<OverviewTarget>? OpenRequested;
+    public event EventHandler<OpenTarget>? OpenRequested;
 
     /// <summary>WorkspaceRepoToggle-…: collapses or expands the section; kept on this computer.</summary>
     [RelayCommand]
@@ -458,7 +458,7 @@ public partial class WorkspacesViewModel : ObservableObject
     }
 
     // In a group the window opens it, after it switched to the row's repository; false without a group.
-    private bool OpenInGroup(string? repository, Func<string, OverviewTarget> target)
+    private bool OpenInGroup(string? repository, Func<string, OpenTarget> target)
     {
         if (_openGroup?.Current is null || repository is null)
         {

@@ -432,7 +432,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     public string BackText => _localizer.Get(Origin is { IsOverview: true } ? "wsDetail.backOverview" : "wsDetail.back");
 
     /// <summary>下一件等你 opens it; the window switches to its repository first.</summary>
-    public event EventHandler<OverviewTarget>? OpenRequested;
+    public event EventHandler<OpenTarget>? OpenRequested;
 
     /// <summary>Where the developer came from; null when no row of a list opened the page: 返回 goes to the workspaces then. The shell sets it.</summary>
     internal DetailOrigin? Origin
@@ -460,7 +460,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     }
 
     private InPlaceRows? _rows;
-    private OverviewTarget? _next;
+    private OpenTarget? _next;
 
     /// <summary>"下一件等你：…" (DetailNextWaiting), with the repository when it is another one; null when nothing else waits.</summary>
     [ObservableProperty]
