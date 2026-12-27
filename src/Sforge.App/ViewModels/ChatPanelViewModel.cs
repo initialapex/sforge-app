@@ -108,8 +108,9 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
 
         if (session is { WorkspaceId: { } linked })
         {
-            ShowWorkspace(linked, focus);
+            ShowWorkspace(linked, ChatFocus.None);
             _right.Open(RightSideKind.Chat, AddressOf(linked, null));
+            RequestFocus(focus);
             return;
         }
 
@@ -121,8 +122,9 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
             SendConversation();
         }
 
-        RequestFocus(focus);
+        // Only then: the page hears of the keyboard once it shows, and this may be its first time.
         _right.Open(RightSideKind.Chat, AddressOf(null, sessionId));
+        RequestFocus(focus);
     }
 
     // The id of a linked session's workspace may name another workspace here.

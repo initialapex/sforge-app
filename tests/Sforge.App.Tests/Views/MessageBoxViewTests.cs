@@ -123,6 +123,47 @@ public sealed class MessageBoxViewTests
         Assert.Equal("NewTaskRepoComboBox", Tab());
     });
 
+    // The workspaces page gets its data only when it shows for the first time.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [Trait("AC", "home.start")]
+    public void AStartedTask_HasTheKeyboardInItsBox_AlsoTheFirstOfARun(bool isPageVisited) => Alone(_ => { }, b =>
+    {
+        if (isPageVisited)
+        {
+            b.Click("NavWorkspaces");
+            b.Click("NewTaskButton");
+        }
+
+        b.WaitFor("NewTaskBox");
+        b.Type("NewTaskBox", "Add a dark mode");
+        b.Shortcut(Key.Enter, ModifierKeys.Control);
+
+        b.WaitForRightChat("Add a dark mode");
+        Assert.Equal("chat-composer", Focused);
+    });
+
+    [Fact]
+    [Trait("AC", "home.start")]
+    public void AStartThatEndsElsewhere_TakesNoKeyboardLater() => Alone(_ => { }, b =>
+    {
+        var gate = new TaskCompletionSource();
+        b.Hub.Changed += (_, _) => b.Claudes.ForEach(c => c.NextGate = gate);
+        b.WaitFor("NewTaskBox");
+        b.Type("NewTaskBox", "Add a dark mode");
+        b.Click("NewTaskStart");
+        b.Click("NavNotes");
+        gate.SetResult();
+        ViewHost.Drain();
+
+        b.Click("NavWorkspaces");
+        b.Click($"PendingTitle-{Assert.Single(b.Claudes).SessionId:D}");
+        b.WaitForRightChat("Add a dark mode");
+
+        Assert.NotEqual("chat-composer", Focused);
+    });
+
     [Theory]
     [InlineData("https://sforge-ui.invalid/chat/index.html?in=page", true)]
     [InlineData("https://sforge-ui.invalid/chat/none.html", false)]
