@@ -83,4 +83,15 @@ public sealed class ClaudeSessionReferencesTests : IDisposable
         Assert.Equal(["hooks"], settings.AsObject().Select(p => p.Key));
         Assert.Equal(["PreToolUse"], settings["hooks"]!.AsObject().Select(p => p.Key));
     }
+
+    [Fact]
+    [Trait("AC", "mention.send")]
+    public async Task AMarkedFileOfAnotherRepository_MayBeRead_ButTheCheckoutIsNeverChanged()
+    {
+        await SettingsAsync(ClaudeSessionSpec.New(Id, "n", @"C:\work\app", Sforge) with { References = [Cli] });
+
+        var rule = Assert.Single(await File.ReadAllLinesAsync(NotePath), line => line.Contains(@"`C:\work\cli`", StringComparison.Ordinal));
+        Assert.Contains("do not read or change it, except", rule, StringComparison.Ordinal);
+        Assert.Contains("read a file the developer marked with @", rule, StringComparison.Ordinal);
+    }
 }

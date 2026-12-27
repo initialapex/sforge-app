@@ -31,6 +31,9 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
     private readonly ITimer? _textTimer;
     private IWebBridge? _page;
 
+    /// <summary>The message box of the shown conversation.</summary>
+    public MessageBoxViewModel Box => throw new NotImplementedException();
+
     // What the page shows.
     private Transcript? _transcript;
     private HeaderView? _header;

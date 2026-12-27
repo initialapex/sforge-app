@@ -81,6 +81,9 @@ public partial class HomeViewModel : ObservableObject
         Build(hub.State);
     }
 
+    /// <summary>The box that starts work.</summary>
+    public MessageBoxViewModel Box => throw new NotImplementedException();
+
     /// <summary>"要做什麼？" (HomePageTitle).</summary>
     public string Title => _localizer.Get("home.title");
 

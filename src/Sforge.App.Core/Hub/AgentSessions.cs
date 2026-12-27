@@ -76,6 +76,7 @@ public sealed class AgentSessions : IAgentSessions, IConversations, ITaskOpener
     /// <param name="sforge">Checks the sforge.exe before each start; null: the known one is taken as it is.</param>
     /// <param name="references">Gives the copies that the started claude may read (reference-copy); null: none.</param>
     /// <param name="model">The model of the agents started from now on (agent-scope); null: claude's own default.</param>
+    /// <param name="attachments">Keeps the pasted pictures of a message with its session; null: messages go as they are.</param>
     public AgentSessions(
         ForgeHub hub,
         Func<ClaudeSessionSpec, IClaudeSession> create,
@@ -85,7 +86,8 @@ public sealed class AgentSessions : IAgentSessions, IConversations, ITaskOpener
         IPermissionModeStore? modes = null,
         ISforgeFinder? sforge = null,
         IReferenceSource? references = null,
-        AgentModelSetting? model = null)
+        AgentModelSetting? model = null,
+        Messages.AttachmentStore? attachments = null)
     {
         ArgumentNullException.ThrowIfNull(permissions);
         _hub = hub;
