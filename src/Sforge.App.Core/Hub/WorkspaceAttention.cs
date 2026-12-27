@@ -91,7 +91,7 @@ public sealed record WorkspaceAttention(AttentionRule Rule, WorkspaceStatus Stat
     /// <summary>The open questions whose sent answer the agent did not take before its turn ended, in Open order (sent-not-waiting decision).</summary>
     public IReadOnlyList<string> NotTaken { get; init; } = [];
 
-    /// <summary>The manual cases for which <see cref="IsManualCaseWaiting"/> is true.</summary>
+    /// <summary>The manual cases that wait for the developer now: none while an agent is at work (manual-after-agents decision).</summary>
     public int ManualCases { get; init; }
 
     /// <summary>Every verdict is recorded at HEAD and the lead has not heard of it (undelivered-place decision).</summary>
@@ -125,7 +125,7 @@ public sealed record WorkspaceAttention(AttentionRule Rule, WorkspaceStatus Stat
             UnlockedOpen = WorkspaceSessions.AsksInTurn(state, workspace.Id) ? 0 : ToAnswer(state, workspace.Id, req).Count,
             AnswersInFlight = isWorking ? sent.Count : 0,
             NotTaken = isWorking ? [] : sent,
-            ManualCases = ManualCasesToCheck(workspace.Phase, detail).Count,
+            ManualCases = ManualCasesWaiting(state, workspace, detail).Count,
             PullRequest = PullRequestOf(state, session),
             HasUndeliveredChecks = detail is { Handoff.Head: { } told, Verify.Head: { } head } && told == head,
         };
@@ -149,7 +149,23 @@ public sealed record WorkspaceAttention(AttentionRule Rule, WorkspaceStatus Stat
         return [.. Unlocked(req).Where(o => !sent.Contains(o.Name, StringComparer.Ordinal))];
     }
 
-    /// <summary>The ids of the manual cases that wait for the developer, by <see cref="IsManualCaseWaiting"/>.</summary>
+    /// <summary>
+    /// The ids of the manual cases that wait for the developer now. While a lead or one of its agents works, what is to be
+    /// checked may still change, so they come later; a background command alone does not hold them back, because it may be the
+    /// program that the developer is to look at (manual-after-agents decision).
+    /// </summary>
+    public static IReadOnlyList<string> ManualCasesWaiting(HubState state, WorkspaceInfo workspace, WorkspaceDetail? detail)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(workspace);
+        return IsAtWork(state, WorkspaceSessions.Find(state, workspace.Id))
+            || WorkspaceStatus.Of(state, workspace) is { Activity: SessionActivity.Working, Commands.Count: 0 }
+            || WorkspaceSessions.TerminalSubagentsOf(state, workspace).Count > 0
+                ? []
+                : ManualCasesToCheck(workspace.Phase, detail);
+    }
+
+    /// <summary>The ids of the manual cases that the developer has to judge, now or once the agents are done, by <see cref="IsManualCaseWaiting"/>.</summary>
     public static IReadOnlyList<string> ManualCasesToCheck(string phase, WorkspaceDetail? detail)
     {
         var acceptance = detail?.Req?.Acceptance ?? [];
