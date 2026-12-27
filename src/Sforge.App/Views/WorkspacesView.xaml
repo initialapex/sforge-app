@@ -641,6 +641,9 @@
                                             AutomationProperties.AutomationId="DetailOpenTerminal" AutomationProperties.Name="{Binding Detail.OpenTerminalText}">
                                         <materialDesign:PackIcon Kind="Console" Width="18" Height="18" />
                                     </Button>
+                                    <!-- 放棄 of the content: its dialog cannot be drawn over the chat, but its place stays, so the
+                                         buttons before it stand where the content has them. -->
+                                    <Button Style="{StaticResource HeaderAbandonButton}" Visibility="Hidden" Content="{Binding Detail.AbandonText}" />
                                 </WrapPanel>
                             </Grid>
                         </views:TextAndActionsPanel>

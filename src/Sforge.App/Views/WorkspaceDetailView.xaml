@@ -62,20 +62,6 @@
             <Setter Property="Margin" Value="0,0,0,8" />
         </Style>
 
-        <!-- Small outlined buttons of the header. -->
-        <Style x:Key="SmallOutlined" TargetType="Button" BasedOn="{StaticResource MaterialDesignOutlinedButton}">
-            <Setter Property="Height" Value="32" />
-            <Setter Property="Padding" Value="10,0" />
-            <Setter Property="Margin" Value="8,0,0,0" />
-        </Style>
-
-        <!-- 放棄 of the header: a red outline, set apart from the buttons that only open something (abandon-mockup). -->
-        <Style x:Key="AbandonButton" TargetType="Button" BasedOn="{StaticResource SmallOutlined}">
-            <Setter Property="Margin" Value="20,0,0,0" />
-            <Setter Property="Foreground" Value="{DynamicResource App.Brush.Error}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Error}" />
-        </Style>
-
         <!-- 放棄工作區: the saturated red of a real deletion, white text in both themes (as ChatsView's DangerButton). -->
         <Style x:Key="AbandonConfirmButton" TargetType="Button" BasedOn="{StaticResource MaterialDesignRaisedButton}">
             <Setter Property="Margin" Value="8,0,0,0" />
@@ -455,7 +441,7 @@
                                     AutomationProperties.AutomationId="DetailOpenTerminal" AutomationProperties.Name="{Binding OpenTerminalText}">
                                 <materialDesign:PackIcon Kind="Console" Width="18" Height="18" />
                             </Button>
-                            <Button Style="{StaticResource AbandonButton}" Height="26" FontSize="12" Margin="6,2,0,0" Content="{Binding AbandonText}" Command="{Binding AbandonCommand}"
+                            <Button Style="{StaticResource HeaderAbandonButton}" Content="{Binding AbandonText}" Command="{Binding AbandonCommand}"
                                     AutomationProperties.AutomationId="DetailAbandon" />
                         </WrapPanel>
                     </Grid>
