@@ -177,7 +177,22 @@
         </Style>
 
         <!-- One entry of the permission menu (chat-mode-menu): the check, the name, the key that picks it, and its detail. -->
-        <Style x:Key="ModeChoice" TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+        <Style x:Key="ModeChoice" TargetType="MenuItem">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <!-- The toolkit's entry has room for one line. -->
+                    <ControlTemplate TargetType="MenuItem">
+                        <Border x:Name="Row" Padding="16,6" Background="Transparent">
+                            <ContentPresenter ContentSource="Header" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="Row" Property="Background" Value="{DynamicResource App.Brush.Sunken}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
             <Setter Property="HeaderTemplate">
                 <Setter.Value>
                     <DataTemplate>

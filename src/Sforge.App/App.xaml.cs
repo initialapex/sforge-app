@@ -328,6 +328,8 @@ public partial class App : Application
         services.AddSingleton<IFolderOpener, FolderOpener>();
         services.AddSingleton<ILinkOpener, LinkOpener>();
         services.AddSingleton<IFileOpener, FileOpener>();
+        services.AddSingleton<IFileLocator, FileLocator>();
+        services.AddSingleton<SentFiles>();
         services.AddSingleton(_ => new SnackbarMessageQueue(TimeSpan.FromSeconds(3)));
         services.AddSingleton<INotificationService, NotificationService>();
         services.AddSingleton<Func<string, RepoMenuViewModel>>(sp => folder =>

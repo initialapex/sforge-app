@@ -116,14 +116,22 @@ public sealed partial class MessageBoxView : UserControl
         AutomationProperties.SetAutomationId(Panel, isHome ? "NewTaskPanel" : "ChatMessagePanel");
         AutomationProperties.SetAutomationId(Input, isHome ? "NewTaskBox" : "chat-composer");
         AutomationProperties.SetAutomationId(Send, isHome ? "NewTaskStart" : "chat-send");
-        (Input.FontSize, Input.MinLines) = Place switch
+        Input.FontSize = Place switch
         {
-            MessageBoxPlace.Home => (16, 3),
-            MessageBoxPlace.NewChat => (15, 5),
-            _ => (14, 2),
+            MessageBoxPlace.Home => 16,
+            MessageBoxPlace.NewChat => 15,
+            _ => 14,
         };
-        Input.MaxLines = isHome ? 8 : int.MaxValue;
-        Input.MaxHeight = isHome ? double.PositiveInfinity : TextMaxHeight;
+        if (isHome)
+        {
+            (Input.MinLines, Input.MaxLines) = (3, 8);
+        }
+        else
+        {
+            // A text box with a height of its own ignores its numbers of lines.
+            (Input.MinHeight, Input.MaxHeight) = (Place == MessageBoxPlace.NewChat ? 110 : 44, TextMaxHeight);
+        }
+
         Input.SetBinding(AutomationProperties.NameProperty, isHome ? nameof(MessageBoxViewModel.Placeholder) : nameof(MessageBoxViewModel.LabelText));
         if (isHome)
         {
@@ -214,7 +222,8 @@ public sealed partial class MessageBoxView : UserControl
 
     private void OnSelectionChanged(object sender, RoutedEventArgs e)
     {
-        if (!_isComposing && _box is { Mention.IsOpen: true } && _box.Text == Input.Text)
+        // The new chat and the conversation share one box: the one out of sight has a caret too.
+        if (IsVisible && !_isComposing && _box is { Mention.IsOpen: true } && _box.Text == Input.Text)
         {
             _box.MoveCaret(Input.CaretIndex);
         }

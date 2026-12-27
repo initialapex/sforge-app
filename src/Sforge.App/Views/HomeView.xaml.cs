@@ -30,5 +30,5 @@ public partial class HomeView : UserControl
     private void OnBoxFocusRequested(object? sender, EventArgs e) => FocusBox();
 
     // After layout, and after the click on the rail has given its item the focus.
-    private void FocusBox() => NewTaskBox.FocusText();
+    private void FocusBox() => TaskMessageBox.FocusText();
 }

@@ -54,6 +54,9 @@ public static class Strings
         ("mention.top",          "（最上層）",                         "(top folder)"),
         ("mention.position",     "第 {0} 個，共 {1} 個",               "{0} of {1}"),
         ("chat.attachment.gone", "圖片已不在",                         "The picture is gone"),
+        ("chat.attachment.open", "打開 {0}",                          "Open {0}"),
+        ("chat.attachment.show", "{0}（在檔案總管顯示）",               "{0} (show in File Explorer)"),
+        ("chat.mention.show",    "在檔案總管顯示",                      "Show in File Explorer"),
         ("list.separator",       "、",                                 ", "),
         ("name.separator",       "，",                                 ", "),
 

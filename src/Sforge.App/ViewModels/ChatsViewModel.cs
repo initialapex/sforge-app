@@ -1,9 +1,11 @@
 using System.Collections.ObjectModel;
+using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Sforge.App.Core.Chat;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Localization;
+using Sforge.App.Core.Messages;
 using Sforge.App.Core.Theming;
 using Sforge.App.Services;
 
@@ -112,14 +114,15 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
         INavigationService navigation,
         IClipboardService? clipboard = null,
         QuestionDesk? desk = null,
-        MessageBoxServices? box = null)
+        MessageBoxServices? box = null,
+        SentFiles? sent = null)
         : this(hub, conversations, sessions, transcripts, localizer, time)
     {
         _workspaces = workspaces;
         _navigation = navigation;
 
         // After the list subscribed to the hub: the page reads the rows the list has just rebuilt.
-        Page = new ChatPageViewModel(this, theme, localizer, hub, conversations, sessions, links, time, workspaces, clipboard, desk, box);
+        Page = new ChatPageViewModel(this, theme, localizer, hub, conversations, sessions, links, time, workspaces, clipboard, desk, box, sent);
     }
 
     /// <summary>The conversation of the selected row, drawn by the chat web page; null where there is no page.</summary>
@@ -266,7 +269,23 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
             s is { IsChat: true, State: AgentSessionState.Failed }
             && !before.Contains(s.SessionId)
             && (s.Repository is null || repository is null || RepositoryPaths.Same(s.Repository, repository))
-            && state.Transcripts.GetValueOrDefault(s.SessionId)?.Entries.OfType<DeveloperMessage>().FirstOrDefault()?.Text == text);
+            && state.Transcripts.GetValueOrDefault(s.SessionId)?.Entries.OfType<DeveloperMessage>().FirstOrDefault() is { } first
+            && IsSameMessage(first.Text, text));
+
+    // A session keeps the pasted pictures in a folder of its own, so their paths differ from the ones in the box.
+    private static bool IsSameMessage(string sent, string written)
+    {
+        if (sent == written)
+        {
+            return true;
+        }
+
+        var (one, other) = (MessageFormat.Parse(sent), MessageFormat.Parse(written));
+        return one.Text == other.Text && one.Attachments.Select(NameOf).SequenceEqual(other.Attachments.Select(NameOf));
+
+        static (AttachmentKind, string) NameOf(Attachment attachment) =>
+            (attachment.Kind, attachment.Kind == AttachmentKind.Image ? Path.GetFileName(attachment.Path) : attachment.Path);
+    }
 
     /// <summary>
     /// 新對話: an empty draft row on top, selected, and the new-chat prompt (Ctrl+N goes through the shell). Drafts
@@ -548,7 +567,7 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
         var running = activity is SessionActivity.Working or SessionActivity.Waiting;
         var readOnly = !running && transcript is { HasConversation: true } && !HasTranscript(transcript.CurrentId ?? chat.SessionId.ToString());
         var (stateKey, stateText) = readOnly ? ("readonly", _localizer.Get("chats.readOnly")) : StateOf(state, chat.SessionId, activity);
-        var title = TitleOf(state, chat);
+        var title = TitleOf(state, chat, _localizer);
         var ended = WorkspaceSessions.IsOfEnded(state, chat);
         string[] note = running ? [_localizer.Get("chats.delete.running"), _localizer.Get("chats.delete.note")] : [_localizer.Get("chats.delete.note")];
         return new ChatRowLook(
@@ -642,11 +661,10 @@ public sealed partial class ChatsViewModel : ObservableObject, IChatsPage
     }
 
     /// <summary>
-    /// A chat's title: the first line of its first sent message (of the request, for a new task's chat), else its
-    /// session's name.
+    /// A chat's title: the first line of its first sent message (of the request, for a new task's chat), else its first
+    /// attachment, else its session's name.
     /// </summary>
-    internal static string TitleOf(HubState state, AgentSessionInfo chat) =>
-        FirstLine(state.Transcripts.GetValueOrDefault(chat.SessionId)?.Entries.OfType<DeveloperMessage>().FirstOrDefault()?.Text is { } first ? NewTaskPrompt.RequestOf(first) : null) ?? chat.Name;
+    internal static string TitleOf(HubState state, AgentSessionInfo chat, Localizer localizer) => SentMessage.TitleOf(state, chat, localizer) ?? chat.Name;
 
     private static string? ChatKey(Guid? sessionId) => sessionId is { } id ? "ChatRow-" + id.ToString("D") : null;
 

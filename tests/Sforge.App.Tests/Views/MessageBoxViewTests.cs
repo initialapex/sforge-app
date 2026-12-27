@@ -1,0 +1,98 @@
+using System.IO;
+using System.Windows.Controls;
+using System.Windows.Input;
+using Sforge.App.Core.Bridge;
+using Sforge.App.Services;
+using Sforge.App.Services.Web;
+using Sforge.App.Tests.Fakes;
+using Sforge.App.ViewModels;
+using static Sforge.App.Tests.Fakes.AppBench;
+
+namespace Sforge.App.Tests.Views;
+
+/// <summary>What the view of the message box adds to its ViewModel, and what the web page may load.</summary>
+[Collection(nameof(KeyboardFocusCollection))]
+public sealed class MessageBoxViewTests
+{
+    // The new chat and the conversation are two views on one box: the hidden one must not close the list.
+    [Fact]
+    [Trait("AC", "mention.pick")]
+    public void InANewChat_TheListStaysOpen_WhileTheDeveloperTypes() => Alone(b => b.Mentions.Paths[A] = ["src/one.cs", "docs/two.md"], b =>
+    {
+        b.Click("NavChat");
+        var text = (TextBox)b.WaitFor("chat-composer");
+        b.Focus("chat-composer");
+
+        foreach (var letter in "see @on")
+        {
+            // Not StartComposition: a fake keyboard of an earlier test completes the same composition once more.
+            text.RaiseEvent(new TextCompositionEventArgs(Keyboard.PrimaryDevice, new TextComposition(InputManager.Current, text, letter.ToString()))
+            {
+                RoutedEvent = TextCompositionManager.PreviewTextInputEvent,
+            });
+            text.RaiseEvent(new TextCompositionEventArgs(Keyboard.PrimaryDevice, new TextComposition(InputManager.Current, text, letter.ToString()))
+            {
+                RoutedEvent = TextCompositionManager.TextInputEvent,
+            });
+            ViewHost.Drain();
+        }
+
+        var box = ((MessageBoxViewModel)text.DataContext).Mention;
+        Assert.True(box.IsOpen);
+        Assert.Equal(["src/one.cs"], box.Entries.Select(e => e.Path));
+    });
+
+    [Fact]
+    [Trait("AC", "mention.pick")]
+    public void AfterTheFilesWereReadAgain_TheFirstRowIsSelected()
+    {
+        using var h = new BoxHarness();
+        h.Mentions.Paths[BoxHarness.App] = ["one.cs", "two.cs"];
+        h.Box.Show("c");
+
+        h.Type("@o @o");
+
+        Assert.Equal((0, "1 / 2"), (h.Box.Mention.SelectedIndex, h.Box.Mention.CountText));
+    }
+
+    [Fact]
+    [Trait("AC", "message-box.shared")]
+    public void TheNewChat_HasRoomForSeveralLines() => Alone(_ => { }, b =>
+    {
+        b.Click("NavChat");
+        Assert.True(b.WaitFor("chat-composer").ActualHeight >= 110);
+    });
+
+    [Fact]
+    [Trait("AC", "attachments.paste")]
+    public void APastedPicture_IsACard() => Alone(_ => { }, b =>
+    {
+        b.Click("NavChat");
+        b.WaitFor("chat-composer");
+        b.Focus("chat-composer");
+        b.Pasting.Content = new ClipboardContent { Image = new ClipboardImage([1, 2, 3], 20, 10) };
+
+        ApplicationCommands.Paste.Execute(null, b["chat-composer"]);
+
+        b.WaitFor("AttachmentCard-1");
+        Assert.True(b["chat-send"].IsEnabled);
+    });
+
+    [Theory]
+    [InlineData("https://sforge-ui.invalid/chat/index.html?in=page", true)]
+    [InlineData("https://sforge-ui.invalid/chat/none.html", false)]
+    [InlineData("https://sforge-ui.invalid/%2e%2e%5csforge-app.dll", false)]
+    [InlineData("https://sforge-ui.invalid/..%2fsforge-app.dll", false)]
+    [InlineData("https://example.com/chat/index.html", false)]
+    [Trait("AC", "attachments.send")]
+    public void ThePage_LoadsOnlyTheFilesOfTheWebFolder(string address, bool isThere) =>
+        Assert.Equal(isThere, WebContent.FileOf(address, _ => null) is { } file && File.Exists(file));
+
+    [Fact]
+    [Trait("AC", "attachments.send")]
+    public void ASentPicture_IsWhatTheClientNames()
+    {
+        Assert.Equal("named x", WebContent.FileOf("https://sforge-ui.invalid" + WebPages.SentPath + "x", part => "named " + part));
+        Assert.Null(WebContent.FileOf("https://sforge-ui.invalid" + WebPages.SentPath + "x", _ => null));
+    }
+}

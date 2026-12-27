@@ -39,8 +39,9 @@ public sealed partial class ChatPageViewModel : ConversationPageClient
         IWorkspaceOpener? workspaces,
         IClipboardService? clipboard,
         QuestionDesk? desk,
-        MessageBoxServices? box)
-        : base(theme, localizer, hub, sessions, links, time, conversations, clipboard, desk, box)
+        MessageBoxServices? box,
+        SentFiles? sent)
+        : base(theme, localizer, hub, sessions, links, time, conversations, clipboard, desk, box, sent)
     {
         _chats = chats;
         _conversations = conversations;

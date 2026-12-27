@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Serialization;
 using Sforge.App.Core.Chat;
 
@@ -142,6 +143,49 @@ public sealed record EntryView(
 
     /// <summary>沒有留下任何輸出。 for a session that ended without one (empty-stderr); null otherwise.</summary>
     public string? NoOutputText { get; init; }
+
+    /// <summary>The developer's message as it was sent, for its copy button, when <see cref="Text"/> shows less or shorter.</summary>
+    public string? Whole { get; init; }
+
+    /// <summary>The marked files inside <see cref="Text"/>, in order; null without one.</summary>
+    public IReadOnlyList<SentMentionView>? Mentions { get; init; }
+
+    /// <summary>What was attached to the developer's message; null without one.</summary>
+    public IReadOnlyList<SentAttachmentView>? Attachments { get; init; }
+}
+
+/// <summary>A marked file in a sent message; <see cref="Part"/> names it to the app, for the page never has a path to open.</summary>
+public sealed record SentMentionView(int Start, int Length, string Part);
+
+/// <summary>
+/// An attachment of a sent message; the page gets a picture from <see cref="WebPages.SentPath"/> and its <see cref="Part"/>.
+/// <see cref="Folder"/> and <see cref="Tip"/> are only shown.
+/// </summary>
+public sealed record SentAttachmentView(string Part, string Name, string Folder, string Tip, bool IsPicture, bool IsMissing);
+
+public enum SentPartKind
+{
+    Attachment,
+    Mention,
+}
+
+/// <summary>One attachment or marked file of a sent message, by its conversation, its entry and its place in the message.</summary>
+public sealed record SentPart(Guid SessionId, int Entry, SentPartKind Kind, int Index)
+{
+    public override string ToString() =>
+        string.Create(CultureInfo.InvariantCulture, $"{SessionId:N}-{Entry}-{(Kind == SentPartKind.Attachment ? 'a' : 'm')}{Index}");
+
+    /// <summary>Null for any text that <see cref="ToString"/> did not write.</summary>
+    public static SentPart? Parse(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return text.Split('-') is [var session, var entry, [var kind and ('a' or 'm'), .. var index]]
+            && Guid.TryParseExact(session, "N", out var sessionId)
+            && int.TryParse(entry, NumberStyles.None, CultureInfo.InvariantCulture, out var entryId)
+            && int.TryParse(index, NumberStyles.None, CultureInfo.InvariantCulture, out var at)
+                ? new SentPart(sessionId, entryId, kind == 'a' ? SentPartKind.Attachment : SentPartKind.Mention, at)
+                : null;
+    }
 }
 
 /// <summary>
@@ -332,6 +376,9 @@ public sealed record CopyMessage(string Id, string Text) : BridgeMessage;
 
 /// <summary>App to page: whether the text of the <see cref="CopyMessage"/> reached the clipboard.</summary>
 public sealed record CopyResultMessage(string Id, bool Copied) : BridgeMessage;
+
+/// <summary>The developer clicked an attachment or a marked file of a sent message; the app looks up its path.</summary>
+public sealed record OpenSentMessage(string Part) : BridgeMessage;
 
 /// <summary>Page to app: a link in agent text was clicked (markdown-links).</summary>
 public sealed record OpenLinkMessage(string Url) : BridgeMessage;

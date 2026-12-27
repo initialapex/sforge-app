@@ -77,6 +77,24 @@ public sealed class FileOpener : IFileOpener
     }
 }
 
+/// <summary>File Explorer with an entry selected.</summary>
+public sealed class FileLocator : IFileLocator
+{
+    public void Show(string path)
+    {
+        var isThere = File.Exists(path) || Directory.Exists(path);
+        var folder = Path.GetDirectoryName(path);
+        if (!isThere && !Directory.Exists(folder))
+        {
+            return;
+        }
+
+        // Explorer reads its own form of arguments: the quotation marks belong behind /select, and no path holds one.
+        var arguments = isThere ? $"/select,\"{Path.GetFullPath(path)}\"" : $"\"{folder}\"";
+        using var _ = Process.Start(new ProcessStartInfo("explorer.exe", arguments) { UseShellExecute = false });
+    }
+}
+
 /// <summary>The main window's Snackbar: its message queue is shared with MainWindow, which binds it.</summary>
 public sealed class NotificationService(SnackbarMessageQueue queue) : INotificationService
 {

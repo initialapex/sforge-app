@@ -37,8 +37,10 @@
  * One entry. `argument` is a tool's argument without the tool's name, and `isCommand` says that it is a shell command;
  * `isDetailCut` says that `detail` has only the output's last lines. An agent that ended with a failure has `lastLine`, with
  * all of its kept output in `detail`, or `noOutputText`.
- * @typedef {{ id: number, kind: EntryKind, text: string, detail?: string | null, result?: string | null, tone?: 'busy' | 'good' | 'bad' | null, at?: string | null, permission?: PermissionView | null, dataId?: string | null, ask?: AskView | null, argument?: string | null, isCommand: boolean, isDetailCut: boolean, lastLine?: string | null, noOutputText?: string | null }} EntryView
+ * @typedef {{ id: number, kind: EntryKind, text: string, detail?: string | null, result?: string | null, tone?: 'busy' | 'good' | 'bad' | null, at?: string | null, permission?: PermissionView | null, dataId?: string | null, ask?: AskView | null, argument?: string | null, isCommand: boolean, isDetailCut: boolean, lastLine?: string | null, noOutputText?: string | null, whole?: string | null, mentions?: SentMentionView[] | null, attachments?: SentAttachmentView[] | null }} EntryView
  */
+/** @typedef {{ start: number, length: number, part: string }} SentMentionView A marked file inside the text of a sent message. */
+/** @typedef {{ part: string, name: string, folder: string, tip: string, isPicture: boolean, isMissing: boolean }} SentAttachmentView */
 /** @typedef {{ id: string, title: string, detail: string, isNew: boolean, afterEntry?: number | null, endedText?: string | null }} OpenedWorkspaceView `endedText` once the workspace has ended: nothing opens it any more. */
 /** @typedef {{ isNew: boolean, isChat: boolean, workspace?: OpenedWorkspaceView | null, canRetry: boolean, isReadOnly: boolean, hidesTitle?: boolean }} ChatPageView What differs between the pages that show a conversation. */
 /**
@@ -64,6 +66,7 @@
 /** @typedef {{ type: 'ask-hold', requestId: string, held: boolean }} AskHoldMessage The countdown stands still while it is held. */
 /** @typedef {{ type: 'dismiss-permission', requestId: string }} DismissPermissionMessage 關閉 on a card whose answer was refused. */
 /** @typedef {{ type: 'open-link', url: string }} OpenLinkMessage */
+/** @typedef {{ type: 'open-sent', part: string }} OpenSentMessage An attachment or a marked file of a sent message; the app knows its path. */
 /** @typedef {{ type: 'copy', id: string, text: string }} CopyMessage */
 /** @typedef {{ type: 'retry', conversation: string }} RetryMessage */
 /** @typedef {{ type: 'dismiss-failure', conversation: string }} DismissFailureMessage */
@@ -71,7 +74,7 @@
 /** @typedef {{ type: 'open-workspace', workspaceId: string }} OpenWorkspaceMessage */
 
 /** @typedef {InitMessage | ThemeMessage | ChatMessage} AppMessage Sent by the app. */
-/** @typedef {ReadyMessage | InitAckMessage | FocusBoxMessage | StopTurnMessage | AnswerMessage | DenyReasonMessage | AskPickMessage | AskUndoMessage | AskSendNowMessage | AskHoldMessage | DismissPermissionMessage | OpenLinkMessage | CopyMessage | RetryMessage | DismissFailureMessage | NewChatMessage | OpenWorkspaceMessage} PageMessage Sent by the page. */
+/** @typedef {ReadyMessage | InitAckMessage | FocusBoxMessage | StopTurnMessage | AnswerMessage | DenyReasonMessage | AskPickMessage | AskUndoMessage | AskSendNowMessage | AskHoldMessage | DismissPermissionMessage | OpenLinkMessage | OpenSentMessage | CopyMessage | RetryMessage | DismissFailureMessage | NewChatMessage | OpenWorkspaceMessage} PageMessage Sent by the page. */
 
 /**
  * The WebView2 channel; undefined when the page is opened in a normal browser.

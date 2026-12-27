@@ -22,7 +22,7 @@
         <StackPanel MaxWidth="680" Margin="24,24,24,72" VerticalAlignment="Center">
             <TextBlock Style="{StaticResource App.PageTitle}" Margin="0,0,0,16" Text="{Binding Title}" AutomationProperties.AutomationId="HomePageTitle" />
 
-            <views:MessageBoxView x:Name="NewTaskBox" DataContext="{Binding Box}" Place="Home">
+            <views:MessageBoxView x:Name="TaskMessageBox" DataContext="{Binding Box}" Place="Home">
                 <views:MessageBoxView.RowContent>
                     <!-- In a group: where it starts. Work across repositories starts in any one of them (new-task-repo). -->
                     <DockPanel DataContext="{Binding DataContext, RelativeSource={RelativeSource AncestorType=views:HomeView}}"

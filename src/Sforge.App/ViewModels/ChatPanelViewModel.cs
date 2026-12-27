@@ -51,8 +51,9 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
         IClipboardService? clipboard = null,
         QuestionDesk? desk = null,
         RightSide? right = null,
-        MessageBoxServices? box = null)
-        : base(theme, localizer, hub ?? throw new ArgumentNullException(nameof(hub)), sessions, links, time ?? throw new ArgumentNullException(nameof(time)), conversations, clipboard, desk, box)
+        MessageBoxServices? box = null,
+        SentFiles? sent = null)
+        : base(theme, localizer, hub ?? throw new ArgumentNullException(nameof(hub)), sessions, links, time ?? throw new ArgumentNullException(nameof(time)), conversations, clipboard, desk, box, sent)
     {
         _stateText = localizer.Get("chat.state.none");
         _conversations = conversations;
@@ -341,14 +342,6 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
         (StateKey, StateText) = activity == SessionActivity.Waiting && AsksQuestions(state, shown)
             ? ("waiting", Localizer.Get("chat.state.waitingAnswer"))
             : StateOf(activity, Localizer);
-        return new HeaderView(null, ChatTitle(state, chat), StateKey, StateText, CanStop: IsAtWork(state, chat), null, SessionKey(shown), Beside with { IsChat = !chat.IsNewTask, CanRetry = activity == SessionActivity.Failed }, TypingText: TypingText(state, chat));
-    }
-
-    // The first line of the developer's request; a new task's chat without its /sforge:forge preamble.
-    private static string ChatTitle(HubState state, AgentSessionInfo chat)
-    {
-        var first = state.Transcripts.GetValueOrDefault(chat.SessionId)?.Entries.OfType<DeveloperMessage>().FirstOrDefault()?.Text;
-        var line = first is null ? null : NewTaskPrompt.RequestOf(first).Split('\n', 2)[0].Trim();
-        return string.IsNullOrEmpty(line) ? chat.Name : line;
+        return new HeaderView(null, ChatsViewModel.TitleOf(state, chat, Localizer), StateKey, StateText, CanStop: IsAtWork(state, chat), null, SessionKey(shown), Beside with { IsChat = !chat.IsNewTask, CanRetry = activity == SessionActivity.Failed }, TypingText: TypingText(state, chat));
     }
 }

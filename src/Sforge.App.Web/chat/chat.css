@@ -54,6 +54,17 @@ button[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 1.6em), transparent);
           mask-image: linear-gradient(to bottom, #000 calc(100% - 1.6em), transparent); }
 .ev-me .more { display: flex; justify-content: flex-end; gap: 8px; align-items: baseline; margin-top: 2px; }
+/* What was attached, and the marked files in the text (message-box-v2). */
+.ev-me .sent { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.ev-me .txt[hidden] ~ .sent { margin-top: 2px; }
+.ev-me .shot { width: 160px; height: 100px; padding: 0; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--sunk); }
+.ev-me .shot img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.ev-me .shot.gone { display: grid; place-items: center; border-style: dashed; color: var(--mute); font-size: 12px; }
+.ev-me .fchip { max-width: 220px; height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); text-align: left; font-size: 13px; line-height: 1.25; }
+.ev-me .fchip > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ev-me .fchip small { color: var(--mute); font-size: 11px; }
+.ev-me :is(button.shot, .fchip):hover { border-color: var(--ink); }
+.ev-me .mark { border: 0; padding: 0 3px; border-radius: 4px; background: var(--surface); color: inherit; font: 12.5px "Roboto Mono", Consolas, monospace; text-align: left; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
 .ev-me .size { font-size: 12px; color: var(--mute); }
 .ev-me .link, .ev-perm .link, .ev-fail .link { border: 0; background: none; padding: 2px 0; font-size: 13px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .ev-me .link:hover, .ev-perm .link:hover, .ev-fail .link:hover { text-decoration-thickness: 2px; }

@@ -518,7 +518,7 @@ public sealed partial class MessageBoxViewModel : ObservableObject
                 continue;
             }
 
-            var kind = Services.Files.DirectoryExists(path) ? AttachmentKind.Folder : IsPicture(path) ? AttachmentKind.Image : AttachmentKind.File;
+            var kind = Services.Files.DirectoryExists(path) ? AttachmentKind.Folder : SentMessage.IsPicture(path) ? AttachmentKind.Image : AttachmentKind.File;
             var name = Path.GetFileName(path) is { Length: > 0 } own ? own : path;
             var spoken = kind switch { AttachmentKind.Image => "box.card.picture", AttachmentKind.Folder => "box.card.folder", _ => "box.card.file" };
             var card = CardOf(new Attachment(path, kind), name, FolderOf(path, name), path, Services.Localizer.Format(spoken, name, path));
@@ -568,9 +568,6 @@ public sealed partial class MessageBoxViewModel : ObservableObject
             Announcement = Services.Localizer.Format("box.added", string.Join(Services.Localizer.Get("list.separator"), added.Select(c => c.Name)));
         }
     }
-
-    private static bool IsPicture(string path) =>
-        Path.GetExtension(path).ToUpperInvariant() is ".PNG" or ".JPG" or ".JPEG" or ".GIF" or ".WEBP";
 
     // …\data, and …\probe-b\data when another card of the same name says …\data already.
     private string FolderOf(string path, string name)

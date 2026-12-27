@@ -100,7 +100,8 @@ public sealed partial class MentionListViewModel : ObservableObject
     {
         for (var i = 0; i < Entries.Count; i++)
         {
-            if (ReferenceEquals(Entries[i], entry))
+            // Not the instance: a new reading of the files makes equal entries again.
+            if (IsSame(Entries[i], entry))
             {
                 return i;
             }

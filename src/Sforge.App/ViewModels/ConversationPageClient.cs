@@ -1,3 +1,4 @@
+using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Sforge.App.Core.Bridge;
 using Sforge.App.Core.Chat;
@@ -28,6 +29,7 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
     private readonly ILinkOpener? _links;
     private readonly IClipboardService? _clipboard;
     private readonly QuestionDesk? _desk;
+    private readonly SentFiles? _sent;
     private readonly TimeProvider _time;
     private readonly SynchronizationContext? _context = SynchronizationContext.Current;
     private readonly ITimer? _textTimer;
@@ -57,7 +59,7 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
 
     protected ConversationPageClient(
         ThemeService theme, Localizer localizer, ForgeHub? hub, IAgentSessions? sessions, ILinkOpener? links, TimeProvider? time, IConversations? conversations = null,
-        IClipboardService? clipboard = null, QuestionDesk? desk = null, MessageBoxServices? box = null)
+        IClipboardService? clipboard = null, QuestionDesk? desk = null, MessageBoxServices? box = null, SentFiles? sent = null)
     {
         ArgumentNullException.ThrowIfNull(localizer);
         _theme = theme;
@@ -68,6 +70,7 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
         _modeChoices = [.. Enum.GetValues<PermissionMode>().Select(m => new PermissionModeChoice(m, ConversationText.ModeName(m, localizer), ConversationText.ModeDetail(m, localizer)))];
         _links = links;
         _clipboard = clipboard;
+        _sent = sent;
         _desk = desk ?? (hub is null || sessions is null || time is null ? null : new QuestionDesk(hub, sessions, time));
         _time = time ?? TimeProvider.System;
         _status = localizer.Get("chatPage.connecting");
@@ -198,7 +201,7 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
         _cancelled = state.CancelledQuestions;
         _header = Header(state);
         ShowBox(state);
-        Post(new ConversationMessage(_header, [.. (_transcript?.Entries ?? []).Select(e => ConversationText.Entry(e, Localizer, state))]));
+        Post(new ConversationMessage(_header, EntriesOf(_transcript, state)));
     }
 
     /// <summary>
@@ -316,6 +319,20 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
                 break;
             case OpenLinkMessage link:
                 _links?.Open(link.Url);
+                break;
+            case OpenSentMessage open when SentPart.Parse(open.Part) is { } part && PathOf(part) is { } path:
+                if (part.Kind == SentPartKind.Attachment)
+                {
+                    _sent?.Open(path);
+                }
+                else
+                {
+                    _sent?.Show(path);
+                }
+
+                break;
+            case OpenSentMessage:
+                // Of a conversation that is not shown any more.
                 break;
             case CopyMessage copy:
                 Post(new CopyResultMessage(copy.Id, _clipboard?.TrySetText(copy.Text) ?? false));
@@ -603,7 +620,45 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
             SendText(held);
         }
 
-        Post(new EntryMessage(ConversationText.Entry(entry, Localizer, state)));
+        Post(new EntryMessage(EntryOf(entry, state)));
+    }
+
+    private List<EntryView> EntriesOf(Transcript? transcript, HubState state)
+    {
+        var repositories = RepositoriesOf(state);
+        return [.. (transcript?.Entries ?? []).Select(e => ConversationText.Entry(e, Localizer, state, transcript!.SessionId, repositories))];
+    }
+
+    private EntryView EntryOf(TranscriptEntry entry, HubState state) =>
+        ConversationText.Entry(entry, Localizer, state, _transcript?.SessionId ?? default, RepositoriesOf(state));
+
+    /// <summary>The picture of a sent message that the page shows; no other file, whatever the message says.</summary>
+    public string? PictureOf(string part)
+    {
+        ArgumentNullException.ThrowIfNull(part);
+        return SentPart.Parse(part) is { Kind: SentPartKind.Attachment } sent && PathOf(sent) is { } path && SentMessage.IsPicture(path) ? path : null;
+    }
+
+    // The page names an entry of the shown conversation and a place in it; the path comes from the app's own transcript.
+    private string? PathOf(SentPart part)
+    {
+        if (Hub is null || _transcript is not { } transcript || transcript.SessionId != part.SessionId
+            || transcript.Entries.FirstOrDefault(e => e.Id == part.Entry) is not DeveloperMessage message)
+        {
+            return null;
+        }
+
+        var sent = SentMessage.Of(message.Text, []);
+        if (part.Kind == SentPartKind.Attachment)
+        {
+            return sent.Attachments.ElementAtOrDefault(part.Index)?.Path;
+        }
+
+        // A marked file of the agent's own repository is written relative to where the agent works.
+        return sent.Mentions.ElementAtOrDefault(part.Index)?.Path is not { } path ? null
+            : Path.IsPathFullyQualified(path) ? path
+            : ((IMessageBoxOwner)this).AgentFolder is { } folder ? Path.GetFullPath(path, folder)
+            : null;
     }
 
     private void SendText(AgentMessage text)
@@ -611,7 +666,7 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
         _heldText = null;
         _textJustSent = true;
         _textTimer?.Change(TextInterval, Timeout.InfiniteTimeSpan);
-        Post(new EntryMessage(ConversationText.Entry(text, Localizer, Hub!.State)));
+        Post(new EntryMessage(EntryOf(text, Hub!.State)));
     }
 
     private void SendHeldText()

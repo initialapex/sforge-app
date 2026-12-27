@@ -598,7 +598,7 @@ public sealed partial class WaitingNotices(
 
     private string NameOf(Told told) => Find(told) is not var (state, row, _) ? string.Empty
         : row.WorkspaceId is { } id ? state.Workspaces.First(w => w.Id == id).Title is { Length: > 0 } title ? title : id
-        : state.Sessions.FirstOrDefault(s => s.SessionId == row.SessionId) is { } session ? ChatsViewModel.TitleOf(state, session)
+        : state.Sessions.FirstOrDefault(s => s.SessionId == row.SessionId) is { } session ? ChatsViewModel.TitleOf(state, session, localizer)
         : string.Empty;
 
     private async Task WaitUntilAsync(Func<bool> isTrue, TimeSpan limit)

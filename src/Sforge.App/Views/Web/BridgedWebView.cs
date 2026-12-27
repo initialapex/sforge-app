@@ -145,7 +145,7 @@ public sealed class BridgedWebView : ContentControl
             core.Settings.IsStatusBarEnabled = false;
             // App screens, not a browser: no back/forward, reload, print or find keys.
             core.Settings.AreBrowserAcceleratorKeysEnabled = false;
-            core.SetVirtualHostNameToFolderMapping(WebPages.Host, WebViewEnvironment.WebFolder, CoreWebView2HostResourceAccessKind.Deny);
+            WebContent.Serve(core, client);
             core.NavigationStarting += (_, args) => args.Cancel = !WebPages.IsAppOrigin(args.Uri);
             core.FrameNavigationStarting += (_, args) => args.Cancel = !WebPages.IsAppOrigin(args.Uri);
             core.NewWindowRequested += (_, args) => args.Handled = true;
