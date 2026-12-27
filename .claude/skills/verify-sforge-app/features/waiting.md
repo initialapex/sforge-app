@@ -1,37 +1,38 @@
 # What waits for the developer
 
-There is no inbox page. What waits is listed where the work is listed and handled where it belongs:
+What waits stands in 等你 on top of the workspace list ([workspaces.md](workspaces.md)), one row per workspace, chat or new task,
+of every repository of an open group. It is handled on the right, beside the list; a chat also on the 對話 page
+([chats.md](chats.md)).
 
-- With a repository group open, on 總覽 ([groups.md](groups.md)): one row per workspace, chat or new task, those that wait first,
-  then those whose agent stopped (below).
-- With a single repository, in 等你 of the workspace list ([workspaces.md](workspaces.md)); a chat without a workspace on
-  the 對話 page ([chats.md](chats.md)).
-
-A row says the most urgent matter as its reason ("2 題等你決定"), the rest as 另有 …, and since when it waits (已等 …). Rows are
+A row says the most urgent matter as its reason ("2 題等你決定") and how long it waits; the rest is in its tooltip (另有 …). Rows are
 ordered by urgency (an agent that is held up, to decide, to check, ready to close), within one urgency the longest wait first,
-across repositories; a wait whose start is unknown shows no time and comes last there. What has a card is handled in the row
-([in-place.md](in-place.md)). 開啟工作區, or a press on any other row, first switches to its repository and lands where the matter is handled:
+across repositories; a wait whose start is unknown shows no time and comes last there. 開啟, or a press on the row, makes its
+repository the current one and lands where the matter is handled:
 
-| Matter, most urgent first | Its page opens on | Handled with |
+| Matter, most urgent first | The content opens on | Handled with |
 |---|---|---|
 | Permission prompt or question of an app agent | 概要 | Its card there ([wait-card.md](wait-card.md), [ask.md](ask.md)), or in the conversation |
-| The app's agent failed | 概要 | `DetailRestart`, `DetailDismiss` or 看記錄 of the banner; also on the row |
+| The app's agent failed | 概要 | `DetailRestart`, `DetailDismiss` or 看記錄 of the banner |
 | A mockup or a spec review stop | 草圖 or 規格 | [sketch.md](sketch.md), [detail.md](detail.md) |
 | A terminal's agent waits | 概要 | In that terminal; the app cannot answer it |
-| The PR that the app's agent opened is not merged, no agent at work | 概要 | `DetailOpenPr`, `DetailMergedButton` of the banner; 開啟 PR on the row ([wait-card.md](wait-card.md)) |
+| The PR that the app's agent opened is not merged, no agent at work | 概要 | `DetailOpenPr`, `DetailMergedButton` of the banner ([wait-card.md](wait-card.md)) |
 | Open questions that can be answered now | 概要; 規格 without an app session | The card there ([wait-card.md](wait-card.md)), or the cards of 待決定 with 送出 review |
 | Manual cases not judged at HEAD, from phase verify on | 驗收 | 通過 or 不通過… on the card ([manual-checks.md](manual-checks.md)) |
 | All of them judged, the lead not told | 驗收 | The buttons of `ChecksHandoff` there |
-| Merged into the base branch | 概要 | 收尾 of the banner or the row, with a confirmation |
-| A chat without a workspace; a new task that failed or asks | 對話 | The conversation; 不用處理 for a failed chat |
+| Merged into the base branch | 概要 | `DetailClose` of the banner, with a confirmation ([close.md](close.md)) |
+| A chat without a workspace; a new task that failed or asks | Its conversation | The conversation; 不用處理 for a failed chat |
 
-Counts: `NavOverviewCount` (group only) is the number of waiting rows, equal to `OverviewWaitingCount` and to the sum of the
-repository labels. `NavWorkspacesCount` (single repository only) counts workspaces and new tasks, `NavChatCount` the waiting
-chats of the current repository. At 0 a number is absent. Nothing that waits ever changes the page. The number of questions is
+`WorkspacesNextWaiting` (下一件), or F8 on any page and from a web page, opens the next one of the list after what shows on the
+right, round from the last to the first, without agents that only stopped. The focus lands on the title of what waits, where
+Enter sends nothing. When nothing waits, F8 does nothing. An answer alone never opens another row.
+
+Counts: `NavWorkspacesCount` is the number of waiting rows, equal to `WorkspaceGroupCount-waiting` and to the sum of the numbers in
+the repository menu ([titlebar.md](titlebar.md)). `NavChatCount` counts the waiting chats of the current repository, which are
+in `NavWorkspacesCount` too. At 0 a number is absent. Nothing that waits ever changes the page. The number of questions is
 the same everywhere (card or banner, `DetailBadge-Spec`, the rows): those that can be answered now.
 
 agent 停下來了 (neutral, never counted): the app's agent ended its turn and none of the matters above applies. Nothing guesses
-whether its text asks something. The row shows the end of what it said, the banner all of it with a reply box
+whether its text asks something. The row's tooltip has the end of what it said, the banner all of it with a reply box
 ([detail.md](detail.md)); 不用處理 makes this one stop idle, also after a restart. After a usage limit it says which limit and when
 it resets (`rate_limit_event`), later that it has reset. Not after 停止 by the developer, not while a background subagent runs,
 not when merged, and not when a terminal's agent was active later. A new task that only got a text is stopped too.
@@ -43,13 +44,13 @@ Rules of the matters:
 - An Open question whose `after` entry is still open is not counted; 規格 shows it locked.
 - A sent answer is not counted while the turn that got it runs. Still in Open after the turn, its question counts again, with
   agent 還沒收下你的答案 and 再送一次, which sends the same answers of the questions still in Open.
-- 已等 of a question or a manual case is counted from when the app saw it appear (`<data-dir>\wait-starts.json`); one that was there at the
+- The wait of a question or a manual case is counted from when the app saw it appear (`<data-dir>\wait-starts.json`); one that was there at the
   first read has no known start. A merged workspace shows no time.
-- While the pointer is on a list, the developer uses it with the keys, or a row of it is expanded, its rows keep their places: a new one goes last. 順序有更新
-  (`OverviewApplyOrder`, `WorkspacesApplyOrder`) or F5 applies the new order, and so does leaving the list or its page.
+- While the pointer is on the list or the developer uses it with the keys, its rows keep their places, also one that begins
+  to wait: a new one goes last. 順序有更新 (`WorkspacesApplyOrder`) or F5 applies the new order, and so does leaving the list or its page.
 - Open cards are answerable only when the app has a session of its own in the workspace; without one they are read-only with
   a hint and 開啟工作區資料夾. A pick is a draft in the hub: it survives a page change, not an app restart. The answers go with
-  送出 review, or alone with 送出回答 of the card on the detail page, as lines `- <slug>（<question>）：<answer>`; a card then reads 已送出，等 agent 收下, after a turn that
+  送出 review, or alone with 送出回答 of the wait card, as lines `- <slug>（<question>）：<answer>`; a card then reads 已送出，等 agent 收下, after a turn that
   did not take it agent 還沒收下你的答案：… (可以改選), a changed one 已選，待送出.
 - An Open card shows `cause`, `tradeoffs`, `recommend`, `why` and `if-wrong` in the layout of a question card ([ask.md](ask.md)); it has no
   countdown. 建議 goes to the option with that name, else to the one with that number.
@@ -57,7 +58,7 @@ Rules of the matters:
 - A failure survives an app restart and goes when the agent runs again, with 不用處理, or when the workspace ends.
 - Merged: a workspace in phase pr whose branch has no commit outside the base branch, locally or on the remote after a
   fetch. 收尾 first reads the uncommitted files of its worktree and asks ([close.md](close.md)), then runs `sforge close <id>` in
-  its repository; the Snackbar says 已收尾 <title>, or the row or banner shows
+  its repository; the Snackbar says 已收尾 <title>, or the banner shows
   無法收尾：<message>.
 
 Behind it: the hub slices `Permissions`, `Sessions`, `Drafts`, `Merged`/`MergeError` (Sforge.App.Core/Hub, `InboxReducer`),
@@ -69,7 +70,7 @@ when the window is activated, and every 5 minutes while a pr workspace is listed
 
 ## AutomationIds
 
-The rows' ids are in [groups.md](groups.md) (`Overview…`) and [workspaces.md](workspaces.md) (`Workspace…`), the prompt cards'
+The rows' ids are in [workspaces.md](workspaces.md), the prompt cards'
 in [wait-card.md](wait-card.md), the banner's in [detail.md](detail.md). The Open cards on 規格:
 
 | AutomationId | What it is |
@@ -91,31 +92,38 @@ writes your session's state file. Delete the fixture folder afterwards. A group 
 
 ## Cases
 
-"Not driven yet" marks steps rewritten for the removal of the inbox that no run has proven since.
+"Not driven yet" marks steps that no run has proven.
 
 ### waiting.counts / waiting.no-inbox  [auto]
-- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (OneListCountsTests, OverviewViewModelTests, WorkRowsTests).
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (OneListCountsTests, GroupStatusTests, WorkRowsTests).
 
-### waiting-truth.text-question / waiting-truth.not-paused / waiting-truth.dismiss / waiting-truth.usage-limit / waiting-truth.sent / waiting-truth.partial-sent / waiting-truth.new-task / waiting-truth.manual-cases / waiting-truth.first-seen / waiting-truth.one-count / waiting-truth.order / waiting-truth.no-reorder / waiting-truth.issues-unread / waiting-truth.quiet-texts  [auto]
+### waiting-truth.text-question / waiting-truth.not-paused / waiting-truth.dismiss / waiting-truth.usage-limit / waiting-truth.sent / waiting-truth.partial-sent / waiting-truth.new-task / waiting-truth.manual-cases / waiting-truth.first-seen / waiting-truth.one-count / waiting-truth.order / waiting-truth.no-reorder / waiting-truth.quiet-texts  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"`
+
+### next-waiting.lists / next-waiting.detail  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (NextWaitingTests).
+
+### answer-in-place.which-rows / answer-in-place.right-target / answer-in-place.no-blind-allow / answer-in-place.paused / answer-in-place.send-failed / answer-in-place.decision-only / answer-in-place.draft-kept  [auto]
+- From a row to the card beside the list: which repository and agent an answer goes to, and what stays when it does not
+  arrive. Evidence: `dotnet test -c Release --filter "AC=<case id>"` (RowAndPageTests).
 
 ### waiting-truth.live  [agent]
 - Preconditions: the group fixture of [groups.md](groups.md) with one repository of the four kinds and one workspace more whose
   app chat ended with a text question. It needs no claude: write its `session.json` and `events.jsonl` as delete-sync.live
   says, the last event a completed turn. The issues of both repositories cannot be read.
 - Steps:
-  1. 總覽 -> `NavOverviewCount` 4; the row of the text question reads agent 停下來了 after those that wait, with
-     `OverviewLastText-…`; no `OverviewIssuesEmpty`, no `OverviewIssuesCount`; `TopBarEnvironment` is not orange.
+  1. `NavWorkspaces` -> `NavWorkspacesCount` 4; the row of the text question reads agent 停下來了 first in its repository's
+     section, with the end of the text in its tooltip.
   2. Open that row -> `DetailPausedText`, `DetailPausedReply` (without the focus) and `DetailDismiss`; `DetailPausedToggle` when
      the text is longer than 3 lines at this width.
   3. Open A -> `NowText` and `DetailBadge-Spec` both say 2.
-  4. On 總覽 and on 工作區: the pointer on the list, then change the order (`sforge state set`) -> the rows stay and 順序有更新
-     shows; click a row, go back with the pointer elsewhere -> the new order, and later changes apply at once.
+  4. The pointer on the list, then change the order (`sforge state set`) -> the rows stay and `WorkspacesApplyOrder` shows;
+     another page and back, with the pointer elsewhere -> the new order, and later changes apply at once.
   5. `DetailDismiss`, restart the app with the same data folder -> 閒置.
 - Evidence: UI trees, screenshots.
 
 ### waiting-truth.live-reply  [agent]
-- Preconditions: the Live preconditions of [chat-panel.md](chat-panel.md) (haiku), a workspace with two Open questions for step 3.
+- Preconditions: the Live preconditions of [conversation.md](conversation.md) (haiku), a workspace with two Open questions for step 3.
 - Steps:
   1. Ask the agent to ask one question as plain text and end its turn -> agent 停下來了 with that text.
   2. Type into `DetailPausedReply`, `DetailPausedSend` (or Ctrl+Enter) -> 執行中; the conversation holds the reply.
@@ -126,13 +134,12 @@ writes your session's state file. Delete the fixture folder afterwards. A group 
 ### overview-one-list.live-single  [agent]
 - Preconditions: the default fixture, the app entered with `--repo`.
 - Steps:
-  1. `sforge ui wait WorkspacesCount --match "^4$"` -> the page is 工作區 and stays it; the rail has no `NavOverview` and
-     no `NavInbox`; `NavWorkspacesCount` 4 and `NavWorkspaces` is named "工作區，4 個工作區等你".
-  2. `sforge ui tree --id WorkspaceGroup-waiting` -> C, A, B, D in this order; `WorkspaceReason-<id>` agent 在終端機等你,
-     2 題等你決定, 還有 1 個 case 要你手動檢查, 分支已合併進 develop，可以收尾.
-  3. `WorkspaceClose-<D>` -> `WorkspaceCloseConfirm-<D>` and `WorkspaceCloseCancel-<D>`; cancel -> nothing ran.
-  4. `WorkspaceOpen-<D>` -> `DetailState` 可以收尾; `DetailClose`, `DetailCloseConfirm` -> within 5 s `NavWorkspacesCount`
-     3, D's worktree folder and branch are gone.
+  1. The start page shows and stays; `NavWorkspacesCount` 4 and `NavWorkspaces` is named "工作區，4 件等你".
+  2. `NavWorkspaces`, `sforge ui tree --id WorkspacesListBox` -> C, A, B, D in this order under `WorkspaceGroup-waiting`;
+     `WorkspaceReason-<id>` agent 在終端機等你, 2 題等你決定, 還有 1 個 case 要你手動檢查, 分支已合併進 develop，可以收尾.
+  3. F8 four times -> `DetailTitle` C, A, B, D; once more -> C.
+  4. `WorkspaceOpen-<D>` -> `DetailState` 可以收尾; `DetailClose`, `DetailCloseCancel` -> nothing ran; `DetailClose`,
+     `DetailCloseConfirm` -> within 5 s `NavWorkspacesCount` 3, D's worktree folder and branch are gone.
 - Evidence: UI trees, screenshots at 1280 and 800 wide, `git branch --list`.
 
 ### inbox.hub-permissions / inbox.hub-sessions / inbox.hub-drafts / inbox.hub-merges / inbox.hub-sent / inbox.agent-sessions / inbox.permission-live / inbox.merge-rule / inbox.merge-triggers  [auto]
@@ -146,7 +153,7 @@ writes your session's state file. Delete the fixture folder afterwards. A group 
   AppWindowInboxTests, InboxReviewStopTests, ReviewStopPlacesTests).
 
 ### inbox.permission-card / inbox.cards / inbox.card-answerable / inbox.card-send / inbox.card-sent / inbox.card-send-failed / inbox.card-send-confirm / inbox.line-source  [auto]
-- The same on the detail page: `dotnet test -c Release --filter "AC=<case id>"` (DetailPermissionCardTests,
+- In the content: `dotnet test -c Release --filter "AC=<case id>"` (DetailPermissionCardTests,
   SpecTabAnswersTests, LineDecisionTests).
 
 ### inbox.question-one-block / inbox.question-after-answer / inbox.question-terminal-wait  [auto]
@@ -157,23 +164,23 @@ writes your session's state file. Delete the fixture folder afterwards. A group 
   [workspaces.md](workspaces.md).
 
 ### inbox.live-question-one-block  [agent]  (not driven yet)
-- Preconditions: the probe repository and launch of [chat-panel.md](chat-panel.md) (haiku, a DevTools port), a workspace
+- Preconditions: the probe repository and launch of [conversation.md](conversation.md) (haiku, a DevTools port), a workspace
   A whose Open holds two questions.
 - Steps:
   1. Ask A's agent to call AskUserQuestion once with the same two questions, change no file, and after the answer run
-     `sleep 20` before it replies -> `WorkspaceReason-<A>` names the question, no `WorkspaceOther-<A>`, `NavWorkspacesCount`
-     1; its detail shows the question and no `DetailWaitCardMoreText`.
+     `sleep 20` before it replies -> `WorkspaceReason-<A>` names the question, `NavWorkspacesCount` 1; its content shows the question
+     and no `DetailWaitCardMoreText`.
   2. Answer it -> while the agent works A is 執行中 and there is no `NavWorkspacesCount`.
   3. After the turn ends -> `WorkspaceReason-<A>` 2 題等你決定.
 - Evidence: UI trees and screenshots of each step.
 
 ### inbox.live-answer  [agent]  (not driven yet)
-- Preconditions: the default fixture; the app launched as [chat-panel.md](chat-panel.md) says (haiku, an isolated
+- Preconditions: the default fixture; the app launched as [conversation.md](conversation.md) says (haiku, an isolated
   `--data-dir`, `--plugin-dir` of the sforge plugin), entered; no app session in A yet.
 - Steps:
   1. `WorkspaceOpen-<A>` -> 規格; `InboxDecisionReadOnlyHint-<A>` and `InboxDecisionOpenFolder-<A>` exist,
      `InboxCardOption-<A>-a-0` is a Text, `InboxCardLocked-<A>-c` names b. (This step was driven.)
-  2. Expand the chat panel, send A a short message and wait for the reply -> `InboxCardOther-<A>-a` exists.
+  2. `DetailShowChat`, send A a short message and wait for the reply; `DetailShowContent` -> `InboxCardOther-<A>-a` exists.
   3. Click `InboxCardOption-<A>-a-0` and `InboxCardOther-<A>-b`, type `my text` into `InboxCardOtherText-<A>-b` ->
      `ReviewDraftCount` counts 2 answers.
   4. `ReviewSubmit`, `ReviewSubmitConfirm` -> the cards' chips read 已送出，等 agent 收下; A's conversation holds `- a（` and the option.
@@ -198,7 +205,8 @@ writes your session's state file. Delete the fixture folder afterwards. A group 
   `<data-dir>\sessions\<guid>\session.json` and `events.jsonl` (opened, message, ended with exit code 1) in the format of
   `SessionHistory`; `isChat` with `workspaceId` makes a linked chat.
 - Steps:
-  1. Abandon A from its page -> within 3 s it is neither in the workspace list nor on 總覽; the other repository's A stays.
-  2. Close D from its row on 總覽 -> the same within 3 s.
-  3. `sforge abandon <A> --yes` in the other repository from a terminal -> within 5 s 總覽 has no row of it.
+  1. Open A, `DetailAbandon` and its dialog -> within 3 s the list has no row of it and the right side shows
+     `WorkspacesNoneSelected`; the other repository's A stays.
+  2. Open D, `DetailClose`, `DetailCloseConfirm` -> the same within 3 s.
+  3. `sforge abandon <A> --yes` in the other repository from a terminal -> its row is gone within 5 s.
 - Evidence: UI trees and screenshots with the measured times.

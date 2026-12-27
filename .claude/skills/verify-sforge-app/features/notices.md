@@ -7,8 +7,8 @@
   changes, or the app ends. What begins within 2 s shares one notice (`{0} 個工作區在等你`), which then follows quietly.
 - **An agent that stopped without asking** (停下來了) is told once, after 60 s without activity, and only while the main window
   is not in front, whatever its page shows. It is not counted as waiting; a shared notice then says `在等你或停下來了`.
-- **The click** opens what the row of 總覽 opens, with the focus on the card's title, else on the page's, so Enter sends
-  nothing. A shared notice opens 總覽 or the workspaces. The Snackbar says 這題已處理 for a handled matter, that no answer is
+- **The click** opens the item beside the workspace list, as its row does, with the focus on the card's title, else on the page's, so Enter sends
+  nothing. A shared notice opens the workspace list. The Snackbar says 這題已處理 for a handled matter, that no answer is
   needed for a prompt of an app that was killed, and 這個工作區已結束. A group being edited stays, with a message.
 - **The count** of the waiting rows is on the tray icon (9+ above 9), in its tooltip (`sforge：3 件等你`) and on the taskbar button.
 - **The tray menu** has 暫停通知 (until unchecked or the next start) and 通知只顯示工作區名稱 (kept).

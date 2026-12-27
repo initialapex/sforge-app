@@ -10,7 +10,7 @@ entry shows the folder name, the full path and a badge: "N 個工作區" / "沒�
 "還沒啟用 sforge" when the folder has no `.sforge.json`. The bottom line tells how this computer looks, from
 `sforge doctor` run on the user profile folder: "這台電腦：Claude Code <v> · sforge <plugin v> · git <v>", or in warning
 red "這台電腦有 N 項要處理，開啟資料夾後會列出來。" (or the CLI problem). Choosing a folder runs the environment check
-([envcheck.md](envcheck.md)). The rail and the chat panel are hidden until a folder is entered.
+([envcheck.md](envcheck.md)). The navigation rail shows once a folder is entered.
 
 ## Entry points
 - Launch without `--repo`.
@@ -38,7 +38,7 @@ red "這台電腦有 N 項要處理，開啟資料夾後會列出來。" (or the
   launched without `--repo`, with `--sforge <0.3.0 or later>`.
 - Steps:
   1. Launch -> `StartPage` with `StartOpenFolder`, `StartDropZone`, `StartRecent0` (Name = folder name, HelpText
-     = "1 個工作區" or the count), `StartMachineStatus` with the three versions. No `Navigation`, no `ChatPanel`.
+     = "1 個工作區" or the count), `StartMachineStatus` with the three versions. No `Navigation`.
   2. Click `StartOpenFolder` -> a Windows folder dialog opens; close it -> still `StartPage`.
   3. Click `StartRecent0` -> the app for that folder (`TopBarRepoName`).
 - Evidence: tree.txt, screenshots.

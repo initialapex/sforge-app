@@ -1,15 +1,15 @@
-# Workspace detail (screen D)
+# The content of a workspace (screen D)
 
-The 開啟工作區 button of a workspace row (`WorkspaceOpen-<id>`) shows that workspace's detail page in the main area; the
-工作區 rail item stays selected. 「‹ 回總覽」 or 「‹ 回工作區」 (`DetailBack`, Alt+Left) goes back to the list and the row it was opened from, and
-下一件等你 (`DetailNextWaiting`, F8) on to the next matter ([in-place.md](in-place.md)). A mouse click on the already selected 工作區 rail item shows the list. Every opening picks the first tab: 概要 when a card waits ([wait-card.md](wait-card.md)), else by
+A row of the workspace list, or its 「開啟」 (`WorkspaceOpen-<id>`), shows the workspace's content right of the list
+([workspaces.md](workspaces.md)); this map also calls it the detail page. 「對話」 in its header (`DetailShowChat`) puts the
+conversation in its place ([conversation.md](conversation.md)). Every opening picks the first tab: 概要 when a card waits ([wait-card.md](wait-card.md)), else by
 phase: spec opens 規格, verify opens 驗收, every other phase opens 概要; a hub change keeps the tab the developer chose. Opening asks the hub's details source
 for a fresh read (`IWorkspaceDetailSource.RefreshDetailAsync`); everything on the page comes from the hub: the
 workspace's row of `sforge list` and its details (`sforge req show --json`, `sforge verify list --json`).
 
-Header (fixed, above every tab): the title, 「開啟資料夾」 (File Explorer on the
+Header (fixed, above every tab): the title, 內容 / 對話, 「開啟資料夾」 (File Explorer on the
 worktree), 「開終端機」 (Windows Terminal, or PowerShell when wt is missing, in the worktree, no command) and the red-outlined
-「放棄」 (below), the id, the branch, a type chip, then the status banner (below) or, while the agent asks something, the card in its
+「放棄」 (below), the repository (group), the id, the type, the branch, then the status banner (below) or, while the agent asks something, the card in its
 place ([wait-card.md](wait-card.md)), and the six phases in the interface language: 規格, 鎖定測試, 實作, 驗證, 整合, PR (a phase
 outside the six fills none; the current one in the banner's state color). Tab badges:
 規格 "N 待決定" (Open entries that can be answered now) and "定稿" / "確認 N" (a spec stop that waits, `DetailBadge-SpecReview`), 驗收
@@ -44,8 +44,7 @@ While the app's agent waits on a question, and after the answer until that turn 
 
 Last sentence (`DetailLastLineButton`, "lead：<sentence> · 剛剛 ›" or "· N 分鐘前 ›"): the last finished sentence line of the lead's text
 without code and markdown marks (`LastLine`, Sforge.App.Core/Hub). A subagent's text never counts, and it changes at most every 2 s.
-A click expands the chat on it. Rows of a working agent show it too: `WorkspaceLastLineButton-<id>` opens the chat beside the
-list, `OverviewLastLineButton-<r>-<id>` the detail page with the chat. A screen reader is not told of a new one.
+A click shows the conversation at its end. The tooltip of a working agent's row has it too. A screen reader is not told of a new one.
 
 No sign of life: after 10 minutes without any event of an agent that works, `DetailStallText` "N 分鐘沒有動靜" stands on every tab until
 the next event. It does not count as waiting.
@@ -88,10 +87,9 @@ decision cards (question, options, why) and Acceptance (given, steps), through `
 Page states: "正在讀取工作區內容…" before the first read; "無法讀取工作區內容：<message>" above the last content after
 a failed read.
 
-When the shown page's workspace ends, whoever ended it (a terminal, an agent, the app), the app goes to the workspace
-list with one Snackbar "<title> 已結束"; an abandon confirmed on the page says only 已放棄 <title>. The chat panel keeps the
-conversation with its ended note and a disabled composer until another workspace opens. While another page shows,
-nothing moves and nothing is said.
+When the shown workspace ends, whoever ended it (a terminal, an agent, the app), the right side goes back to nothing
+selected with one Snackbar "<title> 已結束"; an abandon confirmed on the page says only 已放棄 <title>. While another page shows,
+nothing is said.
 
 Failed agent (`DetailFailure`, below the banner's lines): the exit code, and 最後的輸出 with the last line of stderr that is not blank, at
 most three lines high; it is not called the cause. 顯示更多輸出 opens the kept end (4096 characters) with 複製錯誤輸出. Without
@@ -99,7 +97,7 @@ output it reads 沒有留下任何輸出。 A claude that could not start has no
 
 ## 放棄 (abandon)
 
-「放棄」 (`DetailAbandon`) opens a dialog over the main area (a DialogHost, not over the chat panel) and reads what
+「放棄」 (`DetailAbandon`) opens a dialog over the content (a DialogHost) and reads what
 would be lost: `sforge abandon <id> --json` without --yes in the main checkout (exit 3 with `lostCommits`) and
 `git status --porcelain` in the worktree, both through `WorkspaceAbandoner` (Sforge.App.Core/Hub). The dialog shows
 放棄「<title>」？, what is deleted, 正在檢查會遺失哪些 commit… while reading, then "會遺失 N 個 commit" with one line
@@ -114,14 +112,13 @@ a folder a process runs in), then runs `sforge abandon <id> --yes [--reason <tri
 a reason makes the CLI archive the task first, an empty one keeps nothing. Meanwhile everything is disabled and Esc
 does nothing. A failure keeps the dialog and the reason and shows 無法放棄：<message>。…; success takes the workspace
 out of every screen at once (the hub input `WorkspaceEnded`, also after 收尾), reads its repository again,
-shows the workspace list and the Snackbar 已放棄 <title>. The app must be on the main checkout: from inside a workshop
+shows nothing selected and the Snackbar 已放棄 <title>. The app must be on the main checkout: from inside a workshop
 folder the CLI refuses abandon, which shows as a read failure.
 
 ## Finished workshops (read-only)
 
 「開啟」 of a 已結束 row (`FinishedOpen-<id>`) runs `sforge archive show <id> --json` in the main checkout and shows the
-same page read-only: no 開啟資料夾 / 開終端機 / 放棄 (the worktree and branch are gone), and the chat panel
-(`ChatPanel`) is hidden while it shows. The status banner is replaced by the result banner (`DetailResultBanner`): ok green with ✓ for 已合併 and
+same page read-only: no 內容 / 對話, 開啟資料夾, 開終端機 or 放棄 (the worktree and branch are gone). The status banner is replaced by the result banner (`DetailResultBanner`): ok green with ✓ for 已合併 and
 已發佈, muted gray with ✕ for 已放棄; line 1 the result (`DetailResult`), the closing time "MM/dd（週）HH:mm"
 (`DetailClosed`) and, when abandoned, "原因：…" (`DetailReason`); line 2 "停在 <phase name>" when abandoned
 (`DetailStopped`), "開始 MM/dd HH:mm · 歷時 …" (`DetailDuration`) and "已結束，唯讀"; 「開啟 PR #n ↗」
@@ -137,7 +134,7 @@ its default program. 驗收: results as the archive recorded them (no HEAD compa
 (resolved against the archive folder) in its default program; an archive without results shows `ChecksArchiveNote`
 once ("這個工作區的封存裡沒有驗收結果紀錄：…") and "沒有結果紀錄" per case with only its evidence field; an
 abandoned one with results shows `ChecksArchiveNote` "放棄前最後一次驗收的結果；放棄的工作區沒有通過全部驗收。".
-「‹ 回工作區」 returns to the list with 已結束 still selected and at the scroll position it had. Opening a live workspace leaves the read-only mode.
+Opening a live workspace leaves the read-only mode.
 
 ## Line comments (規格)
 
@@ -211,7 +208,7 @@ through them; 只看要確認（N） (`LowConfidenceOnlyToggle`, on by default a
 (a case with all its lines).
 
 Review bar layout: always two rows, 64 px together, whatever the counts and texts are. Row 1: 要確認 N and the section
-chips (`SpecSectionChips`), all whole at the default window size, also with the chat panel expanded; in a narrower window the chips
+chips (`SpecSectionChips`), all whole at the default window size; in a narrower window the chips
 scroll sideways under the mouse wheel, with a thin scroll bar under them only then. Row 2: the toggles, the status (cut
 with … when there is no room), "N 則留言 · N 個回答" and 送出 review. Every jump of the tab (到規格, 下一個要確認,
 要確認 N, `OpenCardSource-<slug>`, `ThreadDecisionOpenLink-<slug>`, `SpecApproveBlockedLink`, `ThreadDecisionDoneLink`) puts its target's top 24 px below the top of the scrolled area, even when it was already in
@@ -232,9 +229,9 @@ in 待決定 (one hub draft) and goes with 送出 review. Its card in 待決定 
 
 | AutomationId | What it is |
 |---|---|
-| `DetailBack` | 「‹ 回總覽」 / 「‹ 回工作區」 |
 | `DetailHeader` | Everything above the tab strip; scrolls only in a window too small for it |
-| `DetailTitle`, `DetailId`, `DetailBranch`, `DetailType` | Header texts |
+| `DetailTitle`, `DetailRepo`, `DetailId`, `DetailType`, `DetailBranch` | Header texts; the repository in a group only |
+| `DetailShowContent`, `DetailShowChat` | 內容, 對話: the one that shows is filled |
 | `DetailOpenFolder`, `DetailOpenTerminal`, `DetailAbandon` | The header buttons |
 | `DetailAbandonDialog`, `DetailAbandonTitle` | The abandon dialog (Name = its title) and its title |
 | `DetailAbandonReading`, `DetailAbandonNoCommits`, `DetailAbandonCommitCount`, `DetailAbandonCommits`, `DetailAbandonCommit-<n>` | What would be lost (`<n>` from 1, Name = sha + subject) |
@@ -265,7 +262,7 @@ in 待決定 (one hub draft) and goes with 送出 review. Its card in 待決定 
 | `ChangesOnlyToggle`, `ReviewStatus`, `ReviewDraftCount`, `ReviewSubmit`, `SpecTabDraftCount` | 只看變更 (n), status text, "N 則留言 · N 個回答", 送出 review, the "N 草稿" tab badge (its Name: "N 草稿：N 則留言 · N 個回答") |
 | `ReviewSubmitPanel`, `ReviewOverallComment`, `ReviewSubmitConfirm`, `ReviewSubmitCancel` | The submit panel |
 | `ReviewConfirm`, `ReviewConfirmSend`, `ReviewConfirmCancel` | The confirmation beside a terminal's agent or a visiting chat |
-| `ReviewError`, `ReviewRetry`, `ReviewNoSession`, `ReviewStartSession` | Send failed + 重試; no session + 啟動 lead (expands the chat panel) |
+| `ReviewError`, `ReviewRetry`, `ReviewNoSession`, `ReviewStartSession` | Send failed + 重試; no session + 啟動 lead (shows its conversation) |
 | `CommentAdd-<anchor>`, `CommentBox-<anchor>`, `CommentBoxAdd-<anchor>`, `CommentBoxCancel-<anchor>` | The + of a line and its comment box |
 | `Thread-<c>`, `CommentText-<c>`, `CommentState-<c>`, `CommentEdit-<c>`, `CommentDelete-<c>`, `CommentEditBox-<c>`, `CommentEditSave-<c>`, `CommentEditCancel-<c>` | A thread and its root comment (`<c>` = c1, c2, … of review.json) |
 | `ThreadReplyText-<c>`, `ThreadReplyText-<c>-<n>` | The agent's replies to a comment, one block each (n from 2) |
@@ -346,8 +343,8 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
      `DetailChecksCountText` and, after `DetailStepsToggle`, the `ProgressLine-*` marks and note match `sforge req show --json` and
      `sforge verify list --json` run in I; screenshot.
   3. Click `DetailTab-Spec` -> 規格: `SpecGoal`, the `InboxCard-<I>-*` in `SpecOpenGroup`, the `Decision-*`, the `Case-*`; screenshot.
-  4. `DetailBack`, open V -> 驗收 selected; the manual `CheckResult-*` 等你檢查 is above the auto one 通過; screenshot.
-  5. `DetailBack`, open S -> 規格 selected.
+  4. `WorkspaceOpen-<V>` -> 驗收 selected; the manual `CheckResult-*` 等你檢查 is above the auto one 通過; screenshot.
+  5. `WorkspaceOpen-<S>` -> 規格 selected.
 - Evidence: tree.txt per step, the JSON of both commands, screenshots.
 
 ### banner.question-no-open-count  [auto]
@@ -373,7 +370,7 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
   1. Open it -> `DetailState` 執行中, the banner and the current phase segment blue (App.Brush.Running).
   2. 概要, `DetailStepsToggle`: the current `ProgressLine-<id>` has a 4 px blue bar, a tint and 進行中; two screenshots 1.2 s apart differ
      in that row's background (the pulse).
-  3. The workspace list shows the workshop's state dot blue.
+  3. `WorkspaceState-<id>` in the list reads 執行中.
 - Evidence: tree.txt, the screenshots, the sampled pixel series.
 
 ### detail.live  [agent]
@@ -383,7 +380,7 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
   1. `progress set 2 done`, `progress set 3 doing --note "測試卡住"` inside I -> within 3 s `ProgressMark-3` ▶ with
      `ProgressNote-3` "測試卡住", `ProgressMark-2` ☑ (`sforge ui wait ... --timeout 3`).
   2. `state set idle` inside I -> within 3 s `DetailState` 等你 and `NowText` "等你決定 1 項" (open questions win over the agent state).
-  3. `abandon <I> --yes --reason verify` in the fixture -> within 3 s `WorkspacesPageTitle` shows, the list has no
+  3. `abandon <I> --yes --reason verify` in the fixture -> within 3 s `WorkspacesNoneSelected` shows, the list has no
      `WorkspaceRow-<I>`, and the Snackbar says "<title> 已結束" once.
 - Evidence: tree.txt and a screenshot per step.
 
@@ -402,7 +399,7 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
 - Steps:
   1. In its chat ask for one background Agent (description "Wait a minute") that waits about 75 s, and to end the turn
      -> after the turn ends: `DetailState` 執行中, `NowText` "subagent 正在工作", `DetailLastLineButton` the
-     lead's sentence; the list row in `WorkspaceGroup-running`; the chat header 執行中 with the
+     lead's sentence; the list row under `WorkspaceGroup-running`; the chat header 執行中 with the
      composer enabled and no stop button.
   2. Wait for the subagent and claude's follow-up turn -> 停下來了 everywhere.
 - Evidence: tree dumps and window captures at both moments.
@@ -411,7 +408,7 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
 - Preconditions: the app of subagent.live-app; `scripts/terminal-claude.ps1` (haiku) in the workshop's worktree.
 - Steps:
   1. Ask the terminal claude for one background Agent that waits about 80 s, ending its turn -> while `sforge list`
-     says idle, within ~5 s `DetailState` 執行中, `NowText` "subagent 正在工作"; the list row has the 終端機 chip.
+     says idle, within ~5 s `DetailState` 執行中, `NowText` "subagent 正在工作"; the row's tooltip says 終端機.
   2. After it ends -> no longer 執行中 for it within ~10 s.
 - Evidence: tree dumps, window captures, `sforge list --json` while running.
 
@@ -453,7 +450,7 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
   Snackbar text in ReviewStopNoticeTests.
 
 ### spec-review.layout  [agent]
-- Preconditions: the default window size with the chat panel expanded (`ChatPanelToggle`); a workspace (in the probe repository) whose req
+- Preconditions: the default window size; a workspace (in the probe repository) whose req
   has a spec-final stop in `.sforge/review-stop.json`, an Open entry with `comment: c1`, a Decision and a case with
   `review: needed`, and `.sforge/review.json` with a sent c1 answered in `review-replies.md` (the files under the
   task's `.sforge/scratch/verifier-notes/probe-workspace-files/` work, with the req's front matter of the new workspace).
@@ -465,7 +462,7 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
      Window about 940 px wide: the chips scroll under the wheel, the thin scroll bar shows, the height is the same.
   2. `LowConfidenceNext` (twice), `OpenCardSource-bulk-flash`, `ThreadDecisionOpenLink-bulk-flash` -> each target's top
      is 24 px below the top of `Scroller`; a thread's first message is whole.
-  3. Window 985 and 800 px wide (800 high), chat panel expanded, zh-TW and en -> `SpecReviewPrompt`, `LowConfidenceNext`, the
+  3. Window 985 and 800 px wide (800 high), zh-TW and en -> `SpecReviewPrompt`, `LowConfidenceNext`, the
      blocked reason and `SpecApprove` lie whole inside `SpecReviewStop`; `Scroller` is at least 80 px high with the first
      lines of the spec in it; the wheel over the review bar scrolls to 送出 review. Other states: rewrite review-stop.json,
      review-stop-answers.json and the req while the app runs; review.json (a draft) only before the launch. Layout tests
@@ -487,11 +484,11 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
 
 ### spec-review.app  [agent]
 - Preconditions: a throwaway repository (not a worktree of this repo) with a workspace in phase spec whose req has
-  Decisions, a case and an Open entry; the app entered; an app session started from the chat panel (a cheap model).
+  Decisions, a case and an Open entry; the app entered; an app session started from its conversation (a cheap model).
 - Steps:
   1. 規格: hover a Decision line, `CommentAdd-Decision-<slug>`, type, Ctrl+Enter -> draft c1 under the line,
      `ReviewDraftCount` and `SpecTabDraftCount` count it; review.json holds it.
-  2. Pick an Open option, `ReviewSubmit`, `ReviewOverallComment`, `ReviewSubmitConfirm` -> the chat panel shows the
+  2. Pick an Open option, `ReviewSubmit`, `ReviewOverallComment`, `ReviewSubmitConfirm` -> `DetailShowChat` shows the
      message; `CommentState-c1` reads 已送出 · 等 agent 回覆.
   3. Write review-replies.md ("## c1", twice) and change that Decision in req.md -> `ThreadReplyText-c1` and
      `-c1-2`, `ChangeMark-Decision-<slug>` 改 with `ChangeDiff`; `ChangesOnlyToggle` hides unchanged lines.
@@ -508,8 +505,7 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
 ### delete-sync.page-leaves-live  [agent]
 - Preconditions: a fixture repository; the page of C open, and a chat linked to C (it can be seeded, see delete-sync.live in [waiting.md](waiting.md)).
 - Steps:
-  1. `sforge abandon <C> --yes` in a terminal -> within 3 s the workspace list and the Snackbar "<title> 已結束"; the
-     chat panel keeps the conversation with a disabled composer.
+  1. `sforge abandon <C> --yes` in a terminal -> within 3 s `WorkspacesNoneSelected` and the Snackbar "<title> 已結束".
   2. `NavChat` -> the chat is there; its chip reads 已結束 and is disabled; in the page `chat-workspace` is disabled and
      `chat-workspace-go` is not visible. A chat of a listed workspace has both enabled again.
 - Evidence: UI trees, the page's DOM, screenshots.
@@ -526,7 +522,7 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
   1. Open A, `DetailAbandon` -> `DetailAbandonCommitCount` "會遺失 1 個 commit", `DetailAbandonCommit-1` the commit,
      `DetailAbandonUncommitted`, no `DetailAbandonTerminalWarning`; the focused element is `DetailAbandonCancel`; Esc
      closes the dialog and A stays.
-  2. `DetailAbandon` again, a reason in `DetailAbandonReason`, `DetailAbandonConfirm` -> within 10 s the list without A
+  2. `DetailAbandon` again, a reason in `DetailAbandonReason`, `DetailAbandonConfirm` -> within 10 s the list without A, `WorkspacesNoneSelected`
      and the Snackbar 已放棄 <title>; A's worktree folder and branch are gone and `.sforge/archive/<A>` exists.
   3. Open B, `DetailAbandon` -> `DetailAbandonTerminalWarning` with the working text, `DetailAbandonConfirm` enabled;
      `DetailAbandonCancel` closes it and B stays.
@@ -554,8 +550,6 @@ gone: the gone line, buttons disabled / disabled: the header buttons when gone; 
 failed read and while abandoning
 
 ## Gotchas
-- `sforge ui click NavWorkspaces` on the selected rail item does not navigate (UIA select, no mouse event); go back
-  with `DetailBack`.
 - A page shown in place of another under the same rail item needs the shell to reset the rail item's automation
   children (MainWindow does it after each page change); a stale tree there is a regression, not a tool problem.
 - The lists of the page are `VisualItemsControl`s so UIA sees the current elements after each hub change; a plain

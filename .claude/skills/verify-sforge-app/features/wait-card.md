@@ -1,8 +1,7 @@
 # What waits on the detail page: one card
 
 What the agent asks shows once, as one card in the place of the banner (`DetailWaitCard` instead of `DetailBanner`), under
-the title and above the phase bar. The conversation is not needed to answer. The banner itself: [detail.md](detail.md).
-The same card in a row of the lists: [in-place.md](in-place.md).
+the title and above the phase bar. The conversation is not needed to answer, and shows the same card. The banner itself: [detail.md](detail.md).
 
 - What it shows: the prompts of the app's session of this workspace (question, permission), oldest first; then the Open entries
   that can be answered now, as one card. The shown one is never replaced while it waits: `DetailWaitCardMoreText` "另有 N 件"
@@ -18,7 +17,7 @@ The same card in a row of the lists: [in-place.md](in-place.md).
 - The card is at most half the window high. Its middle scrolls; the title and the foot with the send button stay in sight.
 - Sending leaves a receipt in the banner, or the next matter in the same place.
 
-Focus: a card that arrives never takes it. Opening the line, or 在左邊回答 in the chat ([chat-panel.md](chat-panel.md)), gives it to
+Focus: a card that arrives never takes it. Opening the line gives it to
 the picked option, else the first; for a PR / MR card to 開啟 PR, for a Merge card to the title, for a permission to 拒絕…. 收起 and Esc
 give it to the line. When the card goes while it has the focus, the next card's title gets it (on another tab the line), else
 the receipt, else the banner's title. A focus elsewhere stays. Enter and Space on a title do nothing. Esc takes one step at a
@@ -36,7 +35,7 @@ time: first it undoes the countdown, then it collapses.
   Entries locked by `after:` and sent ones are left out. The picks are the hub's drafts, the same as on 規格. 送出回答 (Ctrl+Enter)
   sends one message with one line per question; comments stay drafts, which `DetailWaitCardHintText` says. A failed send keeps
   the card and the answers (`DetailWaitCardErrorText`, 再送一次). Beside another agent the button asks once: 仍要送出.
-- Permission, the same card in the chat panel, in this order: the kind; why to be careful; what the call does; 「agent 的說明」 (the
+- Permission, the same card in the conversation, in this order: the kind; why to be careful; what the call does; 「agent 的說明」 (the
   `description` of a Bash or PowerShell call, no heading without one); 拒絕…, 這段 session 都允許 and 允許一次.
   - Risky (guard findings): deny is the default, allow once only. The reason is in the interface language by guard's rule code
     (`GuardReasonText`), guard's own sentence small below; an unknown code shows that sentence only. A guard that could not
@@ -45,7 +44,7 @@ time: first it undoes the countdown, then it collapses.
   - Edit, Write and NotebookEdit show the action, the file (relative inside the worktree, else the full path), a summary and
     the lines (Edit with − and +); other tools list their fields; an unknown shape shows the JSON as it is. More than twelve
     lines fold: 還沒顯示完 and 顯示全部. The text, its copy and what a screen reader reads are whole also while folded.
-  - The reason after 拒絕… is a draft of the hub: the row, the detail page and the chat panel show the same text, and one typed
+  - The reason after 拒絕… is a draft of the hub: the detail page and the conversation show the same text, and one typed
     elsewhere opens the box without taking the focus.
   - An answer to a prompt that claude withdrew keeps the card as 請求已取消, with 關閉 only; nothing waits for it, and 關閉 in
     either place removes both cards. A card withdrawn before any press just leaves.
@@ -105,7 +104,7 @@ workspace counts as waiting on every list. A phase-pr workspace whose PR the app
 ### wait-card.live-layout  [agent]
 - Preconditions: a workspace whose agent waits on two long questions. Dark and light: [theme.md](theme.md), Gotchas.
 - Steps:
-  1. 1280, 985 and 800 wide, chat collapsed and open -> the card is at most half the window high, the questions scroll, the send
+  1. 1280, 985 and 800 wide -> the card is at most half the window high, the questions scroll, the send
      button is whole, nothing overflows sideways.
   2. Dark, then light -> the text and the options are readable.
 - Evidence: a screenshot per size, the bounds in the UI tree.
@@ -130,7 +129,7 @@ workspace counts as waiting on every list. A phase-pr workspace whose PR the app
 - Evidence: the focused element, a screenshot.
 
 ### detail-card.live-flow  [agent]
-- Preconditions: Live cases in [chat-panel.md](chat-panel.md) (probe repository), 手動確認; the chat panel stays collapsed.
+- Preconditions: Live cases in [conversation.md](conversation.md) (probe repository), 手動確認; the content stays open.
 - Steps:
   1. Ask the agent for one AskUserQuestion with two questions; answer on the card -> its next sentence names both answers and
      `DetailLastLineButton` shows it.
@@ -143,20 +142,21 @@ workspace counts as waiting on every list. A phase-pr workspace whose PR the app
   DetailMergeConfirmTests, ChatPanelAskByAppTests, AgentCardViewTests).
 
 ### answer.live-question / answer.live-permission / answer.live-pr-auto / answer.live-merge  [agent]
-- Preconditions: Live cases in [chat-panel.md](chat-panel.md) (probe repository, haiku). A plain permission card needs
+- Preconditions: Live cases in [conversation.md](conversation.md) (probe repository, haiku). A plain permission card needs
   the session in 手動確認: in 自動 claude asks the app's permission tool only when a PreToolUse hook asks. The app
   always passes the sforge guard as such a hook with `--settings`, so a guarded command (`git push origin --delete ...`)
   brings its class A card in 自動 too, with or without the plugin (guard.auto-mode-asks).
 - Steps: ask the agent for AskUserQuestion (one single-select question; a Merge card 合併 / 先不要; a PR card exactly as
   forge's phases/pr.md step 6) or a guarded command (`git push origin --delete feat/does-not-exist`), then drive the
   card by the ids above. live-pr-auto: a phase-pr workshop whose branch is merged into develop (e.g. reset the branch
-  to develop), then re-activate the window: within ~5 s `DetailQuestionAnswered-<r>` reads app 已替你回答.
+  to develop), then re-activate the window: within ~5 s `DetailQuestionAnswered-<r>` reads app 已替你回答. A PR card with a public pull request URL: its link and
+  `DetailQuestionOpenPrButton-<r>` each open the page in the default browser, and the card still waits.
 - Evidence: UI trees, screenshots, the session's events.jsonl (one answer, `byApp`).
 
 ### permission-card.description / permission-card.guard-reasons / permission-card.unchecked / permission-card.readable-input / permission-card.long-content / permission-card.refused / permission-card.accessible / arrival-guard.timing / failure-output.banner / failure-output.chat / send-error.stays  [auto]
-- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (PermissionCardTextTests, PermissionCardStateTests,
-  PermissionCardViewTests, FailureOutputTests, SendErrorStaysTests; narrow windows: NarrowPermissionFailureTests). `chat/arrival.js` has no
-  automated test: check the hold in the chat panel live.
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (PermissionCardTextTests, PermissionUncheckedCardTests,
+  PermissionRefusedTests, PermissionLongContentTests, PermissionAccessibilityTests, ArrivalGuardTests, FailureOutputTests, SendErrorStaysTests; narrow windows: NarrowPermissionFailureTests). `chat/arrival.js` has no
+  automated test: check the hold in the conversation live.
 
 ### permission-card.live-keyboard  [agent]
 - Preconditions: a fixture workspace with an app session; real keys and mouse (`sforge ui click` invokes a button and is not held).
@@ -169,7 +169,7 @@ workspace counts as waiting on every list. A phase-pr workspace whose PR the app
 
 ### permission-card.live-layout  [agent]
 - Steps:
-  1. Every state of the card, the failure strip and both send errors at 1280, 985 and 800, chat open and collapsed -> nothing cut,
+  1. Every state of the card, the failure strip and both send errors at 1280, 985 and 800, in the content and the conversation -> nothing cut,
      no horizontal scroll bar, all buttons whole.
   2. The 草圖 tab with a failed agent and a failed 接受, 985 -> 800 wide, down to the lowest window -> the app keeps running.
 - Evidence: screenshots, UI tree.

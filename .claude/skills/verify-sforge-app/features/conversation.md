@@ -1,35 +1,30 @@
-# Chat panel (screen E)
+# The conversation beside the workspace list
 
-The panel on the right shows the conversation with the lead agent of one workspace: the agent the app itself starts as
-a headless claude session in the workspace's worktree ([chat-session.md](chat-session.md)). It follows the workspace in
-focus: opening a detail page switches it; a row's 「對話」, the agent's last sentence, 看記錄, 看對話 and 啟動 lead switch
-it and expand it; every other page keeps the last one. Of a workspace without a conversation of its own, those that
-expand it show the visiting chat of the app, if one is there; opening the detail page and 啟動 lead show its own. Before any it reads 打開一個工作區就會在這裡看到它的 agent 對話.
-A workspace that left the list keeps its conversation with a disabled composer until another is picked.
+The right side of the workspaces page shows the content of the selected workspace ([detail.md](detail.md)) or, in its
+place, the conversation with its lead agent: the agent the app itself starts as a headless claude session in the
+workspace's worktree ([chat-session.md](chat-session.md)). A row's 「對話」, `DetailShowChat`, the agent's last sentence, 看記錄,
+看對話 and 啟動 lead show it; 內容 (`DetailShowContent`) goes back. Of a workspace without a conversation of its own, all but
+啟動 lead show the visiting chat of the app, if one is there.
 
-It starts collapsed, as a thin edge with the agent's state (`ChatPanelState`). Only `ChatPanelToggle` is remembered (`chatPanel`
-in `settings.json`; missing or unreadable means collapsed). What else expands it does so for now: another workspace returns it to the
-remembered state. 放大畫面 of the 草圖 tab folds it and restores it after. Expanded it takes 40 % of the window, 320 to 400 wide.
+The title, id and branch stand in the header above the page, so the page shows no title of its own. The page stays loaded,
+with its unsent text, while the content or another page of the app shows, and under a question of the app's own
+(`CloseQuestion`, a language restart), which hides it until it is answered.
 
-A question that the visible detail page shows as its card is one line in the chat, `ask-left-<r>` "… · 在左邊回答"; a click gives that card the
-focus. Every other question, the 對話 page and a chat without a workspace keep the full card.
-
-The panel also shows a chat that has no workspace yet: a send from the workspaces page's new-task box, or a new task's
-「對話」 ([workspaces.md](workspaces.md)), expands it on that chat without taking the focus. The header has the request's
-first line as title, the chat's state and 停止 while it works; the composer continues the chat under the key
-`session-<session id>`. Once the chat links ([chats.md](chats.md)) the panel shows it as its workspace's conversation, with
-no jump. A new task's first message shows only the request; the `/sforge:forge` line and the instruction ahead of it go to
+A chat that has no workspace yet shows here too: a new task's, and one that waits ([workspaces.md](workspaces.md)). The
+header has the request's first line as title; the composer continues the chat under the key `session-<session id>`. A task just
+started has the focus in its message box. Once the chat links ([chats.md](chats.md)) it is its workspace's conversation, with
+no jump. A failed one has 再試一次 (`chat-retry`). A new task's first message shows only the request; the `/sforge:forge` line and the instruction ahead of it go to
 the agent but are not shown, here and on the 對話 page (workspaces.new-task-first-message).
 
 The first message starts the agent (`/sforge:forge` is filled in); later ones go to its stdin, also while it works,
 and a message after claude ended, or after an app restart, resumes the conversation that was current: the id of claude's
-last init line, which `/clear` changes (the app's own id stays the session's key and folder name). The panel keeps the
+last init line, which `/clear` changes (the app's own id stays the session's key and folder name). The page keeps the
 messages from before `/clear`, also after a restart. When `sforge list` says
 that a terminal's agent works or waits in the workspace ([workspaces.md](workspaces.md)), also beside an idle or failed
 agent of the app, the composer warns and starting asks once more; not while the app's agent itself works or waits. The same goes for a
 visiting chat of the app ([workspaces.md](workspaces.md)), which the texts then name instead of a terminal. 停止 interrupts the
-turn; the process stays. A permission prompt is the same card with the same rules as on the detail page ([wait-card.md](wait-card.md)),
-and an answer in either place settles both; an AskUserQuestion call is a question card instead ([ask.md](ask.md)). A
+turn; the process stays. A permission prompt is the same card with the same rules as in the content ([wait-card.md](wait-card.md)),
+and an answer in either place settles both; an AskUserQuestion call is the question card, whole in both places ([ask.md](ask.md)). A
 message of the developer longer than 6 displayed lines or 400 characters shows collapsed: at most 6 lines and its first
 400 characters ending with …, the last line fading, the character count and 顯示全部 (`me-toggle-<n>`, aria-expanded);
 expanded it reads 收合. A width change measures again; an expanded one stays expanded. States: 未啟動, 執行中, 等你, 閒置, 失敗.
@@ -38,7 +33,7 @@ The hub keeps each conversation as a `Transcript`; `SessionHistory` writes it to
 `<data folder>\sessions\<session id>\` (`session.json`, `events.jsonl`) and restores it after the first successful list
 of the same repository; a failed agent comes back as failed, any other one as 閒置; the files go when the workspace
 leaves the list. The 對話 page lists the chats and the app's workspace conversations
-([chats.md](chats.md)); the panel is hidden there. Closing the window while agents work asks once.
+([chats.md](chats.md)). Ending the app while agents work asks once.
 
 A subagent's own messages (claude's stream-json lines with a `parent_tool_use_id`, background or foreground) never
 become entries: they are the steps of the Agent call that started it, and its expanded output lists them above the
@@ -56,24 +51,25 @@ The page (`src/Sforge.App.Web/chat`) draws what C# sends. Agent text is markdown
 DOMPurify; a link opens in the browser.
 
 ## Entry points
-- `ChatPanelToggle`; `WorkspaceChat-<id>` and `WorkspaceLastLineButton-<id>` (list row), `OverviewLastLineButton-<r>-<id>`,
-  `DetailLastLineButton`, `DetailBannerAction` (看對話, 看記錄), `ReviewStartSession`,
-  `ChatRow-ws-<workspace id>` (對話 page, [chats.md](chats.md)); a chat without a workspace: `NewTaskStart` or Ctrl+Enter
-  in `NewTaskBox`, and `PendingChat-<session id>` ([workspaces.md](workspaces.md)).
+- `WorkspaceChat-<id>` (list row), `DetailShowChat`, `DetailLastLineButton`, `DetailBannerAction` (看對話, 看記錄),
+  `ReviewStartSession`; `ChatRow-ws-<workspace id>` on the 對話 page ([chats.md](chats.md)).
+- A chat without a workspace: `NewTaskStart` ([home.md](home.md)), a start from an issue ([issues.md](issues.md)),
+  `PendingChat-<session id>` and the row of a chat that waits ([workspaces.md](workspaces.md)).
 
 ## Native AutomationIds
 
 | AutomationId | What it is |
 |---|---|
-| `ChatPanelToggle`, `ChatPanelState`, `ChatPanelStatus`, `ChatWebView` | The panel: see the verify skill |
+| `DetailHeader`, `DetailTitle`, `DetailId`, `DetailShowContent`, `DetailShowChat`, `DetailOpenFolder`, `DetailOpenTerminal` | The header above the page; `DetailId` also has the repository (group) and the branch, or says that there is no workspace. A chat without one has no buttons but `PendingRemove-<session id>` 移除 (a new task, not while it works) |
+| `ChatStatus`, `ChatWebView` | The page: see the verify skill |
 | `ChatRow-ws-<workspace id>` | The workspace's row on the 對話 page ([chats.md](chats.md)) |
-| `CloseQuestion`, `CloseStopAndClose`, `CloseCancel` | The question at closing, in the main area only |
+| `CloseQuestion`, `CloseStopAndClose`, `CloseCancel` | The question at closing |
 
 ## The page's `data-id`s
 
 `chat-title`, `chat-role`, `chat-state`, `chat-stop`; `chat-notice`, `chat-stream`, `chat-typing`; `entry-<n>` with
 `data-kind` (me, agent, tool, permission, ask, answered, line, failure), `me-toggle-<n>` (顯示全部 / 收合 of a long own
-message; in the DOM but hidden on a short one), the question card's ids ([ask.md](ask.md)), `ask-left-<r>`, `tool-toggle-<n>`, `tool-output-<n>`; the copy buttons' ids ([chat-copy.md](chat-copy.md)); `perm-<request>`,
+message; in the DOM but hidden on a short one), the question card's ids ([ask.md](ask.md)), `tool-toggle-<n>`, `tool-output-<n>`; the copy buttons' ids ([chat-copy.md](chat-copy.md)); `perm-<request>`,
 `perm-allow-<request>`, `perm-deny-<request>`, `perm-reason-<request>`, `perm-deny-confirm-<request>`,
 `perm-deny-cancel-<request>`, `perm-allow-session-<request>` (這段 session 都允許 <rule>), `perm-kind-`, `perm-unchecked-`, `perm-why-`,
 `perm-action-`, `perm-path-`, `perm-summary-`, `perm-command-`, `perm-fields-`, `perm-show-all-`, `perm-description-`, `perm-hint-`,
@@ -81,7 +77,7 @@ message; in the DOM but hidden on a short one), the question card's ids ([ask.md
 (the line after the answer); `failure-last-line-<n>`, `failure-no-output-<n>`, `failure-output-toggle-<n>`, `failure-output-<n>`; `chat-composer` (the text box), `chat-send`, `chat-warning`, `chat-confirm`,
 `chat-confirm-yes`, `chat-confirm-no`; `chat-mode` (the permission mode button, aria-disabled while it switches),
 `chat-mode-menu`, `chat-mode-manual`, `chat-mode-acceptEdits`, `chat-mode-auto` (menuitemradio, aria-checked on the
-current mode), `chat-mode-error` (role=alert) with `chat-mode-retry`, `chat-mode-line` (權限模式改為「X」 in the stream).
+current mode), `chat-retry` (再試一次 of a failed chat without a workspace), `chat-mode-error` (role=alert) with `chat-mode-retry`, `chat-mode-line` (權限模式改為「X」 in the stream).
 
 Set the box and send from a check:
 
@@ -119,14 +115,30 @@ that folder's `events.jsonl`).
 - `dotnet test -c Release --filter "AC=<case id>"` (TranscriptReducerTests, ToolLineTests, SessionStateTests,
   ConversationsTests, ClearResumeTests, SessionHistoryTests, ClaudeSessionSubagentTests, ChatPanel*Tests, ChatPageMessagesTests,
   CloseWhileRunningTests).
-- The 對話 page that listed the app's sessions (sessions-page.list) was replaced by [chats.md](chats.md) (chats.list).
 
-### chat-panel.collapsed-default, chat-panel.temporary-expand, chat-panel.answer-left  [auto]
-- `dotnet test -c Release --filter "AC=<case id>"` (ChatPanelCollapseTests; ChatPanelAnswerLeftTests).
+### chat.no-panel  [auto]
+- `dotnet test -c Release --filter "AC=chat.no-panel"` (OneChatPlaceTests).
+
+### chat.keeps-text  [agent]
+- Steps:
+  1. With a conversation on the right, type into `chat-composer` and set a mark: `window.mark = 'keep'`; read it with
+     `performance.timeOrigin` and the box's text.
+  2. `DetailShowContent`, `DetailShowChat`; `NavIssues`, `NavWorkspaces`; another workspace's 對話 and back -> each time the same
+     mark, time origin and text: the page was not loaded again.
+- Evidence: the values before and after.
+
+### chat.dialog  [agent]
+- Preconditions: an agent at work; a conversation on the right with unsent text and a mark as in chat.keeps-text.
+- Steps:
+  1. `TrayMenuExit` ([quick-notes.md](quick-notes.md)) -> `CloseQuestion`, `CloseCancel` and `CloseStopAndClose` are whole and no
+     web page covers them; `ChatWebView` is not in the tree.
+  2. `CloseCancel` -> the conversation is back with the same mark and text. The same on the 對話 page, and with the question of a
+     language restart ([titlebar.md](titlebar.md)).
+- Evidence: UI trees, `sforge ui screenshot` (a window capture does not show what covers what), the values before and after.
 
 ### chat.collapse-own  [agent]
 - Steps:
-  1. Send a 3-line message, a 20-line one and a 612-character single line -> the panel shows the short one whole with no
+  1. Send a 3-line message, a 20-line one and a 612-character single line -> the page shows the short one whole with no
      visible toggle; the others show 6 lines, the count and 顯示全部.
   2. 顯示全部 -> the whole text, 收合 with aria-expanded true; 收合 -> 6 lines again.
   3. 對話 page -> the 612-character line shows its first 400 characters ending with … and 顯示全部.
@@ -135,7 +147,8 @@ that folder's `events.jsonl`).
 
 ### chat.live-turn  [agent]
 - Steps:
-  1. `WorkspaceChat-<A>` -> the page shows A's title, lead 還沒啟動。 and the composer with `/sforge:forge`; the list stays.
+  1. `WorkspaceChat-<A>` -> `DetailTitle` is A's title; the page shows lead 還沒啟動。 and the composer with `/sforge:forge`; the
+     list stays.
   2. Ask it to remember the word kiwi and to answer with a markdown list and a code block; Ctrl+Enter -> 執行中, then
      閒置; the conversation has the message, `ul` and `pre code` elements, and 這一輪結束.
   3. `WorkspaceOpen-<A>`, and the 對話 page -> the banner and the row `ChatRow-ws-<A>` agree with the chip.
@@ -143,11 +156,11 @@ that folder's `events.jsonl`).
 
 ### chat.live-permission  [agent]
 - Steps:
-  1. Ask for `git commit --allow-empty -m probe` -> a card in the page (panel expanded) and on the detail page, titled
+  1. Ask for `git commit --allow-empty -m probe` -> a card in the page and in the content, titled
      agent 等你允許：Bash.
-  2. 拒絕… with the reason no commits -> 你拒絕了：no commits, the agent's next text knows the reason, the detail page's card goes.
+  2. 拒絕… with the reason no commits -> 你拒絕了：no commits, the agent's next text knows the reason, the card in the content goes.
   3. Ask again and 允許一次 -> 你允許了這次執行; the tool line ends 完成 and opens to its output.
-- Evidence: DOM dumps, the tree of the detail page, screenshots.
+- Evidence: DOM dumps, the tree of the content, screenshots.
 
 ### chat.live-stop  [agent]
 - Steps:
@@ -175,7 +188,7 @@ that folder's `events.jsonl`).
 - Without a window: `LiveClaudeTests` drives the same through the app's services (hub, `AgentSessions`,
   `SessionHistory`) with a real claude and a restart from the files, as the verify skill's Live claude section says
   (`--filter "AC=chat.live-clear-resume|AC=chat.live-clear-twice|AC=chat.live-resume"`); `SFORGE_LIVE_EVIDENCE` gets each
-  run's `specs.txt` and session files. The panel itself needs the window.
+  run's `specs.txt` and session files. The page itself needs the window.
 
 ### chat.live-clear-twice  [agent]
 - Steps:
@@ -185,9 +198,9 @@ that folder's `events.jsonl`).
 
 ### chat.live-close  [agent]
 - Steps:
-  1. 結束 from the tray menu during a long answer -> the question shows in the main area and leaves the web area free; 取消 ->
+  1. `TrayMenuExit` ([quick-notes.md](quick-notes.md)) during a long answer -> the question shows, no web page covers it; 取消 ->
      the text goes on.
-  2. 結束 from the tray menu, 停止並結束 -> the app ends, and so does its claude process (closing the window only
+  2. `TrayMenuExit`, 停止並結束 -> the app ends, and so does its claude process (closing the window only
      hides it, quick-notes.md).
   3. Start the app with the same data folder -> the conversation is there and the next message is answered.
 - Evidence: UI tree, process ids, DOM dump.
@@ -196,7 +209,7 @@ that folder's `events.jsonl`).
 - Preconditions: `--claude-args "--no-such-option"`.
 - Steps:
   1. 啟動 -> 失敗 and a card with the exit code and the last line of claude's stderr; 顯示更多輸出 opens the rest.
-  2. The detail's banner, 看記錄 -> the panel shows that line at the end.
+  2. The detail's banner, 看記錄 -> the conversation shows that line at the end.
 - Evidence: DOM dump, screenshot.
 
 ### chat.sanitize  [agent]
@@ -209,14 +222,14 @@ that folder's `events.jsonl`).
 - Evidence: DOM dump, the page's resource list.
 
 ## States
-empty: no workspace picked, or the agent not started / working: 執行中 with the typing line / waiting: a card / error:
+empty: the agent not started / working: 執行中 with the typing line / waiting: a card / error:
 失敗 with the exit code and the last output, or 沒有留下任何輸出。 / disabled: the workspace ended / loading: see bridge.md
 
 ## Gotchas
 - A message sent while a tool runs joins the running turn (one 這一輪結束 for both); in a turn without tools it gets its
   own turn.
 - Inputs that only change a conversation come many times a second: `HubChangedEventArgs.IsConversationOnly`.
-- A permission or session input lists the change of what waits only; the panel finds that entry by comparing transcripts.
+- A permission or session input lists the change of what waits only; the page's view model finds that entry by comparing transcripts.
 
 ### thread.subagent-live  [agent]
 - Preconditions: a fixture workshop in the probe repository, the app on it with haiku claude-args and a DevTools port.

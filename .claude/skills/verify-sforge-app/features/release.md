@@ -37,6 +37,7 @@ All run in a throwaway clone under `.sforge/scratch/` (tags and commits there on
 ### package.runs  [agent]
 - Steps:
   1. Unpack the zip into a new folder under `.sforge/scratch/`, launch that `sforge-app.exe` as the verify skill
-     says (`--repo` this worktree) -> the app enters the repository, no `ChatPanelStatus`.
+     says (`--repo` this worktree) -> the app enters the repository; `WorkspaceChat-<id>` of any
+     workspace shows `ChatWebView` and no `ChatStatus`.
   2. The exe's ProductVersion is the version in the zip name.
 - Evidence: `sforge ui doctor`, screenshot, version output.

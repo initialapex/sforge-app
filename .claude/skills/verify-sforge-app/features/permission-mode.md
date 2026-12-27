@@ -4,7 +4,7 @@ Every session the app starts runs claude with `--permission-mode <mode>` (manual
 the default in `<data folder>\settings.json` (`permissionMode`, beside `locale`): auto until the developer picks
 another, then the last pick. New chats, workspace leads, resumed and restarted sessions all start in it.
 
-The composer of the chat panel and the 對話 page shows the mode (`chat-mode`, "權限 自動 ▼") and opens a menu upward
+The composer of every conversation shows the mode (`chat-mode`, "權限 自動 ▼") and opens a menu upward
 (`chat-mode-menu`, items `chat-mode-manual`, `chat-mode-acceptEdits`, `chat-mode-auto`). A pick saves the default;
 when the session's claude runs it is switched at once with the stream-json `control_request`
 `set_permission_mode` (`IConversations.SetPermissionModeAsync`), the button reads "切換到<mode>…" (aria-disabled)
@@ -51,7 +51,7 @@ A Normal permission prompt with a rule (see [permission.md](permission.md), `Ses
   GuardedStartTests, SforgeSearchTests).
 
 ### guard.auto-mode-asks  [agent]
-- Preconditions: the Release build launched as [chat-panel.md](chat-panel.md) says, but with
+- Preconditions: the Release build launched as [conversation.md](conversation.md) says, but with
   `--claude-args '--setting-sources project --strict-mcp-config --model haiku'` (no `--plugin-dir`: the plugin is
   deliberately not loaded), the probe repository (no `origin`), a fresh data folder.
 - Steps:
@@ -74,7 +74,7 @@ A Normal permission prompt with a rule (see [permission.md](permission.md), `Ses
 - Evidence: screenshots, the process list, `sessions/<id>/settings.json`, `git branch --list` of the bare repository.
 
 ### permission-mode.live  [agent]
-- Preconditions: the Release build launched as [chat-panel.md](chat-panel.md) says, with a fresh data folder and
+- Preconditions: the Release build launched as [conversation.md](conversation.md) says, with a fresh data folder and
   `--claude-args '--setting-sources project --strict-mcp-config --model sonnet --plugin-dir <the sforge plugin folder>'`
   (auto mode was proven with sonnet).
 - Steps:
