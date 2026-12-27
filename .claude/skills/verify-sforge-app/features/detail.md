@@ -34,7 +34,8 @@ first, the keyboard uses the button. The first rule that applies:
 8. From phase verify on, manual cases not judged at HEAD -> 等你 "等你手動檢查 N 個 case": 開始驗收 (the first card to judge); all judged but
    the lead not told -> 等你 "驗收都記下來了，但 lead 還沒收到": 到驗收 ([manual-checks.md](manual-checks.md)).
 9. An agent works -> 執行中 "agent 正在工作" (a terminal's: "agent 正在工作（終端機）"), or only a background subagent ->
-   "subagent 正在工作"; no button.
+   "subagent 正在工作", or only a wait for a background command -> "<name> 在等背景指令：<description>" (a subagent waits) or
+   "agent 在等背景指令：<description>" (the lead waits), "（另 N 個）" for more waits; no button.
 10. The workspace is merged ([waiting.md](waiting.md)) -> 可以收尾 "PR 已合併進 <base>": 收尾 (`DetailClose`, asks first: [close.md](close.md)).
 11. The PR that the app's agent opened is not merged -> 等你 "PR #n 已開好，還沒合併" ([wait-card.md](wait-card.md)).
 12. The app's agent ended its turn by itself -> 停下來了 "agent 停下來了，最後說：": 看對話, 不用處理, with the stopped strip below.
@@ -388,11 +389,35 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (ClaudeSessionSubagentTests, ClaudeSubagentsTests,
   SubagentBannerTests, SubagentScreensTests).
 - Where the subagents come from: an app session's stream-json `system/background_tasks_changed` (the whole list;
-  `task_started` / `task_notification` keep it; task_type local_agent only, owned_by_subagent ignored); a session the
+  `task_started` / `task_notification` keep it; task_type local_agent only, owned_by_subagent ignored; waits: below); a session the
   app did not start: its transcript under `<claude config dir>\projects\*\<id>.jsonl`, an async_launched Agent result
   until a task-notification with its tool-use id, read every 5 s and after each list (TerminalSubagentSource); one
   whose `<id>\subagents\agent-<agentId>.jsonl` has not changed for 15 minutes no longer counts. Every screen counts
   them as 執行中 (list row, chat header, the close-app count); the chat composer stays as when idle (no stop button).
+
+### background-wait.subagent-waits / .subagent-stopped / .old-claude / .lead-waits / .lead-command-row / .resumed-agent / .all-screens / .no-stop-notice  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (BackgroundWaitTests, BackgroundWaitScreensTests;
+  ClaudeSessionWaitTests has more orders of the lines).
+- A subagent that starts a command with run_in_background ends its turn (claude sends its task_notification "completed") and
+  is woken when the command ends. Meanwhile `background_tasks_changed` names it in `waiting_task_ids`, also in the few ms in
+  which `tasks` is already empty; for a claude without that field a listed command's `parent_task_id` tells. It stays a
+  running subagent, and its Agent row 執行中, until it is in neither. One stopped while it waits gets no second
+  notification: 失敗.
+- The lead's own background commands (task_type local_bash without a parent, also the Monitor tool's) count as 執行中 for as
+  long as they run, a server that never ends too. One that ended counts until claude's next init or result line.
+- An answer that the lead did not take before its turn ended waits again, also while its own command runs.
+
+### background-wait.live-app  [agent]
+- Preconditions: as subagent.live-app, with `--allowedTools Bash,Agent` in the claude-args and a DevTools port.
+- Steps:
+  1. Ask for one background Agent that runs `sleep 15` with run_in_background, ends its turn at once, and on the notification
+     runs `sleep 4` and replies; the lead ends its turn -> until the subagent's real end the chat header, the list row and
+     `DetailState` are 執行中, the Agent row is 執行中, and the typing line and `NowText` name the subagent and the command.
+  2. Ask the lead to run `sleep 15` with run_in_background and to end its turn -> 執行中 with "agent 在等背景指令：<description>",
+     its Bash row 執行中 until the command ends, then 完成; after the lead's follow-up turn 閒置 and 停下來了.
+- A MutationObserver on the page sees states that samples miss. Known: 閒置 for some 10 ms between a subagent's real end and
+  the lead's next turn.
+- Evidence: the page's changes, the native values and window captures during both waits.
 
 ### subagent.live-app  [agent]
 - Preconditions: a fixture workshop in the probe repository, the app on it with haiku claude-args.
