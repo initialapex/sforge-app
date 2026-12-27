@@ -25,8 +25,14 @@ public sealed record AgentRun(string ToolUseId, bool IsCommand, string Name, str
     /// <summary>claude's task id, which stops it; null before claude named it.</summary>
     public string? TaskId { get; init; }
 
-    /// <summary>Its last text, tool call or tool result.</summary>
-    public DateTimeOffset LastActionAt { get; init; } = StartedAt;
+    /// <summary>True for a command, and for an agent that whoever started it does not wait for.</summary>
+    public bool IsBackground { get; init; }
+
+    /// <summary>When claude woke it last after it had ended its turn; null when it never did.</summary>
+    public DateTimeOffset? WokenAt { get; init; }
+
+    /// <summary>Its last message, text, tool call or tool result; its start, or when it was woken, before one.</summary>
+    public DateTimeOffset LastActionAt => new[] { StartedAt, WokenAt, Conversation.LastActionAt }.Max()!.Value;
 
     /// <summary>The background command that it ended its turn to wait for, and since when; null while it works.</summary>
     public string? WaitsFor { get; init; }

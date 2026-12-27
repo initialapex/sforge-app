@@ -125,6 +125,12 @@ public sealed record Transcript(
     /// </summary>
     public ImmutableList<AgentRun> Agents { get; init; } = [];
 
+    /// <summary>
+    /// The last message, text, tool call or tool result of its own agent, not of the agents it started; null before one
+    /// (quiet-source decision).
+    /// </summary>
+    public DateTimeOffset? LastActionAt { get; init; }
+
     /// <summary>True when earlier content was not read (更早的內容沒有顯示).</summary>
     public bool IsCut { get; init; }
 
@@ -169,6 +175,13 @@ public sealed record SessionRestored(Guid SessionId, string? WorkspaceId, string
 /// <summary>One entry of a conversation was added or updated; no other entry changed.</summary>
 public sealed record TranscriptEntryChanged(Guid SessionId, TranscriptEntry Entry, bool Added) : HubChange;
 
+/// <summary>
+/// One entry was added or updated in a conversation other than a lead's of the app: of the subagent
+/// <paramref name="AgentId"/>, or of the listed session with that id. <paramref name="ListedSessionId"/> is the listed session
+/// that the agent is or runs in; null for the app's own. The ids are those of <see cref="StageAgent"/>.
+/// </summary>
+public sealed record AgentEntryChanged(string AgentId, string? ListedSessionId, TranscriptEntry Entry, bool Added) : HubChange;
+
 /// <summary>A message or claude started or ended a turn of the session: the state of its workspace changed with it.</summary>
 public sealed record TurnChanged(Guid SessionId, bool Running) : HubChange;
 
@@ -186,6 +199,11 @@ public static class TranscriptReducer
         if (input is SessionRestored restored)
         {
             return Restore(state, restored);
+        }
+
+        if (input is TranscriptRead read)
+        {
+            return Read(state, read);
         }
 
         if (SessionOf(state, input) is not { } id)
@@ -237,6 +255,7 @@ public static class TranscriptReducer
         AgentSessionOpened opened => opened.SessionId,
         AgentSessionEnded ended => ended.SessionId,
         AgentPauseDismissed dismissed => dismissed.SessionId,
+        AgentStoppedByDeveloper stopped => stopped.SessionId,
         PermissionRequested requested => requested.Ask.SessionId,
 
         // It names its request only; the request is still in the snapshot when it is resolved.
@@ -244,6 +263,33 @@ public static class TranscriptReducer
         RefusedPermissionDismissed dismissed => state.Refused.FirstOrDefault(p => p.Ask.RequestId == dismissed.RequestId)?.Ask.SessionId,
         _ => throw new ArgumentException($"The conversations do not know the input {input.GetType().Name}.", nameof(input)),
     };
+
+    // The conversation of a listed session that the app did not start, by the rules of the app's own. An id that is no guid
+    // is none of Claude Code's.
+    private static (HubState, IReadOnlyList<HubChange>) Read(HubState state, TranscriptRead read)
+    {
+        if (!Guid.TryParse(read.SessionId, out var id))
+        {
+            return (state, []);
+        }
+
+        var part = read.Part;
+        var before = part.IsFromStart ? null : state.ReadTranscripts.GetValueOrDefault(read.SessionId);
+        var edit = new Editor(before ?? Empty(id, read.At) with { IsCut = part.IsCut }, read.SessionId, read.SessionId);
+        foreach (var (e, at) in part.Events)
+        {
+            Next(edit, e, at);
+            edit.Transcript = edit.Transcript with { LastActivityAt = at };
+        }
+
+        foreach (var agent in part.CutAgents)
+        {
+            edit.UpdateRun(r => r.ToolUseId == agent, r => r with { Conversation = r.Conversation with { IsCut = true } });
+        }
+
+        var transcripts = new Dictionary<string, Transcript>(state.ReadTranscripts, StringComparer.OrdinalIgnoreCase) { [read.SessionId] = edit.Transcript };
+        return (state with { ReadTranscripts = transcripts }, edit.Changes);
+    }
 
     // No claude runs for a restored session: whatever its last turn left open is over.
     private static (HubState, IReadOnlyList<HubChange>) Restore(HubState state, SessionRestored restored)
@@ -259,7 +305,7 @@ public static class TranscriptReducer
             Next(edit, input);
         }
 
-        edit.Settle(processEnded: true);
+        edit.Settle(processEnded: true, restored.At);
         edit.Transcript = edit.Transcript with { TurnRunning = false, QuestionAnsweredInTurn = false };
         var session = RestoredSession(restored) with { Repository = RepositoryPaths.Same(restored.Repository, state.RepositoryPath) ? null : restored.Repository };
         return (With(state, edit.Transcript) with { Sessions = [.. state.Sessions, session] }, [new AgentSessionChanged(null, session)]);
@@ -298,13 +344,13 @@ public static class TranscriptReducer
         switch (input)
         {
             case AgentSessionOpened:
-                edit.Settle(processEnded: true);
+                edit.Settle(processEnded: true, at);
                 edit.Transcript = edit.Transcript with { TurnRunning = false, QuestionAnsweredInTurn = false, LimitInTurn = null, Subagents = [], Commands = [] };
                 break;
 
             case AgentSessionEnded ended:
                 // The subagents and commands run inside its claude and end with it (stream-lines decision).
-                edit.Settle(processEnded: true);
+                edit.Settle(processEnded: true, at);
                 edit.Transcript = edit.Transcript with { TurnRunning = false, QuestionAnsweredInTurn = false, Subagents = [], Commands = [] };
                 if (!ended.Stopped)
                 {
@@ -315,7 +361,7 @@ public static class TranscriptReducer
 
             case MessageSent sent:
                 edit.Add(id => new DeveloperMessage(id, at, sent.Text));
-                edit.Transcript = edit.Transcript with { TurnRunning = true, Pause = null };
+                edit.Transcript = edit.Transcript with { TurnRunning = true, Pause = null, LastActionAt = at };
                 break;
 
             case PermissionRequested requested:
@@ -361,6 +407,10 @@ public static class TranscriptReducer
                 // It is about the session: nothing happened in its conversation, which keeps the failure line.
                 return;
 
+            case AgentStoppedByDeveloper stopped:
+                edit.StopByDeveloper(stopped.ToolUseId, at);
+                break;
+
             case AgentPauseDismissed:
                 edit.Transcript = edit.Transcript with { Pause = null };
                 return;
@@ -373,6 +423,13 @@ public static class TranscriptReducer
             case ChatEventReceived { Event: SubagentsChanged changed }:
                 // Not a turn and nothing to resume: only who still runs in the background.
                 edit.Transcript = edit.Transcript with { Subagents = [.. changed.Running.OrderBy(r => r.StartedAt ?? DateTimeOffset.MaxValue)] };
+                foreach (var running in changed.Running)
+                {
+                    edit.UpdateRun(
+                        r => r.TaskId == running.Id && r.End is null && r.WaitsFor != running.WaitsFor,
+                        r => r with { WaitsFor = running.WaitsFor, WaitsSince = running.WaitsFor is null ? null : r.WaitsSince ?? at });
+                }
+
                 break;
 
             case ChatEventReceived { Event: BackgroundCommandsChanged changed }:
@@ -390,13 +447,18 @@ public static class TranscriptReducer
 
     private static void Next(Editor edit, ChatEvent e, DateTimeOffset at)
     {
-        // A subagent's event is a step of the Agent call that started it, never an entry of its own (fold-shape decision).
+        // What a subagent does is in its own conversation, never in the lead's (agent-transcripts decision).
         if (ParentOf(e) is { } parent)
         {
             edit.UpdateSteps(parent, steps => NextSteps(steps, e));
-            return;
+            edit.InRun(parent, run => Say(run, e, at));
+        }
+        else
+        {
+            Say(edit, e, at);
         }
 
+        FollowAgents(edit, e, at);
         switch (e)
         {
             case SessionInitialized init:
@@ -409,6 +471,38 @@ public static class TranscriptReducer
                 };
                 break;
 
+            case UsageLimitReached limit:
+                edit.Transcript = edit.Transcript with { LimitInTurn = limit };
+                break;
+
+            case TurnCompleted turn:
+                edit.Settle(processEnded: false, at);
+
+                // A turn that only handled a subagent's notification has nothing to show (empty-turn decision).
+                if (!turn.Empty)
+                {
+                    edit.Add(id => new TurnEndEntry(id, at, turn.Interrupted, turn.IsError && !turn.Interrupted ? turn.Result ?? turn.Subtype : null));
+                    edit.Transcript = edit.Transcript with { Pause = turn.Interrupted ? null : PauseOf(edit.Transcript, turn, at), LimitInTurn = null };
+                }
+
+                edit.Transcript = edit.Transcript with { TurnRunning = false, QuestionAnsweredInTurn = false, LastTotalCostUsd = turn.TotalCostUsd };
+                break;
+        }
+    }
+
+    // What one agent says and does, in its conversation: the same rules for a lead, a subagent and a role.
+    private static void Say(Editor edit, ChatEvent e, DateTimeOffset at)
+    {
+        switch (e)
+        {
+            // The call that started the subagent gave its brief already.
+            case UserText { ParentToolUseId: not null } brief when edit.Transcript.Entries is [DeveloperMessage only] && only.Text.Trim() == brief.Text.Trim():
+                return;
+
+            case UserText told:
+                edit.Add(id => new DeveloperMessage(id, at, told.Text));
+                break;
+
             case TextDelta delta:
                 if (!edit.Update<AgentMessage>(m => !m.IsComplete, m => m with { Text = m.Text + delta.Text }))
                 {
@@ -417,8 +511,9 @@ public static class TranscriptReducer
 
                 break;
 
+            // Only the text of the app's lead comes in pieces.
             case AssistantText full:
-                if (!edit.Update<AgentMessage>(m => !m.IsComplete, m => m with { Text = full.Text, IsComplete = true }))
+                if (!edit.IsLead || !edit.Update<AgentMessage>(m => !m.IsComplete, m => m with { Text = full.Text, IsComplete = true }))
                 {
                     edit.Add(id => new AgentMessage(id, at, full.Text, true));
                 }
@@ -444,30 +539,84 @@ public static class TranscriptReducer
                 break;
 
             case SubagentEnded ended:
-                // Only completed is a finished subagent or command; stopped or killed did not do its work (row-stopped decision).
-                edit.Update<ToolCallEntry>(
-                    t => t.ToolUseId == ended.ToolUseId,
-                    t => t with { State = ended.Status == "completed" ? ToolCallState.Done : ToolCallState.Failed });
-                break;
+                edit.EndCall(ended.ToolUseId, ended.Status);
+                return;
 
-            case UsageLimitReached limit:
-                edit.Transcript = edit.Transcript with { LimitInTurn = limit };
-                break;
+            default:
+                return;
+        }
 
-            case TurnCompleted turn:
-                edit.Settle(processEnded: false);
+        edit.Transcript = edit.Transcript with { LastActionAt = at };
+    }
 
-                // A turn that only handled a subagent's notification has nothing to show (empty-turn decision).
-                if (!turn.Empty)
+    // Which agents there are, at any depth, and which of them still run.
+    private static void FollowAgents(Editor edit, ChatEvent e, DateTimeOffset at)
+    {
+        switch (e)
+        {
+            case ToolCalled { ToolName: "Agent" or "Task" } called when !edit.Transcript.Agents.Exists(r => r.ToolUseId == called.ToolUseId):
+                var conversation = Empty(called.SessionId, at);
+                if (ClaudeLine.StringOf(called.Input, "prompt") is { Length: > 0 } prompt)
                 {
-                    edit.Add(id => new TurnEndEntry(id, at, turn.Interrupted, turn.IsError && !turn.Interrupted ? turn.Result ?? turn.Subtype : null));
-                    edit.Transcript = edit.Transcript with { Pause = turn.Interrupted ? null : PauseOf(edit.Transcript, turn, at), LimitInTurn = null };
+                    conversation = conversation with { Entries = [new DeveloperMessage(1, at, prompt)] };
                 }
 
-                edit.Transcript = edit.Transcript with { TurnRunning = false, QuestionAnsweredInTurn = false, LastTotalCostUsd = turn.TotalCostUsd };
+                edit.AddRun(new AgentRun(
+                    called.ToolUseId,
+                    false,
+                    ClaudeLine.StringOf(called.Input, "subagent_type") is { Length: > 0 } type ? type : "general-purpose",
+                    ClaudeLine.StringOf(called.Input, "description") ?? string.Empty,
+                    called.ParentToolUseId,
+                    at,
+                    conversation));
+                break;
+
+            case ToolResult { OutputPath: { } path } launched:
+                edit.UpdateRun(r => r.ToolUseId == launched.ToolUseId, r => r with { OutputPath = path });
+                break;
+
+            case ToolResult { Background: true } launched:
+                edit.UpdateRun(r => r.ToolUseId == launched.ToolUseId, r => r with { IsBackground = true });
+                break;
+
+            case ToolResult result:
+                edit.EndRun(r => r.ToolUseId == result.ToolUseId && !r.IsCommand, result.IsError ? AgentRunEnd.Failed : AgentRunEnd.Done, at);
+                break;
+
+            // claude woke one that ended its turn: whoever waited for it goes on already, so it is in the background now.
+            case AgentTaskStarted started when edit.UpdateRun(
+                r => r.TaskId == started.TaskId,
+                r => r with { End = null, EndedAt = null, WaitsFor = null, WaitsSince = null, IsBackground = true, WokenAt = at }):
+                break;
+
+            case AgentTaskStarted started when edit.UpdateRun(r => r.ToolUseId == started.ToolUseId, r => r with { TaskId = started.TaskId }):
+                break;
+
+            case AgentTaskStarted started:
+                edit.AddRun(new AgentRun(started.ToolUseId, started.IsCommand, started.Name, started.Description, null, at, Empty(started.SessionId, at))
+                {
+                    TaskId = started.TaskId,
+                    IsBackground = started.IsCommand,
+                });
+                break;
+
+            case AgentTaskEnded ended:
+                edit.EndRun(r => r.TaskId == ended.TaskId, EndOf(ended.Status), at);
+                break;
+
+            // Of one with a task id its AgentTaskEnded counts: here only the row that it waited on may be over.
+            case SubagentEnded ended:
+                edit.EndRun(r => r.ToolUseId == ended.ToolUseId && r.TaskId is null, EndOf(ended.Status), at);
                 break;
         }
     }
+
+    private static AgentRunEnd EndOf(string status) => status switch
+    {
+        "completed" => AgentRunEnd.Done,
+        "failed" => AgentRunEnd.Failed,
+        _ => AgentRunEnd.Stopped,
+    };
 
     // claude may go on after a limit, on extra usage: only a turn that ended with an error was ended by it.
     private static AgentPause PauseOf(Transcript transcript, TurnCompleted turn, DateTimeOffset at)
@@ -492,6 +641,7 @@ public static class TranscriptReducer
         AssistantText text => text.ParentToolUseId,
         ToolCalled called => called.ParentToolUseId,
         ToolResult result => result.ParentToolUseId,
+        UserText told => told.ParentToolUseId,
         _ => null,
     };
 
@@ -529,8 +679,8 @@ public static class TranscriptReducer
     }
 
     // One input's edit of a transcript, with the change of each entry it touched. Entries are never removed, so an
-    // entry's place gives its id.
-    private sealed class Editor(Transcript transcript)
+    // entry's place gives its id. agentId is null for the conversation of the app's lead (AgentEntryChanged has the ids).
+    private sealed class Editor(Transcript transcript, string? agentId = null, string? listedSessionId = null)
     {
         private readonly List<HubChange> _changes = [];
 
@@ -538,11 +688,13 @@ public static class TranscriptReducer
 
         public IReadOnlyList<HubChange> Changes => _changes;
 
+        public bool IsLead => agentId is null;
+
         public void Add(Func<int, TranscriptEntry> create)
         {
             var entry = create(Transcript.Entries.Count + 1);
             Transcript = Transcript with { Entries = Transcript.Entries.Add(entry) };
-            _changes.Add(new TranscriptEntryChanged(Transcript.SessionId, entry, true));
+            Changed(entry, added: true);
         }
 
         /// <summary>Updates the last entry that matches; false when none does.</summary>
@@ -559,12 +711,92 @@ public static class TranscriptReducer
             return true;
         }
 
+        public void AddRun(AgentRun run) => Transcript = Transcript with { Agents = Transcript.Agents.Add(run) };
+
+        /// <summary>Updates the last run that matches; false when none does.</summary>
+        public bool UpdateRun(Predicate<AgentRun> matches, Func<AgentRun, AgentRun> update)
+        {
+            var at = Transcript.Agents.FindLastIndex(matches);
+            if (at < 0)
+            {
+                return false;
+            }
+
+            Transcript = Transcript with { Agents = Transcript.Agents.SetItem(at, update(Transcript.Agents[at])) };
+            return true;
+        }
+
+        /// <summary>Edits the conversation of the run that the call started; nothing happens when there is none.</summary>
+        public void InRun(string toolUseId, Action<Editor> edit) =>
+            UpdateRun(r => r.ToolUseId == toolUseId, r => Edited(r, edit));
+
+        /// <summary>Ends the last run that matches and still runs, and its row in the conversation of the agent that started it.</summary>
+        public void EndRun(Predicate<AgentRun> matches, AgentRunEnd end, DateTimeOffset at)
+        {
+            if (Transcript.Agents.FindLast(r => r.End is null && matches(r)) is not { } run)
+            {
+                return;
+            }
+
+            UpdateRun(r => r.ToolUseId == run.ToolUseId, r => Edited(r, c => c.Settle(processEnded: false, at)) with { End = end, EndedAt = at, WaitsFor = null, WaitsSince = null });
+
+            // claude says it of the lead's own calls (SubagentEnded), not of a subagent's.
+            if (run is { Parent: { } parent, IsBackground: true })
+            {
+                InRun(parent, c => c.EndCall(run.ToolUseId, end == AgentRunEnd.Done ? "completed" : "stopped"));
+            }
+        }
+
+        /// <summary>
+        /// The developer stopped the run in the app. claude may have said before that it was stopped; one that ended by
+        /// itself in the meantime keeps its end.
+        /// </summary>
+        public void StopByDeveloper(string toolUseId, DateTimeOffset at)
+        {
+            EndRun(r => r.ToolUseId == toolUseId, AgentRunEnd.Stopped, at);
+            if (Transcript.Agents.FindLast(r => r.ToolUseId == toolUseId && r.End == AgentRunEnd.Stopped) is not { } run)
+            {
+                return;
+            }
+
+            UpdateRun(r => r.ToolUseId == toolUseId, r => r with { End = AgentRunEnd.StoppedByDeveloper });
+
+            // The row says who stopped it, so it changed too.
+            if (run.Parent is { } parent)
+            {
+                InRun(parent, c => c.Update<ToolCallEntry>(t => t.ToolUseId == toolUseId, t => t));
+            }
+            else
+            {
+                Update<ToolCallEntry>(t => t.ToolUseId == toolUseId, t => t);
+            }
+        }
+
+        /// <summary>Ends the row of a call that ran in the background.</summary>
+        /// <remarks>Only completed is a finished subagent or command; stopped or killed did not do its work (row-stopped decision).</remarks>
+        public void EndCall(string toolUseId, string status) => Update<ToolCallEntry>(
+            t => t.ToolUseId == toolUseId,
+            t => t with { State = status == "completed" ? ToolCallState.Done : ToolCallState.Failed });
+
+        private AgentRun Edited(AgentRun run, Action<Editor> edit)
+        {
+            var editor = new Editor(run.Conversation, run.ToolUseId, listedSessionId);
+            edit(editor);
+            _changes.AddRange(editor.Changes);
+            return run with { Conversation = editor.Transcript };
+        }
+
         /// <summary>
         /// Changes the steps of the Agent call <paramref name="parent"/>; nothing changes when the transcript has no such
         /// call or the steps stay the same list.
         /// </summary>
         public void UpdateSteps(string parent, Func<ImmutableList<SubagentStep>, ImmutableList<SubagentStep>> update)
         {
+            if (!IsLead)
+            {
+                return;
+            }
+
             var at = Transcript.Entries.FindLastIndex(e => e is ToolCallEntry t && t.ToolUseId == parent);
             if (at < 0)
             {
@@ -583,27 +815,47 @@ public static class TranscriptReducer
         /// Closes what the turn that just ended left open: its growing text, tool calls whose result never came (an
         /// interrupt), and, when claude itself is gone, its prompts.
         /// </summary>
-        public void Settle(bool processEnded)
+        public void Settle(bool processEnded, DateTimeOffset at)
         {
+            SettleRuns(processEnded, at);
+
             // A turn's end closed what came before it, except a prompt that still waits for an answer.
-            for (var at = Transcript.Entries.Count - 1; at >= 0 && (processEnded || Transcript.Entries[at] is not TurnEndEntry); at--)
+            for (var i = Transcript.Entries.Count - 1; i >= 0 && (processEnded || Transcript.Entries[i] is not TurnEndEntry); i--)
             {
-                switch (Transcript.Entries[at])
+                switch (Transcript.Entries[i])
                 {
                     case AgentMessage { IsComplete: false } text:
-                        Replace(at, text with { IsComplete = true });
+                        Replace(i, text with { IsComplete = true });
                         break;
                     case ToolCallEntry tool when (tool.State == ToolCallState.Running && (processEnded || !tool.Background)) || (processEnded && tool.Steps.Exists(IsRunning)):
                         // A background subagent or command outlives the lead's turn: only the end of claude ends its row and steps.
-                        Replace(at, tool with
+                        Replace(i, tool with
                         {
                             State = tool.State == ToolCallState.Running ? ToolCallState.Failed : tool.State,
                             Steps = processEnded ? tool.Steps.ConvertAll(s => IsRunning(s) ? s with { State = ToolCallState.Failed } : s) : tool.Steps,
                         });
                         break;
                     case PermissionEntry { Outcome: PermissionOutcome.Waiting or PermissionOutcome.Refused } prompt when processEnded:
-                        Replace(at, prompt with { Outcome = PermissionOutcome.Withdrawn });
+                        Replace(i, prompt with { Outcome = PermissionOutcome.Withdrawn });
                         break;
+                }
+            }
+        }
+
+        // Every subagent and command ends with claude; with the lead's turn end those that it waited for, and the ones they
+        // waited for themselves. A run comes after the one that started it.
+        private void SettleRuns(bool processEnded, DateTimeOffset at)
+        {
+            foreach (var run in Transcript.Agents)
+            {
+                if (run.End is null && (processEnded || (!run.IsBackground && Transcript.Agents.Find(r => r.ToolUseId == run.Parent) is null or { End: not null })))
+                {
+                    EndRun(r => r.ToolUseId == run.ToolUseId, AgentRunEnd.Stopped, at);
+                }
+
+                if (processEnded)
+                {
+                    InRun(run.ToolUseId, c => c.Settle(processEnded, at));
                 }
             }
         }
@@ -613,8 +865,12 @@ public static class TranscriptReducer
         private void Replace(int at, TranscriptEntry entry)
         {
             Transcript = Transcript with { Entries = Transcript.Entries.SetItem(at, entry) };
-            _changes.Add(new TranscriptEntryChanged(Transcript.SessionId, entry, false));
+            Changed(entry, added: false);
         }
+
+        private void Changed(TranscriptEntry entry, bool added) => _changes.Add(agentId is null
+            ? new TranscriptEntryChanged(Transcript.SessionId, entry, added)
+            : new AgentEntryChanged(agentId, listedSessionId, entry, added));
     }
 }
 
@@ -713,10 +969,23 @@ public static class WorkspaceSessions
             return null;
         }
 
-        var activity = terminals.Any(s => s.Activity == AgentActivity.Waiting) ? AgentActivity.Waiting
-            : terminals.Any(s => s.Activity == AgentActivity.Running) ? AgentActivity.Running
+        var activities = terminals.Select(s => (Activity: ActivityOf(state, s), s.UpdatedAt)).ToList();
+        var activity = activities.Exists(s => s.Activity == AgentActivity.Waiting) ? AgentActivity.Waiting
+            : activities.Exists(s => s.Activity == AgentActivity.Running) ? AgentActivity.Running
             : AgentActivity.Idle;
-        return new(activity, terminals.Where(s => s.Activity == activity).Max(s => s.UpdatedAt));
+        return new(activity, activities.Where(s => s.Activity == activity).Max(s => s.UpdatedAt));
+    }
+
+    /// <summary>What a listed session is doing: idle once the app stopped it, whatever its state still says (stopped-role-state decision).</summary>
+    public static AgentActivity ActivityOf(HubState state, ListedSession listed) =>
+        StoppedAt(state, listed) is null ? listed.Activity : AgentActivity.Idle;
+
+    /// <summary>When the app stopped the listed session; null when it did not, or when its state was written after that.</summary>
+    public static DateTimeOffset? StoppedAt(HubState state, ListedSession listed)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(listed);
+        return listed.Id is { } id && state.StoppedSessions.TryGetValue(id, out var at) && !(listed.UpdatedAt > at) ? at : null;
     }
 
     /// <summary>
@@ -730,7 +999,7 @@ public static class WorkspaceSessions
         state.Workspaces.FirstOrDefault(w => string.Equals(w.Id, workspaceId, StringComparison.Ordinal)) is { } workspace
         && ActivityOf(state, workspaceId) is not (SessionActivity.Working or SessionActivity.Waiting)
         && (Find(state, workspaceId) is { State: AgentSessionState.Stopped }
-            ? workspace.Sessions?.Where(s => ChatFromElsewhere(state, workspaceId, s) is null).Select(s => s.Activity).DefaultIfEmpty().Max() ?? workspace.Activity
+            ? workspace.Sessions?.Where(s => ChatFromElsewhere(state, workspaceId, s) is null).Select(s => ActivityOf(state, s)).DefaultIfEmpty().Max() ?? workspace.Activity
             : TerminalAgentOf(state, workspace)?.Activity ?? AgentActivity.Idle) != AgentActivity.Idle;
 
     /// <summary>
@@ -812,14 +1081,14 @@ public static class WorkspaceSessions
         ArgumentNullException.ThrowIfNull(workspace);
         return workspace.Sessions is not { } sessions
             ? []
-            : [.. sessions.Where(s => !string.IsNullOrEmpty(s.Id) && IsTerminals(state, workspace.Id, s))
+            : [.. sessions.Where(s => !string.IsNullOrEmpty(s.Id) && IsTerminals(state, workspace.Id, s) && StoppedAt(state, s) is null)
                 .SelectMany(s => state.TerminalSubagents.GetValueOrDefault(s.Id!) ?? [])
                 .OrderBy(r => r.StartedAt ?? DateTimeOffset.MaxValue)];
     }
 
     // Not an id of the app's sessions, or one of them that a terminal resumed (resumed-in-a-terminal). A chat of the app
     // that came here from another workspace is VisitorOf's, also after it went on (visiting-agent-label).
-    private static bool IsTerminals(HubState state, string workspaceId, ListedSession listed) =>
+    internal static bool IsTerminals(HubState state, string workspaceId, ListedSession listed) =>
         string.IsNullOrEmpty(listed.Id)
         || (state.Sessions.FirstOrDefault(s => IsOf(state, s, workspaceId) && IsIdOf(state, s, listed.Id)) is { } own
             ? IsResumedInTerminal(state, own, listed)

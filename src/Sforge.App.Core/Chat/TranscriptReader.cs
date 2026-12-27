@@ -7,7 +7,11 @@ public sealed record TimedEvent(ChatEvent Event, DateTimeOffset At);
 /// What a read of a transcript found. <see cref="IsFromStart"/> is true for the first read, and when the file was written
 /// again: what was read before no longer counts. <see cref="IsCut"/> is true when earlier content was left out.
 /// </summary>
-public sealed record TranscriptPart(IReadOnlyList<TimedEvent> Events, bool IsFromStart, bool IsCut);
+public sealed record TranscriptPart(IReadOnlyList<TimedEvent> Events, bool IsFromStart, bool IsCut)
+{
+    /// <summary>The calls whose subagents have earlier content that was left out.</summary>
+    public IReadOnlyList<string> CutAgents { get; init; } = [];
+}
 
 /// <summary>The conversations that Claude Code keeps of sessions the app did not start.</summary>
 public interface ITranscriptReader

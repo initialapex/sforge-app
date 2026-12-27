@@ -119,6 +119,8 @@ public sealed record HubState(
 
     private static readonly IReadOnlyDictionary<string, Transcript> NoReadTranscripts = new Dictionary<string, Transcript>(StringComparer.OrdinalIgnoreCase);
 
+    private static readonly IReadOnlyDictionary<string, DateTimeOffset> NoStoppedSessions = new Dictionary<string, DateTimeOffset>(StringComparer.OrdinalIgnoreCase);
+
     private static readonly IReadOnlyDictionary<string, RepositorySlice> NoOthers =
         new Dictionary<string, RepositorySlice>(RepositoryPaths.Comparer);
 
@@ -276,6 +278,12 @@ public sealed record HubState(
     /// files were read (role-data decision).
     /// </summary>
     public IReadOnlyDictionary<string, Transcript> ReadTranscripts { get; init; } = NoReadTranscripts;
+
+    /// <summary>
+    /// When the app stopped sessions that it did not start, by their session id. <see cref="WorkspaceSessions.ActivityOf(HubState, ListedSession)"/>
+    /// reads it (stopped-role-state decision).
+    /// </summary>
+    public IReadOnlyDictionary<string, DateTimeOffset> StoppedSessions { get; init; } = NoStoppedSessions;
 }
 
 /// <summary>The running subagents of a session the app did not start were read from its transcript.</summary>
@@ -370,7 +378,7 @@ public sealed class HubChangedEventArgs(HubState state, IReadOnlyList<HubChange>
     /// worktree (link-on-enter) changes what every workspace screen shows.
     /// </summary>
     public bool IsConversationOnly =>
-        Input is ChatEventReceived { Event: not (SubagentsChanged or BackgroundCommandsChanged) } or MessageSent && !Changes.Any(c => c is TurnChanged or AgentSessionChanged);
+        Input is ChatEventReceived { Event: not (SubagentsChanged or BackgroundCommandsChanged) } or MessageSent or TranscriptRead && !Changes.Any(c => c is TurnChanged or AgentSessionChanged);
 
     public HubState State { get; } = state;
 
