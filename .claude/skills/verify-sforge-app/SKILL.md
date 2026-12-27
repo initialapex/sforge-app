@@ -104,6 +104,7 @@ sees only the quick-note windows (`FloatingNoteWindow`): the process still runs.
 | `DetailWaitCard`, `DetailWaitLineButton`, ... | What the agent asks, in the content: see [features/wait-card.md](features/wait-card.md) |
 | `SketchStrip`, `MockupView`, `SketchCanvas`, ... | The 草圖 tab: see [features/sketch.md](features/sketch.md); drawing needs [scripts/mouse-drag.ps1](scripts/mouse-drag.ps1) |
 | `WorkspaceChat-<id>`, `DetailShowChat`, `DetailShowContent` | The conversation in place of the content, and back: see [features/conversation.md](features/conversation.md) |
+| `chat-composer`, `chat-send`, `Attachment...`, `Mention...` | The message box of every conversation: see [features/message-box.md](features/message-box.md) |
 | `ChatStatus` | Only while the page loads (正在連線網頁…) or failed (網頁無法載入：<reason>) |
 | `ChatWebView` | Only while a conversation shows beside the list: the WebView2 hosting `https://sforge-ui.invalid/chat/index.html` |
 | `ChatPageWebView` | The conversation of the Chat page: see [features/chats.md](features/chats.md) |
@@ -219,8 +220,7 @@ data folder under `.sforge/scratch/` is ignored by git.
   pixels) of an open context menu of that process, for spacing checks (titlebar.md).
 - [scripts/hold-clipboard.ps1](scripts/hold-clipboard.ps1): keeps the clipboard open for some seconds, so a copy in the
   app is refused (features/clipboard.md).
-- [scripts/key-probe.ps1](scripts/key-probe.ps1) and [scripts/web-key-probe.ps1](scripts/web-key-probe.ps1): press caret
-  keys in a WPF text box or a page's composer and report the page, the caret and the focus per key
+- [scripts/key-probe.ps1](scripts/key-probe.ps1): presses caret keys in a WPF text box and reports the page, the caret and the focus per key
   ([features/textkeys.md](features/textkeys.md)).
 - [scripts/chat-page.ps1](scripts/chat-page.ps1) `-Port <DevTools port> -Expr <JavaScript>`: evaluates the expression
   in the chat page and prints its value.

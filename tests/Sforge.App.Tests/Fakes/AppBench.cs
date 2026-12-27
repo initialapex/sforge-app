@@ -21,6 +21,7 @@ using Sforge.App.Core.Groups;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Issues;
 using Sforge.App.Core.Localization;
+using Sforge.App.Core.Mentions;
 using Sforge.App.Core.Permissions;
 using Sforge.App.Core.Processes;
 using Sforge.App.Core.Review;
@@ -114,6 +115,12 @@ public sealed class AppBench : IDisposable
     public FakeLinkOpener Links { get; } = new();
 
     public FakeWindowsNotices Windows { get; } = new();
+
+    /// <summary>What Ctrl+V finds.</summary>
+    public FakeClipboardReader Pasting { get; } = new();
+
+    /// <summary>The files that @ finds.</summary>
+    public FakeMentionFiles Mentions { get; } = new();
 
     public List<HeldClaude> Claudes { get; } = [];
 
@@ -686,6 +693,8 @@ public sealed class AppBench : IDisposable
         Put<IFolderPicker>(new FakeFolderPicker());
         Put<ITerminalLauncher>(new FakeTerminalLauncher());
         Put<IClipboardService>(new FakeClipboard());
+        Put<IClipboardReader>(Pasting);
+        Put<IMentionFiles>(Mentions);
         Put<ITrayNotices>(new FakeTrayNotices());
         Put<IWindowsNotices>(Windows);
         Put<IWindowForeground>(new FakeForeground());

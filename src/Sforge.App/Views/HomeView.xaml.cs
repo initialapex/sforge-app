@@ -1,6 +1,4 @@
-using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Threading;
 using Sforge.App.ViewModels;
 
 namespace Sforge.App.Views;
@@ -32,11 +30,5 @@ public partial class HomeView : UserControl
     private void OnBoxFocusRequested(object? sender, EventArgs e) => FocusBox();
 
     // After layout, and after the click on the rail has given its item the focus.
-    private void FocusBox() => Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
-    {
-        if (IsVisible)
-        {
-            NewTaskBox.Focus();
-        }
-    });
+    private void FocusBox() => TaskMessageBox.FocusText();
 }

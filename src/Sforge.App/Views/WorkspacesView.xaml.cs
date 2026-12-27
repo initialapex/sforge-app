@@ -86,11 +86,5 @@ public partial class WorkspacesView : UserControl
     });
 
     // A new task that just started has the keyboard in its message box (after-start).
-    private void OnKeyboardRequested(object? sender, EventArgs e) => Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
-    {
-        if (ChatPage.IsVisible)
-        {
-            ChatPage.FocusPage();
-        }
-    });
+    private void OnKeyboardRequested(object? sender, EventArgs e) => ChatBox.FocusText();
 }

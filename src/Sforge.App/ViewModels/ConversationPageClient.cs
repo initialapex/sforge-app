@@ -1,8 +1,10 @@
+using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Sforge.App.Core.Bridge;
 using Sforge.App.Core.Chat;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Localization;
+using Sforge.App.Core.Mentions;
 using Sforge.App.Core.Permissions;
 using Sforge.App.Core.Theming;
 using Sforge.App.Services;
@@ -12,10 +14,11 @@ namespace Sforge.App.ViewModels;
 /// <summary>
 /// The app side of one chat web page (src/Sforge.App.Web/chat) that shows one conversation of the hub. The page sends
 /// <c>ready</c>, this answers <c>init</c>, the page answers <c>init-ack</c>; from then on the page gets the whole
-/// conversation when the shown one changes, and one message per changed entry or head. What is shown, its head, and
-/// what the page asks of it belong to the subclass: the chat panel or the 對話 page.
+/// conversation when the shown one changes, and one message per changed entry or head. The message box under the page is the
+/// app's own (<see cref="Box"/>). What is shown, its head, its box, and what the page asks of it belong to the subclass: the
+/// chat panel or the 對話 page.
 /// </summary>
-public abstract partial class ConversationPageClient : ObservableObject, IWebPageClient
+public abstract partial class ConversationPageClient : ObservableObject, IWebPageClient, IMessageBoxOwner
 {
     /// <summary>Growing text reaches the page at most this often.</summary>
     private static readonly TimeSpan TextInterval = TimeSpan.FromMilliseconds(50);
@@ -26,6 +29,7 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
     private readonly ILinkOpener? _links;
     private readonly IClipboardService? _clipboard;
     private readonly QuestionDesk? _desk;
+    private readonly SentFiles? _sent;
     private readonly TimeProvider _time;
     private readonly SynchronizationContext? _context = SynchronizationContext.Current;
     private readonly ITimer? _textTimer;
@@ -55,7 +59,7 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
 
     protected ConversationPageClient(
         ThemeService theme, Localizer localizer, ForgeHub? hub, IAgentSessions? sessions, ILinkOpener? links, TimeProvider? time, IConversations? conversations = null,
-        IClipboardService? clipboard = null, QuestionDesk? desk = null)
+        IClipboardService? clipboard = null, QuestionDesk? desk = null, MessageBoxServices? box = null, SentFiles? sent = null)
     {
         ArgumentNullException.ThrowIfNull(localizer);
         _theme = theme;
@@ -66,9 +70,11 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
         _modeChoices = [.. Enum.GetValues<PermissionMode>().Select(m => new PermissionModeChoice(m, ConversationText.ModeName(m, localizer), ConversationText.ModeDetail(m, localizer)))];
         _links = links;
         _clipboard = clipboard;
+        _sent = sent;
         _desk = desk ?? (hub is null || sessions is null || time is null ? null : new QuestionDesk(hub, sessions, time));
         _time = time ?? TimeProvider.System;
         _status = localizer.Get("chatPage.connecting");
+        Box = new MessageBoxViewModel(box ?? MessageBoxServices.TextOnly(localizer), this);
         if (hub is not null && time is not null)
         {
             _textTimer = time.CreateTimer(_ => OnContext(SendHeldText), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
@@ -85,6 +91,26 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
     /// <summary>True while the page is there and answers; the view shows <see cref="Status"/> otherwise.</summary>
     [ObservableProperty]
     private bool _isConnected;
+
+    /// <summary>The message box of the shown conversation.</summary>
+    public MessageBoxViewModel Box { get; }
+
+    /// <summary>False where there is nothing to write to: nothing is shown, or a conversation that can only be read.</summary>
+    [ObservableProperty]
+    private bool _hasBox;
+
+    /// <summary>The keyboard belongs in the message box.</summary>
+    public event EventHandler? KeyboardRequested;
+
+    IReadOnlyList<MentionRepository> IMessageBoxOwner.Repositories => Hub is null ? [] : RepositoriesOf(Hub.State);
+
+    bool IMessageBoxOwner.NeedsText => false;
+
+    bool IMessageBoxOwner.NamesRepositories => false;
+
+    string? IMessageBoxOwner.AgentFolder =>
+        Hub?.State.Sessions.FirstOrDefault(s => s.SessionId == ShownSession(Hub.State))?.WorkingDirectory
+        ?? (((IMessageBoxOwner)this).Repositories is [var own, ..] ? own.Folder : null);
 
     protected Localizer Localizer { get; }
 
@@ -117,17 +143,48 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
     /// <summary>The head of the shown conversation.</summary>
     protected abstract HeaderView Header(HubState state);
 
-    /// <summary>A message of the page that is about the shown conversation: a send, 停止, and the like.</summary>
+    /// <summary>The message box of the shown conversation; null when it has none.</summary>
+    internal abstract BoxView? BoxOf(HubState state);
+
+    /// <summary>The session of the shown conversation; null when it has none yet.</summary>
+    protected abstract Guid? ShownSession(HubState state);
+
+    /// <summary>What @ searches in the shown conversation.</summary>
+    protected abstract IReadOnlyList<MentionRepository> RepositoriesOf(HubState state);
+
+    /// <summary>Sends the box's message to the conversation of the key.</summary>
+    public abstract Task<MessageSendResult> SendAsync(string key, string message, bool isConfirmed);
+
+    /// <summary>A message of the page that is about the shown conversation: 停止, 再試一次, and the like.</summary>
     protected abstract void Receive(BridgeMessage message);
 
     /// <summary>
     /// The key of a workspace's conversation while a group is open. Its repositories may have workspaces of one id, and
-    /// the page keeps unsent text and names what it sends by the key, so the repository is part of it.
+    /// the box keeps unsent text and the page names what it asks by the key, so the repository is part of it.
     /// </summary>
     protected static string? InGroup(HubState state, string? key)
     {
         ArgumentNullException.ThrowIfNull(state);
         return key is not null && state.Others.Count > 0 ? key + "@" + state.RepositoryPath : null;
+    }
+
+    /// <summary>Shows the box of the conversation as the hub is now; unsent text and attachments stay with their conversation.</summary>
+    protected void ShowBox(HubState state)
+    {
+        var view = BoxOf(state);
+        HasBox = view is not null;
+        if (view is null)
+        {
+            return;
+        }
+
+        Box.Show(view.Key, view.Prefill);
+        Box.Placeholder = view.Placeholder;
+        Box.ButtonText = view.ButtonText;
+        Box.Hint = view.Hint;
+        Box.Warning = view.Warning;
+        Box.Mode = view.Mode;
+        Box.IsEnabled = view.IsEnabled;
     }
 
     /// <summary>Sends what the page shows from the start: the head and every entry of the shown conversation.</summary>
@@ -143,7 +200,8 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
         _transcript = TranscriptOf(state);
         _cancelled = state.CancelledQuestions;
         _header = Header(state);
-        Post(new ConversationMessage(_header, [.. (_transcript?.Entries ?? []).Select(e => ConversationText.Entry(e, Localizer, state))]));
+        ShowBox(state);
+        Post(new ConversationMessage(_header, EntriesOf(_transcript, state)));
     }
 
     /// <summary>
@@ -152,16 +210,24 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
     /// </summary>
     protected void ReleaseCountdown() => HoldCountdown(null);
 
-    /// <summary>Scrolls the page to and focuses <paramref name="focus"/>, once it is connected.</summary>
+    /// <summary>Scrolls the page to and focuses <paramref name="focus"/>, once it is connected; the message box is the app's.</summary>
     protected void RequestFocus(ChatFocus focus)
     {
+        if (focus == ChatFocus.Composer)
+        {
+            _waitingFocus = ChatFocus.None;
+            KeyboardRequested?.Invoke(this, EventArgs.Empty);
+            return;
+        }
+
         _waitingFocus = focus;
         SendFocus();
     }
 
-    /// <summary>Sends the head again when it changed.</summary>
+    /// <summary>Shows the box again, and sends the head again when it changed.</summary>
     protected void SendHeader(HubState state)
     {
+        ShowBox(state);
         var header = Header(state);
         if (header != _header)
         {
@@ -248,8 +314,25 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
             case AskHoldMessage:
                 // A late one of a countdown that was let go already.
                 break;
+            case FocusBoxMessage:
+                RequestFocus(ChatFocus.Composer);
+                break;
             case OpenLinkMessage link:
                 _links?.Open(link.Url);
+                break;
+            case OpenSentMessage open when SentPart.Parse(open.Part) is { } part && PathOf(part) is { } path:
+                if (part.Kind == SentPartKind.Attachment)
+                {
+                    _sent?.Open(path);
+                }
+                else
+                {
+                    _sent?.Show(path);
+                }
+
+                break;
+            case OpenSentMessage:
+                // Of a conversation that is not shown any more.
                 break;
             case CopyMessage copy:
                 Post(new CopyResultMessage(copy.Id, _clipboard?.TrySetText(copy.Text) ?? false));
@@ -319,16 +402,17 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
     }
 
     /// <summary>
-    /// A mode picked in the menu (mode-switch, default-source): it becomes the default, and a running claude of
-    /// <paramref name="sessionId"/> switches to it. Picking the mode it runs in sends nothing.
+    /// A mode picked in the menu (mode-switch, default-source): it becomes the default, and a running claude of the shown
+    /// conversation switches to it. Picking the mode it runs in sends nothing.
     /// </summary>
-    protected void PickMode(Guid? sessionId, PermissionMode mode)
+    public void PickMode(PermissionMode mode)
     {
-        if (_conversations is null)
+        if (_conversations is null || Hub is null || !HasBox)
         {
             return;
         }
 
+        var sessionId = ShownSession(Hub.State);
         var running = sessionId is { } id ? _conversations.PermissionModeOf(id) : null;
         if (running is not null && _modeSwitches.TryGetValue(sessionId!.Value, out var pending) && pending.Error is null)
         {
@@ -356,10 +440,11 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
         }
     }
 
-    /// <summary>再試一次: the switch of <paramref name="sessionId"/> that failed is sent again.</summary>
-    protected void RetryMode(Guid? sessionId)
+    /// <summary>再試一次: the shown conversation's switch that failed is sent again.</summary>
+    public void RetryMode()
     {
-        if (sessionId is { } id
+        if (Hub is not null
+            && ShownSession(Hub.State) is { } id
             && _conversations?.PermissionModeOf(id) is not null
             && _modeSwitches.TryGetValue(id, out var failed)
             && failed.Error is not null)
@@ -542,7 +627,45 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
             SendText(held);
         }
 
-        Post(new EntryMessage(ConversationText.Entry(entry, Localizer, state)));
+        Post(new EntryMessage(EntryOf(entry, state)));
+    }
+
+    private List<EntryView> EntriesOf(Transcript? transcript, HubState state)
+    {
+        var repositories = RepositoriesOf(state);
+        return [.. (transcript?.Entries ?? []).Select(e => ConversationText.Entry(e, Localizer, state, transcript!.SessionId, repositories))];
+    }
+
+    private EntryView EntryOf(TranscriptEntry entry, HubState state) =>
+        ConversationText.Entry(entry, Localizer, state, _transcript?.SessionId ?? default, RepositoriesOf(state));
+
+    /// <summary>The picture of a sent message that the page shows; no other file, whatever the message says.</summary>
+    public string? PictureOf(string part)
+    {
+        ArgumentNullException.ThrowIfNull(part);
+        return SentPart.Parse(part) is { Kind: SentPartKind.Attachment } sent && PathOf(sent) is { } path && SentMessage.IsPicture(path) ? path : null;
+    }
+
+    // The page names an entry of the shown conversation and a place in it; the path comes from the app's own transcript.
+    private string? PathOf(SentPart part)
+    {
+        if (Hub is null || _transcript is not { } transcript || transcript.SessionId != part.SessionId
+            || transcript.Entries.FirstOrDefault(e => e.Id == part.Entry) is not DeveloperMessage message)
+        {
+            return null;
+        }
+
+        var sent = SentMessage.Of(message.Text, []);
+        if (part.Kind == SentPartKind.Attachment)
+        {
+            return sent.Attachments.ElementAtOrDefault(part.Index)?.Path;
+        }
+
+        // A marked file of the agent's own repository is written relative to where the agent works.
+        return sent.Mentions.ElementAtOrDefault(part.Index)?.Path is not { } path ? null
+            : Path.IsPathFullyQualified(path) ? path
+            : ((IMessageBoxOwner)this).AgentFolder is { } folder ? Path.GetFullPath(path, folder)
+            : null;
     }
 
     private void SendText(AgentMessage text)
@@ -550,7 +673,7 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
         _heldText = null;
         _textJustSent = true;
         _textTimer?.Change(TextInterval, Timeout.InfiniteTimeSpan);
-        Post(new EntryMessage(ConversationText.Entry(text, Localizer, Hub!.State)));
+        Post(new EntryMessage(EntryOf(text, Hub!.State)));
     }
 
     private void SendHeldText()
@@ -575,3 +698,18 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
         }
     }
 }
+
+/// <summary>
+/// The message box of the shown conversation: <paramref name="Prefill"/> is the text it starts with (start-message),
+/// <paramref name="Warning"/> shows above it (terminal-also-running), and <paramref name="Mode"/> is the permission mode button
+/// at its bottom left (gui-design).
+/// </summary>
+internal sealed record BoxView(
+    string Key,
+    bool IsEnabled,
+    string Placeholder,
+    string ButtonText,
+    string Hint,
+    string Prefill = "",
+    string? Warning = null,
+    PermissionModeView? Mode = null);

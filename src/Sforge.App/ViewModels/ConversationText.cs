@@ -1,8 +1,11 @@
+using System.IO;
 using System.Text.Json;
 using Sforge.App.Core.Bridge;
 using Sforge.App.Core.Chat;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Localization;
+using Sforge.App.Core.Mentions;
+using Sforge.App.Core.Messages;
 using Sforge.App.Core.Permissions;
 
 namespace Sforge.App.ViewModels;
@@ -19,10 +22,11 @@ internal static class ConversationText
     internal static bool IsStartFailure(int exitCode, string? output) => exitCode == CouldNotStart && !string.IsNullOrWhiteSpace(output);
 
     /// <param name="state">Has the begun answers of a question that waits.</param>
-    public static EntryView Entry(TranscriptEntry entry, Localizer localizer, HubState state) => entry switch
+    /// <param name="sessionId">Whose entry it is.</param>
+    /// <param name="repositories">What the marked files of a message are named by, the agent's own repository first.</param>
+    public static EntryView Entry(TranscriptEntry entry, Localizer localizer, HubState state, Guid sessionId, IReadOnlyList<MentionRepository> repositories) => entry switch
     {
-        // first-message-request-only: the forge command and instruction ahead of a new task's request are for the agent.
-        DeveloperMessage message => new(entry.Id, EntryKind.Me, NewTaskPrompt.RequestOf(message.Text)),
+        DeveloperMessage message => Sent(message, SentMessage.Of(message.Text, repositories), localizer, sessionId),
         AgentMessage message => new(entry.Id, EntryKind.Agent, message.Text),
         ToolCallEntry tool => Tool(tool, localizer),
         PermissionEntry { Ask.Questions: { } questions } asked => Asked(asked, questions, localizer, state),
@@ -38,6 +42,26 @@ internal static class ConversationText
         SessionFailedEntry failed => Failed(failed, localizer),
         _ => throw new ArgumentException($"The conversation does not know the entry {entry.GetType().Name}.", nameof(entry)),
     };
+
+    private static EntryView Sent(DeveloperMessage message, SentMessage sent, Localizer localizer, Guid sessionId) => new(message.Id, EntryKind.Me, sent.Text)
+    {
+        Whole = sent.Whole == sent.Text ? null : sent.Whole,
+        Mentions = sent.Mentions.Count == 0 ? null : [.. sent.Mentions.Select((m, i) => new SentMentionView(m.Start, m.Length, new SentPart(sessionId, message.Id, SentPartKind.Mention, i).ToString()))],
+        Attachments = sent.Attachments.Count == 0 ? null : [.. sent.Attachments.Select((a, i) => new SentAttachmentView(
+            new SentPart(sessionId, message.Id, SentPartKind.Attachment, i).ToString(),
+            SentMessage.NameOf(sent.Attachments, i, localizer),
+            FolderOf(a.Path),
+            a.Kind == AttachmentKind.Image ? localizer.Format("chat.attachment.open", SentMessage.NameOf(sent.Attachments, i, localizer)) : localizer.Format("chat.attachment.show", a.Path),
+            IsPicture: a.Kind == AttachmentKind.Image,
+            IsMissing: a.Kind == AttachmentKind.Image && !File.Exists(a.Path)))],
+    };
+
+    // …\sforge-app\docs of C:\Work\sforge-app\docs\palette.md.
+    private static string FolderOf(string path)
+    {
+        var folders = (Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(path)) ?? path).Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries);
+        return folders.Length <= 2 ? string.Join(Path.DirectorySeparatorChar, folders) : "…" + Path.DirectorySeparatorChar + string.Join(Path.DirectorySeparatorChar, folders[^2..]);
+    }
 
     /// <summary>
     /// The card of a prompt; <paramref name="isRefused"/> once the developer's answer came too late (refused-permission):

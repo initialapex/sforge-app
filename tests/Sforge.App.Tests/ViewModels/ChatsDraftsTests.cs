@@ -59,12 +59,12 @@ public sealed class ChatsDraftsTests : IDisposable
         _h.Hub.Apply(new MessageSent(id, text, at));
     }
 
-    // 新對話, then the page tells the app what the prompt of the shown draft holds.
+    // 新對話, then the developer types in its box.
     private string NewDraft(ChatsViewModel chats, string text)
     {
         chats.NewChatCommand.Execute(null);
         var key = Header.Conversation!;
-        _web.Receive(new DraftMessage(text, key));
+        chats.Page!.Box.Write(text);
         return key;
     }
 
@@ -152,8 +152,7 @@ public sealed class ChatsDraftsTests : IDisposable
         var a = NewDraft(chats, "a");
         var b = NewDraft(chats, "b");
 
-        _web.Receive(new DraftMessage("b2", b));
-        _web.Receive(new DraftMessage("stale", a));
+        chats.Page!.Box.Write("b2");
 
         Assert.Equal(("a", "b2"), (Draft(chats, a).Title, Draft(chats, b).Title));
         Assert.Equal("b2", chats.DraftText);
@@ -167,7 +166,7 @@ public sealed class ChatsDraftsTests : IDisposable
         var chats = Create();
         var a = NewDraft(chats, "a");
         var b = NewDraft(chats, "b");
-        _web.Receive(new DraftMessage(string.Empty, b));
+        chats.Page!.Box.Write(string.Empty);
 
         chats.Selected = Assert.Single(chats.Rows, r => r.Key == Key(C1));
 
@@ -250,12 +249,12 @@ public sealed class ChatsDraftsTests : IDisposable
         var second = NewDraft(chats, "second q");
         _h.Conversations.NextChatIds.Enqueue(C1);
 
-        _web.Receive(new SendMessage(null, "second q", false, second));
+        chats.Page!.Box.SendCommand.Execute(null);
         await Task.Yield();
         OpenChat(C1, "second q", 0);
 
         Assert.Equal(["second q"], _h.Conversations.StartedChats);
-        Assert.Contains(new SendResultMessage(null, true, second), _web.Posted);
+        Assert.False(chats.Page.Box.HasDraft(second));
         Assert.DoesNotContain(chats.Rows, r => r.Key == second);
         Assert.Equal("first q", Draft(chats, first).Title);
         Assert.Equal(Key(C1), chats.Selected?.Key);

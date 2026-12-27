@@ -19,18 +19,18 @@ public sealed class ChatPanelSendTests : IDisposable
     {
         _h.Open(SA, A);
         _h.Panel.Show(A);
-        Assert.Equal("給 lead 的訊息", _h.Header.Composer!.Placeholder);
-        Assert.Equal("送出", _h.Header.Composer.ButtonText);
-        Assert.Null(_h.Header.Composer.Prefill);
+        Assert.Equal("給 lead 的訊息", _h.Panel.Box.Placeholder);
+        Assert.Equal("送出", _h.Panel.Box.ButtonText);
+        Assert.Empty(_h.Panel.Box.Text);
 
         _h.Say(SA, "one");
 
         Assert.Equal("執行中", _h.Header.StateText);
-        Assert.True(_h.Header.Composer!.IsEnabled);
-        Assert.Equal("agent 正在工作，訊息會在它這一步做完後送到", _h.Header.Composer.Placeholder);
+        Assert.True(_h.Panel.Box.IsEnabled);
+        Assert.Equal("agent 正在工作，訊息會在它這一步做完後送到", _h.Panel.Box.Placeholder);
         Assert.Equal((EntryKind.Me, "one"), (Assert.Single(_h.Entries).Kind, _h.Entries[0].Text));
 
-        _h.Page.Receive(new SendMessage(A, "two"));
+        _h.Panel.Box.Send("two");
         Assert.Equal([(A, "two")], _h.Conversations.Sent);
     }
 
@@ -44,11 +44,11 @@ public sealed class ChatPanelSendTests : IDisposable
         _h.List(Ws(A, "量測匯出", AgentActivity.Waiting));
         _h.Panel.Show(A);
 
-        _h.Page.Receive(new SendMessage(A, "two"));
+        _h.Panel.Box.Send("two");
 
         // The app has a session here: the list's state is its own, not a terminal's.
         Assert.Equal([(A, "two")], _h.Conversations.Sent);
-        Assert.Empty(_h.Page.Posted.OfType<ConfirmStartMessage>());
+        Assert.Null(_h.Panel.Box.Question);
     }
 
     [Fact]

@@ -123,11 +123,11 @@ public sealed class EndedWorkspaceScreensTests : IDisposable
         Assert.Equal(RightSideKind.None, _right.Kind);
         Assert.Equal("to a", Assert.Single(_h.Entries).Text);
         Assert.Contains("已經結束", _h.Header.Notice, StringComparison.Ordinal);
-        Assert.False(_h.Header.Composer!.IsEnabled);
+        Assert.False(_h.Panel.Box.IsEnabled);
 
         _h.Panel.Show(B);
         Assert.Equal("to b", Assert.Single(_h.Entries).Text);
-        Assert.Equal((B, true), (_h.Header.WorkspaceId, _h.Header.Composer!.IsEnabled));
+        Assert.Equal((B, true), (_h.Header.WorkspaceId, _h.Panel.Box.IsEnabled));
     }
 
     [Fact]

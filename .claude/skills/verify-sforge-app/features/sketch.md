@@ -99,8 +99,8 @@ Push-Location $ws; & $cli phase set spec; Pop-Location
 # and .sforge\review-stop-answers.json: { "answers": [ { "stopId": "mockup-v1", "state": "feedback", "sketch": 1 } ] }
 ```
 
-An app session: `SketchStartSession`, then set the chat composer to a harmless prompt ("Reply with the single word OK
-and do nothing else.") and send it with `scripts/chat-page.ps1` (conversation.md shows the expression); confirm
+An app session: `SketchStartSession`, then set `chat-composer` to a harmless prompt ("Reply with the single word OK
+and do nothing else.") and click `chat-send` ([message-box.md](message-box.md)); confirm
 `chat-confirm-yes` if the fixture's terminal session triggers the warning. Remove the workspace at the end with
 `sforge abandon <id> --yes --reason verify`.
 

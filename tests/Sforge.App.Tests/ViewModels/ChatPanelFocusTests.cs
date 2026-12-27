@@ -20,7 +20,7 @@ public sealed class ChatPanelFocusTests : IDisposable
         Assert.Null(_h.Panel.WorkspaceId);
         Assert.Null(_h.Header.WorkspaceId);
         Assert.Equal("打開一個工作區就會在這裡看到它的 agent 對話", _h.Header.Notice);
-        Assert.Null(_h.Header.Composer);
+        Assert.False(_h.Panel.HasBox);
         Assert.Empty(_h.Entries);
     }
 
@@ -86,13 +86,13 @@ public sealed class ChatPanelFocusTests : IDisposable
 
         Assert.Equal("設定視窗", _h.Header.Title);
         Assert.Equal("這個工作區已經結束（不在 sforge list 裡）", _h.Header.Notice);
-        Assert.False(_h.Header.Composer!.IsEnabled);
+        Assert.False(_h.Panel.Box.IsEnabled);
         Assert.Equal("to b", Assert.Single(_h.Entries).Text);
-        _h.Page.Receive(new SendMessage(B, "late"));
+        _h.Panel.Box.Send("late");
         Assert.Empty(_h.Conversations.Sent);
 
         _h.Panel.Show(A);
         Assert.Equal("量測匯出", _h.Header.Title);
-        Assert.True(_h.Header.Composer!.IsEnabled);
+        Assert.True(_h.Panel.Box.IsEnabled);
     }
 }

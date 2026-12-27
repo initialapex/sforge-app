@@ -658,7 +658,7 @@ public partial class WorkspacesViewModel : ObservableObject
             _ when row.IsWaiting => new WaitingChatRowViewModel(row.SessionId!.Value)
             {
                 Key = key,
-                Title = ChatsViewModel.TitleOf(state, state.Sessions.First(s => s.SessionId == row.SessionId)),
+                Title = ChatsViewModel.TitleOf(state, state.Sessions.First(s => s.SessionId == row.SessionId), _localizer),
                 Target = target,
                 ChatTarget = target,
             },
@@ -722,7 +722,7 @@ public partial class WorkspacesViewModel : ObservableObject
         return new PendingRowViewModel(session.SessionId, request)
         {
             Key = key,
-            Title = FirstLine(request) ?? session.Name,
+            Title = ChatsViewModel.TitleOf(state, session, _localizer),
             Target = target,
             ChatTarget = target,
             ReasonText = _localizer.Get("workspaces.pending.creating"),
@@ -748,12 +748,6 @@ public partial class WorkspacesViewModel : ObservableObject
             : age < TimeSpan.FromHours(1) ? _localizer.Format("workspaces.pending.sentMinutes", (int)age.TotalMinutes)
             : age < TimeSpan.FromDays(1) ? _localizer.Format("workspaces.pending.sentHours", (int)age.TotalHours)
             : _localizer.Format("workspaces.pending.sentDays", (int)age.TotalDays);
-    }
-
-    private static string? FirstLine(string text)
-    {
-        var line = text.Split('\n', 2)[0].Trim();
-        return line.Length == 0 ? null : line;
     }
 
     private string Ago(DateTimeOffset at) => Ago(_localizer, _time, at);

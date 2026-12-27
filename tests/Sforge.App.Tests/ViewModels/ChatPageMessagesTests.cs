@@ -153,21 +153,20 @@ public sealed class ChatPageMessagesTests
 
     [Fact]
     [Trait("AC", "chat.messages")]
-    public void PageMessages_HaveTheAgreedWireNames_AndBadOnesAreDropped()
+    public async Task PageMessages_HaveTheAgreedWireNames_AndBadOnesAreDropped()
     {
-        Assert.Equal(new SendMessage("w", "hi", true), BridgeSerializer.Parse("""{"type":"send","workspaceId":"w","text":"hi","confirmed":true}"""));
         Assert.Equal(new StopTurnMessage("w"), BridgeSerializer.Parse("""{"type":"stop","workspaceId":"w"}"""));
         Assert.Equal(new AnswerMessage("p", false, "no"), BridgeSerializer.Parse("""{"type":"answer","requestId":"p","allow":false,"reason":"no"}"""));
         Assert.Equal(new OpenLinkMessage("https://x.y"), BridgeSerializer.Parse("""{"type":"open-link","url":"https://x.y"}"""));
-        Assert.Null(BridgeSerializer.Parse("""{"type":"send","workspaceId":"w"}"""));
+        Assert.Null(BridgeSerializer.Parse("""{"type":"open-link"}"""));
         Assert.Null(BridgeSerializer.Parse("""{"type":"no-such-message"}"""));
 
         // A message for a workspace that is not shown, or of a kind only the app sends, does nothing.
         using var h = ShowingA();
-        h.Page.Receive(new SendMessage(B, "not shown"));
+        await h.Panel.SendAsync(B, "not shown", isConfirmed: false);
         h.Page.Receive(new FocusMessage(ChatFocus.End));
         Assert.Empty(h.Conversations.Sent);
-        h.Page.Receive(new SendMessage(A, "shown"));
+        h.Panel.Box.Send("shown");
         Assert.Equal([(A, "shown")], h.Conversations.Sent);
     }
 

@@ -9,7 +9,7 @@ namespace Sforge.App.Views;
 
 /// <summary>
 /// The 對話 page. View concerns only: the keys of the list (Delete asks, Esc cancels), Ctrl+F, and the focus that
-/// follows them (刪除 of a row's question, the new-chat prompt in the web page). The main window keeps one instance
+/// follows them (刪除 of a row's question, the message box). The main window keeps one instance
 /// and hides it on other pages, so the web page in the middle is never reloaded.
 /// </summary>
 public partial class ChatsView : UserControl
@@ -36,6 +36,7 @@ public partial class ChatsView : UserControl
         if (_chats is not null)
         {
             _chats.PropertyChanged -= OnChatsChanged;
+            _chats.Page?.KeyboardRequested -= OnKeyboardRequested;
         }
 
         // DataContextChanged and Loaded may both follow the same page: the old subscription is gone first.
@@ -43,6 +44,7 @@ public partial class ChatsView : UserControl
         if (_chats is not null)
         {
             _chats.PropertyChanged += OnChatsChanged;
+            _chats.Page?.KeyboardRequested += OnKeyboardRequested;
         }
     }
 
@@ -54,12 +56,18 @@ public partial class ChatsView : UserControl
         }
     }
 
-    // The draft's prompt is in the web page: the keyboard goes there (the page focuses its box itself).
+    private void OnKeyboardRequested(object? sender, EventArgs e)
+    {
+        // Only the one in sight takes it.
+        NewChatBox.FocusText();
+        ChatBox.FocusText();
+    }
+
     private void FocusPromptOfDraft()
     {
         if (IsLoaded && IsVisible && _chats?.Selected is { IsDraft: true })
         {
-            Dispatcher.BeginInvoke(DispatcherPriority.Input, PageView.FocusPage);
+            NewChatBox.FocusText();
         }
     }
 

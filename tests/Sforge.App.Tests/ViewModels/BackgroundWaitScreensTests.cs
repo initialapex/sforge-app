@@ -74,7 +74,7 @@ public sealed class BackgroundWaitScreensTests : IDisposable
         _h.Panel.Show(A);
 
         Assert.Equal(("執行中", expected), (_h.Header.StateText, _h.Header.TypingText));
-        Assert.True(_h.Header.Composer!.IsEnabled);
+        Assert.True(_h.Panel.Box.IsEnabled);
         Assert.False(_h.Header.CanStop);
     }
 

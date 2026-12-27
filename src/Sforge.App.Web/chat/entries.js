@@ -10,6 +10,8 @@ import { renderInto } from './markdown.js';
 /** @typedef {import('../shared/bridge.js').EntryView} EntryView */
 /** @typedef {import('../shared/bridge.js').PermissionView} PermissionView */
 /** @typedef {import('../shared/bridge.js').AskView} AskView */
+/** @typedef {import('../shared/bridge.js').SentMentionView} SentMentionView */
+/** @typedef {import('../shared/bridge.js').SentAttachmentView} SentAttachmentView */
 /**
  * An entry's element. `focus` puts the focus where reading the card starts; `arrive` says that the card appeared or moved
  * by itself (arrival.js); `dispose` is for what goes on without the element.
@@ -68,11 +70,16 @@ function me(first) {
   toggle.setAttribute('aria-controls', text.id);
   const more = create('div', { class: 'more' }, size, toggle);
   const copy = createCopyButton(`me-copy-${first.id}`);
-  const element = create('div', { class: 'ev-me' }, copy, text, more);
+  const sent = create('div', { class: 'sent' });
+  const element = create('div', { class: 'ev-me' }, copy, text, more, sent);
 
   let full = '';
+  let whole = '';
+  /** @type {SentMentionView[]} */
+  let mentions = [];
   /** @type {string[]} Code points, so a cut never splits a character. */
   let chars = [];
+  let isShown = false;
   let isLong = false;
   let isExpanded = false;
   // The width of the stream the last measure saw; a change of the message's own size alone does not measure again.
@@ -89,7 +96,7 @@ function me(first) {
     }
     measuredWidth = width;
     element.classList.remove('collapsed');
-    setText(text, full);
+    showMessage(full);
     const style = getComputedStyle(text);
     const lineHeight = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.6;
     const lines = Math.round(text.getBoundingClientRect().height / lineHeight);
@@ -97,18 +104,46 @@ function me(first) {
     show();
   }
 
+  /**
+   * Writes the start of the message with its marked files as buttons; a mark that the cut splits stays text.
+   * @param {string} shown
+   * @param {string} [end]
+   */
+  function showMessage(shown, end = '') {
+    if (text.textContent === shown + end) {
+      return;
+    }
+    const nodes = [];
+    let at = 0;
+    for (const [index, { start, length, part }] of mentions.entries()) {
+      if (start + length > shown.length) {
+        break;
+      }
+      const mark = createButton(shown.slice(start, start + length), `me-mention-${first.id}-${index + 1}`, () => send({ type: 'open-sent', part }), 'mark');
+      mark.title = t('chat.mention.show');
+      nodes.push(shown.slice(at, start), mark);
+      at = start + length;
+    }
+    text.replaceChildren(...nodes, shown.slice(at) + end);
+  }
+
   function show() {
     const isCollapsed = isLong && !isExpanded;
     element.classList.toggle('collapsed', isCollapsed);
-    setText(text, isCollapsed && chars.length > MAX_CHARS ? `${chars.slice(0, MAX_CHARS).join('')}…` : full);
+    if (isCollapsed && chars.length > MAX_CHARS) {
+      const cut = chars.slice(0, MAX_CHARS).join('');
+      showMessage(cut, '…');
+    } else {
+      showMessage(full);
+    }
     more.hidden = !isLong;
     size.hidden = !isCollapsed;
     const count = chars.length.toLocaleString();
     setText(size, t('chat.me.chars', count));
     if (isLong) {
-      setCopy(copy, full, 'wholeMessage', count);
+      setCopy(copy, whole, 'wholeMessage', count);
     } else {
-      setCopy(copy, full, 'message');
+      setCopy(copy, whole, 'message');
     }
     setText(toggle, t(isExpanded ? 'chat.me.collapse' : 'chat.me.showAll'));
     toggle.ariaExpanded = String(isExpanded);
@@ -139,10 +174,17 @@ function me(first) {
   return {
     element,
     update(view) {
-      if (view.text === full) {
+      // The first call may bring no text: a message can be attachments only.
+      if (isShown && view.text === full) {
         return;
       }
+      isShown = true;
       full = view.text;
+      whole = view.whole ?? full;
+      mentions = view.mentions ?? [];
+      text.hidden = full === '';
+      sent.replaceChildren(...(view.attachments ?? []).map((a, i) => createAttachment(a, `me-attachment-${first.id}-${i + 1}`)));
+      sent.hidden = !view.attachments;
       chars = Array.from(full);
       // Until it is laid out only the character rule is known; the observer measures the lines then.
       isLong = chars.length > MAX_CHARS;
@@ -150,6 +192,31 @@ function me(first) {
       measure(true);
     },
   };
+}
+
+/**
+ * What was attached to a sent message: a small picture, which a click opens, or a name, which a click shows in File Explorer.
+ * @param {SentAttachmentView} view
+ * @param {string} dataId
+ * @returns {HTMLElement}
+ */
+function createAttachment({ part, name, folder, tip, isPicture, isMissing }, dataId) {
+  const gone = () => create('span', { class: 'shot gone', text: t('chat.attachment.gone'), dataId });
+  if (isMissing) {
+    return gone();
+  }
+  const button = createButton('', dataId, () => send({ type: 'open-sent', part }), isPicture ? 'shot' : 'fchip');
+  button.title = tip;
+  if (isPicture) {
+    const picture = create('img');
+    picture.alt = tip;
+    picture.src = `/sent/${part}`;
+    picture.addEventListener('error', () => button.replaceWith(gone()));
+    button.append(picture);
+  } else {
+    button.append(create('span', { text: name }), create('small', { text: folder }));
+  }
+  return button;
 }
 
 /**

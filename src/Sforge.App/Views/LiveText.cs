@@ -40,7 +40,12 @@ public static class LiveText
         {
             // After layout: the text has no place in the UI Automation tree before it is shown.
             block.Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
-                UIElementAutomationPeer.CreatePeerForElement(block)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged));
+            {
+                if (block.IsVisible)
+                {
+                    UIElementAutomationPeer.CreatePeerForElement(block)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+                }
+            });
         }
     }
 }

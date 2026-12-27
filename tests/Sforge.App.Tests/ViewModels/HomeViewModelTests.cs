@@ -68,7 +68,6 @@ public sealed class HomeViewModelTests : IDisposable
         await page.StartNewTaskCommand.ExecuteAsync(null);
 
         Assert.Equal((1, _h.Claudes[0].SessionId), (asked, _h.Right.Address?.SessionId));
-        Assert.Equal(new FocusMessage(ChatFocus.Composer), _h.Page.Posted[^1]);
 
         // Any other way to a chat leaves the keyboard where it is.
         _h.Panel.ShowSession(_h.Claudes[0].SessionId);

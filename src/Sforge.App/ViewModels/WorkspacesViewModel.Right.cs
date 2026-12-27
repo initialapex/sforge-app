@@ -199,7 +199,7 @@ public partial class WorkspacesViewModel
         }
         else if (state.Sessions.FirstOrDefault(s => s.SessionId == address.SessionId) is { } session)
         {
-            ChatTitle = ChatsViewModel.TitleOf(state, session);
+            ChatTitle = ChatsViewModel.TitleOf(state, session, _localizer);
             var row = session is { IsNewTask: true, HiddenFromPending: false } ? WorkRows.Of(state).FirstOrDefault(r => r.SessionId == session.SessionId) : null;
             var hasFailed = row?.Activity == SessionActivity.Failed;
             ChatSubText = Join(repository, _localizer.Get(row is null ? "workspaces.chat.alone" : hasFailed ? "workspaces.chat.taskFailed" : "workspaces.chat.task"));

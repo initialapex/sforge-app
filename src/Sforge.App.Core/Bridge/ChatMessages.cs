@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Serialization;
 using Sforge.App.Core.Chat;
 
@@ -142,6 +143,49 @@ public sealed record EntryView(
 
     /// <summary>沒有留下任何輸出。 for a session that ended without one (empty-stderr); null otherwise.</summary>
     public string? NoOutputText { get; init; }
+
+    /// <summary>The developer's message as it was sent, for its copy button, when <see cref="Text"/> shows less or shorter.</summary>
+    public string? Whole { get; init; }
+
+    /// <summary>The marked files inside <see cref="Text"/>, in order; null without one.</summary>
+    public IReadOnlyList<SentMentionView>? Mentions { get; init; }
+
+    /// <summary>What was attached to the developer's message; null without one.</summary>
+    public IReadOnlyList<SentAttachmentView>? Attachments { get; init; }
+}
+
+/// <summary>A marked file in a sent message; <see cref="Part"/> names it to the app, for the page never has a path to open.</summary>
+public sealed record SentMentionView(int Start, int Length, string Part);
+
+/// <summary>
+/// An attachment of a sent message; the page gets a picture from <see cref="WebPages.SentPath"/> and its <see cref="Part"/>.
+/// <see cref="Folder"/> and <see cref="Tip"/> are only shown.
+/// </summary>
+public sealed record SentAttachmentView(string Part, string Name, string Folder, string Tip, bool IsPicture, bool IsMissing);
+
+public enum SentPartKind
+{
+    Attachment,
+    Mention,
+}
+
+/// <summary>One attachment or marked file of a sent message, by its conversation, its entry and its place in the message.</summary>
+public sealed record SentPart(Guid SessionId, int Entry, SentPartKind Kind, int Index)
+{
+    public override string ToString() =>
+        string.Create(CultureInfo.InvariantCulture, $"{SessionId:N}-{Entry}-{(Kind == SentPartKind.Attachment ? 'a' : 'm')}{Index}");
+
+    /// <summary>Null for any text that <see cref="ToString"/> did not write.</summary>
+    public static SentPart? Parse(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return text.Split('-') is [var session, var entry, [var kind and ('a' or 'm'), .. var index]]
+            && Guid.TryParseExact(session, "N", out var sessionId)
+            && int.TryParse(entry, NumberStyles.None, CultureInfo.InvariantCulture, out var entryId)
+            && int.TryParse(index, NumberStyles.None, CultureInfo.InvariantCulture, out var at)
+                ? new SentPart(sessionId, entryId, kind == 'a' ? SentPartKind.Attachment : SentPartKind.Mention, at)
+                : null;
+    }
 }
 
 /// <summary>
@@ -204,26 +248,12 @@ public sealed record AskDraftView(IReadOnlyList<int> Options, string? Other = nu
 public sealed record AskOptionView(string Label, string? Description);
 
 /// <summary>
-/// The message box. <see cref="Prefill"/> is the text it starts with (start-message); <see cref="Warning"/> shows
-/// above it (terminal-also-running); <see cref="Hint"/> replaces the page's own hint under it; <see cref="Mode"/> is the
-/// permission mode button at its bottom left (gui-design).
-/// </summary>
-public sealed record ComposerView(
-    bool IsEnabled,
-    string Placeholder,
-    string ButtonText,
-    string? Prefill = null,
-    string? Warning = null,
-    string? Hint = null,
-    PermissionModeView? Mode = null);
-
-/// <summary>
 /// The permission mode button and its menu (mode-switch, gui-design): <see cref="Mode"/> is the mode the session's claude
 /// runs in, or the default when no claude runs; <see cref="Text"/> is the button's text, the mode's name or
 /// 切換到&lt;mode&gt;… while <see cref="IsSwitching"/>. <see cref="Error"/> is the line of a switch that failed, with
 /// <see cref="RetryText"/> (再試一次); both null otherwise.
 /// </summary>
-/// <remarks>The page compares heads: give the same <see cref="Choices"/> list each time, so an unchanged head stays equal.</remarks>
+/// <remarks>Give the same <see cref="Choices"/> list each time, so an unchanged button stays equal.</remarks>
 public sealed record PermissionModeView(
     PermissionMode Mode,
     string Label,
@@ -239,7 +269,7 @@ public sealed record PermissionModeChoice(PermissionMode Mode, string Text, stri
 
 /// <summary>
 /// The head of the panel: the workspace, its state (none, working, waiting, idle, failed), whether 停止 shows, a
-/// notice in place of or under the conversation, and the composer (null before any workspace is picked).
+/// notice in place of or under the conversation.
 /// <see cref="Conversation"/> is the key the page sends back with what it asks of the shown conversation; null means
 /// <see cref="WorkspaceId"/> is the key. <see cref="Page"/> is what differs between the pages that show a conversation.
 /// <see cref="TypingText"/> is the typing line while only subagents work or background commands run
@@ -252,15 +282,14 @@ public sealed record HeaderView(
     string StateText,
     bool CanStop,
     string? Notice,
-    ComposerView? Composer,
     string? Conversation = null,
     ChatPageView? Page = null,
     string? TypingText = null);
 
 /// <summary>
-/// What the 對話 page shows besides the conversation (chat-page-layout): the new-chat prompt (要做什麼？), whether the
-/// conversation is a chat (no lead role), the workspace a chat opened, 再試一次 on its failure card, and the read-only
-/// note with 開新對話 in place of the composer.
+/// What the 對話 page shows besides the conversation (chat-page-layout): nothing while the app's new-chat prompt stands in
+/// its place, whether the conversation is a chat (no lead role), the workspace a chat opened, 再試一次 on its failure card,
+/// and the read-only note with 開新對話 in place of the message box.
 /// </summary>
 public sealed record ChatPageView(bool IsNew = false, bool IsChat = false, OpenedWorkspaceView? Workspace = null, bool CanRetry = false, bool IsReadOnly = false)
 {
@@ -291,7 +320,7 @@ public enum ChatFocus
     /// <summary>The end of the conversation.</summary>
     End,
 
-    /// <summary>The message box.</summary>
+    /// <summary>The app's message box under the page; the page is not told.</summary>
     Composer,
 }
 
@@ -307,21 +336,8 @@ public sealed record EntryMessage(EntryView Entry) : BridgeMessage;
 /// <summary>App to page: scroll to and focus something in the shown conversation.</summary>
 public sealed record FocusMessage(ChatFocus Target) : BridgeMessage;
 
-/// <summary>
-/// App to page: what became of the <see cref="SendMessage"/> of a conversation; the page empties that composer only
-/// when it was sent. Every send gets exactly one answer: this or <see cref="ConfirmStartMessage"/>. It names the
-/// conversation as the send did.
-/// </summary>
-public sealed record SendResultMessage(string? WorkspaceId, bool Sent, string? Conversation = null) : BridgeMessage;
-
-/// <summary>App to page: ask once more before starting next to a terminal agent; yes sends the text again, confirmed.</summary>
-public sealed record ConfirmStartMessage(string? WorkspaceId, string Question, string? Conversation = null) : BridgeMessage;
-
-/// <summary>
-/// Page to app: the composer's text; it starts the session when there is none. It names the conversation by the
-/// header's <see cref="HeaderView.WorkspaceId"/> and <see cref="HeaderView.Conversation"/>.
-/// </summary>
-public sealed record SendMessage(string? WorkspaceId, string Text, bool Confirmed = false, string? Conversation = null) : BridgeMessage;
+/// <summary>Page to app: what had the focus in the page is gone, and the keyboard belongs in the message box under it.</summary>
+public sealed record FocusBoxMessage : BridgeMessage;
 
 /// <summary>Page to app: 停止.</summary>
 public sealed record StopTurnMessage(string? WorkspaceId, string? Conversation = null) : BridgeMessage;
@@ -353,15 +369,6 @@ public sealed record AskHoldMessage(string RequestId, bool Held) : BridgeMessage
 public sealed record AskPick(IReadOnlyList<string> Picked, string? Other = null);
 
 /// <summary>
-/// Page to app: a mode picked in the permission mode menu of the conversation it names (as <see cref="SendMessage"/>
-/// does): it becomes the default, and a running claude switches to it.
-/// </summary>
-public sealed record PermissionModeMessage(string? WorkspaceId, PermissionMode Mode, string? Conversation = null) : BridgeMessage;
-
-/// <summary>Page to app: 再試一次 on the failed switch line: the switch that failed is sent again.</summary>
-public sealed record PermissionModeRetryMessage(string? WorkspaceId, string? Conversation = null) : BridgeMessage;
-
-/// <summary>
 /// Page to app: a copy button was pressed; <see cref="Text"/> goes on the clipboard as it is. Every copy gets exactly one
 /// <see cref="CopyResultMessage"/> with the same <see cref="Id"/>.
 /// </summary>
@@ -370,14 +377,11 @@ public sealed record CopyMessage(string Id, string Text) : BridgeMessage;
 /// <summary>App to page: whether the text of the <see cref="CopyMessage"/> reached the clipboard.</summary>
 public sealed record CopyResultMessage(string Id, bool Copied) : BridgeMessage;
 
+/// <summary>The developer clicked an attachment or a marked file of a sent message; the app looks up its path.</summary>
+public sealed record OpenSentMessage(string Part) : BridgeMessage;
+
 /// <summary>Page to app: a link in agent text was clicked (markdown-links).</summary>
 public sealed record OpenLinkMessage(string Url) : BridgeMessage;
-
-/// <summary>
-/// Page to app: what the new-chat prompt holds now, so leaving it empty removes the draft (chat-page-layout).
-/// <see cref="Conversation"/> is the key of the draft it belongs to; null from a page that does not name it.
-/// </summary>
-public sealed record DraftMessage(string Text, string? Conversation = null) : BridgeMessage;
 
 /// <summary>Page to app: 再試一次 on the failure card of the conversation.</summary>
 public sealed record RetryMessage(string Conversation) : BridgeMessage;

@@ -6,6 +6,7 @@ that tests (`[Trait("AC", ...)]`), req files and PRs use.
 | Feature | File | Cases |
 |---|---|---|
 | Shell: the navigation rail and the pages | [shell.md](shell.md) | shell.navigation, shell.landing, shell.issues-nav |
+| The message box: attachments and marked files | [message-box.md](message-box.md) | message-box.shared, message-box.behavior-kept, message-box.live, attachments.paste, attachments.edit, attachments.send, attachments.files-kept, attachments.live, attachments.snip, mention.search, mention.group, mention.pick, mention.send, mention.live, mention.ime |
 | Start page: the box for a new task | [home.md](home.md) | home.landing, home.start, home.start-failed, home.other-repo, home.shortcuts, home.input-only, home.live |
 | Title bar, window buttons and the repository menu | [titlebar.md](titlebar.md) | titlebar.maximized-inset, titlebar.texts, titlebar.palette, titlebar.window-title, titlebar.repo-menu-commands, titlebar.bar-colors, titlebar.start-layout, titlebar.app-layout, titlebar.hit-areas, titlebar.maximize-restore, titlebar.minimize, titlebar.close, titlebar.logo, titlebar.repo-menu, titlebar.window-title-app, titlebar.mouse-window, titlebar.snap-layouts, titlebar.look-and-menu |
 | Bridge between C# and the web pages | [bridge.md](bridge.md) | bridge.roundtrip |
