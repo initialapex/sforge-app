@@ -197,17 +197,41 @@ public sealed class ClipboardReader : IClipboardReader
     // The name list that programs give for files which exist only inside them, such as an attachment of a mail.
     private const string VirtualFiles = "FileGroupDescriptorW";
 
-    public ClipboardContent? Read()
+    private const string Png = "PNG";
+
+    // As long as WPF itself waits for a clipboard that another program holds: about a second.
+    private const int Tries = 10;
+
+    public ClipboardContent? Read() => Read(Clipboard.GetDataObject, CountClipboardFormats, () => Thread.Sleep(100));
+
+    /// <param name="get">The content as WPF gives it.</param>
+    /// <param name="countFormats">How many formats Windows has; it answers also while another program holds the clipboard.</param>
+    /// <param name="wait">Passes the time until the next try.</param>
+    internal static ClipboardContent? Read(Func<IDataObject?> get, Func<int> countFormats, Action wait)
     {
         try
         {
-            if (Clipboard.GetDataObject() is not { } data)
+            // While another program holds the clipboard, content that was read before comes without formats, not with an error.
+            var data = get();
+            string[] formats;
+            for (var tries = 1; (formats = data?.GetFormats() ?? []).Length == 0; tries++)
             {
-                return new ClipboardContent();
+                if (countFormats() == 0)
+                {
+                    return new ClipboardContent();
+                }
+
+                if (tries == Tries)
+                {
+                    return null;
+                }
+
+                wait();
+                data = get();
             }
 
             // Excel and Word offer text and a picture of it: the text is what they mean (text-and-picture).
-            if (data.GetDataPresent(DataFormats.UnicodeText) || data.GetDataPresent(DataFormats.Text))
+            if (data!.GetDataPresent(DataFormats.UnicodeText) || data.GetDataPresent(DataFormats.Text))
             {
                 return new ClipboardContent { HasText = true };
             }
@@ -222,7 +246,10 @@ public sealed class ClipboardReader : IClipboardReader
                 return new ClipboardContent { HasFilesWithoutPath = true };
             }
 
-            return new ClipboardContent { Image = Picture(data) };
+            // Named but not there: the other program took the clipboard in between.
+            return Picture(data) is { } picture ? new ClipboardContent { Image = picture }
+                : formats.Intersect([DataFormats.FileDrop, DataFormats.Bitmap, Png]).Any() ? null
+                : new ClipboardContent();
         }
         catch (Exception e) when (e is ExternalException or IOException or NotSupportedException or ArgumentException or InvalidOperationException or OutOfMemoryException)
         {
@@ -230,10 +257,13 @@ public sealed class ClipboardReader : IClipboardReader
         }
     }
 
+    [DllImport("user32.dll")]
+    private static extern int CountClipboardFormats();
+
     // The PNG that a browser or a screenshot tool offers keeps its transparency; WPF's own bitmap loses it.
     private static ClipboardImage? Picture(IDataObject data)
     {
-        if (data.GetData("PNG") is Stream { Length: > 0 } png)
+        if (data.GetData(Png) is Stream { Length: > 0 } png)
         {
             using var copy = new MemoryStream();
             png.CopyTo(copy);
@@ -242,7 +272,7 @@ public sealed class ClipboardReader : IClipboardReader
             return new ClipboardImage(copy.ToArray(), frame.PixelWidth, frame.PixelHeight);
         }
 
-        if (Clipboard.GetImage() is not { } image)
+        if (data.GetData(DataFormats.Bitmap) is not BitmapSource image)
         {
             return null;
         }
