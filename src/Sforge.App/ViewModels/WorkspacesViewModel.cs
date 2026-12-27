@@ -169,6 +169,7 @@ public partial class WorkspacesViewModel : ObservableObject
         {
             _isRowToShow = true;
             Build(_hub.State);
+            RowOpened?.Invoke(this, EventArgs.Empty);
         };
         Build(hub.State);
         ShowRight();

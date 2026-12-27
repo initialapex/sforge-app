@@ -13,14 +13,21 @@ public partial class WorkspacesView : UserControl
     // How far 進行中 or 已結束 was scrolled, whichever does not show.
     private double _otherOffset;
 
+    // Something was opened whose row was not scrolled into sight yet: a hidden page has no layout to scroll. True at first,
+    // for the page gets its data only when the first thing opens on it.
+    private bool _isRowOpened = true;
+
     public WorkspacesView()
     {
         InitializeComponent();
+        IsVisibleChanged += (_, _) => ShowOpenedRow();
         ListUse<WorkspacesViewModel>.Follow(List, (page, isInUse) => page.IsListInUse = isInUse);
         DataContextChanged += (_, e) =>
         {
             (e.OldValue as WorkspacesViewModel)?.PropertyChanging -= OnPageChanging;
             (e.NewValue as WorkspacesViewModel)?.PropertyChanging += OnPageChanging;
+            (e.OldValue as WorkspacesViewModel)?.RowOpened -= OnRowOpened;
+            (e.NewValue as WorkspacesViewModel)?.RowOpened += OnRowOpened;
             (e.OldValue as WorkspacesViewModel)?.ChatSide?.KeyboardRequested -= OnKeyboardRequested;
             (e.NewValue as WorkspacesViewModel)?.ChatSide?.KeyboardRequested += OnKeyboardRequested;
         };
@@ -62,15 +69,25 @@ public partial class WorkspacesView : UserControl
         }
     }
 
-    // A new task that just started has the keyboard in its message box (after-start), and its row, which may stand below many
-    // that wait, scrolls into sight.
-    private void OnKeyboardRequested(object? sender, EventArgs e) => Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+    // What was opened from elsewhere may stand below many that wait.
+    private void OnRowOpened(object? sender, EventArgs e)
     {
-        if (List.SelectedItem is { } row)
+        _isRowOpened = true;
+        ShowOpenedRow();
+    }
+
+    private void ShowOpenedRow() => Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+    {
+        if (_isRowOpened && IsVisible && List.SelectedItem is { } row)
         {
+            _isRowOpened = false;
             List.ScrollIntoView(row);
         }
+    });
 
+    // A new task that just started has the keyboard in its message box (after-start).
+    private void OnKeyboardRequested(object? sender, EventArgs e) => Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+    {
         if (ChatPage.IsVisible)
         {
             ChatPage.FocusPage();

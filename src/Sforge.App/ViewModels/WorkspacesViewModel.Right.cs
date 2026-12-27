@@ -78,6 +78,9 @@ public partial class WorkspacesViewModel
     /// <summary>下一件, and 看第一件等你的: the window goes on as with F8.</summary>
     public event EventHandler? NextRequested;
 
+    /// <summary>Something was opened beside the list: its row belongs in sight.</summary>
+    internal event EventHandler? RowOpened;
+
     [RelayCommand]
     private void OpenNext() => NextRequested?.Invoke(this, EventArgs.Empty);
 

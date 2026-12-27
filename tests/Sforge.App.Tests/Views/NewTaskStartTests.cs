@@ -77,6 +77,23 @@ public sealed class NewTaskStartTests
         });
 
     [Fact]
+    [Trait("AC", "workspaces.next-waiting")]
+    public void TheRowThatF8Opens_IsInSight() => Alone(
+        b => b.Put(A, [.. Enumerable.Range(1, 20).Select(i => new BenchWork($"w{i:00}", "pr") { IsMerged = true })]),
+        b =>
+        {
+            b.Click("NavWorkspaces");
+            for (var i = 0; i < 15; i++)
+            {
+                b.Shortcut(Key.F8);
+            }
+
+            var row = Enumerable.Range(1, 20).Select(i => $"WorkspaceRow-w{i:00}").Single(b.IsSelected);
+            var (at, list) = (b.Place(row), b.Place("WorkspacesListPane"));
+            Assert.True(at.Top > list.Top && at.Bottom <= list.Bottom + 1, $"{at} is not in {list}.");
+        });
+
+    [Fact]
     [Trait("AC", "home.start")]
     public void AStartInACollapsedSection_ExpandsIt_AndOnlyThen() => InGroup(b => b.Put(B, new BenchWork("w1")), b =>
     {
