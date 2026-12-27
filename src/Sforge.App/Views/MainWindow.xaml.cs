@@ -125,6 +125,15 @@ public partial class MainWindow : Window
         }
     }
 
+    // Undoes the dimming of the toolkit's template, which would take the count with it; the item template dims the rest.
+    private void OnRailItemLoaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is TabItem tab && tab.Template.FindName("contentPresenter", tab) is UIElement content)
+        {
+            content.Opacity = 1;
+        }
+    }
+
     // A page shown in place of another under the same rail item (the workspace detail under 工作區) leaves UI
     // Automation with the old page's elements: the selected item's peer keeps its children until they are rebuilt.
     // Rebuild them once the new page has been laid out.

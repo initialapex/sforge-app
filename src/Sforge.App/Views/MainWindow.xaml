@@ -529,6 +529,7 @@
                                         <Setter Property="ToolTip" Value="{Binding ToolTipText}" />
                                         <!-- A click on the selected item shows its page again (from the workspace detail). -->
                                         <EventSetter Event="PreviewMouseLeftButtonDown" Handler="OnRailItemPreviewMouseLeftButtonDown" />
+                                        <EventSetter Event="Loaded" Handler="OnRailItemLoaded" />
                                         <Style.Triggers>
                                             <!-- 新工作 stands above the pages as a filled button; a ring says that its page shows. -->
                                             <DataTrigger Binding="{Binding IsAction}" Value="True">
@@ -570,7 +571,22 @@
                                 <TabControl.ItemTemplate>
                                     <DataTemplate DataType="{x:Type vm:NavigationItem}">
                                         <Grid>
+                                            <!-- The toolkit dims the whole item of a page that does not show; here only what names it, for the
+                                                 count is read from every page (OnRailItemLoaded). -->
                                             <StackPanel>
+                                                <StackPanel.Style>
+                                                    <Style TargetType="StackPanel">
+                                                        <Setter Property="Opacity" Value="0.52" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=TabItem}}" Value="True">
+                                                                <Setter Property="Opacity" Value="1" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding IsAction}" Value="True">
+                                                                <Setter Property="Opacity" Value="1" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </StackPanel.Style>
                                                 <materialDesign:PackIcon Kind="{Binding Icon}" Width="24" Height="24" HorizontalAlignment="Center" />
                                                 <TextBlock Text="{Binding Title}" HorizontalAlignment="Center" />
                                             </StackPanel>
