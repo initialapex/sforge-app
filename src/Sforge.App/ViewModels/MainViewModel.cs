@@ -129,21 +129,8 @@ public partial class MainViewModel : ObservableObject
     /// <summary>Shows the page of the rail item with this AutomationId, also when it is the selected one.</summary>
     public void Show(string automationId) => ShowNavigationItem(Item(automationId));
 
-    /// <summary>
-    /// The current repository changed within the group: the selected rail item shows its page again, so a page
-    /// that reads when it shows reads the new repository.
-    /// </summary>
-    public void ShowSelectedAgain()
-    {
-        var before = CurrentViewModel;
-        SelectedNavigationItem?.Navigate();
-
-        // The Issues page is one instance, so showing it again raises no change.
-        if (before is IssuesViewModel issues && ReferenceEquals(before, CurrentViewModel))
-        {
-            _ = issues.ShowAsync();
-        }
-    }
+    /// <summary>The current repository changed within the group: the selected rail item shows its page again.</summary>
+    public void ShowSelectedAgain() => SelectedNavigationItem?.Navigate();
 
     partial void OnSelectedNavigationItemChanged(NavigationItem? value)
     {

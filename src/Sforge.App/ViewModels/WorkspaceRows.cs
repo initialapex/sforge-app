@@ -1,4 +1,7 @@
+using Sforge.App.Core.Groups;
 using Sforge.App.Core.Hub;
+using Sforge.App.Core.Localization;
+using Sforge.App.Core.Setup;
 
 namespace Sforge.App.ViewModels;
 
@@ -70,14 +73,24 @@ public sealed record MoreRowsViewModel(WorkspaceRepositoryViewModel Section) : I
     public string AccessibleName => Section.MoreText ?? string.Empty;
 }
 
-/// <summary>A repository to start a new task in, by its name in the group.</summary>
+/// <summary>A repository to pick, by its name in the group.</summary>
 public sealed record RepositoryChoice(string Key, string Path)
 {
     /// <summary>The name with 目前 or 讀不到.</summary>
     public string Label { get; init; } = Key;
 
-    /// <summary>False for one that cannot be read: no task can start there.</summary>
+    /// <summary>False for one that cannot be read: nothing can start there.</summary>
     public bool CanStart { get; init; } = true;
+
+    /// <summary>The repositories of the group, with how they stand now.</summary>
+    internal static List<RepositoryChoice> Of(HubState state, RepositoryGroup group, IFileSystem files, Localizer localizer) =>
+        GroupRepository.Of(state, group, files).ConvertAll(p => new RepositoryChoice(p.Key, p.Path)
+        {
+            Label = p.IsUnreadable ? localizer.Format("home.unreadable", p.Key)
+                : p.IsCurrent ? localizer.Format("home.current", p.Key)
+                : p.Key,
+            CanStart = !p.IsUnreadable,
+        });
 
     // The combo box and UI Automation show it.
     public override string ToString() => Label;

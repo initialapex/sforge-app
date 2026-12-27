@@ -235,15 +235,7 @@ public partial class HomeViewModel : ObservableObject
             NewTaskErrorText = found?.Error;
         }
 
-        List<RepositoryChoice> choices = _openGroup?.Current is { } group
-            ? GroupRepository.Of(state, group, _files!).ConvertAll(p => new RepositoryChoice(p.Key, p.Path)
-            {
-                Label = p.IsUnreadable ? _localizer.Format("home.unreadable", p.Key)
-                    : p.IsCurrent ? _localizer.Format("home.current", p.Key)
-                    : p.Key,
-                CanStart = !p.IsUnreadable,
-            })
-            : [];
+        List<RepositoryChoice> choices = _openGroup?.Current is { } group ? RepositoryChoice.Of(state, group, _files!, _localizer) : [];
         if (!choices.SequenceEqual(NewTaskRepositories))
         {
             NewTaskRepositories = choices;

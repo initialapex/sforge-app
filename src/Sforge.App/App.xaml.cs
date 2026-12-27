@@ -516,13 +516,14 @@ public partial class App : Application
             sp.GetRequiredService<IssueSettings>(),
             sp.GetRequiredService<Localizer>(),
             sp.GetRequiredService<TimeProvider>(),
-            sp.GetRequiredService<IWorkspaceOpener>(),
-            sp.GetRequiredService<IChatPanel>(),
             sp.GetRequiredService<ILinkOpener>(),
             sp.GetRequiredService<IConversations>(),
             sp.GetRequiredService<IAgentSessions>(),
             sp.GetRequiredService<IClaudeAvailability>(),
-            sp.GetRequiredService<INotificationService>()));
+            sp.GetRequiredService<INotificationService>(),
+            sp.GetRequiredService<IOpenGroup>(),
+            sp.GetRequiredService<IGroupIssues>(),
+            sp.GetRequiredService<IFileSystem>()));
 
         // Repository groups: the editor per use, and the state of the open group, which subscribes to the hub once too.
         services.AddSingleton<GroupStatus>();
@@ -539,7 +540,8 @@ public partial class App : Application
                 sp.GetRequiredService<Localizer>()),
             sp.GetRequiredService<GroupStatus>(),
             sp.GetRequiredService<IOpenTargets>(),
-            sp.GetRequiredService<WorkspacesViewModel>()));
+            sp.GetRequiredService<WorkspacesViewModel>(),
+            sp.GetRequiredService<IssuesViewModel>()));
 
         replace?.Invoke(services);
         return builder.Build();

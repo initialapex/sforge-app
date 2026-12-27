@@ -9,4 +9,5 @@ public sealed record GroupServices(
     Func<RepositoryGroup?, GroupEditorViewModel> CreateEditor,
     GroupStatus Status,
     IOpenTargets Targets,
-    WorkspacesViewModel? Workspaces = null);
+    WorkspacesViewModel? Workspaces = null,
+    IssuesViewModel? Issues = null);

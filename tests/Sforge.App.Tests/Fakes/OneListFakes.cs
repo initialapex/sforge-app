@@ -232,7 +232,7 @@ public sealed class OneListHarness : IDisposable
         Chats = new ChatsViewModel(Hub, Agents, Sessions, new FakeClaudeTranscripts(), Localizer, Time, _theme, new FakeLinkOpener(), Detail, navigation);
         Home = new HomeViewModel(Hub, Localizer, Agents, new FakeClaudeAvailability(isAvailable: true), Open, Files);
         Shell = new MainViewModel(navigation, Localizer, Hub, Chats, Home);
-        var issuesPage = new IssuesViewModel(Hub, issues, null, Localizer, Time, Detail, Panel, null, null, null, null, null);
+        var issuesPage = new IssuesViewModel(Hub, issues, null, Localizer, Time, null, null, null, null, null);
         Pages = [Home, Workspaces, Detail, Chats, issuesPage];
         Closer.OnClosed = (repository, id) =>
         {
@@ -261,7 +261,8 @@ public sealed class OneListHarness : IDisposable
                 g => new GroupEditorViewModel(g, Store, recent, new FakeFolderPicker(), Files, Localizer),
                 Status,
                 new OpenTargets(Detail, Panel),
-                Workspaces));
+                Workspaces,
+                issuesPage));
     }
 
     private readonly Dictionary<string, Shop[]> _shops = new(StringComparer.OrdinalIgnoreCase);

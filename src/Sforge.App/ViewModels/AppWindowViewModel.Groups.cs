@@ -373,7 +373,7 @@ public partial class AppWindowViewModel
         };
     }
 
-    // 下一件 of the list, and a new task that started; both also without a group.
+    // 下一件 of the list, a new task that started, and what an issue has; all also without a group.
     private void HookWork()
     {
         if (_workHooked)
@@ -390,6 +390,11 @@ public partial class AppWindowViewModel
         if (Shell.Home is { } home)
         {
             home.OpenRequested += (_, target) => _ = OpenAsync(target, home);
+        }
+
+        if (groups?.Issues is { } issues)
+        {
+            issues.OpenRequested += (_, target) => _ = OpenAsync(target, issues);
         }
     }
 

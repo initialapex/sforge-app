@@ -71,10 +71,15 @@ public sealed class InverseBooleanToVisibilityConverter : IValueConverter
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
 }
 
-/// <summary>The width of the list of 工作區 in a window of the given width (screen-design decision).</summary>
-public sealed class WorkspaceListWidthConverter : IValueConverter
+/// <summary>The width of a list beside what it opens, in a window of the given width (screen-design decision).</summary>
+public sealed class ListWidthConverter : IValueConverter
 {
-    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) => value is double and > 0 and < 1100 ? 248.0 : 300.0;
+    public double Wide { get; set; }
+
+    /// <summary>In a window narrower than 1100.</summary>
+    public double Narrow { get; set; }
+
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) => value is double and > 0 and < 1100 ? Narrow : Wide;
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
 }

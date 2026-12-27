@@ -12,8 +12,8 @@
              Loaded="OnLoaded"
              d:DataContext="{d:DesignInstance Type=vm:IssuesViewModel, IsDesignTimeCreatable=False}">
 
-    <!-- The Issues page (issues-mockup, .sforge/scratch/issues-v2.html): toolbar, new-issue form, the list (380 wide)
-         and the selected issue's body beside it. F5 reads again, Ctrl+F goes to the search, Esc clears it; on the list
+    <!-- The Issues page (issues-mockup, .sforge/scratch/issues-v2.html): toolbar, new-issue form, the list
+         and the selected issue's body beside it. In a group the list has the issues of all its repositories. F5 reads again, Ctrl+F goes to the search, Esc clears it; on the list
          Up and Down change the issue and Enter presses its button; in the form Ctrl+Enter creates and Esc cancels. -->
     <UserControl.InputBindings>
         <KeyBinding Key="F5" Command="{Binding RefreshCommand}" />
@@ -116,10 +116,13 @@
         <!-- One issue of the list: selected rows have the sunken background and an ink line on the left. -->
         <Style x:Key="IssueRowItem" TargetType="ListBoxItem">
             <Setter Property="AutomationProperties.AutomationId" Value="{Binding AutomationId}" />
-            <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
+            <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
             <Setter Property="Padding" Value="12,9" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <!-- The panel gives every row the width of the widest one so far, which is too much once the window got narrower. -->
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="Width" Value="{Binding ViewportWidth, RelativeSource={RelativeSource AncestorType=ScrollViewer}}" />
             <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Template">
@@ -190,7 +193,7 @@
             <TextBlock FontSize="13" TextWrapping="Wrap" Text="{Binding TooOldText}" AutomationProperties.AutomationId="IssuesTooOld" />
         </Border>
 
-        <!-- Toolbar: 新增 issue (the page's one filled button), the search, 只看指派給我, and the label filter. -->
+        <!-- Toolbar: 新增 issue (the page's one filled button), in a group the repository, the search, 只看指派給我, and the label filter. -->
         <StackPanel Grid.Row="2" Margin="24,0,24,10"
                     Visibility="{Binding IsTooOld, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
             <WrapPanel Orientation="Horizontal">
@@ -202,7 +205,30 @@
                         <TextBlock Text="{Binding NewIssueText}" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
-                <Grid Width="280" Margin="0,0,12,0" VerticalAlignment="Center">
+                <ComboBox Style="{StaticResource MaterialDesignOutlinedComboBox}" Height="32" Width="140" Padding="10,4" Margin="0,0,12,0" FontSize="13"
+                          VerticalAlignment="Center" VerticalContentAlignment="Center" ToolTip="{Binding RepositoryFilter.Label}"
+                          ItemsSource="{Binding RepositoryFilters}" SelectedItem="{Binding RepositoryFilter}"
+                          Visibility="{Binding RepositoryFilters.Count, Converter={StaticResource PresenceToVisibilityConverter}}"
+                          AutomationProperties.AutomationId="IssuesRepoFilterComboBox"
+                          AutomationProperties.Name="{Binding RepositoryFilterLabel}">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock TextTrimming="CharacterEllipsis" Text="{Binding Label}" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <Grid Margin="0,0,12,0" VerticalAlignment="Center">
+                    <!-- Beside the repository choice there is less room for it in the narrowest window. -->
+                    <Grid.Style>
+                        <Style TargetType="Grid">
+                            <Setter Property="Width" Value="220" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding RepositoryFilters.Count}" Value="0">
+                                    <Setter Property="Width" Value="280" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Grid.Style>
                     <TextBox x:Name="SearchBox" Style="{StaticResource MaterialDesignOutlinedTextBox}"
                              Padding="34,6,30,6" FontSize="13"
                              materialDesign:HintAssist.Hint="{Binding SearchPlaceholder}"
@@ -269,21 +295,45 @@
                     BorderBrush="{DynamicResource App.Brush.Line}">
                 <StackPanel>
                     <StackPanel IsEnabled="{Binding IsFormEditable}">
-                        <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Margin="0,0,0,3">
-                            <Run Text="{Binding FormTitleLabel, Mode=OneWay}" /><Run Text=" *" Foreground="{DynamicResource App.Brush.Error}" />
-                        </TextBlock>
-                        <TextBox x:Name="NewIssueTitleBox" Style="{StaticResource MaterialDesignOutlinedTextBox}" FontSize="13" Padding="8,6"
-                                 materialDesign:HintAssist.Hint="{Binding FormTitlePlaceholder}"
-                                 materialDesign:HintAssist.IsFloating="False"
-                                 Text="{Binding NewIssueTitle, UpdateSourceTrigger=PropertyChanged}"
-                                 IsVisibleChanged="OnNewIssueTitleShown"
-                                 AutomationProperties.AutomationId="NewIssueTitle"
-                                 AutomationProperties.Name="{Binding FormTitleLabel}">
-                            <TextBox.InputBindings>
-                                <KeyBinding Key="Enter" Modifiers="Control" Command="{Binding CreateIssueCommand}" />
-                                <KeyBinding Key="Escape" Command="{Binding CancelNewIssueCommand}" />
-                            </TextBox.InputBindings>
-                        </TextBox>
+                        <!-- In a group: where it is created, before the title. -->
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Left" Margin="0,0,12,0"
+                                        Visibility="{Binding NewIssueRepositories.Count, Converter={StaticResource PresenceToVisibilityConverter}}">
+                                <TextBlock x:Name="NewIssueRepoLabel" Style="{StaticResource App.Muted}" FontSize="12" Margin="0,0,0,3" Text="{Binding NewIssueRepositoryLabel}" />
+                                <ComboBox Style="{StaticResource MaterialDesignOutlinedComboBox}" Height="32" MaxWidth="220" Padding="10,4" FontSize="13"
+                                          VerticalContentAlignment="Center" ToolTip="{Binding NewIssueRepository.Label}"
+                                          ItemsSource="{Binding NewIssueRepositories}" SelectedItem="{Binding NewIssueRepository}"
+                                          AutomationProperties.AutomationId="NewIssueRepoComboBox" AutomationProperties.LabeledBy="{Binding ElementName=NewIssueRepoLabel}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock TextTrimming="CharacterEllipsis" Text="{Binding Label}" />
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                    <ComboBox.ItemContainerStyle>
+                                        <Style TargetType="ComboBoxItem" BasedOn="{StaticResource MaterialDesignComboBoxItemStyle}">
+                                            <Setter Property="IsEnabled" Value="{Binding CanStart}" />
+                                        </Style>
+                                    </ComboBox.ItemContainerStyle>
+                                </ComboBox>
+                            </StackPanel>
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Margin="0,0,0,3">
+                                    <Run Text="{Binding FormTitleLabel, Mode=OneWay}" /><Run Text=" *" Foreground="{DynamicResource App.Brush.Error}" />
+                                </TextBlock>
+                                <TextBox x:Name="NewIssueTitleBox" Style="{StaticResource MaterialDesignOutlinedTextBox}" FontSize="13" Padding="8,6"
+                                         materialDesign:HintAssist.Hint="{Binding FormTitlePlaceholder}"
+                                         materialDesign:HintAssist.IsFloating="False"
+                                         Text="{Binding NewIssueTitle, UpdateSourceTrigger=PropertyChanged}"
+                                         IsVisibleChanged="OnNewIssueTitleShown"
+                                         AutomationProperties.AutomationId="NewIssueTitle"
+                                         AutomationProperties.Name="{Binding FormTitleLabel}">
+                                    <TextBox.InputBindings>
+                                        <KeyBinding Key="Enter" Modifiers="Control" Command="{Binding CreateIssueCommand}" />
+                                        <KeyBinding Key="Escape" Command="{Binding CancelNewIssueCommand}" />
+                                    </TextBox.InputBindings>
+                                </TextBox>
+                            </StackPanel>
+                        </DockPanel>
                         <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Margin="0,8,0,3" Text="{Binding FormBodyLabel}" />
                         <TextBox Style="{StaticResource MaterialDesignOutlinedTextBox}" FontSize="13" Padding="8,6"
                                  MinLines="3" MaxLines="8" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"
@@ -349,11 +399,22 @@
             </Border>
         </GroupBox>
 
-        <!-- A failed read says why; the old list stays below it, faded. -->
-        <Border Grid.Row="4" Style="{StaticResource ErrorBar}" Margin="24,0,24,10"
-                Visibility="{Binding ErrorText, Converter={StaticResource PresenceToVisibilityConverter}}">
-            <TextBlock FontSize="13" TextWrapping="Wrap" Text="{Binding ErrorText}" AutomationProperties.AutomationId="IssuesError" />
-        </Border>
+        <!-- A failed read says why, in a group on a line for each repository; the old list stays below it, faded. -->
+        <StackPanel Grid.Row="4" Margin="24,0,24,0">
+            <Border Style="{StaticResource ErrorBar}"
+                    Visibility="{Binding ErrorText, Converter={StaticResource PresenceToVisibilityConverter}}">
+                <TextBlock FontSize="13" TextWrapping="Wrap" Text="{Binding ErrorText}" AutomationProperties.AutomationId="IssuesError" />
+            </Border>
+            <ItemsControl ItemsSource="{Binding ErrorLines}" IsTabStop="False" Focusable="False">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type vm:IssuesErrorLine}">
+                        <Border Style="{StaticResource ErrorBar}">
+                            <TextBlock FontSize="13" TextWrapping="Wrap" Text="{Binding Text}" AutomationProperties.AutomationId="{Binding AutomationId}" />
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
 
         <Grid Grid.Row="5" Margin="24,0,24,16">
             <Grid VerticalAlignment="Top" Visibility="{Binding IsLoading, Converter={StaticResource BooleanToVisibilityConverter}}">
@@ -368,7 +429,7 @@
                            Text="{Binding EmptyText}" AutomationProperties.AutomationId="IssuesEmpty" />
             </Grid>
 
-            <!-- The list beside the selected issue's body (split column); the chat panel stays on the window's right. -->
+            <!-- The list beside the selected issue's body (split column), narrower in a narrow window. -->
             <Grid>
                 <Grid.Style>
                     <Style TargetType="Grid">
@@ -384,11 +445,12 @@
                     </Style>
                 </Grid.Style>
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="380" />
+                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
 
-                <Border BorderThickness="1" CornerRadius="6,0,0,6" Background="{DynamicResource App.Brush.Surface}"
+                <Border Width="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource IssueListWidth}}"
+                        BorderThickness="1" CornerRadius="6,0,0,6" Background="{DynamicResource App.Brush.Surface}"
                         BorderBrush="{DynamicResource App.Brush.Line}">
                     <Grid>
                         <!-- A search or label that leaves nothing; 清除搜尋 shows them all again. -->
@@ -427,32 +489,54 @@
                                     <DataTemplate DataType="{x:Type vm:IssueRowViewModel}">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto" MinWidth="36" />
+                                                <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
 
-                                            <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Margin="0,1,8,0" Text="{Binding NumberText}"
-                                                       AutomationProperties.AutomationId="{Binding Number, StringFormat='IssueNumber-{0}'}" />
+                                            <!-- Without a group the number stands before the title, else above it with the repository. -->
+                                            <TextBlock FontSize="12" MinWidth="28" Margin="0,1,8,0" Text="{Binding NumberText}"
+                                                       AutomationProperties.AutomationId="{Binding Key, StringFormat='IssueNumber-{0}'}">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock" BasedOn="{StaticResource App.Muted}">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding RepositoryName}" Value="{x:Null}">
+                                                                <Setter Property="Visibility" Value="Visible" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
 
                                             <StackPanel Grid.Column="1">
+                                                <DockPanel Margin="0,0,0,2" HorizontalAlignment="Left"
+                                                           Visibility="{Binding RepositoryName, Converter={StaticResource PresenceToVisibilityConverter}}">
+                                                    <TextBlock DockPanel.Dock="Right" Style="{StaticResource App.Muted}" FontSize="12" Margin="6,0,0,0" VerticalAlignment="Center"
+                                                               Text="{Binding NumberText}"
+                                                               AutomationProperties.AutomationId="{Binding Key, StringFormat='IssueNumber-{0}'}" />
+                                                    <Border CornerRadius="4" Padding="5,0" BorderThickness="1" Background="{DynamicResource App.Brush.Agent}" BorderBrush="{DynamicResource App.Brush.Line}">
+                                                        <TextBlock FontSize="11" TextTrimming="CharacterEllipsis" Text="{Binding RepositoryName}" ToolTip="{Binding RepositoryName}"
+                                                                   AutomationProperties.AutomationId="{Binding Key, StringFormat='IssueRepo-{0}'}" />
+                                                    </Border>
+                                                </DockPanel>
                                                 <!-- At most two lines; all of it in the tooltip. -->
                                                 <TextBlock FontSize="13.5" FontWeight="SemiBold" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
                                                            MaxHeight="40" Text="{Binding Title}" ToolTip="{Binding Title}"
-                                                           AutomationProperties.AutomationId="{Binding Number, StringFormat='IssueTitle-{0}'}" />
-                                                <StackPanel Orientation="Horizontal" Margin="0,3,0,0"
-                                                            Visibility="{Binding StatusText, Converter={StaticResource PresenceToVisibilityConverter}}">
-                                                    <ProgressBar Style="{StaticResource BusySpinner}" />
-                                                    <TextBlock Style="{StaticResource IssueStatus}" MaxWidth="200" Text="{Binding StatusText}"
-                                                               AutomationProperties.AutomationId="{Binding Number, StringFormat='IssueStatus-{0}'}" />
-                                                    <Button Style="{StaticResource MaterialDesignFlatButton}" Height="22" Padding="6,0" Margin="4,0,0,0"
+                                                           AutomationProperties.AutomationId="{Binding Key, StringFormat='IssueTitle-{0}'}" />
+                                                <DockPanel Margin="0,3,0,0" HorizontalAlignment="Left"
+                                                           Visibility="{Binding StatusText, Converter={StaticResource PresenceToVisibilityConverter}}">
+                                                    <ProgressBar DockPanel.Dock="Left" Style="{StaticResource BusySpinner}" />
+                                                    <Button DockPanel.Dock="Right" Style="{StaticResource MaterialDesignFlatButton}" Height="22" Padding="6,0" Margin="4,0,0,0"
                                                             FontSize="12" VerticalAlignment="Center"
                                                             Content="{Binding DataContext.ChatLabel, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                             Command="{Binding DataContext.ShowChatCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                             CommandParameter="{Binding}"
                                                             Visibility="{Binding IsChatShown, Converter={StaticResource BooleanToVisibilityConverter}}"
-                                                            AutomationProperties.AutomationId="{Binding Number, StringFormat='IssueChat-{0}'}" />
-                                                </StackPanel>
+                                                            AutomationProperties.AutomationId="{Binding Key, StringFormat='IssueChat-{0}'}" />
+                                                    <TextBlock Style="{StaticResource IssueStatus}" Text="{Binding StatusText}"
+                                                               AutomationProperties.AutomationId="{Binding Key, StringFormat='IssueStatus-{0}'}" />
+                                                </DockPanel>
                                                 <WrapPanel Margin="0,4,0,0">
                                                     <ItemsControl ItemsSource="{Binding Labels}" IsTabStop="False" Focusable="False">
                                                         <ItemsControl.ItemsPanel>
@@ -473,10 +557,10 @@
                                                     <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Margin="0,2,8,2" VerticalAlignment="Center"
                                                                Text="{Binding AssigneesText}"
                                                                Visibility="{Binding AssigneesText, Converter={StaticResource PresenceToVisibilityConverter}}"
-                                                               AutomationProperties.AutomationId="{Binding Number, StringFormat='IssueAssignees-{0}'}" />
+                                                               AutomationProperties.AutomationId="{Binding Key, StringFormat='IssueAssignees-{0}'}" />
                                                     <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Margin="0,2,0,2" VerticalAlignment="Center"
                                                                Text="{Binding TimeText}"
-                                                               AutomationProperties.AutomationId="{Binding Number, StringFormat='IssueTime-{0}'}" />
+                                                               AutomationProperties.AutomationId="{Binding Key, StringFormat='IssueTime-{0}'}" />
                                                 </WrapPanel>
                                             </StackPanel>
 
@@ -487,20 +571,20 @@
                                                         Command="{Binding DataContext.StartCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                         CommandParameter="{Binding}"
                                                         Visibility="{Binding IsStartShown, Converter={StaticResource BooleanToVisibilityConverter}}"
-                                                        AutomationProperties.AutomationId="{Binding Number, StringFormat='IssueStart-{0}'}" />
+                                                        AutomationProperties.AutomationId="{Binding Key, StringFormat='IssueStart-{0}'}" />
                                                 <Button Style="{StaticResource MaterialDesignOutlinedButton}" Height="28" Padding="10,0" FontSize="12"
                                                         Content="{Binding DataContext.RetryLabel, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                         Command="{Binding DataContext.RetryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                         CommandParameter="{Binding}"
                                                         Visibility="{Binding IsRetryShown, Converter={StaticResource BooleanToVisibilityConverter}}"
-                                                        AutomationProperties.AutomationId="{Binding Number, StringFormat='IssueRetry-{0}'}" />
+                                                        AutomationProperties.AutomationId="{Binding Key, StringFormat='IssueRetry-{0}'}" />
                                                 <Button Style="{StaticResource MaterialDesignOutlinedButton}" Height="28" Padding="10,0" FontSize="12"
                                                         Content="{Binding DataContext.WorkspaceLabel, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                         Command="{Binding DataContext.OpenWorkspaceCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                         CommandParameter="{Binding}"
                                                         ToolTip="{Binding WorkspaceId}"
                                                         Visibility="{Binding IsWorkspaceShown, Converter={StaticResource BooleanToVisibilityConverter}}"
-                                                        AutomationProperties.AutomationId="{Binding Number, StringFormat='IssueWorkspace-{0}'}" />
+                                                        AutomationProperties.AutomationId="{Binding Key, StringFormat='IssueWorkspace-{0}'}" />
                                             </StackPanel>
                                         </Grid>
                                     </DataTemplate>
@@ -560,7 +644,7 @@
                                                         Visibility="{Binding StatusText, Converter={StaticResource PresenceToVisibilityConverter}}">
                                                 <ProgressBar Style="{StaticResource BusySpinner}" />
                                                 <TextBlock Style="{StaticResource IssueStatus}" Text="{Binding StatusText}"
-                                                           AutomationProperties.AutomationId="{Binding Number, StringFormat='IssueDetailStatus-{0}'}" />
+                                                           AutomationProperties.AutomationId="{Binding Key, StringFormat='IssueDetailStatus-{0}'}" />
                                             </StackPanel>
                                         </WrapPanel>
                                         <WrapPanel Margin="0,10,0,0">
@@ -570,25 +654,25 @@
                                                         Command="{Binding DataContext.StartCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                         CommandParameter="{Binding}"
                                                         Visibility="{Binding IsStartShown, Converter={StaticResource BooleanToVisibilityConverter}}"
-                                                        AutomationProperties.AutomationId="{Binding Number, StringFormat='IssueDetailStart-{0}'}" />
+                                                        AutomationProperties.AutomationId="{Binding Key, StringFormat='IssueDetailStart-{0}'}" />
                                                 <Button Style="{StaticResource MaterialDesignRaisedButton}" Height="32" Padding="14,0" Margin="0,0,8,0"
                                                         Content="{Binding DataContext.RetryLabel, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                         Command="{Binding DataContext.RetryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                         CommandParameter="{Binding}"
                                                         Visibility="{Binding IsRetryShown, Converter={StaticResource BooleanToVisibilityConverter}}"
-                                                        AutomationProperties.AutomationId="{Binding Number, StringFormat='IssueDetailRetry-{0}'}" />
+                                                        AutomationProperties.AutomationId="{Binding Key, StringFormat='IssueDetailRetry-{0}'}" />
                                                 <Button Style="{StaticResource MaterialDesignRaisedButton}" Height="32" Padding="14,0" Margin="0,0,8,0"
                                                         Content="{Binding DataContext.WorkspaceLabel, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                         Command="{Binding DataContext.OpenWorkspaceCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                         CommandParameter="{Binding}"
                                                         Visibility="{Binding IsWorkspaceShown, Converter={StaticResource BooleanToVisibilityConverter}}"
-                                                        AutomationProperties.AutomationId="{Binding Number, StringFormat='IssueDetailWorkspace-{0}'}" />
+                                                        AutomationProperties.AutomationId="{Binding Key, StringFormat='IssueDetailWorkspace-{0}'}" />
                                                 <Button Style="{StaticResource MaterialDesignOutlinedButton}" Height="32" Padding="12,0" Margin="0,0,8,0"
                                                         Content="{Binding DataContext.ChatLabel, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                         Command="{Binding DataContext.ShowChatCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                         CommandParameter="{Binding}"
                                                         Visibility="{Binding IsChatShown, Converter={StaticResource BooleanToVisibilityConverter}}"
-                                                        AutomationProperties.AutomationId="{Binding Number, StringFormat='IssueDetailChat-{0}'}" />
+                                                        AutomationProperties.AutomationId="{Binding Key, StringFormat='IssueDetailChat-{0}'}" />
                                             </StackPanel>
                                             <Button Style="{StaticResource MaterialDesignOutlinedButton}" Height="32" Padding="12,0"
                                                     Content="{Binding OpenInBrowserText}" Command="{Binding OpenInBrowserCommand}"
