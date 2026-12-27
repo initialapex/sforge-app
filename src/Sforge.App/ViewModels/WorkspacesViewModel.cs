@@ -506,7 +506,9 @@ public partial class WorkspacesViewModel : ObservableObject
         ExpandOpened(standing.Shown);
         Groups = GroupsOf(standing.Shown.FindAll(r => r.GroupKey == "waiting"), _ => 0);
         NothingWaitingText = !parts.Exists(p => p.IsReading) && rows.Count > 0 && !rows.Exists(AsksForMore) ? _localizer.Get("workspaces.nothingWaiting") : null;
-        Repositories = [.. parts.Select(p => Section(p, rows.FindAll(r => IsOf(r, p)), standing.Shown.FindAll(r => IsOf(r, p) && r.GroupKey != "waiting")))];
+        var places = standing.Shown.Select(r => r.Key).ToHashSet(StringComparer.Ordinal);
+        Repositories = [.. parts.Select(p => Section(
+            p, rows.FindAll(r => IsOf(r, p)), standing.Shown.FindAll(r => IsOf(r, p) && r.GroupKey != "waiting"), rows.Count(r => IsOf(r, p) && !places.Contains(r.Key))))];
         var sections = Repositories.Where(s => s.HasRows).ToList();
         ToggleAllText = sections.Count == 0 ? null : _localizer.Get(sections.TrueForAll(s => s.IsCollapsed) ? "workspaces.expandAll" : "workspaces.collapseAll");
         _liveCount = rows.Count;
@@ -581,12 +583,11 @@ public partial class WorkspacesViewModel : ObservableObject
             : idle.FindAll(r => r.View is WorkspaceRowViewModel).TakeLast(idle.Count - IdleShown).Where(r => r.View.Shows == RightSideKind.None).Select(r => r.Key);
     }
 
-    private WorkspaceRepositoryViewModel Section(GroupRepository part, List<LiveRow> all, List<LiveRow> shown)
+    private WorkspaceRepositoryViewModel Section(GroupRepository part, List<LiveRow> all, List<LiveRow> shown, int hidden)
     {
         string? CountText(string key) => all.Count(r => r.GroupKey == key) is > 0 and var count ? _localizer.Format("workspaces.count." + key, count) : null;
 
-        var groups = GroupsOf(shown, key => key == "idle" ? all.Count(r => r.GroupKey == key) - shown.Count(r => r.GroupKey == key) : 0);
-        var hidden = all.Count(r => !r.View.IsWaiting) - shown.Count(r => !r.View.IsWaiting);
+        var groups = GroupsOf(shown, key => key == "idle" ? hidden : 0);
         var others = Join(CountText("paused"), CountText("running"), CountText("idle"));
         var held = shown.Count(r => r.View.IsWaiting);
         var above = all.Count(r => r.View.IsWaiting) - held;

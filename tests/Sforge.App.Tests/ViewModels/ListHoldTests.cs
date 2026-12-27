@@ -134,6 +134,24 @@ public sealed class ListHoldTests : IDisposable
         Assert.Equal("再顯示 2 個閒置", _h.Workspaces.Repositories[0].MoreText);
     }
 
+    // It stands under 等你 while the list is in use, so its section has nothing more to show.
+    [Theory]
+    [InlineData(2, null)]
+    [InlineData(5, "再顯示 3 個閒置")]
+    public async Task InUse_ARowHeldOnTopThatWaitsNoLonger_IsNotCountedAsHidden(int idle, string? more)
+    {
+        await _h.OpenGroupAsync();
+        _h.Put(A, [new Shop("ask") { Questions = 1 }, .. Idle(idle)]);
+        _h.Put(B);
+        _h.Put(C);
+        _h.Workspaces.IsListInUse = true;
+
+        _h.Put(A, [new Shop("ask"), .. Idle(idle)]);
+
+        Assert.Equal(["ask", "w1", "w2"], Listed);
+        Assert.Equal(more, _h.Workspaces.Repositories[0].MoreText);
+    }
+
     [Fact]
     [Trait("AC", "waiting-truth.new-task")]
     public async Task ADismissedNewTask_OnlySaysThatItHasNoWorkspace()
