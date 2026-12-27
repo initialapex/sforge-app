@@ -448,7 +448,7 @@ public sealed partial class MessageBoxView : UserControl
             return;
         }
 
-        var menu = new ContextMenu { PlacementTarget = ModeButton, Placement = PlacementMode.Top, MaxWidth = 380 };
+        var menu = new ContextMenu { Style = (Style)FindResource("ModeMenu"), PlacementTarget = ModeButton, Placement = PlacementMode.Top, MaxWidth = 380 };
         AutomationProperties.SetAutomationId(menu, "chat-mode-menu");
         AutomationProperties.SetName(menu, mode.MenuTitle);
         var title = new TextBlock { Text = mode.MenuTitle, FontSize = 12 };

@@ -176,6 +176,21 @@
             <Setter Property="Margin" Value="8,5" />
         </Style>
 
+        <!-- The permission menu, with the edge of the list of files: the toolkit's menu has a shadow only, which a dark page
+             swallows, and its template draws no border. -->
+        <Style x:Key="ModeMenu" TargetType="ContextMenu" BasedOn="{StaticResource {x:Type ContextMenu}}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ContextMenu">
+                        <Border CornerRadius="10" BorderThickness="1" Padding="0,10" Margin="0,4" Background="{DynamicResource App.Brush.Surface}" BorderBrush="{DynamicResource App.Brush.Muted}">
+                            <ScrollViewer Focusable="False" VerticalScrollBarVisibility="Auto">
+                                <ItemsPresenter KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.DirectionalNavigation="Cycle" />
+                            </ScrollViewer>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <!-- One entry of the permission menu (chat-mode-menu): the check, the name, the key that picks it, and its detail. -->
         <Style x:Key="ModeChoice" TargetType="MenuItem">
             <Setter Property="Template">

@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using Sforge.App.Core.Bridge;
 using Sforge.App.Services;
 using Sforge.App.Services.Web;
@@ -164,6 +165,23 @@ public sealed class MessageBoxViewTests
         Assert.NotEqual("chat-composer", Focused);
     });
 
+    [Fact]
+    [Trait("AC", "message-box.shared")]
+    public void ThePermissionMenu_HasTheEdgeOfTheListOfFiles() => Alone(_ => { }, b =>
+    {
+        b.Click("NavChat");
+        b.WaitFor("chat-mode");
+        b.Click("chat-mode");
+
+        var menu = Assert.Single(PresentationSource.CurrentSources.OfType<PresentationSource>().SelectMany(s => Below(s.RootVisual)).OfType<ContextMenu>());
+        menu.UpdateLayout();
+        var edges = Below(menu).OfType<Border>().Where(e => e.BorderThickness == new Thickness(1) && e.BorderBrush == menu.FindResource("App.Brush.Muted"));
+        var edge = Assert.Single(edges);
+        Assert.Equal(menu.Items.Count, Below(edge).OfType<MenuItem>().Count());
+        menu.IsOpen = false;
+        ViewHost.Drain();
+    });
+
     [Theory]
     [InlineData("https://sforge-ui.invalid/chat/index.html?in=page", true)]
     [InlineData("https://sforge-ui.invalid/chat/none.html", false)]
@@ -187,5 +205,22 @@ public sealed class MessageBoxViewTests
         Assert.IsType<UIElement>(Keyboard.FocusedElement, exactMatch: false).MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
         ViewHost.Drain();
         return Focused;
+    }
+
+    private static IEnumerable<DependencyObject> Below(DependencyObject? root)
+    {
+        if (root is null)
+        {
+            yield break;
+        }
+
+        yield return root;
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            foreach (var below in Below(VisualTreeHelper.GetChild(root, i)))
+            {
+                yield return below;
+            }
+        }
     }
 }
