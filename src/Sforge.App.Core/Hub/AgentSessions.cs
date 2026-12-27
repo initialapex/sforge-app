@@ -351,7 +351,10 @@ public sealed class AgentSessions : IAgentSessions, IConversations, ITaskOpener,
             ? session.InterruptAsync(cancellationToken)
             : Task.CompletedTask;
 
-    public Task StopTaskAsync(Guid sessionId, string taskId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+    public Task StopTaskAsync(Guid sessionId, string taskId, CancellationToken cancellationToken = default) =>
+        RunningSessionOf(sessionId) is { } session
+            ? session.StopTaskAsync(taskId, cancellationToken)
+            : Task.FromException(new StopTaskException("claude is not running"));
 
     public async Task DeleteChatAsync(Guid sessionId, CancellationToken cancellationToken = default)
     {
