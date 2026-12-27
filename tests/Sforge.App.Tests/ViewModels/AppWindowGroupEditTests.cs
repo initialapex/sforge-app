@@ -63,7 +63,7 @@ public sealed class AppWindowGroupEditTests : IDisposable
         Assert.Equal(
             window.Group!.Folders.Where(f => f != expected).Order(),
             _h.Feeds.Where(f => !f.Value.Disposed).Select(f => f.Key).Order());
-        Assert.Equal("NavWorkspaces", _h.Shell.SelectedNavigationItem?.AutomationId);
+        Assert.Equal("NewTaskButton", _h.Shell.SelectedNavigationItem?.AutomationId);
     }
 
     [Fact]

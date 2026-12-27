@@ -30,7 +30,7 @@ public sealed class WorkspacesLayoutTests
         var stop = new ReviewStop("mockup-v2", ReviewStopKind.Mockup, 2, "x.html", null, GroupHarness.Now);
         h.Hub.Apply(new DetailsRead("a1", GroupHarness.Asks("a1", 0).Req, null, GroupHarness.Now) { Stops = [stop] });
         var page = new WorkspacesViewModel(
-            h.Hub, new FakeWorkspaceSource(), new Localizer(locale), h.Time, null, null, null, null, null, h.Open, files: h.Files);
+            h.Hub, new FakeWorkspaceSource(), new Localizer(locale), h.Time, null, null, null, h.Open, files: h.Files);
         using var host = new ViewHost(new WorkspacesView { DataContext = page }, 1000);
 
         var (state, why) = ((TextBlock)host["WorkspaceState-a-a1"], (TextBlock)host["WorkspaceReason-a-a1"]);

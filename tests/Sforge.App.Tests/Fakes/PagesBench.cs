@@ -42,6 +42,7 @@ public sealed class PagesBench : IDisposable
         ViewLoadTests.EnsureAppResources();
         using var b = new PagesBench(height);
         b.Wait(b.H.OpenGroupAsync());
+        b.H.Shell.Show("NavWorkspaces");
         foreach (var repository in (string[])[A, B, C])
         {
             b.H.Put(repository);

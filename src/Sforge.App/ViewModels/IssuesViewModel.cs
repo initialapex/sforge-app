@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Sforge.App.Core.Bridge;
 using Sforge.App.Core.Cli;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Issues;
@@ -826,7 +827,7 @@ public partial class IssuesViewModel : ObservableObject
         SelectedRow = Rows.FirstOrDefault(r => r.Number == number) ?? SelectedRow;
     }
 
-    // The row shows 建立中… at once; the chat shows in the panel, the page and its selection stay (start-from-issue).
+    // The row shows 建立中… at once; the chat shows beside the workspace list, as after a start on the start page (issue-start).
     private async Task StartIssueAsync(RepositoryHome home, int number, string title)
     {
         if (_conversations is null)
@@ -854,7 +855,7 @@ public partial class IssuesViewModel : ObservableObject
         UpdateRowStates(_hub.State);
         if (started is { } shown && IsShown(home))
         {
-            _chat?.ShowSession(shown);
+            _chat?.ShowSession(shown, ChatFocus.Composer);
         }
     }
 

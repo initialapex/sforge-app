@@ -45,17 +45,10 @@ public partial class WorkspacesViewModel : ObservableObject
     private readonly Localizer _localizer;
     private readonly TimeProvider _time;
 
-    // The new-task box (new-task-entry); null in the constructors without it.
-    private readonly IConversations? _conversations;
-    private readonly IClaudeAvailability? _claude;
-
     // The repository sections of an open group (workspaces-multi-repo).
     private readonly IOpenGroup? _openGroup;
     private readonly ICollapsedRepositories? _collapsed;
     private readonly IFileSystem? _files;
-
-    // The new tasks that are not sent, of the group's repositories that are not shown.
-    private readonly KeptByRepository<NewTaskDraft> _drafts;
 
     // The sections that show every idle row.
     private readonly HashSet<string> _showsIdle = new(RepositoryPaths.Comparer);
@@ -84,11 +77,6 @@ public partial class WorkspacesViewModel : ObservableObject
     private string? _groupId;
     private bool _isRefreshing;
 
-    // Where the new task starts when the developer picked another repository than the current one; and whether the page
-    // itself changes the choice.
-    private string? _chosenPath;
-    private bool _isChoosing;
-
     public WorkspacesViewModel(ForgeHub hub, IWorkspaceSource source, Localizer localizer, TimeProvider time)
         : this(hub, source, localizer, time, null)
     {
@@ -99,16 +87,14 @@ public partial class WorkspacesViewModel : ObservableObject
     /// conversation.
     /// </summary>
     public WorkspacesViewModel(ForgeHub hub, IWorkspaceSource source, Localizer localizer, TimeProvider time, IWorkspaceOpener? opener, IChatPanel? chat = null)
-        : this(hub, source, localizer, time, opener, chat, null, null, null)
+        : this(hub, source, localizer, time, opener, chat, null)
     {
     }
 
     /// <summary>
-    /// The container's constructor: <paramref name="archive"/> reads the finished workshops of 已結束 (archive-reads). The
-    /// new-task box (new-task-entry) has <paramref name="conversations"/>, which starts the chat, and <paramref name="claude"/>,
-    /// which says whether Claude Code was found. <paramref name="groups"/> gives the repository sections,
-    /// <paramref name="collapsed"/> which of them are closed, and <paramref name="files"/> whether a repository's folder is
-    /// there. <paramref name="right"/> is what stands beside the list, which the opener and the chat share.
+    /// The container's constructor: <paramref name="archive"/> reads the finished workshops of 已結束 (archive-reads).
+    /// <paramref name="groups"/> gives the repository sections, <paramref name="collapsed"/> which of them are closed, and
+    /// <paramref name="files"/> whether a repository's folder is there. <paramref name="right"/> is what stands beside the list, which the opener and the chat share.
     /// </summary>
     public WorkspacesViewModel(
         ForgeHub hub,
@@ -118,8 +104,6 @@ public partial class WorkspacesViewModel : ObservableObject
         IWorkspaceOpener? opener,
         IChatPanel? chat,
         IArchiveReader? archive,
-        IConversations? conversations,
-        IClaudeAvailability? claude,
         IOpenGroup? groups = null,
         ICollapsedRepositories? collapsed = null,
         IFileSystem? files = null,
@@ -142,14 +126,11 @@ public partial class WorkspacesViewModel : ObservableObject
         _opener = opener;
         _chat = chat;
         _archive = archive;
-        _conversations = conversations;
         _notifications = notifications;
         _right = right ?? new RightSide();
-        _claude = claude;
         _openGroup = groups;
         _collapsed = collapsed;
         _files = files;
-        _drafts = new(hub.State.RepositoryPath);
         _waiting = waits is null ? null : new WaitingRows(waits, () => Build(_hub.State));
         _countdowns = desk is null ? null : new Countdowns(desk, hub, time, localizer);
         Title = localizer.Get("nav.workspaces");
@@ -164,16 +145,6 @@ public partial class WorkspacesViewModel : ObservableObject
         ActiveFilterText = localizer.Get("finished.filter.active");
         FinishedFilterText = localizer.Get("finished.filter.finished");
         ClearSearchText = localizer.Get("finished.search.clear");
-        if (claude is not null)
-        {
-            claude.Changed += (_, _) =>
-            {
-                OnPropertyChanged(nameof(IsNewTaskAvailable));
-                OnPropertyChanged(nameof(NewTaskUnavailableText));
-                StartNewTaskCommand.NotifyCanExecuteChanged();
-            };
-        }
-
         // Relative times are recomputed on every hub change, so they are at most one safety refresh (60 s) old.
         // Of a conversation the rows show only whether the agent works: its other inputs (many a second) do not rebuild them.
         // A chat that links to its workspace through its own stream (link-on-enter) changes a row too: its new task's row
@@ -252,15 +223,6 @@ public partial class WorkspacesViewModel : ObservableObject
     /// <summary>"✓ 沒有事等你。…" (WorkspacesNothingWaiting); null while something waits or an agent stopped.</summary>
     [ObservableProperty]
     private string? _nothingWaitingText;
-
-    /// <summary>The repositories a new task can start in (NewTaskRepoComboBox); empty without a group.</summary>
-    [ObservableProperty]
-    private IReadOnlyList<RepositoryChoice> _newTaskRepositories = [];
-
-    /// <summary>Where the next new task starts: the current repository until the developer picks another one.</summary>
-    [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(StartNewTaskCommand))]
-    private RepositoryChoice? _newTaskRepository;
 
     /// <summary>In a group: the row to open, which the window does after it switched to the row's repository.</summary>
     public event EventHandler<OpenTarget>? OpenRequested;
@@ -392,95 +354,9 @@ public partial class WorkspacesViewModel : ObservableObject
         }
     }
 
-    /// <summary>The new-task box (NewTaskBox): one sentence of what to do (new-task-entry).</summary>
-    [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(StartNewTaskCommand))]
-    private string _newTaskText = string.Empty;
-
-    /// <summary>True while 進行中 is selected: the new-task box shows only there (NewTaskPanel).</summary>
-    public bool IsNewTaskVisible => !ShowFinished;
-
-    /// <summary>False when Claude Code was not found: the box and 開始 are disabled and the reason shows.</summary>
-    public bool IsNewTaskAvailable => _claude?.IsAvailable ?? true;
-
-    /// <summary>The reason the box is disabled (NewTaskUnavailableText); null while it is available.</summary>
-    public string? NewTaskUnavailableText => IsNewTaskAvailable ? null : _localizer.Get("workspaces.newTask.unavailable");
-
-    /// <summary>The box's placeholder.</summary>
-    public string NewTaskPlaceholder => _localizer.Get("workspaces.newTask.placeholder");
-
-    /// <summary>The hint under the box (NewTaskHint).</summary>
-    public string NewTaskHint => _localizer.Get(_openGroup?.Current is null ? "workspaces.newTask.hint" : "workspaces.newTask.hintGroup");
-
-    /// <summary>The label of NewTaskRepoComboBox.</summary>
-    public string NewTaskRepositoryLabel => _localizer.Get("workspaces.newTask.repository");
-
-    /// <summary>The 開始 button (NewTaskStart).</summary>
-    public string NewTaskStartLabel => _localizer.Get("workspaces.newTask.start");
-
-    /// <summary>
-    /// Ctrl+Enter and 開始: starts a chat that opens a new task in the chosen repository, clears the box, and shows the chat
-    /// beside the list, in its repository. A start that failed keeps the text and the choice, so nothing typed is lost.
-    /// </summary>
-    [RelayCommand(CanExecute = nameof(CanStartNewTask))]
-    private async Task StartNewTaskAsync()
-    {
-        var home = RepositoryHome.Of(_hub);
-        var chosen = NewTaskRepository;
-        var text = NewTaskText;
-        var id = await _conversations!.StartNewTaskAsync(chosen?.Path, text.Trim()).ConfigureAwait(true);
-        if (id is not { } session)
-        {
-            return;
-        }
-
-        // The box shows the text of another repository by now; the developer is somewhere else.
-        if (!home.IsCurrent)
-        {
-            if (_drafts.Of(home.Repository)?.Text == text)
-            {
-                _drafts.Put(home.Repository, new NewTaskDraft(string.Empty, null));
-            }
-
-            return;
-        }
-
-        // What was typed while it started stays.
-        if (string.Equals(NewTaskText, text, StringComparison.Ordinal))
-        {
-            NewTaskText = string.Empty;
-            Choose(null);
-        }
-
-        Go(new ChatTarget(chosen?.Path ?? home.Repository ?? string.Empty, session));
-    }
-
-    private bool CanStartNewTask() =>
-        _conversations is not null && IsNewTaskAvailable && NewTaskRepository is not { CanStart: false } && !string.IsNullOrWhiteSpace(NewTaskText);
-
-    // The list of the combo box clears the choice while it gets new items; the page keeps it.
-    partial void OnNewTaskRepositoryChanged(RepositoryChoice? value)
-    {
-        if (!_isChoosing && value is not null)
-        {
-            _chosenPath = RepositoryPaths.Same(value.Path, _hub.State.RepositoryPath) ? null : value.Path;
-        }
-    }
-
-    // The repository at the path, else the current one.
-    private void Choose(string? path)
-    {
-        _chosenPath = path;
-        _isChoosing = true;
-        NewTaskRepository = NewTaskRepositories.FirstOrDefault(r => RepositoryPaths.Same(r.Path, path))
-            ?? NewTaskRepositories.FirstOrDefault(r => RepositoryPaths.Same(r.Path, _hub.State.RepositoryPath));
-        _isChoosing = false;
-    }
-
     /// <summary>True while 已結束 is selected; false (進行中) at the start (finished-design).</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowActive))]
-    [NotifyPropertyChangedFor(nameof(IsNewTaskVisible))]
     private bool _showFinished;
 
     /// <summary>True while 進行中 is selected: the other radio button of the filter.</summary>
@@ -568,13 +444,11 @@ public partial class WorkspacesViewModel : ObservableObject
             _isOrderKnown = false;
             _showsIdle.Clear();
             _countdowns?.Release();
-            OnPropertyChanged(nameof(NewTaskHint));
         }
 
         TrackArchive(state);
         TrackRight(state);
         var parts = group is null ? [] : GroupRepository.Of(state, group, _files!);
-        BuildNewTask(state, parts);
         if (group is null)
         {
             BuildSingle(state);
@@ -717,30 +591,6 @@ public partial class WorkspacesViewModel : ObservableObject
     }
 
     private static string Join(params string?[] texts) => string.Join(" · ", texts.Where(t => !string.IsNullOrEmpty(t)));
-
-    // The choice follows the current repository until the developer picks another one; both go with the text.
-    private void BuildNewTask(HubState state, List<GroupRepository> parts)
-    {
-        var isSwitched = _drafts.HasSwitched(state, () => new NewTaskDraft(NewTaskText, _chosenPath), out var found, out var isLeftKept);
-        if (isSwitched && (found is not null || isLeftKept))
-        {
-            NewTaskText = found?.Text ?? string.Empty;
-        }
-
-        List<RepositoryChoice> choices = parts.ConvertAll(p => new RepositoryChoice(p.Key, p.Path)
-        {
-            Label = p.IsUnreadable ? _localizer.Format("workspaces.newTask.unreadable", p.Key)
-                : p.IsCurrent ? _localizer.Format("workspaces.newTask.current", p.Key)
-                : p.Key,
-            CanStart = !p.IsUnreadable,
-        });
-        if (!choices.SequenceEqual(NewTaskRepositories))
-        {
-            NewTaskRepositories = choices;
-        }
-
-        Choose(isSwitched ? found?.Repository : _chosenPath);
-    }
 
     // The rows with what was begun there.
     private List<LiveRow> WithWaiting(List<LiveRow> rows)
@@ -889,7 +739,4 @@ public partial class WorkspacesViewModel : ObservableObject
 
     /// <summary>The rows that show, where they stand.</summary>
     private sealed record Standing(List<LiveRow> Shown);
-
-    /// <summary>What is typed and not sent, and where it would start; null for the repository that it is kept for.</summary>
-    private sealed record NewTaskDraft(string Text, string? Repository);
 }

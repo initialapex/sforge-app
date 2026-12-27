@@ -160,7 +160,7 @@ public sealed record Shop(string Id, string Phase = "implement")
 }
 
 /// <summary>
-/// The app as the window shows it, over the real hub, shell, workspaces page, detail page, chats page and
+/// The app as the window shows it, over the real hub, shell, start page, workspaces page, detail page, chats page and
 /// targets, with fakes for claude, sforge and the files. The group is <see cref="A"/>, <see cref="B"/>, <see cref="C"/>.
 /// </summary>
 public sealed class OneListHarness : IDisposable
@@ -227,12 +227,13 @@ public sealed class OneListHarness : IDisposable
             talks, new FakeNotifications(), null, Archives, null, null, hasPages ? Reviews : null, Sessions, closer: Closer,
             checkDesk: hasPages ? Checks : null, desk: Desk, clipboard: hasPages ? Clipboard : null, waits: Waits, groups: hasPages ? Open : null, right: right);
         Workspaces = new WorkspacesViewModel(
-            Hub, new FakeWorkspaceSource(), Localizer, Time, Detail, Panel, Archives, Agents,
-            new FakeClaudeAvailability(isAvailable: true), Open, new CollapsedRepositories(Data, Files), Files, desk: Desk, waits: Waits, right: right);
+            Hub, new FakeWorkspaceSource(), Localizer, Time, Detail, Panel, Archives,
+            Open, new CollapsedRepositories(Data, Files), Files, desk: Desk, waits: Waits, right: right);
         Chats = new ChatsViewModel(Hub, Agents, Sessions, new FakeClaudeTranscripts(), Localizer, Time, _theme, new FakeLinkOpener(), Detail, navigation);
-        Shell = new MainViewModel(navigation, Localizer, Hub, Chats);
+        Home = new HomeViewModel(Hub, Localizer, Agents, new FakeClaudeAvailability(isAvailable: true), Open, Files);
+        Shell = new MainViewModel(navigation, Localizer, Hub, Chats, Home);
         var issuesPage = new IssuesViewModel(Hub, issues, null, Localizer, Time, Detail, Panel, null, null, null, null, null);
-        Pages = [Workspaces, Detail, Chats, issuesPage];
+        Pages = [Home, Workspaces, Detail, Chats, issuesPage];
         Closer.OnClosed = (repository, id) =>
         {
             var folder = repository ?? Hub.State.RepositoryPath!;
@@ -322,6 +323,8 @@ public sealed class OneListHarness : IDisposable
     public FakeSessionChatPanel Panel { get; }
 
     public GroupStatus Status { get; }
+
+    public HomeViewModel Home { get; }
 
     public WorkspacesViewModel Workspaces { get; }
 

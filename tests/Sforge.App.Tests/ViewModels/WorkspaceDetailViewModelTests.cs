@@ -47,16 +47,16 @@ public sealed class WorkspaceDetailViewModelTests
     {
         var localizer = new Localizer(AppLocale.TraditionalChinese);
         var main = new MainViewModel(_h.Navigation, localizer);
-        main.Start();
+        main.Show("NavWorkspaces");
         _h.Navigation.Requested.Clear();
         _h.List(Ws("w1"));
         var page = _h.Create();
         page.Open("w1");
 
-        main.ShowNavigationItemCommand.Execute(main.NavigationItems[0]);
+        main.ShowNavigationItemCommand.Execute(main.NavigationItems[1]);
 
         Assert.Equal(typeof(WorkspacesViewModel), _h.Navigation.Requested[^1]);
-        Assert.Same(main.NavigationItems[0], main.SelectedNavigationItem);
+        Assert.Same(main.NavigationItems[1], main.SelectedNavigationItem);
     }
 
     // ---------- detail.default-tab ----------

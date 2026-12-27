@@ -17,9 +17,8 @@ public sealed class ChatPanelRepositoryTests : IDisposable
     public async Task ANewTaskStartedBeforeTheSwitch_DoesNotShowInThePanelOfTheOtherRepository()
     {
         _h.SendGate = new TaskCompletionSource();
-        var page = new WorkspacesViewModel(
-            _h.Hub, new FakeWorkspaceSource(), _h.Localizer, _h.Time, null, _h.Panel, null, _h.Sessions, new FakeClaudeAvailability(true))
-        { NewTaskText = "Add a guard" };
+        var page = new HomeViewModel(_h.Hub, _h.Localizer, _h.Sessions, new FakeClaudeAvailability(true)) { NewTaskText = "Add a guard" };
+        page.OpenRequested += (_, target) => new OpenTargets(new FakeWorkspaceOpener(), _h.Panel).Show(target);
 
         var running = page.StartNewTaskCommand.ExecuteAsync(null);
         _h.Switch(B);

@@ -96,7 +96,7 @@ public sealed class EndedWorkspaceScreensTests : IDisposable
         var shell = new MainViewModel(new FakeNavigationService(), _localizer, _h.Hub);
         var page = OpenPageOfA(isShown: false);
         shell.CurrentViewModel = new WorkspacesViewModel(
-            _h.Hub, new FakeWorkspaceSource(), _localizer, _h.Time, page, _h.Panel, null, null, null, right: _right);
+            _h.Hub, new FakeWorkspaceSource(), _localizer, _h.Time, page, _h.Panel, null, right: _right);
         Assert.True(page.IsShown);
         shell.CurrentViewModel = new object();
         Assert.False(page.IsShown);

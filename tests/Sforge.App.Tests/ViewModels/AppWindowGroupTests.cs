@@ -27,21 +27,21 @@ public sealed class AppWindowGroupTests : IDisposable
 
     [Fact]
     [Trait("AC", "groups.open")]
-    public async Task AGroup_OpensAtItsFirstRepository_OnItsWorkspaces()
+    public async Task AGroup_OpensAtItsFirstRepository_OnTheStartPage()
     {
         var window = await OpenedAsync();
 
         Assert.True(window.IsShellVisible);
         Assert.Equal((A, "a", "g1"), (window.RepositoryPath, window.RepositoryName, window.Group?.Id));
-        Assert.Equal(["NavWorkspaces", "NavIssues", "NavChat", "NavNotes"], Rail);
-        Assert.Equal("NavWorkspaces", _h.Shell.SelectedNavigationItem?.AutomationId);
-        Assert.Equal(typeof(WorkspacesViewModel), _h.Navigation.Requested[^1]);
+        Assert.Equal(["NewTaskButton", "NavWorkspaces", "NavIssues", "NavChat", "NavNotes"], Rail);
+        Assert.Equal("NewTaskButton", _h.Shell.SelectedNavigationItem?.AutomationId);
+        Assert.Equal(typeof(HomeViewModel), _h.Navigation.Requested[^1]);
         Assert.Equal([B, C], _h.Feeds.Where(f => !f.Value.Disposed).Select(f => f.Key).Order());
 
         // The first full read must not move the developer: the page shows what waits.
         _h.Hub.Apply(new WorkspacesListed([GroupHarness.Ws(A, "a1")], GroupHarness.Now));
         _h.Hub.Apply(new DetailsRead("a1", GroupHarness.Asks("a1", 1).Req, null, GroupHarness.Now));
-        Assert.Equal("NavWorkspaces", _h.Shell.SelectedNavigationItem?.AutomationId);
+        Assert.Equal("NewTaskButton", _h.Shell.SelectedNavigationItem?.AutomationId);
     }
 
     [Theory]
@@ -81,8 +81,8 @@ public sealed class AppWindowGroupTests : IDisposable
         await window.OpenFolderAsync(B);
 
         Assert.Null(window.Group);
-        Assert.Equal(["NavWorkspaces", "NavIssues", "NavChat", "NavNotes"], Rail);
-        Assert.Equal("NavWorkspaces", _h.Shell.SelectedNavigationItem?.AutomationId);
+        Assert.Equal(["NewTaskButton", "NavWorkspaces", "NavIssues", "NavChat", "NavNotes"], Rail);
+        Assert.Equal("NewTaskButton", _h.Shell.SelectedNavigationItem?.AutomationId);
         Assert.All(_h.Feeds.Values, f => Assert.True(f.Disposed));
         Assert.Empty(window.RepoMenu!.Repositories);
     }
@@ -99,11 +99,11 @@ public sealed class AppWindowGroupTests : IDisposable
         Assert.Null(window.Group);
         Assert.All(_h.Feeds.Values, f => Assert.True(f.Disposed));
 
-        // The group opens again from there, at its workspaces.
+        // The group opens again from there, at the start page.
         ((StartViewModel)window.Page!).Groups[0].OpenCommand.Execute(null);
         await Task.Yield();
         Assert.Equal("g1", window.Group?.Id);
-        Assert.Equal("NavWorkspaces", _h.Shell.SelectedNavigationItem?.AutomationId);
+        Assert.Equal("NewTaskButton", _h.Shell.SelectedNavigationItem?.AutomationId);
     }
 
     [Fact]
@@ -236,6 +236,7 @@ public sealed class AppWindowGroupTests : IDisposable
         _h.Sforge.Then(Doctor.AllOk(B)).Then(Doctor.Fresh(C, "setup"));
         var window = await OpenedAsync();
 
+        _h.Shell.Show("NavWorkspaces");
         window.RepoMenu!.Repositories.Single(r => r.Path == B).OpenCommand.Execute(null);
         Assert.Equal((B, "NavWorkspaces"), (window.RepositoryPath, _h.Shell.SelectedNavigationItem?.AutomationId));
         Assert.Empty(_h.Targets.Shown);

@@ -57,7 +57,7 @@ public sealed class OneListCountsTests : IDisposable
     public async Task ThereIsNoInbox_AndWhatWaitsMovesNobody(bool group)
     {
         await (group ? _h.OpenGroupAsync() : _h.OpenSingleAsync());
-        Assert.Equal("NavWorkspaces", _h.Shell.SelectedNavigationItem?.AutomationId);
+        Assert.Equal("NewTaskButton", _h.Shell.SelectedNavigationItem?.AutomationId);
 
         FillA();
         if (group)
@@ -67,7 +67,7 @@ public sealed class OneListCountsTests : IDisposable
         }
 
         Assert.DoesNotContain(_h.Shell.NavigationItems, i => i.AutomationId == "NavInbox");
-        Assert.Equal("NavWorkspaces", _h.Shell.SelectedNavigationItem?.AutomationId);
-        Assert.Same(_h.Workspaces, _h.Shell.CurrentViewModel);
+        Assert.Equal("NewTaskButton", _h.Shell.SelectedNavigationItem?.AutomationId);
+        Assert.Same(_h.Home, _h.Shell.CurrentViewModel);
     }
 }

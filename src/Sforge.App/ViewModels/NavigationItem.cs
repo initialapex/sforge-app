@@ -29,6 +29,9 @@ public sealed partial class NavigationItem(string title, string icon, string aut
     /// </summary>
     public bool IsCountIncluded { get; init; }
 
+    /// <summary>True for 新工作: drawn as a button, not as a page (new-task-button-place).</summary>
+    public bool IsAction { get; init; }
+
     /// <summary>What the count means, and the shortcut that shows the page; null when there is neither.</summary>
     [ObservableProperty]
     private string? _toolTipText;

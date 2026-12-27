@@ -1,3 +1,4 @@
+using Sforge.App.Core.Bridge;
 using Sforge.App.Services;
 
 namespace Sforge.App.ViewModels;
@@ -18,7 +19,7 @@ public sealed record DetailTarget(string Repository, string WorkspaceId, DetailT
 public sealed record FinishedTarget(string Repository, string TaskId) : OpenTarget(Repository);
 
 /// <summary>The conversation of a chat without a workspace, or of a new task, beside the list.</summary>
-public sealed record ChatTarget(string Repository, Guid SessionId) : OpenTarget(Repository);
+public sealed record ChatTarget(string Repository, Guid SessionId, ChatFocus Focus = ChatFocus.None) : OpenTarget(Repository);
 
 /// <summary>The workspace's conversation beside the list (對話 of a row).</summary>
 public sealed record WorkspaceChatTarget(string Repository, string WorkspaceId) : OpenTarget(Repository);
@@ -46,7 +47,7 @@ public sealed class OpenTargets(IWorkspaceOpener workspaces, IChatPanel chat) : 
                 workspaces.OpenFinished(finished.TaskId);
                 break;
             case ChatTarget session:
-                chat.ShowSession(session.SessionId);
+                chat.ShowSession(session.SessionId, session.Focus);
                 break;
             case WorkspaceChatTarget workspace:
                 chat.Show(workspace.WorkspaceId);

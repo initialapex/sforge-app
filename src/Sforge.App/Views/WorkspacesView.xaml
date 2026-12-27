@@ -504,87 +504,6 @@
                     </StackPanel>
                 </Border>
 
-            <!-- The new-task box (new-task-entry, mockup-v1), under 進行中 only: Enter is a new line, Ctrl+Enter starts. The
-                 start button is for the mouse and takes no focus, so the box keeps it after a send. -->
-            <GroupBox Style="{StaticResource AutomationGroup}" Margin="14,8,8,8"
-                      DockPanel.Dock="Top" Visibility="{Binding IsNewTaskVisible, Converter={StaticResource BooleanToVisibilityConverter}}"
-                      AutomationProperties.AutomationId="NewTaskPanel"
-                      AutomationProperties.Name="{Binding NewTaskPlaceholder}">
-                <Border CornerRadius="10" BorderThickness="1" Padding="12,8,12,8">
-                    <Border.Style>
-                        <Style TargetType="Border">
-                            <Setter Property="Background" Value="{DynamicResource App.Brush.Surface}" />
-                            <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Line}" />
-                            <Style.Triggers>
-                                <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                                    <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Ink}" />
-                                </Trigger>
-                                <DataTrigger Binding="{Binding IsNewTaskAvailable}" Value="False">
-                                    <Setter Property="Background" Value="{DynamicResource App.Brush.Sunken}" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </Border.Style>
-                    <StackPanel>
-                        <!-- Two lines, growing to six, then it scrolls. -->
-                        <TextBox x:Name="NewTaskBox" Style="{StaticResource MaterialDesignTextBox}" FontSize="14"
-                                 MinLines="2" MaxLines="6" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"
-                                 BorderThickness="0"
-                                 materialDesign:HintAssist.Hint="{Binding NewTaskPlaceholder}"
-                                 materialDesign:HintAssist.IsFloating="False"
-                                 materialDesign:TextFieldAssist.DecorationVisibility="Collapsed"
-                                 IsEnabled="{Binding IsNewTaskAvailable}"
-                                 Text="{Binding NewTaskText, UpdateSourceTrigger=PropertyChanged}"
-                                 ToolTip="{Binding NewTaskPlaceholder}"
-                                 IsVisibleChanged="OnNewTaskBoxShown"
-                                 AutomationProperties.AutomationId="NewTaskBox"
-                                 AutomationProperties.Name="{Binding NewTaskPlaceholder}">
-                            <TextBox.InputBindings>
-                                <KeyBinding Key="Enter" Modifiers="Control" Command="{Binding StartNewTaskCommand}" />
-                            </TextBox.InputBindings>
-                        </TextBox>
-                        <!-- The choice and 開始 go below the hint when the page is too narrow for both. -->
-                        <views:TextAndActionsPanel MinTextWidth="80" Margin="0,6,0,0">
-                            <Grid VerticalAlignment="Center">
-                                <TextBlock Style="{StaticResource App.Muted}" FontSize="12" TextWrapping="Wrap" Text="{Binding NewTaskHint}"
-                                           Visibility="{Binding IsNewTaskAvailable, Converter={StaticResource BooleanToVisibilityConverter}}"
-                                           AutomationProperties.AutomationId="NewTaskHint" />
-                                <TextBlock FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource App.Brush.Error}"
-                                           Text="{Binding NewTaskUnavailableText}"
-                                           Visibility="{Binding NewTaskUnavailableText, Converter={StaticResource PresenceToVisibilityConverter}}"
-                                           AutomationProperties.AutomationId="NewTaskUnavailableText" />
-                            </Grid>
-                            <DockPanel HorizontalAlignment="Right">
-                                <Button DockPanel.Dock="Right" Style="{StaticResource MaterialDesignRaisedButton}" Height="32" Padding="16,0"
-                                        Margin="12,0,0,0" Focusable="False"
-                                        Content="{Binding NewTaskStartLabel}" Command="{Binding StartNewTaskCommand}"
-                                        AutomationProperties.AutomationId="NewTaskStart" />
-                                <!-- In a group: where it starts. Work across repositories starts in any one of them (new-task-repo). -->
-                                <DockPanel Visibility="{Binding NewTaskRepositories.Count, Converter={StaticResource PresenceToVisibilityConverter}}">
-                                    <TextBlock x:Name="NewTaskRepoLabel" DockPanel.Dock="Left" FontSize="13" Margin="0,0,8,0" VerticalAlignment="Center" Text="{Binding NewTaskRepositoryLabel}" />
-                                    <ComboBox Style="{StaticResource MaterialDesignOutlinedComboBox}" Height="32" MaxWidth="220" Padding="10,4" FontSize="13"
-                                              VerticalContentAlignment="Center"
-                                              IsEnabled="{Binding IsNewTaskAvailable}" ToolTip="{Binding NewTaskRepository.Label}"
-                                              ItemsSource="{Binding NewTaskRepositories}" SelectedItem="{Binding NewTaskRepository}"
-                                              AutomationProperties.AutomationId="NewTaskRepoComboBox" AutomationProperties.LabeledBy="{Binding ElementName=NewTaskRepoLabel}">
-                                        <ComboBox.ItemTemplate>
-                                            <DataTemplate>
-                                                <TextBlock TextTrimming="CharacterEllipsis" Text="{Binding Label}" />
-                                            </DataTemplate>
-                                        </ComboBox.ItemTemplate>
-                                        <ComboBox.ItemContainerStyle>
-                                            <Style TargetType="ComboBoxItem" BasedOn="{StaticResource MaterialDesignComboBoxItemStyle}">
-                                                <Setter Property="IsEnabled" Value="{Binding CanStart}" />
-                                            </Style>
-                                        </ComboBox.ItemContainerStyle>
-                                    </ComboBox>
-                                </DockPanel>
-                            </DockPanel>
-                        </views:TextAndActionsPanel>
-                    </StackPanel>
-                </Border>
-            </GroupBox>
-
                 <!-- A failed list keeps the last rows below this line. -->
                 <TextBlock DockPanel.Dock="Top" FontSize="13" TextWrapping="Wrap" Margin="14,8,8,8" Foreground="{DynamicResource App.Brush.Error}"
                            Text="{Binding ErrorText}" AutomationProperties.AutomationId="WorkspacesError"
@@ -741,7 +660,7 @@
                     </Style>
                 </TextBlock.Style>
             </TextBlock>
-            <web:BridgedWebView DataContext="{Binding ChatSide}" Source="{Binding Source}" Client="{Binding}" Style="{StaticResource App.WebPageUnderDialog}"
+            <web:BridgedWebView x:Name="ChatPage" DataContext="{Binding ChatSide}" Source="{Binding Source}" Client="{Binding}" Style="{StaticResource App.WebPageUnderDialog}"
                                 AutomationProperties.AutomationId="ChatWebView" />
         </DockPanel>
     </Grid>

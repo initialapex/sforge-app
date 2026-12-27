@@ -287,7 +287,7 @@ public sealed class WaitingNoticesEdgeTests : IDisposable
         await _h.Notices.OpenAsync("{}");
 
         Assert.Equal(2, _h.WindowShown);
-        Assert.Same(_h.App.Workspaces, _h.App.Shell.CurrentViewModel);
+        Assert.Same(_h.App.Home, _h.App.Shell.CurrentViewModel);
     }
 
     [Fact]

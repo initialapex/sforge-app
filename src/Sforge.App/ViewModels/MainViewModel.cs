@@ -10,20 +10,25 @@ namespace Sforge.App.ViewModels;
 /// <summary>The shell: navigation rail with the counts of what waits, and the current page.</summary>
 public partial class MainViewModel : ObservableObject
 {
+    private const string NewTask = "NewTaskButton";
+
     private readonly Localizer _localizer;
     private readonly ChatsViewModel? _chats;
     private readonly IReadOnlyList<NavigationItem> _items;
 
     /// <param name="hub">The hub the rail's counts read; null shows no count.</param>
     /// <param name="chats">The 對話 page that <see cref="NewChatCommand"/> (Ctrl+N) opens with a new draft.</param>
-    public MainViewModel(INavigationService navigation, Localizer localizer, ForgeHub? hub = null, ChatsViewModel? chats = null)
+    /// <param name="home">The start page, whose box takes the focus whenever the page shows.</param>
+    public MainViewModel(INavigationService navigation, Localizer localizer, ForgeHub? hub = null, ChatsViewModel? chats = null, HomeViewModel? home = null)
     {
         ArgumentNullException.ThrowIfNull(localizer);
         _localizer = localizer;
         _chats = chats;
+        Home = home;
         Title = localizer.Get("app.title");
         _items =
         [
+            new NavigationItem(localizer.Get("nav.newTask"), "Plus", NewTask, ShowHome) { IsAction = true, ToolTipText = localizer.Get("nav.newTaskTip") },
             new NavigationItem(localizer.Get("nav.workspaces"), "FolderOutline", "NavWorkspaces", () => navigation.NavigateTo<WorkspacesViewModel>()),
             new NavigationItem(localizer.Get("nav.issues"), "RecordCircleOutline", "NavIssues", () => navigation.NavigateTo<IssuesViewModel>()),
             new NavigationItem(localizer.Get("nav.chat"), "MessageOutline", "NavChat", () => navigation.NavigateTo<ChatsViewModel>()) { IsCountIncluded = true },
@@ -41,9 +46,18 @@ public partial class MainViewModel : ObservableObject
             };
             ShowCounts(hub.State);
         }
+
+        void ShowHome()
+        {
+            navigation.NavigateTo<HomeViewModel>();
+            home?.FocusBox();
+        }
     }
 
     public string Title { get; }
+
+    /// <summary>The start page; it stays the same one, so its unsent text does too.</summary>
+    public HomeViewModel? Home { get; }
 
     /// <summary>The rail from top to bottom.</summary>
     public IReadOnlyList<NavigationItem> NavigationItems => _items;
@@ -109,8 +123,8 @@ public partial class MainViewModel : ObservableObject
         _chats?.NewChatCommand.Execute(null);
     }
 
-    /// <summary>Called once when a repository is entered: shows the workspace list. What waits moves nobody (landing).</summary>
-    public void Start() => SelectedNavigationItem = Workspaces;
+    /// <summary>A repository or a group was opened, Ctrl+0: the start page. What waits moves nobody (start-landing).</summary>
+    public void Start() => Show(NewTask);
 
     /// <summary>Shows the page of the rail item with this AutomationId, also when it is the selected one.</summary>
     public void Show(string automationId) => ShowNavigationItem(Item(automationId));

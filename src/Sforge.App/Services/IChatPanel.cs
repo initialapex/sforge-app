@@ -15,10 +15,10 @@ public interface IChatPanel
     void ShowToStart(string workspaceId) => Show(workspaceId);
 
     /// <summary>
-    /// Shows the session's conversation without taking the focus (after-send): a chat without a workspace yet; once it
-    /// links, it goes on as its workspace's conversation.
+    /// Shows the session's conversation: a chat without a workspace yet; once it links, it goes on as its workspace's
+    /// conversation. Only <see cref="ChatFocus.Composer"/> takes the keyboard to the chat (after-start).
     /// </summary>
-    void ShowSession(Guid sessionId)
+    void ShowSession(Guid sessionId, ChatFocus focus = ChatFocus.None)
     {
     }
 }

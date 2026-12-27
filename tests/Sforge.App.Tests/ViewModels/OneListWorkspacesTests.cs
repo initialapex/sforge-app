@@ -160,7 +160,7 @@ public sealed class OneListWorkspacesTests : IDisposable
             new Shop("decide") { Questions = 1 });
 
         Assert.Empty(_h.Workspaces.Repositories);
-        Assert.Empty(_h.Workspaces.NewTaskRepositories);
+        Assert.Empty(_h.Home.NewTaskRepositories);
         Assert.Equal(["WorkspaceGroup-waiting", "WorkspaceGroup-running", "WorkspaceGroup-idle"], _h.Workspaces.Groups.Select(g => g.AutomationId));
         Assert.Equal(["decide", "merged"], _h.Workspaces.Groups[0].Rows.Select(r => r.Key));
         var merged = _h.Workspaces.Groups[0].Rows[1];
@@ -231,20 +231,20 @@ public sealed class OneListWorkspacesTests : IDisposable
         _h.Put(A);
         _h.Put(B);
         _h.Put(C);
-        Assert.Equal(["app", "tools", "docs"], _h.Workspaces.NewTaskRepositories.Select(r => r.Key));
-        Assert.Equal(A, _h.Workspaces.NewTaskRepository?.Path);
+        Assert.Equal(["app", "tools", "docs"], _h.Home.NewTaskRepositories.Select(r => r.Key));
+        Assert.Equal(A, _h.Home.NewTaskRepository?.Path);
 
-        _h.Workspaces.NewTaskRepository = _h.Workspaces.NewTaskRepositories[1];
-        _h.Workspaces.NewTaskText = "Add an option";
-        await _h.Workspaces.StartNewTaskCommand.ExecuteAsync(null);
+        _h.Home.NewTaskRepository = _h.Home.NewTaskRepositories[1];
+        _h.Home.NewTaskText = "Add an option";
+        await _h.Home.StartNewTaskCommand.ExecuteAsync(null);
 
         Assert.Equal(B, Assert.Single(_h.Claudes).Spec.WorkingDirectory);
         Assert.Equal("Add an option", Assert.Single(Section("tools").Groups.SelectMany(g => g.PendingRows)).Title);
         Assert.Empty(Section("app").Groups.SelectMany(g => g.PendingRows));
         await Until(() => _h.Panel.ShownSessions.Count > 0);
         Assert.Equal((B, B), (_h.Window.RepositoryPath, _h.Hub.State.RepositoryPath));
-        Assert.Equal(string.Empty, _h.Workspaces.NewTaskText);
-        Assert.Equal(B, _h.Workspaces.NewTaskRepository?.Path);
+        Assert.Equal(string.Empty, _h.Home.NewTaskText);
+        Assert.Equal(B, _h.Home.NewTaskRepository?.Path);
         Assert.Equal([_h.Claudes[0].Spec.SessionId], _h.Panel.ShownSessions);
         Assert.Equal((RightSideKind.Chat, true), (_h.Workspaces.PendingRows().Single().Shows, _h.Workspaces.ShowsChat));
     }
@@ -258,14 +258,14 @@ public sealed class OneListWorkspacesTests : IDisposable
         _h.Put(B);
         _h.Put(C);
         _h.StartError = new InvalidOperationException("claude was not found");
-        Assert.Equal(3, _h.Workspaces.NewTaskRepositories.Count);
-        _h.Workspaces.NewTaskRepository = _h.Workspaces.NewTaskRepositories[1];
-        _h.Workspaces.NewTaskText = "Add an option";
+        Assert.Equal(3, _h.Home.NewTaskRepositories.Count);
+        _h.Home.NewTaskRepository = _h.Home.NewTaskRepositories[1];
+        _h.Home.NewTaskText = "Add an option";
 
-        await _h.Workspaces.StartNewTaskCommand.ExecuteAsync(null);
+        await _h.Home.StartNewTaskCommand.ExecuteAsync(null);
 
         Assert.Equal(B, Assert.Single(_h.Claudes).Spec.WorkingDirectory);
-        Assert.Equal("Add an option", _h.Workspaces.NewTaskText);
+        Assert.Equal("Add an option", _h.Home.NewTaskText);
     }
 
     [Fact]

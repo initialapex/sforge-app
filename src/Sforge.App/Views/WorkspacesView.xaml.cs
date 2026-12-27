@@ -21,6 +21,8 @@ public partial class WorkspacesView : UserControl
         {
             (e.OldValue as WorkspacesViewModel)?.PropertyChanging -= OnPageChanging;
             (e.NewValue as WorkspacesViewModel)?.PropertyChanging += OnPageChanging;
+            (e.OldValue as WorkspacesViewModel)?.ChatSide?.KeyboardRequested -= OnKeyboardRequested;
+            (e.NewValue as WorkspacesViewModel)?.ChatSide?.KeyboardRequested += OnKeyboardRequested;
         };
     }
 
@@ -60,19 +62,18 @@ public partial class WorkspacesView : UserControl
         }
     }
 
-    // The new-task box takes the focus when it shows and nothing is selected (mockup-v1).
-    private void OnNewTaskBoxShown(object sender, DependencyPropertyChangedEventArgs e)
+    // A new task that just started has the keyboard in its message box (after-start), and its row, which may stand below many
+    // that wait, scrolls into sight.
+    private void OnKeyboardRequested(object? sender, EventArgs e) => Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
     {
-        if (e.NewValue is true)
+        if (List.SelectedItem is { } row)
         {
-            // After layout: a control that has just become visible cannot take the focus yet.
-            NewTaskBox.Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
-            {
-                if (DataContext is WorkspacesViewModel { ShowsNothing: true })
-                {
-                    NewTaskBox.Focus();
-                }
-            });
+            List.ScrollIntoView(row);
         }
-    }
+
+        if (ChatPage.IsVisible)
+        {
+            ChatPage.FocusPage();
+        }
+    });
 }

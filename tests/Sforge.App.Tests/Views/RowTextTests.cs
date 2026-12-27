@@ -61,8 +61,8 @@ public sealed class RowTextTests
         AutomationProperties.GetAutomationId(text) is { } id && (id.StartsWith("WorkspaceTitle-", StringComparison.Ordinal) || id.StartsWith("WorkspaceReason-", StringComparison.Ordinal));
 
     private static WorkspacesViewModel PageOf(OneListHarness h, Localizer localizer, WaitDesk waits) => new WorkspacesViewModel(
-        h.Hub, new FakeWorkspaceSource(), localizer, h.Time, h.Detail, h.Panel, h.Archives, h.Agents,
-        new FakeClaudeAvailability(isAvailable: true), h.Open, files: h.Files, desk: h.Desk, waits: waits);
+        h.Hub, new FakeWorkspaceSource(), localizer, h.Time, h.Detail, h.Panel, h.Archives,
+        h.Open, files: h.Files, desk: h.Desk, waits: waits);
 
     private static void Run(AppLocale locale, Action<OneListHarness, Localizer, WaitDesk> test) => AppResources.Run(() =>
     {

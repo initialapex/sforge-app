@@ -455,10 +455,12 @@ public partial class App : Application
         services.AddSingleton<IIssueSource, IssueSource>();
         services.AddSingleton(sp => new IssueSettings(options.DataRoot, sp.GetRequiredService<IFileSystem>()));
 
-        // Pages. The workspace list subscribes to the hub once, so it lives as long as the app. Its new-task box starts chats
-        // only where the environment check found Claude Code.
+        // Pages. The workspace list subscribes to the hub once, so it lives as long as the app.
         services.AddSingleton<ClaudeAvailability>();
         services.AddSingleton<IClaudeAvailability>(sp => sp.GetRequiredService<ClaudeAvailability>());
+
+        // The start page starts chats only where the environment check found Claude Code.
+        services.AddSingleton<HomeViewModel>();
         services.AddSingleton(sp => new WorkspacesViewModel(
             sp.GetRequiredService<ForgeHub>(),
             sp.GetRequiredService<IWorkspaceSource>(),
@@ -467,8 +469,6 @@ public partial class App : Application
             sp.GetRequiredService<IWorkspaceOpener>(),
             sp.GetRequiredService<IChatPanel>(),
             sp.GetRequiredService<IArchiveReader>(),
-            sp.GetRequiredService<IConversations>(),
-            sp.GetRequiredService<IClaudeAvailability>(),
             sp.GetRequiredService<IOpenGroup>(),
             sp.GetRequiredService<ICollapsedRepositories>(),
             sp.GetRequiredService<IFileSystem>(),

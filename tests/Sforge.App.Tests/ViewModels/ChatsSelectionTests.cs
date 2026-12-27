@@ -157,7 +157,7 @@ public sealed class ChatsSelectionTests : IDisposable
         _web.Receive(new DraftMessage(string.Empty));
 
         // The window keeps the 對話 page (Chats) and shows another page beside it hidden (OtherPage).
-        shell.SelectedNavigationItem = shell.NavigationItems[0];
+        shell.SelectedNavigationItem = shell.NavigationItems.Single(i => i.AutomationId == "NavWorkspaces");
         Assert.Equal(nameof(WorkspacesViewModel), shell.OtherPage);
         Assert.Same(chats, shell.Chats);
         Reply(C1, "done");

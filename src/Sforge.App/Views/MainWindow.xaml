@@ -23,10 +23,11 @@
                       ResizeBorderThickness="{x:Static SystemParameters.WindowResizeBorderThickness}" />
     </WindowChrome.WindowChrome>
 
-    <!-- Ctrl+N anywhere in the app: the 對話 page with a new chat (chat-place). While a repository group is open, Ctrl+1 to
+    <!-- Ctrl+0 anywhere in the app: the start page (shortcuts). Ctrl+N: the 對話 page with a new chat (chat-place). While a repository group is open, Ctrl+1 to
          9 switch to its repository at that place (repo-switch). F8 goes to the next thing that waits (next-key). -->
     <Window.InputBindings>
         <KeyBinding Gesture="Ctrl+N" Command="{Binding Shell.NewChatCommand}" />
+        <KeyBinding Gesture="Ctrl+0" Command="{Binding ShowHomeCommand}" />
         <KeyBinding Gesture="F8" Command="{Binding NextWaitingCommand}" />
         <KeyBinding Gesture="Ctrl+1" Command="{Binding SwitchToPlaceCommand}">
             <KeyBinding.CommandParameter><system:Int32>1</system:Int32></KeyBinding.CommandParameter>
@@ -528,6 +529,42 @@
                                         <Setter Property="ToolTip" Value="{Binding ToolTipText}" />
                                         <!-- A click on the selected item shows its page again (from the workspace detail). -->
                                         <EventSetter Event="PreviewMouseLeftButtonDown" Handler="OnRailItemPreviewMouseLeftButtonDown" />
+                                        <Style.Triggers>
+                                            <!-- 新工作 stands above the pages as a filled button; a ring says that its page shows. -->
+                                            <DataTrigger Binding="{Binding IsAction}" Value="True">
+                                                <Setter Property="Height" Value="76" />
+                                                <Setter Property="Foreground" Value="{DynamicResource App.Brush.OnPrimary}" />
+                                                <Setter Property="FontSize" Value="12" />
+                                                <Setter Property="AutomationProperties.AcceleratorKey" Value="Ctrl+0" />
+                                                <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                                                <Setter Property="Template">
+                                                    <Setter.Value>
+                                                        <ControlTemplate TargetType="TabItem">
+                                                            <Grid Background="Transparent">
+                                                                <Border x:Name="Ring" Width="80" Height="64" Margin="0,6,0,4" CornerRadius="20" BorderThickness="2" BorderBrush="Transparent" />
+                                                                <Border Width="72" Height="56" Margin="0,6,0,4" CornerRadius="16" Background="{DynamicResource App.Brush.Primary}">
+                                                                    <Grid>
+                                                                        <Border x:Name="Hover" CornerRadius="16" Background="{DynamicResource App.Brush.OnPrimary}" Opacity="0" />
+                                                                        <ContentPresenter ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                                    </Grid>
+                                                                </Border>
+                                                            </Grid>
+                                                            <ControlTemplate.Triggers>
+                                                                <Trigger Property="IsMouseOver" Value="True">
+                                                                    <Setter TargetName="Hover" Property="Opacity" Value="0.12" />
+                                                                </Trigger>
+                                                                <Trigger Property="IsSelected" Value="True">
+                                                                    <Setter TargetName="Ring" Property="BorderBrush" Value="{DynamicResource App.Brush.Primary}" />
+                                                                </Trigger>
+                                                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                                                    <Setter TargetName="Ring" Property="BorderBrush" Value="{DynamicResource App.Brush.Primary}" />
+                                                                </Trigger>
+                                                            </ControlTemplate.Triggers>
+                                                        </ControlTemplate>
+                                                    </Setter.Value>
+                                                </Setter>
+                                            </DataTrigger>
+                                        </Style.Triggers>
                                     </Style>
                                 </TabControl.ItemContainerStyle>
                                 <TabControl.ItemTemplate>

@@ -35,7 +35,7 @@ public sealed class WorkspacesViewTests
         string[] shown =
         [
             "WorkspaceRepoToggle-app", "WorkspaceRepoCounts-app", "WorkspaceRepoToggle-tools", "WorkspaceGroup-waiting", "WorkspaceRow-tools-same",
-            "WorkspaceReason-tools-same", "WorkspaceState-tools-same", "WorkspaceOpen-tools-same", "WorkspaceRow-tools-idle", "WorkspaceRepoState-docs", "NewTaskRepoComboBox", "WorkspaceReposToggleAll",
+            "WorkspaceReason-tools-same", "WorkspaceState-tools-same", "WorkspaceOpen-tools-same", "WorkspaceRow-tools-idle", "WorkspaceRepoState-docs", "WorkspaceReposToggleAll",
         ];
         Assert.All(shown, id => Assert.Contains(id, ids));
         Assert.DoesNotContain("WorkspaceRow-app-same", ids);
@@ -104,18 +104,34 @@ public sealed class WorkspacesViewTests
         AssertDrawnWhole(texts.Single(t => AutomationProperties.GetAutomationId(t) == "WorkspacesCount"));
         var title = texts.Single(t => AutomationProperties.GetAutomationId(t).StartsWith("WorkspaceTitle-", StringComparison.Ordinal));
         Assert.True(title.ActualWidth > 150, $"the title is {title.ActualWidth} wide");
-        var picker = Shown(view).OfType<ComboBox>().Single();
-        var repository = Descendants(picker).OfType<TextBlock>().First(t => t.Text == h.Workspaces.NewTaskRepository!.Label);
-        foreach (var text in (TextBlock[])[title, repository])
-        {
-            Assert.Equal(TextTrimming.CharacterEllipsis, text.TextTrimming);
-            AssertDrawnWhole(text);
-        }
-
-        Assert.Equal(repository.Text, picker.ToolTip);
+        Assert.Equal(TextTrimming.CharacterEllipsis, title.TextTrimming);
+        AssertDrawnWhole(title);
         Assert.All([title.Text, Id], part => Assert.Contains(part, (string)ToolTipOf(title)!, StringComparison.Ordinal));
+    });
+
+    // The start page of a window 800 wide.
+    [Fact]
+    [Trait("AC", "workspaces.repo-sections")]
+    public void OnTheNarrowStartPage_TheRepositoryEndsInAnEllipsis_AndItsTooltipHasItWhole() => AppResources.Run(() =>
+    {
+        ViewLoadTests.EnsureAppResources();
+        using var h = new OneListHarness();
+        OpenGroup(h);
+        h.Put(A);
+        h.Put(B);
+        h.Put(C);
+        var view = new HomeView { DataContext = h.Home };
+        Layout(view, 700);
+        Layout(view, 700);
+
+        var picker = Shown(view).OfType<ComboBox>().Single();
+        Assert.Equal("NewTaskRepoComboBox", AutomationProperties.GetAutomationId(picker));
+        var repository = Descendants(picker).OfType<TextBlock>().First(t => t.Text == h.Home.NewTaskRepository!.Label);
+        Assert.Equal(TextTrimming.CharacterEllipsis, repository.TextTrimming);
+        AssertDrawnWhole(repository);
+        Assert.Equal(repository.Text, picker.ToolTip);
         var box = Shown(view).OfType<TextBox>().Single(t => AutomationProperties.GetAutomationId(t) == "NewTaskBox");
-        Assert.Equal(h.Workspaces.NewTaskPlaceholder, box.ToolTip);
+        Assert.Equal(h.Home.NewTaskPlaceholder, box.ToolTip);
     });
 
     [Fact]
@@ -196,7 +212,7 @@ public sealed class WorkspacesViewTests
         h.EndTurn(h.Chat(A, "Add an option", newTask: true));
         h.Fail(h.Chat(Long, "Write the manual", newTask: true));
         var page = new WorkspacesViewModel(
-            h.Hub, new FakeWorkspaceSource(), new Localizer(locale), h.Time, null, null, h.Archives, null, null, h.Open, files: h.Files);
+            h.Hub, new FakeWorkspaceSource(), new Localizer(locale), h.Time, null, null, h.Archives, h.Open, files: h.Files);
         var view = new WorkspacesView { DataContext = page };
 
         double[] widths = [248, 300];

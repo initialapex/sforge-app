@@ -96,7 +96,7 @@ public partial class AppWindowViewModel
 
         if (Group is not null)
         {
-            // The group shows its workspaces once the hub has it; what comes next must not be before that.
+            // The group shows its start page once the hub has it; what comes next must not be before that.
             await HubAtAsync(repository).ConfigureAwait(true);
         }
 

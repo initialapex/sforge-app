@@ -188,7 +188,6 @@ public partial class AppWindowViewModel(
 
     // The check of the opened folder: the top bar's environment button shows it again without running doctor.
     private EnvironmentCheckViewModel? _check;
-    private bool _shellStarted;
 
     public MainViewModel Shell { get; } = shell;
 
@@ -423,7 +422,7 @@ public partial class AppWindowViewModel(
     private void Enter(EnvironmentCheckViewModel check)
     {
         _check = check;
-        HookNext();
+        HookWork();
         try
         {
             recent.Add(check.Folder);
@@ -439,10 +438,11 @@ public partial class AppWindowViewModel(
 
         RepositoryName = KeyInGroup(check.Folder) ?? check.Name;
         RepositoryPath = check.Folder;
+        var isOpening = !IsWorkOpen;
         IsWorkOpen = true;
         UpdateTopBar(check);
 
-        // The workspaces page starts new tasks only where the check found Claude Code (new-task-unavailable).
+        // The start page starts new tasks only where the check found Claude Code (new-task-unavailable).
         claude?.Set(check.Report);
         RepoMenu = CreateRepoMenu(check.Folder);
         if (Group is not null)
@@ -466,9 +466,8 @@ public partial class AppWindowViewModel(
         // The sessions the app starts have their commands checked (sforge guard) with the same exe.
         conversations?.Use(check.ExePath ?? string.Empty, check.Folder);
         Page = null;
-        if (!_shellStarted)
+        if (isOpening && Group is null)
         {
-            _shellStarted = true;
             Shell.Start();
         }
     }

@@ -9,7 +9,7 @@ using Sforge.App.ViewModels;
 namespace Sforge.App.Tests.Fakes;
 
 /// <summary>
-/// Records the new tasks the workspaces page starts; <see cref="NextIds"/> are the ids they get (a new id when empty),
+/// Records the new tasks the start page starts; <see cref="NextIds"/> are the ids they get (a new id when empty),
 /// <see cref="Result"/> false makes every start fail (null). The other members do what <see cref="FakeConversations"/> does.
 /// </summary>
 public sealed class FakeNewTaskConversations : IConversations
@@ -81,7 +81,7 @@ public sealed class FakeSessionChatPanel : IChatPanel
         Open(workspaceId, null);
     }
 
-    public void ShowSession(Guid sessionId)
+    public void ShowSession(Guid sessionId, ChatFocus focus = ChatFocus.None)
     {
         ShownSessions.Add(sessionId);
         Open(null, sessionId);
@@ -107,7 +107,7 @@ public sealed class FakeClaudeAvailability(bool isAvailable) : IClaudeAvailabili
 }
 
 /// <summary>
-/// The workspaces page with the new-task box over a hub of repository <see cref="Repo"/>, a fixed clock and the fakes
+/// The start page and the workspaces page over a hub of repository <see cref="Repo"/>, a fixed clock and the fakes
 /// the box and the pending rows use, with the hub inputs a new task's chat goes through.
 /// </summary>
 public sealed class NewTaskHarness
@@ -132,7 +132,9 @@ public sealed class NewTaskHarness
     public FakeClaudeAvailability Claude { get; } = new(isAvailable: true);
 
     public WorkspacesViewModel Create(AppLocale locale = AppLocale.TraditionalChinese) =>
-        new(Hub, Source, new Localizer(locale), Time, Opener, Panel, null, Conversations, Claude);
+        new(Hub, Source, new Localizer(locale), Time, Opener, Panel, null);
+
+    public HomeViewModel CreateHome(AppLocale locale = AppLocale.TraditionalChinese) => new(Hub, new Localizer(locale), Conversations, Claude);
 
     public static WorkspaceInfo Ws(string id, AgentActivity activity = AgentActivity.Idle) =>
         new(id, "Title " + id, "feat", "spec", "feat/" + id, Repo + @"\.claude\worktrees\" + id, activity, activity == AgentActivity.Idle ? null : Now);

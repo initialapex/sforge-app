@@ -1,0 +1,78 @@
+using System.Windows.Input;
+using Sforge.App.Core.Bridge;
+using Sforge.App.Tests.Fakes;
+using static Sforge.App.Tests.Fakes.AppBench;
+
+namespace Sforge.App.Tests.Views;
+
+/// <summary>What the start page does around a start that fails, and where another try goes.</summary>
+[Collection(nameof(KeyboardFocusCollection))]
+public sealed class NewTaskStartTests
+{
+    private const string Request = "Add a dark mode";
+
+    private static void FailIn(AppBench b, string repository)
+    {
+        b.StartError = new InvalidOperationException("claude is gone");
+        b.WaitFor("HomePage");
+        b.Pick("NewTaskRepoComboBox", repository);
+        b.Type("NewTaskBox", Request);
+        b.Click("NewTaskStart");
+        b.WaitFor("NewTaskError");
+    }
+
+    [Fact]
+    [Trait("AC", "workspaces.pending")]
+    public void AFailedNewTaskOfAnotherRepository_IsTriedAgainInThatRepository() => InGroup(_ => { }, b =>
+    {
+        FailIn(b, "tools");
+        Assert.Equal("app", b.Repository);
+        b.StartError = null;
+        b.Click("NavWorkspaces");
+
+        b.Click($"PendingTitle-tools-{Assert.Single(b.Claudes).SessionId:D}");
+        b.WaitForRightChat(Request);
+        b.FromRightChat(new RetryMessage(b.RightChat.Header!.Conversation!));
+
+        Until(() => b.Claudes.Count == 2, "The second start");
+        Assert.Equal([B, B], b.Claudes.Select(c => c.Spec.WorkingDirectory));
+        Assert.Equal("tools", b.Repository);
+    });
+
+    [Fact]
+    [Trait("AC", "home.start-failed")]
+    public void AfterAFailure_TheBoxHasTheFocus_AndTheReasonStandsForTheHintUntilTheTextIsGone() => InGroup(_ => { }, b =>
+    {
+        Assert.True(b.Shows("NewTaskHint"));
+        FailIn(b, "tools");
+
+        Assert.Equal("NewTaskBox", Focused);
+        Assert.False(b.Shows("NewTaskHint"));
+        Assert.Contains("tools", b.Text("NewTaskRepoComboBox"), StringComparison.Ordinal);
+
+        b.Click("NavNotes");
+        b.Click("NewTaskButton");
+        Assert.Contains("claude is gone", b.Text("NewTaskError"), StringComparison.Ordinal);
+
+        b.Type("NewTaskBox", string.Empty);
+        Assert.False(b.Shows("NewTaskError"));
+        Assert.True(b.Shows("NewTaskHint"));
+    });
+
+    [Fact]
+    [Trait("AC", "home.start")]
+    public void TheRowOfTheStartedTask_IsInSight_BelowManyThatWait() => Alone(
+        b => b.Put(A, [.. Enumerable.Range(1, 20).Select(i => new BenchWork($"w{i:00}", "pr") { IsMerged = true })]),
+        b =>
+        {
+            b.WaitFor("HomePage");
+            b.Type("NewTaskBox", Request);
+            b.Click("NewTaskStart");
+            b.WaitForRightChat(Request);
+
+            var row = $"PendingRow-{Assert.Single(b.Claudes).SessionId:D}";
+            Assert.True(b.IsSelected(row));
+            var (at, list) = (b.Place(row), b.Place("WorkspacesListPane"));
+            Assert.True(at.Top > list.Top && at.Bottom <= list.Bottom + 1, $"{at} is not in {list}.");
+        });
+}

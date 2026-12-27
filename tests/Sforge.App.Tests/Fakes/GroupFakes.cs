@@ -116,7 +116,7 @@ public sealed class GroupHarness : IDisposable
         Store.Save(Group);
         Open = new OpenGroup(Hub, r => Feeds[r] = new SilentFeed(), new NoReferenceCopies(), Time);
         Status = new GroupStatus(Hub, Open, Files, Localizer);
-        List = new WorkspacesViewModel(Hub, new FakeWorkspaceSource(), Localizer, Time, null, null, null, null, null, Open, files: Files);
+        List = new WorkspacesViewModel(Hub, new FakeWorkspaceSource(), Localizer, Time, null, null, null, Open, files: Files);
         Sforge.Then(Doctor.AllOk(A));
         Shell = new MainViewModel(Navigation, Localizer, Hub);
     }

@@ -93,8 +93,11 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
             ? WorkspaceSessions.VisitorOf(state, workspace)?.WorkspaceId ?? workspaceId
             : workspaceId;
 
-    /// <summary>Shows the session's conversation; the focus stays where it is (after-send).</summary>
-    public void ShowSession(Guid sessionId)
+    /// <summary>The keyboard belongs in the chat: its web page has the focus on the message box already.</summary>
+    public event EventHandler? KeyboardRequested;
+
+    /// <summary>Shows the session's conversation, with the keyboard in its message box when it just started (after-start).</summary>
+    public void ShowSession(Guid sessionId, ChatFocus focus = ChatFocus.None)
     {
         var session = Hub?.State.Sessions.FirstOrDefault(s => s.SessionId == sessionId);
         if (session is not null && !IsOfShownRepository(Hub!.State, session))
@@ -105,8 +108,9 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
 
         if (session is { WorkspaceId: { } linked })
         {
-            ShowWorkspace(linked, ChatFocus.None);
+            ShowWorkspace(linked, focus);
             _right.Open(RightSideKind.Chat, AddressOf(linked, null));
+            RequestKeyboard(focus);
             return;
         }
 
@@ -118,7 +122,17 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
             SendConversation();
         }
 
+        RequestFocus(focus);
         _right.Open(RightSideKind.Chat, AddressOf(null, sessionId));
+        RequestKeyboard(focus);
+    }
+
+    private void RequestKeyboard(ChatFocus focus)
+    {
+        if (focus == ChatFocus.Composer)
+        {
+            KeyboardRequested?.Invoke(this, EventArgs.Empty);
+        }
     }
 
     // The id of a linked session's workspace may name another workspace here.

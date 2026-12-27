@@ -20,7 +20,7 @@ public sealed class WorkspacesGroupTests : IDisposable
         await _h.OpenGroupAsync();
         var archive = new FakeArchiveReader { ListGate = new() };
         var page = new WorkspacesViewModel(
-            _h.Hub, new FakeWorkspaceSource(), _h.Localizer, _h.Time, null, null, archive, null, null, _h.Open, files: _h.Files);
+            _h.Hub, new FakeWorkspaceSource(), _h.Localizer, _h.Time, null, null, archive, _h.Open, files: _h.Files);
         page.ShowFinished = true;
         Assert.True(page.IsLoading);
 
@@ -97,14 +97,14 @@ public sealed class WorkspacesGroupTests : IDisposable
         _h.Put(A);
         _h.Put(B);
         _h.Put(C);
-        _h.Workspaces.NewTaskText = "Write the manual";
-        _h.Workspaces.NewTaskRepository = _h.Workspaces.NewTaskRepositories[2];
+        _h.Home.NewTaskText = "Write the manual";
+        _h.Home.NewTaskRepository = _h.Home.NewTaskRepositories[2];
 
         await _h.Window.SwitchRepositoryAsync(B);
-        Assert.Equal((string.Empty, B), (_h.Workspaces.NewTaskText, _h.Workspaces.NewTaskRepository?.Path));
+        Assert.Equal((string.Empty, B), (_h.Home.NewTaskText, _h.Home.NewTaskRepository?.Path));
 
         await _h.Window.SwitchRepositoryAsync(A);
-        Assert.Equal(("Write the manual", C), (_h.Workspaces.NewTaskText, _h.Workspaces.NewTaskRepository?.Path));
+        Assert.Equal(("Write the manual", C), (_h.Home.NewTaskText, _h.Home.NewTaskRepository?.Path));
     }
 
     private static ArchivedTask Finished(string id) => new(id, "Finished " + id[9..], "feat", "merged", Now.AddHours(-2), Now.AddHours(-1), null, null, "feat/" + id);

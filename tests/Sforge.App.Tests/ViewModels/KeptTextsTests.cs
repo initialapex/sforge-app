@@ -16,8 +16,7 @@ public sealed class KeptTextsTests : IDisposable
 
     public void Dispose() => _h.Dispose();
 
-    private WorkspacesViewModel Workspaces() => new(
-        _h.Hub, new FakeWorkspaceSource(), _h.Localizer, _h.Time, null, _h.Panel, null, _h.Sessions, new FakeClaudeAvailability(true));
+    private HomeViewModel Home() => new(_h.Hub, _h.Localizer, _h.Sessions, new FakeClaudeAvailability(true));
 
     private ChatsViewModel Chats(FakeWebBridge web)
     {
@@ -39,7 +38,7 @@ public sealed class KeptTextsTests : IDisposable
     [Fact]
     public void ANewTaskBeingWritten_IsShownInItsOwnRepository()
     {
-        var page = Workspaces();
+        var page = Home();
         page.NewTaskText = "for a";
 
         _h.Switch(B);
@@ -59,7 +58,7 @@ public sealed class KeptTextsTests : IDisposable
     {
         _h.SendGate = new TaskCompletionSource();
         _h.StartError = fails ? new InvalidOperationException("no claude") : null;
-        var page = Workspaces();
+        var page = Home();
         page.NewTaskText = "for a";
         var running = page.StartNewTaskCommand.ExecuteAsync(null);
         _h.Switch(B);
@@ -78,7 +77,7 @@ public sealed class KeptTextsTests : IDisposable
     {
         var hub = new ForgeHub(null);
         hub.Apply(new RepositoryOpened(A, Now));
-        var page = new WorkspacesViewModel(hub, new FakeWorkspaceSource(), _h.Localizer, _h.Time) { NewTaskText = "typed" };
+        var page = new HomeViewModel(hub, _h.Localizer) { NewTaskText = "typed" };
 
         hub.Apply(new RepositoryOpened(C, Now));
 

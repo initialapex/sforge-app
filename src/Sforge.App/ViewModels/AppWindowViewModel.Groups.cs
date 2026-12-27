@@ -20,7 +20,7 @@ public partial class AppWindowViewModel
     // True once a repository of the open group was entered: Back and Cancel then return to it, not to the start screen.
     private bool _isInGroup;
     private bool _pagesHooked;
-    private bool _nextHooked;
+    private bool _workHooked;
 
     /// <summary>The open repository group; null when a single repository is open.</summary>
     public RepositoryGroup? Group => groups?.Open.Current;
@@ -84,6 +84,16 @@ public partial class AppWindowViewModel
     private Task SwitchToPlaceAsync(int place) => CanSwitchToPlace(place) ? SwitchRepositoryAsync(Group!.Folders[place - 1]) : Task.CompletedTask;
 
     private bool CanSwitchToPlace(int place) => IsShellVisible && Group is { } group && place >= 1 && place <= group.Folders.Count;
+
+    /// <summary>Ctrl+0: the start page, with the focus in its box (shortcuts decision).</summary>
+    [RelayCommand]
+    private void ShowHome()
+    {
+        if (IsShellVisible)
+        {
+            Shell.Start();
+        }
+    }
 
     /// <summary>
     /// F8, 下一件: opens the next thing that waits beside the list, in its repository, from the workspace or the chat that shows
@@ -199,8 +209,7 @@ public partial class AppWindowViewModel
         known.Check.BackText = localizer.Get("check.backToGroup");
         var folder = known.Check.Folder;
 
-        // Entering shows the workspaces page once the hub has the whole group.
-        _shellStarted = true;
+        // Opening shows the start page once the hub has the whole group.
         Enter(known.Check);
         StoreLast(folder);
         await HubAtAsync(folder).ConfigureAwait(true);
@@ -211,7 +220,7 @@ public partial class AppWindowViewModel
 
         if (isOpening)
         {
-            Shell.Show("NavWorkspaces");
+            Shell.Start();
             _ = CheckOthersAsync();
             return;
         }
@@ -363,13 +372,23 @@ public partial class AppWindowViewModel
         };
     }
 
-    // 下一件 of the list, which has it also without a group.
-    private void HookNext()
+    // 下一件 of the list, and a new task that started; both also without a group.
+    private void HookWork()
     {
-        if (!_nextHooked && groups?.Workspaces is { } list)
+        if (_workHooked)
         {
-            _nextHooked = true;
+            return;
+        }
+
+        _workHooked = true;
+        if (groups?.Workspaces is { } list)
+        {
             list.NextRequested += (_, _) => NextWaiting();
+        }
+
+        if (Shell.Home is { } home)
+        {
+            home.OpenRequested += (_, target) => _ = OpenAsync(target);
         }
     }
 
