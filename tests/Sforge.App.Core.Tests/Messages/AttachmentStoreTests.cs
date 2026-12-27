@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Time.Testing;
+using Sforge.App.Core.Chat;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Messages;
 using Sforge.App.Core.Tests.Fakes;
@@ -70,7 +71,9 @@ public sealed class AttachmentStoreTests : IDisposable
         Assert.True(File.Exists(sent[0].Path));
         Assert.Equal(copied, sent[1].Path);
 
-        await sessions.DeleteChatAsync(id!.Value);
+        // Deleting waits for a running turn, on a clock that stands still here.
+        launcher.Created[^1].Raise(new TurnCompleted(id!.Value, "success", false, "ok", 0.1m, 0.1m));
+        await sessions.DeleteChatAsync(id.Value);
         await history.FlushAsync();
 
         Assert.False(File.Exists(sent[0].Path));

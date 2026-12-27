@@ -27,10 +27,10 @@ public sealed class MessageBoxPlacesTests
         return (MessageBoxView)element!;
     }
 
-    private static void OpenChatOfWork(AppBench b)
+    private static void OpenChatOfWork(AppBench b, string row)
     {
         b.Click("NavWorkspaces");
-        b.Click("WorkspaceOpen-w1");
+        b.Click(row);
         b.WaitFor("DetailShowChat");
         b.Click("DetailShowChat");
     }
@@ -42,7 +42,7 @@ public sealed class MessageBoxPlacesTests
         b.Click("NewTaskButton");
         BoxAround(b, "NewTaskBox");
 
-        OpenChatOfWork(b);
+        OpenChatOfWork(b, "WorkspaceOpen-w1");
         BoxAround(b, "chat-composer");
 
         b.Click("NavChat");
@@ -82,7 +82,7 @@ public sealed class MessageBoxPlacesTests
     [Trait("AC", "mention.group")]
     public void AWorkspacesChat_SearchesItsWorktree_AndTheOtherRepositoriesOnDisk() => InGroup(OneWork, b =>
     {
-        OpenChatOfWork(b);
+        OpenChatOfWork(b, "WorkspaceOpen-app-w1");
         BoxAround(b, "chat-composer");
         b.Focus("chat-composer");
 
