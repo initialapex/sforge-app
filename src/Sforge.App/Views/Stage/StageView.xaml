@@ -72,7 +72,7 @@
                         <Setter Property="Margin" Value="0,0,16,0" />
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding IsNarrow, ElementName=Root}" Value="True">
-                                <Setter Property="Margin" Value="0,0,8,0" />
+                                <Setter Property="Margin" Value="0,0,6,0" />
                             </DataTrigger>
                         </Style.Triggers>
                     </Style>
@@ -356,8 +356,8 @@
                                             </Style.Triggers>
                                         </Style>
                                     </Run.Style>
-                                </Run><Run Text="&#x3000;" FontSize="10" /><Run x:Name="What" /><InlineUIContainer BaselineAlignment="Baseline">
-                                    <TextBlock x:Name="Beside" Margin="8,0,0,0" FontSize="18" LineHeight="26" LineStackingStrategy="BlockLineHeight" TextTrimming="CharacterEllipsis"
+                                </Run><Run Text="&#x3000;" FontSize="10" /><Run x:Name="What" /><Run Text="&#x20;&#x20;" /><InlineUIContainer BaselineAlignment="Baseline">
+                                    <TextBlock x:Name="Beside" FontSize="18" LineHeight="26" LineStackingStrategy="BlockLineHeight" TextTrimming="CharacterEllipsis"
                                                Foreground="{DynamicResource App.Brush.Muted}" />
                                 </InlineUIContainer>
                             </TextBlock>
@@ -424,18 +424,8 @@
                     </Button>
 
                     <!-- Where the work is, and the agents beside it. -->
-                    <views:TextAndActionsPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" MinTextWidth="0">
-                        <GroupBox Style="{StaticResource AutomationGroup}" AutomationProperties.AutomationId="status-phase" AutomationProperties.Name="{Binding PhasesLabel}"
-                                  Visibility="{Binding Phases.Count, Converter={StaticResource PresenceToVisibilityConverter}}">
-                            <views:VisualItemsControl ItemsSource="{Binding Phases}" ItemTemplate="{StaticResource Phase}" IsTabStop="False" Margin="0,4,0,0">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <WrapPanel />
-                                    </ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                            </views:VisualItemsControl>
-                        </GroupBox>
-                        <Button x:Name="AgentsLink" Command="{Binding ToggleListCommand}" Height="Auto" FontWeight="Normal" Cursor="Hand" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,4,0,0"
+                    <DockPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3">
+                        <Button x:Name="AgentsLink" DockPanel.Dock="Right" Command="{Binding ToggleListCommand}" Height="Auto" FontWeight="Normal" Cursor="Hand" VerticalAlignment="Top" Margin="0,4,0,0"
                                 Foreground="{DynamicResource App.Brush.Muted}" FocusVisualStyle="{StaticResource ActionFocus}"
                                 Visibility="{Binding AgentsText, Converter={StaticResource PresenceToVisibilityConverter}}"
                                 AutomationProperties.AutomationId="status-agents" AutomationProperties.Name="{Binding AgentsName}">
@@ -459,7 +449,17 @@
                                 </TextBlock.Style>
                             </TextBlock>
                         </Button>
-                    </views:TextAndActionsPanel>
+                        <GroupBox Style="{StaticResource AutomationGroup}" AutomationProperties.AutomationId="status-phase" AutomationProperties.Name="{Binding PhasesLabel}"
+                                  Visibility="{Binding Phases.Count, Converter={StaticResource PresenceToVisibilityConverter}}">
+                            <views:VisualItemsControl ItemsSource="{Binding Phases}" ItemTemplate="{StaticResource Phase}" IsTabStop="False" Margin="0,4,0,0">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                            </views:VisualItemsControl>
+                        </GroupBox>
+                    </DockPanel>
                 </Grid>
                 </Grid>
             </Grid>
