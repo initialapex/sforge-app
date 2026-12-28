@@ -179,5 +179,8 @@ internal sealed partial class StageFigure : Button
         var text = View.Speech ?? string.Empty;
         letters = Math.Clamp(letters, 0, text.Length);
         (Said.Text, Coming.Text) = (text[..letters], text[letters..]);
+
+        // The ellipsis would show before the letters that it stands for.
+        Speech.TextTrimming = letters < text.Length ? TextTrimming.None : TextTrimming.CharacterEllipsis;
     }
 }
