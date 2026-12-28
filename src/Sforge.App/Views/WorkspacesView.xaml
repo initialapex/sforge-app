@@ -766,7 +766,7 @@
                                 <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center" Text="Esc" />
                             </StackPanel>
                         </Button>
-                        <TextBlock Style="{StaticResource App.Muted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding ReadOnlyText}" ToolTip="{Binding ReadOnlyText}" />
+                        <TextBlock Style="{StaticResource App.Muted}" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Text="{Binding ReadOnlyText}" ToolTip="{Binding ReadOnlyText}" />
                     </DockPanel>
                 </Border>
             </GroupBox>

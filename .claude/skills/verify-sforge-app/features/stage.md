@@ -66,14 +66,16 @@ meeting thread. Without the app's lead an idle terminal lead stands there, else 
   Windows animation effects are off, or no figure works.
 - The one whose conversation shows is underlined (UIA ItemStatus 目前顯示).
 - Keys: the stage and the list are one Tab stop each; Left / Right, Home and End move, Enter is a click. A screen reader hears the
-  name, source, task, state, "最後說：…" and what a press does (看對話, 看輸出, 開啟可以做的事, 回到 lead 的對話).
+  name, source, task (of a figure at most 80 characters), state, "最後說：…" and what a press does (看對話, 看輸出, 開啟可以做的事, 回到 lead 的對話).
+  When the figure or row with the focus goes, the same agent's other row or the neighbour gets it, else the sentence, so Esc still works.
 
 An idle role is under 沒有在執行. A terminal lead whose turn ended while its agents work stays with 等 agent and is not counted.
 
 ## An agent's conversation
 
 A figure, a row, 看對話, or the link in the row of the lead's conversation shows the agent's conversation in the same page, read-only:
-"唯讀：<name> · <task>" (`agent-readonly`) with 回到 lead (`agent-back`) in the place of the message box, whose unsent text is kept.
+"唯讀：<name> · <task>" (`agent-readonly`, one line, cut with …, whole in its tooltip) with 回到 lead (`agent-back`) in the place of the message box, whose
+unsent text is kept.
 Esc goes back too. It begins with what the agent was asked (lead 交辦, or the name of the agent that started it), then its texts and tools; of a tool's output the last
 200 lines. An agent that it started has a row there. While it shows, the page gets only its entries.
 
@@ -153,7 +155,7 @@ In the page: `card-<id>` (看對話 / 看輸出 of a row), `output-copy-<n>` (co
 
 ### stage.figure-looks / stage.crowd / stage.list / stage.result / stage.keys / stage.motion  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (StageFigureTests, StageCrowdTests, StageListTests, StageResultTests,
-  StageKeysTests, StageMotionTests).
+  StageKeysTests, StageKeepFocusTests, LongTaskTests, StageMotionTests).
 
 ### stage.live  [agent]
 - Preconditions: a workspace in the probe repository, launched as in Driving it.

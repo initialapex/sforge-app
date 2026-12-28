@@ -101,6 +101,9 @@ internal sealed class StageBuilder(
     Localizer localizer, TimeProvider time, HubState state, WorkspaceInfo workspace, bool hasPhases, TimeSpan quietAfter, IReadOnlySet<string> seen,
     string? shownAgent = null)
 {
+    // As much of a task as a screen reader says of a figure: a terminal's lead has the whole first line of its prompt.
+    private const int SpokenTask = 80;
+
     private static readonly string[] Doers = ["verifier", "Explore"];
 
     private readonly DateTimeOffset _now = time.GetUtcNow();
@@ -420,7 +423,7 @@ internal sealed class StageBuilder(
         var status = chip is not null ? chip[(chip.IndexOf(' ', StringComparison.Ordinal) + 1)..]
             : look is FigureLook.Work or FigureLook.Command ? T("stage.spoken.running")
             : sub;
-        return new(id, name, look, Spoken(name, source, task, status, look == FigureLook.Stale ? null : speech, action)) { Source = source, Chip = chip, Sub = sub, Speech = speech };
+        return new(id, name, look, Spoken(name, source, task?.Length > SpokenTask ? task[..(SpokenTask - 1)] + "…" : task, status, look == FigureLook.Stale ? null : speech, action)) { Source = source, Chip = chip, Sub = sub, Speech = speech };
     }
 
     private string Spoken(string name, string? source, string? task, string? status, string? said, string action) =>
