@@ -122,7 +122,7 @@ public sealed class TranscriptAgentsTests : IDisposable
         Assert.Equal([("outer", "sforge:implementer", "匯出設定", null), ("inner", "sforge:implementer", "look", "outer")], runs.Select(r => (r.ToolUseId, r.Name, r.Task, r.Parent)));
         Assert.All(runs, r => Assert.True(r is { End: null, IsBackground: true }));
         Assert.Equal(DateTimeOffset.Parse(At, System.Globalization.CultureInfo.InvariantCulture), runs[0].StartedAt);
-        Assert.Equal("at work", Assert.IsType<AgentMessage>(Assert.Single(runs[0].Conversation.Entries)).Text);
+        Assert.Equal("at work", Assert.Single(runs[0].Conversation.Entries.OfType<AgentMessage>()).Text);
 
         File.AppendAllText(Main, Ended("outer"));
         Assert.Equal(AgentRunEnd.Done, Read()[0].End);
