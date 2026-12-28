@@ -3,7 +3,8 @@
 On 驗收 of a live workspace each manual case is a card (`Views/ManualCheckCards.xaml`) that the developer judges there.
 The cards, their pinned versions and their drafts belong to `ManualCheckDesk`, not to the page, until the app ends. A
 finished workspace keeps the read-only rows of [detail.md](detail.md). Cases are judged in phase verify, integrate and pr;
-before that the cards read 驗證階段才檢查.
+before that the cards read 驗證階段才檢查. They wait for the developer only while no lead or agent of the workspace works, the terminal's
+included; a background command alone does not hold them back, since it may be the program to look at.
 
 - Card: result chip, `CheckCommit-<id>` (the version checked, HEAD when the card first came into sight), given, steps
   (做什麼 / 應該看到什麼, stacked below a card width), then the folded `CheckEvidenceToggle-<id>` or `CheckEvidenceEmpty-<id>`.
@@ -23,7 +24,7 @@ before that the cards read 驗證階段才檢查.
 `ChecksHandoffRetry`; no session -> `ChecksHandoffStart` 啟動 agent 繼續; a lead at work or waiting in a terminal -> the
 sentence (the value of `ChecksHandoffMessage`, not its name) and `ChecksHandoffCopy`; an idle one, which the app cannot tell from a closed terminal ->
 the same, with a quiet `ChecksHandoffStart` 終端機已關閉，改由 app 啟動. Until the lead was told or the sentence copied, the
-workspace waits (驗收都記下來了，但 lead 還沒收到, 到驗收); `.sforge/check-handoff.json` keeps that over a restart.
+workspace waits (驗收都記下來了，但 lead 還沒收到, `status-go` 前往驗收); `.sforge/check-handoff.json` keeps that over a restart.
 
 ## How to drive
 
@@ -33,7 +34,7 @@ manual cases, `verify record <case> INCONCLUSIVE --by verifier --note "..."`, an
 
 | AutomationId | What it is |
 |---|---|
-| `Check-<id>` | The card; it takes the focus from 開始驗收 |
+| `Check-<id>` | The card; it takes the focus from `status-go` 前往驗收 |
 | `CheckEvidenceFile-<id>-<n>`, `CheckEvidenceOpen-<id>` | An evidence file (n from 1), its folder; both open with the default program |
 | `CheckPass-<id>`, `CheckFail-<id>`, `CheckRetry-<id>`, `CheckErrorClose-<id>` | 通過, 不通過…, 重試, 關閉 |
 | `ChecksHandoffText` | What the lead knows |
@@ -60,7 +61,7 @@ manual cases, `verify record <case> INCONCLUSIVE --by verifier --note "..."`, an
 ### manual-check.start-button  [agent]
 - Preconditions: the first manual case is judged, the second is not.
 - Steps:
-  1. On 概要, `DetailBannerAction` 開始驗收 -> 驗收, the second card in view and focused.
+  1. On 概要, `status-go` 前往驗收 -> 驗收, the second card in view and focused.
   2. Again on 驗收 -> the same card flashes and is focused.
   3. Enter right after -> `verify.json` is unchanged.
 - Evidence: the focused AutomationId, screenshots, the hash of `verify.json`.

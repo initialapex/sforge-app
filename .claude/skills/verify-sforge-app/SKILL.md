@@ -101,6 +101,7 @@ sees only the quick-note windows (`FloatingNoteWindow`): the process still runs.
 | `HomePageTitle`, `WorkspacesPageTitle`, `IssuesPageTitle`, `NotesPageTitle` | Title text of each page; the Chat page has none, its list is `ChatListPane` |
 | `WorkspacesCount`, `WorkspaceGroup-<key>`, `WorkspaceRow-<id>`, ... | The workspace list: see [features/workspaces.md](features/workspaces.md), which also says how to make a fixture repository |
 | `WorkspaceOpen-<id>`, `DetailTitle`, `DetailTab-<tab>`, ... | The workspace's content beside the list: see [features/detail.md](features/detail.md) |
+| `status-text`, `status-go`, `status-stage`, `agent-<id>`, ... | The state, the phases and the agents over the content and the conversation: see [features/stage.md](features/stage.md) |
 | `DetailWaitCard`, `DetailWaitLineButton`, ... | What the agent asks, in the content: see [features/wait-card.md](features/wait-card.md) |
 | `SketchStrip`, `MockupView`, `SketchCanvas`, ... | The 草圖 tab: see [features/sketch.md](features/sketch.md); drawing needs [scripts/mouse-drag.ps1](scripts/mouse-drag.ps1) |
 | `WorkspaceChat-<id>`, `DetailShowChat`, `DetailShowContent` | The conversation in place of the content, and back: see [features/conversation.md](features/conversation.md) |

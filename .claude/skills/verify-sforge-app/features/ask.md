@@ -42,7 +42,7 @@ stay away meanwhile ([waiting.md](waiting.md)).
   withdrawn (停止, claude cancelled, the process ended) -> the line 這些問題已取消 · time, the tool line 已取消. When an answer
   was begun, a card stays on the detail page that says 你的回答沒有送出, with the questions, the answers, 複製我的回答 and 關閉; the conversation
   shows the answers below its line. It does not count as waiting, and leaves with 關閉, the workspace or the app.
-- While it waits: the card's title reads agent 等你回答 N 個問題：<headers joined with 、, at most 3 then 等>; the chat header and the 對話 row read 等你回答 (a permission keeps 等你允許).
+- While it waits: the card's title reads agent 等你回答 N 個問題：<headers joined with 、, at most 3 then 等>, the state sentence lead 問了 N 題 ([stage.md](stage.md)); the 對話 row reads 等你回答 (a permission keeps 等你允許).
 - PR / MR and Merge cards: [wait-card.md](wait-card.md).
 
 ## The page's `data-id`s (chat)

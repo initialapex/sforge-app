@@ -21,11 +21,15 @@ attachments and marks are kept per conversation until the app ends.
 - A sent message shows small pictures, file chips and the short marks. A click on a picture opens it in its default program,
   on a chip or a mark shows it in File Explorer; nothing is run. A picture that is gone reads 圖片已不在.
 
+While a turn of the workspace's lead runs or waits, 停止 (`chat-stop`) stands beside 送出; it interrupts the turn and gives the focus back to
+the text. While the conversation of another agent shows, a line stands in the place of the box ([stage.md](stage.md)).
+
 ## AutomationIds
 
 | AutomationId | What it is |
 |---|---|
 | `ChatMessagePanel`, `chat-composer`, `chat-send`, `ChatMessageHint` | The box of a conversation or a new chat, its button and hint; on the start page `NewTaskPanel`, `NewTaskBox`, `NewTaskStart` ([home.md](home.md)) |
+| `chat-stop` | 停止, only in a workspace's conversation beside the list; elsewhere the page's head has it ([conversation.md](conversation.md)) |
 | `chat-new-title`, `chat-new-intro` | 要做什麼？ of a new chat; the web page is hidden meanwhile |
 | `chat-warning`, `chat-confirm`, `chat-confirm-yes`, `chat-confirm-no` | Another agent works in the workspace: the warning and the question before a second one |
 | `chat-mode`, `chat-mode-menu`, `chat-mode-<mode>`, `chat-mode-error`, `chat-mode-retry` | The permission mode ([permission-mode.md](permission-mode.md)) |

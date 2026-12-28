@@ -2,11 +2,13 @@
 
 The right side of the workspaces page shows the content of the selected workspace ([detail.md](detail.md)) or, in its
 place, the conversation with its lead agent: the agent the app itself starts as a headless claude session in the
-workspace's worktree ([chat-session.md](chat-session.md)). A row's 「對話」, `DetailShowChat`, the agent's last sentence, 看記錄,
-看對話 and 啟動 lead show it; 內容 (`DetailShowContent`) goes back. Of a workspace without a conversation of its own, all but
+workspace's worktree ([chat-session.md](chat-session.md)). A row's 「對話」, `DetailShowChat`, the agent's last sentence, `status-go` 看原因 and
+that of a waiting chat, and 啟動 lead show it; 內容 (`DetailShowContent`) goes back. Of a workspace without a conversation of its own, all but
 啟動 lead show the visiting chat of the app, if one is there.
 
-The title, id and branch stand in the header above the page, so the page shows no title of its own. The page stays loaded,
+The title, id and branch stand in the header above the page, and under it the block with the state and the agents ([stage.md](stage.md)), whose
+figures show an agent's own conversation in this page. The page of a workspace shows no head of its own; that of a chat without a workspace
+keeps its state and 停止. The page stays loaded,
 with its unsent text, while the content or another page of the app shows, and under a question of the app's own
 (`CloseQuestion`, a language restart), which hides it until it is answered.
 
@@ -22,7 +24,7 @@ last init line, which `/clear` changes (the app's own id stays the session's key
 messages from before `/clear`, also after a restart. When `sforge list` says
 that a terminal's agent works or waits in the workspace ([workspaces.md](workspaces.md)), also beside an idle or failed
 agent of the app, the composer warns and starting asks once more; not while the app's agent itself works or waits. The same goes for a
-visiting chat of the app ([workspaces.md](workspaces.md)), which the texts then name instead of a terminal. 停止 interrupts the
+visiting chat of the app ([workspaces.md](workspaces.md)), which the texts then name instead of a terminal. 停止, beside 送出 ([message-box.md](message-box.md)), interrupts the
 turn; the process stays. A permission prompt is the same card with the same rules as in the content ([wait-card.md](wait-card.md)),
 and an answer in either place settles both; an AskUserQuestion call is the question card, whole in both places ([ask.md](ask.md)). A
 message of the developer longer than 6 displayed lines or 400 characters shows collapsed: at most 6 lines and its first
@@ -36,26 +38,24 @@ leaves the list. The 對話 page lists the chats and the app's workspace convers
 ([chats.md](chats.md)). Ending the app while agents work asks once.
 
 A subagent's own messages (claude's stream-json lines with a `parent_tool_use_id`, background or foreground) never
-become entries: they are the steps of the Agent call that started it, and its expanded output lists them above the
-call's own output (a tool as "<name> <argument> · 完成/失敗/執行中", a text as its first line); a step under an unknown
-call is dropped. events.jsonl keeps the parent (`parentToolUseId`), so a restore folds the same way; sessions recorded
-before that show the subagent's steps as entries. A background Agent call reads 執行中 from its launch, also after 這一輪結束, until the
-subagent's task_notification: 完成 when it completed, 失敗 when it failed, was stopped or killed, or claude ended first. A
-notification of a subagent that only waits for its background command does not end it ([detail.md](detail.md),
-background-wait). The lead's own background command reads 執行中 until it ends in the same way, and so does a SendMessage call
-that woke a finished subagent.
-The turn claude runs for that notification without a model call (`num_turns` 0) adds no 這一輪結束, so the follow-up
-text has one. events.jsonl keeps the launch (`background`), the end (`subagentEnded`) and the empty turn (`empty`);
-sessions recorded before that show the row 完成 at launch and both turn lines. While the agent has no turn of its own but a background subagent
-runs (header 執行中), the typing line reads "subagent 正在工作：<name> - <description>" (oldest one, "（另 N 個）" for
-more; the name as the workspace banner shows it); when only waits for background commands are left, it reads as the banner
-does ("<name> 在等背景指令：<description>"); otherwise "agent 正在工作…". The 對話 page does the same.
+become entries here: they are its own conversation. Its row, and that of a background command, is described in [stage.md](stage.md). The 對話 page
+shows a plain tool line for its Agent call, without its steps and without a way to its conversation: 執行中 from its launch, also after 這一輪結束,
+until it ends (完成, or 失敗 when it failed, was stopped or killed, or claude ended first). A notification of a subagent that only waits for its
+background command does not end it ([detail.md](detail.md), background-wait). A SendMessage call that woke a finished subagent reads 執行中
+until that one ends again. The turn claude runs for the notification without a model call (`num_turns` 0) adds no 這一輪結束, so the follow-up text has one.
+
+events.jsonl keeps the parent (`parentToolUseId`), the launch (`background`), the start and end of an agent (`agentStarted`, `agentEnded`, `subagentEnded`), a stop
+by the developer (`agentStopped`), what a subagent was told (`userText`) and the empty turn (`empty`), so a restore shows the same.
+
+While the agent has no turn of its own but a background subagent runs, the typing line reads "subagent 正在工作：<name> - <description>" (oldest one,
+"（另 N 個）" for more); when only waits for background commands are left, "<name> 在等背景指令：<description>" or "agent 在等背景指令：<description>";
+otherwise "agent 正在工作…". The 對話 page does the same.
 
 The page (`src/Sforge.App.Web/chat`) draws what C# sends. Agent text is markdown without raw HTML or images, cleaned by
 DOMPurify; a link opens in the browser.
 
 ## Entry points
-- `WorkspaceChat-<id>` (list row), `DetailShowChat`, `DetailLastLineButton`, `DetailBannerAction` (看對話, 看記錄),
+- `WorkspaceChat-<id>` (list row), `DetailShowChat`, `DetailLastLineButton`, `status-said`, `status-go` 看原因,
   `ReviewStartSession`; `ChatRow-ws-<workspace id>` on the 對話 page ([chats.md](chats.md)).
 - A chat without a workspace: `NewTaskStart` ([home.md](home.md)), a start from an issue ([issues.md](issues.md)),
   `PendingChat-<session id>` and the row of a chat that waits ([workspaces.md](workspaces.md)).
@@ -71,9 +71,9 @@ DOMPurify; a link opens in the browser.
 
 ## The page's `data-id`s
 
-`chat-title`, `chat-role`, `chat-state`, `chat-stop`; `chat-notice`, `chat-stream`, `chat-typing`; `entry-<n>` with
+`chat-title`, `chat-role`, `chat-state`, `chat-stop` (the head: hidden for a workspace beside the list, where 停止 is the native `chat-stop`); `chat-notice`, `chat-stream`, `chat-typing`; `entry-<n>` with
 `data-kind` (me, agent, tool, permission, ask, answered, line, failure), `me-toggle-<n>` (顯示全部 / 收合 of a long own
-message; in the DOM but hidden on a short one), the question card's ids ([ask.md](ask.md)), `tool-toggle-<n>`, `tool-output-<n>`; the copy buttons' ids ([chat-copy.md](chat-copy.md)); `perm-<request>`,
+message; in the DOM but hidden on a short one), the question card's ids ([ask.md](ask.md)), `tool-toggle-<n>`, `tool-output-<n>`, `card-<agent id>` (看對話 / 看輸出, [stage.md](stage.md)); the copy buttons' ids ([chat-copy.md](chat-copy.md)); `perm-<request>`,
 `perm-allow-<request>`, `perm-deny-<request>`, `perm-reason-<request>`, `perm-deny-confirm-<request>`,
 `perm-deny-cancel-<request>`, `perm-allow-session-<request>` (這段 session 都允許 <rule>), `perm-kind-`, `perm-unchecked-`, `perm-why-`,
 `perm-action-`, `perm-path-`, `perm-summary-`, `perm-command-`, `perm-fields-`, `perm-show-all-`, `perm-description-`, `perm-hint-`,
@@ -152,7 +152,7 @@ that folder's `events.jsonl`).
      list stays.
   2. Ask it to remember the word kiwi and to answer with a markdown list and a code block; Ctrl+Enter -> 執行中, then
      閒置; the conversation has the message, `ul` and `pre code` elements, and 這一輪結束.
-  3. `WorkspaceOpen-<A>`, and the 對話 page -> the banner and the row `ChatRow-ws-<A>` agree with the chip.
+  3. `WorkspaceOpen-<A>`, and the 對話 page -> `status-text` and the row `ChatRow-ws-<A>` agree.
 - Evidence: DOM dumps, screenshots.
 
 ### chat.live-permission  [agent]
@@ -165,7 +165,7 @@ that folder's `events.jsonl`).
 
 ### chat.live-stop  [agent]
 - Steps:
-  1. Ask for the numbers 1 to 300, one per line; 停止 during the text -> 你停止了這一輪 within 2 s, 閒置, the claude
+  1. Ask for the numbers 1 to 300, one per line; `chat-stop` during the text -> 你停止了這一輪 within 2 s, 閒置, the claude
      process still runs.
   2. Another message -> answered by the same process.
 - Evidence: DOM dumps, the process id before and after.
@@ -210,7 +210,7 @@ that folder's `events.jsonl`).
 - Preconditions: `--claude-args "--no-such-option"`.
 - Steps:
   1. 啟動 -> 失敗 and a card with the exit code and the last line of claude's stderr; 顯示更多輸出 opens the rest.
-  2. The detail's banner, 看記錄 -> the conversation shows that line at the end.
+  2. 內容, `status-go` 看原因 -> the conversation shows that line at the end.
 - Evidence: DOM dump, screenshot.
 
 ### chat.sanitize  [agent]
@@ -236,14 +236,13 @@ empty: the agent not started / working: 執行中 with the typing line / waiting
 - Preconditions: a fixture workshop in the probe repository, the app on it with haiku claude-args and a DevTools port.
 - Steps:
   1. In its chat ask for one background Agent ("Child probe") that runs `echo CHILD-BASH-RAN`, `sleep 40` and replies
-     CHILD-TEXT-DONE, and the lead to reply MAIN-LAUNCHED and end its turn -> while it runs: entries me / tool (Agent) /
-     agent / line only, `chat-typing` visible with "subagent 正在工作：general-purpose - Child probe"; `tool-toggle-<n>` of
-     the Agent entry -> `tool-output-<n>` lists "Bash echo CHILD-BASH-RAN · 完成", "Bash sleep 40 · 執行中" above the
-     launch output.
-  2. After the subagent and claude's follow-up turn -> every step 完成 under the Agent entry (haiku hands back through a
-     `SubagentHandback` step), the follow-up text is a top-level entry, 閒置, no typing line.
-  3. Restart with the same data folder -> the same entries and outputs.
-- Evidence: DOM dumps of the entries, the typing line and the expanded output; window captures.
+     CHILD-TEXT-DONE, and the lead to reply MAIN-LAUNCHED and end its turn -> while it runs: entries me / tool (已交給 general-purpose：Child probe) /
+     agent / line only, `chat-typing` visible with "subagent 正在工作：general-purpose - Child probe"; `card-<id>` of that row -> its
+     conversation has both Bash calls, the first 完成, the second 執行中.
+  2. After the subagent and claude's follow-up turn -> the row reads "general-purpose Child probe 結束：…", the follow-up text is an
+     entry of the lead, no typing line.
+  3. Restart with the same data folder -> the same entries, and `card-<id>` still shows its conversation.
+- Evidence: DOM dumps of both conversations and the typing line; window captures.
 
 ### thread.empty-turn, thread.agent-running, thread.agent-history  [auto]
 - `dotnet test -c Release --filter "AC=<case id>"` (BackgroundAgentThreadTests: claude 2.1.348's stream lines through
@@ -253,8 +252,8 @@ empty: the agent not started / working: 執行中 with the typing line / waiting
 - Preconditions: as thread.subagent-live.
 - Steps:
   1. Ask for one background Agent ("Child probe", `sleep 30`, replies CHILD-DONE); the lead replies MAIN-LAUNCHED, later
-     MAIN-FINISHED -> after MAIN-LAUNCHED and its 這一輪結束 the Agent entry reads 執行中 while the subagent sleeps.
-  2. The subagent ends -> the entry reads 完成; MAIN-FINISHED is followed by exactly one 這一輪結束, 閒置. events.jsonl has
+     MAIN-FINISHED -> after MAIN-LAUNCHED and its 這一輪結束 the Agent entry reads 已交給 general-purpose：Child probe while the subagent sleeps, and 執行中 on the 對話 page.
+  2. The subagent ends -> the entry says 結束, and 完成 on the 對話 page; MAIN-FINISHED is followed by exactly one 這一輪結束, 閒置. events.jsonl has
      the empty turn (`"empty":true` after an init), `"background":true` on the launch result and `subagentEnded`.
   3. Restart with the same data folder -> the same thread.
 - Evidence: DOM dumps (entry kinds and text), events.jsonl, window captures.
