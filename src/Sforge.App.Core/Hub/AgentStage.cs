@@ -28,7 +28,7 @@ public enum StageAgentState
     /// <summary>It ended its turn and goes on when its background command ends.</summary>
     WaitsForCommand,
 
-    /// <summary>It works, but did nothing new for a long time (quiet-agent decision).</summary>
+    /// <summary>It works, but neither it nor an agent below it did anything new for a long time (quiet-agent, outer-not-quiet decisions).</summary>
     Quiet,
 
     /// <summary>It asks for a permission or an answer.</summary>
@@ -172,13 +172,20 @@ public sealed record AgentStage(StageAgent? Lead, ImmutableList<StageAgent> Agen
                 agents[at] = waits with { WaitsForAgents = true };
             }
 
+            List<StageAgent> held = [.. agents.Select(a => a.State == StageAgentState.Quiet && HasOneAtWorkBelow(a, agents) ? a with { State = StageAgentState.Working } : a)];
+
             // The sort is stable: of those that started at the same time, the one that started the other is before it.
-            return new(lead, [.. agents.OrderBy(a => a.StartedAt ?? DateTimeOffset.MaxValue)]);
+            return new(lead, [.. held.OrderBy(a => a.StartedAt ?? DateTimeOffset.MaxValue)]);
         }
 
         private static bool WaitsForAgents(StageAgent agent, List<StageAgent> agents) =>
             agent is { Kind: StageAgentKind.Terminal, State: StageAgentState.Idle }
             && agents.Exists(a => a is { Kind: StageAgentKind.Subagent, IsRunning: true } && a.ListedSessionId == agent.Id);
+
+        // Who started an agent may only be waiting for it (outer-not-quiet decision).
+        private static bool HasOneAtWorkBelow(StageAgent agent, List<StageAgent> agents) => agents.Exists(a =>
+            a.Parent == agent.Id && a.Kind == StageAgentKind.Subagent
+            && (a is { IsRunning: true, State: not StageAgentState.Quiet } || HasOneAtWorkBelow(a, agents)));
 
         private static bool IsCallOf(AgentRun run, string? toolUseId) =>
             toolUseId is not null && run.Conversation.Entries.Exists(e => e is ToolCallEntry t && t.ToolUseId == toolUseId);
