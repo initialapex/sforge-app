@@ -101,6 +101,61 @@ public sealed class TranscriptAgentsTests : IDisposable
         Assert.Equal("last", Assert.IsType<AgentMessage>(run.Conversation.Entries[^1]).Text);
     }
 
+    // What Claude Code keeps beside the transcript of a subagent, as 2.1.350 writes it.
+    private void WriteMeta(string agentId, string call, string task, string? parentAgentId = null, bool? finished = null) => File.WriteAllText(
+        Path.Combine(Subagents, $"agent-{agentId}.meta.json"),
+        JsonSerializer.Serialize(new { agentType = "sforge:implementer", description = task, toolUseId = call, requestShape = "background", parentAgentId, finished }));
+
+    private void CutMain(params string[] lines) => File.WriteAllText(Main, Text(new string('x', ClaudeTranscriptReader.MaxFirstRead)) + string.Concat(lines));
+
+    [Fact]
+    public void AnAgentThatStartedBeforeTheCut_AndStillRuns_IsThere_WithTheAgentItStarted()
+    {
+        CutMain(Text("later"));
+        WriteMeta("a", "outer", "匯出設定");
+        File.WriteAllText(Path.Combine(Subagents, "agent-a.jsonl"), Text("at work"));
+        WriteMeta("b", "inner", "look", parentAgentId: "a");
+        File.WriteAllText(Path.Combine(Subagents, "agent-b.jsonl"), Text("inner one"));
+
+        var runs = Read();
+
+        Assert.Equal([("outer", "sforge:implementer", "匯出設定", null), ("inner", "sforge:implementer", "look", "outer")], runs.Select(r => (r.ToolUseId, r.Name, r.Task, r.Parent)));
+        Assert.All(runs, r => Assert.True(r is { End: null, IsBackground: true }));
+        Assert.Equal(DateTimeOffset.Parse(At, System.Globalization.CultureInfo.InvariantCulture), runs[0].StartedAt);
+        Assert.Equal("at work", Assert.IsType<AgentMessage>(Assert.Single(runs[0].Conversation.Entries)).Text);
+
+        File.AppendAllText(Main, Ended("outer"));
+        Assert.Equal(AgentRunEnd.Done, Read()[0].End);
+    }
+
+    [Fact]
+    public void AnAgentBeforeTheCut_ThatAnswered_IsFinished_OrIsSilentForLong_IsNotThere()
+    {
+        CutMain(Text("later"));
+        WriteMeta("a", "answered", "one");
+        File.WriteAllText(
+            Path.Combine(Subagents, "agent-a.jsonl"),
+            Line(new { type = "assistant", timestamp = At, message = new { stop_reason = "end_turn", content = new[] { new { type = "text", text = "Done." } } } }));
+        WriteMeta("b", "finished", "two", finished: true);
+        File.WriteAllText(Path.Combine(Subagents, "agent-b.jsonl"), Text("one"));
+        WriteMeta("c", "silent", "three");
+        var silent = Path.Combine(Subagents, "agent-c.jsonl");
+        File.WriteAllText(silent, Text("one"));
+        File.SetLastWriteTimeUtc(silent, DateTime.UtcNow - ClaudeSubagents.StaleAfter);
+
+        Assert.Empty(Read());
+    }
+
+    [Fact]
+    public void WithoutACut_AnAgentWhoseCallIsMissing_IsNotThere()
+    {
+        File.WriteAllText(Main, Text("one"));
+        WriteMeta("a", "outer", "find");
+        File.WriteAllText(Path.Combine(Subagents, "agent-a.jsonl"), Text("at work"));
+
+        Assert.Empty(Read());
+    }
+
     [Fact]
     public void AFileThatIsGone_HasNoTranscript_AndOneThatCameBackIsReadFromItsStart()
     {

@@ -36,12 +36,14 @@ public sealed class ClaudeTranscriptReader : ITranscriptReader
     private const string MetaSuffix = ".meta.json";
 
     private readonly IEnvironmentSource _environment;
+    private readonly TimeProvider _time;
     private readonly object _gate = new();
     private readonly Dictionary<string, Session> _sessions = new(StringComparer.OrdinalIgnoreCase);
 
-    public ClaudeTranscriptReader(IEnvironmentSource environment)
+    public ClaudeTranscriptReader(IEnvironmentSource environment, TimeProvider? time = null)
     {
         ArgumentNullException.ThrowIfNull(environment);
+        _time = time ?? TimeProvider.System;
         _environment = environment;
     }
 
@@ -65,7 +67,7 @@ public sealed class ClaudeTranscriptReader : ITranscriptReader
                     return null;
                 }
 
-                session = new Session(id, path);
+                session = new Session(id, path, _time);
             }
 
             var part = session.ReadNew();
@@ -74,16 +76,15 @@ public sealed class ClaudeTranscriptReader : ITranscriptReader
         }
     }
 
-    // One session as far as it was read: its own file, and those of the subagents whose call was read.
-    private sealed class Session(Guid id, string path)
+    // One session as far as it was read: its own file, and those of the subagents whose call was read or is before the cut.
+    private sealed class Session(Guid id, string path, TimeProvider time)
     {
         private readonly TailFile _main = new(path);
         private readonly string _folder = Path.Combine(Path.GetDirectoryName(path)!, Path.GetFileNameWithoutExtension(path), "subagents");
         private readonly HashSet<string> _calls = new(StringComparer.Ordinal);
         private readonly Dictionary<string, TailFile> _agents = new(StringComparer.Ordinal);
 
-        // The meta files that were read, with the call that each names.
-        private readonly Dictionary<string, string?> _metas = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, Meta> _metas = new(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>False when one of the files is gone or shorter than what was read of it.</summary>
         public bool IsAsLeft => _main.IsAsLeft && _agents.Values.All(a => a.IsAsLeft);
@@ -98,17 +99,40 @@ public sealed class ClaudeTranscriptReader : ITranscriptReader
                 ReadAgent(call, file);
             }
 
-            // A subagent may have started others, whose calls are in its file.
-            for (var found = FindAgents(); found.Count > 0; found = FindAgents())
+            ReadFound();
+            if (isFromStart && _main.IsCut)
             {
-                foreach (var (call, file) in found)
+                // Their calls come before everything else, because the ends of agents are among it.
+                var calls = new List<TimedEvent>();
+                foreach (var (meta, file, startedAt) in RunningBeforeCut())
                 {
-                    _agents[call] = file;
-                    ReadAgent(call, file);
+                    // One of these may have started this one: its call was read meanwhile.
+                    if (_calls.Add(meta.Call!))
+                    {
+                        calls.AddRange(CallOf(meta, startedAt));
+                        _agents[meta.Call!] = file;
+                        ReadAgent(meta.Call!, file);
+                        ReadFound();
+                    }
                 }
+
+                events.InsertRange(0, calls);
             }
 
             return new TranscriptPart(events, isFromStart, _main.IsCut) { CutAgents = cut };
+
+            // A subagent may have started others, whose calls are in its file.
+            void ReadFound()
+            {
+                for (var found = FindAgents(); found.Count > 0; found = FindAgents())
+                {
+                    foreach (var (call, file) in found)
+                    {
+                        _agents[call] = file;
+                        ReadAgent(call, file);
+                    }
+                }
+            }
 
             void ReadAgent(string call, TailFile file)
             {
@@ -122,9 +146,24 @@ public sealed class ClaudeTranscriptReader : ITranscriptReader
         // The files of the calls that were read and whose own file was not found before.
         private List<(string Call, TailFile File)> FindAgents()
         {
-            if (_calls.Count == _agents.Count || !Directory.Exists(_folder))
+            if (_calls.Count == _agents.Count)
             {
                 return [];
+            }
+
+            ReadMetas();
+            return [.. _metas.Values
+                .Where(m => m.Call is { } call && _calls.Contains(call) && !_agents.ContainsKey(call))
+                .DistinctBy(m => m.Call)
+                .Where(m => File.Exists(m.Transcript))
+                .Select(m => (m.Call!, new TailFile(m.Transcript)))];
+        }
+
+        private void ReadMetas()
+        {
+            if (!Directory.Exists(_folder))
+            {
+                return;
             }
 
             foreach (var meta in Directory.EnumerateFiles(_folder, "agent-*" + MetaSuffix).Where(m => !_metas.ContainsKey(m)))
@@ -132,20 +171,103 @@ public sealed class ClaudeTranscriptReader : ITranscriptReader
                 try
                 {
                     using var document = JsonDocument.Parse(File.ReadAllBytes(meta));
-                    _metas[meta] = ClaudeLine.StringOf(document.RootElement, "toolUseId");
+                    var root = document.RootElement;
+                    _metas[meta] = new Meta(
+                        ClaudeLine.StringOf(root, "toolUseId"),
+                        meta[..^MetaSuffix.Length] + ".jsonl",
+                        ClaudeLine.StringOf(root, "agentType"),
+                        ClaudeLine.StringOf(root, "description"),
+                        ClaudeLine.StringOf(root, "requestShape") == "background",
+                        ClaudeLine.BoolOf(root, "finished"),
+                        ClaudeLine.StringOf(root, "parentAgentId"));
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
                 {
                     // It is being written: the next read tries again.
                 }
             }
+        }
 
-            return [.. _metas
-                .Where(m => m.Value is { } call && _calls.Contains(call) && !_agents.ContainsKey(call))
-                .DistinctBy(m => m.Value)
-                .Select(m => (m.Value!, File: m.Key[..^MetaSuffix.Length] + ".jsonl"))
-                .Where(m => File.Exists(m.File))
-                .Select(m => (m.Item1, new TailFile(m.File)))];
+        // The subagents that still run and whose call is in the part of the session's file that was left out, oldest first.
+        private List<(Meta Meta, TailFile File, DateTimeOffset StartedAt)> RunningBeforeCut()
+        {
+            ReadMetas();
+            List<(Meta, TailFile, DateTimeOffset StartedAt)> running = [];
+            foreach (var meta in _metas.Values.Where(m => !string.IsNullOrEmpty(m.Call) && !m.IsFinished && !_calls.Contains(m.Call)).DistinctBy(m => m.Call))
+            {
+                try
+                {
+                    if (File.Exists(meta.Transcript)
+                        && time.GetUtcNow() - File.GetLastWriteTimeUtc(meta.Transcript) < ClaudeSubagents.StaleAfter
+                        && !HasAnswered(new TailFile(meta.Transcript).ReadLines()))
+                    {
+                        running.Add((meta, new TailFile(meta.Transcript), StartOf(meta.Transcript)));
+                    }
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    // Nobody can tell whether it runs.
+                }
+            }
+
+            return [.. running.OrderBy(r => r.StartedAt)];
+        }
+
+        // The events that its call and the launch would have given.
+        private IEnumerable<TimedEvent> CallOf(Meta meta, DateTimeOffset at)
+        {
+            var input = JsonSerializer.SerializeToElement(new { subagent_type = meta.Type, description = meta.Description });
+            var parent = _metas.FirstOrDefault(m => meta.ParentId is not null && Path.GetFileName(m.Key) == $"agent-{meta.ParentId}{MetaSuffix}").Value?.Call;
+            parent = parent is not null && _calls.Contains(parent) ? parent : null;
+            yield return new(new ToolCalled(id, meta.Call!, "Agent", input) { ParentToolUseId = parent }, at);
+            if (meta.IsBackground)
+            {
+                yield return new(new ToolResult(id, meta.Call!, string.Empty, false) { ParentToolUseId = parent, Background = true }, at);
+            }
+        }
+
+        // True when the last thing in it is an answer that ended the turn.
+        private static bool HasAnswered(IReadOnlyList<string> lines)
+        {
+            foreach (var line in lines.Reverse())
+            {
+                try
+                {
+                    using var document = JsonDocument.Parse(line);
+                    var type = ClaudeLine.StringOf(document.RootElement, "type");
+                    if (type is "assistant" or "user")
+                    {
+                        return type == "assistant" && ClaudeLine.PropertyOf(document.RootElement, "message") is { } message
+                            && ClaudeLine.StringOf(message, "stop_reason") is "end_turn" or "stop_sequence";
+                    }
+                }
+                catch (JsonException)
+                {
+                    // As in Read.
+                }
+            }
+
+            return false;
+        }
+
+        // The time of its first line, also of a long file.
+        private static DateTimeOffset StartOf(string transcript)
+        {
+            using var reader = new StreamReader(new FileStream(transcript, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+            try
+            {
+                using var document = JsonDocument.Parse(reader.ReadLine() ?? string.Empty);
+                if (DateTimeOffset.TryParse(ClaudeLine.StringOf(document.RootElement, "timestamp"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at))
+                {
+                    return at;
+                }
+            }
+            catch (JsonException)
+            {
+                // The file has no time of its own.
+            }
+
+            return new DateTimeOffset(File.GetCreationTimeUtc(transcript), TimeSpan.Zero);
         }
 
         // False when the file could not be read now; the next read goes on from the same place.
@@ -227,6 +349,9 @@ public sealed class ClaudeTranscriptReader : ITranscriptReader
                     ? [new SubagentEnded(id, call, status)]
                     : [];
     }
+
+    // What Claude Code keeps of a subagent beside its transcript: the call that started it, and the agent that made that call.
+    private sealed record Meta(string? Call, string Transcript, string? Type, string? Description, bool IsBackground, bool IsFinished, string? ParentId);
 
     // A file that grows, read by whole lines from where the last read ended.
     private sealed class TailFile(string path)

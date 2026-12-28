@@ -469,7 +469,7 @@ public partial class App : Application
 
         // The stage above 內容 and 對話: the transcripts of the agents that the app did not start, the output of background
         // commands, and what the developer can do about a quiet agent.
-        services.AddSingleton<ITranscriptReader>(_ => new ClaudeTranscriptReader(new SystemEnvironmentSource()));
+        services.AddSingleton<ITranscriptReader>(sp => new ClaudeTranscriptReader(new SystemEnvironmentSource(), sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton<TranscriptSource>();
         services.AddSingleton<ICommandOutputReader, CommandOutputReader>();
         services.AddSingleton<IRoleStopper>(sp => new ClaudeRoleStopper(sp.GetRequiredService<IProcessRunner>(), "claude"));
