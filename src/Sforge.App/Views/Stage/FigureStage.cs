@@ -27,7 +27,7 @@ public sealed class FigureStage : Panel
 
     /// <summary>True for the lower stage, which has no room for bubbles.</summary>
     public static readonly DependencyProperty IsLowProperty = DependencyProperty.Register(
-        nameof(IsLow), typeof(bool), typeof(FigureStage), new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsArrange));
+        nameof(IsLow), typeof(bool), typeof(FigureStage), new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsMeasure));
 
     private readonly List<StageFigure> _shown = [];
     private readonly StageMore _more = new();
@@ -209,7 +209,7 @@ public sealed class FigureStage : Panel
 
     private void Walk(Dictionary<string, double> before, double now)
     {
-        var (first, width) = Row();
+        var (first, width) = Row(ActualWidth);
         for (var i = 0; i < _shown.Count; i++)
         {
             var to = first + (i * width);
@@ -225,11 +225,11 @@ public sealed class FigureStage : Panel
         figure.Look == FigureLook.Need ? 0 : figure.Id == Core.Hub.AgentStage.LeadId ? 1 : figure.Look == FigureLook.Stale ? 2 : 3;
 
     // The left end of the first place, and the width of each.
-    private (double Left, double Width) Row()
+    private (double Left, double Width) Row(double stageWidth)
     {
         var count = Places.Count;
-        var width = count == 0 ? 0 : Math.Min(ActualWidth / count, WidestPlace);
-        return ((ActualWidth - (width * count)) / 2, width);
+        var width = count == 0 ? 0 : Math.Min(stageWidth / count, WidestPlace);
+        return ((stageWidth - (width * count)) / 2, width);
     }
 
     // ---------- movements ----------
@@ -301,21 +301,13 @@ public sealed class FigureStage : Panel
 
     // ---------- layout ----------
 
+    // Everything that depends on the width of a place is said before a figure is measured: what changes only while it is
+    // arranged keeps the size that it had.
     protected override Size MeasureOverride(Size availableSize)
     {
-        foreach (UIElement child in Children)
-        {
-            child.Measure(new Size(double.PositiveInfinity, availableSize.Height));
-        }
-
-        return new Size(double.IsInfinity(availableSize.Width) ? 0 : availableSize.Width, double.IsInfinity(availableSize.Height) ? 0 : availableSize.Height);
-    }
-
-    protected override Size ArrangeOverride(Size finalSize)
-    {
+        var size = new Size(double.IsInfinity(availableSize.Width) ? 0 : availableSize.Width, double.IsInfinity(availableSize.Height) ? 0 : availableSize.Height);
         var places = Places;
-        var width = places.Count == 0 ? 0 : Math.Min(finalSize.Width / places.Count, WidestPlace);
-        var left = (finalSize.Width - (width * places.Count)) / 2;
+        var (_, width) = Row(size.Width);
         var isTight = width < BubblePlace;
 
         // Too tight for everybody: only the one that asks, else the last one that spoke, keeps its bubble.
@@ -324,13 +316,31 @@ public sealed class FigureStage : Panel
             ?? _shown.FirstOrDefault();
         for (var i = 0; i < places.Count; i++)
         {
-            var at = left + (i * width);
             if (places[i] is StageFigure figure)
             {
                 figure.Turn = i < places.Count / 2.0 ? 24 : -24;
-                figure.Place(at, width, finalSize.Width, isTight, !IsLow && figure.View.Speech is not null && (!isTight || figure == chief));
+                figure.Fit(width, size.Width, isTight, !IsLow && figure.View.Speech is not null && (!isTight || figure == chief));
             }
 
+            places[i].Measure(new Size(width, availableSize.Height));
+        }
+
+        foreach (var leaving in Children.OfType<StageFigure>().Where(f => f.IsLeaving))
+        {
+            leaving.Measure(new Size(leaving.LastPlace.Width, availableSize.Height));
+        }
+
+        return size;
+    }
+
+    protected override Size ArrangeOverride(Size finalSize)
+    {
+        var places = Places;
+        var (left, width) = Row(finalSize.Width);
+        for (var i = 0; i < places.Count; i++)
+        {
+            var at = left + (i * width);
+            (places[i] as StageFigure)?.Place(at, width, finalSize.Width);
             places[i].Arrange(new Rect(at, 0, width, finalSize.Height));
         }
 

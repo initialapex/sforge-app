@@ -462,8 +462,12 @@ public sealed partial class StageViewModel : ObservableObject
             Phases = Same(Phases, shown.Phases);
             Also = shown.Also;
             Result = shown.Result;
-            Subject = _address?.WorkspaceId ?? _address?.SessionId?.ToString();
-            Figures = Same(Figures, shown.Figures);
+            var subject = _address?.WorkspaceId ?? _address?.SessionId?.ToString();
+            var isSame = subject == Subject;
+            Subject = subject;
+
+            // Those of another workspace are other figures, also when they look the same.
+            Figures = isSame ? Same(Figures, shown.Figures) : shown.Figures;
         }
 
         // It did something, or it ended: there is nothing to decide any more.

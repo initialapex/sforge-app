@@ -49,7 +49,7 @@
                    Foreground="{DynamicResource App.Brush.Muted}" Text="Zz" />
 
         <!-- Two lines, so that neither the name nor the state is cut. -->
-        <Border x:Name="Words" Canvas.Bottom="3" CornerRadius="4" BorderThickness="2">
+        <Border x:Name="Words" Canvas.Left="0" Canvas.Bottom="3" CornerRadius="4" BorderThickness="2">
             <Border.Style>
                 <Style TargetType="Border">
                     <Setter Property="BorderBrush" Value="Transparent" />

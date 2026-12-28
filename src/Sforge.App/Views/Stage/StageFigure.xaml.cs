@@ -25,6 +25,7 @@ internal sealed partial class StageFigure : Button
     private double? _sayAt;
     private double? _popAt;
     private double _from;
+    private double _drawnAt;
 
     // A figure whose place changed slides there; only one that comes or goes walks.
     private bool _slidesOnly;
@@ -51,8 +52,19 @@ internal sealed partial class StageFigure : Button
     /// <summary>True when an <see cref="IsLeaving"/> figure is out of sight.</summary>
     public bool HasLeft { get; private set; }
 
-    /// <summary>Which way it looks: to the middle of the stage.</summary>
-    public double Turn { get; set; }
+    /// <summary>Which way it looks: to the middle of the stage. One that does not move turns at once.</summary>
+    public double Turn
+    {
+        get;
+        set
+        {
+            if (field != value)
+            {
+                field = value;
+                Pose();
+            }
+        }
+    }
 
     /// <summary>True while a frame of it differs from the one before.</summary>
     public bool Moves => _walkAt is not null || _sayAt is not null || _popAt is not null || View.Look is FigureLook.Work or FigureLook.Wait or FigureLook.Command;
@@ -118,6 +130,7 @@ internal sealed partial class StageFigure : Button
 
     public void Draw(double now)
     {
+        _drawnAt = now;
         if (_walkAt is { } walkAt)
         {
             var part = Math.Clamp((now - walkAt) / WalkTime, 0, 1);
@@ -146,27 +159,28 @@ internal sealed partial class StageFigure : Button
             _popAt = null;
         }
 
-        _figure?.Pose(View.Look, new(_slidesOnly ? null : now - _walkAt, now - _sayAt, now - _popAt), Turn, now);
+        Pose();
     }
 
-    /// <summary>Puts everything in a place of this width, on a stage of <paramref name="stageWidth"/>.</summary>
-    public void Place(double left, double width, double stageWidth, bool isTight, bool speaks)
+    private void Pose() =>
+        _figure?.Pose(View.Look, new(_slidesOnly ? null : _drawnAt - _walkAt, _drawnAt - _sayAt, _drawnAt - _popAt), Turn, _drawnAt);
+
+    /// <summary>Gives everything the width of its place, on a stage of <paramref name="stageWidth"/>, before it is measured.</summary>
+    public void Fit(double width, double stageWidth, bool isTight, bool speaks)
+    {
+        Words.Width = width;
+        Bubble.Visibility = speaks ? Visibility.Visible : Visibility.Collapsed;
+        Bubble.MaxWidth = Math.Max(0, isTight ? Math.Min(280, stageWidth - 16) : width - 10);
+        Panel.SetZIndex(this, speaks ? 1 : 0);
+    }
+
+    /// <summary>Puts everything where it is in its place, once it has its size.</summary>
+    public void Place(double left, double width, double stageWidth)
     {
         LastPlace = new Rect(left, 0, width, 0);
         Canvas.SetLeft(Shadow, (width - Shadow.Width) / 2);
         Canvas.SetLeft(Scene, (width - Scene.Width) / 2);
         Canvas.SetLeft(Sleeping, (width / 2) + 26);
-        Canvas.SetLeft(Words, 0);
-        Words.Width = width;
-        Panel.SetZIndex(this, speaks ? 1 : 0);
-        Bubble.Visibility = speaks && !IsLeaving ? Visibility.Visible : Visibility.Collapsed;
-        if (!speaks)
-        {
-            return;
-        }
-
-        Bubble.MaxWidth = Math.Max(0, isTight ? Math.Min(280, stageWidth - 16) : width - 10);
-        Bubble.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         var bubble = Bubble.DesiredSize.Width;
         var x = Math.Max(8 - left, Math.Min(stageWidth - 8 - left - bubble, (width - bubble) / 2));
         Canvas.SetLeft(Bubble, x);
