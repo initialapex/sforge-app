@@ -1334,6 +1334,34 @@ public static class Strings
         ("agentAct.notSent",     "沒有送出：lead 沒有收到這則訊息，請再試一次。", "Not sent: the lead did not get the message. Try again."),
         ("agentAct.leadNotTold", "已經停止，但是沒有告訴 lead，請到對話告訴它。", "Stopped, but the lead was not told. Tell it in the chat."),
 
+        // The panel of a quiet agent
+        ("agentAct.quiet",       "{0} 分鐘沒有新動作。它可能還在想，也可能不會再動。", "Nothing new for {0} min. It may still be thinking, or it may never go on."),
+        ("agentAct.terminal",    "要停止，請回到那個終端機。",          "To stop it, go back to its terminal."),
+        ("agentAct.askLead",     "請 lead 處理",                        "Ask the lead"),
+        ("agentAct.stop",        "停止…",                               "Stop…"),
+        ("agentAct.confirm",     "要停止 {0}嗎？",                      "Stop {0}?"),
+        ("agentAct.confirm.keeps", "做到一半的檔案會留著。其他工作照跑，", "Its half-done files stay, and all other work goes on. "),
+        ("agentAct.confirm.agent", "開它的 agent 會知道是你停的。",     "The agent that started it will know that you stopped it."),
+        ("agentAct.confirm.lead", "app 會告訴 lead 是你停的。",         "The app tells the lead that you stopped it."),
+        ("agentAct.confirm.terminal", "請到 lead 的終端機告訴它。",     "Please tell the lead in its terminal."),
+        ("agentAct.confirm.no",  "取消",                                "Cancel"),
+        ("agentAct.confirm.yes", "停止",                                "Stop"),
+
+        // The conversation of an agent, and its row in the conversation of whoever started it
+        ("chat.agent.readOnly",  "唯讀：{0}",                           "Read only: {0}"),
+        ("chat.agent.readOnlyTask", "唯讀：{0} · {1}",                  "Read only: {0} · {1}"),
+        ("chat.agent.back",      "回到 lead",                           "Back to the lead"),
+        ("chat.agent.brief",     "{0} 交辦",                            "From {0}"),
+        ("chat.agent.cut",       "更早的內容沒有顯示",                  "Earlier content is not shown"),
+        ("chat.agent.unread",    "還沒有可以看的對話",                  "There is no conversation to show yet"),
+        ("chat.agent.started",   "已交給 {0}：{1}",                     "Handed to {0}: {1}"),
+        ("chat.agent.startedCommand", "開始 {0}：{1}",                  "Started {0}: {1}"),
+        ("chat.agent.said",      "{0} {1} 結束：「{2}」",               "{0} {1} ended: \"{2}\""),
+        ("chat.agent.ended",     "{0} {1}　{2}",                        "{0} {1}: {2}"),
+        ("chat.agent.stoppedByYou", "{0} {1}　你停止了，做到一半的檔案還在。", "{0} {1}: you stopped it; its half-done files are still there."),
+        ("chat.output.none",     "還沒有輸出",                          "No output yet"),
+        ("chat.output.gone",     "輸出已被 Claude Code 清掉",           "Claude Code deleted the output"),
+
         // The block above 內容 and 對話: the status sentence, the phases, the stage and the list of agents
         ("stage.state.run",      "進行中",                              "Working"),
         ("stage.state.need",     "需要你",                              "Needs you"),
@@ -1404,6 +1432,7 @@ public static class Strings
         ("stage.chip.gone",      "✕ 異常結束",                          "✕ Ended"),
         ("stage.chip.closed",    "✓ 已結案",                            "✓ Done"),
         ("stage.sub.working",    "處理中",                              "working"),
+        ("stage.current",        "目前顯示",                            "shown now"),
         ("stage.sub.waits",      "等 agent",                            "waits for agents"),
         ("stage.asks",           "有 {0} 題要問你：{1}",                "I have {0} question: {1}|I have {0} questions: {1}"),
         ("stage.act.lead",       "回到 lead 的對話",                    "back to the lead's chat"),

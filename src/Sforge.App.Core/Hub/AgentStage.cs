@@ -80,6 +80,9 @@ public sealed record StageAgent(string Id, StageAgentKind Kind, string Name, str
     public bool IsRunning => State is StageAgentState.Working or StageAgentState.WaitsForCommand or StageAgentState.Quiet or StageAgentState.NeedsYou;
 }
 
+/// <summary>What there is to read of an agent. <see cref="Run"/> is null for a role or a lead, <see cref="Agents"/> are all of its session.</summary>
+public sealed record AgentConversation(Transcript? Transcript, AgentRun? Run, IReadOnlyList<AgentRun> Agents);
+
 /// <summary>
 /// The agents of one workspace (agent-list-shape decision): the status sentence, the stage, the list and the quiet mark
 /// all read this one list.
@@ -118,6 +121,22 @@ public sealed record AgentStage(StageAgent? Lead, ImmutableList<StageAgent> Agen
     /// </summary>
     public static AgentStage Of(HubState state, WorkspaceInfo workspace, DateTimeOffset now, TimeSpan quietAfter) =>
         new Builder(state, workspace, now, quietAfter).Build();
+
+    /// <summary>
+    /// The conversation of <paramref name="agent"/>, one of <paramref name="workspace"/>'s, with every agent that the session
+    /// it runs in started; nulls when nobody can read it.
+    /// </summary>
+    public static AgentConversation ConversationOf(HubState state, WorkspaceInfo workspace, StageAgent agent)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(workspace);
+        ArgumentNullException.ThrowIfNull(agent);
+        var session = agent.ListedSessionId is { } listed ? state.ReadTranscripts.GetValueOrDefault(listed)
+            : WorkspaceSessions.Find(state, workspace.Id) is { } own ? state.Transcripts.GetValueOrDefault(own.SessionId)
+            : null;
+        var run = session?.Agents.FindLast(r => r.ToolUseId == agent.Id);
+        return new(agent.Kind is StageAgentKind.Subagent or StageAgentKind.Command ? run?.Conversation : session, run, session?.Agents ?? []);
+    }
 
     private sealed class Builder(HubState state, WorkspaceInfo workspace, DateTimeOffset now, TimeSpan quietAfter)
     {

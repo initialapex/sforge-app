@@ -19,6 +19,9 @@ public enum EntryKind
     /// <summary>A permission prompt that waits; <see cref="EntryView.Permission"/> is set.</summary>
     Permission,
 
+    /// <summary>The output of a background command, as it is.</summary>
+    Output,
+
     /// <summary>A quiet line in the middle: an answered prompt, a turn's end.</summary>
     Line,
 
@@ -152,6 +155,14 @@ public sealed record EntryView(
 
     /// <summary>The agent that this row says was started or has ended, with its link; null for every other entry.</summary>
     public AgentLinkView? Agent { get; init; }
+
+    /// <summary>The name of that agent inside <see cref="Text"/>, which the page emphasizes; null without one.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? AgentName { get; init; }
+
+    /// <summary>Who wrote a message that is not the developer's: "lead 交辦" above what an agent was told; null for the developer's.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? SenderText { get; init; }
 
     /// <summary>What was attached to the developer's message; null without one.</summary>
     public IReadOnlyList<SentAttachmentView>? Attachments { get; init; }
@@ -299,6 +310,14 @@ public sealed record ChatPageView(bool IsNew = false, bool IsChat = false, Opene
     /// <summary>True beside the workspace list, whose header has the title: the page's own head keeps the state and 停止.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool HidesTitle { get; init; }
+
+    /// <summary>True where the app shows the state above the page and 停止 beside its message box: the page has no head.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool HidesHead { get; init; }
+
+    /// <summary>True for the read-only conversation of an agent, which Esc leaves (<see cref="LeaveAgentMessage"/>).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsAgent { get; init; }
 }
 
 /// <summary>
