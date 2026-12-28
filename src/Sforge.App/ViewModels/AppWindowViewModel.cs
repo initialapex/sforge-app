@@ -192,6 +192,23 @@ public partial class AppWindowViewModel(
     public MainViewModel Shell { get; } = shell;
 
     /// <summary>
+    /// Esc of the window: from the conversation of an agent back to the lead's (esc-anywhere decision). False when the
+    /// workspaces page shows none, or while a dialog or the panel of a quiet agent is open.
+    /// </summary>
+    public bool LeaveAgent()
+    {
+        if (!IsShellVisible || IsClosing || IsRestartConfirming
+            || Shell.WorkspacesPage is not { Stage.Quiet.IsOpen: not true, ChatSide.LeaveAgentCommand: { } leave }
+            || !leave.CanExecute(null))
+        {
+            return false;
+        }
+
+        leave.Execute(null);
+        return true;
+    }
+
+    /// <summary>
     /// The full-window page: a <see cref="StartViewModel"/>, a <see cref="CloneViewModel"/>, an
     /// <see cref="EnvironmentCheckViewModel"/>, a <see cref="GroupEditorViewModel"/> or the <see cref="NotesViewModel"/>;
     /// null shows the app.

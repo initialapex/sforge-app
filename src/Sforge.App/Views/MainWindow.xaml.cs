@@ -55,6 +55,18 @@ public partial class MainWindow : Window
         };
     }
 
+    // Esc comes here from wherever the focus is once nothing on its way took it (esc-anywhere decision). It is no key binding
+    // like the window's other keys: a binding takes its key also while there is nothing to do, and what WPF takes the browser
+    // does not hand to its page, which has an Esc of its own.
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e is { Handled: false, Key: Key.Escape, KeyboardDevice.Modifiers: ModifierKeys.None } && DataContext is AppWindowViewModel window)
+        {
+            e.Handled = window.LeaveAgent();
+        }
+    }
+
     /// <summary>
     /// Closing only hides the window to the tray (close-question-moves-to-exit); after 結束 it asks first while agents
     /// work (close-while-running), and the ViewModel ends the app afterwards.

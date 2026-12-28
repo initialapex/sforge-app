@@ -14,7 +14,6 @@
 
     <UserControl.InputBindings>
         <KeyBinding Key="F5" Command="{Binding RefreshCommand}" />
-        <KeyBinding Key="Escape" Command="{Binding ChatSide.LeaveAgentCommand}" />
     </UserControl.InputBindings>
 
     <UserControl.Resources>

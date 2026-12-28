@@ -135,7 +135,7 @@ public sealed partial class StageView : UserControl
     private bool HasFocusedGone => _focused is { Element: not { IsVisible: true, IsEnabled: true, Focusable: true } };
 
     // What had the focus goes at any time: with its agent, with the stage, with the list. WPF gives the focus to what is around
-    // the page then, where the page has no Esc. A focus that the developer took elsewhere stays.
+    // the page then, and the next Tab would begin at the top of the window. A focus that the developer took elsewhere stays.
     private void KeepFocusLater() => Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
     {
         if (_focused is not { } last || !HasFocusedGone || VisualTreeHelper.GetParent(this) is not UIElement { IsVisible: true } || !TitleFocus.HasFallenFrom(this))

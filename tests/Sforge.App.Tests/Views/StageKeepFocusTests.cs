@@ -8,7 +8,7 @@ using static Sforge.App.Tests.Fakes.StageScene;
 
 namespace Sforge.App.Tests.Views;
 
-/// <summary>What has the focus in the block may go at any time: the focus then stays on the page, whose Esc leads back to the lead.</summary>
+/// <summary>What has the focus in the block may go at any time: the focus then stays in the block, where Tab and the arrows go on.</summary>
 [Collection(nameof(KeyboardFocusCollection))]
 public sealed class StageKeepFocusTests
 {
@@ -79,6 +79,10 @@ public sealed class StageKeepFocusTests
             Assert.Equal(Sentence, AppBench.Focused);
             b.Shortcut(Key.Escape);
             Assert.False(b.Shows("agent-readonly"));
+
+            // Tab goes on in the block, not from the top of the window.
+            Assert.True(((System.Windows.UIElement)Keyboard.FocusedElement).MoveFocus(new TraversalRequest(FocusNavigationDirection.Next)));
+            Assert.Equal("status-figures", AppBench.Focused);
         });
 
     [Fact]
