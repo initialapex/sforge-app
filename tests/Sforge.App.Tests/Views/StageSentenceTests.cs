@@ -79,7 +79,7 @@ public sealed class StageSentenceTests
         s.End("v");
         s.Command("c", "dotnet test");
         s.EndTurn();
-        Is("進行中 背景指令 dotnet test 執行中", b);
+        Is("進行中 背景指令 dotnet test 執行中 已 0 分鐘", b);
     });
 
     [Fact]

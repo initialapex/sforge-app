@@ -270,7 +270,7 @@ internal sealed class StageBuilder(
     }
 
     private string? ForHowLong(StageAgent agent) =>
-        agent.State == StageAgentState.Quiet ? QuietText(agent) : agent.Kind == StageAgentKind.Command ? null : Since(agent);
+        agent.State == StageAgentState.Quiet ? QuietText(agent) : Since(agent);
 
     private string? Since(StageAgent agent) =>
         agent.StartedAt is { } at ? F("stage.since", Duration(Age(at))) : null;
