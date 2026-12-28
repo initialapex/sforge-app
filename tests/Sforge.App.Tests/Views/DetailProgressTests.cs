@@ -1,6 +1,5 @@
 using Sforge.App.Core.Cli;
 using Sforge.App.Core.Hub;
-using Sforge.App.Core.Localization;
 using Sforge.App.Tests.Fakes;
 using Sforge.App.ViewModels;
 using static Sforge.App.Tests.Fakes.DecisionBench;
@@ -12,7 +11,7 @@ namespace Sforge.App.Tests.Views;
 [Collection(nameof(KeyboardFocusCollection))]
 public sealed class DetailProgressTests
 {
-    private const string Stall = "DetailStallText";
+    private const string Stall = "分鐘沒有新動作";
 
     /// <summary>17 steps: <paramref name="done"/> of them done, the next one at work unless all are.</summary>
     internal static ReqView Steps(int done) => Req(
@@ -20,14 +19,6 @@ public sealed class DetailProgressTests
         next: done < 17 ? (done + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) : null);
 
     // ---------- detail-progress.one-line ----------
-
-    [Theory]
-    [Trait("AC", "detail-progress.one-line")]
-    [InlineData(AppLocale.TraditionalChinese, "規格,鎖定測試,實作,驗證,整合,PR")]
-    [InlineData(AppLocale.English, "Spec,Lock tests,Build,Verify,Integrate,PR")]
-    public void ThePhases_HaveTheirNamesInTheLanguageOfTheApp(AppLocale locale, string names) =>
-        OneCardBench.Run(() => new OneCardBench(locale: locale, req: Steps(10)), null, b =>
-            Assert.Equal(names, b.Text("DetailPhaseBar").Replace('\n', ',')));
 
     [Fact]
     [Trait("AC", "detail-progress.one-line")]
@@ -92,47 +83,44 @@ public sealed class DetailProgressTests
 
     [Fact]
     [Trait("AC", "detail-progress.stall")]
-    public void TenMinutesWithoutActivity_ShowOnEveryTab_CountAsNoWait_AndEndWithATool() => OneCardBench.Run(() => new OneCardBench(), null, b =>
+    public void TenMinutesWithoutActivity_ShowOnEveryTab_CountAsNoWait_AndEndWithATool() => StageScene.Run((b, s) =>
     {
-        b.Work();
-        b.Pass(9 * 60);
-        Assert.False(b.Shows(Stall));
+        s.Pass(9);
+        Assert.DoesNotContain(Stall, b.NameOf("status-text"), StringComparison.Ordinal);
 
-        b.Pass(60);
+        s.Pass(1);
         foreach (var tab in new[] { DetailTab.Summary, DetailTab.Spec, DetailTab.Checks, DetailTab.Sketch })
         {
-            b.Select(tab);
-            Assert.Equal("10 分鐘沒有動靜", b.Text(Stall));
+            b.Click("DetailTab-" + tab);
+            Assert.Contains("10 " + Stall, b.NameOf("status-text"), StringComparison.Ordinal);
         }
 
         Assert.Equal(SessionActivity.Working, WorkspaceAttention.Of(b.Hub.State, b.Hub.State.Workspaces[0], null).Activity);
 
-        b.UseTool("t1");
-        b.Pass(0);
-        Assert.False(b.Shows(Stall));
+        s.Tool(null, "t1", "dotnet test");
+        Assert.DoesNotContain(Stall, b.NameOf("status-text"), StringComparison.Ordinal);
     });
 
     [Theory]
     [Trait("AC", "detail-progress.stall")]
     [InlineData(true)]
     [InlineData(false)]
-    public void AnAgentThatWaitsOrIsIdle_DoesNotStall(bool waits) => OneCardBench.Run(() => new OneCardBench(), null, b =>
+    public void AnAgentThatWaitsOrIsIdle_DoesNotStall(bool waits) => StageScene.Run((b, s) =>
     {
-        b.Work();
-        b.Pass(11 * 60);
-        Assert.True(b.Shows(Stall));
+        s.Pass(11);
+        Assert.Contains(Stall, b.NameOf("status-text"), StringComparison.Ordinal);
 
         if (waits)
         {
-            b.Ask("q", Scope);
+            s.AskTwo();
         }
         else
         {
-            b.EndTurn(interrupted: true);
+            s.EndTurn();
         }
 
-        b.Pass(11 * 60);
-        Assert.False(b.Shows(Stall));
+        s.Pass(11);
+        Assert.DoesNotContain(Stall, b.NameOf("status-text"), StringComparison.Ordinal);
     });
 
     // ---------- detail-progress.checks-count ----------

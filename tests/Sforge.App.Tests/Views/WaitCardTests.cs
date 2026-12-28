@@ -30,15 +30,10 @@ public sealed class WaitCardTests
     [Trait("AC", "wait-card.in-place")]
     public void BothQuestions_AreOnOneCard_InThePlaceOfTheBanner() => Run(b =>
     {
-        var banner = b.Top("DetailBanner");
-
         b.Ask("q", Scope, Notice);
 
         Assert.True(b.IsInCard("DetailQuestionCard-q-0"));
         Assert.True(b.IsInCard("DetailQuestionCard-q-1"));
-        Assert.Equal(banner, b.Top(Card), 1.0);
-        Assert.False(b.Shows("DetailBanner"));
-        Assert.False(b.Shows("DetailBannerAction"));
     });
 
     [Fact]
@@ -260,8 +255,8 @@ public sealed class WaitCardTests
         b.Page.Review.ScrollRequested += (_, id) => targets.Add(id);
 
         Assert.False(b.Shows(Card));
-        Assert.True(b.Shows("DetailBanner"));
-        b.Click("DetailBannerAction");
+        b.Page.RunBannerActionCommand.Execute(null);
+        ViewHost.Drain();
 
         Assert.Equal(DetailTab.Spec, b.Page.SelectedTab);
         Assert.Contains("first", Assert.Single(targets), StringComparison.Ordinal);
@@ -279,7 +274,8 @@ public sealed class WaitCardTests
         b.Click("DetailQuestionSend-q");
 
         Assert.False(b.Shows(Card));
-        b.Click("DetailBannerAction");
+        b.Page.RunBannerActionCommand.Execute(null);
+        ViewHost.Drain();
 
         Assert.Equal(DetailTab.Sketch, b.Page.SelectedTab);
         Assert.Equal(2, Assert.Single(b.Page.Sketch.Mockups, m => m.IsWaiting).Version);

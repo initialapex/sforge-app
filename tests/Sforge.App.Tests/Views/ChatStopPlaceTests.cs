@@ -51,8 +51,9 @@ public sealed class ChatStopPlaceTests
         s.ShowChat();
         Assert.True(b.Shows("chat-stop"));
 
-        b.Chat(AppBench.A, "Hello");
+        var chat = b.Chat(AppBench.A, "Hello");
         b.Click("NavChat");
+        b.Click($"ChatRow-{chat:D}");
         AppBench.Until(() => b.ChatsPage.Header is { CanStop: true }, "停止 in the head of the chats page");
         Assert.False(b.Shows("chat-stop"));
     });

@@ -1,6 +1,8 @@
 using System.Windows;
 using System.Windows.Controls;
+using Sforge.App.Core.Localization;
 using Sforge.App.Tests.Fakes;
+using Sforge.App.ViewModels;
 using static Sforge.App.Tests.Fakes.StageScene;
 
 namespace Sforge.App.Tests.Views;
@@ -65,6 +67,17 @@ public sealed class StagePhaseTests
         {
             Assert.Equal(["規格", "鎖定測試", "實作", "驗證", "整合", "PR"], Phases(b));
             Assert.False(b.Shows("status-your-turn"));
+        },
+        new BenchWork(Id, "spec"));
+
+    [Fact]
+    [Trait("AC", "detail-progress.one-line")]
+    public void InEnglish_ThePhasesHaveTheirEnglishNames() => Run(
+        (b, _) =>
+        {
+            var state = b.Hub.State;
+            var stage = new StageBuilder(new Localizer(AppLocale.English), b.Time, state, state.Workspaces[0], true, TimeSpan.FromMinutes(10), new HashSet<string>()).Build();
+            Assert.Equal(["Spec", "Lock tests", "Build", "Verify", "Integrate", "PR"], stage.Phases.Select(p => p.Text));
         },
         new BenchWork(Id, "spec"));
 

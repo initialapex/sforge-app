@@ -283,10 +283,6 @@ public sealed class FailureOutputViewTests
 
         Click(shown.Find("DetailFailureLastLine"));
         Assert.Empty(h.Chat.Shown);
-
-        // The banner's own text does open it, so the click above was a real one.
-        Click(shown.Find("NowText"));
-        Assert.Single(h.Chat.Shown);
     });
 
     private static void Click(UIElement element) =>

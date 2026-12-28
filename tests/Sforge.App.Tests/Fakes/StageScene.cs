@@ -52,6 +52,12 @@ public sealed class StageScene
                 b.WaitFor("chat-composer");
                 b.Type("chat-composer", "go");
                 b.Click("chat-send");
+                if (b.Shows("chat-confirm-yes"))
+                {
+                    // Another session runs in the workspace: the app asks first.
+                    b.Click("chat-confirm-yes");
+                }
+
                 AppBench.Until(() => b.Claudes.Count == 1, "The start of claude");
                 session = b.Claudes[0].SessionId;
                 b.Click("DetailShowContent");

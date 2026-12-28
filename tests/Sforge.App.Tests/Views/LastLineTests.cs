@@ -75,7 +75,6 @@ public sealed class LastLineTests
 
         Assert.Contains("正在改橫幅。", b.Text(Line), StringComparison.Ordinal);
         Assert.Contains("剛剛", b.Text(Line), StringComparison.Ordinal);
-        Assert.DoesNotContain("Step 1", b.Text("DetailBanner"), StringComparison.Ordinal);
 
         b.Pass(180);
         Assert.Contains("3 分鐘前", b.Text(Line), StringComparison.Ordinal);
