@@ -73,7 +73,7 @@ public sealed record StageAgent(string Id, StageAgentKind Kind, string Name, str
 
     /// <summary>
     /// True for a terminal's lead whose turn is over while its agents still work (terminal-lead-waits decision): it is on the
-    /// stage, but it does not count as running.
+    /// stage, but it does not count as running. True also for the app's lead whose turn goes on when its agents answer.
     /// </summary>
     public bool WaitsForAgents { get; init; }
 
@@ -199,7 +199,15 @@ public sealed record AgentStage(StageAgent? Lead, ImmutableList<StageAgent> Agen
             return Talker(LeadId, StageAgentKind.Lead, "lead", state, transcript) with
             {
                 WaitsSince = waits ? transcript!.Entries.FindLast(e => e is TurnEndEntry)?.At : null,
+                WaitsForAgents = state == StageAgentState.Working && HasOnlyAgentsOpen(transcript!),
             };
+        }
+
+        // The lead can do nothing before the calls that it made are over. One in the background does not hold it.
+        private static bool HasOnlyAgentsOpen(Transcript transcript)
+        {
+            var open = transcript.Entries.OfType<ToolCallEntry>().Where(t => t is { State: ToolCallState.Running, Background: false }).ToList();
+            return open.Count > 0 && open.TrueForAll(t => transcript.Agents.Exists(r => r.ToolUseId == t.ToolUseId && r is { IsCommand: false, End: null }));
         }
 
         private StageAgent Listed(ListedSession listed, Transcript? transcript)
@@ -224,7 +232,7 @@ public sealed record AgentStage(StageAgent? Lead, ImmutableList<StageAgent> Agen
             var entries = transcript?.Entries ?? [];
             var message = entries.FindLastIndex(e => e is DeveloperMessage);
             var said = entries.FindLastIndex(IsText);
-            return new(id, kind, name, message < 0 ? string.Empty : FirstLine(((DeveloperMessage)entries[message]).Text), agentState)
+            return new(id, kind, name, message < 0 ? string.Empty : AgentRun.TaskOf(((DeveloperMessage)entries[message]).Text), agentState)
             {
                 StartedAt = message < 0 ? null : entries[message].At,
                 LastActionAt = transcript?.LastActionAt,
@@ -287,7 +295,5 @@ public sealed record AgentStage(StageAgent? Lead, ImmutableList<StageAgent> Agen
 
         // A text that still grows is said when it is whole.
         private static bool IsText(TranscriptEntry entry) => entry is AgentMessage { IsComplete: true } said && !string.IsNullOrWhiteSpace(said.Text);
-
-        private static string FirstLine(string text) => text.Trim().Split('\n')[0].TrimEnd();
     }
 }

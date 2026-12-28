@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Sforge.App.Core.Chat;
 
 namespace Sforge.App.Core.Hub;
@@ -18,9 +19,9 @@ public enum AgentRunEnd
 /// <summary>
 /// One subagent at any depth, or one background command of the lead, in the conversation that started it
 /// (agent-transcripts decision). <see cref="ToolUseId"/> is the call that started it, <see cref="Parent"/> the call that
-/// started the agent above it; null when the lead did. <see cref="Task"/> is the call's description.
+/// started the agent above it; null when the lead did. <see cref="Task"/> is the call's description (<see cref="TaskOf"/>).
 /// </summary>
-public sealed record AgentRun(string ToolUseId, bool IsCommand, string Name, string Task, string? Parent, DateTimeOffset StartedAt, Transcript Conversation)
+public sealed partial record AgentRun(string ToolUseId, bool IsCommand, string Name, string Task, string? Parent, DateTimeOffset StartedAt, Transcript Conversation)
 {
     /// <summary>claude's task id, which stops it; null before claude named it.</summary>
     public string? TaskId { get; init; }
@@ -46,6 +47,20 @@ public sealed record AgentRun(string ToolUseId, bool IsCommand, string Name, str
 
     /// <summary>The file a background command writes its output to; null for an agent.</summary>
     public string? OutputPath { get; init; }
+
+    /// <summary>
+    /// What an agent was told to do, in one line: the name of the thread for a role that sforge woke (its id without the
+    /// time), else the first line (real-agent-texts decision).
+    /// </summary>
+    public static string TaskOf(string? told)
+    {
+        var line = (told ?? string.Empty).Trim().Split('\n')[0].TrimEnd();
+        return WakeOfRole().Match(line) is { Success: true } wake ? wake.Groups["name"].Value : line;
+    }
+
+    // The sentence that sforge meet run wakes a role with (MeetRunner.WakeSentence of sforge-cli).
+    [GeneratedRegex(@"^New messages for you in thread (?:\d{8}-\d{4}-)?(?<name>\S+): run ", RegexOptions.CultureInvariant)]
+    private static partial Regex WakeOfRole();
 }
 
 /// <summary>The developer stopped a subagent or a background command of the session in the app, and claude confirmed it.</summary>

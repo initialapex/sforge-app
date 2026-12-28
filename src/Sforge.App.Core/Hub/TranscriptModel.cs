@@ -191,6 +191,9 @@ public static class TranscriptReducer
     /// <summary>The longest output a tool entry keeps, in lines from its end.</summary>
     public const int MaxOutputLines = 200;
 
+    // The tool that a subagent hands its result back with.
+    private const string HandBackTool = "SubagentHandback";
+
     /// <summary>An input of a session the hub does not know changes nothing.</summary>
     public static (HubState State, IReadOnlyList<HubChange> Changes) Apply(HubState state, HubInput input)
     {
@@ -520,6 +523,11 @@ public static class TranscriptReducer
 
                 break;
 
+            // Its result is the last thing it says (real-agent-texts decision).
+            case ToolCalled { ToolName: HandBackTool } handedBack when ClaudeLine.StringOf(handedBack.Input, "message") is { } message && !string.IsNullOrWhiteSpace(message):
+                edit.Add(id => new AgentMessage(id, at, message, true));
+                break;
+
             case ToolCalled called:
                 edit.Add(id => new ToolCallEntry(
                     id, at, called.ToolUseId, called.ToolName, MainArgument(called.ToolName, called.Input), ToolCallState.Running, null));
@@ -565,7 +573,7 @@ public static class TranscriptReducer
                     called.ToolUseId,
                     false,
                     ClaudeLine.StringOf(called.Input, "subagent_type") is { Length: > 0 } type ? type : "general-purpose",
-                    ClaudeLine.StringOf(called.Input, "description") ?? string.Empty,
+                    AgentRun.TaskOf(ClaudeLine.StringOf(called.Input, "description")),
                     called.ParentToolUseId,
                     at,
                     conversation));
@@ -580,7 +588,10 @@ public static class TranscriptReducer
                 break;
 
             case ToolResult result:
-                edit.EndRun(r => r.ToolUseId == result.ToolUseId && !r.IsCommand, result.IsError ? AgentRunEnd.Failed : AgentRunEnd.Done, at);
+                edit.EndRun(
+                    r => r.ToolUseId == result.ToolUseId && !r.IsCommand,
+                    !result.IsError ? AgentRunEnd.Done : edit.IsAboveStopped(result.ToolUseId) ? AgentRunEnd.Stopped : AgentRunEnd.Failed,
+                    at);
                 break;
 
             // claude woke one that ended its turn: whoever waited for it goes on already, so it is in the background now.
@@ -593,7 +604,7 @@ public static class TranscriptReducer
                 break;
 
             case AgentTaskStarted started:
-                edit.AddRun(new AgentRun(started.ToolUseId, started.IsCommand, started.Name, started.Description, null, at, Empty(started.SessionId, at))
+                edit.AddRun(new AgentRun(started.ToolUseId, started.IsCommand, started.Name, AgentRun.TaskOf(started.Description), null, at, Empty(started.SessionId, at))
                 {
                     TaskId = started.TaskId,
                     IsBackground = started.IsCommand,
@@ -602,6 +613,12 @@ public static class TranscriptReducer
 
             case AgentTaskEnded ended:
                 edit.EndRun(r => r.TaskId == ended.TaskId, EndOf(ended.Status), at);
+                if (EndOf(ended.Status) == AgentRunEnd.Stopped)
+                {
+                    // The result of its call came first, and calls that an error.
+                    edit.ChangeEnd(r => r.TaskId == ended.TaskId && r.End == AgentRunEnd.Failed, AgentRunEnd.Stopped);
+                }
+
                 break;
 
             // Of one with a task id its AgentTaskEnded counts: here only the row that it waited on may be over.
@@ -754,23 +771,34 @@ public static class TranscriptReducer
         public void StopByDeveloper(string toolUseId, DateTimeOffset at)
         {
             EndRun(r => r.ToolUseId == toolUseId, AgentRunEnd.Stopped, at);
-            if (Transcript.Agents.FindLast(r => r.ToolUseId == toolUseId && r.End == AgentRunEnd.Stopped) is not { } run)
+            ChangeEnd(r => r.ToolUseId == toolUseId && r.End == AgentRunEnd.Stopped, AgentRunEnd.StoppedByDeveloper);
+        }
+
+        /// <summary>Says otherwise how the last run that matches ended; nothing happens when none does.</summary>
+        public void ChangeEnd(Predicate<AgentRun> matches, AgentRunEnd end)
+        {
+            if (Transcript.Agents.FindLast(matches) is not { } run)
             {
                 return;
             }
 
-            UpdateRun(r => r.ToolUseId == toolUseId, r => r with { End = AgentRunEnd.StoppedByDeveloper });
+            UpdateRun(r => r.ToolUseId == run.ToolUseId, r => r with { End = end });
 
-            // The row says who stopped it, so it changed too.
+            // The row says how it ended, so it changed too.
             if (run.Parent is { } parent)
             {
-                InRun(parent, c => c.Update<ToolCallEntry>(t => t.ToolUseId == toolUseId, t => t));
+                InRun(parent, c => c.Update<ToolCallEntry>(t => t.ToolUseId == run.ToolUseId, t => t));
             }
             else
             {
-                Update<ToolCallEntry>(t => t.ToolUseId == toolUseId, t => t);
+                Update<ToolCallEntry>(t => t.ToolUseId == run.ToolUseId, t => t);
             }
         }
+
+        /// <summary>True when the agent that started this one was stopped.</summary>
+        public bool IsAboveStopped(string toolUseId) =>
+            Transcript.Agents.Find(r => r.ToolUseId == toolUseId)?.Parent is { } parent
+            && Transcript.Agents.Find(r => r.ToolUseId == parent)?.End is AgentRunEnd.Stopped or AgentRunEnd.StoppedByDeveloper;
 
         /// <summary>Ends the row of a call that ran in the background.</summary>
         /// <remarks>Only completed is a finished subagent or command; stopped or killed did not do its work (row-stopped decision).</remarks>
