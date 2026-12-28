@@ -34,6 +34,9 @@ public sealed record StageResult(string AgentId, bool IsGood, string Text, strin
 /// <summary>What a row of the list shows of its agent.</summary>
 public sealed record StageRow(string Name, string Task, string SpokenName)
 {
+    /// <summary><see cref="SpokenName"/> with the whole task.</summary>
+    public string? ToolTipText { get; init; }
+
     public bool IsRunning { get; init; }
 
     public bool NeedsYou { get; init; }
@@ -101,7 +104,7 @@ internal sealed class StageBuilder(
     Localizer localizer, TimeProvider time, HubState state, WorkspaceInfo workspace, bool hasPhases, TimeSpan quietAfter, IReadOnlySet<string> seen,
     string? shownAgent = null)
 {
-    // As much of a task as a screen reader says of a figure: a terminal's lead has the whole first line of its prompt.
+    // As much of a task as a screen reader says: a terminal's lead has the whole first line of its prompt.
     private const int SpokenTask = 80;
 
     private static readonly string[] Doers = ["verifier", "Explore"];
@@ -423,8 +426,10 @@ internal sealed class StageBuilder(
         var status = chip is not null ? chip[(chip.IndexOf(' ', StringComparison.Ordinal) + 1)..]
             : look is FigureLook.Work or FigureLook.Command ? T("stage.spoken.running")
             : sub;
-        return new(id, name, look, Spoken(name, source, task?.Length > SpokenTask ? task[..(SpokenTask - 1)] + "…" : task, status, look == FigureLook.Stale ? null : speech, action)) { Source = source, Chip = chip, Sub = sub, Speech = speech };
+        return new(id, name, look, Spoken(name, source, task is null ? null : Shortened(task), status, look == FigureLook.Stale ? null : speech, action)) { Source = source, Chip = chip, Sub = sub, Speech = speech };
     }
+
+    private static string Shortened(string task) => task.Length > SpokenTask ? task[..(SpokenTask - 1)] + "…" : task;
 
     private string Spoken(string name, string? source, string? task, string? status, string? said, string action) =>
         string.Join(T("stage.spoken.comma"), new[] { name, source, task, status, said is null ? null : F("stage.spoken.said", said.TrimEnd('。', '.')), action }.Where(p => !string.IsNullOrEmpty(p)));
@@ -457,8 +462,10 @@ internal sealed class StageBuilder(
         var status = stateText ?? label?[(label.IndexOf(' ', StringComparison.Ordinal) + 1)..]
             ?? T(agent.State == StageAgentState.Idle ? "workspaces.state.idle" : agent.IsRunning ? "stage.spoken.running" : "stage.row.done");
         var action = agent.State == StageAgentState.Quiet ? T("stage.act.quiet") : ShowText(agent);
-        return new(NameOf(agent), agent.Task, Spoken(NameOf(agent), SourceOf(agent), agent.Task, status, said, action))
+        string SpokenWith(string task) => Spoken(NameOf(agent), SourceOf(agent), task, status, said, action);
+        return new(NameOf(agent), agent.Task, SpokenWith(Shortened(agent.Task)))
         {
+            ToolTipText = SpokenWith(agent.Task),
             IsRunning = IsOnStage(agent),
             NeedsYou = agent.State == StageAgentState.NeedsYou,
             IsFailed = agent.State == StageAgentState.Failed,

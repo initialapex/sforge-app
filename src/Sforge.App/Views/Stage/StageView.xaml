@@ -101,7 +101,7 @@
 
         <DataTemplate x:Key="Row" DataType="{x:Type vm:StageRowViewModel}">
             <Button Command="{Binding DataContext.PressAgentCommand, ElementName=Root}" CommandParameter="{Binding Id}" Height="28" FontWeight="Normal" Cursor="Hand"
-                    Foreground="{DynamicResource App.Brush.Ink}" FocusVisualStyle="{x:Null}" ToolTip="{Binding Row.SpokenName}"
+                    Foreground="{DynamicResource App.Brush.Ink}" FocusVisualStyle="{x:Null}" ToolTip="{Binding Row.ToolTipText}"
                     AutomationProperties.AutomationId="{Binding Id, StringFormat='agent-{0}'}" AutomationProperties.Name="{Binding Row.SpokenName}"
                     AutomationProperties.ItemStatus="{Binding Row.CurrentText}">
                 <Button.Template>
@@ -152,7 +152,7 @@
                         </Canvas>
                     </Viewbox>
                     <TextBlock DockPanel.Dock="Right" Style="{StaticResource Line}" Margin="10,0,0,0" Foreground="{DynamicResource App.Brush.Muted}" Text="{Binding Row.TimeText}" />
-                    <views:StretchRowPanel Stretch="5">
+                    <views:StretchRowPanel Stretch="5" Yield="1">
                         <TextBlock Style="{StaticResource Line}" FontWeight="Bold" Text="{Binding Row.Name}">
                             <TextBlock.Foreground>
                                 <Binding Path="Foreground" ElementName="EndWords" />
