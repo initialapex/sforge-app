@@ -54,6 +54,11 @@ public sealed record StageRow(string Name, string Task, string SpokenName)
     public string? EndText { get; init; }
 
     public string TimeText { get; init; } = string.Empty;
+
+    /// <summary>目前顯示 for the one whose conversation is open; null otherwise.</summary>
+    public string? CurrentText { get; init; }
+
+    public bool IsCurrent => CurrentText is not null;
 }
 
 /// <summary>Everything that the block above 內容 and 對話 says at one moment.</summary>
@@ -74,6 +79,8 @@ internal sealed record StageSnapshot(StageKind Kind, string StateText, string Te
     /// <summary>The agents in the order of the list: the running ones, then the others, the newest first.</summary>
     public IReadOnlyList<(string Id, StageRow Row)> Rows { get; init; } = [];
 
+    public IReadOnlyList<StageAgent> Agents { get; init; } = [];
+
     public int Running { get; init; }
 
     public bool HasCommand { get; init; }
@@ -89,8 +96,10 @@ internal sealed record StageSnapshot(StageKind Kind, string StateText, string Te
 /// <summary>Reads the state of one workspace into the words of the accepted mockup (accepted-mockup decision).</summary>
 /// <param name="hasPhases">False for a chat without a workspace.</param>
 /// <param name="seen">The results that the developer looked at.</param>
+/// <param name="shownAgent">The agent whose conversation is open; null for the lead's.</param>
 internal sealed class StageBuilder(
-    Localizer localizer, TimeProvider time, HubState state, WorkspaceInfo workspace, bool hasPhases, TimeSpan quietAfter, IReadOnlySet<string> seen)
+    Localizer localizer, TimeProvider time, HubState state, WorkspaceInfo workspace, bool hasPhases, TimeSpan quietAfter, IReadOnlySet<string> seen,
+    string? shownAgent = null)
 {
     private static readonly string[] Doers = ["verifier", "Explore"];
 
@@ -126,11 +135,18 @@ internal sealed class StageBuilder(
             Figures = Figures(stage, attention, onStage, said),
             Rows = [.. onStage.Concat(stage.Agents.Where(a => !IsOnStage(a)).Reverse().OrderByDescending(a => a.EndedAt ?? a.LastActionAt ?? DateTimeOffset.MinValue))
                 .Select(a => (a.Id, Row(a)))],
+            Agents = stage.Agents,
             Running = running.Count,
             HasCommand = stage.Agents.Exists(a => a.Kind == StageAgentKind.Command),
             HasQuiet = running.Append(stage.Lead).Any(a => a?.State == StageAgentState.Quiet),
         };
-        return snapshot with { NextChange = _next };
+        var current = stage.Agents.Exists(a => a.Id == shownAgent) ? shownAgent : AgentStage.LeadId;
+        return snapshot with
+        {
+            Figures = [.. snapshot.Figures.Select(f => f.Id == current ? f with { CurrentText = T("stage.current") } : f)],
+            Rows = [.. snapshot.Rows.Select(r => r.Id == current ? (r.Id, r.Row with { CurrentText = T("stage.current") }) : r)],
+            NextChange = _next,
+        };
     }
 
     private static bool IsOnStage(StageAgent agent) => agent.IsRunning || agent.WaitsForAgents;

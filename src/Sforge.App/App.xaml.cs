@@ -486,7 +486,8 @@ public partial class App : Application
             sp.GetRequiredService<Localizer>(),
             sp.GetRequiredService<INotificationService>(),
             sp.GetRequiredService<TimeProvider>(),
-            options.QuietAfter));
+            options.QuietAfter,
+            sp.GetRequiredService<AgentActions>()));
         services.AddSingleton<IWorkspaceCloser, WorkspaceCloser>();
         // 放棄 on the detail page runs sforge abandon like 收尾 runs sforge close (abandon-shapes).
         services.AddSingleton<IWorkspaceAbandoner, WorkspaceAbandoner>();

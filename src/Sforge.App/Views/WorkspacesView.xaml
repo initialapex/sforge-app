@@ -14,6 +14,7 @@
 
     <UserControl.InputBindings>
         <KeyBinding Key="F5" Command="{Binding RefreshCommand}" />
+        <KeyBinding Key="Escape" Command="{Binding ChatSide.LeaveAgentCommand}" />
     </UserControl.InputBindings>
 
     <UserControl.Resources>
@@ -751,6 +752,24 @@
             <views:MessageBoxView x:Name="ChatBox" DockPanel.Dock="Bottom" DataContext="{Binding ChatSide.Box}"
                                   TextMaxHeight="{Binding ActualHeight, ElementName=ChatArea, Converter={StaticResource Half}}"
                                   Visibility="{Binding DataContext.ChatSide.HasBox, ElementName=ChatArea, Converter={StaticResource BooleanToVisibilityConverter}}" />
+            <!-- In place of the message box while the conversation of an agent is open. -->
+            <GroupBox DockPanel.Dock="Bottom" Style="{StaticResource AutomationGroup}" DataContext="{Binding ChatSide}"
+                      Visibility="{Binding ReadOnlyText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                      AutomationProperties.AutomationId="agent-readonly" AutomationProperties.Name="{Binding ReadOnlyText}">
+                <Border Height="48" Padding="24,0" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource App.Brush.Line}" Background="{DynamicResource App.Brush.Sunken}">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Style="{StaticResource MaterialDesignOutlinedButton}" Height="32" Padding="14,0" Margin="12,0,0,0" FontSize="14"
+                                Command="{Binding LeaveAgentCommand}" Click="OnBackToLead"
+                                AutomationProperties.AutomationId="agent-back" AutomationProperties.Name="{Binding BackText}" AutomationProperties.AcceleratorKey="Esc">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{Binding BackText}" />
+                                <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center" Text="Esc" />
+                            </StackPanel>
+                        </Button>
+                        <TextBlock Style="{StaticResource App.Muted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding ReadOnlyText}" ToolTip="{Binding ReadOnlyText}" />
+                    </DockPanel>
+                </Border>
+            </GroupBox>
             <web:BridgedWebView x:Name="ChatPage" DataContext="{Binding ChatSide}" Source="{Binding Source}" Client="{Binding}" Style="{StaticResource App.WebPageUnderDialog}"
                                 AutomationProperties.AutomationId="ChatWebView" />
         </DockPanel>

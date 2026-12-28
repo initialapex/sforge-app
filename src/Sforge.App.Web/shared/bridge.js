@@ -8,7 +8,7 @@
 /** @typedef {{ type: 'init-ack', theme: Theme, locale: string, stringCount: number }} InitAckMessage */
 /** @typedef {{ type: 'theme', theme: Theme }} ThemeMessage */
 
-/** @typedef {'me' | 'agent' | 'tool' | 'permission' | 'ask' | 'answered' | 'line' | 'failure'} EntryKind */
+/** @typedef {'me' | 'agent' | 'tool' | 'permission' | 'ask' | 'answered' | 'line' | 'failure' | 'output'} EntryKind */
 /** @typedef {{ text: string, originals: string[] }} PermissionReason One rule of guard; the originals are its own sentences. */
 /** @typedef {{ kind: 'same' | 'removed' | 'added', text: string }} PermissionLine */
 /** @typedef {{ name: string, value: string }} PermissionField */
@@ -36,13 +36,15 @@
 /**
  * One entry. `argument` is a tool's argument without the tool's name, and `isCommand` says that it is a shell command;
  * `isDetailCut` says that `detail` has only the output's last lines. An agent that ended with a failure has `lastLine`, with
- * all of its kept output in `detail`, or `noOutputText`.
- * @typedef {{ id: number, kind: EntryKind, text: string, detail?: string | null, result?: string | null, tone?: 'busy' | 'good' | 'bad' | null, at?: string | null, permission?: PermissionView | null, dataId?: string | null, ask?: AskView | null, argument?: string | null, isCommand: boolean, isDetailCut: boolean, lastLine?: string | null, noOutputText?: string | null, whole?: string | null, mentions?: SentMentionView[] | null, attachments?: SentAttachmentView[] | null }} EntryView
+ * all of its kept output in `detail`, or `noOutputText`. The row of an agent that was started has `agent`, with its name in
+ * `text` as `agentName`; what an agent was told has `senderText`.
+ * @typedef {{ id: number, kind: EntryKind, text: string, detail?: string | null, result?: string | null, tone?: 'busy' | 'good' | 'bad' | null, at?: string | null, permission?: PermissionView | null, dataId?: string | null, ask?: AskView | null, argument?: string | null, isCommand: boolean, isDetailCut: boolean, lastLine?: string | null, noOutputText?: string | null, whole?: string | null, mentions?: SentMentionView[] | null, attachments?: SentAttachmentView[] | null, agent?: AgentLinkView | null, agentName?: string | null, senderText?: string | null }} EntryView
  */
+/** @typedef {{ id: string, linkText: string }} AgentLinkView */
 /** @typedef {{ start: number, length: number, part: string }} SentMentionView A marked file inside the text of a sent message. */
 /** @typedef {{ part: string, name: string, folder: string, tip: string, isPicture: boolean, isMissing: boolean }} SentAttachmentView */
 /** @typedef {{ id: string, title: string, detail: string, isNew: boolean, afterEntry?: number | null, endedText?: string | null }} OpenedWorkspaceView `endedText` once the workspace has ended: nothing opens it any more. */
-/** @typedef {{ isNew: boolean, isChat: boolean, workspace?: OpenedWorkspaceView | null, canRetry: boolean, isReadOnly: boolean, hidesTitle?: boolean }} ChatPageView What differs between the pages that show a conversation. */
+/** @typedef {{ isNew: boolean, isChat: boolean, workspace?: OpenedWorkspaceView | null, canRetry: boolean, isReadOnly: boolean, hidesTitle?: boolean, hidesHead?: boolean, isAgent?: boolean }} ChatPageView What differs between the pages that show a conversation. */
 /**
  * The head of the shown conversation. `conversation` is the key the page sends back with what it asks of it; without
  * one (the chat panel) the workspace is the key.
@@ -72,9 +74,11 @@
 /** @typedef {{ type: 'dismiss-failure', conversation: string }} DismissFailureMessage */
 /** @typedef {{ type: 'new-chat' }} NewChatMessage */
 /** @typedef {{ type: 'open-workspace', workspaceId: string }} OpenWorkspaceMessage */
+/** @typedef {{ type: 'show-agent', agentId: string }} ShowAgentMessage */
+/** @typedef {{ type: 'leave-agent' }} LeaveAgentMessage Esc in the conversation of an agent. */
 
 /** @typedef {InitMessage | ThemeMessage | ChatMessage} AppMessage Sent by the app. */
-/** @typedef {ReadyMessage | InitAckMessage | FocusBoxMessage | StopTurnMessage | AnswerMessage | DenyReasonMessage | AskPickMessage | AskUndoMessage | AskSendNowMessage | AskHoldMessage | DismissPermissionMessage | OpenLinkMessage | OpenSentMessage | CopyMessage | RetryMessage | DismissFailureMessage | NewChatMessage | OpenWorkspaceMessage} PageMessage Sent by the page. */
+/** @typedef {ReadyMessage | InitAckMessage | FocusBoxMessage | StopTurnMessage | AnswerMessage | DenyReasonMessage | AskPickMessage | AskUndoMessage | AskSendNowMessage | AskHoldMessage | DismissPermissionMessage | OpenLinkMessage | OpenSentMessage | CopyMessage | RetryMessage | DismissFailureMessage | NewChatMessage | OpenWorkspaceMessage | ShowAgentMessage | LeaveAgentMessage} PageMessage Sent by the page. */
 
 /**
  * The WebView2 channel; undefined when the page is opened in a normal browser.

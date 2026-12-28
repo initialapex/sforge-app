@@ -140,6 +140,20 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
     /// <summary>The transcript of the shown conversation; null when there is none.</summary>
     protected abstract Transcript? TranscriptOf(HubState state);
 
+    /// <summary>The agents whose rows in the shown conversation lead to their own; none where they cannot be opened.</summary>
+    protected virtual IReadOnlyList<AgentRun> AgentsOf(HubState state) => [];
+
+    /// <summary>Who writes to the agent of the shown conversation; null for the developer.</summary>
+    protected virtual string? Sender => null;
+
+    /// <summary>The entries that <paramref name="e"/> names in the shown conversation, whose transcript is <paramref name="shown"/>.</summary>
+    protected virtual IEnumerable<TranscriptEntry> NamedEntries(HubChangedEventArgs e, Transcript shown)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        ArgumentNullException.ThrowIfNull(shown);
+        return e.Changes.OfType<TranscriptEntryChanged>().Where(c => c.SessionId == shown.SessionId).Select(c => c.Entry);
+    }
+
     /// <summary>The head of the shown conversation.</summary>
     protected abstract HeaderView Header(HubState state);
 
@@ -185,6 +199,7 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
         Box.Warning = view.Warning;
         Box.Mode = view.Mode;
         Box.IsEnabled = view.IsEnabled;
+        Box.CanStop = view.CanStop;
     }
 
     /// <summary>Sends what the page shows from the start: the head and every entry of the shown conversation.</summary>
@@ -251,8 +266,9 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
         ArgumentNullException.ThrowIfNull(e);
         var state = e.State;
         var transcript = TranscriptOf(state);
-        if (transcript?.SessionId != _transcript?.SessionId)
+        if (transcript?.SessionId != _transcript?.SessionId || transcript?.Entries.Count < _transcript?.Entries.Count)
         {
+            // Another conversation, or one that was read again from its start.
             SendConversation();
             return;
         }
@@ -440,6 +456,11 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
         }
     }
 
+    /// <summary>停止 beside the button that sends; only where <see cref="BoxView.CanStop"/> shows it.</summary>
+    public virtual void StopTurn()
+    {
+    }
+
     /// <summary>再試一次: the shown conversation's switch that failed is sent again.</summary>
     public void RetryMode()
     {
@@ -555,17 +576,23 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
     }
 
     // The conversation's own inputs name the entries they touched; a prompt's and a session's end name
-    // what waits only, so those entries are found by comparing.
-    private static IEnumerable<TranscriptEntry> ChangedEntries(Transcript? before, Transcript? after, HubChangedEventArgs e)
+    // what waits only, so those entries are found by comparing. A row can be named that is the same: what it says of its agent
+    // changed.
+    private IEnumerable<TranscriptEntry> ChangedEntries(Transcript? before, Transcript? after, HubChangedEventArgs e)
     {
         if (after is null || ReferenceEquals(before, after))
         {
             return [];
         }
 
-        return e.IsConversationOnly
-            ? e.Changes.OfType<TranscriptEntryChanged>().Select(c => c.Entry)
-            : after.Entries.Where((entry, at) => before is null || at >= before.Entries.Count || !ReferenceEquals(entry, before.Entries[at]));
+        var named = NamedEntries(e, after);
+        if (e.IsConversationOnly)
+        {
+            return named;
+        }
+
+        var differing = after.Entries.Where((entry, at) => before is null || at >= before.Entries.Count || !ReferenceEquals(entry, before.Entries[at])).ToList();
+        return differing.Concat(named.Where(n => !differing.Exists(d => d.Id == n.Id)));
     }
 
     // 關閉 on withdrawn questions, on any screen, leaves their entry the plain line.
@@ -630,14 +657,22 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
         Post(new EntryMessage(EntryOf(entry, state)));
     }
 
-    private List<EntryView> EntriesOf(Transcript? transcript, HubState state)
+    /// <summary>Everything that the page shows of the conversation, from its first entry on.</summary>
+    protected virtual IReadOnlyList<EntryView> EntriesOf(Transcript? transcript, HubState state)
     {
+        ArgumentNullException.ThrowIfNull(state);
         var repositories = RepositoriesOf(state);
-        return [.. (transcript?.Entries ?? []).Select(e => ConversationText.Entry(e, Localizer, state, transcript!.SessionId, repositories))];
+        var agents = AgentsOf(state);
+        return
+        [
+            // The first entry of a transcript is 1.
+            .. transcript is { IsCut: true } ? (EntryView[])[new(0, EntryKind.Line, Localizer.Get("chat.agent.cut"))] : [],
+            .. (transcript?.Entries ?? []).Select(e => ConversationText.Entry(e, Localizer, state, transcript!.SessionId, repositories, agents, Sender)),
+        ];
     }
 
     private EntryView EntryOf(TranscriptEntry entry, HubState state) =>
-        ConversationText.Entry(entry, Localizer, state, _transcript?.SessionId ?? default, RepositoriesOf(state));
+        ConversationText.Entry(entry, Localizer, state, _transcript?.SessionId ?? default, RepositoriesOf(state), AgentsOf(state), Sender);
 
     /// <summary>The picture of a sent message that the page shows; no other file, whatever the message says.</summary>
     public string? PictureOf(string part)
@@ -686,8 +721,9 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
     }
 
     // The timer fires on its own thread; the client and the page belong to the thread that created the client.
-    private void OnContext(Action action)
+    protected void OnContext(Action action)
     {
+        ArgumentNullException.ThrowIfNull(action);
         if (_context is null || SynchronizationContext.Current == _context)
         {
             action();
@@ -712,4 +748,8 @@ internal sealed record BoxView(
     string Hint,
     string Prefill = "",
     string? Warning = null,
-    PermissionModeView? Mode = null);
+    PermissionModeView? Mode = null)
+{
+    /// <summary>True while 停止 stands beside the button that sends.</summary>
+    public bool CanStop { get; init; }
+}

@@ -100,15 +100,23 @@
         </DataTemplate>
 
         <DataTemplate x:Key="Row" DataType="{x:Type vm:StageRowViewModel}">
-            <Button Command="{Binding DataContext.ShowAgentCommand, ElementName=Root}" CommandParameter="{Binding Id}" Height="28" FontWeight="Normal" Cursor="Hand"
+            <Button Command="{Binding DataContext.PressAgentCommand, ElementName=Root}" CommandParameter="{Binding Id}" Height="28" FontWeight="Normal" Cursor="Hand"
                     Foreground="{DynamicResource App.Brush.Ink}" FocusVisualStyle="{x:Null}" ToolTip="{Binding Row.SpokenName}"
-                    AutomationProperties.AutomationId="{Binding Id, StringFormat='agent-{0}'}" AutomationProperties.Name="{Binding Row.SpokenName}">
+                    AutomationProperties.AutomationId="{Binding Id, StringFormat='agent-{0}'}" AutomationProperties.Name="{Binding Row.SpokenName}"
+                    AutomationProperties.ItemStatus="{Binding Row.CurrentText}">
                 <Button.Template>
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Box" Background="Transparent" BorderThickness="2" BorderBrush="Transparent">
-                            <ContentPresenter />
+                            <Grid>
+                                <Rectangle x:Name="Current" Width="4" Margin="-2" HorizontalAlignment="Left" Fill="{DynamicResource App.Brush.Ink}" Visibility="Collapsed" />
+                                <ContentPresenter />
+                            </Grid>
                         </Border>
                         <ControlTemplate.Triggers>
+                            <DataTrigger Binding="{Binding Row.IsCurrent}" Value="True">
+                                <Setter TargetName="Box" Property="Background" Value="{DynamicResource App.Brush.Surface}" />
+                                <Setter TargetName="Current" Property="Visibility" Value="Visible" />
+                            </DataTrigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Box" Property="Background" Value="{DynamicResource App.Brush.Agent}" />
                             </Trigger>
@@ -568,5 +576,6 @@
                 </Grid>
             </Border>
         </GroupBox>
+        <stage:QuietPanel x:Name="QuietActions" DataContext="{Binding Quiet}" />
     </StackPanel>
 </UserControl>

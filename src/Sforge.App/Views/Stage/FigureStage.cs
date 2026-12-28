@@ -345,7 +345,7 @@ public sealed class FigureStage : Panel
     // ---------- keys ----------
 
     private void OnFigureClick(object sender, RoutedEventArgs e) =>
-        (DataContext as StageViewModel)?.ShowAgentCommand.Execute(((StageFigure)sender).View.Id);
+        (DataContext as StageViewModel)?.PressAgentCommand.Execute(((StageFigure)sender).View.Id);
 
     protected override void OnKeyDown(KeyEventArgs e)
     {

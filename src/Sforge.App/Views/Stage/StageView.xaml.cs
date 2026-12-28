@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Text.RegularExpressions;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -35,6 +36,8 @@ public sealed partial class StageView : UserControl
     public StageView()
     {
         InitializeComponent();
+        QuietActions.TargetOf = id => Shown(this, "agent-" + id);
+        QuietActions.FocusFallback = () => TitleFocus.Move(this, "banner");
         SizeChanged += (_, e) => SetValue(IsNarrowKey, e.NewSize.Width <= NarrowTo);
         Sentence.SizeChanged += (_, e) =>
         {
@@ -71,6 +74,25 @@ public sealed partial class StageView : UserControl
         _window?.Activated -= OnWindowActivated;
         _window = window;
         _window?.Activated += OnWindowActivated;
+    }
+
+    private static FrameworkElement? Shown(DependencyObject root, string id)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is UIElement { IsVisible: false })
+            {
+                continue;
+            }
+
+            if ((child is FrameworkElement element && AutomationProperties.GetAutomationId(element) == id ? element : Shown(child, id)) is { } found)
+            {
+                return found;
+            }
+        }
+
+        return null;
     }
 
     private void OnRoomChanged()

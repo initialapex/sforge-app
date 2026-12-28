@@ -9,7 +9,7 @@
         d:DataContext="{d:DesignInstance Type=vm:StageFigureViewModel, IsDesignTimeCreatable=False}"
         Cursor="Hand" FocusVisualStyle="{x:Null}" Foreground="{DynamicResource App.Brush.Ink}"
         HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
-        AutomationProperties.Name="{Binding SpokenName}">
+        AutomationProperties.Name="{Binding SpokenName}" AutomationProperties.ItemStatus="{Binding CurrentText}">
     <Button.Resources>
         <views:PresenceToVisibilityConverter x:Key="Presence" />
         <Style x:Key="Line" TargetType="TextBlock">
@@ -62,7 +62,22 @@
             </Border.Style>
             <StackPanel>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                    <TextBlock Style="{StaticResource Line}" FontWeight="Bold" Text="{Binding Name}" />
+                    <!-- Its conversation is open: a line below the name, which takes no room. -->
+                    <Grid>
+                        <TextBlock Style="{StaticResource Line}" FontWeight="Bold" Text="{Binding Name}" />
+                        <Rectangle Height="2" Margin="0,0,0,-1" VerticalAlignment="Bottom" Fill="{DynamicResource App.Brush.Ink}">
+                            <Rectangle.Style>
+                                <Style TargetType="Rectangle">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Rectangle.Style>
+                        </Rectangle>
+                    </Grid>
                     <TextBlock Style="{StaticResource Line}" Margin="4,0,0,0" Foreground="{DynamicResource App.Brush.Muted}" Text="{Binding Source}"
                                Visibility="{Binding Source, Converter={StaticResource Presence}}" />
                 </StackPanel>

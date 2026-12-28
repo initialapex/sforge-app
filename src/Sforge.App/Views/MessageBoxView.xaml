@@ -407,6 +407,11 @@
                             <ContentPresenter x:Name="RowHost" DockPanel.Dock="Left" Content="{Binding RowContent, ElementName=Root}" />
                             <Button x:Name="Send" DockPanel.Dock="Right" Style="{StaticResource MaterialDesignRaisedButton}" Height="32" Padding="16,0" Margin="12,0,0,0"
                                     Content="{Binding ButtonText}" Command="{Binding SendCommand}" Click="OnSendClick" />
+                            <!-- It goes with the turn, and the focus goes back to the text. -->
+                            <Button DockPanel.Dock="Right" Style="{StaticResource MaterialDesignOutlinedButton}" Height="32" Padding="14,0" Margin="12,0,0,0" FontSize="14"
+                                    Content="{Binding StopText}" Command="{Binding StopCommand}" Click="OnGoBackToText"
+                                    Visibility="{Binding CanStop, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                    AutomationProperties.AutomationId="chat-stop" AutomationProperties.Name="{Binding StopText}" />
                             <TextBlock x:Name="HintLine" Style="{StaticResource App.Muted}" FontSize="12" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                                        Text="{Binding Hint}" ToolTip="{Binding Hint}" AutomationProperties.AutomationId="ChatMessageHint" />
                         </DockPanel>

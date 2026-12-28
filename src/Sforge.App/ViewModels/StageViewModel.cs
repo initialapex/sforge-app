@@ -65,6 +65,11 @@ public sealed record StageFigureViewModel(string Id, string Name, FigureLook Loo
 
     /// <summary>The last thing it said, in the bubble above it; null for none.</summary>
     public string? Speech { get; init; }
+
+    /// <summary>目前顯示 for the one whose conversation is open, the lead's without another; null otherwise.</summary>
+    public string? CurrentText { get; init; }
+
+    public bool IsCurrent => CurrentText is not null;
 }
 
 /// <summary>How much of the stage the height of the right side leaves room for (stage.low-window).</summary>
@@ -121,7 +126,8 @@ public sealed partial class StageViewModel : ObservableObject
         Localizer localizer,
         INotificationService notifications,
         TimeProvider time,
-        TimeSpan quietAfter)
+        TimeSpan quietAfter,
+        AgentActions actions)
     {
         (_hub, _right, _detail, _chat, _waits, _settings) = (hub, right, detail, chat, waits, settings);
         (_localizer, _notifications, _time, _quietAfter) = (localizer, notifications, time, quietAfter);
@@ -132,6 +138,14 @@ public sealed partial class StageViewModel : ObservableObject
         RunningText = localizer.Get("stage.state.run");
         ShowChatText = localizer.Get("stage.act.chat");
         MoreListText = localizer.Get("stage.more.list");
+        Quiet = new QuietPanelViewModel(actions, localizer, notifications, ShowConversationOf, () =>
+        {
+            // The answer of the lead comes in its own conversation.
+            if (_chat.AgentId is not null)
+            {
+                ShowConversationOf(AgentStage.LeadId);
+            }
+        });
         hub.Changed += (_, e) =>
         {
             // The words that a text grows by change nothing here: it is said when it is whole. They end a quiet time.
@@ -141,6 +155,7 @@ public sealed partial class StageViewModel : ObservableObject
             }
         };
         right.Changed += (_, _) => Refresh();
+        chat.AgentChanged += (_, _) => Refresh();
         detail.PropertyChanged += OnDetailChanged;
     }
 
@@ -250,6 +265,9 @@ public sealed partial class StageViewModel : ObservableObject
     /// <summary>看清單 of the last place (status-more).</summary>
     public string MoreListText { get; }
 
+    /// <summary>What the developer can do about a quiet agent (agent-actions).</summary>
+    public QuietPanelViewModel Quiet { get; }
+
     private bool _isListOpen;
     private bool _isFolded;
 
@@ -292,16 +310,33 @@ public sealed partial class StageViewModel : ObservableObject
         Arrange();
     }
 
-    /// <summary>A figure or a row of the list, by the id of its agent: its conversation.</summary>
+    /// <summary>A figure or a row of the list, by the id of its agent: what can be done when it is quiet, else its conversation.</summary>
     [RelayCommand]
-    private void ShowAgent(string id)
+    private void PressAgent(string id)
+    {
+        if (_chat.AgentId != id && _shown?.Agents.FirstOrDefault(a => a.Id == id) is { State: StageAgentState.Quiet } agent
+            && StageSubject.Of(_hub.State, _address?.WorkspaceId, _address?.SessionId) is { } subject)
+        {
+            Quiet.Open(agent, subject, _time.GetUtcNow());
+        }
+        else
+        {
+            ShowConversationOf(id);
+        }
+    }
+
+    /// <summary>The links that name an agent: its conversation, also of a quiet one.</summary>
+    [RelayCommand]
+    private void ShowAgent(string id) => ShowConversationOf(id);
+
+    private void ShowConversationOf(string id)
     {
         if (Result?.AgentId == id)
         {
             _seen.Add(id);
         }
 
-        ShowConversation(ChatFocus.None);
+        _chat.ShowAgent(_address?.WorkspaceId, _address?.SessionId, id == AgentStage.LeadId ? null : id);
         Refresh();
     }
 
@@ -333,7 +368,7 @@ public sealed partial class StageViewModel : ObservableObject
                 await ContinueAsync().ConfigureAwait(true);
                 break;
             case AttentionRule.VisitorWait:
-                ShowConversation(ChatFocus.None);
+                ShowConversationOf(AgentStage.LeadId);
                 break;
             default:
                 if (!IsDetailShown && _address?.WorkspaceId is { } id)
@@ -408,10 +443,12 @@ public sealed partial class StageViewModel : ObservableObject
         {
             _address = _right.Address;
             _isListOpen = false;
+            Quiet.Close();
         }
 
         if (!IsShown)
         {
+            Quiet.Close();
             _timer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
             return;
         }
@@ -429,6 +466,12 @@ public sealed partial class StageViewModel : ObservableObject
             Figures = Same(Figures, shown.Figures);
         }
 
+        // It did something, or it ended: there is nothing to decide any more.
+        if (Quiet.IsOpen && _shown?.Agents.FirstOrDefault(a => a.Id == Quiet.AgentId) is not { State: StageAgentState.Quiet })
+        {
+            Quiet.Close();
+        }
+
         Arrange();
         HasStatus = _shown is not null;
     }
@@ -443,22 +486,9 @@ public sealed partial class StageViewModel : ObservableObject
             return null;
         }
 
-        if (address.WorkspaceId is { } id)
-        {
-            return state.Workspaces.FirstOrDefault(w => string.Equals(w.Id, id, StringComparison.Ordinal)) is { } workspace
-                ? new StageBuilder(_localizer, _time, state, workspace, true, _quietAfter, _seen).Build()
-                : null;
-        }
-
-        // A chat has no workspace yet: it is read as one of its own, without phases.
-        if (state.Sessions.FirstOrDefault(s => s.SessionId == address.SessionId) is not { } session)
-        {
-            return null;
-        }
-
-        var own = new WorkspaceInfo(session.SessionId.ToString("D"), session.Name, string.Empty, string.Empty, string.Empty, string.Empty, AgentActivity.Idle, null);
-        var alone = state with { Sessions = [session with { WorkspaceId = own.Id }] };
-        return new StageBuilder(_localizer, _time, alone, own, false, _quietAfter, _seen).Build();
+        return StageSubject.Of(state, address.WorkspaceId, address.SessionId) is { } subject
+            ? new StageBuilder(_localizer, _time, subject.State, subject.Workspace, subject.HasWorkspace, _quietAfter, _seen, _chat.AgentId).Build()
+            : null;
     }
 
     // Which parts show: the stage once there was an agent (stage-appears), not on the tabs that need the room
