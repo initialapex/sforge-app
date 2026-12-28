@@ -71,8 +71,8 @@ public sealed class FigureStage : Panel
 
     private StageClock? Clock => StageClock.GetOf(this);
 
-    // Everything that has a place, from left to right.
-    private List<Button> Places => [.. _shown, .. HasMore ? (Button[])[_more] : []];
+    /// <summary>Everything that has a place, from left to right.</summary>
+    internal List<Button> Places => [.. _shown, .. HasMore ? (Button[])[_more] : []];
 
     private bool HasMore => Children.Contains(_more);
 
@@ -125,7 +125,8 @@ public sealed class FigureStage : Panel
         }
 
         var before = Children.OfType<StageFigure>().Where(f => !f.IsLeaving).ToDictionary(f => f.View.Id, f => f.TranslatePoint(default, this).X);
-        var focused = Places.FindIndex(p => p.IsKeyboardFocused);
+        var placesBefore = Places;
+        var focused = placesBefore.FindIndex(p => p.IsKeyboardFocused);
         foreach (var gone in _shown.Where(s => !figures.Any(f => f.Id == s.View.Id)).ToList())
         {
             _shown.Remove(gone);
@@ -165,9 +166,9 @@ public sealed class FigureStage : Panel
             Rest();
         }
 
-        if (focused >= 0 && !IsKeyboardFocusWithin && Places is { Count: > 0 } left)
+        if (focused >= 0 && Places is { Count: > 0 } left && !left.Contains(placesBefore[focused]))
         {
-            // The figure that had the focus went: its neighbour has it.
+            // The figure that has the focus goes: its neighbour gets it. WPF itself takes it from the figure only later.
             left[Math.Min(focused, left.Count - 1)].Focus();
         }
 

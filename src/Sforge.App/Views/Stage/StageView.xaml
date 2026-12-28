@@ -547,10 +547,10 @@
                     <Style TargetType="ScrollBar" BasedOn="{StaticResource App.ThinScrollBar}" />
                 </ScrollViewer.Resources>
                 <StackPanel Margin="0,4">
-                    <views:VisualItemsControl ItemsSource="{Binding RunningRows}" ItemTemplate="{StaticResource Row}" IsTabStop="False" />
+                    <views:VisualItemsControl x:Name="RunningList" ItemsSource="{Binding RunningRows}" ItemTemplate="{StaticResource Row}" IsTabStop="False" />
                     <TextBlock MaxWidth="736" Margin="42,4,12,2" FontSize="12" Foreground="{DynamicResource App.Brush.Muted}" Text="{Binding EndedTitle}"
                                Visibility="{Binding EndedTitle, Converter={StaticResource PresenceToVisibilityConverter}}" />
-                    <views:VisualItemsControl ItemsSource="{Binding EndedRows}" ItemTemplate="{StaticResource Row}" IsTabStop="False" />
+                    <views:VisualItemsControl x:Name="EndedList" ItemsSource="{Binding EndedRows}" ItemTemplate="{StaticResource Row}" IsTabStop="False" />
                 </StackPanel>
             </ScrollViewer>
         </Border>

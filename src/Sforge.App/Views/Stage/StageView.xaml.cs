@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
@@ -33,6 +34,9 @@ public sealed partial class StageView : UserControl
     private Window? _window;
     private StageKind? _announced;
 
+    // What had the focus in here last, with its id and its place among the figures or rows; null once the focus went elsewhere.
+    private (UIElement Element, string Id, int Place)? _focused;
+
     public StageView()
     {
         InitializeComponent();
@@ -54,6 +58,8 @@ public sealed partial class StageView : UserControl
             FitSentence();
         };
         AddHandler(System.Windows.Controls.Primitives.ButtonBase.ClickEvent, new RoutedEventHandler(OnClick));
+        GotKeyboardFocus += OnFocused;
+        IsKeyboardFocusWithinChanged += OnFocusWithinChanged;
         Loaded += (_, _) => Watch(Window.GetWindow(this));
         Unloaded += (_, _) => Watch(null);
     }
@@ -94,6 +100,56 @@ public sealed partial class StageView : UserControl
 
         return null;
     }
+
+    // ---------- the focus ----------
+
+    // The figures or the rows, whichever show.
+    private List<Button> Places => FigureRow.IsVisible ? FigureRow.Places : List.IsVisible ? [.. RowsOf(RunningList), .. RowsOf(EndedList)] : [];
+
+    private static IEnumerable<Button> RowsOf(ItemsControl list) => Enumerable.Range(0, list.Items.Count)
+        .Select(list.ItemContainerGenerator.ContainerFromIndex).Where(c => c is not null && VisualTreeHelper.GetChildrenCount(c) > 0)
+        .Select(c => VisualTreeHelper.GetChild(c, 0)).OfType<Button>();
+
+    private void OnFocused(object sender, KeyboardFocusChangedEventArgs e) => _focused = e.NewFocus is UIElement element
+        ? (element, AutomationProperties.GetAutomationId(element), Places.FindIndex(p => p == element))
+        : null;
+
+    private void OnFocusWithinChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is true)
+        {
+            return;
+        }
+
+        if (HasFocusedGone)
+        {
+            KeepFocusLater();
+        }
+        else if (_window is { IsActive: true })
+        {
+            // The developer took it elsewhere. A window that is left gives it back when it is active again.
+            _focused = null;
+        }
+    }
+
+    private bool HasFocusedGone => _focused is { Element: not { IsVisible: true, IsEnabled: true, Focusable: true } };
+
+    // What had the focus goes at any time: with its agent, with the stage, with the list. WPF gives the focus to what is around
+    // the page then, where the page has no Esc. A focus that the developer took elsewhere stays.
+    private void KeepFocusLater() => Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+    {
+        if (_focused is not { } last || !HasFocusedGone || VisualTreeHelper.GetParent(this) is not UIElement { IsVisible: true } || !TitleFocus.HasFallenFrom(this))
+        {
+            return;
+        }
+
+        _focused = null;
+        var places = last.Place < 0 ? [] : Places;
+        if ((places.Find(p => AutomationProperties.GetAutomationId(p) == last.Id) ?? places.ElementAtOrDefault(Math.Min(last.Place, places.Count - 1)))?.Focus() is not true)
+        {
+            TitleFocus.Move(_window ?? (DependencyObject)this, "banner");
+        }
+    });
 
     private void OnRoomChanged()
     {
@@ -238,6 +294,7 @@ public sealed partial class StageView : UserControl
     // The developer comes back to a change that they could not see.
     private void OnWindowActivated(object? sender, EventArgs e)
     {
+        KeepFocusLater();
         if (!IsMotionOn || DataContext is not StageViewModel stage)
         {
             return;
