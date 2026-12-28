@@ -497,7 +497,7 @@ public sealed partial class StageViewModel : ObservableObject
     {
         var agents = _shown?.Rows.Count ?? 0;
         var isDense = IsDetailShown && _detail.SelectedTab is DetailTab.Spec or DetailTab.Sketch;
-        var hasStage = agents > 0 && Figures.Count > 0 && Room != StageRoom.None && !isDense;
+        var hasStage = agents > 0 && Room != StageRoom.None && !isDense;
         var isListOpen = _isListOpen && agents > 0;
         FiguresText = hasStage ? _localizer.Get(_isFolded ? "stage.figures.show" : "stage.figures.hide") : null;
         AgentsText = agents < 2 && !isListOpen ? null

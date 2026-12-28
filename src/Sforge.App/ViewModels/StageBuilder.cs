@@ -132,7 +132,7 @@ internal sealed class StageBuilder(
             Phases = phases,
             Also = said.Kind == StageKind.Need ? Behind([.. running.Where(a => a.State != StageAgentState.NeedsYou)]) : null,
             Result = said.Kind == StageKind.Closed ? null : Result(stage),
-            Figures = Figures(stage, attention, onStage, said),
+            Figures = Figures(stage, attention, onStage.Count > 0 || stage.Lead is not null ? onStage : [.. stage.Agents.Where(IsIdleLead)], said),
             Rows = [.. onStage.Concat(stage.Agents.Where(a => !IsOnStage(a)).Reverse().OrderByDescending(a => a.EndedAt ?? a.LastActionAt ?? DateTimeOffset.MinValue))
                 .Select(a => (a.Id, Row(a)))],
             Agents = stage.Agents,
@@ -150,6 +150,9 @@ internal sealed class StageBuilder(
     }
 
     private static bool IsOnStage(StageAgent agent) => agent.IsRunning || agent.WaitsForAgents;
+
+    // A terminal's lead, which stands on the stage when nobody else is left (stage-without-app-lead decision).
+    private static bool IsIdleLead(StageAgent agent) => agent is { Kind: StageAgentKind.Terminal, State: StageAgentState.Idle };
 
     // The lead ended its turn to wait for its agents, and the last of them is done: claude wakes it in a moment. When it does
     // not, it has stopped after all.
@@ -267,10 +270,10 @@ internal sealed class StageBuilder(
     }
 
     private string? ForHowLong(StageAgent agent) =>
-        agent.State == StageAgentState.Quiet ? QuietText(agent) : Since(agent);
+        agent.State == StageAgentState.Quiet ? QuietText(agent) : agent.Kind == StageAgentKind.Command ? null : Since(agent);
 
     private string? Since(StageAgent agent) =>
-        agent.Kind != StageAgentKind.Command && agent.StartedAt is { } at ? F("stage.since", Duration(Age(at))) : null;
+        agent.StartedAt is { } at ? F("stage.since", Duration(Age(at))) : null;
 
     private string QuietText(StageAgent agent) => F("stage.quiet", Minutes(agent.LastActionAt));
 
@@ -333,7 +336,9 @@ internal sealed class StageBuilder(
 
         if (agent.State == StageAgentState.Failed)
         {
-            return new(agent.Id, false, F("stage.result.failed", agent.Name, agent.Task), Said(agent));
+            // A Latin word is set off from what follows.
+            var task = agent.Task.Length > 0 && char.IsAscii(agent.Task[^1]) ? agent.Task + " " : agent.Task;
+            return new(agent.Id, false, F("stage.result.failed", agent.Name, task).TrimEnd(), Said(agent));
         }
 
         // What sforge says about HEAD, read after the verifier ended (result-line decision).
@@ -367,14 +372,14 @@ internal sealed class StageBuilder(
         {
             var (look, chip) = a switch
             {
-                { WaitsForAgents: true } => (FigureLook.Idle, null),
+                { WaitsForAgents: true } or { State: StageAgentState.Idle } => (FigureLook.Idle, null),
                 { State: StageAgentState.NeedsYou } => (FigureLook.Need, T(a.ListedSessionId is null ? "stage.chip.allow" : "stage.chip.reply")),
                 { Kind: StageAgentKind.Command } => (FigureLook.Command, null),
                 { State: StageAgentState.Quiet } => (FigureLook.Stale, F("stage.chip.quiet", Minutes(a.LastActionAt))),
                 { State: StageAgentState.WaitsForCommand } => (FigureLook.Wait, F("stage.chip.wait", Minutes(a.WaitsSince))),
                 _ => (FigureLook.Work, null),
             };
-            return Figure(a.Id, NameOf(a), SourceOf(a), a.Task, look, chip, a.WaitsForAgents ? T("stage.sub.waits") : a.Task, Speech(a), look == FigureLook.Stale ? T("stage.act.quiet") : ShowText(a));
+            return Figure(a.Id, NameOf(a), SourceOf(a), a.Task, look, chip, a.WaitsForAgents ? T("stage.sub.waits") : IsIdleLead(a) ? T("workspaces.state.idle") : a.Task, Speech(a), look == FigureLook.Stale ? T("stage.act.quiet") : ShowText(a));
         }));
         return figures;
     }
@@ -388,6 +393,7 @@ internal sealed class StageBuilder(
         StageKind.Need when NeedChip(lead, attention) is { } key => (FigureLook.Need, T(key), null),
         _ => lead.State switch
         {
+            StageAgentState.Working when lead.WaitsForAgents => (FigureLook.Idle, null, T("stage.sub.waits")),
             StageAgentState.Working => (FigureLook.Work, null, T("stage.sub.working")),
             StageAgentState.WaitsForCommand => (FigureLook.Wait, F("stage.chip.wait", Minutes(lead.WaitsSince)), null),
             StageAgentState.Quiet => (FigureLook.Stale, F("stage.chip.quiet", Minutes(lead.LastActionAt)), null),
@@ -431,6 +437,7 @@ internal sealed class StageBuilder(
             StageAgentState.Failed => T("stage.row.failed"),
             StageAgentState.Stopped => T("stage.row.stopped"),
             StageAgentState.StoppedByDeveloper => T("stage.row.stoppedByYou"),
+            StageAgentState.Done when said is null => T("stage.row.done"),
             _ => agent.WaitsForAgents ? T("stage.sub.waits") : null,
         };
         var label = agent.State switch
