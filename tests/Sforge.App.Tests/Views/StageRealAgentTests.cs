@@ -47,6 +47,24 @@ public sealed class StageRealAgentTests
 
     [Fact]
     [Trait("AC", "stage.list")]
+    public void TheResultOfAnEndedAgent_IsItsFirstSentence_AndABubbleItsLast() => Run((b, s) =>
+    {
+        const string text = "# Report\n\nAll three fixed.\n\nNote: one file was left out.";
+        s.Start("a", "implementer", "one");
+        s.Say("a", text);
+        Assert.Equal("Note: one file was left out.", Figure(b, "a").Speech);
+
+        s.End("a");
+        s.ShowChat();
+        Assert.Equal("implementer one 結束：「All three fixed.」", Assert.Single(b.RightChat.Entries, e => e.Agent?.Id == "a").Text);
+        s.Start("b", "implementer", "two");
+        b.Click("status-agents");
+        Assert.Contains("「All three fixed.」", b.Text("agent-a"), StringComparison.Ordinal);
+        Assert.Contains("最後說：All three fixed，", b.NameOf("agent-a"), StringComparison.Ordinal);
+    });
+
+    [Fact]
+    [Trait("AC", "stage.list")]
     public void AnEndedRowWithoutAText_SaysThatItIsDone() => Run((b, s) =>
     {
         s.Start("a", "implementer", "one");

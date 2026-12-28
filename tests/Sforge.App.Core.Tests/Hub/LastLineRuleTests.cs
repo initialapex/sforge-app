@@ -24,4 +24,14 @@ public sealed class LastLineRuleTests
     [InlineData("before\n~~~\ncode\n~~~\nafter\n", "after")]
     [InlineData("| a | b |\n|---|---|\n\n---\n", "| a | b |")]
     public void CodeAndMarksAlone_AreNoLine(string text, string line) => Assert.Equal(line, Of(text, isComplete: true));
+
+    [Theory]
+    [InlineData("Sleeper slept well.\n\nNote: one line was not said.", "Sleeper slept well.")]
+    [InlineData("## Result\n\n---\n**Three** bugs are fixed.\nMore.", "Three bugs are fixed.")]
+    [InlineData("**Result**\nAll fixed.", "All fixed.")]
+    [InlineData("**All fixed.**\nMore.", "All fixed.")]
+    [InlineData("```\ncode\n```\nIt works.", "It works.")]
+    [InlineData("# Done", "Done")]
+    [InlineData("---\n", null)]
+    public void TheResult_IsTheFirstLineThatIsNoHeading(string text, string? line) => Assert.Equal(line, LastLine.FirstOf(text));
 }

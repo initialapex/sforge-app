@@ -486,9 +486,10 @@ internal sealed class StageBuilder(
 
     private string? Speech(StageAgent agent) => agent.State == StageAgentState.Quiet ? QuietText(agent) : Said(agent);
 
-    // The end of what it said, without the marks of markdown.
-    private static string? Said(StageAgent agent) =>
-        agent.LastText?.Split('\n').Reverse().Select(LastLine.PlainText).FirstOrDefault(l => l.Any(char.IsLetterOrDigit));
+    // The result of an ended agent is what its last text begins with: what comes after it may be a note. Of the others the end
+    // of what they said.
+    private static string? Said(StageAgent agent) => agent is { EndedAt: not null, LastText: { } result } ? LastLine.FirstOf(result)
+        : agent.LastText?.Split('\n').Reverse().Select(LastLine.PlainText).FirstOrDefault(l => l.Any(char.IsLetterOrDigit));
 
     private TimeSpan Age(DateTimeOffset at)
     {

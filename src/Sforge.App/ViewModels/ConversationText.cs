@@ -154,7 +154,7 @@ internal static class ConversationText
     {
         var name = run.IsCommand ? localizer.Get("stage.command") : NameOf(run.Name);
         var said = run.End == AgentRunEnd.Done
-            ? run.Conversation.Entries.OfType<AgentMessage>().LastOrDefault(m => m.IsComplete)?.Text.Split('\n').Reverse().Select(LastLine.PlainText).FirstOrDefault(l => l.Any(char.IsLetterOrDigit))
+            ? run.Conversation.Entries.OfType<AgentMessage>().LastOrDefault(m => m.IsComplete) is { } last ? LastLine.FirstOf(last.Text) : null
             : null;
         var text = run.End switch
         {
