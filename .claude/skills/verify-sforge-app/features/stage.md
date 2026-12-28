@@ -61,13 +61,15 @@ meeting thread. Without the app's lead an idle terminal lead stands there, else 
   place is `status-more` ("+N", 還有 N 個, 看清單), which opens the list.
 - `status-agents` ("看 N 個 agent", "看 N 項工作" with commands, 收起清單 while open; absent for fewer than two) shows the list in place of the
   stage, at most 35 % of the height: those at work, then "沒有在執行 N 個", newest first. A row has the name, task, source, state (失敗, 完成,
-  已停止, 你停止了, …), the last words or result and the time. Another workspace closes it.
+  已停止, 你停止了, …), the result and the time. The result is the first line of its last text that is no heading. In a narrow window
+  the result gives way first, then the task, with …; the row's tooltip has all of the task. Another workspace closes it.
 - The figures move 8 times a second, and not at all while the stage is folded or out of sight, the window is minimized,
   Windows animation effects are off, or no figure works.
 - The one whose conversation shows is underlined (UIA ItemStatus 目前顯示).
 - Keys: the stage and the list are one Tab stop each; Left / Right, Home and End move, Enter is a click. A screen reader hears the
-  name, source, task (of a figure at most 80 characters), state, "最後說：…" and what a press does (看對話, 看輸出, 開啟可以做的事, 回到 lead 的對話).
-  When the figure or row with the focus goes, the same agent's other row or the neighbour gets it, else the sentence, so Esc still works.
+  name, source, task (at most 80 characters), state, "最後說：…" and what a press does (看對話, 看輸出, 開啟可以做的事, 回到 lead 的對話).
+  When the figure or row with the focus goes, the same agent's other row or the neighbour gets it, else the sentence: Tab and the
+  arrows go on from there.
 
 An idle role is under 沒有在執行. A terminal lead whose turn ended while its agents work stays with 等 agent and is not counted.
 
@@ -76,7 +78,8 @@ An idle role is under 沒有在執行. A terminal lead whose turn ended while it
 A figure, a row, 看對話, or the link in the row of the lead's conversation shows the agent's conversation in the same page, read-only:
 "唯讀：<name> · <task>" (`agent-readonly`, one line, cut with …, whole in its tooltip) with 回到 lead (`agent-back`) in the place of the message box, whose
 unsent text is kept.
-Esc goes back too. It begins with what the agent was asked (lead 交辦, or the name of the agent that started it), then its texts and tools; of a tool's output the last
+Esc goes back too, wherever the focus is, also on the window itself (`MainWindow`, after a press on 內容 and on 對話). A menu, a dialog or the
+panel of a quiet agent takes the Esc first, and in 內容 or on another page it leaves the agent open. The conversation begins with what the agent was asked (lead 交辦, or the name of the agent that started it), then its texts and tools; of a tool's output the last
 200 lines. An agent that it started has a row there. While it shows, the page gets only its entries.
 
 - A role or a terminal's agent comes from `<claude config dir>\projects\*\<session id>.jsonl`, read every 0.5 s while its conversation
@@ -86,13 +89,13 @@ Esc goes back too. It begins with what the agent was asked (lead 交辦, or the 
   清掉" when the file is gone.
 
 In the lead's conversation beside the list an agent is one row when it starts ("已交給 <name>：<task>", "開始 背景指令：<task>") and it says there how it
-ended ("<name> <task> 結束：「…」", or 完成, 失敗, 已停止, 你停止了), with 看對話 / 看輸出.
+ended ("<name> <task> 結束：「…」" with the same result as its row in the list, or 完成, 失敗, 已停止, 你停止了), with 看對話 / 看輸出.
 
 ## A quiet agent
 
 An agent at work without a text, tool call or result for 10 minutes (`--quiet-after <seconds>` at the start of the app, for checks) is
 quiet: gray, still, with its chip, and the sentence says "N 分鐘沒有新動作". It does not count as waiting. Not for commands, for one that
-waits for a command or for you, or an idle one; for the app's lead only while nobody else runs.
+waits for a command or for you, an idle one, or one with an agent below it that is not quiet itself; for the app's lead only while nobody else runs.
 
 A press on it opens a panel (`agent-actions`) instead of its conversation: "N 分鐘沒有新動作。它可能還在想，也可能不會再動。" with
 
@@ -155,7 +158,7 @@ In the page: `card-<id>` (看對話 / 看輸出 of a row), `output-copy-<n>` (co
 
 ### stage.figure-looks / stage.crowd / stage.list / stage.result / stage.keys / stage.motion  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (StageFigureTests, StageCrowdTests, StageListTests, StageResultTests,
-  StageKeysTests, StageKeepFocusTests, LongTaskTests, StageMotionTests).
+  StageKeysTests, StageEscTests, StageKeepFocusTests, LongTaskTests, StageRealAgentTests, StageMotionTests).
 
 ### stage.live  [agent]
 - Preconditions: a workspace in the probe repository, launched as in Driving it.
@@ -213,7 +216,7 @@ In the page: `card-<id>` (看對話 / 看輸出 of a row), `output-copy-<n>` (co
 - Evidence: screenshots, DOM dumps.
 
 ### quiet.mark / quiet.panel / quiet.stop-subagent / quiet.stop-role  [auto]
-- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (QuietAgentTests, QuietPanelTests, ClaudeSessionStopTaskTests, StopRoleTests).
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (QuietAgentTests, OuterAgentTests, QuietPanelTests, ClaudeSessionStopTaskTests, StopRoleTests).
 
 ### quiet.live-stop  [agent]
 - Preconditions: as stage.live with `--quiet-after 30`; two background subagents in a long sleep, one of which started another one,
