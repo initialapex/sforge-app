@@ -71,7 +71,12 @@ public sealed record StageAgent(string Id, StageAgentKind Kind, string Name, str
     /// <summary>The listed session it is, or runs in, when the app did not start that; null for the app's own.</summary>
     public string? ListedSessionId { get; init; }
 
-    /// <summary>True on the stage; false below 沒有在執行.</summary>
+    /// <summary>
+    /// True for a terminal's lead whose turn is over while its agents still work (terminal-lead-waits decision): it is on the
+    /// stage, but it does not count as running.
+    /// </summary>
+    public bool WaitsForAgents { get; init; }
+
     public bool IsRunning => State is StageAgentState.Working or StageAgentState.WaitsForCommand or StageAgentState.Quiet or StageAgentState.NeedsYou;
 }
 
@@ -86,6 +91,26 @@ public sealed record AgentStage(StageAgent? Lead, ImmutableList<StageAgent> Agen
 
     /// <summary>Without a new action for this long an agent counts as quiet.</summary>
     public static readonly TimeSpan DefaultQuietAfter = TimeSpan.FromMinutes(10);
+
+    /// <summary>How long a lead that ended its turn before its last agent ended is taken as about to go on (handover-moment decision).</summary>
+    public static readonly TimeSpan HandoverTime = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// Until when claude is expected to wake the app's lead after <paramref name="pause"/>, because its last agent ended
+    /// later than its turn (handover-moment decision); null when nothing wakes it.
+    /// </summary>
+    public static DateTimeOffset? WakesUntil(HubState state, string workspaceId, AgentPause? pause)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (pause is not { Limit: null } || WorkspaceSessions.Find(state, workspaceId) is not { } session)
+        {
+            return null;
+        }
+
+        var runs = state.Transcripts.GetValueOrDefault(session.SessionId)?.Agents ?? [];
+        var endedAt = runs.Where(r => r.End is not AgentRunEnd.StoppedByDeveloper).Max(r => r.EndedAt);
+        return endedAt > pause.At && runs.TrueForAll(r => r.End is not null) ? endedAt + HandoverTime : null;
+    }
 
     /// <summary>
     /// The lead of the app, null when it has none for the workspace, and every other agent in the order they started, also
@@ -123,9 +148,18 @@ public sealed record AgentStage(StageAgent? Lead, ImmutableList<StageAgent> Agen
                 }
             }
 
+            foreach (var (waits, at) in agents.Select((agent, at) => (agent, at)).Where(a => WaitsForAgents(a.agent, agents)).ToList())
+            {
+                agents[at] = waits with { WaitsForAgents = true };
+            }
+
             // The sort is stable: of those that started at the same time, the one that started the other is before it.
             return new(lead, [.. agents.OrderBy(a => a.StartedAt ?? DateTimeOffset.MaxValue)]);
         }
+
+        private static bool WaitsForAgents(StageAgent agent, List<StageAgent> agents) =>
+            agent is { Kind: StageAgentKind.Terminal, State: StageAgentState.Idle }
+            && agents.Exists(a => a is { Kind: StageAgentKind.Subagent, IsRunning: true } && a.ListedSessionId == agent.Id);
 
         private static bool IsCallOf(AgentRun run, string? toolUseId) =>
             toolUseId is not null && run.Conversation.Entries.Exists(e => e is ToolCallEntry t && t.ToolUseId == toolUseId);

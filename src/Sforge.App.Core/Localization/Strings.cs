@@ -1418,7 +1418,7 @@ public static class Strings
         ("stage.row.reply",      "等你回覆",                            "Waits for your reply"),
         ("stage.row.failed",     "失敗",                                "Failed"),
         ("stage.row.stopped",    "已停止",                              "Stopped"),
-        ("stage.row.stoppedByYou", "你停止的",                          "You stopped it"),
+        ("stage.row.stoppedByYou", "你停止了",                          "You stopped it"),
         ("stage.row.done",       "完成",                                "Done"),
         ("stage.list.see",       "看 ",                                 "Show "),
         ("stage.list.agents",    "{0} 個 agent",                        "{0} agents"),
