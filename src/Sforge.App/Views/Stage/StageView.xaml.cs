@@ -1,0 +1,200 @@
+using System.ComponentModel;
+using System.Text.RegularExpressions;
+using System.Windows;
+using System.Windows.Automation.Peers;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Threading;
+using Sforge.App.ViewModels;
+
+namespace Sforge.App.Views.Stage;
+
+/// <summary>The block above 內容 and 對話 (shared-stage decision): the status, and the stage with the figures.</summary>
+public sealed partial class StageView : UserControl
+{
+    // The heights of the right side that leave room for a stage with bubbles, and for one without (stage.low-window).
+    private const double FullFrom = 600;
+    private const double LowFrom = 440;
+
+    private const double NarrowTo = 600;
+
+    public static readonly DependencyProperty AvailableHeightProperty = DependencyProperty.Register(
+        nameof(AvailableHeight), typeof(double), typeof(StageView), new PropertyMetadata(double.PositiveInfinity, (d, _) => ((StageView)d).OnRoomChanged()));
+
+    private static readonly DependencyPropertyKey IsNarrowKey = DependencyProperty.RegisterReadOnly(
+        nameof(IsNarrow), typeof(bool), typeof(StageView), new PropertyMetadata(false));
+
+    public static readonly DependencyProperty IsNarrowProperty = IsNarrowKey.DependencyProperty;
+
+    private static readonly IEasingFunction Ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+
+    private Window? _window;
+    private StageKind? _announced;
+
+    public StageView()
+    {
+        InitializeComponent();
+        SizeChanged += (_, e) => SetValue(IsNarrowKey, e.NewSize.Width <= NarrowTo);
+        Sentence.SizeChanged += (_, e) =>
+        {
+            if (e.WidthChanged)
+            {
+                FitReason();
+            }
+        };
+        DataContextChanged += (_, e) =>
+        {
+            (e.OldValue as StageViewModel)?.PropertyChanged -= OnStageChanged;
+            (e.NewValue as StageViewModel)?.PropertyChanged += OnStageChanged;
+            OnRoomChanged();
+            FitReason();
+        };
+        AddHandler(System.Windows.Controls.Primitives.ButtonBase.ClickEvent, new RoutedEventHandler(OnClick));
+        Loaded += (_, _) => Watch(Window.GetWindow(this));
+        Unloaded += (_, _) => Watch(null);
+    }
+
+    /// <summary>The height of all that this block and what is below it share.</summary>
+    public double AvailableHeight
+    {
+        get => (double)GetValue(AvailableHeightProperty);
+        set => SetValue(AvailableHeightProperty, value);
+    }
+
+    public bool IsNarrow => (bool)GetValue(IsNarrowProperty);
+
+    private bool IsMotionOn => IsVisible && StageClock.GetOf(this) is { IsMotionOn: true };
+
+    private void Watch(Window? window)
+    {
+        _window?.Activated -= OnWindowActivated;
+        _window = window;
+        _window?.Activated += OnWindowActivated;
+    }
+
+    private void OnRoomChanged()
+    {
+        if (AvailableHeight <= 0)
+        {
+            return;
+        }
+
+        List.MaxHeight = Math.Max(60, .35 * AvailableHeight);
+        (DataContext as StageViewModel)?.Room = AvailableHeight >= FullFrom ? StageRoom.Full : AvailableHeight >= LowFrom ? StageRoom.Low : StageRoom.None;
+    }
+
+    // The last place of the stage opens the list, and goes with the stage: the button that closes the list has the focus.
+    private void OnClick(object sender, RoutedEventArgs e)
+    {
+        if (e.OriginalSource is StageMore)
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, () => AgentsLink.Focus());
+        }
+    }
+
+    // Why the lead stopped, in two lines (three in a narrow window): what has no room goes clause by clause, so that no word
+    // is cut.
+    private void FitReason()
+    {
+        if (DataContext is not StageViewModel { Kind: StageKind.Stopped, Text: { Length: > 2 } text } || Sentence.ActualWidth <= 0)
+        {
+            return;
+        }
+
+        var room = (IsNarrow ? 3 : 2) * Said.LineHeight;
+        var clauses = Clause().Matches(text[1..^1]).Select(m => m.Value).ToList();
+        Reason.Text = text;
+        Said.MaxHeight = double.PositiveInfinity;
+        while (clauses.Count > 1 && HeightOfSaid() > room)
+        {
+            clauses.RemoveAt(clauses.Count - 1);
+            Reason.Text = text[0] + string.Concat(clauses).TrimEnd('，', '。', '；', ',', '.', ';', ' ') + "…" + text[^1];
+        }
+
+        Said.MaxHeight = room;
+    }
+
+    private double HeightOfSaid()
+    {
+        Said.Measure(new Size(Sentence.ActualWidth, double.PositiveInfinity));
+        return Said.DesiredSize.Height;
+    }
+
+    [GeneratedRegex("[^，。；！？,;.!?]+[，。；！？,;.!? ]*")]
+    private static partial Regex Clause();
+
+    // ---------- movements of the sentence ----------
+
+    private void OnStageChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        // The time beside the sentence changes every minute: that is no news.
+        if (e.PropertyName is not (nameof(StageViewModel.StateText) or nameof(StageViewModel.Text)) || sender is not StageViewModel stage)
+        {
+            return;
+        }
+
+        FitReason();
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, Announce);
+        if (!IsMotionOn)
+        {
+            return;
+        }
+
+        Sentence.BeginAnimation(OpacityProperty, From(0, 1, 160));
+        SentenceShift.BeginAnimation(TranslateTransform.YProperty, From(4, 0, 160));
+        if (_announced == stage.Kind)
+        {
+            return;
+        }
+
+        switch (_announced = stage.Kind)
+        {
+            case StageKind.Need:
+                FillScale.BeginAnimation(ScaleTransform.ScaleXProperty, From(0, 1, 280));
+                Go.BeginAnimation(OpacityProperty, From(0, 1, 320));
+
+                // Once the figure that asks has its place.
+                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, FigureRow.Pop);
+                break;
+            case StageKind.Stopped or StageKind.Limit or StageKind.Crashed:
+                BarScale.BeginAnimation(ScaleTransform.ScaleYProperty, From(0, 1, 200));
+                break;
+        }
+    }
+
+    private void Announce()
+    {
+        if (IsVisible && AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
+        {
+            UIElementAutomationPeer.CreatePeerForElement(Status)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+        }
+    }
+
+    // The developer comes back to a change that they could not see.
+    private void OnWindowActivated(object? sender, EventArgs e)
+    {
+        if (!IsMotionOn || DataContext is not StageViewModel stage)
+        {
+            return;
+        }
+
+        if (stage.Kind == StageKind.Need)
+        {
+            FigureRow.Pop();
+            Sweep.Width = ActualWidth / 4;
+            Sweep.Visibility = Visibility.Visible;
+            var sweep = From(-Sweep.Width, ActualWidth, 420);
+            sweep.Completed += (_, _) => Sweep.Visibility = Visibility.Collapsed;
+            SweepShift.BeginAnimation(TranslateTransform.XProperty, sweep);
+        }
+        else if (Bar.IsVisible)
+        {
+            Bar.BeginAnimation(WidthProperty, new DoubleAnimation(4, 10, TimeSpan.FromMilliseconds(160)) { AutoReverse = true, FillBehavior = FillBehavior.Stop });
+        }
+    }
+
+    // It ends where the element rests, so nothing holds it afterwards.
+    private static DoubleAnimation From(double from, double to, int milliseconds) =>
+        new(from, to, TimeSpan.FromMilliseconds(milliseconds)) { EasingFunction = Ease, FillBehavior = FillBehavior.Stop };
+}

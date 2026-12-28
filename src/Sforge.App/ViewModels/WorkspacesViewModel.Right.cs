@@ -17,6 +17,9 @@ public partial class WorkspacesViewModel
     /// <summary>The content of a workspace, live or finished.</summary>
     public WorkspaceDetailViewModel? Detail => _opener as WorkspaceDetailViewModel;
 
+    /// <summary>What the agents of the workspace do, above its content and its chat alike (shared-stage decision).</summary>
+    public StageViewModel? Stage { get; }
+
     /// <summary>The chat; its web page stays loaded while something else shows.</summary>
     public ChatPanelViewModel? ChatSide => _chat as ChatPanelViewModel;
 
@@ -130,6 +133,7 @@ public partial class WorkspacesViewModel
     {
         Detail?.IsShown = IsShown && ShowsContent;
         ChatSide?.IsShown = IsShown && ShowsChat;
+        Stage?.IsShown = IsShown && !ShowsNothing;
         OnPropertyChanged(nameof(ShowsNothing));
         OnPropertyChanged(nameof(ShowsContent));
         OnPropertyChanged(nameof(ShowsChat));

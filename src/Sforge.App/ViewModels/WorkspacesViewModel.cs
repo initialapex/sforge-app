@@ -113,7 +113,8 @@ public partial class WorkspacesViewModel : ObservableObject
         INotificationService? notifications = null,
         QuestionDesk? desk = null,
         WaitDesk? waits = null,
-        RightSide? right = null)
+        RightSide? right = null,
+        StageViewModel? stage = null)
     {
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(localizer);
@@ -131,6 +132,7 @@ public partial class WorkspacesViewModel : ObservableObject
         _archive = archive;
         _notifications = notifications;
         _right = right ?? new RightSide();
+        Stage = stage;
         _openGroup = groups;
         _collapsed = collapsed;
         _files = files;

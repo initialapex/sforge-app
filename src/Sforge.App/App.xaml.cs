@@ -110,6 +110,9 @@ public partial class App : Application
         // Reads the transcripts of the terminal's sessions after every list and every few seconds (terminal-sessions).
         _host.Services.GetRequiredService<TerminalSubagentSource>();
 
+        // The conversations of those sessions, for the stage (role-data).
+        _host.Services.GetRequiredService<TranscriptSource>();
+
         // The copies of repositories that are in no group any more go in the background (reference-copy).
         var groups = _host.Services.GetRequiredService<IGroupStore>();
         var copies = _host.Services.GetRequiredService<IReferenceCopies>();
@@ -231,6 +234,7 @@ public partial class App : Application
             host.Services.GetRequiredService<MergeSource>().Dispose();
             host.Services.GetRequiredService<MergeAnswerer>().Dispose();
             host.Services.GetRequiredService<TerminalSubagentSource>().Dispose();
+            host.Services.GetRequiredService<TranscriptSource>().Dispose();
 
             // The app owns the claude sessions it started: stop them, close the permission pipe, then finish the
             // history. The process ends when OnExit returns (an await would return too early), so wait here, longer
@@ -394,7 +398,13 @@ public partial class App : Application
         services.AddSingleton<NotesViewModel>();
 
         // Shell: one instance for the application's lifetime.
-        services.AddSingleton<MainWindow>();
+        services.AddSingleton(sp =>
+        {
+            // The views below it are made by XAML, which cannot give them the clock.
+            var window = ActivatorUtilities.CreateInstance<MainWindow>(sp);
+            StageClock.SetOf(window, sp.GetRequiredService<StageClock>());
+            return window;
+        });
         services.AddSingleton<QuestionStatusViewModel>();
         services.AddSingleton<AppWindowViewModel>();
         services.AddSingleton<Func<StartViewModel>>(sp => () => ActivatorUtilities.CreateInstance<StartViewModel>(
@@ -466,7 +476,17 @@ public partial class App : Application
         services.AddSingleton<IAgentTasks>(sp => sp.GetRequiredService<AgentSessions>());
         services.AddSingleton<AgentActions>();
         services.AddSingleton<StageClock>();
-        services.AddSingleton<StageViewModel>();
+        services.AddSingleton(sp => new StageViewModel(
+            sp.GetRequiredService<ForgeHub>(),
+            sp.GetRequiredService<RightSide>(),
+            sp.GetRequiredService<WorkspaceDetailViewModel>(),
+            sp.GetRequiredService<IChatPanel>(),
+            sp.GetRequiredService<WaitDesk>(),
+            settings,
+            sp.GetRequiredService<Localizer>(),
+            sp.GetRequiredService<INotificationService>(),
+            sp.GetRequiredService<TimeProvider>(),
+            options.QuietAfter));
         services.AddSingleton<IWorkspaceCloser, WorkspaceCloser>();
         // 放棄 on the detail page runs sforge abandon like 收尾 runs sforge close (abandon-shapes).
         services.AddSingleton<IWorkspaceAbandoner, WorkspaceAbandoner>();
@@ -500,7 +520,8 @@ public partial class App : Application
             sp.GetRequiredService<INotificationService>(),
             sp.GetRequiredService<QuestionDesk>(),
             sp.GetRequiredService<WaitDesk>(),
-            sp.GetRequiredService<RightSide>()));
+            sp.GetRequiredService<RightSide>(),
+            sp.GetRequiredService<StageViewModel>()));
         // The workspace detail (screen D) shows one workspace at a time and subscribes once, like the list. Its 規格
         // tab keeps line comments in the worktree's .sforge/review.json (feature F).
         services.AddSingleton<IReviewStore, ReviewStore>();

@@ -43,7 +43,7 @@ internal static class AgentPauseTexts
     private static string? LastLine(string? text) =>
         text is null ? null : Lines(text).Reverse().Select(Core.Hub.LastLine.PlainText).FirstOrDefault(l => l.Length > 0);
 
-    private static string At(Localizer localizer, TimeProvider time, DateTimeOffset at)
+    internal static string At(Localizer localizer, TimeProvider time, DateTimeOffset at)
     {
         var local = WorkspacesViewModel.Local(time, at);
         var clock = local.ToString("HH:mm", CultureInfo.InvariantCulture);
