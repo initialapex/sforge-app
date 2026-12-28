@@ -334,33 +334,33 @@
                             <Grid.RenderTransform>
                                 <TranslateTransform x:Name="SentenceShift" />
                             </Grid.RenderTransform>
-                            <views:StretchRowPanel Stretch="1">
-                                <views:StretchRowPanel.Style>
-                                    <Style TargetType="views:StretchRowPanel">
+                            <!-- Two lines at most; the view fills it (FitSentence). What stands after the sentence stays in one piece. -->
+                            <TextBlock x:Name="Doing" FontSize="18" LineHeight="26" MaxHeight="52" LineStackingStrategy="BlockLineHeight" TextWrapping="Wrap" Foreground="{DynamicResource App.Brush.Ink}"
+                                       views:TitleFocus.Of="banner" AutomationProperties.AutomationId="status-sentence">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding Kind}" Value="{x:Static vm:StageKind.Stopped}">
                                                 <Setter Property="Visibility" Value="Collapsed" />
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
-                                </views:StretchRowPanel.Style>
-                                <TextBlock FontSize="18" LineHeight="26" FontWeight="Bold" Margin="0,0,10,0" Text="{Binding StateText}">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock">
-                                            <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
+                                </TextBlock.Style>
+                                <Run x:Name="State" FontWeight="Bold">
+                                    <Run.Style>
+                                        <Style TargetType="Run">
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding Kind}" Value="{x:Static vm:StageKind.Need}">
                                                     <Setter Property="Foreground" Value="{DynamicResource App.Brush.AttentionSmallText}" />
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
-                                <TextBlock FontSize="18" LineHeight="26" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource App.Brush.Ink}" Text="{Binding Text}"
-                                           views:TitleFocus.Of="banner" AutomationProperties.AutomationId="status-sentence" />
-                                <TextBlock FontSize="18" LineHeight="26" Margin="8,0,0,0" Foreground="{DynamicResource App.Brush.Muted}" Text="{Binding SubText}"
-                                           Visibility="{Binding SubText, Converter={StaticResource PresenceToVisibilityConverter}}" />
-                            </views:StretchRowPanel>
+                                    </Run.Style>
+                                </Run><Run Text="&#x3000;" FontSize="10" /><Run x:Name="What" /><InlineUIContainer BaselineAlignment="Baseline">
+                                    <TextBlock x:Name="Beside" Margin="8,0,0,0" FontSize="18" LineHeight="26" LineStackingStrategy="BlockLineHeight" TextTrimming="CharacterEllipsis"
+                                               Foreground="{DynamicResource App.Brush.Muted}" />
+                                </InlineUIContainer>
+                            </TextBlock>
 
                             <!-- Why the lead stopped: the start of what it said; a press shows the rest in the conversation. -->
                             <Button Command="{Binding ShowSaidCommand}" Height="Auto" FontWeight="Normal" Cursor="Hand" FocusVisualStyle="{StaticResource ActionFocus}" Foreground="{DynamicResource App.Brush.Ink}"
@@ -423,8 +423,8 @@
                         </Button.Style>
                     </Button>
 
-                    <!-- Where the work is; the agents beside it, or below in a narrow window. -->
-                    <views:TextAndActionsPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" RowGap="0">
+                    <!-- Where the work is, and the agents beside it. -->
+                    <views:TextAndActionsPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" MinTextWidth="0">
                         <GroupBox Style="{StaticResource AutomationGroup}" AutomationProperties.AutomationId="status-phase" AutomationProperties.Name="{Binding PhasesLabel}"
                                   Visibility="{Binding Phases.Count, Converter={StaticResource PresenceToVisibilityConverter}}">
                             <views:VisualItemsControl ItemsSource="{Binding Phases}" ItemTemplate="{StaticResource Phase}" IsTabStop="False" Margin="0,4,0,0">

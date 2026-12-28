@@ -43,7 +43,7 @@ public sealed partial class StageView : UserControl
         {
             if (e.WidthChanged)
             {
-                FitReason();
+                FitSentence();
             }
         };
         DataContextChanged += (_, e) =>
@@ -51,7 +51,7 @@ public sealed partial class StageView : UserControl
             (e.OldValue as StageViewModel)?.PropertyChanged -= OnStageChanged;
             (e.NewValue as StageViewModel)?.PropertyChanged += OnStageChanged;
             OnRoomChanged();
-            FitReason();
+            FitSentence();
         };
         AddHandler(System.Windows.Controls.Primitives.ButtonBase.ClickEvent, new RoutedEventHandler(OnClick));
         Loaded += (_, _) => Watch(Window.GetWindow(this));
@@ -115,11 +115,44 @@ public sealed partial class StageView : UserControl
         }
     }
 
+    // What runs is read whole: it takes a second line. Of a task that has no room there either the end is left out, but not
+    // the time after it.
+    private void FitSentence()
+    {
+        if (DataContext is not StageViewModel stage)
+        {
+            return;
+        }
+
+        if (stage.Kind == StageKind.Stopped)
+        {
+            FitReason(stage.Text);
+            return;
+        }
+
+        (State.Text, What.Text, Beside.Text) = (stage.StateText, stage.Text, stage.SubText);
+        Beside.Visibility = stage.SubText is null ? Visibility.Collapsed : Visibility.Visible;
+        if (Sentence.ActualWidth <= 0 || HeightOf(Doing) <= Doing.MaxHeight)
+        {
+            return;
+        }
+
+        var (fits, tooLong) = (0, stage.Text.Length);
+        while (tooLong - fits > 1)
+        {
+            var letters = (fits + tooLong) / 2;
+            What.Text = stage.Text[..letters].TrimEnd() + "…";
+            (fits, tooLong) = HeightOf(Doing) <= Doing.MaxHeight ? (letters, tooLong) : (fits, letters);
+        }
+
+        What.Text = stage.Text[..fits].TrimEnd() + "…";
+    }
+
     // Why the lead stopped, in two lines (three in a narrow window): what has no room goes clause by clause, so that no word
     // is cut.
-    private void FitReason()
+    private void FitReason(string text)
     {
-        if (DataContext is not StageViewModel { Kind: StageKind.Stopped, Text: { Length: > 2 } text } || Sentence.ActualWidth <= 0)
+        if (text.Length <= 2 || Sentence.ActualWidth <= 0)
         {
             return;
         }
@@ -127,8 +160,7 @@ public sealed partial class StageView : UserControl
         var room = (IsNarrow ? 3 : 2) * Said.LineHeight;
         var clauses = Clause().Matches(text[1..^1]).Select(m => m.Value).ToList();
         Reason.Text = text;
-        Said.MaxHeight = double.PositiveInfinity;
-        while (clauses.Count > 1 && HeightOfSaid() > room)
+        while (clauses.Count > 1 && HeightOf(Said) > room)
         {
             clauses.RemoveAt(clauses.Count - 1);
             Reason.Text = text[0] + string.Concat(clauses).TrimEnd('，', '。', '；', ',', '.', ';', ' ') + "…" + text[^1];
@@ -137,10 +169,14 @@ public sealed partial class StageView : UserControl
         Said.MaxHeight = room;
     }
 
-    private double HeightOfSaid()
+    // How high the text would be with as many lines as it needs.
+    private double HeightOf(TextBlock text)
     {
-        Said.Measure(new Size(Sentence.ActualWidth, double.PositiveInfinity));
-        return Said.DesiredSize.Height;
+        var most = text.MaxHeight;
+        text.MaxHeight = double.PositiveInfinity;
+        text.Measure(new Size(Sentence.ActualWidth, double.PositiveInfinity));
+        text.MaxHeight = most;
+        return text.DesiredSize.Height;
     }
 
     [GeneratedRegex("[^，。；！？,;.!?]+[，。；！？,;.!? ]*")]
@@ -150,13 +186,19 @@ public sealed partial class StageView : UserControl
 
     private void OnStageChanged(object? sender, PropertyChangedEventArgs e)
     {
-        // The time beside the sentence changes every minute: that is no news.
-        if (e.PropertyName is not (nameof(StageViewModel.StateText) or nameof(StageViewModel.Text)) || sender is not StageViewModel stage)
+        if (e.PropertyName is not (nameof(StageViewModel.StateText) or nameof(StageViewModel.Text) or nameof(StageViewModel.SubText)) || sender is not StageViewModel stage)
         {
             return;
         }
 
-        FitReason();
+        FitSentence();
+
+        // The time beside the sentence changes every minute: that is no news.
+        if (e.PropertyName == nameof(StageViewModel.SubText))
+        {
+            return;
+        }
+
         Dispatcher.BeginInvoke(DispatcherPriority.Background, Announce);
         if (!IsMotionOn)
         {

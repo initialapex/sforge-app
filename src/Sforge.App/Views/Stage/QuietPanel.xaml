@@ -39,7 +39,7 @@
             </Border.Effect>
             <StackPanel>
                 <StackPanel Visibility="{Binding IsConfirming, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
-                    <TextBlock Style="{StaticResource Line}"><Run FontWeight="Bold" Text="{Binding NameText, Mode=OneWay}" /><Run Text=" " /><Run Text="{Binding TaskText, Mode=OneWay}" /></TextBlock>
+                    <TextBlock Style="{StaticResource Line}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding TaskText}"><Run FontWeight="Bold" Text="{Binding NameText, Mode=OneWay}" /><Run Text=" " /><Run Text="{Binding TaskText, Mode=OneWay}" /></TextBlock>
                     <TextBlock Style="{StaticResource Line}" Text="{Binding QuietText}" />
                     <TextBlock Style="{StaticResource Line}" Text="{Binding TerminalText}" Visibility="{Binding TerminalText, Converter={StaticResource PresenceToVisibilityConverter}}" />
                     <WrapPanel Margin="0,8,0,0">
@@ -54,7 +54,7 @@
                     </WrapPanel>
                 </StackPanel>
                 <StackPanel Visibility="{Binding IsConfirming, Converter={StaticResource BooleanToVisibilityConverter}}">
-                    <TextBlock Style="{StaticResource Line}" FontWeight="Bold" Text="{Binding ConfirmTitle}" />
+                    <TextBlock Style="{StaticResource Line}" FontWeight="Bold" MaxHeight="40" TextTrimming="CharacterEllipsis" ToolTip="{Binding ConfirmTitle}" Text="{Binding ConfirmTitle}" />
                     <TextBlock Style="{StaticResource Line}" Text="{Binding ConfirmText}" />
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
                         <Button x:Name="NoButton" Style="{StaticResource Action}" Content="{Binding NoText}" Command="{Binding CloseCommand}"
