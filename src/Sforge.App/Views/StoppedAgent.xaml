@@ -19,14 +19,11 @@
             </Setter.Value>
         </Setter>
     </Style>
-    <!-- A click in a strip is about the strip: it must not run the button around it. -->
     <Style x:Key="StoppedAgent.Strip" TargetType="Border">
         <Setter Property="CornerRadius" Value="8" />
         <Setter Property="Margin" Value="0,8,0,0" />
         <Setter Property="Padding" Value="12,8" />
-        <Setter Property="Cursor" Value="Arrow" />
         <Setter Property="Background" Value="{DynamicResource App.Brush.Surface}" />
-        <EventSetter Event="MouseDown" Handler="OnStripMouseDown" />
     </Style>
 
     <!-- What it said last and a reply. No focus of its own: the developer may be reading elsewhere. -->
@@ -74,7 +71,7 @@
 
     <!-- What the failed agent left behind (failure-last-line): its text can be selected. -->
     <DataTemplate x:Key="FailureOutput" DataType="{x:Type vm:FailureOutputViewModel}">
-        <GroupBox Style="{StaticResource StoppedAgent.AutomationGroup}" MouseDown="OnStripMouseDown" AutomationProperties.Name="{Binding LastOutputLabel}"
+        <GroupBox Style="{StaticResource StoppedAgent.AutomationGroup}" AutomationProperties.Name="{Binding LastOutputLabel}"
                   AutomationProperties.AutomationId="DetailFailure">
             <Border Style="{StaticResource StoppedAgent.Strip}">
                 <StackPanel>

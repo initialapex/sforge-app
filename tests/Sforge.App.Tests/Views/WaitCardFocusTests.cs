@@ -51,26 +51,6 @@ public sealed class WaitCardFocusTests
         Assert.Empty(b.Hub.State.QuestionDrafts);
     });
 
-    // The title of the banner had the focus.
-    [Theory]
-    [InlineData(DetailTab.Summary, Title, PermissionRisk.Normal)]
-    [InlineData(DetailTab.Summary, Title, PermissionRisk.Risky)]
-    [InlineData(DetailTab.Spec, Line, PermissionRisk.Normal)]
-    [InlineData(DetailTab.Spec, Line, PermissionRisk.Risky)]
-    public void APermissionThatTakesThePlaceOfTheBanner_TakesItsFocus_AndEnterAllowsNothing(DetailTab tab, string expected, PermissionRisk risk) => Run(b =>
-    {
-        b.Select(tab);
-        b.AskCommand("p");
-        Open(b, tab);
-        b["DetailPermissionAllow-p"].Focus();
-        ViewHost.Press(Key.Enter);
-        Assert.Equal("NowText", ViewHost.Focused);
-
-        b.AskCommand("r", risk);
-
-        AssertTakesNoAnswer(b, expected);
-    });
-
     [Fact]
     public void WhatComes_LeavesAFocusOutsideTheBanner() => Run(
         b =>

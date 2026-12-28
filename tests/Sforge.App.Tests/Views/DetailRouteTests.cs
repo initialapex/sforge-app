@@ -74,13 +74,13 @@ public sealed class DetailRouteTests
         Assert.Equal([b.H.Detail.WaitCard.Item!.Matter], asked);
     });
 
-    // What waits there has no card: the banner says it.
+    // What waits there has no card: the status above the content says it (StageFocusTests has the focus itself).
     [Theory]
     [InlineData("failed", false)]
     [InlineData("failed", true)]
     [InlineData("manual", false)]
     [InlineData("manual", true)]
-    public void Next_WithoutACard_PutsTheFocusOnTheBanner(string next, bool isDeferred) => PagesBench.Run(
+    public void Next_WithoutACard_AsksForTheFocusOnTheStatus(string next, bool isDeferred) => PagesBench.Run(
         b =>
         {
             if (isDeferred)
@@ -98,12 +98,12 @@ public sealed class DetailRouteTests
         b =>
         {
             b.Open("WorkspaceOpen-app-a1");
-            b.H.Window.TitleFocusRequested += (_, matter) => 
-                b["DetailTitle"].Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () => TitleFocus.Move(PresentationSource.FromVisual(b["DetailTitle"])!.RootVisual, matter));
+            string? asked = null;
+            b.H.Window.TitleFocusRequested += (_, matter) => asked = matter;
 
             b.Next();
 
             Assert.Equal("a2", b.H.Detail.WorkspaceId);
-            Assert.Equal("NowText", ViewHost.Focused);
+            Assert.Equal("banner", asked);
         });
 }

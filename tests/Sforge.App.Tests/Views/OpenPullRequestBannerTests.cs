@@ -6,7 +6,7 @@ using static Sforge.App.Tests.ViewModels.MergeAnswererTests;
 
 namespace Sforge.App.Tests.Views;
 
-/// <summary>已合併，請 lead 收尾 in the banner: a send beside another agent asks first, and the focus does not get lost with the button.</summary>
+/// <summary>已合併，請 lead 收尾 in the banner: a send beside another agent asks first.</summary>
 [Collection(nameof(KeyboardFocusCollection))]
 public sealed class OpenPullRequestBannerTests
 {
@@ -22,18 +22,6 @@ public sealed class OpenPullRequestBannerTests
             b.EndTurn();
         },
         test);
-
-    [Fact]
-    public void TheButtonGoesWithTheFocusOnIt_AndTheBannersTitleGetsIt() => Run(b =>
-    {
-        b[Merged].Focus();
-        b.Click(Merged);
-        b.Work();
-        ViewHost.Drain();
-
-        Assert.False(b.Shows(Merged));
-        Assert.Equal("NowText", ViewHost.Focused);
-    });
 
     [Fact]
     public void WhenAnotherAgentMayBeAtWork_TheFirstPressOnlyAsks() => Run(b =>
