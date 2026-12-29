@@ -45,7 +45,7 @@ public partial class SketchTabView : UserControl
         }
     }
 
-    // After layout: the element may have just become visible (看 mockup selects the tab and the version first).
+    // After layout: the element may have just become visible (前往審查 selects the tab and the version first).
     private void OnFocusRequested(object? sender, string automationId) =>
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
         {

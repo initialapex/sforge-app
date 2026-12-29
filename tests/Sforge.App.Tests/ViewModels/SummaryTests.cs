@@ -31,11 +31,11 @@ public sealed class SummaryTests
         var page = OpenW1("implement", AgentActivity.Waiting, Now.AddMinutes(-5), Req(open: [Open("a")]), Verify());
 
         var now = Assert.IsType<BannerViewModel>(page.Banner);
-        Assert.Equal("agent 在終端機等你回覆，請回到終端機", now.Text);
-        Assert.Equal("最後更新 5 分鐘前", now.TimeText);
+        Assert.Equal(("需要你", "agent 在終端機等你回覆，請回到終端機", null), _h.Stage(page).Says);
+        _h.Read("w1", Req(), Verify());
+        _h.List(InTerminal(Ws("w1", activity: AgentActivity.Waiting, updated: Now.AddMinutes(-5))));
+        Assert.Equal("已等 5 分鐘", _h.Row().TimeText);
         Assert.Equal(BannerState.Waiting, now.State);
-        Assert.Null(now.ActionText);
-        Assert.Null(now.ActionTab);
     }
 
     [Fact]
@@ -45,12 +45,11 @@ public sealed class SummaryTests
         var page = OpenW1("implement", AgentActivity.Idle, null, Req(open: [Open("a"), Open("b", after: "a")]), Verify());
 
         var now = Assert.IsType<BannerViewModel>(page.Banner);
-        Assert.Equal("等你決定 1 項", now.Text);
+        var stage = _h.Stage(page);
+        Assert.Equal(("需要你", "有 1 項等你決定", "前往回答"), stage.Says);
         Assert.Equal(BannerState.Waiting, now.State);
-        Assert.Equal("到規格", now.ActionText);
-        Assert.Equal(DetailTab.Spec, now.ActionTab);
 
-        page.RunBannerActionCommand.Execute(null);
+        stage.Go();
         Assert.Equal(DetailTab.Spec, page.SelectedTab);
     }
 
@@ -67,12 +66,11 @@ public sealed class SummaryTests
         page.SelectTabCommand.Execute(DetailTab.Summary);
 
         var now = Assert.IsType<BannerViewModel>(page.Banner);
-        Assert.Equal("等你手動檢查 2 個 case", now.Text);
+        var stage = _h.Stage(page);
+        Assert.Equal(("需要你", "有 2 項要你手動驗收", "前往驗收"), stage.Says);
         Assert.Equal(BannerState.Waiting, now.State);
-        Assert.Equal("開始驗收", now.ActionText);
-        Assert.Equal(DetailTab.Checks, now.ActionTab);
 
-        page.RunBannerActionCommand.Execute(null);
+        stage.Go();
         Assert.Equal(DetailTab.Checks, page.SelectedTab);
     }
 
@@ -88,9 +86,8 @@ public sealed class SummaryTests
             Verify(NoResult("m1", "manual"), Result("m2", "FAIL", "manual", "developer"), Result("m3", "PASS", "manual", "developer", commit: Other)));
 
         var now = Assert.IsType<BannerViewModel>(page.Banner);
-        Assert.Equal("agent 正在工作（終端機）", now.Text);
+        Assert.Equal(("進行中", "agent 正在工作（終端機）", null), _h.Stage(page).Says);
         Assert.Equal(BannerState.Running, now.State);
-        Assert.Null(now.ActionText);
     }
 
     [Fact]
@@ -100,10 +97,9 @@ public sealed class SummaryTests
         var page = OpenW1("implement", AgentActivity.Idle, null, Req(), Verify());
 
         var now = Assert.IsType<BannerViewModel>(page.Banner);
-        Assert.Equal("agent 閒置中，沒有等你的事", now.Text);
+        Assert.Equal(("閒置", "沒有等你的事", null), _h.Stage(page).Says);
         Assert.Equal(BannerState.Idle, now.State);
-        Assert.Null(now.ActionText);
-        Assert.Null(now.TimeText);
+        Assert.Null(_h.Row().TimeText);
     }
 
     // ---------- summary.goal-numbers ----------

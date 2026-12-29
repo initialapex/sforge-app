@@ -119,11 +119,16 @@ public sealed class BackgroundAgentThreadTests : IDisposable
         await _histories[hub].FlushAsync();
     }
 
+    // What an agent did is in its own conversation, after what it was asked.
+    private static string StepsOf(ForgeHub hub, ToolCallEntry call, Func<ToolCallEntry, string> show) =>
+        string.Join(" | ", (hub.State.Transcripts[S1].Agents.Find(a => a.ToolUseId == call.ToolUseId)?.Conversation.Entries ?? [])
+            .Where(e => e is not DeveloperMessage).Select(e => e is ToolCallEntry t ? show(t) : Assert.IsType<AgentMessage>(e).Text));
+
     private static List<string> Shown(ForgeHub hub) => [.. hub.State.Transcripts[S1].Entries.Select(e => e switch
     {
         DeveloperMessage m => $"me {m.Text}",
         AgentMessage m => $"agent {m.Text}",
-        ToolCallEntry t => $"tool {t.Name} {t.State} [{string.Join(" | ", t.Steps.Select(s => s.Text ?? $"{s.Name} {s.State}"))}]",
+        ToolCallEntry t => $"tool {t.Name} {t.State} [{StepsOf(hub, t, s => $"{s.Name} {s.State}")}]",
         TurnEndEntry => "end",
         _ => e.ToString(),
     })];
@@ -173,6 +178,7 @@ public sealed class BackgroundAgentThreadTests : IDisposable
 
     [Fact]
     [Trait("AC", "thread.agent-running")]
+    [Trait("AC", "agent-chat.steps-in-own")]
     public async Task BackgroundAgentRow_RunsAcrossTheLeadsTurnEnd()
     {
         var (hub, _) = StartApp();
@@ -239,6 +245,7 @@ public sealed class BackgroundAgentThreadTests : IDisposable
 
     [Fact]
     [Trait("AC", "thread.agent-history")]
+    [Trait("AC", "agent-chat.steps-in-own")]
     public async Task TheReproduction_RestoresTheSameThread()
     {
         var (before, writing) = StartApp();

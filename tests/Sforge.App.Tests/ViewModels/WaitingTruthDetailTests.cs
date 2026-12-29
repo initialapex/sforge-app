@@ -59,7 +59,7 @@ public sealed class WaitingTruthDetailTests
     }
 
     // The badge, and whether the banner names that many questions.
-    private static void Counts(WorkspaceDetailViewModel page, int count)
+    private void Counts(WorkspaceDetailViewModel page, int count)
     {
         Assert.Equal(count == 0 ? null : $"{count} 待決定", page.SpecBadge);
         if (count == 0)
@@ -69,19 +69,20 @@ public sealed class WaitingTruthDetailTests
         else
         {
             Assert.Equal(BannerState.Waiting, page.Banner!.State);
-            Assert.Contains($"{count} 項", page.Banner.Text, StringComparison.Ordinal);
+            Assert.Equal($"有 {count} 項等你決定", _h.Stage(page).Text);
         }
     }
 
     [Fact]
     [Trait("AC", "waiting-truth.text-question")]
+    [Trait("AC", "stage.says-what-waits")]
     public async Task AnAgentThatStoppedWithText_ShowsIt_AndTakesAReply()
     {
         var page = Open();
         StartTurn();
         EndTurn();
 
-        Assert.Equal((BannerState.Paused, "停下來了", "agent 停下來了，最後說：", true), (page.Banner!.State, page.Banner.StateText, page.Banner.Text, page.Banner.CanDismiss));
+        Assert.Equal((BannerState.Paused, "lead 停下來了", true), (page.Banner!.State, _h.Stage(page).Says.State, page.Banner.CanDismiss));
         var paused = Assert.IsType<PausedAgentViewModel>(page.Paused);
         Assert.Equal((Text, "Third.\nFourth.\nWhich one do you want?", false), (paused.Text, paused.TailText, paused.IsExpanded));
         Assert.False(paused.SendCommand.CanExecute(null));
@@ -120,6 +121,7 @@ public sealed class WaitingTruthDetailTests
     [InlineData("seven_day", 45, "已達每週用量上限，12/13（週日）09:00 重置")]
     [InlineData("seven_day", null, "已達每週用量上限")]
     [Trait("AC", "waiting-truth.usage-limit")]
+    [Trait("AC", "stage.says-what-waits")]
     public void AUsageLimit_SaysWhichAndUntilWhen_WithoutClaudesText(string limit, int? hours, string text)
     {
         var page = Open();
@@ -127,12 +129,14 @@ public sealed class WaitingTruthDetailTests
         Chat(new UsageLimitReached(S, limit, hours is { } h ? Now.AddHours(h) : null));
         EndTurn("You've hit your limit", isError: true);
 
-        Assert.Equal((BannerState.Paused, text), (page.Banner!.State, page.Banner.Text));
+        Assert.Equal((BannerState.Paused, text), (page.Banner!.State, _h.Row().LastText));
+        Assert.Equal("用量上限", _h.Stage(page).Says.State);
         Assert.Null(page.Paused?.Text);
     }
 
     [Fact]
     [Trait("AC", "waiting-truth.usage-limit")]
+    [Trait("AC", "stage.says-what-waits")]
     public void AfterTheReset_TheBannerSaysThatWorkCanGoOn_AndNothingWaits()
     {
         Open();
@@ -143,7 +147,8 @@ public sealed class WaitingTruthDetailTests
 
         var page = Page();
 
-        Assert.Equal((BannerState.Paused, "5 小時用量上限已在 14:00 重置，可以繼續"), (page.Banner!.State, page.Banner.Text));
+        Assert.Equal((BannerState.Paused, "5 小時用量上限已在 14:00 重置，可以繼續"), (page.Banner!.State, _h.Row().LastText));
+        Assert.Equal("用量上限已重置，可以繼續", _h.Stage(page).Text);
         Assert.DoesNotContain(WorkRows.Of(_h.Hub.State), r => r.IsWaiting);
     }
 
@@ -156,8 +161,7 @@ public sealed class WaitingTruthDetailTests
 
         await Send(page, "a", "b");
         Counts(page, 0);
-        Assert.Equal("已送出 2 個答案，agent 正在工作", page.Banner!.Text);
-        Assert.Null(page.Banner.NotTakenText);
+        Assert.Null(page.Banner!.NotTakenText);
 
         EndTurn();
         Counts(page, 2);
