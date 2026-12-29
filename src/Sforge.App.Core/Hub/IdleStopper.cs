@@ -6,9 +6,20 @@ namespace Sforge.App.Core.Hub;
 /// </summary>
 public sealed class IdleStopper : IDisposable
 {
-    public IdleStopper(AgentSessions sessions, TimeSpan? limit, TimeProvider time) => throw new NotImplementedException();
+    private static readonly TimeSpan LookEvery = TimeSpan.FromSeconds(30);
 
-    public void Dispose()
+    private readonly ITimer? _timer;
+
+    public IdleStopper(AgentSessions sessions, TimeSpan? limit, TimeProvider time)
     {
+        ArgumentNullException.ThrowIfNull(sessions);
+        ArgumentNullException.ThrowIfNull(time);
+        if (limit is { } idle)
+        {
+            // A look does not wait for the one before: a session that is still being stopped holds its turn, so it is passed over.
+            _timer = time.CreateTimer(_ => _ = sessions.StopIdleAsync(idle), null, LookEvery, LookEvery);
+        }
     }
+
+    public void Dispose() => _timer?.Dispose();
 }

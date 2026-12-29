@@ -113,6 +113,9 @@ public partial class App : Application
         // The conversations of those sessions, for the stage (role-data).
         _host.Services.GetRequiredService<TranscriptSource>();
 
+        // Stops the claudes that nobody has used for a while (idle-time).
+        _host.Services.GetRequiredService<IdleStopper>();
+
         // The copies of repositories that are in no group any more go in the background (reference-copy).
         var groups = _host.Services.GetRequiredService<IGroupStore>();
         var copies = _host.Services.GetRequiredService<IReferenceCopies>();
@@ -235,6 +238,7 @@ public partial class App : Application
             host.Services.GetRequiredService<MergeAnswerer>().Dispose();
             host.Services.GetRequiredService<TerminalSubagentSource>().Dispose();
             host.Services.GetRequiredService<TranscriptSource>().Dispose();
+            host.Services.GetRequiredService<IdleStopper>().Dispose();
 
             // The app owns the claude sessions it started: stop them, close the permission pipe, then finish the
             // history. The process ends when OnExit returns (an await would return too early), so wait here, longer
@@ -453,6 +457,7 @@ public partial class App : Application
             sp.GetRequiredService<IReferenceSource>(),
             sp.GetRequiredService<AgentModelSetting>(),
             sp.GetRequiredService<AttachmentStore>()));
+        services.AddSingleton(sp => new IdleStopper(sp.GetRequiredService<AgentSessions>(), settings.LoadIdleStop(), sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton<IAgentSessions>(sp => sp.GetRequiredService<AgentSessions>());
         services.AddSingleton<IConversations>(sp => sp.GetRequiredService<AgentSessions>());
         services.AddSingleton(sp => new SessionHistory(

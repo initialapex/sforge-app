@@ -23,7 +23,7 @@ public sealed record ClaudeSessionSpec(
 
     /// <summary>
     /// The mode claude starts in (<c>--permission-mode</c>, auto-mode-headless); a new and a resumed session both take the
-    /// current default (resume-mode).
+    /// current default (resume-mode), one that goes on after an idle stop its own last mode (keep-session-settings decision).
     /// </summary>
     public PermissionMode PermissionMode { get; init; } = PermissionMode.Auto;
 

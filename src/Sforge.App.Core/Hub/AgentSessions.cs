@@ -61,11 +61,17 @@ public sealed class AgentSessions : IAgentSessions, IConversations, ITaskOpener,
     private readonly ConcurrentDictionary<Guid, Started> _sessions = new();
 
     // The mode each started claude runs in: its spec's, then the last one it switched to (PermissionModeChanged).
+    // It stays while the session is asleep: the next claude starts in it (keep-session-settings decision).
     private readonly ConcurrentDictionary<Guid, PermissionMode> _runningModes = new();
+
+    // What the developer allowed for the rest of each session: claude keeps it in its process only, so one that goes on
+    // after an idle stop gets it again (keep-session-settings decision).
+    private readonly ConcurrentDictionary<Guid, IReadOnlyList<SessionRule>> _rules = new();
     private volatile PermissionMode _defaultMode;
 
     // One launch or message at a time per workspace of a repository, or per chat without one, so two quick messages never
-    // start two claudes for one conversation; chats without a workspace never wait for each other (parallel-chats).
+    // start two claudes for one conversation; chats without a workspace never wait for each other (parallel-chats). An idle
+    // stop holds it until claude has ended (one-turn-lock decision).
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _turns = new(StringComparer.OrdinalIgnoreCase);
     private volatile string _sforgeExe = string.Empty;
 
@@ -382,6 +388,8 @@ public sealed class AgentSessions : IAgentSessions, IConversations, ITaskOpener,
         }
 
         _sessions.TryRemove(sessionId, out _);
+        _runningModes.TryRemove(sessionId, out _);
+        _rules.TryRemove(sessionId, out _);
         _hub.Apply(new ChatDeleted(sessionId, _time.GetUtcNow()));
     }
 
@@ -401,16 +409,47 @@ public sealed class AgentSessions : IAgentSessions, IConversations, ITaskOpener,
     }
 
     public PermissionMode? PermissionModeOf(Guid sessionId) =>
-        RunningSessionOf(sessionId) is not null && _runningModes.TryGetValue(sessionId, out var mode) ? mode : null;
+        (IsAsleep(sessionId) || RunningSessionOf(sessionId) is not null) && _runningModes.TryGetValue(sessionId, out var mode) ? mode : null;
 
-    public Task SetPermissionModeAsync(Guid sessionId, PermissionMode mode, CancellationToken cancellationToken = default) =>
-        RunningSessionOf(sessionId) is { } session
-            ? session.SetPermissionModeAsync(mode, cancellationToken)
-            : Task.FromException(new PermissionModeException(PermissionModeFailure.NotRunning, "claude is not running"));
+    public async Task SetPermissionModeAsync(Guid sessionId, PermissionMode mode, CancellationToken cancellationToken = default)
+    {
+        // From an idle stop on the mode is the next claude's. In the turn, so a pick during the stop or the start that
+        // goes on is not lost: afterwards the session is asleep, or its new claude switches.
+        if (_sessions.GetValueOrDefault(sessionId) is { Idle: not IdleStop.None } && SessionOf(sessionId) is { } known)
+        {
+            var turn = TurnOf(known);
+            await turn.WaitAsync(cancellationToken).ConfigureAwait(true);
+            try
+            {
+                if (IsAsleep(sessionId))
+                {
+                    _runningModes[sessionId] = mode;
+                    _hub.Apply(new ChatEventReceived(new PermissionModeChanged(sessionId, mode), _time.GetUtcNow()));
+                    return;
+                }
+            }
+            finally
+            {
+                turn.Release();
+            }
+        }
+
+        if (RunningSessionOf(sessionId) is not { } session)
+        {
+            throw new PermissionModeException(PermissionModeFailure.NotRunning, "claude is not running");
+        }
+
+        await session.SetPermissionModeAsync(mode, cancellationToken).ConfigureAwait(false);
+    }
 
     public bool AnswerPermission(string requestId, PermissionAnswer answer)
     {
+        var asking = _hub.State.Permissions.FirstOrDefault(p => p.Ask.RequestId == requestId)?.Ask.SessionId;
         var answered = _permissions.Answer(requestId, answer);
+        if (answered && answer.Rule is { } rule && asking is { } sessionId)
+        {
+            _rules.AddOrUpdate(sessionId, [rule], (_, rules) => rules.Contains(rule) ? rules : [.. rules, rule]);
+        }
 
         // A refused answer means the request is gone already: answered in the other place, which the hub knows, or
         // withdrawn, and then the card says that the answer was not sent (refused-permission).
@@ -440,6 +479,62 @@ public sealed class AgentSessions : IAgentSessions, IConversations, ITaskOpener,
         {
             turn.Release();
         }
+    }
+
+    /// <summary>
+    /// Stops the claude of every session that has been idle for at least <paramref name="limit"/>; the next message resumes
+    /// the conversation (idle-time decision). A session that cannot be stopped now is left to the next call.
+    /// </summary>
+    public Task StopIdleAsync(TimeSpan limit) =>
+        Task.WhenAll(_sessions.Where(s => IsIdleFor(s.Key, s.Value, limit)).Select(s => StopIdleAsync(s.Key, limit)));
+
+    private async Task StopIdleAsync(Guid sessionId, TimeSpan limit)
+    {
+        if (SessionOf(sessionId) is not { } known)
+        {
+            return;
+        }
+
+        // Never waits: a busy turn means that the session is not idle.
+        var turn = TurnOf(known);
+        if (!turn.Wait(0))
+        {
+            return;
+        }
+
+        try
+        {
+            // Again inside the turn: a message may have ended just before, or a chat been linked, which moves it to
+            // another turn.
+            if (SessionOf(sessionId) is { } session
+                && ReferenceEquals(TurnOf(session), turn)
+                && _sessions.TryGetValue(sessionId, out var started)
+                && IsIdleFor(sessionId, started, limit)
+                && RunningSessionOf(sessionId) is { } claude)
+            {
+                started.Idle = IdleStop.Stopping;
+                await claude.StopAsync().ConfigureAwait(false);
+                await claude.Completion.ConfigureAwait(false);
+            }
+        }
+        catch (Exception)
+        {
+            // The other sessions stop all the same.
+        }
+        finally
+        {
+            turn.Release();
+        }
+    }
+
+    // The hub may not have seen the last message or event yet, so what this app sent and heard counts too.
+    private bool IsIdleFor(Guid sessionId, Started started, TimeSpan limit)
+    {
+        var state = _hub.State;
+        var before = _time.GetUtcNow() - limit;
+        return started.LastHeardAt <= before
+            && state.Sessions.FirstOrDefault(s => s.SessionId == sessionId) is { } session
+            && WorkspaceSessions.IdleSince(state, session) <= before;
     }
 
     private static bool IsTurnRunning(HubState state, Guid sessionId) =>
@@ -486,6 +581,7 @@ public sealed class AgentSessions : IAgentSessions, IConversations, ITaskOpener,
 
             text = Kept(session.SessionId, text);
             await session.SendAsync(text, cancellationToken).ConfigureAwait(true);
+            Heard(session.SessionId);
             _hub.Apply(new MessageSent(session.SessionId, text, _time.GetUtcNow()));
             return true;
         }
@@ -538,6 +634,10 @@ public sealed class AgentSessions : IAgentSessions, IConversations, ITaskOpener,
         }
     }
 
+    // The turn that a message to the session takes.
+    private SemaphoreSlim TurnOf(AgentSessionInfo session) =>
+        TurnOf(session.Repository ?? _hub.State.RepositoryPath, session.WorkspaceId ?? session.SessionId.ToString());
+
     private SemaphoreSlim TurnOf(string? repository, string key) =>
         _turns.GetOrAdd(Path.TrimEndingDirectorySeparator(repository ?? string.Empty) + "|" + key, _ => new SemaphoreSlim(1, 1));
 
@@ -552,12 +652,27 @@ public sealed class AgentSessions : IAgentSessions, IConversations, ITaskOpener,
     private AgentSessionInfo? SessionOf(Guid sessionId) => _hub.State.Sessions.FirstOrDefault(s => s.SessionId == sessionId);
 
     private IClaudeSession? RunningSession(string? repository, string workspaceId) =>
-        WorkspaceSessions.Find(StateOf(repository), workspaceId) is { State: AgentSessionState.Running } session
-            ? _sessions.GetValueOrDefault(session.SessionId)?.Session
+        Running(WorkspaceSessions.Find(StateOf(repository), workspaceId));
+
+    private IClaudeSession? RunningSessionOf(Guid sessionId) => Running(SessionOf(sessionId));
+
+    // The hub may hear of an end after the process is gone, so the claude itself is asked too.
+    private IClaudeSession? Running(AgentSessionInfo? session) =>
+        session is { State: AgentSessionState.Running }
+        && _sessions.GetValueOrDefault(session.SessionId)?.Session is { Completion.IsCompleted: false } claude
+            ? claude
             : null;
 
-    private IClaudeSession? RunningSessionOf(Guid sessionId) =>
-        SessionOf(sessionId) is { State: AgentSessionState.Running } ? _sessions.GetValueOrDefault(sessionId)?.Session : null;
+    // From this service's own memory: the hub may not know the end yet.
+    private bool IsAsleep(Guid sessionId) => _sessions.GetValueOrDefault(sessionId) is { Idle: IdleStop.Asleep };
+
+    private void Heard(Guid sessionId)
+    {
+        if (_sessions.TryGetValue(sessionId, out var started))
+        {
+            started.LastHeardAt = _time.GetUtcNow();
+        }
+    }
 
     // What the next message of a workspace without a running claude starts; null when the list does not have it. A
     // chat that opened the workspace resumes in its own folder (chat-link).
@@ -594,12 +709,23 @@ public sealed class AgentSessions : IAgentSessions, IConversations, ITaskOpener,
     // retry-without-resume: claude keeps nothing to resume before it has answered once. It resumes the id claude
     // reported last, the conversation after a /clear (current-id decision). It starts in the current default mode,
     // as a new session does (resume-mode), but with its own model: after a /clear claude would fall back to its default
-    // (resume-argument).
-    private ClaudeSessionSpec Continue(ClaudeSessionSpec spec) =>
-        _hub.State.Transcripts.GetValueOrDefault(spec.SessionId) is { HasConversation: true } transcript
-            ? ClaudeSessionSpec.ResumeOf(spec.SessionId, spec.Name, spec.WorkingDirectory, spec.SforgeExe, transcript.LastTotalCostUsd, spec.ExtraArguments, transcript.CurrentId)
-                with { PermissionMode = _defaultMode, Model = transcript.Model }
-            : AsNew(ClaudeSessionSpec.New(spec.SessionId, spec.Name, spec.WorkingDirectory, spec.SforgeExe, spec.ExtraArguments));
+    // (resume-argument). One that is asleep goes on in its own mode and with its rules (keep-session-settings decision).
+    private ClaudeSessionSpec Continue(ClaudeSessionSpec spec)
+    {
+        if (_hub.State.Transcripts.GetValueOrDefault(spec.SessionId) is not { HasConversation: true } transcript)
+        {
+            return AsNew(ClaudeSessionSpec.New(spec.SessionId, spec.Name, spec.WorkingDirectory, spec.SforgeExe, spec.ExtraArguments));
+        }
+
+        var isAsleep = IsAsleep(spec.SessionId);
+        return ClaudeSessionSpec.ResumeOf(spec.SessionId, spec.Name, spec.WorkingDirectory, spec.SforgeExe, transcript.LastTotalCostUsd, spec.ExtraArguments, transcript.CurrentId)
+            with
+            {
+                PermissionMode = isAsleep ? _runningModes.GetValueOrDefault(spec.SessionId, _defaultMode) : _defaultMode,
+                Model = transcript.Model,
+                AllowedRules = isAsleep ? _rules.GetValueOrDefault(spec.SessionId, []) : [],
+            };
+    }
 
     // The sforge.exe comes first (guard-find-or-refuse): without one no claude is created. The hub does not see the session
     // open while it is looked for: an open session without its claude in _sessions would let a message start another one.
@@ -611,6 +737,13 @@ public sealed class AgentSessions : IAgentSessions, IConversations, ITaskOpener,
     private async Task<IClaudeSession> LaunchAsync(
         string? repository, string? workspaceId, ClaudeSessionSpec spec, CancellationToken cancellationToken, bool chat = false, string? firstMessage = null, bool newTask = false)
     {
+        if (SessionOf(spec.SessionId) is { State: AgentSessionState.Running })
+        {
+            // Its last claude is gone, but the end is still on its way to the hub's thread: an opening applied before it
+            // would show the new claude as ended.
+            await Task.Yield();
+        }
+
         try
         {
             spec = await WithSforgeAsync(spec, repository, cancellationToken).ConfigureAwait(true);
@@ -618,14 +751,22 @@ public sealed class AgentSessions : IAgentSessions, IConversations, ITaskOpener,
         }
         catch (Exception ex)
         {
+            // A failed start is retried as after any failure, in the default mode and without the rules.
+            if (_sessions.TryGetValue(spec.SessionId, out var last))
+            {
+                last.Idle = IdleStop.None;
+            }
+
             Open();
             Fail(ex);
             throw;
         }
 
         var session = _create(spec);
-        _sessions[spec.SessionId] = new Started(workspaceId, spec, session);
+        var started = new Started(workspaceId, spec, session) { LastHeardAt = _time.GetUtcNow() };
+        _sessions[spec.SessionId] = started;
         _runningModes[spec.SessionId] = spec.PermissionMode;
+        _rules[spec.SessionId] = spec.AllowedRules;
         session.EventReceived += OnEvent;
         Open();
         try
@@ -663,7 +804,13 @@ public sealed class AgentSessions : IAgentSessions, IConversations, ITaskOpener,
             if (e is SessionEnded ended)
             {
                 session.EventReceived -= OnEvent;
-                _hub.Apply(new AgentSessionEnded(ended.SessionId, ended.Stopped, ended.ExitCode, ended.StdErrTail, _time.GetUtcNow()));
+
+                // A claude that crashed while it was stopped is a failure like any other.
+                started.Idle = started.Idle == IdleStop.Stopping && ended.Stopped ? IdleStop.Asleep : IdleStop.None;
+                _hub.Apply(new AgentSessionEnded(ended.SessionId, ended.Stopped, ended.ExitCode, ended.StdErrTail, _time.GetUtcNow())
+                {
+                    IsIdle = started.Idle == IdleStop.Asleep,
+                });
             }
             else
             {
@@ -672,6 +819,7 @@ public sealed class AgentSessions : IAgentSessions, IConversations, ITaskOpener,
                     _runningModes[changed.SessionId] = changed.Mode;
                 }
 
+                started.LastHeardAt = _time.GetUtcNow();
                 _hub.Apply(new ChatEventReceived(e, _time.GetUtcNow()));
             }
         }
@@ -719,5 +867,34 @@ public sealed class AgentSessions : IAgentSessions, IConversations, ITaskOpener,
 
     // A session as it was last started: its workspace (null for a chat started without one), its claude, and the
     // spec a restart continues with.
-    private sealed record Started(string? WorkspaceId, ClaudeSessionSpec Spec, IClaudeSession Session);
+    private sealed record Started(string? WorkspaceId, ClaudeSessionSpec Spec, IClaudeSession Session)
+    {
+        private long _lastHeardTicks;
+        private volatile IdleStop _idle;
+
+        /// <summary>Whether the app stopped this claude because it was idle.</summary>
+        public IdleStop Idle
+        {
+            get => _idle;
+            set => _idle = value;
+        }
+
+        /// <summary>The last message to this claude or event of it.</summary>
+        public DateTimeOffset LastHeardAt
+        {
+            get => new(Volatile.Read(ref _lastHeardTicks), TimeSpan.Zero);
+            set => Volatile.Write(ref _lastHeardTicks, value.UtcTicks);
+        }
+    }
+
+    private enum IdleStop
+    {
+        None,
+
+        /// <summary>The stop was asked for; claude has not ended yet.</summary>
+        Stopping,
+
+        /// <summary>claude ended because of it: the next message goes on with the session's own mode and rules.</summary>
+        Asleep,
+    }
 }
