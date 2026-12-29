@@ -1,7 +1,9 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Sforge.App.Core.Groups;
 using Sforge.App.Core.Messages;
 using Sforge.App.Core.Permissions;
@@ -14,7 +16,7 @@ namespace Sforge.App.Core.Chat;
 /// <see cref="ChatEvent"/>s in the order claude printed them; when both outputs have ended and the process has
 /// exited, the session unregisters from permission prompts and raises <see cref="SessionEnded"/>.
 /// </summary>
-internal sealed class ClaudeSession(
+internal sealed partial class ClaudeSession(
     ClaudeSessionSpec spec,
     ClaudeLaunchSettings settings,
     IInteractiveProcessStarter starter,
@@ -645,7 +647,8 @@ internal sealed class ClaudeSession(
                         OutputPath = parent is null && launched is { } result ? StringOf(result, "backgroundOutputPath") : null,
                     });
 
-                    if (_wakeupCalls.Remove(toolUseId, out var tool) && !BoolOf(block, "is_error") && launched is { } planned && WakeupOf(tool, planned) is { } wakeup)
+                    if (_wakeupCalls.Remove(toolUseId, out var tool) && !BoolOf(block, "is_error")
+                        && (launched is { ValueKind: JsonValueKind.Object } planned ? WakeupOf(tool, planned) : WakeupOf(tool, toolUseId, ToolResultText(block))) is { } wakeup)
                     {
                         events.Add(wakeup);
                     }
@@ -691,6 +694,46 @@ internal sealed class ClaudeSession(
         "CronDelete" when StringOf(result, "id") is { } job => new WakeupCancelled(spec.SessionId, job),
         _ => null,
     };
+
+    // A subagent's result is only a text, and only cron jobs are open to it: "Scheduled one-shot task <id> (<cron>). Next run:
+    // Dec 30 9:08am. ..." A job whose time or id is not readable counts as a repeating one: rather a claude that stays than
+    // a lost wakeup.
+    private ChatEvent? WakeupOf(string tool, string call, string text)
+    {
+        var job = JobPattern().Match(text) is { Success: true } named ? named.Groups[1].Value : null;
+        if (tool == "CronDelete")
+        {
+            return job is null ? null : new WakeupCancelled(spec.SessionId, job);
+        }
+
+        if (tool != "CronCreate")
+        {
+            return null;
+        }
+
+        var at = text.Contains("one-shot", StringComparison.Ordinal) ? NextRunOf(text) : null;
+        return new WakeupScheduled(spec.SessionId, job ?? call, at ?? time.GetUtcNow(), at is null || job is null);
+    }
+
+    // The text has the local time without a year: one that seems long past is next year's.
+    private DateTimeOffset? NextRunOf(string text)
+    {
+        var now = time.GetLocalNow();
+        if (NextRunPattern().Match(text) is not { Success: true } next
+            || !DateTime.TryParseExact($"{now.Year} {next.Groups[1].Value}", "yyyy MMM d h:mmtt", CultureInfo.InvariantCulture, DateTimeStyles.None, out var local))
+        {
+            return null;
+        }
+
+        local = local < now.DateTime.AddDays(-1) ? local.AddYears(1) : local;
+        return new DateTimeOffset(local, time.LocalTimeZone.GetUtcOffset(local));
+    }
+
+    [GeneratedRegex(@"\b(?:job|task) ([0-9a-f]{8})\b")]
+    private static partial Regex JobPattern();
+
+    [GeneratedRegex(@"Next run: ([A-Z][a-z]{2} \d{1,2} \d{1,2}:\d{2}[ap]m)")]
+    private static partial Regex NextRunPattern();
 
     // In epoch milliseconds, of a cron job with a fraction; a number that is no time counts as missing.
     private static DateTimeOffset? WakeupTimeOf(JsonElement result, string name) =>
