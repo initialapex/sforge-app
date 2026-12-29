@@ -17,7 +17,8 @@ content ([detail.md](detail.md)); what it says:
 | 需要你 | "lead 問了 N 題", "有 N 項等你決定" | 前往回答 |
 | | "<who> 要執行指令，等你允許" ("要使用 <tool>"), "app 的另一個對話在這個工作區等你回覆" | 前往處理 |
 | | "審查 mockup v<N>", "審查規格，準備定稿", "確認 N 個低信心項目" | 前往審查 |
-| | "有 N 項要你手動驗收", "驗收都記下來了，但 lead 還沒收到" | 前往驗收 |
+| | "有 N 項要你手動驗收" | 前往驗收; 開始驗收 with a run command, which it runs ([open-program.md](open-program.md)) |
+| | "驗收都記下來了，但 lead 還沒收到" | 前往驗收 |
 | | "用量上限已重置，可以繼續" | 繼續: sends 繼續; beside another agent it shows the conversation instead |
 | | "agent 在終端機等你回覆，請回到終端機", "PR #n 已開好，還沒合併" | none |
 | lead 停下來了 | The first paragraph of its last text in 「」, or "沒有留下文字". A press on it (`status-said`) shows the conversation at its end | none |
