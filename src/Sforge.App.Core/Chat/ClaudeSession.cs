@@ -80,6 +80,10 @@ internal sealed class ClaudeSession(
     // The agents at any depth and the lead's commands that were raised as started and not as ended, by task id.
     private readonly Dictionary<string, (string Call, bool IsBackground, bool IsNested)> _tasks = new(StringComparer.Ordinal);
 
+    // The calls that plan or cancel a wakeup and wait for their result, by call id, with the tool's name
+    // (track-scheduled-wakeups decision).
+    private readonly Dictionary<string, string> _wakeupCalls = new(StringComparer.Ordinal);
+
     public Guid SessionId => spec.SessionId;
 
     public event EventHandler<ChatEvent>? EventReceived;
@@ -94,11 +98,16 @@ internal sealed class ClaudeSession(
         "--name", spec.Name,
         "--mcp-config", mcpConfigPath,
         "--settings", guardSettingsPath,
+
+        // It takes every argument up to the next option, so one must follow (keep-session-settings decision).
+        .. spec.AllowedRules.Count > 0 ? ["--allowedTools", .. spec.AllowedRules.Select(ArgumentOf)] : Array.Empty<string>(),
         "--permission-prompt-tool", ClaudeSessionLauncher.PermissionPromptTool,
         "--permission-mode", spec.PermissionMode.ToCliValue(),
         .. spec.Model is { } model ? ["--model", model] : Array.Empty<string>(),
         .. spec.ExtraArguments,
     ];
+
+    private static string ArgumentOf(SessionRule rule) => rule.RuleContent is { } content ? $"{rule.ToolName}({content})" : rule.ToolName;
 
     public async Task StartAsync(CancellationToken cancellationToken = default)
     {
@@ -605,6 +614,11 @@ internal sealed class ClaudeSession(
 
             case "assistant":
                 events.AddRange(AssistantEvents(root, id, parent));
+                foreach (var call in events.OfType<ToolCalled>().Where(c => c.ToolName is "ScheduleWakeup" or "CronCreate" or "CronDelete"))
+                {
+                    _wakeupCalls[call.ToolUseId] = call.ToolName;
+                }
+
                 break;
 
             case "user":
@@ -630,6 +644,11 @@ internal sealed class ClaudeSession(
                         Background = _backgroundCalls.ContainsKey(toolUseId) || _tasks.Values.Any(t => t is { IsBackground: true, IsNested: true } && t.Call == toolUseId),
                         OutputPath = parent is null && launched is { } result ? StringOf(result, "backgroundOutputPath") : null,
                     });
+
+                    if (_wakeupCalls.Remove(toolUseId, out var tool) && !BoolOf(block, "is_error") && launched is { } planned && WakeupOf(tool, planned) is { } wakeup)
+                    {
+                        events.Add(wakeup);
+                    }
                 }
 
                 // Only of a subagent: what the lead is told is in its conversation when it is sent.
@@ -661,6 +680,24 @@ internal sealed class ClaudeSession(
 
         return events;
     }
+
+    // What the result of a wakeup tool says, as claude 2.1.358 writes it; null when it is not usable.
+    private ChatEvent? WakeupOf(string tool, JsonElement result) => tool switch
+    {
+        "ScheduleWakeup" when BoolOf(result, "stopped") => new WakeupCancelled(spec.SessionId, null),
+        "ScheduleWakeup" when WakeupTimeOf(result, "scheduledFor") is { } at => new WakeupScheduled(spec.SessionId, null, at, false),
+        "CronCreate" when StringOf(result, "id") is { } job && WakeupTimeOf(result, "nextFireAt") is { } at =>
+            new WakeupScheduled(spec.SessionId, job, at, BoolOf(result, "recurring")),
+        "CronDelete" when StringOf(result, "id") is { } job => new WakeupCancelled(spec.SessionId, job),
+        _ => null,
+    };
+
+    // In epoch milliseconds, of a cron job with a fraction; a number that is no time counts as missing.
+    private static DateTimeOffset? WakeupTimeOf(JsonElement result, string name) =>
+        PropertyOf(result, name) is { ValueKind: JsonValueKind.Number } at && at.TryGetDouble(out var ms)
+        && ms > 0 && ms <= DateTimeOffset.MaxValue.ToUnixTimeMilliseconds()
+            ? DateTimeOffset.FromUnixTimeMilliseconds((long)ms)
+            : null;
 
     // In epoch seconds; a number that is no time counts as missing.
     private static DateTimeOffset? ResetOf(JsonElement limit) =>
