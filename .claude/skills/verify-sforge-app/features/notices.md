@@ -13,11 +13,14 @@
 - **The count** of the waiting rows is on the tray icon (9+ above 9), in its tooltip (`sforge：3 件等你`) and on the taskbar button.
 - **The tray menu** has 暫停通知 (until unchecked or the next start) and 通知只顯示工作區名稱 (kept).
 - **One app per data folder**: a second start hands `--repo` or `--group` to the first and exits. A newer version first asks
-  whether to end the older one, and says how many agents stop. Versions up to 0.5.0 are not found this way.
+  whether to end the older one, and says how many agents stop.
+- **An app before 0.6.0** on the same data folder has no pipe: the start finds it in the process list and asks the same way, 2 s
+  later, with the number of open conversations (it cannot tell how many agents work). 取消 ends the new app; 結束舊版 asks every
+  such app to end as at a Windows sign-out, never by force. A process whose command line cannot be read is not asked about.
 
 Behind it: `WaitingMatters` tells the matters apart, `WaitingNotices` decides, `WindowsNotices` shows, `NoticeIdentity`
 registers the data folder in `HKCU\Software\Classes\AppUserModelId` (value `SforgeDataFolder`) and its COM class;
-`WaitingCount` counts; `AppInstance` keeps one app. A start removes the registrations whose data folder is gone.
+`WaitingCount` counts; `AppInstance` keeps one app; `OlderApps` finds those without its pipe. A start removes the registrations whose data folder is gone.
 
 ## Drive
 
@@ -28,11 +31,13 @@ registers the data folder in `HKCU\Software\Classes\AppUserModelId` (value `Sfor
   Use a text of this run only: the developer's own notices are in the same place.
 - "Never takes the focus" needs the foreground process recorded before the notice, and again before the click.
 - Two apps at once need two data folders. Kill only the process ids this run started.
+- For an app before 0.6.0, start the exe of `%USERPROFILE%\.sforge\app\versions\0.5.0` with a `--data-dir` of this run. Never start a
+  new build on the default data folder: it would ask to end the developer's own older app.
 - Afterwards delete the data folders of the run and start the app once with another one: it removes their registrations.
 
 ## Cases
 
-### waiting-notice.new-wait / waiting-notice.new-matter / waiting-notice.visible / waiting-notice.no-backfill / waiting-notice.withdraw / waiting-notice.merged / waiting-notice.quiet-stop / waiting-notice.click-target / waiting-notice.click-stale / waiting-notice.close-ready / waiting-notice.exit / single-instance.handover / single-instance.old-version / waiting-count.source / waiting-count.tray-icon / tray-menu.notice-options / tray-menu.existing-notices  [auto]
+### waiting-notice.new-wait / waiting-notice.new-matter / waiting-notice.visible / waiting-notice.no-backfill / waiting-notice.withdraw / waiting-notice.merged / waiting-notice.quiet-stop / waiting-notice.click-target / waiting-notice.click-stale / waiting-notice.close-ready / waiting-notice.exit / single-instance.handover / single-instance.old-version / older-app.detect / older-app.ignore / older-app.end / older-app.keep / older-app.no-end / older-app.conversations / waiting-count.source / waiting-count.tray-icon / tray-menu.notice-options / tray-menu.existing-notices  [auto]
 
 ### waiting-notice.live-click  [agent]
 - Main window in the tray; a workspace begins to wait -> a notice, the foreground process is the same; click it -> the main window
@@ -53,6 +58,16 @@ registers the data folder in `HKCU\Software\Classes\AppUserModelId` (value `Sfor
 ### single-instance.live-old-version  [agent]
 - Two builds of different versions on one folder, the older in the tray; start the newer and agree -> the older ends, the newer
   opens the repository.
+
+### older-app.live-end  [agent]
+- 0.3.0 and 0.5.0 on one folder, 0.5.0 in the tray with an agent at work; start the new build -> `OlderVersionDialog` with 1
+  conversation, no main window. `OlderVersionEnd` -> both exit with 0, their claude ends, the new app opens.
+
+### older-app.live-keep  [agent]
+- 0.5.0 on the folder; start the new build, `OlderVersionCancel` -> the new one exits with 0, 0.5.0 still runs.
+
+### older-app.live-ignore  [agent]
+- 0.5.0 on another folder, permission tools of other apps running -> the new build opens without the question.
 
 ### waiting-count.live-taskbar  [agent]
 - Three rows wait -> 3 on the taskbar button. To the tray, handle one, open -> 2.

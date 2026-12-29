@@ -128,8 +128,6 @@ public sealed class OneCardBench : IDisposable
     public void EndTurn(bool interrupted = false) =>
         Chat(new TurnCompleted(S, "success", false, "ok", 0.1m, 0.1m) { Interrupted = interrupted });
 
-    public void UseTool(string id) => Chat(new ToolCalled(S, id, "Read", JsonSerializer.SerializeToElement(new { file_path = "a.txt" })));
-
     public void Ask(string requestId, params AskedQuestion[] questions)
     {
         var ask = DecisionBench.AskOf(requestId, questions);

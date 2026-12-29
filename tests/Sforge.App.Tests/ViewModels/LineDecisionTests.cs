@@ -76,7 +76,7 @@ public sealed class LineDecisionTests
         Assert.Equal([Retry, NoRetry], card.Options.Select(o => o.Text));
         Assert.StartsWith("來自留言 c1 · filter-bar", OpenCard(page).SourceText, StringComparison.Ordinal);
         Assert.Equal("1 待決定", page.SpecBadge);
-        Assert.Equal("等你決定 1 項", page.Banner!.Text);
+        Assert.Equal("有 1 項等你決定", _s.H.Stage(page).Text);
     }
 
     [Fact]

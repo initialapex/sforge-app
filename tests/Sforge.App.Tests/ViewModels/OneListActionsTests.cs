@@ -32,7 +32,8 @@ public sealed class OneListActionsTests : IDisposable
         _h.Detail.Open("merged");
 
         var banner = Assert.IsType<BannerViewModel>(_h.Detail.Banner);
-        Assert.Equal(("可以收尾", "PR 已合併進 develop", true), (banner.StateText, banner.Text, banner.CanClose));
+        Assert.Equal(("已結案", "PR 已合併進 develop", null), StageBeside.Of(_h.Detail, _h.Hub, _h.Time, _h.Panel).Says);
+        Assert.True(banner.CanClose);
         Assert.Equal((false, false), (banner.CanRestart, banner.CanDismiss));
 
         _h.Detail.AskCloseCommand.Execute(null);
@@ -65,8 +66,10 @@ public sealed class OneListActionsTests : IDisposable
         _h.Detail.Open("stopped");
 
         var banner = Assert.IsType<BannerViewModel>(_h.Detail.Banner);
-        Assert.Equal(("看記錄", true, true, false), (banner.ActionText, banner.CanRestart, banner.CanDismiss, banner.CanClose));
-        _h.Detail.RunBannerActionCommand.Execute(null);
+        Assert.Equal((true, true, false), (banner.CanRestart, banner.CanDismiss, banner.CanClose));
+        var stage = StageBeside.Of(_h.Detail, _h.Hub, _h.Time, _h.Panel);
+        Assert.Equal("看原因", stage.Says.Go);
+        stage.Go();
         Assert.Equal([("stopped", ChatFocus.End)], _h.Panel.Shown);
 
         _h.Sessions.RestartError = "claude was not found";
