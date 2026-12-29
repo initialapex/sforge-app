@@ -299,18 +299,24 @@ public sealed class SessionHistoryTests : IDisposable
         return hub;
     }
 
-    // Each entry as the panel shows it, an Agent call with its steps.
+    // What an agent did is in its own conversation, after what it was asked.
+    private static string StepsOf(ForgeHub hub, ToolCallEntry call, Func<ToolCallEntry, string> show) =>
+        string.Join(" | ", (hub.State.Transcripts[S1].Agents.Find(a => a.ToolUseId == call.ToolUseId)?.Conversation.Entries ?? [])
+            .Where(e => e is not DeveloperMessage).Select(e => e is ToolCallEntry t ? show(t) : Assert.IsType<AgentMessage>(e).Text));
+
+    // Each entry as the panel shows it, an Agent call with what its agent did.
     private static List<string> ShownWithSteps(ForgeHub hub) => [.. hub.State.Transcripts[S1].Entries.Select(e => e switch
     {
         DeveloperMessage m => $"me {m.Text}",
         AgentMessage m => $"agent {m.Text}",
-        ToolCallEntry t => $"tool {t.Name} {t.Argument} {t.State} [{string.Join(" | ", t.Steps.Select(s => s.Text ?? $"{s.Name} {s.Argument} {s.State}"))}]",
+        ToolCallEntry t => $"tool {t.Name} {t.Argument} {t.State} [{StepsOf(hub, t, s => $"{s.Name} {s.Argument} {s.State}")}]",
         TurnEndEntry => "end",
         _ => e.ToString(),
     })];
 
     [Fact]
     [Trait("AC", "thread.subagent-history")]
+    [Trait("AC", "agent-chat.steps-in-own")]
     public async Task SubagentEventsWithTheirParent_RestoreFoldedUnderTheAgentCall()
     {
         var hub = await RestoredSubagentTurn(withParents: true);

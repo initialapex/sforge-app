@@ -41,13 +41,17 @@ public sealed class NowCardAppSessionTests
 
         _h.Hub.Apply(new PermissionRequested(InboxHub.Ask(S, "p", "git push", PermissionRisk.Normal), Now));
 
-        Assert.Equal("agent 等你允許：Bash", page.Banner!.Text);
-        Assert.Equal(BannerState.Waiting, page.Banner.State);
-        Assert.Null(page.Banner.ActionText);
+        var stage = _h.Stage(page, _chat);
+        Assert.Equal(("需要你", "lead 要執行指令，等你允許", "前往處理"), stage.Says);
+        Assert.Equal(BannerState.Waiting, page.Banner!.State);
+        var asked = 0;
+        page.WaitCard.FocusRequested += (_, _) => asked++;
+        stage.Go();
+        Assert.Equal(1, asked);
         Assert.Empty(_chat.Shown);
 
         _h.Hub.Apply(new PermissionResolved("p", Now) { Answer = PermissionAnswer.AllowOnce });
-        Assert.Equal("等你決定 1 項", page.Banner!.Text);
+        Assert.Equal(("需要你", "有 1 項等你決定", "前往回答"), stage.Says);
     }
 
     [Fact]
@@ -58,9 +62,8 @@ public sealed class NowCardAppSessionTests
 
         StartTurn();
 
-        Assert.Equal("agent 正在工作", page.Banner!.Text);
-        Assert.Equal(BannerState.Running, page.Banner.State);
-        Assert.Null(page.Banner.ActionText);
+        Assert.Equal(("進行中", "lead 接著處理中", null), _h.Stage(page, _chat).Says);
+        Assert.Equal(BannerState.Running, page.Banner!.State);
         page.OpenLastLineCommand.Execute(null);
         Assert.Equal([("w1", ChatFocus.None)], _chat.Shown);
     }
@@ -71,12 +74,10 @@ public sealed class NowCardAppSessionTests
     public void Idle_AndATerminalAgentAtWork_WithoutAnAppSession_HaveNoButton()
     {
         var idle = OpenPage();
-        Assert.Equal("agent 閒置中，沒有等你的事", idle.Banner!.Text);
-        Assert.Null(idle.Banner.ActionText);
+        Assert.Equal(("閒置", "沒有等你的事", null), _h.Stage(idle).Says);
 
         var terminal = OpenPage(AgentActivity.Running);
-        Assert.Equal("agent 正在工作（終端機）", terminal.Banner!.Text);
-        Assert.Null(terminal.Banner.ActionText);
+        Assert.Equal(("進行中", "agent 正在工作（終端機）", null), _h.Stage(terminal).Says);
     }
 
     [Fact]
@@ -86,9 +87,10 @@ public sealed class NowCardAppSessionTests
         var page = OpenPage(openQuestion: true);
         _h.Hub.Apply(new AgentSessionOpened(S, "w1", "w1-lead", Now));
 
-        Assert.Equal("到規格", page.Banner!.ActionText);
+        var stage = _h.Stage(page, _chat);
+        Assert.Equal("前往回答", stage.Says.Go);
 
         _h.Read("w1", Req(), Verify());
-        Assert.Null(page.Banner!.ActionText);
+        Assert.Null(stage.Says.Go);
     }
 }

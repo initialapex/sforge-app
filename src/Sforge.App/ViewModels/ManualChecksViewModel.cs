@@ -84,7 +84,7 @@ public sealed partial class ManualChecksViewModel : ObservableObject
     /// <summary>The manual cases in req order.</summary>
     public IReadOnlyList<ManualCheckCardViewModel> Cards => _cards;
 
-    /// <summary>The first card to judge, for 開始驗收; null when none is left.</summary>
+    /// <summary>The first card to judge, for 前往驗收; null when none is left.</summary>
     public ManualCheckCardViewModel? FirstOpen => _cards.FirstOrDefault(c => !c.IsDecided);
 
     /// <summary>The version that HEAD has now, as far as the app knows; null before it was read.</summary>

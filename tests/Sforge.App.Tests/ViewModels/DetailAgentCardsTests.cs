@@ -267,6 +267,7 @@ public sealed class DetailAgentCardsTests
 
     [Theory]
     [Trait("AC", "answer.banner-to-card")]
+    [Trait("AC", "stage.go-targets")]
     [InlineData(true)]
     [InlineData(false)]
     public void 到卡片_FromAnyTab_Selects概要_AndAsksForTheCard(bool question)
@@ -275,9 +276,11 @@ public sealed class DetailAgentCardsTests
         Ask(question ? OneQuestion("r") : InboxHub.Ask(S, "r", "git push", PermissionRisk.Normal));
         page.SelectedTab = DetailTab.Spec;
 
-        Assert.Null(page.Banner!.ActionText);
-        page.RunBannerActionCommand.Execute(null);
+        var asked = 0;
+        page.WaitCard.FocusRequested += (_, _) => asked++;
+        _h.Stage(page, _chat).Go();
 
+        Assert.Equal(1, asked);
         Assert.Equal(DetailTab.Spec, page.SelectedTab);
         Assert.Equal("r", Assert.IsType<AgentCardViewModel>(page.WaitCard.Item, exactMatch: false).RequestId);
         Assert.Empty(_chat.Shown);
@@ -285,11 +288,12 @@ public sealed class DetailAgentCardsTests
 
     [Fact]
     [Trait("AC", "answer.banner-to-card")]
+    [Trait("AC", "detail.last-line-opens")]
     public void AWorkingSession_OpensItsConversationFromTheLastLine()
     {
         var page = OpenPage();
 
-        Assert.Null(page.Banner!.ActionText);
+        Assert.Null(_h.Stage(page, _chat).Says.Go);
         page.OpenLastLineCommand.Execute(null);
         Assert.Equal([("w1", ChatFocus.None)], _chat.Shown);
     }

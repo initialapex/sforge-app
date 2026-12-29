@@ -117,6 +117,18 @@ public sealed class DetailHarness
     public WorkspaceDetailViewModel Create(AppLocale locale = AppLocale.TraditionalChinese, IChatPanel? chat = null) =>
         new(Hub, Details, Navigation, Folders, Terminal, new Localizer(locale), Time, chat, id => Dialog(id, locale), Motion);
 
+    /// <summary>The same workspace whose state is that of an agent in a terminal, as sforge list names it.</summary>
+    public static WorkspaceInfo InTerminal(WorkspaceInfo workspace) =>
+        workspace with { Sessions = new ListedSessions([new ListedSession("7e5a0000-1111-2222-3333-444455556666", workspace.Activity, workspace.ActivityUpdatedAt ?? Now)]) };
+
+    /// <summary>The block above the open page (status-text, status-go).</summary>
+    public StageBeside Stage(WorkspaceDetailViewModel page, IChatPanel? chat = null, AppLocale locale = AppLocale.TraditionalChinese) =>
+        StageBeside.Of(page, Hub, Time, chat, locale);
+
+    /// <summary>The row of the workspace in the list beside the page.</summary>
+    public WorkspaceRowViewModel Row(string id = "w1", AppLocale locale = AppLocale.TraditionalChinese) =>
+        new WorkspacesViewModel(Hub, new FakeWorkspaceSource(), new Localizer(locale), Time).Groups.SelectMany(g => g.Rows).Single(r => r.Id == id);
+
     /// <summary>The 放棄 confirmation of <paramref name="workspaceId"/> over this harness's hub and fakes.</summary>
     public WorkspaceAbandonDialogViewModel Dialog(string workspaceId, AppLocale locale = AppLocale.TraditionalChinese) =>
         new(workspaceId, Hub, Abandoner, Sessions, Navigation, Notifications, new Localizer(locale));

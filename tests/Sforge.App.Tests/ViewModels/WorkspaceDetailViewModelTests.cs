@@ -110,10 +110,10 @@ public sealed class WorkspaceDetailViewModelTests
 
         page.Open("20261208-export-csv");
 
-        // The state is the status banner's (banner-design decision), shown once the details are read.
+        // The state is said by the block above the page, once the details are read.
         Assert.Equal("匯出 CSV", page.Title);
         Assert.Equal(BannerState.Waiting, page.Banner!.State);
-        Assert.Equal("等你", page.Banner.StateText);
+        Assert.Equal("需要你", _h.Stage(page).Says.State);
         Assert.Equal("20261208-export-csv", page.WorkspaceId);
         Assert.Equal("feat/export-csv", page.Branch);
         Assert.Equal("feat", page.Type);
@@ -146,7 +146,7 @@ public sealed class WorkspaceDetailViewModelTests
         _h.List(Ws("w1", "implement", AgentActivity.Running, Now));
 
         Assert.Equal(BannerState.Running, page.Banner!.State);
-        Assert.Equal("執行中", page.Banner.StateText);
+        Assert.Equal("進行中", _h.Stage(page).Says.State);
     }
 
     [Fact]
@@ -295,6 +295,7 @@ public sealed class WorkspaceDetailViewModelTests
 
     [Fact]
     [Trait("AC", "detail.locale")]
+    [Trait("AC", "stage.says-what-waits")]
     public void English_TabsBadgeStateAndNowCard()
     {
         _h.List(Ws("w1", "implement", AgentActivity.Waiting, Now.AddMinutes(-5)));
@@ -305,8 +306,11 @@ public sealed class WorkspaceDetailViewModelTests
 
         Assert.Equal(["Summary", "Spec", "Checks"], [page.SummaryTabText, page.SpecTabText, page.ChecksTabText]);
         Assert.Equal("1 open question", page.SpecBadge);
-        Assert.Equal("Waiting for you", page.Banner!.StateText);
-        Assert.Equal("The agent is waiting for your reply in its terminal. Go back to the terminal.", page.Banner.Text);
-        Assert.Equal("Last update 5 minutes ago", page.Banner.TimeText);
+        Assert.Equal(
+            ("Needs you", "The agent is waiting for your reply in its terminal. Go back to the terminal.", null),
+            _h.Stage(page, locale: AppLocale.English).Says);
+        _h.Read("w1", Req(), Verify());
+        _h.List(InTerminal(Ws("w1", activity: AgentActivity.Waiting, updated: Now.AddMinutes(-5))));
+        Assert.Equal("waiting 5 min", _h.Row(locale: AppLocale.English).TimeText);
     }
 }
