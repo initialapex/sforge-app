@@ -27,6 +27,7 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
     public static readonly TimeSpan Debounce = TimeSpan.FromMilliseconds(300);
     public static readonly TimeSpan SafetyInterval = TimeSpan.FromSeconds(60);
     public static readonly TimeSpan ActiveInterval = TimeSpan.FromSeconds(10);
+    public static readonly TimeSpan BackgroundInterval = TimeSpan.FromSeconds(30);
 
     // sforge list takes about 0.3 s; the limit only stops a hung exe.
     private static readonly TimeSpan ListTimeout = TimeSpan.FromSeconds(30);
@@ -52,7 +53,14 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
     private bool _relist;
 
     /// <param name="details">The detail source this source hands the exe and every list to; null reads no details.</param>
-    public WorkspaceSource(ForgeHub hub, IProcessRunner runner, IRepositoryWatcher watcher, TimeProvider time, WorkspaceDetailSource? details = null)
+    /// <param name="foreground">Whether the app is in front; null counts as always in front.</param>
+    public WorkspaceSource(
+        ForgeHub hub,
+        IProcessRunner runner,
+        IRepositoryWatcher watcher,
+        TimeProvider time,
+        WorkspaceDetailSource? details = null,
+        IAppForeground? foreground = null)
     {
         ArgumentNullException.ThrowIfNull(watcher);
         ArgumentNullException.ThrowIfNull(time);
