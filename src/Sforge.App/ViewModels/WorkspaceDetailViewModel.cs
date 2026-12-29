@@ -326,7 +326,6 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         _place = new WaitPlace(_waits, () => Build(_hub.State), text => _notifications?.Show(text));
         _place.PropertyChanged += (_, e) => OnPropertyChanged(e);
         _lastLines = new LastLines(hub, localizer, time);
-        Stall = new StallViewModel(WorkingSince, localizer, time);
         Review = new SpecReviewViewModel(hub, reviews, conversations, notifications, chat, localizer, time, stops);
         Review.StopAnswered += (_, _) => ReadStops();
         Review.PropertyChanged += (_, e) =>
@@ -382,17 +381,9 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
                     LeaveEnded(_workspace!.Title);
                 }
             }
-            else
+            else if (e.Input is ChatEventReceived { Event: AssistantText })
             {
-                if (e.Input is ChatEventReceived { Event: AssistantText })
-                {
-                    _place.UpdateBackgrounds(e.State);
-                }
-
-                if (Stall.Text is not null)
-                {
-                    Stall.Refresh();
-                }
+                _place.UpdateBackgrounds(e.State);
             }
         };
     }
@@ -624,9 +615,6 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     /// </summary>
     [ObservableProperty]
     private LastLineViewModel? _lastLine;
-
-    /// <summary>N 分鐘沒有動靜 of the agent at work (DetailStallText).</summary>
-    public StallViewModel Stall { get; }
 
     /// <summary>The PR or MR to merge, while the agent waits for that or works on it; null otherwise.</summary>
     [ObservableProperty]
@@ -893,13 +881,6 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     }
 
     private static bool IsInPr(WorkspaceInfo workspace) => string.Equals(workspace.Phase, "pr", StringComparison.OrdinalIgnoreCase);
-
-    // When the agent at work last did anything (stall-source decision); null while none is.
-    private DateTimeOffset? WorkingSince() =>
-        !IsFinished && !IsGone && _workspace is { } workspace && _home.State is { } state
-        && WorkspaceAttention.Of(state, workspace, _detail) is { Rule: AttentionRule.Working, Status.At: var at }
-            ? at
-            : null;
 
     private void ShowLastLine(LastLineViewModel? line)
     {
@@ -1383,7 +1364,6 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         Banner = BannerOf(state, workspace, attention, req);
         ShowPullRequest(state, workspace, attention);
         ShowLastLine(attention.Rule is AttentionRule.Working or AttentionRule.Idle ? _lastLines.Of(state, workspace.Id, attention.Status) : null);
-        Stall.Refresh();
         if (Banner.NotTakenText is null)
         {
             ResendError = null;
@@ -1519,7 +1499,6 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         Banner = null;
         PullRequest = null;
         ShowLastLine(null);
-        Stall.Refresh();
         _place.Clear();
         Goal = string.Empty;
         Progress = [];

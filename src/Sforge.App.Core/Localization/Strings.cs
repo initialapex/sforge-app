@@ -558,7 +558,6 @@ public static class Strings
         ("wsSummary.now.question", "agent 等你回答 {0} 個問題：{1}",       "The agent waits for your answer to {0} question: {1}|The agent waits for your answers to {0} questions: {1}"),
         ("lastLine.text",        "lead：{0}",                           "lead: {0}"),
         ("lastLine.age",         "· {0} ›",                            "· {0} ›"),
-        ("wsBanner.stall",       "{0} 分鐘沒有動靜",                   "No activity for {0} min"),
         ("prWait.detail",        "合併後 app 會自己看到，接著就能收尾。用 squash 合併時看不出來，請按「已合併」的按鈕。", "The app sees the merge by itself, then you can close. It cannot see a squash merge: press the Merged button."),
         ("prWait.unknown",       "停在 PR 階段，app 還沒看到合併",     "In the PR phase; the app has not seen a merge"),
         ("prWait.tellLead",      "已合併，請 lead 收尾",               "Merged, ask the lead to close"),
