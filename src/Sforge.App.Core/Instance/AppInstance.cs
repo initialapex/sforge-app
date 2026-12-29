@@ -142,9 +142,11 @@ public sealed class AppInstance(string dataRoot, string version) : IDisposable
     {
         ArgumentException.ThrowIfNullOrEmpty(dataRoot);
         using var user = WindowsIdentity.GetCurrent();
-        var folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(dataRoot)).ToUpperInvariant();
-        return "sforge-app-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(user.User?.Value + "|" + folder)))[..32];
+        return "sforge-app-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(user.User?.Value + "|" + FolderKeyOf(dataRoot))))[..32];
     }
+
+    /// <summary>The same text for one folder, however it is written.</summary>
+    internal static string FolderKeyOf(string dataRoot) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(dataRoot)).ToUpperInvariant();
 
     private static async Task PauseAsync(Stopwatch waited, TimeSpan limit, CancellationToken cancellationToken)
     {

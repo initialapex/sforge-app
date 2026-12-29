@@ -228,6 +228,8 @@ data folder under `.sforge/scratch/` is ignored by git.
 - [scripts/terminal-claude.ps1](scripts/terminal-claude.ps1): a real interactive claude as in a terminal, without a window
   (its help has an example), for the cases where a terminal's agent works beside the app. It costs tokens: use haiku, and
   only the probe repository. End it with `/exit`, or stop the process of its `pid.txt`.
+- [scripts/count-lists.ps1](scripts/count-lists.ps1) `-ProcessId <pid> -Minutes <n> [-Minimize]`: counts the `sforge list` runs
+  that the app starts, per minute (features/workspaces.md).
 - [scripts/click-notice.ps1](scripts/click-notice.ps1) `-Text <part>`: clicks a Windows notice (features/notices.md).
 - [scripts/tray-menu.ps1](scripts/tray-menu.ps1) `-ProcessId <pid> -Item <id>`: presses an item of the tray menu of that
   process ([features/quick-notes.md](features/quick-notes.md)). It moves the real mouse.
