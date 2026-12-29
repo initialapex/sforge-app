@@ -23,7 +23,7 @@ public sealed record ClaudeSessionSpec(
 
     /// <summary>
     /// The mode claude starts in (<c>--permission-mode</c>, auto-mode-headless); a new and a resumed session both take the
-    /// current default (resume-mode).
+    /// current default (resume-mode), one that goes on after an idle stop its own last mode (keep-session-settings decision).
     /// </summary>
     public PermissionMode PermissionMode { get; init; } = PermissionMode.Auto;
 
@@ -32,6 +32,9 @@ public sealed record ClaudeSessionSpec(
     /// one (resume-argument); null passes none.
     /// </summary>
     public string? Model { get; init; }
+
+    /// <summary>What the developer allowed for the rest of the session, for a claude that goes on after an idle stop (keep-session-settings decision).</summary>
+    public IReadOnlyList<Permissions.SessionRule> AllowedRules { get; init; } = [];
 
     /// <summary>The copies of other repositories that claude may read but not write (reference-read-only decision).</summary>
     public IReadOnlyList<Groups.ReferenceCopy> References { get; init; } = [];
