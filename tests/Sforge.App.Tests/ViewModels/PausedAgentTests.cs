@@ -26,13 +26,14 @@ public sealed class PausedAgentTests
     }
 
     // The page runs what its timer brings on the context it was made in; without one that is at once.
-    private WorkspaceDetailViewModel OpenWithoutContext()
+    private (WorkspaceDetailViewModel Page, StageBeside? Stage) OpenWithoutContext(bool withStage = true)
     {
         var context = SynchronizationContext.Current;
         SynchronizationContext.SetSynchronizationContext(null);
         try
         {
-            return Open();
+            var page = Open();
+            return (page, withStage ? _s.H.Stage(page) : null);
         }
         finally
         {
@@ -65,33 +66,38 @@ public sealed class PausedAgentTests
     private static DecisionCardViewModel Card(WorkspaceDetailViewModel page, string slug) => page.OpenGroup!.Cards.Single(c => c.Slug == slug);
 
     [Fact]
+    [Trait("AC", "stage.says-what-waits")]
     public void AtTheReset_TheOpenPageSaysThatWorkCanGoOn_ByItself()
     {
-        var page = OpenWithoutContext();
+        var (_, stage) = OpenWithoutContext();
         StartTurn();
         Chat(new UsageLimitReached(S, "five_hour", Now.AddHours(2)));
         EndTurn("You\'ve hit your limit", isError: true);
 
         _s.Time.Advance(TimeSpan.FromHours(2) - TimeSpan.FromSeconds(1));
-        Assert.Equal("已達 5 小時用量上限，14:00 重置", page.Banner!.Text);
+        Assert.Equal(("用量上限", "14:00 重置", null), stage!.Says);
+        Assert.Equal("已達 5 小時用量上限，14:00 重置", _s.H.Row().LastText);
 
         _s.Time.Advance(TimeSpan.FromSeconds(1));
-        Assert.Equal("5 小時用量上限已在 14:00 重置，可以繼續", page.Banner!.Text);
+        Assert.Equal(("需要你", "用量上限已重置，可以繼續", "繼續"), stage.Says);
+        Assert.Equal("5 小時用量上限已在 14:00 重置，可以繼續", _s.H.Row().LastText);
     }
 
     // A timer takes no more than some weeks.
     [Fact]
+    [Trait("AC", "stage.says-what-waits")]
     public void AResetFarAway_StillTurnsOver()
     {
-        var page = OpenWithoutContext();
+        var page = OpenWithoutContext(withStage: false).Page;
         StartTurn();
         Chat(new UsageLimitReached(S, "monthly", Now.AddDays(70)));
         EndTurn("You\'ve hit your limit", isError: true);
-        Assert.StartsWith("已達用量上限，", page.Banner!.Text, StringComparison.Ordinal);
+        Assert.Equal(BannerState.Paused, page.Banner!.State);
+        Assert.StartsWith("已達用量上限，", _s.H.Row().LastText, StringComparison.Ordinal);
 
         _s.Time.Advance(TimeSpan.FromDays(71));
 
-        Assert.EndsWith("可以繼續", page.Banner!.Text, StringComparison.Ordinal);
+        Assert.EndsWith("可以繼續", _s.H.Row().LastText, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -185,7 +191,8 @@ public sealed class PausedAgentTests
         _s.Conversations.Result = true;
         await page.ResendAnswersCommand.ExecuteAsync(null);
         StartTurn("again");
-        Assert.Equal((null, "已送出 2 個答案，agent 正在工作"), (page.ResendError, page.Banner!.Text));
+        Assert.Null(page.ResendError);
+        Assert.Null(page.Banner!.NotTakenText);
     }
 
     [Fact]
@@ -222,6 +229,7 @@ public sealed class PausedAgentTests
     }
 
     [Fact]
+    [Trait("AC", "stage.says-what-waits")]
     public void AQuestionSeenAppearing_SaysHowLongItWaits_AndOneSeenFirstDoesNot()
     {
         Hub.Apply(new WaitStartsKept(_s.Time.GetUtcNow()));
@@ -230,11 +238,12 @@ public sealed class PausedAgentTests
         _s.Reread(Req(open: [DetailHarness.Open("a")]));
         _s.Time.Advance(TimeSpan.FromMinutes(3));
         _s.Reread(Req(open: [DetailHarness.Open("a")]));
-        Assert.Equal("已等 3 分鐘", page.Banner!.TimeText);
+        Assert.Equal("已等 3 分鐘", _s.H.Row().TimeText);
 
         var other = new StopHarness();
         other.Hub.Apply(new WaitStartsKept(other.Time.GetUtcNow()));
         other.Workspace(Req(open: [DetailHarness.Open("a")]));
-        Assert.Null(other.Page().Banner!.TimeText);
+        other.Page();
+        Assert.Null(other.H.Row().TimeText);
     }
 }

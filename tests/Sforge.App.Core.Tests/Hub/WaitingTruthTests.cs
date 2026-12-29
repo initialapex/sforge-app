@@ -132,6 +132,9 @@ public sealed class WaitingTruthTests : IDisposable
         next.Apply(new ChatEventReceived(new AssistantText(S1, "And now?"), Now));
         next.Apply(new ChatEventReceived(new TurnCompleted(S1, "success", false, "And now?", 0.2m, 0.1m), Now));
         Assert.Equal("And now?", WorkspaceAttention.Of(next.State, Ws("w"), null).Pause?.Text);
+
+        // The folder goes when the test ends; a write that still runs would keep its file open.
+        await restored.FlushAsync();
     }
 
     [Fact]
