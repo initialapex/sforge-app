@@ -30,6 +30,14 @@ public interface IChatPanel
     {
     }
 
+    /// <summary>
+    /// Shows the conversation of the app's chat that visits the workspace, also while the workspace has one of its own; the
+    /// right side stays with the visited workspace.
+    /// </summary>
+    void ShowVisitor(string workspaceId, Guid visitorId)
+    {
+    }
+
     /// <summary>The agent whose conversation is open in place of the lead's, by its id on the stage; null for the lead's.</summary>
     string? AgentId => null;
 

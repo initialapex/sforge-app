@@ -228,10 +228,10 @@ public sealed partial class WaitPlace : ObservableObject
         _reply.Show(pause);
         Paused = _reply;
 
-        // limit-after-reset: the page turns over by itself. A timer takes no more than some weeks, so a longer wait goes in steps.
+        // limit-after-reset: the page turns over by itself.
         if (pause.Limit?.ResetsAt - _time.GetUtcNow() is { } left && left > TimeSpan.Zero)
         {
-            AwaitPauseChange(left < TimeSpan.FromDays(30) ? left : TimeSpan.FromDays(30));
+            AwaitPauseChange(LongWait.Step(left));
         }
     }
 

@@ -831,8 +831,9 @@ public static class TranscriptReducer
 
                 if (processEnded)
                 {
-                    // The row of an agent that ends in the middle of a call says how it ended, so it changed too.
-                    if (run.End is null && run.Conversation.Entries.Exists(e => e is ToolCallEntry { Output: null }))
+                    // The row of an agent that still ran says how it ended, so it changed too. That of one that claude woke is
+                    // no longer Running, so Settle leaves it alone.
+                    if (run.End is null)
                     {
                         Update<ToolCallEntry>(t => t.ToolUseId == run.ToolUseId && t.State != ToolCallState.Running, t => t with { });
                     }

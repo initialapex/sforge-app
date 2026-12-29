@@ -26,14 +26,14 @@ public sealed class PausedAgentTests
     }
 
     // The page runs what its timer brings on the context it was made in; without one that is at once.
-    private (WorkspaceDetailViewModel Page, StageBeside? Stage) OpenWithoutContext(bool withStage = true)
+    private (WorkspaceDetailViewModel Page, StageBeside Stage) OpenWithoutContext()
     {
         var context = SynchronizationContext.Current;
         SynchronizationContext.SetSynchronizationContext(null);
         try
         {
             var page = Open();
-            return (page, withStage ? _s.H.Stage(page) : null);
+            return (page, _s.H.Stage(page));
         }
         finally
         {
@@ -75,7 +75,7 @@ public sealed class PausedAgentTests
         EndTurn("You\'ve hit your limit", isError: true);
 
         _s.Time.Advance(TimeSpan.FromHours(2) - TimeSpan.FromSeconds(1));
-        Assert.Equal(("用量上限", "14:00 重置", null), stage!.Says);
+        Assert.Equal(("用量上限", "14:00 重置", null), stage.Says);
         Assert.Equal("已達 5 小時用量上限，14:00 重置", _s.H.Row().LastText);
 
         _s.Time.Advance(TimeSpan.FromSeconds(1));
@@ -85,18 +85,23 @@ public sealed class PausedAgentTests
 
     // A timer takes no more than some weeks.
     [Fact]
-    [Trait("AC", "stage.says-what-waits")]
+    [Trait("AC", "stage.far-reset")]
     public void AResetFarAway_StillTurnsOver()
     {
-        var page = OpenWithoutContext(withStage: false).Page;
+        var (page, stage) = OpenWithoutContext();
         StartTurn();
         Chat(new UsageLimitReached(S, "monthly", Now.AddDays(70)));
         EndTurn("You\'ve hit your limit", isError: true);
         Assert.Equal(BannerState.Paused, page.Banner!.State);
         Assert.StartsWith("已達用量上限，", _s.H.Row().LastText, StringComparison.Ordinal);
+        Assert.Equal(("用量上限", null), (stage.Says.State, stage.Says.Go));
 
-        _s.Time.Advance(TimeSpan.FromDays(71));
+        _s.Time.Advance(TimeSpan.FromDays(69));
+        Assert.Equal(("用量上限", null), (stage.Says.State, stage.Says.Go));
 
+        _s.Time.Advance(TimeSpan.FromDays(2));
+
+        Assert.Equal(("需要你", "用量上限已重置，可以繼續", "繼續"), stage.Says);
         Assert.EndsWith("可以繼續", _s.H.Row().LastText, StringComparison.Ordinal);
     }
 
