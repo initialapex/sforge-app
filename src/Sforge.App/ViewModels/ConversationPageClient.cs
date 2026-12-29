@@ -390,7 +390,7 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
 
     /// <summary>
     /// The permission mode button of the conversation of <paramref name="sessionId"/> (null: no session yet): the mode its
-    /// claude runs in, or the default when none runs, with a switch in flight or the one that failed (gui-design).
+    /// claude runs in or goes on in after an idle stop, or the default when none runs, with a switch in flight or the one that failed (gui-design).
     /// </summary>
     protected PermissionModeView? ModeView(Guid? sessionId)
     {

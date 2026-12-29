@@ -90,6 +90,7 @@ panel of a quiet agent takes the Esc first, and in 內容 or on another page it 
 
 In the lead's conversation beside the list an agent is one row when it starts ("已交給 <name>：<task>", "開始 背景指令：<task>") and it says there how it
 ended ("<name> <task> 結束：「…」" with the same result as its row in the list, or 完成, 失敗, 已停止, 你停止了), with 看對話 / 看輸出.
+When claude ends, every agent that still ran says 已停止 there at once, also one that claude had woken after its end.
 
 ## A quiet agent
 
@@ -195,6 +196,19 @@ In the page: `card-<id>` (看對話 / 看輸出 of a row), `output-copy-<n>` (co
 ### stage.go-targets / stage.says-what-waits  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"`. The tests build the real block beside the page with `StageBeside`.
 
+### stage.far-reset / stage.go-visitor-beside-own  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (PausedAgentTests, VisitingChatDetailTests). For another chat of the app that
+  waits here, `status-go` shows that chat, also when the workspace has a conversation of its own; the title, the block and the
+  selected row stay with this workspace.
+
+### stage.far-reset-live  [agent]
+- Preconditions: as stage.live-actions; the stand-in answers with a `rate_limit_event` (status rejected) that resets in 70 days, longer
+  than a timer takes.
+- Steps:
+  1. Send a message -> `status-text` 用量上限 with the date of the reset, no `status-go`, and the app runs on.
+  2. Go to 對話, 內容 and the other pages and back -> the same text; `sforge ui doctor` still finds the process.
+- Evidence: UI trees, `sforge ui doctor`, screenshots.
+
 ### stage.live-actions  [agent]
 - Preconditions: a fixture repository with one workspace per state, a stand-in `claude.exe` for the agent, a fresh `--data-dir`.
 - Steps:
@@ -205,6 +219,9 @@ In the page: `card-<id>` (看對話 / 看輸出 of a row), `output-copy-<n>` (co
 ### agent-chat.open / agent-chat.stream / agent-chat.full-text / agent-chat.history / agent-chat.command / agent-chat.steps-in-own  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (AgentChatTests, ClaudeSessionSubagentTests, AgentTranscriptTests,
   SessionHistoryTests, CommandOutputTests).
+
+### conversation.woken-agent-ends  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=conversation.woken-agent-ends"` (WokenAgentRowTests).
 
 ### agent-chat.live  [agent]
 - Preconditions: as stage.live; unsent text in `chat-composer`.

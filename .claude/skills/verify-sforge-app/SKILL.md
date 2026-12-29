@@ -223,11 +223,15 @@ data folder under `.sforge/scratch/` is ignored by git.
   app is refused (features/clipboard.md).
 - [scripts/key-probe.ps1](scripts/key-probe.ps1): presses caret keys in a WPF text box and reports the page, the caret and the focus per key
   ([features/textkeys.md](features/textkeys.md)).
+- [scripts/agent-priority.ps1](scripts/agent-priority.ps1): `tree` lists the base priorities under a process, `build` times
+  builds at normal and below normal priority ([features/chat-session.md](features/chat-session.md)).
 - [scripts/chat-page.ps1](scripts/chat-page.ps1) `-Port <DevTools port> -Expr <JavaScript>`: evaluates the expression
   in the chat page and prints its value.
 - [scripts/terminal-claude.ps1](scripts/terminal-claude.ps1): a real interactive claude as in a terminal, without a window
   (its help has an example), for the cases where a terminal's agent works beside the app. It costs tokens: use haiku, and
   only the probe repository. End it with `/exit`, or stop the process of its `pid.txt`.
+- [scripts/count-lists.ps1](scripts/count-lists.ps1) `-ProcessId <pid> -Minutes <n> [-Minimize]`: counts the `sforge list` runs
+  that the app starts, per minute (features/workspaces.md).
 - [scripts/click-notice.ps1](scripts/click-notice.ps1) `-Text <part>`: clicks a Windows notice (features/notices.md).
 - [scripts/tray-menu.ps1](scripts/tray-menu.ps1) `-ProcessId <pid> -Item <id>`: presses an item of the tray menu of that
   process ([features/quick-notes.md](features/quick-notes.md)). It moves the real mouse.

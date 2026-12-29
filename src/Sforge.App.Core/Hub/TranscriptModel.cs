@@ -109,6 +109,9 @@ public sealed record Transcript(
     /// <summary>The background commands of its lead that still run, oldest first (separate-command-list decision).</summary>
     public ImmutableList<BackgroundCommand> Commands { get; init; } = [];
 
+    /// <summary>The wakeups its agents planned; one that fired stays with its time in the past (track-scheduled-wakeups decision).</summary>
+    public ImmutableList<PlannedWakeup> Wakeups { get; init; } = [];
+
     /// <summary>
     /// Every subagent at any depth and every background command of the lead, in the order they started, each with its own
     /// conversation (agent-transcripts decision).
@@ -133,6 +136,9 @@ public sealed record Transcript(
     /// <summary>True once the developer answered an AskUserQuestion prompt of the current turn, until that turn is over (after-answer decision).</summary>
     public bool QuestionAnsweredInTurn { get; init; }
 }
+
+/// <summary>A wakeup that <see cref="WakeupScheduled"/> planned; a null <see cref="Id"/> is the session's one ScheduleWakeup.</summary>
+public sealed record PlannedWakeup(string? Id, DateTimeOffset At, bool Repeats);
 
 /// <summary>An event of an app session's claude (permission prompts and the session's end have their own inputs).</summary>
 public sealed record ChatEventReceived(ChatEvent Event, DateTimeOffset At) : HubInput(At);
@@ -326,9 +332,10 @@ public static class TranscriptReducer
             state = InboxReducer.Apply(state, input).State;
         }
 
-        // Opened without an end: the app went away first, and its claude with it.
+        // Opened without an end: the app went away first, and its claude with it. None is asleep: that is of the run that
+        // stopped it (keep-session-settings decision).
         var session = state.Sessions[0];
-        return session.State == AgentSessionState.Running ? session with { State = AgentSessionState.Stopped } : session;
+        return session with { State = session.State == AgentSessionState.Running ? AgentSessionState.Stopped : session.State, IsAsleep = false };
     }
 
     private static void Next(Editor edit, HubInput input)
@@ -338,13 +345,19 @@ public static class TranscriptReducer
         {
             case AgentSessionOpened:
                 edit.Settle(processEnded: true, at);
-                edit.Transcript = edit.Transcript with { TurnRunning = false, QuestionAnsweredInTurn = false, LimitInTurn = null, Subagents = [], Commands = [] };
+                edit.Transcript = edit.Transcript with { TurnRunning = false, QuestionAnsweredInTurn = false, LimitInTurn = null, Subagents = [], Commands = [], Wakeups = KeptWakeups(edit) };
                 break;
 
             case AgentSessionEnded ended:
                 // The subagents and commands run inside its claude and end with it (stream-lines decision).
                 edit.Settle(processEnded: true, at);
-                edit.Transcript = edit.Transcript with { TurnRunning = false, QuestionAnsweredInTurn = false, Subagents = [], Commands = [] };
+                edit.Transcript = edit.Transcript with { TurnRunning = false, QuestionAnsweredInTurn = false, Subagents = [], Commands = [], Wakeups = KeptWakeups(edit) };
+                if (ended.IsIdle)
+                {
+                    // No activity: its place in every list stays (asleep-is-not-an-end decision).
+                    return;
+                }
+
                 if (!ended.Stopped)
                 {
                     edit.Add(id => new SessionFailedEntry(id, at, ended.ExitCode, ended.StdErrTail));
@@ -429,6 +442,14 @@ public static class TranscriptReducer
                 edit.Transcript = edit.Transcript with { Commands = [.. changed.Running.OrderBy(r => r.StartedAt ?? DateTimeOffset.MaxValue)] };
                 break;
 
+            case ChatEventReceived { Event: WakeupScheduled planned }:
+                edit.Transcript = edit.Transcript with { Wakeups = [.. edit.Transcript.Wakeups.Where(w => w.Id != planned.Id), new(planned.Id, planned.At, planned.Repeats)] };
+                break;
+
+            case ChatEventReceived { Event: WakeupCancelled cancelled }:
+                edit.Transcript = edit.Transcript with { Wakeups = edit.Transcript.Wakeups.RemoveAll(w => w.Id == cancelled.Id) };
+                break;
+
             case ChatEventReceived received:
                 edit.Transcript = edit.Transcript with { HasConversation = true };
                 Next(edit, received.Event, at);
@@ -437,6 +458,9 @@ public static class TranscriptReducer
 
         edit.Transcript = edit.Transcript with { LastActivityAt = at };
     }
+
+    // A ScheduleWakeup is lost with its claude; a resumed one has the cron jobs again (track-scheduled-wakeups decision).
+    private static ImmutableList<PlannedWakeup> KeptWakeups(Editor edit) => edit.Transcript.Wakeups.RemoveAll(w => w.Id is null);
 
     private static void Next(Editor edit, ChatEvent e, DateTimeOffset at)
     {
@@ -831,8 +855,9 @@ public static class TranscriptReducer
 
                 if (processEnded)
                 {
-                    // The row of an agent that ends in the middle of a call says how it ended, so it changed too.
-                    if (run.End is null && run.Conversation.Entries.Exists(e => e is ToolCallEntry { Output: null }))
+                    // The row of an agent that still ran says how it ended, so it changed too. That of one that claude woke is
+                    // no longer Running, so Settle leaves it alone.
+                    if (run.End is null)
                     {
                         Update<ToolCallEntry>(t => t.ToolUseId == run.ToolUseId && t.State != ToolCallState.Running, t => t with { });
                     }
@@ -978,7 +1003,7 @@ public static class WorkspaceSessions
     public static bool IsTerminalAgentActive(HubState state, string workspaceId) =>
         state.Workspaces.FirstOrDefault(w => string.Equals(w.Id, workspaceId, StringComparison.Ordinal)) is { } workspace
         && ActivityOf(state, workspaceId) is not (SessionActivity.Working or SessionActivity.Waiting)
-        && (Find(state, workspaceId) is { State: AgentSessionState.Stopped }
+        && (Find(state, workspaceId) is { State: AgentSessionState.Stopped, IsAsleep: false }
             ? workspace.Sessions?.Where(s => ChatFromElsewhere(state, workspaceId, s) is null).Select(s => ActivityOf(state, s)).DefaultIfEmpty().Max() ?? workspace.Activity
             : TerminalAgentOf(state, workspace)?.Activity ?? AgentActivity.Idle) != AgentActivity.Idle;
 
@@ -1037,6 +1062,25 @@ public static class WorkspaceSessions
         : state.Permissions.Any(p => p.Ask.SessionId == session.SessionId) ? SessionActivity.Waiting
         : state.Transcripts.GetValueOrDefault(session.SessionId)?.TurnRunning == true ? SessionActivity.Working
         : SessionActivity.Idle;
+    }
+
+    /// <summary>
+    /// Since when the session's running claude has nothing left to do; null while it must not be stopped: it works, waits
+    /// for an answer, keeps a refused card or a repeating wakeup, or has no conversation to resume (idle-means-nothing-pending
+    /// decision). A one-time wakeup counts as activity at its time, so the answer may be in the future.
+    /// </summary>
+    public static DateTimeOffset? IdleSince(HubState state, AgentSessionInfo session)
+    {
+        if (ActivityOf(state, session) is not SessionActivity.Idle
+            || session.State != AgentSessionState.Running
+            || state.Transcripts.GetValueOrDefault(session.SessionId) is not { HasConversation: true } transcript
+            || state.Refused.Any(p => p.Ask.SessionId == session.SessionId)
+            || transcript.Wakeups.Exists(w => w.Repeats))
+        {
+            return null;
+        }
+
+        return transcript.Wakeups.Select(w => w.At).Append(transcript.LastActivityAt).Append(session.At).Max();
     }
 
     /// <summary>
@@ -1112,6 +1156,6 @@ public static class WorkspaceSessions
 
         // At the same instant only a stopped session's state is a terminal's: a claude that failed may have written it last.
         var last = LastActivityAt(state, session);
-        return updated > last || (updated == last && session.State == AgentSessionState.Stopped);
+        return updated > last || (updated == last && session is { State: AgentSessionState.Stopped, IsAsleep: false });
     }
 }

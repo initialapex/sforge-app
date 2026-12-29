@@ -90,20 +90,21 @@ public interface IConversations
     Task DeleteChatAsync(Guid sessionId, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// The mode new sessions start in, and resumed ones too (default-source, resume-mode): the one last picked in a
-    /// chat, auto before any pick.
+    /// The mode new sessions start in, and resumed ones too (default-source, resume-mode), except one that the app stopped
+    /// because it was idle, which keeps its own (keep-session-settings): the one last picked in a chat, auto before any pick.
     /// </summary>
     PermissionMode DefaultPermissionMode { get; }
 
     /// <summary>Makes <paramref name="mode"/> the default for the sessions started from now on and saves it in the app's settings.</summary>
     void SaveDefaultPermissionMode(PermissionMode mode);
 
-    /// <summary>The mode the session's claude runs in now; null when no claude of the app runs for it.</summary>
+    /// <summary>The mode the session's claude runs in now, or goes on in after an idle stop; null when no claude of the app runs for it otherwise.</summary>
     PermissionMode? PermissionModeOf(Guid sessionId);
 
     /// <summary>
     /// Switches the running claude of the session to <paramref name="mode"/> without a restart (live-switch); throws
-    /// <see cref="PermissionModeException"/> when claude refuses, does not answer within 10 s, or does not run.
+    /// <see cref="PermissionModeException"/> when claude refuses, does not answer within 10 s, or does not run. After an idle
+    /// stop it is the mode the next message goes on in (keep-session-settings).
     /// </summary>
     Task SetPermissionModeAsync(Guid sessionId, PermissionMode mode, CancellationToken cancellationToken = default);
 }

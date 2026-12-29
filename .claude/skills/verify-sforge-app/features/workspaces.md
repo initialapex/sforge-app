@@ -97,7 +97,9 @@ Behind the page is the state hub (`ForgeHub`, Sforge.App.Core/Hub): one immutabl
 exe of the environment check when the repository is entered, 300 ms after the last file event of a burst
 (`<repo>/<worktreeRoot>` folders, each workspace's `.sforge/req.md` and `.sforge/sessions/*.json`; events name the workspace and the file), when the window
 is activated, every 60 s, and on 「重新整理」; runs never overlap. While the last list names a terminal's agent that works or
-waits it also runs 10 s after the last run ended, because an interrupted turn or a killed claude writes no file. That run
+waits it also runs 10 s after the last run ended, because an interrupted turn or a killed claude writes no file. While the
+main window is not the active one (also when it is visible on another screen) and no terminal's agent waits, that is 30 s;
+when the window becomes active, every repository of the group that has such an agent lists at once. That run
 shows no "正在更新…", and reads no details when nothing changed.
 
 The hub also holds, per listed workspace, its details (`HubState.Details`, a `WorkspaceDetail` by workspace id): the
@@ -295,6 +297,17 @@ Abandoning without `--reason` archives nothing: such a task never shows in 已�
 ### agent-state.terminal-sessions / agent-state.own-ids / agent-state.resumed-in-terminal / agent-state.both-active / cli.list-sessions / workspaces.relist-active / workspaces.quiet-relist / workspaces.quiet-after-run  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (TerminalSessionsTests, TerminalSessionsPlacesTests,
   RelistTests, QuietListTests).
+
+### lists.background-interval / lists.foreground-return  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (BackgroundListTests).
+
+### lists.background-rate  [agent]
+- Preconditions: the repository of `waiting-fixture.ps1`; in its workspace C, `sforge state set running` with
+  `CLAUDE_CODE_SESSION_ID=waiting-fixture-verify` (no transcript has that id, so the CLI keeps the state). The app launched on it and entered.
+- Steps:
+  1. `scripts/count-lists.ps1 -ProcessId <pid> -Minutes 3 -Minimize` -> at most 9 runs, `in front at any look: False`.
+  2. The window restored and in front (`window-frame.ps1 restore`, `window.ps1 -Action front`) -> a new `sforge list` within 3 s.
+- Evidence: the script's output. Three minutes, because one holds only two or three runs.
 
 ### agent-state.visiting-chat / agent-state.real-terminal-kept  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (VisitingChatTests, VisitingChatPlacesTests).

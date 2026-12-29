@@ -354,6 +354,8 @@ public sealed class SessionHistory : IDisposable
                     new JsonDerivedType(typeof(AgentTaskStarted), "agentStarted"),
                     new JsonDerivedType(typeof(AgentTaskEnded), "agentEnded"),
                     new JsonDerivedType(typeof(WorktreeEntered), "worktree"),
+                    new JsonDerivedType(typeof(WakeupScheduled), "wakeup"),
+                    new JsonDerivedType(typeof(WakeupCancelled), "wakeupCancelled"),
                 },
             };
         }
