@@ -64,7 +64,7 @@ public enum CaseResult
 /// <summary>One segment of the header's phase bar: the phase and its name in the language of the app.</summary>
 public sealed record PhaseStepViewModel(string Key, string Name, PhaseSegment Segment);
 
-/// <summary>The status banner's state, which picks its color: running blue, waiting orange, paused and idle gray, finished green, failed red.</summary>
+/// <summary>The state of a workspace, which picks the color of its current Progress row: running blue, waiting orange, paused and idle gray, finished green, failed red.</summary>
 public enum BannerState
 {
     Running,
@@ -76,23 +76,11 @@ public enum BannerState
 }
 
 /// <summary>
-/// The status banner at the top of every tab (DetailBanner). <see cref="Text"/> is the message of the first rule
-/// that applies; <see cref="ActionText"/> is its one button, set together with <see cref="ActionTab"/> or
-/// <see cref="ActionFocus"/>.
+/// The state of the shown workspace, which colors the current Progress row, and what the page shows and offers about it.
 /// </summary>
-public sealed record BannerViewModel(BannerState State, string StateText, string Text, string? TimeText, string? ActionText)
+public sealed record BannerViewModel(BannerState State)
 {
-    public DetailTab? ActionTab { get; init; }
-
-    public ChatFocus? ActionFocus { get; init; }
-
-    /// <summary>The chat of another workspace that the message is about, for the button and the last line to open; null: this workspace's own (visiting-agent-link).</summary>
-    public Guid? ActionSession { get; init; }
-
-    /// <summary>The kind of review stop the button opens (看 mockup, 到規格); null for other actions.</summary>
-    public ReviewStopKind? ActionStop { get; init; }
-
-    /// <summary>What the app knows of the PR, below the message (DetailBannerDetailText); null when there is nothing to say.</summary>
+    /// <summary>What the app knows of the PR (DetailBannerDetailText); null when there is nothing to say.</summary>
     public string? DetailText { get; init; }
 
     /// <summary>"另 N 個答案已送出" while other questions still wait (DetailSentCount); null otherwise.</summary>
@@ -624,50 +612,55 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     public ReceiptViewModel? Receipt => _place.Receipt;
 
     /// <summary>
-    /// 開始驗收 or 到驗收 ran: the view scrolls to this card of 驗收 and focuses it, or to the line about the lead when it is
+    /// <see cref="GoTo"/> went to the checks: the view scrolls to this card of 驗收 and focuses it, or to the line about the lead when it is
     /// null (start-button decision).
     /// </summary>
     public event EventHandler<ManualCheckCardViewModel?>? FocusCheckRequested;
 
-    /// <summary>The banner's button: opens its tab or the conversation.</summary>
-    [RelayCommand]
-    private void RunBannerAction()
+    /// <summary>Shows where the developer handles what <paramref name="rule"/> waits for; nothing happens for a rule without a place on this page.</summary>
+    public void GoTo(AttentionRule rule)
     {
-        if (Banner?.ActionStop is ReviewStopKind.Mockup)
+        if (Banner is null)
         {
-            // 看 mockup: the waiting version on 草圖, with the focus on 接受.
-            SelectedTab = DetailTab.Sketch;
-            Sketch.ShowWaiting();
+            return;
         }
-        else if (Banner?.ActionStop is ReviewStopKind.SpecFinal or ReviewStopKind.SpecMid)
+
+        switch (rule)
         {
-            // 到規格 of a spec stop: the first item to check comes into view.
-            SelectedTab = DetailTab.Spec;
-            Review.GoToStop();
-        }
-        else if (Banner?.ActionTab is { } tab)
-        {
-            SelectedTab = tab;
-            if (tab == DetailTab.Checks && ManualChecks is { } checks)
-            {
-                FocusCheckRequested?.Invoke(this, checks.FirstOpen);
-            }
-        }
-        else if (Banner?.ActionFocus is { } focus)
-        {
-            ShowConversation(focus);
+            case AttentionRule.MockupStop:
+                // The waiting version on 草圖, with the focus on 接受.
+                SelectedTab = DetailTab.Sketch;
+                Sketch.ShowWaiting();
+                break;
+            case AttentionRule.SpecStop:
+                // The first item to check comes into view.
+                SelectedTab = DetailTab.Spec;
+                Review.GoToStop();
+                break;
+            case AttentionRule.Open:
+                SelectedTab = DetailTab.Spec;
+                break;
+            case AttentionRule.ManualCases or AttentionRule.ChecksUndelivered:
+                SelectedTab = DetailTab.Checks;
+                if (ManualChecks is { } checks)
+                {
+                    FocusCheckRequested?.Invoke(this, checks.FirstOpen);
+                }
+
+                break;
         }
     }
 
+    // The chat of another workspace that is at work here, which the last line is from; null: this workspace's own (visiting-agent-link).
+    private Guid? _visitor;
+
     /// <summary>DetailLastLineButton: the conversation that the line is from.</summary>
     [RelayCommand]
-    private void OpenLastLine() => ShowConversation(ChatFocus.None);
-
-    private void ShowConversation(ChatFocus focus)
+    private void OpenLastLine()
     {
-        if (Banner?.ActionSession is not { } visitor)
+        if (_visitor is not { } visitor)
         {
-            ShowChat(focus);
+            ShowChat(ChatFocus.None);
         }
         else if (_home.IsCurrent)
         {
@@ -1082,6 +1075,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             : abandoned ? _localizer.Get("finished.archiveNote.abandoned")
             : null;
 
+        _visitor = null;
         Banner = null;
         Goal = req.Goal;
         ProgressText = ProgressTexts.Line(_localizer, req.Progress, isMerged: !abandoned, isAbandoned: abandoned);
@@ -1361,7 +1355,8 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         UpdateSketchBadge();
 
         _place.Update(state, workspace, attention, req, Review.DraftCount);
-        Banner = BannerOf(state, workspace, attention, req);
+        _visitor = attention.Status.VisitorId;
+        Banner = BannerOf(workspace, attention);
         ShowPullRequest(state, workspace, attention);
         ShowLastLine(attention.Rule is AttentionRule.Working or AttentionRule.Idle ? _lastLines.Of(state, workspace.Id, attention.Status) : null);
         if (Banner.NotTakenText is null)
@@ -1496,6 +1491,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         SpecReviewBadge = SketchBadge = null;
         _waitingMockup = null;
         Sketch.Clear();
+        _visitor = null;
         Banner = null;
         PullRequest = null;
         ShowLastLine(null);
@@ -1510,37 +1506,11 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         AutoCases = [];
     }
 
-    // The first rule that applies (banner-design decision; the app's session: entry-points and now-card-failed decisions).
-    private BannerViewModel BannerOf(HubState state, WorkspaceInfo workspace, WorkspaceAttention attention, ReqView req)
+    private BannerViewModel BannerOf(WorkspaceInfo workspace, WorkspaceAttention attention)
     {
-        var status = attention.Status;
-        var (bannerState, text, timed, action) = Rule(attention, req);
-        // What waits says how long; a terminal's wait keeps the time of the list, which is the same moment.
-        var time = timed && status.At is { } at ? _localizer.Format("workspaces.updated", WorkspacesViewModel.Ago(_localizer, _time, at))
-            : bannerState == BannerState.Waiting ? WorkRowTexts.Waited(_localizer, _time, WorkRows.Of(state).FirstOrDefault(r => r.WorkspaceId == workspace.Id)?.WaitingSince)
-            : null;
-        var stateKey = bannerState switch
-        {
-            BannerState.Running => "workspaces.state.running",
-            BannerState.Waiting => "workspaces.state.waiting",
-            BannerState.Paused => "workspaces.state.paused",
-            BannerState.Idle => "workspaces.state.idle",
-            BannerState.Finished => "workspaces.state.close",
-            _ => "wsBanner.state.failed",
-        };
-
         var isOpenRule = attention.Rule == AttentionRule.Open;
-        return new BannerViewModel(
-            bannerState,
-            _localizer.Get(stateKey),
-            text,
-            time,
-            action is null ? null : _localizer.Get(action.Value.TextKey))
+        return new BannerViewModel(StateOf(attention.Rule))
         {
-            ActionTab = action?.Tab,
-            ActionFocus = action?.Focus,
-            ActionSession = status.VisitorId,
-            ActionStop = action?.Stop,
             CanClose = attention.Rule == AttentionRule.Merged && _closer is not null,
             CanRestart = attention.Rule == AttentionRule.Failed && _sessions is not null,
             CanDismiss = attention.Rule is AttentionRule.Failed or AttentionRule.Paused,
@@ -1553,69 +1523,15 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         };
     }
 
-    // (state, message, whether line 2 shows the update time, the button) of the rule that applies.
-    private (BannerState State, string Text, bool Timed, (string TextKey, DetailTab? Tab, ChatFocus? Focus, ReviewStopKind? Stop)? Action) Rule(
-        WorkspaceAttention attention, ReqView req)
+    private static BannerState StateOf(AttentionRule rule) => rule switch
     {
-        var status = attention.Status;
-        switch (attention.Rule)
-        {
-            case AttentionRule.Prompt:
-                var ask = attention.Prompt!.Ask;
-                var waits = ask.Questions is { } questions
-                    ? _localizer.Format("wsSummary.now.question", questions.Count, WorkRowTexts.Headers(_localizer, questions))
-                    : _localizer.Format("wsSummary.now.permission", ask.ToolName);
-                return (BannerState.Waiting, waits, false, null);
-            case AttentionRule.Failed:
-                return (BannerState.Failed, _localizer.Get("wsSummary.now.failed"), true, ("inbox.failed.log", null, ChatFocus.End, null));
-            case AttentionRule.MockupStop:
-                return (BannerState.Waiting, ReviewStopTexts.Sentence(_localizer, attention.MockupStop!, attention.LowConfidence), false,
-                    ("wsBanner.showMockup", DetailTab.Sketch, null, ReviewStopKind.Mockup));
-            case AttentionRule.SpecStop:
-                var spec = attention.SpecStop!;
-                return (BannerState.Waiting, ReviewStopTexts.Sentence(_localizer, spec, attention.LowConfidence), false,
-                    ("wsSummary.now.goToSpec", DetailTab.Spec, null, spec.Kind));
-            case AttentionRule.VisitorWait:
-                return (BannerState.Waiting, _localizer.Get("wsSummary.now.visitorWaiting"), false, ("wsSummary.now.showChat", null, ChatFocus.None, null));
-            case AttentionRule.TerminalWait:
-                return (BannerState.Waiting, _localizer.Get("wsSummary.now.terminalWaiting"), true, null);
-            case AttentionRule.Open:
-                return (BannerState.Waiting, _localizer.Format("wsSummary.now.open", attention.UnlockedOpen), false,
-                    ("wsSummary.now.goToSpec", DetailTab.Spec, null, null));
-            case AttentionRule.ManualCases:
-                return (BannerState.Waiting, _localizer.Format("wsSummary.now.manual", attention.ManualCases), false,
-                    ("wsSummary.now.startChecks", DetailTab.Checks, null, null));
-            case AttentionRule.ChecksUndelivered:
-                return (BannerState.Waiting, _localizer.Get("wsSummary.now.undelivered"), false,
-                    ("wsSummary.now.goToChecks", DetailTab.Checks, null, null));
-            case AttentionRule.Working:
-                // The agent itself is idle while its background subagents work or background commands run (banner-layout,
-                // waiting-text decisions).
-                var text = ConversationText.Waits(status.Subagents, status.Commands, _localizer)
-                    ?? (status.Subagents.Count > 0 ? _localizer.Get("wsSummary.now.subagent") : null);
-                return status.IsTerminal
-                    ? (BannerState.Running, text ?? _localizer.Get("wsSummary.now.running"), true, null)
-                    : (BannerState.Running,
-                        text ?? (attention.AnswersInFlight > 0 ? _localizer.Format("wsSummary.now.sent", attention.AnswersInFlight) : _localizer.Get("wsSummary.now.working")), false, null);
-            case AttentionRule.Merged:
-                // The PR is merged, as the merge check reports (finished-source decision); its button is 收尾.
-                return (
-                    BannerState.Finished,
-                    _localizer.Format("wsBanner.merged", req.Frontmatter.GetValueOrDefault("base") ?? _localizer.Get("inbox.close.baseUnknown")),
-                    true,
-                    null);
-            case AttentionRule.PrOpen:
-                return (BannerState.Waiting, WorkRowTexts.PrOpen(_localizer, attention.PullRequest!), false, null);
-            case AttentionRule.Paused:
-                return (BannerState.Paused, PausedText(attention.Pause!), true, ("wsSummary.now.showChat", null, ChatFocus.None, null));
-            default:
-                return (BannerState.Idle, _localizer.Get("wsSummary.now.idle"), true, null);
-        }
-    }
-
-    private string PausedText(AgentPause pause) =>
-        pause.Limit is { } limit ? AgentPauseTexts.Limit(_localizer, _time, limit)
-        : _localizer.Get(string.IsNullOrWhiteSpace(pause.Text) ? "wsSummary.now.stoppedSilent" : "wsSummary.now.stoppedSaid");
+        AttentionRule.Working => BannerState.Running,
+        AttentionRule.Merged => BannerState.Finished,
+        AttentionRule.Failed => BannerState.Failed,
+        AttentionRule.Paused => BannerState.Paused,
+        AttentionRule.Idle => BannerState.Idle,
+        _ => BannerState.Waiting,
+    };
 
     // The small state word on the current Progress row (workshop-banner-v1).
     private string? CurrentLineText(BannerState state) => state switch

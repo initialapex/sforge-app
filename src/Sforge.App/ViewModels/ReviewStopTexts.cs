@@ -6,7 +6,7 @@ namespace Sforge.App.ViewModels;
 /// <summary>What a review stop that waits asks for, in the same words on every page; a spec-mid stop names how many low-confidence items it asks about.</summary>
 internal static class ReviewStopTexts
 {
-    /// <summary>The sentence of the detail page's banner.</summary>
+    /// <summary>The sentence of a stop that waits, on its row of the workspace list.</summary>
     public static string Sentence(Localizer localizer, ReviewStop stop, int lowConfidence) => stop.Kind switch
     {
         ReviewStopKind.Mockup => localizer.Format("wsBanner.mockupReview", stop.Version ?? 0),

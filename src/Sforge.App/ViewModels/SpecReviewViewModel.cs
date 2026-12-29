@@ -399,7 +399,7 @@ public sealed partial class SpecReviewViewModel : ObservableObject
 
     internal void RequestScroll(string automationId) => ScrollRequested?.Invoke(this, automationId);
 
-    /// <summary>到規格 of the stop's banner: the first item to check, when there is one.</summary>
+    /// <summary>The first item to check of the stop that waits, when there is one.</summary>
     internal void GoToStop()
     {
         _lowAt = 0;
