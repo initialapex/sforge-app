@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.6.0 (2026-12-29)
+
+### Features
+
+- judge manual cases on their cards (#65)
+- tell in Windows when an agent begins to wait (#66)
+- show enough on the card and after a failure to decide (#67)
+- show enough on a waiting card to decide, with an undo (#68)
+- show what waits as one card, without opening the chat (#69)
+- handle what waits in its row, without leaving the list (#70)
+- keep the workspace list beside the open workspace, and start work from a start page (#71)
+- paste pictures and files, and mark files with @, in one shared message box (#73)
+- show what the lead and every agent do, and open each agent's conversation (#74)
+
+### Fixes
+
+- list uncommitted files before closing deletes them (#63)
+- say truthfully whether something waits for the developer (#64)
+- keep an agent working while it waits for a background command (#72)
+
 ## v0.5.0 (2026-12-23)
 
 ### Breaking changes
