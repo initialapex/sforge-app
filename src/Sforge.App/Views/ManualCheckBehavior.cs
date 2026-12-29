@@ -232,15 +232,18 @@ public static class ManualCheckBehavior
     {
         if (d is TextBox box && e.NewValue is true)
         {
-            // The offsets are still those before the change.
-            box.TextChanged += (_, _) =>
+            // The offsets are still those before the change. A narrower box wraps more lines.
+            box.TextChanged += (_, _) => KeepEnd();
+            box.SizeChanged += (_, _) => KeepEnd();
+            box.IsVisibleChanged += (_, _) => box.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, box.ScrollToEnd);
+
+            void KeepEnd()
             {
                 if (box.VerticalOffset + box.ViewportHeight >= box.ExtentHeight - 1)
                 {
                     box.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, box.ScrollToEnd);
                 }
-            };
-            box.IsVisibleChanged += (_, _) => box.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, box.ScrollToEnd);
+            }
         }
     }
 

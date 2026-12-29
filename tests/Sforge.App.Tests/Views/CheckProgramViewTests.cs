@@ -66,6 +66,44 @@ public sealed class CheckProgramViewTests
     });
 
     [Fact]
+    public void OutputBox_FollowsTheEnd_AlsoInAnotherWidth() => AppResources.Run(() =>
+    {
+        var (h, program, host) = Line(600, AppLocale.TraditionalChinese);
+        var output = string.Join('\n', Enumerable.Range(1, 60).Select(n => $"{n} OrderDesk.Core -> bin\\Release\\net10.0\\OrderDesk.Core.dll"));
+        Look(h, new ProgramLook(false, true, null, output));
+        program.ToggleOutputCommand.Execute(null);
+        ViewHost.Drain();
+        var box = (TextBox)DetailLayout.Element(host, "ChecksProgramOutput");
+        box.ScrollToEnd();
+        Resize(600);
+        Assert.True(IsAtEnd(), "The box does not start at its end.");
+
+        Resize(391);
+        Assert.True(IsAtEnd(), "A narrower box has left the end.");
+
+        Look(h, new ProgramLook(false, true, null, output + "\nmore\nand more"));
+        Resize(391);
+        Assert.True(IsAtEnd(), "The box does not follow a new line.");
+
+        box.ScrollToVerticalOffset(40);
+        Resize(391);
+        Resize(500);
+        Look(h, new ProgramLook(false, true, null, output + "\nmore\nand more\nand more"));
+        Resize(500);
+        Assert.False(IsAtEnd(), "The box left what the developer scrolled to.");
+
+        bool IsAtEnd() => box.ExtentHeight > box.ViewportHeight && box.VerticalOffset + box.ViewportHeight >= box.ExtentHeight - 1;
+
+        void Resize(double width)
+        {
+            host.Measure(new Size(width, 2000));
+            host.Arrange(new Rect(0, 0, width, 2000));
+            host.UpdateLayout();
+            ViewHost.Drain();
+        }
+    });
+
+    [Fact]
     public void Focus_FollowsTheLine_ButStaysOnACard() => Run(
         (b, s) =>
         {
