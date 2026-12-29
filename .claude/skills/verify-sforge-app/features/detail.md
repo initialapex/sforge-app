@@ -221,7 +221,8 @@ in 待決定 (one hub draft) and goes with 送出 review. Its card in 待決定 
 
 | AutomationId | What it is |
 |---|---|
-| `DetailHeader` | The header; what stands between the block and the tab strip has the same id, and scrolls only in a window too small for it |
+| `DetailHeader` | The header at the top of the page |
+| `DetailTopArea` | What stands between the block and the tab strip; it scrolls only in a window too small for it |
 | `DetailTitle`, `DetailRepo`, `DetailId`, `DetailType`, `DetailBranch` | Header texts; the repository in a group only |
 | `DetailShowContent`, `DetailShowChat` | 內容, 對話: the one that shows is filled |
 | `DetailOpenFolder`, `DetailOpenTerminal`, `DetailAbandon` | The header buttons |
