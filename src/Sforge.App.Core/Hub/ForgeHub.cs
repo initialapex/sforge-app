@@ -30,6 +30,7 @@ public static class HubReducer
                 Stops = read.Stops ?? before?.Stops ?? [],
                 StopAnswers = read.StopAnswers ?? before?.StopAnswers ?? [],
                 Handoff = read.Handoff ?? before?.Handoff ?? CheckHandoff.None,
+                RunCommand = read.RunCommand,
             })),
             DetailsFailed failed => SetDetail(state, failed.WorkspaceId, before => new WorkspaceDetail(
                 failed.WorkspaceId, before?.Req, before?.Verify, failed.At, failed.Message)
@@ -37,6 +38,7 @@ public static class HubReducer
                 Stops = before?.Stops ?? [],
                 StopAnswers = before?.StopAnswers ?? [],
                 Handoff = before?.Handoff ?? CheckHandoff.None,
+                RunCommand = before?.RunCommand,
             }),
             ReviewStopsRead read => state.Details.ContainsKey(read.WorkspaceId)
                 ? SetDetail(state, read.WorkspaceId, before => before! with { Stops = read.Stops, StopAnswers = read.StopAnswers })

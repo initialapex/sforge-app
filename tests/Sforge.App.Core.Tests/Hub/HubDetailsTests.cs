@@ -71,6 +71,17 @@ public sealed class HubDetailsTests
     }
 
     [Fact]
+    public void TheRunCommand_FollowsEveryRead_AndStaysWhenOneFails()
+    {
+        _hub.Apply(new DetailsRead("a", Req("g1"), Verify("h1"), T0) { RunCommand = "run" });
+        _hub.Apply(new DetailsFailed("a", "no", T0));
+        Assert.Equal("run", _hub.State.Details["a"].RunCommand);
+
+        _hub.Apply(new DetailsRead("a", null, Verify("h1"), T0));
+        Assert.Null(_hub.State.Details["a"].RunCommand);
+    }
+
+    [Fact]
     [Trait("AC", "hub.details")]
     public void ReadWithoutVerify_KeepsTheVerify()
     {

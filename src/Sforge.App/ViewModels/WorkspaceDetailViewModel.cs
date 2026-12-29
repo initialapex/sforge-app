@@ -644,6 +644,12 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
                 SelectedTab = DetailTab.Checks;
                 if (ManualChecks is { } checks)
                 {
+                    // Not when only the lead has not heard: then nothing is left to judge (launch-trigger decision).
+                    if (rule == AttentionRule.ManualCases)
+                    {
+                        checks.Program.OpenCommand.Execute(null);
+                    }
+
                     FocusCheckRequested?.Invoke(this, checks.FirstOpen);
                 }
 

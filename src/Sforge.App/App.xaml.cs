@@ -555,6 +555,7 @@ public partial class App : Application
         services.AddSingleton<ICheckRecorder, CheckRecorder>();
         services.AddSingleton<ICheckHandoffStore, CheckHandoffStore>();
         services.AddSingleton<ICheckEvidence, CheckEvidence>();
+        services.AddSingleton<IProgramLauncher, ProgramLauncher>();
         services.AddSingleton<ManualCheckDesk>();
         // What waits: the detail page handles it, and the rows of the workspaces say what was begun there (shared-source).
         services.AddSingleton(sp => new WaitDesk(

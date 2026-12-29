@@ -72,6 +72,7 @@ public sealed partial class ManualChecksViewModel : ObservableObject
         _desk = desk;
         _home = home;
         WorkspaceId = workspaceId;
+        Program = new CheckProgramViewModel(this);
         Update();
     }
 
@@ -84,7 +85,10 @@ public sealed partial class ManualChecksViewModel : ObservableObject
     /// <summary>The manual cases in req order.</summary>
     public IReadOnlyList<ManualCheckCardViewModel> Cards => _cards;
 
-    /// <summary>The first card to judge, for 前往驗收; null when none is left.</summary>
+    /// <summary>The program to check, above the cards.</summary>
+    public CheckProgramViewModel Program { get; }
+
+    /// <summary>The first card to judge, for 開始驗收 or 前往驗收; null when none is left.</summary>
     public ManualCheckCardViewModel? FirstOpen => _cards.FirstOrDefault(c => !c.IsDecided);
 
     /// <summary>The version that HEAD has now, as far as the app knows; null before it was read.</summary>
@@ -104,6 +108,11 @@ public sealed partial class ManualChecksViewModel : ObservableObject
         _oldCliVersion is { } version ? _desk.Localizer.Format("manualCheck.tooOld.version", version) : Text("manualCheck.tooOld.text");
 
     internal ManualCheckDesk Desk => _desk;
+
+    internal string? Worktree => _worktree;
+
+    /// <summary>The command that opens the program to check; null when the project has none.</summary>
+    internal string? RunCommand => Detail?.RunCommand;
 
     public CheckHandoffState HandoffState =>
         _cards.Any(c => !c.IsDecided) || _cards.Count == 0 || Head is null ? CheckHandoffState.Open
@@ -319,6 +328,7 @@ public sealed partial class ManualChecksViewModel : ObservableObject
             Collections.Sync(_cards, cards);
         }
 
+        Program.Follow();
         ShowHandoff();
         if (_hasNews && !_isSending && HandoffState != CheckHandoffState.Open)
         {
