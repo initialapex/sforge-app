@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.7.0 (2026-12-30)
+
+### Features
+
+- stop idle claudes and resume them on the next message (#79)
+- open the program to check with 開始驗收 (#81)
+- draw the figures 15 times a second (#82)
+
+### Fixes
+
+- ask before running beside an app older than 0.6.0 (#76)
+- survive a far reset, end a woken agent's row, open the visitor that waits (#78)
+
+### Performance
+
+- lower the cost of the app's background reads (#77)
+- run claude and its builds below normal priority (#80)
+
+### Other changes
+
+- delete the old status banner's data and the steps under an Agent row (#75)
+
 ## v0.6.0 (2026-12-29)
 
 ### Features
