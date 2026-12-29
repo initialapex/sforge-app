@@ -61,6 +61,28 @@ public sealed class VisitingChatDetailTests
         Assert.Equal("w2", panel.WorkspaceId);
     }
 
+    // The workspace has a conversation of its own, which is idle: what waits is the other one.
+    [Fact]
+    [Trait("AC", "stage.go-visitor-beside-own")]
+    public void AVisitingChatThatWaits_IsOpenedByTheButton_AlsoBesideAnOwnConversation()
+    {
+        Visit(AgentActivity.Waiting);
+        _h.Hub.Apply(new AgentSessionOpened(Own, "w1", "w1-lead", Now));
+        var right = new RightSide();
+        using var theme = new ThemeService(new FakeWindowsThemeSource(appsUseLightTheme: true), new NullThemeApplier());
+        var panel = PanelOf(theme, right);
+        var page = _h.Create(chat: panel);
+        page.Open("w1");
+        var stage = _h.Stage(page, panel);
+
+        Assert.Equal(("需要你", "app 的另一個對話在這個工作區等你回覆", "前往處理"), stage.Says);
+        stage.Go();
+
+        // The right side stays with the visited workspace.
+        Assert.Equal("w2", panel.WorkspaceId);
+        Assert.Equal((RightSideKind.Chat, "w1"), (right.Kind, right.Address?.WorkspaceId));
+    }
+
     [Fact]
     [Trait("AC", "detail.last-line-opens")]
     public void TheLastLineOfAVisitingChat_OpensThatChat()
@@ -74,8 +96,8 @@ public sealed class VisitingChatDetailTests
         Assert.Empty(_chat.Shown);
     }
 
-    private ChatPanelViewModel PanelOf(ThemeService theme) =>
-        new(theme, new Localizer(AppLocale.TraditionalChinese), _h.Hub, new FakeConversations(), _h.Sessions, new FakeLinkOpener(), _h.Time);
+    private ChatPanelViewModel PanelOf(ThemeService theme, RightSide? right = null) =>
+        new(theme, new Localizer(AppLocale.TraditionalChinese), _h.Hub, new FakeConversations(), _h.Sessions, new FakeLinkOpener(), _h.Time, right: right);
 
     // 對話 opens the visiting chat; 啟動 lead must still lead to where this workspace's own lead starts.
     [Fact]
