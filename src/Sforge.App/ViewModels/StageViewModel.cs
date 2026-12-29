@@ -17,7 +17,7 @@ public enum FigureLook
 {
     None = 0,
 
-    /// <summary>It does its work, 8 frames a second.</summary>
+    /// <summary>It does its work.</summary>
     Work = 1,
 
     /// <summary>It sits beside a terminal until its background command ends.</summary>

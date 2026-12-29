@@ -63,7 +63,7 @@ meeting thread. Without the app's lead an idle terminal lead stands there, else 
   stage, at most 35 % of the height: those at work, then "沒有在執行 N 個", newest first. A row has the name, task, source, state (失敗, 完成,
   已停止, 你停止了, …), the result and the time. The result is the first line of its last text that is no heading. In a narrow window
   the result gives way first, then the task, with …; the row's tooltip has all of the task. Another workspace closes it.
-- The figures move 8 times a second, and not at all while the stage is folded or out of sight, the window is minimized,
+- The figures move 15 times a second, and not at all while the stage is folded or out of sight, the window is minimized,
   Windows animation effects are off, or no figure works.
 - The one whose conversation shows is underlined (UIA ItemStatus 目前顯示).
 - Keys: the stage and the list are one Tab stop each; Left / Right, Home and End move, Enter is a click. A screen reader hears the
