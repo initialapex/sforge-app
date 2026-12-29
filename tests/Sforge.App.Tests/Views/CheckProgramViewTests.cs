@@ -15,45 +15,42 @@ public sealed class CheckProgramViewTests
     private static readonly ProgramLook Building = new(false, true, null, "Restoring\nBuilding App");
     private static readonly ProgramLook Open = new(true, true, null, "Building App");
 
-    // 238 is a card beside an open chat in the smallest window (800), 420 without it.
+    // 391 is the line in the smallest window (800); from 238, a card beside an open chat, so that no wrap in between is missed.
     [Theory]
-    [InlineData(238, AppLocale.TraditionalChinese)]
-    [InlineData(420, AppLocale.TraditionalChinese)]
-    [InlineData(420, AppLocale.English)]
-    [InlineData(900, AppLocale.TraditionalChinese)]
-    public void ProgramThatHasOpened_LeavesTheCardsWhereTheyAre(double width, AppLocale locale) => AppResources.Run(() =>
+    [InlineData(AppLocale.TraditionalChinese)]
+    [InlineData(AppLocale.English)]
+    public void ProgramThatOpens_LeavesTheCardsWhereTheyAre_AtEveryWidth(AppLocale locale) => AppResources.Run(() =>
     {
-        var h = new ChecksHarness("m1") { RunCommand = "run" }.Listed();
-        var desk = new ManualCheckDesk(
-            h.H.Hub, h.H.Details, h.Recorder, h.Handoffs, h.Evidence, h.Conversations, new RecordingFileOpener(), h.H.Folders, h.Clipboard,
-            new Localizer(locale), h.H.Time, h.Programs);
-        var program = desk.For(null, ChecksHarness.Id).Program;
-        program.OpenCommand.Execute(null);
-        var host = ManualCheckButtonRowsTests.Host(program, "CheckProgram", width);
-        var silent = Height();
-        Look(Building);
-        var opening = Height();
-        Look(Open);
-
-        Assert.Equal(CheckProgramState.Running, program.State);
-        Assert.Equal(opening, Height(), 0.5);
-        if (width >= 420)
+        var moved = new List<string>();
+        foreach (var width in Enumerable.Range(0, 60).Select(n => 238 + (n * 4)).Append(391).Append(900))
         {
-            Assert.Equal(silent, opening, 0.5);
+            var (h, program, host) = Line(width, locale);
+            List<double> heights = [Height(host)];
+            Look(h, Building);
+            heights.Add(Height(host));
+            h.H.Time.Advance(TimeSpan.FromSeconds(100));
+            heights.Add(Height(host));
+            Look(h, Open);
+            heights.Add(Height(host));
+
+            Assert.Equal(CheckProgramState.Running, program.State);
+            if (heights.Max() - heights.Min() > 0.5)
+            {
+                moved.Add($"{width}: {string.Join(", ", heights)}");
+            }
         }
 
-        void Look(ProgramLook look)
-        {
-            h.Programs.Runs[0].Now = look;
-            h.H.Time.Advance(TimeSpan.FromSeconds(2));
-        }
+        Assert.Empty(moved);
+    });
 
-        double Height()
-        {
-            ViewHost.Drain();
-            host.UpdateLayout();
-            return DetailLayout.Bounds(DetailLayout.Element(host, "ChecksProgram"), host).Height;
-        }
+    [Fact]
+    public void InTheSmallestWindow_TheButtonsStandBesideTheText() => AppResources.Run(() =>
+    {
+        var (h, _, host) = Line(391, AppLocale.TraditionalChinese);
+        Look(h, Building);
+        Look(h, Open);
+
+        Assert.Equal(64, Height(host), 1.0);
     });
 
     [Fact]
@@ -79,6 +76,31 @@ public sealed class CheckProgramViewTests
             Assert.Equal("$ run\nno such file", ((TextBox)b["ChecksProgramOutput"]).Text);
         },
         new BenchWork(Id, "verify") { Cases = Cases, Verify = Verified(Cases), RunCommand = "run" });
+
+    private static (ChecksHarness Checks, CheckProgramViewModel Program, Grid Host) Line(double width, AppLocale locale)
+    {
+        var h = new ChecksHarness("m1") { RunCommand = "run" }.Listed();
+        var desk = new ManualCheckDesk(
+            h.H.Hub, h.H.Details, h.Recorder, h.Handoffs, h.Evidence, h.Conversations, new RecordingFileOpener(), h.H.Folders, h.Clipboard,
+            new Localizer(locale), h.H.Time, h.Programs);
+        var program = desk.For(null, ChecksHarness.Id).Program;
+        program.OpenCommand.Execute(null);
+        return (h, program, ManualCheckButtonRowsTests.Host(program, "CheckProgram", width));
+    }
+
+    private static void Look(ChecksHarness h, ProgramLook look)
+    {
+        h.Programs.Runs[0].Now = look;
+        h.H.Time.Advance(TimeSpan.FromSeconds(2));
+    }
+
+    private static double Height(Grid host)
+    {
+        ViewHost.Drain();
+        host.UpdateLayout();
+        // What it wants, without its margin: the host is higher and stretches it.
+        return DetailLayout.Element(host, "ChecksProgram").DesiredSize.Height - 12;
+    }
 
     private static void Look(AppBench b, ProgramLook look)
     {

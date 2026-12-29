@@ -443,7 +443,8 @@
     </DataTemplate>
 
     <!-- The program to check, above the cards (mockup decision). Opening and running are equally high, so that the cards do not
-         move under the pointer when the program has opened. -->
+         move under the pointer when the program has opened: while it opens, the hidden text and buttons of the open program keep
+         their room; once it is open, HoldsHeight keeps the room that opening took. -->
     <DataTemplate x:Key="CheckProgram" DataType="{x:Type vm:CheckProgramViewModel}">
         <GroupBox Style="{StaticResource ManualCheck.Part}" Margin="0,0,0,12" views:ManualCheckBehavior.ProgramState="{Binding State}"
                   AutomationProperties.AutomationId="ChecksProgram" AutomationProperties.Name="{Binding Text}"
@@ -474,7 +475,28 @@
                     </Style>
                 </Border.Style>
                 <StackPanel>
-                    <views:TextAndActionsPanel MinTextWidth="180"
+                    <Grid>
+                    <views:TextAndActionsPanel MinTextWidth="170">
+                        <views:TextAndActionsPanel.Style>
+                            <Style TargetType="views:TextAndActionsPanel">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding State}" Value="{x:Static vm:CheckProgramState.Opening}">
+                                        <Setter Property="Visibility" Value="Hidden" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </views:TextAndActionsPanel.Style>
+                        <StackPanel Margin="26,0,0,0">
+                            <TextBlock Style="{StaticResource ManualCheck.Text}" Padding="0,4" Text="{Binding OpenedText}" />
+                            <TextBlock Style="{StaticResource ManualCheck.Label}" LineHeight="17" LineStackingStrategy="BlockLineHeight" Text="{Binding OpenedVersionText}" />
+                        </StackPanel>
+                        <views:ActionsWrapPanel Style="{StaticResource ManualCheck.Actions}" Margin="-8,-4,0,-4">
+                            <Button Style="{StaticResource ManualCheck.Action}" Padding="12,0" Content="{Binding ReopenText}" />
+                            <Button Style="{StaticResource ManualCheck.Action}" Padding="12,0" Content="{Binding SwitchText}" />
+                        </views:ActionsWrapPanel>
+                    </views:TextAndActionsPanel>
+                    <views:TextAndActionsPanel MinTextWidth="170"
                                                HoldsHeight="{Binding State, Mode=OneWay, Converter={StaticResource ManualCheck.IsState}, ConverterParameter={x:Static vm:CheckProgramState.Running}}">
                         <DockPanel VerticalAlignment="Center">
                             <Grid Width="18" Margin="0,1,8,0" VerticalAlignment="Top">
@@ -549,13 +571,25 @@
                                             </Style>
                                         </TextBlock.Style>
                                     </TextBlock>
-                                    <TextBlock Style="{StaticResource ManualCheck.Label}" Margin="6,0,0,0" VerticalAlignment="Center" Text="{Binding TimeText}"
-                                               Visibility="{Binding TimeText, Converter={StaticResource PresenceToVisibilityConverter}}"
-                                               AutomationProperties.AutomationId="ChecksProgramTime" />
+                                    <Grid Margin="6,0,0,0" VerticalAlignment="Center" Visibility="{Binding TimeText, Converter={StaticResource PresenceToVisibilityConverter}}">
+                                        <!-- Another digit must not wrap what stands beside it. -->
+                                        <TextBlock Style="{StaticResource ManualCheck.Label}" Visibility="Hidden" Text="{Binding LongTimeText}" />
+                                        <TextBlock Style="{StaticResource ManualCheck.Label}" Text="{Binding TimeText}" AutomationProperties.AutomationId="ChecksProgramTime" />
+                                    </Grid>
                                     <StackPanel VerticalAlignment="Center" Visibility="{Binding State, Converter={StaticResource ManualCheck.IsState}, ConverterParameter={x:Static vm:CheckProgramState.Opening}}">
-                                        <Button Style="{StaticResource ManualCheck.Link}" Margin="0" Content="{Binding ToggleText}" Command="{Binding ToggleOutputCommand}"
-                                                Visibility="{Binding Output, Converter={StaticResource PresenceToVisibilityConverter}}"
-                                                AutomationProperties.AutomationId="ChecksProgramOutputToggle" />
+                                        <Button Margin="0" Content="{Binding ToggleText}" Command="{Binding ToggleOutputCommand}"
+                                                AutomationProperties.AutomationId="ChecksProgramOutputToggle">
+                                            <Button.Style>
+                                                <!-- Its room is there before the first output, which would move the cards. -->
+                                                <Style TargetType="Button" BasedOn="{StaticResource ManualCheck.Link}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Output}" Value="{x:Null}">
+                                                            <Setter Property="Visibility" Value="Hidden" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+                                        </Button>
                                     </StackPanel>
                                 </WrapPanel>
                                 <TextBlock Style="{StaticResource App.Mono}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Text="{Binding Command}" ToolTip="{Binding Command}"
@@ -602,15 +636,15 @@
                             </StackPanel>
                         </DockPanel>
                         <!-- In the order they stand on the screen, which differs between the states: 關閉並重開 and 切到程式 are here twice. -->
-                        <views:ActionsWrapPanel Style="{StaticResource ManualCheck.Actions}">
+                        <views:ActionsWrapPanel Style="{StaticResource ManualCheck.Actions}" Margin="-8,-4,0,-4">
                             <Button Style="{StaticResource ManualCheck.Action}" Content="{Binding OpenText}" Command="{Binding OpenCommand}"
                                     Visibility="{Binding CanOpen, Converter={StaticResource BooleanToVisibilityConverter}}" AutomationProperties.AutomationId="ChecksProgramOpen" />
                             <Button Style="{StaticResource ManualCheck.Action}" Content="{Binding CancelText}" Command="{Binding CancelCommand}"
                                     Visibility="{Binding CanCancel, Converter={StaticResource BooleanToVisibilityConverter}}" AutomationProperties.AutomationId="ChecksProgramCancel" />
-                            <Button Style="{StaticResource ManualCheck.Action}" Content="{Binding ReopenText}" Command="{Binding ReopenCommand}"
+                            <Button Style="{StaticResource ManualCheck.Action}" Padding="12,0" Content="{Binding ReopenText}" Command="{Binding ReopenCommand}"
                                     Visibility="{Binding State, Converter={StaticResource ManualCheck.IsState}, ConverterParameter={x:Static vm:CheckProgramState.Running}}"
                                     AutomationProperties.AutomationId="ChecksProgramReopen" />
-                            <Button Style="{StaticResource ManualCheck.Action}" Content="{Binding SwitchText}" Command="{Binding SwitchCommand}"
+                            <Button Style="{StaticResource ManualCheck.Action}" Padding="12,0" Content="{Binding SwitchText}" Command="{Binding SwitchCommand}"
                                     Visibility="{Binding CanSwitch, Converter={StaticResource BooleanToVisibilityConverter}}" AutomationProperties.AutomationId="ChecksProgramSwitch" />
                             <Button Style="{StaticResource ManualCheck.PrimaryAction}" Content="{Binding SwitchText}" Command="{Binding SwitchCommand}"
                                     Visibility="{Binding State, Converter={StaticResource ManualCheck.IsState}, ConverterParameter={x:Static vm:CheckProgramState.NotClosing}}"
@@ -622,6 +656,7 @@
                                     Visibility="{Binding HasFailed, Converter={StaticResource BooleanToVisibilityConverter}}" AutomationProperties.AutomationId="ChecksProgramRetry" />
                         </views:ActionsWrapPanel>
                     </views:TextAndActionsPanel>
+                    </Grid>
                     <StackPanel Visibility="{Binding Output, Converter={StaticResource PresenceToVisibilityConverter}}">
                         <TextBox Style="{StaticResource App.CommandBox}" Margin="0,6,0,4" MaxHeight="170" VerticalScrollBarVisibility="Auto" views:ManualCheckBehavior.KeepsEnd="True"
                                  Text="{Binding Output, Mode=OneWay}" Visibility="{Binding IsOutputOpen, Converter={StaticResource BooleanToVisibilityConverter}}"

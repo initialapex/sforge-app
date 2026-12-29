@@ -47,8 +47,9 @@ public sealed partial class CheckProgramViewModel : ObservableObject
 
     // The state first: the view then still knows which button had the focus.
     private static readonly string[] Properties =
-        [nameof(State), nameof(IsShown), nameof(Text), nameof(Detail), nameof(Command), nameof(TimeText), nameof(VersionText), nameof(LastLine),
-        nameof(Output), nameof(CanOpen), nameof(CanCancel), nameof(CanSwitch), nameof(HasFailed), nameof(CancelText), nameof(RetryText)];
+        [nameof(State), nameof(IsShown), nameof(Text), nameof(Detail), nameof(Command), nameof(TimeText), nameof(VersionText), nameof(OpenedVersionText),
+        nameof(LastLine), nameof(Output), nameof(CanOpen), nameof(CanCancel), nameof(CanSwitch), nameof(HasFailed), nameof(CancelText),
+        nameof(RetryText)];
 
     private readonly ManualChecksViewModel _checks;
     private readonly ManualCheckDesk _desk;
@@ -103,14 +104,23 @@ public sealed partial class CheckProgramViewModel : ObservableObject
     /// <summary>ChecksProgramTime while it opens; null otherwise.</summary>
     public string? TimeText => State == CheckProgramState.Opening ? F("checkProgram.time", (int)(Now - _run!.At).TotalSeconds) : null;
 
+    /// <summary>A time of three digits: the line keeps its room.</summary>
+    public string LongTimeText => F("checkProgram.time", 100);
+
     /// <summary>ChecksProgramVersion; null when nothing was opened.</summary>
     public string? VersionText => State switch
     {
-        CheckProgramState.Running => F("checkProgram.version.running", Short(_run!.Commit), Clock),
+        CheckProgramState.Running => OpenedVersionText,
         CheckProgramState.Done => F("checkProgram.version.done", Short(_run!.Commit), Clock),
         CheckProgramState.Outdated => F("checkProgram.version.outdated", Short(_run!.Commit), Short(_checks.Head)),
         _ => null,
     };
+
+    /// <summary>ChecksProgramText once the program is open: the line keeps its room while it opens.</summary>
+    public string OpenedText => T("checkProgram.running");
+
+    /// <summary>ChecksProgramVersion once the program is open; null before the first run.</summary>
+    public string? OpenedVersionText => _run is { } run ? F("checkProgram.version.running", Short(run.Commit), Clock) : null;
 
     /// <summary>ChecksProgramLastLine; null when the state shows none.</summary>
     public string? LastLine => State switch
