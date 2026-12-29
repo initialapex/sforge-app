@@ -368,7 +368,11 @@ public sealed partial class StageViewModel : ObservableObject
                 await ContinueAsync().ConfigureAwait(true);
                 break;
             case AttentionRule.VisitorWait:
-                ShowConversationOf(AgentStage.LeadId);
+                if (_address?.WorkspaceId is { } visited && shown.VisitorId is { } visitor)
+                {
+                    _chat.ShowVisitor(visited, visitor);
+                }
+
                 break;
             default:
                 if (!IsDetailShown && _address?.WorkspaceId is { } id)
