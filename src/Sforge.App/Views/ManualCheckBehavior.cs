@@ -176,16 +176,51 @@ public static class ManualCheckBehavior
     // The state is the first property the line raises, as with a card.
     private static void OnProgramStateChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is UIElement { IsKeyboardFocusWithin: true } line && Keyboard.FocusedElement is UIElement focused)
+        if (d is UIElement line && FocusedIn(line) is { } focused)
         {
             line.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
             {
-                if (!focused.IsVisible)
+                if (focused.IsVisible)
+                {
+                    return;
+                }
+
+                if (Window.GetWindow(line) is { IsActive: false } window)
+                {
+                    FocusWhenBack(window, line);
+                }
+                else
                 {
                     LastButton(line)?.Focus();
                 }
             });
         }
+    }
+
+    // Focus() now could take the focus from the window in front. Back in the app, WPF finds the button gone and leaves the focus
+    // on the window.
+    private static void FocusWhenBack(Window window, UIElement line)
+    {
+        window.Activated += OnBack;
+
+        void OnBack(object? sender, EventArgs e)
+        {
+            window.Activated -= OnBack;
+            line.Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+            {
+                if (TitleFocus.HasFallenFrom(line))
+                {
+                    LastButton(line)?.Focus();
+                }
+            });
+        }
+    }
+
+    // The program opens in front of the app: the keyboard focus is gone then, and only the window knows where it was.
+    private static UIElement? FocusedIn(UIElement line)
+    {
+        var focused = Window.GetWindow(line) is { IsActive: false } window ? FocusManager.GetFocusedElement(window) : Keyboard.FocusedElement;
+        return focused is UIElement element && line.IsAncestorOf(element) ? element : null;
     }
 
     private static Button? LastButton(DependencyObject root) =>

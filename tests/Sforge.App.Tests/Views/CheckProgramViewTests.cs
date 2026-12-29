@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using Sforge.App.Core.Checks;
 using Sforge.App.Core.Localization;
@@ -79,6 +80,39 @@ public sealed class CheckProgramViewTests
         },
         new BenchWork(Id, "verify") { Cases = Cases, Verify = Verified(Cases), RunCommand = "run" });
 
+    // The program opens while the developer looks at another window, or takes it from them.
+    [Fact]
+    public void Focus_IsOnTheLastButton_AfterTheProgramHasOpenedInFront() => Run(
+        (b, s) =>
+        {
+            s.EndTurn();
+            b.Click("status-go");
+            b["ChecksProgramCancel"].Focus();
+            var window = Window.GetWindow(b["ChecksProgram"])!;
+            InFront(() =>
+            {
+                Look(b, Open);
+                Assert.False(window.IsKeyboardFocusWithin);
+            });
+
+            window.Activate();
+            ViewHost.Drain();
+            Assert.Equal("ChecksProgramSwitch", ViewHost.Focused);
+
+            var card = b["Check-box.paste"];
+            card.Focus();
+            InFront(() =>
+            {
+                b.Programs.Runs[^1].Now = new ProgramLook(false, false, 1, "crash");
+                b.Pass(TimeSpan.FromSeconds(1));
+                Assert.Equal("程式意外結束", b.Text("ChecksProgramText"));
+            });
+            window.Activate();
+            ViewHost.Drain();
+            Assert.Same(card, Keyboard.FocusedElement);
+        },
+        new BenchWork(Id, "verify") { Cases = Cases, Verify = Verified(Cases), RunCommand = "run" });
+
     [Theory]
     [InlineData(1280, 800)]
     [InlineData(1280, 560)]
@@ -139,6 +173,16 @@ public sealed class CheckProgramViewTests
         }
 
         return (ScrollViewer)element;
+    }
+
+    // Another window has the focus meanwhile.
+    private static void InFront(Action act)
+    {
+        var box = new TextBox();
+        using var other = new ViewHost(box, 100, 100);
+        box.Focus();
+        ViewHost.Drain();
+        act();
     }
 
     private static (ChecksHarness Checks, CheckProgramViewModel Program, Grid Host) Line(double width, AppLocale locale)
