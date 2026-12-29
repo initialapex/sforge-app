@@ -85,8 +85,8 @@ public sealed class InteractiveProcessStarter : IInteractiveProcessStarter
             throw e as InvalidOperationException ?? new InvalidOperationException($"{request.FileName} could not be started: {e.Message}", e);
         }
 
-        // Right after the start, before claude starts its tools and builds: they inherit it. A program that stays at
-        // normal priority works all the same.
+        // Right after the start, before claude starts its tools and builds: the limit holds for what it starts later. A
+        // program that stays at normal priority works all the same.
         _ = ProcessPriority.TryLower(process);
         return new StartedProcess(process);
     }
