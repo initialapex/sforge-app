@@ -338,7 +338,6 @@ public static class Strings
 
         ("inbox.failed.title",   "執行失敗",                           "Run failed"),
         ("inbox.failed.detail",  "agent 的工作階段意外結束（exit code {0}）。", "The agent's session ended unexpectedly (exit code {0})."),
-        ("inbox.failed.log",     "看記錄",                             "Show log"),
         ("inbox.failed.dismiss", "不用處理",                           "Dismiss"),
         // failure-last-line: never that the line is the cause. The kept length is ClaudeSession.StdErrTailLength.
         ("failure.exitCode",     "exit code {0}",                      "exit code {0}"),
@@ -538,7 +537,7 @@ public static class Strings
         ("detail.abandon.confirm", "放棄工作區",                       "Abandon workspace"),
         ("detail.abandon.done",  "已放棄 {0}",                         "Abandoned {0}"),
 
-        // Workspace detail: status banner (running, waiting and idle use workspaces.state.*)
+        // Workspace detail: the state word of the current Progress row (waiting and paused use workspaces.state.*)
         ("wsBanner.state.finished", "已完成",                          "Finished"),
         ("wsBanner.state.failed", "失敗",                              "Failed"),
         ("wsBanner.merged", "PR 已合併進 {0}", "PR merged into {0}"),
@@ -547,18 +546,12 @@ public static class Strings
         ("wsSummary.now.terminalWaiting", "agent 在終端機等你回覆，請回到終端機", "The agent is waiting for your reply in its terminal. Go back to the terminal."),
         ("wsSummary.now.visitorWaiting", "app 的另一個對話在這個工作區等你回覆", "Another chat of the app is waiting for your reply in this workspace"),
         ("wsSummary.now.open",   "等你決定 {0} 項",                    "{0} question waits for your decision|{0} questions wait for your decision"),
-        ("wsSummary.now.goToSpec", "到規格",                           "Go to Spec"),
-        ("wsSummary.now.manual", "等你手動檢查 {0} 個 case",           "{0} case waits for your check|{0} cases wait for your check"),
-        ("wsSummary.now.startChecks", "開始驗收",                      "Start checking"),
         ("wsSummary.now.undelivered", "驗收都記下來了，但 lead 還沒收到", "The checks are recorded, but the lead has not heard of it"),
-        ("wsSummary.now.goToChecks", "到驗收",                         "Go to Checks"),
         ("wsSummary.now.running", "agent 正在工作（終端機）",          "The agent is working (terminal)"),
-        ("wsSummary.now.idle",   "agent 閒置中，沒有等你的事",         "The agent is idle; nothing waits for you"),
         ("wsSummary.now.permission", "agent 等你允許：{0}",                "The agent waits for your permission: {0}"),
         ("wsSummary.now.question", "agent 等你回答 {0} 個問題：{1}",       "The agent waits for your answer to {0} question: {1}|The agent waits for your answers to {0} questions: {1}"),
         ("lastLine.text",        "lead：{0}",                           "lead: {0}"),
         ("lastLine.age",         "· {0} ›",                            "· {0} ›"),
-        ("wsBanner.stall",       "{0} 分鐘沒有動靜",                   "No activity for {0} min"),
         ("prWait.detail",        "合併後 app 會自己看到，接著就能收尾。用 squash 合併時看不出來，請按「已合併」的按鈕。", "The app sees the merge by itself, then you can close. It cannot see a squash merge: press the Merged button."),
         ("prWait.unknown",       "停在 PR 階段，app 還沒看到合併",     "In the PR phase; the app has not seen a merge"),
         ("prWait.tellLead",      "已合併，請 lead 收尾",               "Merged, ask the lead to close"),
@@ -566,9 +559,6 @@ public static class Strings
         ("prWait.message",       "{0} 已經合併了：{1}\n請先確認它真的合併了，再收尾這個工作區。如果還沒合併，先不要收尾，告訴我原因。", "{0} is merged: {1}\nCheck that it really is, then close this workspace. If it is not merged, close nothing and tell me why."),
         ("wsSummary.now.prOpen", "{0} 已開好，還沒合併",                "{0} is open, not merged yet"),
         ("wsSummary.now.stopped", "agent 停下來了",                    "The agent stopped"),
-        ("wsSummary.now.stoppedSaid", "agent 停下來了，最後說：",       "The agent stopped. It last said:"),
-        ("wsSummary.now.stoppedSilent", "agent 停下來了，沒有留下文字", "The agent stopped without a message"),
-        ("wsSummary.now.sent",   "已送出 {0} 個答案，agent 正在工作",  "{0} answer sent; the agent is working|{0} answers sent; the agent is working"),
         ("wsSummary.now.sentMore", "另 {0} 個答案已送出",              "{0} more answer sent|{0} more answers sent"),
         ("wsSummary.now.notTaken", "agent 還沒收下你的答案",           "The agent has not taken your answers"),
         ("wsSummary.now.answerLine", "{0}：{1}",                       "{0}: {1}"),
@@ -588,10 +578,6 @@ public static class Strings
         ("limit.other.over",     "用量上限已在 {0} 重置，可以繼續",    "The usage limit reset {0}; you can continue"),
         ("limit.today",          "{0}",                                "at {0}"),
         ("limit.day",            "{0}（週{1}）{2}",                    "{1} {0} {2}"),
-        ("wsSummary.now.working", "agent 正在工作",                     "The agent is working"),
-        ("wsSummary.now.subagent", "subagent 正在工作",                 "A subagent is working"),
-        ("wsSummary.now.failed", "agent 意外結束了，等你處理",          "The agent ended unexpectedly and waits for you"),
-        ("wsSummary.now.showChat", "看對話",                             "Show the chat"),
         ("wsSummary.goal",       "目標",                               "Goal"),
         ("wsSummary.progress.running", "進行中",                       "In progress"),
         ("wsSummary.progress.idle", "暫停",                            "Paused"),
@@ -1312,7 +1298,6 @@ public static class Strings
         ("sketch.selection.stroke", "筆畫 · Delete 刪除", "Stroke · Delete removes it"),
         ("sketch.canvas", "草圖畫布", "Sketch canvas"),
         ("wsBanner.mockupReview", "等你審查 mockup v{0}", "Mockup v{0} waits for your review"),
-        ("wsBanner.showMockup", "看 mockup", "Show the mockup"),
 
         // The spec review stop and the low-confidence marks of the 規格 tab (mockup spec-review-v3).
         ("wsBanner.specFinal", "等你審查規格，準備定稿", "The spec waits for your final review"),
@@ -1417,6 +1402,7 @@ public static class Strings
         ("stage.go.handle",      "前往處理",                            "Handle it"),
         ("stage.go.review",      "前往審查",                            "Review"),
         ("stage.go.check",       "前往驗收",                            "Check"),
+        ("stage.go.startChecks", "開始驗收",                            "Start checking"),
         ("stage.go.why",         "看原因",                              "Show why"),
         ("stage.go.continue",    "繼續",                                "Continue"),
         ("stage.lead.goesOn",    "lead 接著處理中",                     "the lead is at it"),

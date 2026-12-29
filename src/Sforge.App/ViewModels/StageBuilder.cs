@@ -185,7 +185,7 @@ internal sealed class StageBuilder(
         AttentionRule.VisitorWait => Need(T("wsSummary.now.visitorWaiting"), "stage.go.handle"),
         AttentionRule.TerminalWait => Need(T("wsSummary.now.terminalWaiting"), null),
         AttentionRule.Open => Need(F("stage.need.open", attention.UnlockedOpen), "stage.go.answer"),
-        AttentionRule.ManualCases => Need(F("stage.need.manual", attention.ManualCases), _detail?.RunCommand is null ? "stage.go.check" : "wsSummary.now.startChecks"),
+        AttentionRule.ManualCases => Need(F("stage.need.manual", attention.ManualCases), _detail?.RunCommand is null ? "stage.go.check" : "stage.go.startChecks"),
         AttentionRule.ChecksUndelivered => Need(T("wsSummary.now.undelivered"), "stage.go.check"),
         AttentionRule.PrOpen => Need(WorkRowTexts.PrOpen(localizer, attention.PullRequest!), null),
         AttentionRule.Merged => new(

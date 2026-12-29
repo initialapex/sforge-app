@@ -38,9 +38,6 @@ public sealed record AgentMessage(int Id, DateTimeOffset At, string Text, bool I
 public sealed record ToolCallEntry(int Id, DateTimeOffset At, string ToolUseId, string Name, string? Argument, ToolCallState State, string? Output)
     : TranscriptEntry(Id, At)
 {
-    /// <summary>What the subagent this Agent call started did, in order (fold-shape decision); empty for other tools.</summary>
-    public ImmutableList<SubagentStep> Steps { get; init; } = [];
-
     /// <summary>
     /// True for a call that launched a background subagent or command: it runs until that ends, also across the lead's
     /// turn end (row-state, lead-command-row decisions).
@@ -50,13 +47,6 @@ public sealed record ToolCallEntry(int Id, DateTimeOffset At, string ToolUseId, 
     /// <summary>True when the result had more lines than <see cref="Output"/> keeps.</summary>
     public bool IsOutputCut { get; init; }
 }
-
-/// <summary>
-/// One step of a subagent under its Agent call (fold-shape decision): a tool call has <see cref="ToolUseId"/>,
-/// <see cref="Name"/>, <see cref="Argument"/> and <see cref="State"/> and no <see cref="Text"/>; a text has only
-/// <see cref="Text"/>.
-/// </summary>
-public sealed record SubagentStep(string? ToolUseId, string? Name, string? Argument, ToolCallState? State, string? Text);
 
 /// <summary>A permission prompt and, once it is over, its outcome; <see cref="Reason"/> is the developer's reason of a denial.</summary>
 public sealed record PermissionEntry(int Id, DateTimeOffset At, PermissionAsked Ask, PermissionOutcome Outcome, string? Reason)
@@ -453,7 +443,12 @@ public static class TranscriptReducer
         // What a subagent does is in its own conversation, never in the lead's (agent-transcripts decision).
         if (ParentOf(e) is { } parent)
         {
-            edit.UpdateSteps(parent, steps => NextSteps(steps, e));
+            // The row of its call shows what it said last, so it changed too.
+            if (e is not UserText)
+            {
+                edit.Update<ToolCallEntry>(t => t.ToolUseId == parent, t => t with { });
+            }
+
             edit.InRun(parent, run => Say(run, e, at));
         }
         else
@@ -662,24 +657,6 @@ public static class TranscriptReducer
         _ => null,
     };
 
-    // The steps after one event of the subagent; the same list when the event changes none (a result of an unknown call).
-    private static ImmutableList<SubagentStep> NextSteps(ImmutableList<SubagentStep> steps, ChatEvent e)
-    {
-        switch (e)
-        {
-            case ToolCalled called:
-                return steps.Add(new SubagentStep(
-                    called.ToolUseId, called.ToolName, MainArgument(called.ToolName, called.Input), ToolCallState.Running, null));
-            case ToolResult result:
-                var at = steps.FindLastIndex(s => s.ToolUseId == result.ToolUseId);
-                return at < 0 ? steps : steps.SetItem(at, steps[at] with { State = result.IsError ? ToolCallState.Failed : ToolCallState.Done });
-            case AssistantText text:
-                return steps.Add(new SubagentStep(null, null, null, null, text.Text));
-            default:
-                return steps;
-        }
-    }
-
     private static string LastLines(string text)
     {
         var start = text.Length;
@@ -815,31 +792,6 @@ public static class TranscriptReducer
         }
 
         /// <summary>
-        /// Changes the steps of the Agent call <paramref name="parent"/>; nothing changes when the transcript has no such
-        /// call or the steps stay the same list.
-        /// </summary>
-        public void UpdateSteps(string parent, Func<ImmutableList<SubagentStep>, ImmutableList<SubagentStep>> update)
-        {
-            if (!IsLead)
-            {
-                return;
-            }
-
-            var at = Transcript.Entries.FindLastIndex(e => e is ToolCallEntry t && t.ToolUseId == parent);
-            if (at < 0)
-            {
-                return;
-            }
-
-            var tool = (ToolCallEntry)Transcript.Entries[at];
-            var steps = update(tool.Steps);
-            if (!ReferenceEquals(steps, tool.Steps))
-            {
-                Replace(at, tool with { Steps = steps });
-            }
-        }
-
-        /// <summary>
         /// Closes what the turn that just ended left open: its growing text, tool calls whose result never came (an
         /// interrupt), and, when claude itself is gone, its prompts.
         /// </summary>
@@ -855,13 +807,9 @@ public static class TranscriptReducer
                     case AgentMessage { IsComplete: false } text:
                         Replace(i, text with { IsComplete = true });
                         break;
-                    case ToolCallEntry tool when (tool.State == ToolCallState.Running && (processEnded || !tool.Background)) || (processEnded && tool.Steps.Exists(IsRunning)):
-                        // A background subagent or command outlives the lead's turn: only the end of claude ends its row and steps.
-                        Replace(i, tool with
-                        {
-                            State = tool.State == ToolCallState.Running ? ToolCallState.Failed : tool.State,
-                            Steps = processEnded ? tool.Steps.ConvertAll(s => IsRunning(s) ? s with { State = ToolCallState.Failed } : s) : tool.Steps,
-                        });
+                    case ToolCallEntry { State: ToolCallState.Running } tool when processEnded || !tool.Background:
+                        // A background subagent or command outlives the lead's turn: only the end of claude ends its row.
+                        Replace(i, tool with { State = ToolCallState.Failed });
                         break;
                     case PermissionEntry { Outcome: PermissionOutcome.Waiting or PermissionOutcome.Refused } prompt when processEnded:
                         Replace(i, prompt with { Outcome = PermissionOutcome.Withdrawn });
@@ -883,12 +831,16 @@ public static class TranscriptReducer
 
                 if (processEnded)
                 {
+                    // The row of an agent that ends in the middle of a call says how it ended, so it changed too.
+                    if (run.End is null && run.Conversation.Entries.Exists(e => e is ToolCallEntry { Output: null }))
+                    {
+                        Update<ToolCallEntry>(t => t.ToolUseId == run.ToolUseId && t.State != ToolCallState.Running, t => t with { });
+                    }
+
                     InRun(run.ToolUseId, c => c.Settle(processEnded, at));
                 }
             }
         }
-
-        private static bool IsRunning(SubagentStep step) => step.State == ToolCallState.Running;
 
         private void Replace(int at, TranscriptEntry entry)
         {

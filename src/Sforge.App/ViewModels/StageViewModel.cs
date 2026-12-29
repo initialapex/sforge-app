@@ -376,7 +376,7 @@ public sealed partial class StageViewModel : ObservableObject
                     _detail.Open(id);
                 }
 
-                _detail.RunBannerActionCommand.Execute(null);
+                _detail.GoTo(shown.Rule);
                 break;
         }
     }

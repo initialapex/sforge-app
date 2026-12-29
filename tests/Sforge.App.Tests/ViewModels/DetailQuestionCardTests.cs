@@ -116,6 +116,7 @@ public sealed class QuestionWaitingTextsTests
 
     [Fact]
     [Trait("AC", "ask.inbox")]
+    [Trait("AC", "stage.says-what-waits")]
     public void TheNowCard_SaysTheAgentWaitsForAnswers_WithTheHeaders()
     {
         var h = new DetailHarness();
@@ -129,13 +130,14 @@ public sealed class QuestionWaitingTextsTests
 
         h.Hub.Apply(new PermissionRequested(ChatPanelAskTests.Question(S, "q"), DetailHarness.Now));
 
-        Assert.Equal("agent 等你回答 2 個問題：顏色、水果", page.Banner!.Text);
-        Assert.Equal(BannerState.Waiting, page.Banner.State);
-        Assert.Null(page.Banner.ActionText);
+        Assert.Equal("agent 等你回答 2 個問題：顏色、水果", h.Row().ReasonText);
+        Assert.Equal(BannerState.Waiting, page.Banner!.State);
+        Assert.Equal(("需要你", "lead 問了 2 題", "前往回答"), h.Stage(page).Says);
     }
 
     [Fact]
     [Trait("AC", "ask.inbox")]
+    [Trait("AC", "stage.says-what-waits")]
     public void MoreThanThreeHeaders_EndWithEtc()
     {
         const string four = """
@@ -156,7 +158,8 @@ public sealed class QuestionWaitingTextsTests
 
         h.Hub.Apply(new PermissionRequested(ChatPanelAskTests.Question(S, "q", four), DetailHarness.Now));
 
-        Assert.Equal("agent 等你回答 4 個問題：一、二、三等", page.Banner!.Text);
+        Assert.Equal("agent 等你回答 4 個問題：一、二、三等", h.Row().ReasonText);
+        Assert.Equal("lead 問了 4 題", h.Stage(page).Text);
     }
 }
 

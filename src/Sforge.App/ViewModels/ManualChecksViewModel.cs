@@ -88,7 +88,7 @@ public sealed partial class ManualChecksViewModel : ObservableObject
     /// <summary>The program to check, above the cards.</summary>
     public CheckProgramViewModel Program { get; }
 
-    /// <summary>The first card to judge, for 開始驗收; null when none is left.</summary>
+    /// <summary>The first card to judge, for 開始驗收 or 前往驗收; null when none is left.</summary>
     public ManualCheckCardViewModel? FirstOpen => _cards.FirstOrDefault(c => !c.IsDecided);
 
     /// <summary>The version that HEAD has now, as far as the app knows; null before it was read.</summary>

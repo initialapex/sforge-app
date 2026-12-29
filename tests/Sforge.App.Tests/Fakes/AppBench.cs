@@ -586,6 +586,7 @@ public sealed class AppBench : IDisposable
     {
         get
         {
+            FocusKeeper.GiveBack();
             for (var e = Keyboard.FocusedElement as DependencyObject; e is not null; e = ParentOf(e))
             {
                 if (AutomationProperties.GetAutomationId(e) is { Length: > 0 } id)
@@ -604,6 +605,7 @@ public sealed class AppBench : IDisposable
     /// </summary>
     public void Shortcut(Key key, ModifierKeys modifiers = ModifierKeys.None)
     {
+        FocusKeeper.GiveBack();
         var focused = Keyboard.FocusedElement as DependencyObject;
         for (var e = focused is not null && Window.GetWindow(focused) == _window ? focused : _window; e is not null; e = ParentOf(e))
         {
