@@ -26,6 +26,9 @@ public enum CheckProgramState
     /// <summary>The program was asked to close and is still there after 5 s.</summary>
     NotClosing,
 
+    /// <summary>The same, but it has no window any more: it went to the tray (window-gone decision).</summary>
+    WindowGone,
+
     /// <summary>The command failed before a window showed.</summary>
     Failed,
 
@@ -253,6 +256,10 @@ public sealed partial class CheckProgramViewModel : ObservableObject
             _run.Process!.AskToClose();
         }
     }
+
+    /// <summary>結束並重開: ends the program that has no window left to close, then opens it again (window-gone decision).</summary>
+    [RelayCommand]
+    private void EndAndReopen() => throw new NotImplementedException();
 
     [RelayCommand]
     private void Retry() => Open();
