@@ -27,9 +27,12 @@ public static class ManualCheckBehavior
     public static readonly DependencyProperty ProgramButtonsProperty = DependencyProperty.RegisterAttached(
         "ProgramButtons", typeof(object), typeof(ManualCheckBehavior), new PropertyMetadata(null, OnProgramButtonsChanged));
 
-    /// <summary>True on a box whose text grows: it shows the end, until the developer scrolls up in it.</summary>
-    public static readonly DependencyProperty KeepsEndProperty = DependencyProperty.RegisterAttached(
-        "KeepsEnd", typeof(bool), typeof(ManualCheckBehavior), new PropertyMetadata(false, OnKeepsEndChanged));
+    /// <summary>The text of a box that grows: it shows the end, until the developer scrolls up in it.</summary>
+    public static readonly DependencyProperty GrowingTextProperty = DependencyProperty.RegisterAttached(
+        "GrowingText", typeof(string), typeof(ManualCheckBehavior), new PropertyMetadata(null, OnGrowingTextChanged));
+
+    private static readonly DependencyProperty KeepsEndProperty = DependencyProperty.RegisterAttached(
+        "KeepsEnd", typeof(bool), typeof(ManualCheckBehavior), new PropertyMetadata(false));
 
     /// <summary>The own width below which the two step columns stack.</summary>
     public static readonly DependencyProperty StackBelowProperty = DependencyProperty.RegisterAttached(
@@ -63,9 +66,9 @@ public static class ManualCheckBehavior
 
     public static void SetProgramButtons(DependencyObject element, object? value) => Checked(element).SetValue(ProgramButtonsProperty, value);
 
-    public static bool GetKeepsEnd(DependencyObject element) => (bool)Checked(element).GetValue(KeepsEndProperty);
+    public static string? GetGrowingText(DependencyObject element) => (string?)Checked(element).GetValue(GrowingTextProperty);
 
-    public static void SetKeepsEnd(DependencyObject element, bool value) => Checked(element).SetValue(KeepsEndProperty, value);
+    public static void SetGrowingText(DependencyObject element, string? value) => Checked(element).SetValue(GrowingTextProperty, value);
 
     public static double GetStackBelow(DependencyObject element) => (double)Checked(element).GetValue(StackBelowProperty);
 
@@ -228,10 +231,38 @@ public static class ManualCheckBehavior
             ? actions.Children.OfType<Button>().LastOrDefault(b => b.IsVisible)
             : Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(root)).Select(i => LastButton(VisualTreeHelper.GetChild(root, i))).FirstOrDefault(b => b is not null);
 
-    private static void OnKeepsEndChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    private static void OnGrowingTextChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is TextBox box && e.NewValue is true)
+        if (d is not TextBox box)
         {
+            return;
+        }
+
+        KeepEndOf(box);
+        var text = e.NewValue as string ?? string.Empty;
+        if (e.OldValue is string { Length: > 0 } old && text.StartsWith(old, StringComparison.Ordinal))
+        {
+            // A new Text would put the caret at the start, and a box with the focus scrolls to its caret.
+            box.AppendText(text[old.Length..]);
+            return;
+        }
+
+        var wasAtEnd = IsAtEnd(box);
+        box.Text = text;
+        if (wasAtEnd)
+        {
+            box.CaretIndex = text.Length;
+        }
+    }
+
+    private static bool IsAtEnd(TextBox box) => box.VerticalOffset + box.ViewportHeight >= box.ExtentHeight - 1;
+
+    private static void KeepEndOf(TextBox box)
+    {
+        if (box.GetValue(KeepsEndProperty) is false)
+        {
+            box.SetValue(KeepsEndProperty, true);
+
             // The offsets are still those before the change. A narrower box wraps more lines.
             box.TextChanged += (_, _) => KeepEnd();
             box.SizeChanged += (_, _) => KeepEnd();
@@ -239,7 +270,7 @@ public static class ManualCheckBehavior
 
             void KeepEnd()
             {
-                if (box.VerticalOffset + box.ViewportHeight >= box.ExtentHeight - 1)
+                if (IsAtEnd(box))
                 {
                     box.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, box.ScrollToEnd);
                 }

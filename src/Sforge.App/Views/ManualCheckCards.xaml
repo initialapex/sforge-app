@@ -634,7 +634,7 @@
                                            Visibility="{Binding Detail, Converter={StaticResource PresenceToVisibilityConverter}}"
                                            AutomationProperties.AutomationId="ChecksProgramDetail" />
                                 <StackPanel Visibility="{Binding HasFailed, Converter={StaticResource BooleanToVisibilityConverter}}">
-                                    <!-- Whole, as long as error messages get; one of thousands of characters is cut, and 顯示更多輸出 has all of it. -->
+                                    <!-- Whole, as long as error messages get; one of more than ten lines is cut, and 顯示更多輸出 has all of it. -->
                                     <TextBlock Style="{StaticResource App.Mono}" Foreground="{DynamicResource App.Brush.Ink}" LineHeight="17" LineStackingStrategy="BlockLineHeight"
                                                MaxHeight="170" TextTrimming="CharacterEllipsis" Text="{Binding LastLine}"
                                                Visibility="{Binding LastLine, Converter={StaticResource PresenceToVisibilityConverter}}"
@@ -677,8 +677,8 @@
                     </views:TextAndActionsPanel>
                     </Grid>
                     <StackPanel Visibility="{Binding Output, Converter={StaticResource PresenceToVisibilityConverter}}">
-                        <TextBox Style="{StaticResource App.CommandBox}" Margin="0,6,0,4" MaxHeight="170" VerticalScrollBarVisibility="Auto" views:ManualCheckBehavior.KeepsEnd="True"
-                                 Text="{Binding Output, Mode=OneWay}" Visibility="{Binding IsOutputOpen, Converter={StaticResource BooleanToVisibilityConverter}}"
+                        <TextBox Style="{StaticResource App.CommandBox}" Margin="0,6,0,4" MaxHeight="170" VerticalScrollBarVisibility="Auto"
+                                 views:ManualCheckBehavior.GrowingText="{Binding Output}" Visibility="{Binding IsOutputOpen, Converter={StaticResource BooleanToVisibilityConverter}}"
                                  AutomationProperties.Name="{Binding Text}" AutomationProperties.AutomationId="ChecksProgramOutput" />
                     </StackPanel>
                 </StackPanel>

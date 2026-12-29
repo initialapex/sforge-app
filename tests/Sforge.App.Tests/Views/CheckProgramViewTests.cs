@@ -108,6 +108,46 @@ public sealed class CheckProgramViewTests
         }
     });
 
+    // A box with the focus brings its caret into view, and the caret must not go to the start with each new line.
+    [Fact]
+    public void OutputBoxWithTheFocus_StaysWhereItIs() => Run(
+        (b, s) =>
+        {
+            var lines = Enumerable.Range(1, 90).Select(n => $"{n} OrderDesk.Core.dll").ToList();
+            s.EndTurn();
+            b.Click("status-go");
+            Write(60);
+            b.Click("ChecksProgramOutputToggle");
+            var box = (TextBox)b["ChecksProgramOutput"];
+            box.Focus();
+            Write(70);
+            Assert.True(box.IsKeyboardFocused);
+            Assert.True(IsAtEnd(), $"The box left its end for {box.VerticalOffset}.");
+
+            box.Select(box.Text.IndexOf("40 Order", StringComparison.Ordinal), 8);
+            box.ScrollToVerticalOffset(300);
+            b.Pass(TimeSpan.Zero);
+            var offset = box.VerticalOffset;
+            Assert.False(IsAtEnd());
+            Write(80);
+            Assert.Equal(offset, box.VerticalOffset, 1.0);
+            Assert.Equal("40 Order", box.SelectedText);
+
+            box.ScrollToEnd();
+            Write(90);
+            Assert.True(IsAtEnd(), "The box does not follow again.");
+            Assert.Equal(string.Join('\n', lines), box.Text);
+
+            void Write(int count)
+            {
+                b.Programs.Runs[^1].Now = new ProgramLook(false, true, null, string.Join('\n', lines.Take(count)));
+                b.Pass(TimeSpan.FromSeconds(1));
+            }
+
+            bool IsAtEnd() => box.ExtentHeight > box.ViewportHeight && box.VerticalOffset + box.ViewportHeight >= box.ExtentHeight - 1;
+        },
+        new BenchWork(Id, "verify") { Cases = Cases, Verify = Verified(Cases), RunCommand = "run" });
+
     [Fact]
     public void Focus_FollowsTheLine_ButStaysOnACard() => Run(
         (b, s) =>
