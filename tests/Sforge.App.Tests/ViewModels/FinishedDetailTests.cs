@@ -84,8 +84,8 @@ public sealed class FinishedDetailTests
         Assert.False(page.OpenFolderCommand.CanExecute(null));
         Assert.False(page.OpenTerminalCommand.CanExecute(null));
         Assert.False(page.AbandonCommand.CanExecute(null));
-        Assert.Empty(_chat.Followed);
-        Assert.Contains(typeof(WorkspaceDetailViewModel), _h.Navigation.Requested);
+        Assert.Empty(_chat.Shown);
+        Assert.Contains(typeof(WorkspacesViewModel), _h.Navigation.Requested);
 
         page.OpenPrCommand.Execute(null);
         Assert.Equal(["https://github.com/o/r/pull/25"], _links.Opened);
@@ -106,7 +106,7 @@ public sealed class FinishedDetailTests
         Assert.Equal("已放棄", result.ResultText);
         Assert.False(result.IsSuccess);
         Assert.Equal("原因：改用 quick notes", result.ReasonText);
-        Assert.Equal("停在 implement", result.StoppedText);
+        Assert.Equal("停在 實作", result.StoppedText);
         Assert.Null(result.PrUrl);
 
         Assert.Equal(
@@ -130,20 +130,6 @@ public sealed class FinishedDetailTests
         Assert.Equal("export-folder", card.Name);
         Assert.True(card.IsLocked);
         Assert.Equal("已結束，不能再回答", card.LockedText);
-    }
-
-    [Fact]
-    [Trait("AC", "finished.detail")]
-    public async Task Back_GoesToTheWorkspaceList()
-    {
-        _h.List();
-        Archive(MergedTask, Req("pr"));
-        var page = Create();
-        await page.OpenFinishedAsync(MergedTask.Id);
-
-        page.BackCommand.Execute(null);
-
-        Assert.Equal(typeof(WorkspacesViewModel), _h.Navigation.Requested[^1]);
     }
 
     [Fact]

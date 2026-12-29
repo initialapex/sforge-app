@@ -1,0 +1,242 @@
+# The agents of a workspace: the block above its content, their conversations, a quiet one
+
+Right of the workspace list, one block between the header and what is under it says what the workspace does: the state in one
+sentence, the phases, and the stage, where every agent at work is a figure. It is the same block at the same place over 內容
+([detail.md](detail.md)) and 對話 ([conversation.md](conversation.md)). A chat without a workspace has it too, without
+phases; a finished workspace has none, and 放大畫面 of 草圖 ([sketch.md](sketch.md)) hides it.
+
+## The state sentence
+
+`status-text` holds the state word, `status-sentence` and a time. It is a live region, and its tooltip has the whole text. The sentence takes at most two
+lines; a long task is cut with …, never its time. `status-go` leads to what waits. The rules behind it are those of the
+content ([detail.md](detail.md)); what it says:
+
+| State | Sentence | `status-go` |
+|---|---|---|
+| 進行中 | The lead alone (its own background commands included): "lead 接著處理中". One other: "<name> 正在做<task>" ("<name> 正在<task>" for a verifier, Explore, or a task that starts with 修正; "<name> 正在工作" without a known task), "<name> 在等背景指令", "背景指令 <task> 執行中", then "已 N 分鐘". Several: "N 個 agent、M 個背景指令正在執行", then "N 個很久沒動靜" | none |
+| 需要你 | "lead 問了 N 題", "有 N 項等你決定" | 前往回答 |
+| | "<who> 要執行指令，等你允許" ("要使用 <tool>"), "app 的另一個對話在這個工作區等你回覆" | 前往處理 |
+| | "審查 mockup v<N>", "審查規格，準備定稿", "確認 N 個低信心項目" | 前往審查 |
+| | "有 N 項要你手動驗收", "驗收都記下來了，但 lead 還沒收到" | 前往驗收 |
+| | "用量上限已重置，可以繼續" | 繼續: sends 繼續; beside another agent it shows the conversation instead |
+| | "agent 在終端機等你回覆，請回到終端機", "PR #n 已開好，還沒合併" | none |
+| lead 停下來了 | The first paragraph of its last text in 「」, or "沒有留下文字". A press on it (`status-said`) shows the conversation at its end | none |
+| 用量上限 | "<time> 重置" or "還不知道什麼時候重置" | none |
+| lead 異常結束 | "結束代碼 N" or "沒有啟動" | 看原因: the conversation at its end |
+| 已結案 | "PR 已合併進 <base>" | none |
+| 閒置 | "沒有等你的事" | none |
+
+A prompt or Open entries: in 內容 `status-go` puts the focus on the wait card ([wait-card.md](wait-card.md)), in 對話 on the card
+there. For the others it opens the content at the place: the newest waiting mockup, the first item to check, the first card to
+judge.
+
+Behind 需要你 a second line (`status-also`) says what still runs: "進行中 1 個 agent、1 個背景指令正在執行", or for a single one its
+name, task and time with 看對話 / 看輸出 (`status-also-show`).
+
+A result line (`status-result`) stays for the last subagent that failed ("<name> <task>失敗") or for a verifier that ended with every
+agent case judged at HEAD: "agent 驗收 13 項過 12 項" with "沒過：<ids>", or "agent 驗收 13 項全過". 看對話 (`status-result-show`) makes
+it go; the all-passed one has no button and goes when the next agent starts. Not in 已結案.
+
+## The phases
+
+`status-phase`: 規格, 鎖定測試, 實作, 驗證, 整合, PR; the done ones with ✓, the current one bold and underlined, all done once merged. After
+驗證 stands "之後你驗收 N 項" (`status-your-turn`), and "你驗收 N 項" in orange when the manual cases wait
+([manual-checks.md](manual-checks.md)).
+
+## The stage
+
+Who stands on it: the app's lead; its subagents at any depth; its background commands; and the sessions of `sforge list` that are
+not the app's, a role of the meeting room (會議室) or a lead in a terminal (終端機), with their subagents. The commands of a terminal's lead do not show. A role's task is the name of its
+meeting thread. Without the app's lead an idle terminal lead stands there, else nobody.
+
+- It comes with the first agent and stays when none works. 收起小人 / 顯示小人 (`status-figures`) is one choice for all workspaces, kept
+  over a restart (`stageFolded` in `<data-dir>\settings.json`). 規格 and 草圖 always fold it and have no such button.
+- Folded, with more than one at work and nothing that needs you, the rows of those at work show in its place.
+- Height of the right side: under 600 the stage is lower and has no bubbles, under 440 there is none. It is also lower while the lead
+  is stopped, at a limit, crashed or closed.
+- A figure has a name, a state line and, in a bubble, the last whole text it said (the lead's question: "有 N 題要問你：…"). A figure
+  that waits, is quiet or stopped has a chip instead of the state line: ◆ what it needs from you (◆ 等你允許, ◆ 等你回答, …), "⧗ 等指令 N 分",
+  "◷ 沒動靜 N 分", "‖ 停下來了", "‖ <time> 重置", "✕ 異常結束", "✓ 已結案".
+- A figure needs 118 px. When not all fit, those that need you stay first, then the lead, the quiet ones, the others; the last
+  place is `status-more` ("+N", 還有 N 個, 看清單), which opens the list.
+- `status-agents` ("看 N 個 agent", "看 N 項工作" with commands, 收起清單 while open; absent for fewer than two) shows the list in place of the
+  stage, at most 35 % of the height: those at work, then "沒有在執行 N 個", newest first. A row has the name, task, source, state (失敗, 完成,
+  已停止, 你停止了, …), the result and the time. The result is the first line of its last text that is no heading. In a narrow window
+  the result gives way first, then the task, with …; the row's tooltip has all of the task. Another workspace closes it.
+- The figures move 8 times a second, and not at all while the stage is folded or out of sight, the window is minimized,
+  Windows animation effects are off, or no figure works.
+- The one whose conversation shows is underlined (UIA ItemStatus 目前顯示).
+- Keys: the stage and the list are one Tab stop each; Left / Right, Home and End move, Enter is a click. A screen reader hears the
+  name, source, task (at most 80 characters), state, "最後說：…" and what a press does (看對話, 看輸出, 開啟可以做的事, 回到 lead 的對話).
+  When the figure or row with the focus goes, the same agent's other row or the neighbour gets it, else the sentence: Tab and the
+  arrows go on from there.
+
+An idle role is under 沒有在執行. A terminal lead whose turn ended while its agents work stays with 等 agent and is not counted.
+
+## An agent's conversation
+
+A figure, a row, 看對話, or the link in the row of the lead's conversation shows the agent's conversation in the same page, read-only:
+"唯讀：<name> · <task>" (`agent-readonly`, one line, cut with …, whole in its tooltip) with 回到 lead (`agent-back`) in the place of the message box, whose
+unsent text is kept.
+Esc goes back too, wherever the focus is, also on the window itself (`MainWindow`, after a press on 內容 and on 對話). A menu, a dialog or the
+panel of a quiet agent takes the Esc first, and in 內容 or on another page it leaves the agent open. The conversation begins with what the agent was asked (lead 交辦, or the name of the agent that started it), then its texts and tools; of a tool's output the last
+200 lines. An agent that it started has a row there. While it shows, the page gets only its entries.
+
+- A role or a terminal's agent comes from `<claude config dir>\projects\*\<session id>.jsonl`, read every 0.5 s while its conversation
+  shows, else every 5 s. Only the last 2 MB are read at first ("更早的內容沒有顯示"). Unreadable: "還沒有可以看的對話", and the stage says only
+  "<name> 正在工作".
+- A background command shows the last 200 lines of its output file, read every 0.5 s, with a copy button; "還沒有輸出"; "輸出已被 Claude Code
+  清掉" when the file is gone.
+
+In the lead's conversation beside the list an agent is one row when it starts ("已交給 <name>：<task>", "開始 背景指令：<task>") and it says there how it
+ended ("<name> <task> 結束：「…」" with the same result as its row in the list, or 完成, 失敗, 已停止, 你停止了), with 看對話 / 看輸出.
+
+## A quiet agent
+
+An agent at work without a text, tool call or result for 10 minutes (`--quiet-after <seconds>` at the start of the app, for checks) is
+quiet: gray, still, with its chip, and the sentence says "N 分鐘沒有新動作". It does not count as waiting. Not for commands, for one that
+waits for a command or for you, an idle one, or one with an agent below it that is not quiet itself; for the app's lead only while nobody else runs.
+
+A press on it opens a panel (`agent-actions`) instead of its conversation: "N 分鐘沒有新動作。它可能還在想，也可能不會再動。" with
+
+- 看對話, which has the focus;
+- 請 lead 處理, with a lead of the app: sends "<name>「<task>」N 分鐘沒有新動作，請看一下它的狀況，需要時停掉重做。";
+- 停止…, for the app's subagents and the roles. It asks "要停止 <name> 嗎？", says that half-done files stay and the other work goes on, and has the
+  focus on 取消. A subagent is stopped by claude's `stop_task`, a role by `claude stop <first 8 characters of its session id>`, after which the
+  app tells its lead in a message (a lead in a terminal has to be told there).
+
+A terminal's agent has only 看對話 and "要停止，請回到那個終端機。". What fails is said in the panel (`agent-actions-error`), and the agent
+stays. The panel closes with Esc, a press elsewhere, when the window moves or changes size, when another page or view shows, and when the
+agent acts again or ends.
+
+## Entry points
+
+- `WorkspaceOpen-<id>` and `WorkspaceChat-<id>` ([workspaces.md](workspaces.md)) show the block; `PendingChat-<session id>` that of a chat
+  without a workspace.
+- An agent's conversation: `agent-<id>`, `status-also-show`, `status-result-show`, the page's `card-<id>`.
+- The panel: `agent-<id>` of a quiet agent.
+
+## AutomationIds
+
+| AutomationId | What it is |
+|---|---|
+| `status-text`, `status-sentence`, `status-said` | The group (Name = state, sentence, time), its sentence, and the button around it when the lead stopped |
+| `status-go`, `status-figures`, `status-agents` | To what waits; 收起小人 / 顯示小人; the list |
+| `status-phase`, `status-your-turn` | The phases; the manual cases |
+| `status-also`, `status-also-show`, `status-result`, `status-result-show` | What runs behind 需要你; the last result; their 看對話 |
+| `status-stage`, `status-more` | The stage; its last place when crowded |
+| `agent-lead`, `agent-<id>` | A figure or a row. `<id>` is the tool-use id of a subagent or a command, the session id of a role or a terminal's lead |
+| `agent-readonly`, `agent-back` | The line in the place of the message box, 回到 lead |
+| `agent-actions`, `agent-actions-show`, `agent-actions-lead`, `agent-actions-stop` | The panel: 看對話, 請 lead 處理, 停止… |
+| `agent-stop-no`, `agent-stop-yes`, `agent-actions-error` | 取消, 停止, what went wrong |
+
+In the page: `card-<id>` (看對話 / 看輸出 of a row), `output-copy-<n>` (copy of a command's output); the rest as in
+[conversation.md](conversation.md).
+
+## Driving it
+
+- `sforge ui tree --id status-text` and `--id status-stage` read the block; the words of a conversation come from the page
+  ([scripts/chat-page.ps1](../scripts/chat-page.ps1), `[data-id=chat-stream]`). The states change fast: sample both every second
+  and write down the changes.
+- Live cases: the launch of [conversation.md](conversation.md) (probe repository, haiku, a DevTools port). From the shell of an agent
+  remove its `CLAUDE*` and `AI_AGENT` environment variables first.
+- To have time to look, ask for agents that run `python -c "import time; time.sleep(45)"`. `--quiet-after 30` makes such an agent quiet.
+- A role: `sforge meet run` of ui-ux in the workspace. A terminal's lead: `claude --bg` in the worktree; it prints a short id, and
+  `claude stop <id>` ends it. Claude must trust the folder of both ("Workspace not trusted" otherwise).
+- The panel is a window of its own: `window.ps1 -Action capture` leaves it out. Bring the window to the front and take
+  `sforge ui screenshot`.
+
+## Cases
+
+### stage.sentence / stage.phases / stage.behind-need / stage.nested  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (StageSentenceTests, StagePhaseTests, StageBehindNeedTests,
+  AgentListTests; lines of real agents: RealAgentDataTests, StageRealAgentTests).
+
+### stage.appears / stage.fold / stage.dense-tabs / stage.low-window / stage.same-place / stage.actions-kept  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (StageVisibilityTests, StageFoldTests, StageLayoutTests, StagePlaceTests,
+  StageActionsTests).
+
+### stage.figure-looks / stage.crowd / stage.list / stage.result / stage.keys / stage.motion  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (StageFigureTests, StageCrowdTests, StageListTests, StageResultTests,
+  StageKeysTests, StageEscTests, StageKeepFocusTests, LongTaskTests, StageRealAgentTests, StageMotionTests).
+
+### stage.live  [agent]
+- Preconditions: a workspace in the probe repository, launched as in Driving it.
+- Steps:
+  1. Ask the lead for a background subagent that starts another one, a foreground subagent that sleeps 45 s, and a background command -> each
+     comes to `status-stage`, the inner one too, and `status-sentence` counts them.
+  2. Have the lead ask one AskUserQuestion after the foreground one ends, while the others run -> `status-text` 需要你 and
+     `status-also` at the same time.
+  3. Answer and wait until all ended -> the figures leave, the stage stays, `status-agents` lists them under 沒有在執行.
+- Evidence: UI trees, screenshots, events.jsonl.
+
+### stage.look  [agent]
+- Preconditions: five scenes: several at work; one of each state; more than fit; the lead stopped; merged. A
+  stand-in `claude.exe` first on PATH that plays stream-json lines makes them without cost.
+- Steps:
+  1. Each scene in dark and light ([theme.md](theme.md), Gotchas), 1280 and 800 wide, at 100 % and 150 % scaling -> the parts are in the order
+     above, no Chinese text is cut off, no figure or bubble covers another one's name.
+- Evidence: the screenshots. StageLookTests covers the layout without a window.
+
+### stage.cpu  [agent]
+- Preconditions: a Release build, 6 agents at work, the window in the foreground.
+- Steps:
+  1. `TotalProcessorTime` of the app over 20 s, with the stage and with 收起小人, several rounds in turn -> the stage costs at most
+     10 % of one core more.
+  2. The same minimized -> as folded, within 1 %.
+- Evidence: the numbers of each round (one round is not enough: the app's other work varies).
+
+### stage.figures-you  [manual]
+- Preconditions: the app with an agent at work, one that waits for a command and a quiet one.
+- Steps:
+  1. Look at the figures, their movement and the bubbles -> they look right to the developer.
+- Evidence: the developer's judgement.
+
+### agent-chat.open / agent-chat.stream / agent-chat.full-text / agent-chat.history / agent-chat.command  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (AgentChatTests, ClaudeSessionSubagentTests, AgentTranscriptTests,
+  SessionHistoryTests, CommandOutputTests).
+
+### agent-chat.live  [agent]
+- Preconditions: as stage.live; unsent text in `chat-composer`.
+- Steps:
+  1. Ask for a foreground subagent that says a sentence, sleeps 45 s and says another; click its `agent-<id>` during the sleep -> its
+     text and tools are in the page within 2 s, `agent-readonly` names it, `chat-composer` is not in the tree.
+  2. Esc -> the lead's conversation, without the subagent's texts; `chat-composer` has the unsent text.
+- Evidence: DOM dumps, screenshots.
+
+### roles.status / roles.reader / roles.chat  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (ListedRoleTests, AgentListTests, TranscriptReaderTests, TranscriptSourceTests,
+  AgentChatTests).
+
+### roles.live  [agent]
+- Preconditions: a workspace in the probe repository with a role at work and a terminal's lead that started a background subagent (Driving it).
+- Steps:
+  1. Look at `status-stage` and the list -> the role with 會議室, the terminal's lead with 終端機, and its subagent.
+  2. Click each -> its conversation grows while it works; `agent-readonly`, no message box.
+- Evidence: screenshots, DOM dumps.
+
+### quiet.mark / quiet.panel / quiet.stop-subagent / quiet.stop-role  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (QuietAgentTests, OuterAgentTests, QuietPanelTests, ClaudeSessionStopTaskTests, StopRoleTests).
+
+### quiet.live-stop  [agent]
+- Preconditions: as stage.live with `--quiet-after 30`; two background subagents in a long sleep, one of which started another one,
+  and a role.
+- Steps:
+  1. Click a quiet `agent-<id>`, `agent-actions-stop`, `agent-stop-yes` -> its row says 你停止了, the other one goes on, the lead says
+     that it was stopped.
+  2. The same with the role -> the lead's conversation has the message "我停止了會議室的 …" and the lead answers.
+- Evidence: screenshots, events.jsonl.
+
+### quiet.popup  [agent]
+- Preconditions: 對話 shows; a quiet figure.
+- Steps:
+  1. Click it -> the whole panel is over the web page.
+  2. Open it again and move the window; again and `DetailShowContent`; again and `NavIssues` -> it is closed each time.
+- Evidence: screen shots, UI trees.
+
+### chat.stop-turn  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=chat.stop-turn"` (ChatStopPlaceTests). 停止 of the lead's turn: [conversation.md](conversation.md).
+
+## Gotchas
+- After the last agent ends the sentence stays "lead 接著處理中" for up to 30 s, until the lead's next turn begins.
+- The list of agents of an old conversation is rebuilt from its events.jsonl; the texts that claude did not send then are missing.

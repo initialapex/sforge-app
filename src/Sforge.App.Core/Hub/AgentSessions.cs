@@ -3,6 +3,7 @@ using System.Globalization;
 using Sforge.App.Core.Chat;
 using Sforge.App.Core.Cli;
 using Sforge.App.Core.Groups;
+using Sforge.App.Core.Messages;
 using Sforge.App.Core.Permissions;
 
 namespace Sforge.App.Core.Hub;
@@ -43,7 +44,7 @@ public interface IAgentSessions
 /// <see cref="PermissionResolved"/>). What a session can continue with comes back out of its transcript. An agent of one
 /// of them opens new tasks with <see cref="OpenTaskAsync"/>.
 /// </summary>
-public sealed class AgentSessions : IAgentSessions, IConversations, ITaskOpener
+public sealed class AgentSessions : IAgentSessions, IConversations, ITaskOpener, IAgentTasks
 {
     private static readonly TimeSpan StopAllLimit = TimeSpan.FromSeconds(5);
 
@@ -56,6 +57,7 @@ public sealed class AgentSessions : IAgentSessions, IConversations, ITaskOpener
     private readonly ISforgeFinder? _sforge;
     private readonly IReferenceSource? _references;
     private readonly AgentModelSetting? _model;
+    private readonly AttachmentStore? _attachments;
     private readonly ConcurrentDictionary<Guid, Started> _sessions = new();
 
     // The mode each started claude runs in: its spec's, then the last one it switched to (PermissionModeChanged).
@@ -76,6 +78,7 @@ public sealed class AgentSessions : IAgentSessions, IConversations, ITaskOpener
     /// <param name="sforge">Checks the sforge.exe before each start; null: the known one is taken as it is.</param>
     /// <param name="references">Gives the copies that the started claude may read (reference-copy); null: none.</param>
     /// <param name="model">The model of the agents started from now on (agent-scope); null: claude's own default.</param>
+    /// <param name="attachments">Keeps the pasted pictures of a message with its session; null: messages go as they are.</param>
     public AgentSessions(
         ForgeHub hub,
         Func<ClaudeSessionSpec, IClaudeSession> create,
@@ -85,7 +88,8 @@ public sealed class AgentSessions : IAgentSessions, IConversations, ITaskOpener
         IPermissionModeStore? modes = null,
         ISforgeFinder? sforge = null,
         IReferenceSource? references = null,
-        AgentModelSetting? model = null)
+        AgentModelSetting? model = null,
+        AttachmentStore? attachments = null)
     {
         ArgumentNullException.ThrowIfNull(permissions);
         _hub = hub;
@@ -97,6 +101,7 @@ public sealed class AgentSessions : IAgentSessions, IConversations, ITaskOpener
         _sforge = sforge;
         _references = references;
         _model = model;
+        _attachments = attachments;
         _defaultMode = modes?.LoadPermissionMode() ?? PermissionMode.Auto;
         permissions.PermissionAsked += (_, asked) => _hub.Apply(new PermissionRequested(asked, _time.GetUtcNow()));
         permissions.PermissionWithdrawn += (_, withdrawn) => _hub.Apply(new PermissionResolved(withdrawn.RequestId, _time.GetUtcNow()));
@@ -309,6 +314,8 @@ public sealed class AgentSessions : IAgentSessions, IConversations, ITaskOpener
         var spec = AsNew(ClaudeSessionSpec.New(Guid.NewGuid(), name, repository, ExeOf(repository), _extraArguments));
         try
         {
+            // Before the start: a chat that fails to start keeps its first message, and its pictures.
+            text = Kept(spec.SessionId, text);
             var session = await LaunchAsync(repository, null, spec, cancellationToken, chat: true, firstMessage: text, newTask: newTask).ConfigureAwait(true);
             await session.SendAsync(text, cancellationToken).ConfigureAwait(true);
             _hub.Apply(new MessageSent(spec.SessionId, text, _time.GetUtcNow()));
@@ -343,6 +350,11 @@ public sealed class AgentSessions : IAgentSessions, IConversations, ITaskOpener
         RunningSessionOf(sessionId) is { } session && IsTurnRunning(_hub.State, sessionId)
             ? session.InterruptAsync(cancellationToken)
             : Task.CompletedTask;
+
+    public Task StopTaskAsync(Guid sessionId, string taskId, CancellationToken cancellationToken = default) =>
+        RunningSessionOf(sessionId) is { } session
+            ? session.StopTaskAsync(taskId, cancellationToken)
+            : Task.FromException(new StopTaskException("claude is not running"));
 
     public async Task DeleteChatAsync(Guid sessionId, CancellationToken cancellationToken = default)
     {
@@ -400,9 +412,9 @@ public sealed class AgentSessions : IAgentSessions, IConversations, ITaskOpener
     {
         var answered = _permissions.Answer(requestId, answer);
 
-        // A refused answer means the request is gone already (answered or withdrawn): the item goes either way, but
-        // the conversation must not say that the developer decided it.
-        _hub.Apply(new PermissionResolved(requestId, _time.GetUtcNow()) { Answer = answered ? answer : null });
+        // A refused answer means the request is gone already: answered in the other place, which the hub knows, or
+        // withdrawn, and then the card says that the answer was not sent (refused-permission).
+        _hub.Apply(new PermissionResolved(requestId, _time.GetUtcNow()) { Answer = answered ? answer : null, Refused = !answered });
         return answered;
     }
 
@@ -472,6 +484,7 @@ public sealed class AgentSessions : IAgentSessions, IConversations, ITaskOpener
                 session = await LaunchAsync(repository, workspaceId, spec, cancellationToken).ConfigureAwait(true);
             }
 
+            text = Kept(session.SessionId, text);
             await session.SendAsync(text, cancellationToken).ConfigureAwait(true);
             _hub.Apply(new MessageSent(session.SessionId, text, _time.GetUtcNow()));
             return true;
@@ -486,6 +499,9 @@ public sealed class AgentSessions : IAgentSessions, IConversations, ITaskOpener
             turn.Release();
         }
     }
+
+    // The message with its pasted pictures in the folder of the session, where they last as long as the conversation.
+    private string Kept(Guid sessionId, string text) => _attachments?.Keep(sessionId, text) ?? text;
 
     // Interrupts the turns and waits until each has ended, at most 5 s.
     private async Task StopTurnsAsync(IReadOnlyList<IClaudeSession> running, CancellationToken cancellationToken)

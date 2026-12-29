@@ -300,6 +300,10 @@ public sealed partial class SpecReviewViewModel : ObservableObject
     /// <summary>The developer answered the shown stop (approved or reviewed): the page reads the answers again.</summary>
     internal event EventHandler? StopAnswered;
 
+    /// <summary>Why the approve did not reach the agent (SpecApproveError); null otherwise (send-error-places).</summary>
+    [ObservableProperty]
+    private string? _approveErrorText;
+
     /// <summary>SpecApprove: records approved in review-stop-answers.json and tells the agent.</summary>
     [RelayCommand(CanExecute = nameof(CanApprove))]
     private async Task ApproveAsync()
@@ -315,6 +319,8 @@ public sealed partial class SpecReviewViewModel : ObservableObject
             : _localizer.Get("specStop.approve.final");
         var home = _home;
         var resolved = _review.Comments.Where(c => c is { ReplyTo: null, Resolved: true, ResolvedTold: false }).Select(c => c.Id).ToList();
+        var label = ApproveText;
+        ApproveErrorText = null;
         _approving.Add(worktree);
         UpdateBar();
         bool isSent;
@@ -330,7 +336,16 @@ public sealed partial class SpecReviewViewModel : ObservableObject
         // The answer is recorded only once the agent has the message, so the two never disagree.
         if (!isSent)
         {
-            _notifications?.Show(_localizer.Format("inbox.send.error", DecisionGroupViewModel.FailureReason(home, id, _localizer)));
+            var error = _localizer.Format("specStop.approve.error", DecisionGroupViewModel.FailureReason(home, id, _localizer), label);
+            if (IsShown(id, worktree))
+            {
+                ApproveErrorText = error;
+            }
+            else
+            {
+                _notifications?.Show(error);
+            }
+
             UpdateBar();
             return;
         }
@@ -556,6 +571,11 @@ public sealed partial class SpecReviewViewModel : ObservableObject
         var isNewStop = stop is not null && (_stop is null || _stop.Id != stop.Id || _stop.Round != stop.Round);
         _stop = stop;
         _stopAnswer = stopAnswer;
+        if (another || isNewStop || stopAnswer is not null)
+        {
+            ApproveErrorText = null;
+        }
+
         SetStop();
         HasSession = WorkspaceSessions.Find(state, workspace.Id) is not null;
         AnswerCount = group?.UnsentCount ?? 0;
@@ -586,7 +606,7 @@ public sealed partial class SpecReviewViewModel : ObservableObject
         HasSession = false;
         AnswerCount = 0;
         IsSubmitPanelOpen = IsConfirming = false;
-        ErrorText = null;
+        ErrorText = ApproveErrorText = null;
         Rebuild();
     }
 
@@ -677,6 +697,7 @@ public sealed partial class SpecReviewViewModel : ObservableObject
         var round = _review.Rounds.Count + 1;
         var drafts = _review.Comments.Where(c => c.State == CommentState.Draft).ToList();
         var answers = AnswerCount > 0 ? _group?.Answered() : null;
+        var answerTexts = answers is null ? [] : _group!.TextsOf(answers);
         var overall = string.IsNullOrWhiteSpace(OverallComment) ? null : OverallComment.Trim();
         var waiting = _stopAnswer is null ? _stop : null;
         var resolved = waiting is null ? ResolvedToTell() : [];
@@ -756,7 +777,7 @@ public sealed partial class SpecReviewViewModel : ObservableObject
         // The answers count as sent (open-cards-in-review).
         if (answers is { Count: > 0 })
         {
-            _hub.Apply(new DraftSent(id, answers, now) { Repository = home.Repository });
+            _hub.Apply(new DraftSent(id, answers, now) { Repository = home.Repository, Texts = answerTexts });
         }
 
         DecisionGroupViewModel.ShowSent(_notifications, _localizer, _localizer.Get("review.sent.toast"), home, () => _chat?.Show(id, ChatFocus.End));
@@ -1877,6 +1898,10 @@ public sealed partial class ThreadDecisionViewModel(string slug) : ObservableObj
     [ObservableProperty]
     private bool _isPicked;
 
+    /// <summary>True once the agent's turn ended without taking the sent answer (orange).</summary>
+    [ObservableProperty]
+    private bool _isNotTaken;
+
     /// <summary>True while the picked answer is the one last sent (gray).</summary>
     [ObservableProperty]
     private bool _isSent;
@@ -1918,7 +1943,7 @@ public sealed partial class ThreadDecisionViewModel(string slug) : ObservableObj
             OnPropertyChanged(nameof(GroupName));
             Options =
             [
-                .. card.Options.Select(o => new CardOptionViewModel(o.Index, o.Text, o.IsRecommended, o.RecommendText, $"ThreadDecisionOption-{Slug}-{o.Index}", Pick)),
+                .. card.Options.Select(o => new CardOptionViewModel(o.Index, o.Option, o.IsRecommended, o.Texts, "ThreadDecisionOption-", $"{Slug}-{o.Index}", Pick)),
             ];
         }
 
@@ -1929,8 +1954,9 @@ public sealed partial class ThreadDecisionViewModel(string slug) : ObservableObj
         IsReadOnly = card.IsReadOnly;
         ReadOnlyText = card.IsReadOnly && !card.IsLocked ? localizer.Get("threadDecision.readOnly") : card.LockedText;
         IsSent = card.IsSent;
-        IsPicked = card.IsAnswered && !card.IsSent;
-        StateText = card.IsSent ? localizer.Get("inbox.card.sent")
+        IsNotTaken = card.IsNotTaken;
+        IsPicked = card.IsAnswered && !card.IsSent && !card.IsNotTaken;
+        StateText = card.IsSent || card.IsNotTaken ? card.StateText
             : card.IsAnswered ? localizer.Get("inbox.card.picked")
             : localizer.Get("threadDecision.waiting");
         _syncing = true;

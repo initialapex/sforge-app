@@ -165,7 +165,7 @@ public sealed class PermissionTests : IAsyncDisposable
 
     [Fact]
     [Trait("AC", "permission.risk")]
-    public async Task OtherTool_IsNormalWithoutGuard()
+    public async Task OtherTool_IsUncheckedWithoutGuard()
     {
         var mcp = await StartAsync();
 
@@ -176,16 +176,16 @@ public sealed class PermissionTests : IAsyncDisposable
 
         Assert.Empty(_runner.Requests);
         Assert.Equal("Write", asked.ToolName);
-        Assert.Equal(PermissionRisk.Normal, asked.Risk);
+        Assert.Equal(PermissionRisk.Unchecked, asked.Risk);
         Assert.Empty(asked.Findings);
         Assert.Null(asked.Note);
     }
 
     public static TheoryData<string, string> GuardFailures => new()
     {
-        { "not-started", $"sforge guard could not check: {Sforge} could not be started." },
-        { "timed-out", $"sforge guard could not check: {Sforge} timed out after 15 s." },
-        { "no-envelope", "sforge guard could not check: boom" },
+        { "not-started", $"{Sforge} could not be started." },
+        { "timed-out", $"{Sforge} timed out after 15 s." },
+        { "no-envelope", "boom" },
     };
 
     [Theory]

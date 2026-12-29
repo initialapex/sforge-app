@@ -10,14 +10,14 @@ comes whole into view. A mockup chip's tag: 等你審查 (orange, only the
 newest version while no answer names its stop: an older one never waits), ✓ 已接受 (green) or 已回饋; a sketch chip's: 草稿 or 已送出. Entering
 the tab shows the version that waits, else the last draft, else the newest mockup, else a new blank sketch with the
 box tool (a finished workshop: the last sent sketch). The tab badge (`DetailBadge-Sketch`) is 審查 v<N> (orange) while
-a mockup stop waits, else "N 草稿" (gray) for the drafts with something drawn. The banner's 看 mockup selects the tab
+a mockup stop waits, else "N 草稿" (gray) for the drafts with something drawn. `status-go` 前往審查 ([stage.md](stage.md)) selects the tab
 and the waiting version and focuses 接受.
 
 Mockup (`MockupReviewBar`, `MockupView`): the HTML file of the stop's `ref` in an embedded WebView2 (composition
 control), live and clickable; its folder is served as `https://sforge-mockup.invalid/`, other navigation is blocked.
 在瀏覽器開啟 opens the file in the default program. On the waiting version: 畫圖回饋 and 接受 v<N> (one click: the
 message "[mockup vN] 開發者接受 mockup vN（ref）" goes to the session, then `accepted` is appended to
-review-stop-answers.json; without a session 接受 is disabled with 沒有 session，不能接受 and 啟動 lead). On any other
+review-stop-answers.json; a send that fails says why under the buttons, `MockupAcceptError`, up to 100 px, scrolls; without a session 接受 is disabled with 沒有 session，不能接受 and 啟動 lead). On any other
 version: 在這版上畫. Both capture what MockupView shows now (CapturePreviewAsync, physical pixels) as the faded base of
 a new sketch, kept at once as `sketch-<n>.base.png` and a draft. A missing file shows 找不到 mockup 檔案… with 接受 and
 畫圖回饋 disabled. A stop with a `summary` (the lead's note of that version) adds 看說明 › to the review bar; it
@@ -31,7 +31,7 @@ so nothing is cut. zh-TW fits at 1280 in every state; at 1280 English folds with
 Editor: tools 選取 V, 方塊 R, 筆 P, 箭頭 A; 格線 G (16-unit grid, on by default); ↶ Ctrl+Z, ↷ Ctrl+Y; 刪除 Delete; 清除
 (復原 in the Snackbar); F2 or a double click edits the selected box's label; the arrows move it by a grid step
 (Shift: four); Esc selects nothing; Ctrl+N new sketch; Ctrl+Enter sends; F 放大畫面 (folds the header above the tab
-strip and the chat panel; leaving the tab restores them). A drag with 方塊 draws a snapped box, opens its label box
+strip and covers the workspace list; leaving the tab restores them). A drag with 方塊 draws a snapped box, opens its label box
 (Enter keeps, Esc leaves it) and returns to 選取; a corner of the selected box resizes it; a box inside another
 moves with it, and its parent is the smallest box that holds it. Every change is saved at once as
 `sketch-<n>.draft.json`. Units are base pixels ÷ scale: 1280×720 for a blank base.
@@ -58,7 +58,7 @@ whole in the tooltip) with 複製成新草圖. At 800 x 800 in English without a
 放大畫面 gives it the window.
 
 ## Entry points
-- `DetailTab-Sketch`; `DetailBannerAction` 看 mockup while a mockup stop waits.
+- `DetailTab-Sketch`; `status-go` 前往審查 while a mockup stop waits.
 
 ## AutomationIds
 
@@ -66,7 +66,7 @@ whole in the tooltip) with 複製成新草圖. At 800 x 800 in English without a
 |---|---|
 | `DetailTab-Sketch`, `DetailBadge-Sketch` | The tab and its badge (審查 vN / N 草稿) |
 | `SketchStrip`, `SketchPills` (its scrolling part), `MockupChip-<v>`, `SketchChip-<n>`, `SketchNew`, `SketchFocusToggle`, `MockupNoneText` | The strip; a chip's Name is "<v> <tag>" or "草圖 n <tag>" |
-| `MockupReviewBar`, `MockupReviewState`, `MockupOpenBrowser`, `MockupFeedback`, `MockupAccept`, `MockupNoSession`, `MockupStartSession` | The review bar of the shown version |
+| `MockupReviewBar`, `MockupReviewState`, `MockupOpenBrowser`, `MockupFeedback`, `MockupAccept`, `MockupAcceptError`, `MockupNoSession`, `MockupStartSession` | The review bar of the shown version |
 | `MockupProposalToggle`, `MockupProposalText` | 看說明 › / 收起說明 (only when the stop has a `summary`), the note under the review bar (shown while open) |
 | `MockupView`, `MockupMissingText` | The live mockup (its page's elements appear under the main window in the UIA tree, by their HTML ids), the missing-file text |
 | `SketchToolbar`, `SketchToolSelect`, `SketchToolBox`, `SketchToolPen`, `SketchToolArrow` | Tools: radio buttons (SelectionItem; a UIA select picks the tool) |
@@ -82,7 +82,7 @@ whole in the tooltip) with 複製成新草圖. At 800 x 800 in English without a
 ## Fixture
 
 A workspace in the probe repository (the send needs an app session; see "Live cases" in
-[chat-panel.md](chat-panel.md) for the launch with haiku claude-args and a DevTools port):
+[conversation.md](conversation.md) for the launch with haiku claude-args and a DevTools port):
 
 ```powershell
 $env:CLAUDE_CODE_SESSION_ID = 'fixture-sketch-verify'
@@ -99,8 +99,8 @@ Push-Location $ws; & $cli phase set spec; Pop-Location
 # and .sforge\review-stop-answers.json: { "answers": [ { "stopId": "mockup-v1", "state": "feedback", "sketch": 1 } ] }
 ```
 
-An app session: `SketchStartSession`, then set the chat composer to a harmless prompt ("Reply with the single word OK
-and do nothing else.") and send it with `scripts/chat-page.ps1` (chat-panel.md shows the expression); confirm
+An app session: `SketchStartSession`, then set `chat-composer` to a harmless prompt ("Reply with the single word OK
+and do nothing else.") and click `chat-send` ([message-box.md](message-box.md)); confirm
 `chat-confirm-yes` if the fixture's terminal session triggers the warning. Remove the workspace at the end with
 `sforge abandon <id> --yes --reason verify`.
 
@@ -118,7 +118,7 @@ and do nothing else.") and send it with `scripts/chat-page.ps1` (chat-panel.md s
 ### mockup-review.show  [agent]
 - Preconditions: the fixture; the app on it (no session needed).
 - Steps:
-  1. Open the workspace -> `NowText` "等你審查 mockup v2", `DetailBadge-Sketch` 審查 v2; `DetailBannerAction` ->
+  1. Open the workspace -> `status-sentence` "審查 mockup v2", `DetailBadge-Sketch` 審查 v2; `status-go` ->
      `DetailTab-Sketch` selected, `MockupChip-2` "v2 等你審查", `MockupReviewState` 等你審查, `MockupAccept`.
   2. `MockupView` shows the page: `sforge ui tree` has its Document "Programs v2"; `sforge ui click flash` twice ->
      its text reads "2 clicks" (the page is live).
@@ -133,7 +133,7 @@ and do nothing else.") and send it with `scripts/chat-page.ps1` (chat-panel.md s
      pixelHeight of the view in physical pixels and the display scale.
   2. Draw a box, type a note in `SketchNote` (click it with the mouse: a UIA click does not focus it), Ctrl+Enter ->
      `SketchStatusText` 已送出 · HH:mm, `MockupChip-2` "v2 已回饋", review-stop-answers.json gains
-     `{ stopId: mockup-v2, state: feedback, sketch: <n> }`, the banner drops the stop, the chat shows "[草圖 n] …".
+     `{ stopId: mockup-v2, state: feedback, sketch: <n> }`, the state sentence drops the stop, the chat shows "[草圖 n] …".
 - Evidence: the JSON files, trees, the chat page text.
 
 ### sketch.draw-box  [agent]
@@ -168,9 +168,9 @@ and do nothing else.") and send it with `scripts/chat-page.ps1` (chat-panel.md s
 
 ### sketch.narrow-window  [agent]
 - Preconditions: the fixture with a waiting mockup v3 (give it a `summary`), a spec-final stop and an open question (the
-  badges make the tab strip widest), and a draft; the chat panel open. Window 1280, 985 and 800 px wide (800 high), zh-TW and en.
+  badges make the tab strip widest), and a draft. Window 1280, 985 and 800 px wide (800 high), zh-TW and en.
 - Steps:
-  1. `DetailBannerAction` -> `DetailTab-Sketch` lies whole inside `DetailTabs`. The wheel over the strip brings
+  1. `status-go` -> `DetailTab-Sketch` lies whole inside `DetailTabs`. The wheel over the strip brings
      `DetailTab-Summary` into view and a click selects it; Tab three times, then Space -> `DetailTab-Sketch` is in view and
      selected.
   2. Mockup v3 -> every part of `MockupReviewBar` lies whole inside it, 看說明 closed and open, without a session (with

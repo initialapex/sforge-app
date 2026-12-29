@@ -30,6 +30,7 @@ public partial class EnvironmentCheckViewModel(
     private readonly Dictionary<string, CommandOutcome> _runs = new(StringComparer.Ordinal);
 
     private (CheckRowViewModel Row, DoctorFix Fix)? _pending;
+    private string? _exePath;
     private bool _terminalOpened;
 
     public event EventHandler? EnterRequested;
@@ -48,7 +49,7 @@ public partial class EnvironmentCheckViewModel(
     public string Name =>
         Path.GetFileName(Folder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)) is { Length: > 0 } name ? name : Folder;
 
-    /// <summary>Where Back goes: ‹ 換資料夾, or ‹ 回總覽 for a repository of the open group (repo-switch).</summary>
+    /// <summary>Where Back goes: ‹ 換資料夾, or ‹ 回工作區 for a repository of the open group (repo-switch).</summary>
     public string BackText { get; set; } = localizer.Get("check.back");
 
     public string MachineTitle { get; } = localizer.Get("check.machine");
@@ -67,8 +68,11 @@ public partial class EnvironmentCheckViewModel(
 
     public ObservableCollection<CheckRowViewModel> RepoRows { get; } = [];
 
-    /// <summary>The sforge.exe the last check ran; the workspace list runs the same one (exe-for-the-list decision).</summary>
-    public string? ExePath { get; private set; }
+    /// <summary>
+    /// The sforge.exe the last check ran; the workspace list runs the same one (exe-for-the-list decision). Before a check has
+    /// ended, the one that was found for the folder already.
+    /// </summary>
+    public string? ExePath => _exePath ?? sforge.KnownExe(Folder);
 
     /// <summary>The last report; null before the first check ends or when the CLI itself failed.</summary>
     public DoctorReport? Report { get; private set; }
@@ -76,8 +80,11 @@ public partial class EnvironmentCheckViewModel(
     /// <summary>True when the last report has every item ok.</summary>
     public bool AllOk => Report is not null && Report.Items.All(i => i.Status == DoctorStatus.Ok);
 
-    /// <summary>The number of items that are not ok and not red, for the top bar.</summary>
+    /// <summary>The number of items that are not ok and not red.</summary>
     public int NeedCount => Report?.Items.Count(i => i.Status is not DoctorStatus.Ok and not DoctorStatus.Block) ?? 0;
+
+    /// <summary>What the top bar counts: every item that is not ok; without a report, the CLI that gave none.</summary>
+    public int OpenCount => Report?.Items.Count(i => i.Status != DoctorStatus.Ok) ?? 1;
 
     [ObservableProperty]
     private bool _isChecking;
@@ -163,7 +170,7 @@ public partial class EnvironmentCheckViewModel(
     private void Apply(CheckOutcome outcome)
     {
         Report = outcome.Report;
-        ExePath = outcome.ExePath;
+        _exePath = outcome.ExePath;
         MachineRows.Clear();
         RepoRows.Clear();
         if (outcome.Report is not { } report)
@@ -177,9 +184,8 @@ public partial class EnvironmentCheckViewModel(
             CliError = null;
             Rebuild(report, outcome.ExeVersion);
             var blocks = report.Items.Count(i => i.Status == DoctorStatus.Block);
-            var open = report.Items.Count(i => i.Status != DoctorStatus.Ok);
             Summary = blocks > 0 ? localizer.Format("check.summaryBlock", blocks)
-                : open > 0 ? localizer.Format("check.summaryNeed", open)
+                : OpenCount > 0 ? localizer.Format("check.summaryNeed", OpenCount)
                 : localizer.Get("check.summaryOk");
             SummaryIsWarning = blocks > 0;
             CanEnter = blocks == 0;

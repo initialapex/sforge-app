@@ -8,6 +8,9 @@ public enum PermissionRisk
 {
     Normal,
     Risky,
+
+    /// <summary>guard does not check this tool (unchecked-tools): the card says so and has no default button.</summary>
+    Unchecked,
 }
 
 /// <summary>One reason of <c>sforge guard</c> why a command needs the developer's confirmation.</summary>
@@ -32,6 +35,9 @@ public sealed record PermissionAsked(
     /// <see cref="SessionRules.For"/>; null when the prompt offers allow once only.
     /// </summary>
     public SessionRule? SessionRule { get; init; }
+
+    /// <summary>The folder the session runs in: paths below it show relative (content-layout). Null when it is not known.</summary>
+    public string? WorkingDirectory { get; init; }
 
     /// <summary>
     /// The questions of an AskUserQuestion call, which the screens show as a question card instead of a permission

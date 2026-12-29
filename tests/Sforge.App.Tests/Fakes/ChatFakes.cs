@@ -36,6 +36,23 @@ public sealed class FakeConversations : IConversations
         return SendGate?.Task ?? Task.FromResult(Result);
     }
 
+    /// <summary>The repository that each message to a workspace of the group names, in order.</summary>
+    public List<string?> SentIn { get; } = [];
+
+    /// <summary>Hears each message to a workspace of the group that arrives, before its send ends.</summary>
+    public Action<string?, string, string>? OnSent { get; set; }
+
+    public Task<bool> SendAsync(string? repository, string workspaceId, string text, CancellationToken cancellationToken = default)
+    {
+        SentIn.Add(repository);
+        if (Result)
+        {
+            OnSent?.Invoke(repository, workspaceId, text);
+        }
+
+        return SendAsync(workspaceId, text, cancellationToken);
+    }
+
     public Task StopTurnAsync(string workspaceId, CancellationToken cancellationToken = default)
     {
         Stopped.Add(workspaceId);
@@ -136,11 +153,7 @@ public sealed class FakeConversations : IConversations
 /// <summary>Records which conversations other screens asked the panel to show.</summary>
 public sealed class FakeChatPanel : IChatPanel
 {
-    public List<string> Followed { get; } = [];
-
     public List<(string WorkspaceId, ChatFocus Focus)> Shown { get; } = [];
-
-    public void Follow(string workspaceId) => Followed.Add(workspaceId);
 
     public void Show(string workspaceId, ChatFocus focus = ChatFocus.None) => Shown.Add((workspaceId, focus));
 }
@@ -178,7 +191,7 @@ public sealed class ChatHarness : IDisposable
         Hub.Apply(new RepositoryOpened(Repo, Now));
         List(Ws(A, "量測匯出"), Ws(B, "設定視窗"));
         _theme.Start();
-        Panel = new ChatPanelViewModel(_theme, new Localizer(AppLocale.TraditionalChinese), Hub, Conversations, Sessions, Links, Time, Clipboard);
+        Panel = new ChatPanelViewModel(_theme, new Localizer(AppLocale.TraditionalChinese), Hub, Conversations, Sessions, Links, Time, Clipboard, right: Right);
         Panel.Attach(Page);
         if (connect)
         {
@@ -201,6 +214,9 @@ public sealed class ChatHarness : IDisposable
     public FakeWebBridge Page { get; } = new();
 
     public ChatPanelViewModel Panel { get; }
+
+    /// <summary>What stands beside the workspace list.</summary>
+    public RightSide Right { get; } = new();
 
     /// <summary>The head the page shows now.</summary>
     public HeaderView Header => Page.Posted.Select(m => m switch

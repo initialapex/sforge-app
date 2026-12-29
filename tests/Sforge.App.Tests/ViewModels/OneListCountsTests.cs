@@ -4,14 +4,14 @@ using static Sforge.App.Tests.Fakes.OneListHarness;
 
 namespace Sforge.App.Tests.ViewModels;
 
-/// <summary>The numbers of the rail and the cards count the rows that wait, and the app stays on the page it opened on.</summary>
+/// <summary>The numbers of the rail and the repositories count the rows that wait, and the app stays on the page it opened on.</summary>
 public sealed class OneListCountsTests : IDisposable
 {
     private readonly OneListHarness _h = new();
 
     public void Dispose() => _h.Dispose();
 
-    // Four rows of A: two workspaces (one with three matters), a chat, and a new task that answered.
+    // Three rows of A wait: two workspaces (one with three matters) and a chat. A new task that only answered does not (new-task-text).
     private void FillA()
     {
         _h.Put(A, new Shop("a-decide") { Questions = 2 }, new Shop("a-merged", "pr") { Merged = true }, new Shop("a-idle"));
@@ -22,7 +22,7 @@ public sealed class OneListCountsTests : IDisposable
 
     [Fact]
     [Trait("AC", "waiting.counts")]
-    public async Task InAGroup_TheCards_TheOverviewNumber_AndTheWaitingRows_Agree()
+    public async Task InAGroup_TheRepositories_TheNumberOfTheWorkspaces_AndTheWaitingRows_Agree()
     {
         await _h.OpenGroupAsync();
         FillA();
@@ -30,18 +30,16 @@ public sealed class OneListCountsTests : IDisposable
         _h.Fail(_h.Chat(B, "Another question"));
         _h.Put(C, new Shop("c-idle"));
 
-        Assert.Equal([4, 3, 0], _h.Overview.Repositories.Select(r => r.WaitingCount));
-        Assert.Equal(["4 件等你", "3 件等你", "沒有事等你"], _h.Overview.Repositories.Select(r => r.StateText));
-        Assert.Equal(7, _h.Overview.Workspaces.Count(r => r.IsWaiting));
-        Assert.Equal((7, "7 件等你"), (_h.Overview.WaitingCount, _h.Overview.WaitingText));
-        Assert.Equal(7, _h.Rail("NavOverview").Count);
-        Assert.Equal(1, _h.Rail("NavChat").Count);
-        Assert.False(_h.Rail("NavWorkspaces").HasCount);
+        Assert.Equal([3, 3, 0], _h.Status.Repositories.Select(r => r.WaitingCount));
+        Assert.Equal(["3 件等你", "3 件等你", null], _h.Status.Repositories.Select(r => r.StateText));
+        Assert.Equal(4, _h.Workspaces.Rows().Count(r => r.IsWaiting));
+        Assert.Equal((6, false), (_h.Rail("NavWorkspaces").Count, _h.Rail("NavWorkspaces").IsCountIncluded));
+        Assert.Equal((1, true), (_h.Rail("NavChat").Count, _h.Rail("NavChat").IsCountIncluded));
     }
 
     [Fact]
     [Trait("AC", "waiting.counts")]
-    public async Task InASingleRepository_TheWorkspacesAndTheChats_CountTheirOwnRows()
+    public async Task InASingleRepository_TheWorkspacesCountAll_AndTheChatsTheirOwnRows()
     {
         await _h.OpenSingleAsync();
         FillA();
@@ -49,17 +47,17 @@ public sealed class OneListCountsTests : IDisposable
         Assert.Equal(3, _h.Rail("NavWorkspaces").Count);
         Assert.Equal(1, _h.Rail("NavChat").Count);
         var waiting = _h.Workspaces.Groups.Single(g => g.Key == "waiting");
-        Assert.Equal(3, waiting.Rows.Count + waiting.PendingRows.Count);
+        Assert.Equal(3, waiting.Items.Count);
     }
 
     [Theory]
-    [InlineData(false, "NavWorkspaces")]
-    [InlineData(true, "NavOverview")]
+    [InlineData(false)]
+    [InlineData(true)]
     [Trait("AC", "waiting.no-inbox")]
-    public async Task ThereIsNoInbox_AndWhatWaitsMovesNobody(bool group, string page)
+    public async Task ThereIsNoInbox_AndWhatWaitsMovesNobody(bool group)
     {
         await (group ? _h.OpenGroupAsync() : _h.OpenSingleAsync());
-        Assert.Equal(page, _h.Shell.SelectedNavigationItem?.AutomationId);
+        Assert.Equal("NewTaskButton", _h.Shell.SelectedNavigationItem?.AutomationId);
 
         FillA();
         if (group)
@@ -69,7 +67,7 @@ public sealed class OneListCountsTests : IDisposable
         }
 
         Assert.DoesNotContain(_h.Shell.NavigationItems, i => i.AutomationId == "NavInbox");
-        Assert.Equal(page, _h.Shell.SelectedNavigationItem?.AutomationId);
-        Assert.Same(group ? _h.Overview : _h.Workspaces, _h.Shell.CurrentViewModel);
+        Assert.Equal("NewTaskButton", _h.Shell.SelectedNavigationItem?.AutomationId);
+        Assert.Same(_h.Home, _h.Shell.CurrentViewModel);
     }
 }

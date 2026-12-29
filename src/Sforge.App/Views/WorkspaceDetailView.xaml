@@ -1,6 +1,5 @@
 <UserControl x:Class="Sforge.App.Views.WorkspaceDetailView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:sys="clr-namespace:System;assembly=System.Runtime"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -19,8 +18,11 @@
             <views:DecisionCards />
             <!-- The line comments of the 規格 tab (feature F). -->
             <views:SpecReview />
-            <!-- The question and permission items: the agent's waiting cards on 概要 (workshop-answer-design). -->
-            <views:AgentCards />
+            <!-- The cards of the manual cases and the line about the lead (reusable-card decision). -->
+            <ResourceDictionary Source="ManualCheckCards.xaml" />
+            <!-- The reply to an agent that stopped, and the output of one that failed. -->
+            <views:StoppedAgent />
+            <ResourceDictionary Source="DetailSummary.xaml" />
         </ResourceDictionary.MergedDictionaries>
         <views:EqualsParameterConverter x:Key="EqualsParameter" />
         <views:OrdinalConverter x:Key="Ordinal" />
@@ -60,20 +62,6 @@
             <Setter Property="Margin" Value="0,0,0,8" />
         </Style>
 
-        <!-- Small outlined buttons of the header. -->
-        <Style x:Key="SmallOutlined" TargetType="Button" BasedOn="{StaticResource MaterialDesignOutlinedButton}">
-            <Setter Property="Height" Value="32" />
-            <Setter Property="Padding" Value="10,0" />
-            <Setter Property="Margin" Value="8,0,0,0" />
-        </Style>
-
-        <!-- 放棄 of the header: a red outline, set apart from the buttons that only open something (abandon-mockup). -->
-        <Style x:Key="AbandonButton" TargetType="Button" BasedOn="{StaticResource SmallOutlined}">
-            <Setter Property="Margin" Value="20,0,0,0" />
-            <Setter Property="Foreground" Value="{DynamicResource App.Brush.Error}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Error}" />
-        </Style>
-
         <!-- 放棄工作區: the saturated red of a real deletion, white text in both themes (as ChatsView's DangerButton). -->
         <Style x:Key="AbandonConfirmButton" TargetType="Button" BasedOn="{StaticResource MaterialDesignRaisedButton}">
             <Setter Property="Margin" Value="8,0,0,0" />
@@ -91,33 +79,6 @@
         <Style x:Key="AbandonNoteText" TargetType="TextBlock">
             <Setter Property="FontSize" Value="13" />
             <Setter Property="TextWrapping" Value="Wrap" />
-        </Style>
-
-        <!-- 「‹ 工作區」: muted text, ink on hover. -->
-        <Style x:Key="BackButton" TargetType="Button">
-            <Setter Property="Foreground" Value="{DynamicResource App.Brush.Muted}" />
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="FontSize" Value="13" />
-            <Setter Property="MinHeight" Value="28" />
-            <Setter Property="HorizontalAlignment" Value="Left" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}">
-                            <ContentPresenter VerticalAlignment="Center" />
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
-                </Trigger>
-                <Trigger Property="IsKeyboardFocused" Value="True">
-                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
-                </Trigger>
-            </Style.Triggers>
         </Style>
 
         <!-- A tab of the strip: muted, the selected one ink and bold with a 3 px ink line under it. -->
@@ -171,70 +132,13 @@
             <Setter Property="Foreground" Value="{DynamicResource App.Brush.AttentionSmallText}" />
         </Style>
 
-        <!-- A stat tile of 數字: sunken, rounded, the border darkens on hover. -->
-        <Style x:Key="StatTile" TargetType="Button">
-            <Setter Property="Background" Value="{DynamicResource App.Brush.Sunken}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Line}" />
-            <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Margin" Value="0,0,10,10" />
-            <Setter Property="HorizontalContentAlignment" Value="Left" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="1" CornerRadius="10" Padding="12,10">
-                            <ContentPresenter HorizontalAlignment="Left" />
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Muted}" />
-                </Trigger>
-                <Trigger Property="IsKeyboardFocused" Value="True">
-                    <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Ink}" />
-                </Trigger>
-            </Style.Triggers>
-        </Style>
-
-        <!-- The banner's "另有 N 項待決定 ›" chip: a small orange pill that opens 規格. -->
-        <!-- A line of the banner in the page's color: a question or an error. -->
+        <!-- A line in the page's color: a question or an error. -->
         <Style x:Key="BannerStrip" TargetType="Border">
             <Setter Property="CornerRadius" Value="8" />
             <Setter Property="Margin" Value="0,8,0,0" />
             <Setter Property="Padding" Value="12,8" />
-            <Setter Property="Cursor" Value="Arrow" />
             <Setter Property="Background" Value="{DynamicResource App.Brush.Surface}" />
         </Style>
-        <Style x:Key="BannerChip" TargetType="Button">
-            <Setter Property="Foreground" Value="{DynamicResource App.Brush.AttentionSmallText}" />
-            <Setter Property="Background" Value="{DynamicResource App.Brush.AttentionBackground}" />
-            <Setter Property="BorderBrush" Value="Transparent" />
-            <Setter Property="FontSize" Value="12" />
-            <Setter Property="FontWeight" Value="Medium" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
-                                CornerRadius="9" Padding="8,1">
-                            <ContentPresenter VerticalAlignment="Center" />
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Attention}" />
-                </Trigger>
-                <Trigger Property="IsKeyboardFocused" Value="True">
-                    <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Ink}" />
-                </Trigger>
-            </Style.Triggers>
-        </Style>
-
         <!-- A section chip of the review bar (SectionNav-*): a sunken pill that scrolls to its section. -->
         <Style x:Key="SectionChip" TargetType="Button">
             <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
@@ -263,52 +167,6 @@
             </Style.Triggers>
         </Style>
 
-        <!-- 前面 N 步已完成 / 後面還有 N 步 of Progress: a full-width muted line, ink on hover. Tag is True while the
-             folded steps are shown: the chevron turns down. -->
-        <Style x:Key="ProgressFold" TargetType="Button">
-            <Setter Property="Foreground" Value="{DynamicResource App.Brush.Muted}" />
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="FontSize" Value="13" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="HorizontalContentAlignment" Value="Left" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border Background="{TemplateBinding Background}" Padding="18,5,14,5">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock x:Name="Chevron" Width="14" Text="›" TextAlignment="Center" RenderTransformOrigin="0.5,0.5" />
-                                <ContentPresenter VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <!-- Tag is an object: compare with a bool, not the string "True". The chevron sets no
-                                 transform of its own, which would win over this trigger. -->
-                            <Trigger Property="Tag">
-                                <Trigger.Value>
-                                    <sys:Boolean>True</sys:Boolean>
-                                </Trigger.Value>
-                                <Setter TargetName="Chevron" Property="RenderTransform">
-                                    <Setter.Value>
-                                        <RotateTransform Angle="90" />
-                                    </Setter.Value>
-                                </Setter>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
-                    <Setter Property="Background" Value="{DynamicResource App.Brush.Sunken}" />
-                </Trigger>
-                <Trigger Property="IsKeyboardFocused" Value="True">
-                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
-                    <Setter Property="Background" Value="{DynamicResource App.Brush.Sunken}" />
-                </Trigger>
-            </Style.Triggers>
-        </Style>
-
         <!-- Loading text: muted, in a dashed box (as on the workspace list). -->
         <Style x:Key="DashedBox" TargetType="Rectangle">
             <Setter Property="Stroke" Value="{DynamicResource App.Brush.Line}" />
@@ -318,7 +176,7 @@
             <Setter Property="RadiusY" Value="12" />
         </Style>
 
-        <!-- A case of 驗收: id, evidence, result chip, by; then the note and, for a case waiting for the developer,
+        <!-- An automatic case of 驗收, or a manual one of a finished workshop: id, evidence, result chip, by; then the note and, for a case waiting for the developer,
              its given and steps. -->
         <DataTemplate x:Key="CheckCaseTemplate" DataType="{x:Type vm:CheckCaseViewModel}">
             <GroupBox Style="{StaticResource AutomationGroup}"
@@ -547,243 +405,215 @@
     <!-- Screen D of the confirmed prototype (APP-16): header, tabs 概要 | 規格 | 驗收, and the tab's content. -->
     <DockPanel Background="{DynamicResource App.Brush.Surface}">
         <!-- The header leaves the tab's content at least 80 px (the margins that cancel out): in a window too small for both the
-             header scrolls. -->
+             header scrolls, and the tab strip stays. -->
         <Border DockPanel.Dock="Top" Margin="0,0,0,80" BorderBrush="{DynamicResource App.Brush.Line}" BorderThickness="0,0,0,1">
+            <views:HeaderPanel x:Name="Head" RoomBelow="80" SizeChanged="OnHeaderSizeChanged">
             <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" AutomationProperties.AutomationId="DetailHeader">
             <ScrollViewer.Resources>
                 <Style TargetType="ScrollBar" BasedOn="{StaticResource App.ThinScrollBar}" />
             </ScrollViewer.Resources>
-            <StackPanel Margin="24,14,24,0">
+            <StackPanel Margin="24,0">
                 <!-- 放大畫面 of 草圖 folds everything above the tab strip (sketch-tab-v2). -->
                 <StackPanel Visibility="{Binding Sketch.IsFocusMode, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
-                <Button Style="{StaticResource BackButton}" Content="{Binding BackText}" Command="{Binding BackCommand}"
-                        AutomationProperties.AutomationId="DetailBack" />
+                <!-- What waits for an answer takes the place of what the state leaves to do (one-place-card). -->
+                <views:WaitCard x:Name="Waiting" DataContext="{Binding WaitCard}" />
 
-                <!-- The buttons go below the title in a window too narrow for both. -->
-                <views:TextAndActionsPanel MinTextWidth="160">
-                    <TextBlock FontSize="21" FontWeight="Medium" TextWrapping="Wrap" VerticalAlignment="Center" Text="{Binding Title}"
-                               AutomationProperties.AutomationId="DetailTitle" />
-                    <!-- A finished workshop has no worktree or branch left: no folder, terminal or 放棄 (finished-design). -->
-                    <WrapPanel VerticalAlignment="Center" Margin="-8,-8,0,0"
-                               Visibility="{Binding IsFinished, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
-                        <Button Style="{StaticResource SmallOutlined}" Margin="8,8,0,0" Content="{Binding OpenFolderText}" Command="{Binding OpenFolderCommand}"
-                                AutomationProperties.AutomationId="DetailOpenFolder" />
-                        <Button Style="{StaticResource SmallOutlined}" Margin="8,8,0,0" Content="{Binding OpenTerminalText}" Command="{Binding OpenTerminalCommand}"
-                                AutomationProperties.AutomationId="DetailOpenTerminal" />
-                        <Button Style="{StaticResource AbandonButton}" Margin="20,8,0,0" Content="{Binding AbandonText}" Command="{Binding AbandonCommand}"
-                                AutomationProperties.AutomationId="DetailAbandon" />
-                    </WrapPanel>
-                </views:TextAndActionsPanel>
-
-                <WrapPanel Margin="0,4,0,0">
-                    <TextBlock Style="{StaticResource App.Mono}" Margin="0,0,10,0" VerticalAlignment="Center" Text="{Binding WorkspaceId}"
-                               AutomationProperties.AutomationId="DetailId" />
-                    <TextBlock Style="{StaticResource App.Mono}" Margin="0,0,10,0" VerticalAlignment="Center" Text="{Binding Branch}"
-                               AutomationProperties.AutomationId="DetailBranch" />
-                    <Border Style="{StaticResource App.Badge}">
-                        <TextBlock FontSize="12" Foreground="{DynamicResource App.Brush.Muted}" Text="{Binding Type}"
-                                   AutomationProperties.AutomationId="DetailType" />
-                    </Border>
-                    <!-- In a group: whose workspace it is. -->
-                    <Border Style="{StaticResource App.Badge}" Margin="6,0,0,0"
-                            Visibility="{Binding RepositoryText, Converter={StaticResource PresenceToVisibilityConverter}}">
-                        <TextBlock FontSize="12" Foreground="{DynamicResource App.Brush.Muted}" Text="{Binding RepositoryText}"
-                                   AutomationProperties.AutomationId="DetailRepo" />
-                    </Border>
-                </WrapPanel>
-
-                <!-- The status banner (workshop-banner-v1), on every tab: a 5 px bar, a tint and a glyph in the state's color;
-                     line 1 the state word and the message, line 2 phase · step · time; one button. The whole banner runs
-                     the button's action with the mouse; the keyboard uses the button. A failed agent and a merged workspace have
-                     their own buttons (detail-banner-actions); the confirmation of 收尾 and an error are a strip below. BannerBox and BannerStateWord hold the
-                     state's colors for the phase bar and the current Progress row. -->
-                <GroupBox Style="{StaticResource AutomationGroup}" Margin="0,12,0,0"
-                          Visibility="{Binding Banner, Converter={StaticResource PresenceToVisibilityConverter}}"
-                          AutomationProperties.AutomationId="DetailBanner">
-                    <AutomationProperties.Name>
-                        <MultiBinding StringFormat="{}{0}：{1}">
-                            <Binding Path="Banner.StateText" />
-                            <Binding Path="Banner.Text" />
-                        </MultiBinding>
-                    </AutomationProperties.Name>
-                    <Border x:Name="BannerBox" CornerRadius="10" BorderThickness="5,0,0,0" Padding="14,10,12,10">
-                        <Border.InputBindings>
-                            <MouseBinding MouseAction="LeftClick" Command="{Binding RunBannerActionCommand}" />
-                        </Border.InputBindings>
-                        <Border.Style>
-                            <Style TargetType="Border">
-                                <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Ink}" />
-                                <Setter Property="Background" Value="{DynamicResource App.Brush.Sunken}" />
-                                <Setter Property="Cursor" Value="Hand" />
+                <!-- The colors of the state, for the current step of 進度. -->
+                <Border x:Name="BannerBox" Visibility="Collapsed">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Ink}" />
+                            <Setter Property="Background" Value="{DynamicResource App.Brush.Sunken}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Banner.State}" Value="{x:Static vm:BannerState.Running}">
+                                    <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Running}" />
+                                    <Setter Property="Background" Value="{DynamicResource App.Brush.RunningBackground}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Banner.State}" Value="{x:Static vm:BannerState.Waiting}">
+                                    <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Attention}" />
+                                    <Setter Property="Background" Value="{DynamicResource App.Brush.AttentionBackground}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Banner.State}" Value="{x:Static vm:BannerState.Idle}">
+                                    <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Muted}" />
+                                    <Setter Property="Background" Value="{DynamicResource App.Brush.Sunken}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Banner.State}" Value="{x:Static vm:BannerState.Finished}">
+                                    <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Ok}" />
+                                    <Setter Property="Background" Value="{DynamicResource App.Brush.OkBackground}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Banner.State}" Value="{x:Static vm:BannerState.Failed}">
+                                    <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Failed}" />
+                                    <Setter Property="Background" Value="{DynamicResource App.Brush.FailedBackground}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <TextBlock x:Name="BannerStateWord">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding Banner.State}" Value="{x:Static vm:BannerState.Running}">
-                                        <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Running}" />
-                                        <Setter Property="Background" Value="{DynamicResource App.Brush.RunningBackground}" />
+                                        <Setter Property="Foreground" Value="{DynamicResource App.Brush.Running}" />
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding Banner.State}" Value="{x:Static vm:BannerState.Waiting}">
-                                        <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Attention}" />
-                                        <Setter Property="Background" Value="{DynamicResource App.Brush.AttentionBackground}" />
+                                        <Setter Property="Foreground" Value="{DynamicResource App.Brush.AttentionSmallText}" />
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding Banner.State}" Value="{x:Static vm:BannerState.Idle}">
-                                        <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Muted}" />
-                                        <Setter Property="Background" Value="{DynamicResource App.Brush.Sunken}" />
+                                        <Setter Property="Foreground" Value="{DynamicResource App.Brush.Muted}" />
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding Banner.State}" Value="{x:Static vm:BannerState.Finished}">
-                                        <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Ok}" />
-                                        <Setter Property="Background" Value="{DynamicResource App.Brush.OkBackground}" />
+                                        <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ok}" />
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding Banner.State}" Value="{x:Static vm:BannerState.Failed}">
-                                        <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Failed}" />
-                                        <Setter Property="Background" Value="{DynamicResource App.Brush.FailedBackground}" />
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding Banner.ActionText}" Value="{x:Null}">
-                                        <Setter Property="Cursor" Value="Arrow" />
+                                        <Setter Property="Foreground" Value="{DynamicResource App.Brush.Failed}" />
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
-                        </Border.Style>
-                        <StackPanel>
-                        <!-- The buttons go below the text in a window too narrow for both. -->
-                        <views:TextAndActionsPanel MinTextWidth="200">
-                            <DockPanel VerticalAlignment="Center">
-                                <Border DockPanel.Dock="Left" Width="28" Height="28" CornerRadius="14" Margin="0,0,14,0" VerticalAlignment="Center"
-                                        Background="{DynamicResource App.Brush.Surface}">
-                                    <TextBlock FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                               Foreground="{Binding Foreground, ElementName=BannerStateWord}">
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock">
-                                                <Setter Property="Text" Value="▶" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding Banner.State}" Value="{x:Static vm:BannerState.Waiting}">
-                                                        <Setter Property="Text" Value="!" />
-                                                    </DataTrigger>
-                                                    <DataTrigger Binding="{Binding Banner.State}" Value="{x:Static vm:BannerState.Idle}">
-                                                        <Setter Property="Text" Value="‖" />
-                                                    </DataTrigger>
-                                                    <DataTrigger Binding="{Binding Banner.State}" Value="{x:Static vm:BannerState.Finished}">
-                                                        <Setter Property="Text" Value="✓" />
-                                                    </DataTrigger>
-                                                    <DataTrigger Binding="{Binding Banner.State}" Value="{x:Static vm:BannerState.Failed}">
-                                                        <Setter Property="Text" Value="✕" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </TextBlock.Style>
-                                    </TextBlock>
-                                </Border>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </Border>
+
+                <StackPanel Visibility="{Binding WaitCard.Item, Converter={StaticResource PresenceToVisibilityConverter}, ConverterParameter=Invert}">
+                <!-- What the developer can do about the state that the status above names. It draws nothing while there is nothing to do. -->
+                <views:UnlessEmptyPanel>
+                <Border x:Name="ActionStrip" CornerRadius="10" BorderThickness="5,0,0,0" Padding="14,4,12,12" Margin="0,12,0,0"
+                        Background="{DynamicResource App.Brush.Sunken}" BorderBrush="{DynamicResource App.Brush.Ink}">
+                    <StackPanel>
+                        <TextBlock FontSize="13" Margin="0,8,0,0" TextWrapping="Wrap" Foreground="{DynamicResource App.Brush.Muted}" Text="{Binding Banner.SentCountText}"
+                                   Visibility="{Binding Banner.SentCountText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                   AutomationProperties.AutomationId="DetailSentCount" />
+                        <TextBlock Style="{StaticResource App.Muted}" FontSize="13" TextWrapping="Wrap" Margin="0,8,0,0" Text="{Binding Banner.DetailText}"
+                                   Visibility="{Binding Banner.DetailText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                   AutomationProperties.AutomationId="DetailBannerDetailText" />
+                        <Border Style="{StaticResource BannerStrip}" Visibility="{Binding PullRequest.ErrorText, Converter={StaticResource PresenceToVisibilityConverter}, FallbackValue=Collapsed}">
+                            <TextBlock FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource App.Brush.Failed}" Text="{Binding PullRequest.ErrorText}"
+                                       AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="DetailMergedError" />
+                        </Border>
+                        <!-- The receipt of the last answer, until the next prompt (receipt decision). -->
+                        <GroupBox Style="{StaticResource AutomationGroup}" views:TitleFocus.Of="receipt"
+                                  Visibility="{Binding Receipt, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                  AutomationProperties.AutomationId="{Binding Receipt.RequestId, StringFormat='DetailQuestionAnswered-{0}'}"
+                                  AutomationProperties.Name="{Binding Receipt.TitleText}">
+                            <Border Style="{StaticResource BannerStrip}">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Left" FontSize="14" FontWeight="Bold" Margin="0,0,8,0" Foreground="{DynamicResource App.Brush.Ok}" Text="✓" />
+                                    <StackPanel>
+                                        <WrapPanel>
+                                            <TextBlock FontSize="13" FontWeight="Bold" TextWrapping="Wrap" Margin="0,0,10,0" Foreground="{DynamicResource App.Brush.Ok}"
+                                                       Text="{Binding Receipt.TitleText}"
+                                                       AutomationProperties.AutomationId="{Binding Receipt.RequestId, StringFormat='DetailQuestionAnsweredBy-{0}'}" />
+                                            <TextBlock FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource App.Brush.Ink}"
+                                                       Text="{Binding Receipt.Lines, Converter={StaticResource Lines}}"
+                                                       AutomationProperties.AutomationId="{Binding Receipt.RequestId, StringFormat='DetailQuestionAnsweredText-{0}'}" />
+                                        </WrapPanel>
+                                        <TextBlock Style="{StaticResource App.Muted}" FontSize="13" TextWrapping="Wrap" Margin="0,2,0,0" Text="{Binding Receipt.MergeText}"
+                                                   Visibility="{Binding Receipt.MergeText, Converter={StaticResource PresenceToVisibilityConverter}}" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                        </GroupBox>
+                        <!-- The agent that stopped: what it said last and a reply. No focus of its own: the developer may be reading elsewhere. -->
+                        <ContentPresenter Content="{Binding Paused}" ContentTemplate="{StaticResource PausedAgent}"
+                                          Visibility="{Binding DataContext.Paused, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource PresenceToVisibilityConverter}}" />
+                        <!-- The answers that the agent did not take before its turn ended, and the way to send them again. -->
+                        <Border Style="{StaticResource BannerStrip}" Visibility="{Binding Banner.NotTakenText, Converter={StaticResource PresenceToVisibilityConverter}}">
+                            <views:TextAndActionsPanel MinTextWidth="200">
                                 <StackPanel VerticalAlignment="Center">
-                                    <WrapPanel>
-                                        <TextBlock x:Name="BannerStateWord" FontSize="13" FontWeight="Bold" Margin="0,0,10,0" VerticalAlignment="Center"
-                                                   Text="{Binding Banner.StateText}" AutomationProperties.AutomationId="DetailState">
-                                            <TextBlock.Style>
-                                                <Style TargetType="TextBlock">
-                                                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding Banner.State}" Value="{x:Static vm:BannerState.Running}">
-                                                            <Setter Property="Foreground" Value="{DynamicResource App.Brush.Running}" />
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding Banner.State}" Value="{x:Static vm:BannerState.Waiting}">
-                                                            <Setter Property="Foreground" Value="{DynamicResource App.Brush.AttentionSmallText}" />
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding Banner.State}" Value="{x:Static vm:BannerState.Idle}">
-                                                            <Setter Property="Foreground" Value="{DynamicResource App.Brush.Muted}" />
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding Banner.State}" Value="{x:Static vm:BannerState.Finished}">
-                                                            <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ok}" />
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding Banner.State}" Value="{x:Static vm:BannerState.Failed}">
-                                                            <Setter Property="Foreground" Value="{DynamicResource App.Brush.Failed}" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </TextBlock.Style>
-                                        </TextBlock>
-                                        <TextBlock FontSize="16" FontWeight="Medium" Margin="0,0,10,0" TextWrapping="Wrap" VerticalAlignment="Center"
-                                                   Foreground="{DynamicResource App.Brush.Ink}" Text="{Binding Banner.Text}"
-                                                   AutomationProperties.AutomationId="NowText" />
-                                        <Button Style="{StaticResource BannerChip}" VerticalAlignment="Center"
-                                                Command="{Binding ShowOpenCommand}"
-                                                Content="{Binding Banner.OpenCountText}" ContentStringFormat="{}{0} ›"
-                                                Visibility="{Binding Banner.OpenCountText, Converter={StaticResource PresenceToVisibilityConverter}}"
-                                                AutomationProperties.Name="{Binding Banner.OpenCountText}"
-                                                AutomationProperties.AutomationId="DetailBannerOpenCount" />
-                                    </WrapPanel>
-                                    <!-- Line 2 stays one line: a long step text is trimmed, the time keeps its place on the right. -->
-                                    <DockPanel Margin="0,2,0,0" TextElement.FontSize="13" TextElement.Foreground="{DynamicResource App.Brush.Muted}">
-                                        <TextBlock DockPanel.Dock="Left" FontFamily="{StaticResource App.Font.Mono}" FontSize="12" VerticalAlignment="Center"
-                                                   Text="{Binding Banner.Phase}" AutomationProperties.AutomationId="DetailBannerPhase" />
-                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"
-                                                    Visibility="{Binding Banner.TimeText, Converter={StaticResource PresenceToVisibilityConverter}}">
-                                            <TextBlock Margin="6,0" Text="·" />
-                                            <TextBlock Text="{Binding Banner.TimeText}" AutomationProperties.AutomationId="NowTime" />
-                                        </StackPanel>
-                                        <DockPanel Visibility="{Binding Banner.StepText, Converter={StaticResource PresenceToVisibilityConverter}}">
-                                            <TextBlock DockPanel.Dock="Left" Margin="6,0" Text="·" />
-                                            <TextBlock TextTrimming="CharacterEllipsis" Text="{Binding Banner.StepText}" ToolTip="{Binding Banner.StepText}"
-                                                       AutomationProperties.AutomationId="DetailBannerStep" />
-                                        </DockPanel>
-                                    </DockPanel>
+                                    <TextBlock FontSize="14" FontWeight="Bold" TextWrapping="Wrap" Foreground="{DynamicResource App.Brush.Ink}" Text="{Binding Banner.NotTakenText}"
+                                               AutomationProperties.AutomationId="DetailNotTaken" />
+                                    <ItemsControl ItemsSource="{Binding Banner.NotTakenLines}" Focusable="False">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Style="{StaticResource App.Muted}" FontSize="13" TextWrapping="Wrap"
+                                                           Text="{Binding Converter={x:Static md:MarkdownPlainTextConverter.Instance}, Mode=OneWay}" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
                                 </StackPanel>
-                            </DockPanel>
-                            <WrapPanel VerticalAlignment="Center">
-                                <Button Height="36" Padding="16,0" Margin="0,2,8,2"
-                                        Content="{Binding Banner.ActionText}" Command="{Binding RunBannerActionCommand}"
-                                        Visibility="{Binding Banner.ActionText, Converter={StaticResource PresenceToVisibilityConverter}}"
-                                        AutomationProperties.AutomationId="DetailBannerAction">
-                                    <Button.Style>
-                                        <!-- Raised for what needs the developer; outlined for 看對話, and for 看記錄 beside 重新啟動 agent (workshop-banner-v1). -->
-                                        <Style TargetType="Button" BasedOn="{StaticResource MaterialDesignRaisedButton}">
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding Banner.CanRestart}" Value="True">
-                                                    <Setter Property="Background" Value="Transparent" />
-                                                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
-                                                    <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Muted}" />
-                                                    <Setter Property="materialDesign:ElevationAssist.Elevation" Value="Dp0" />
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding Banner.ActionFocus}" Value="None">
-                                                    <Setter Property="Background" Value="Transparent" />
-                                                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
-                                                    <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Muted}" />
-                                                    <Setter Property="materialDesign:ElevationAssist.Elevation" Value="Dp0" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Button.Style>
-                                </Button>
-                                <Button Style="{StaticResource MaterialDesignOutlinedButton}" Height="36" Padding="16,0" Margin="0,2,8,2"
-                                        Foreground="{DynamicResource App.Brush.Ink}" BorderBrush="{DynamicResource App.Brush.Muted}"
-                                        Content="{Binding DismissLabel}" Command="{Binding DismissFailureCommand}"
-                                        Visibility="{Binding Banner.CanDismiss, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}"
-                                        AutomationProperties.AutomationId="DetailDismiss" />
-                                <Button Style="{StaticResource MaterialDesignRaisedButton}" Height="36" Padding="16,0" Margin="0,2,8,2"
-                                        Content="{Binding RestartLabel}" Command="{Binding RestartAgentCommand}"
-                                        Visibility="{Binding Banner.CanRestart, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}"
-                                        AutomationProperties.AutomationId="DetailRestart" />
-                                <Grid Visibility="{Binding IsConfirmingClose, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
-                                    <Button x:Name="CloseButton" Style="{StaticResource MaterialDesignRaisedButton}" Height="36" Padding="16,0" Margin="0,2,8,2"
-                                            Content="{Binding CloseLabel}" Command="{Binding AskCloseCommand}"
-                                            Visibility="{Binding Banner.CanClose, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}"
-                                            AutomationProperties.AutomationId="DetailClose" />
-                                </Grid>
-                            </WrapPanel>
-                        </views:TextAndActionsPanel>
-                        <Border x:Name="CloseStrip" Style="{StaticResource BannerStrip}"
+                                <Button Style="{StaticResource MaterialDesignRaisedButton}" Height="32" Padding="12,0" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                        Content="{Binding ResendLabel}" Command="{Binding ResendAnswersCommand}"
+                                        Visibility="{Binding Banner.NotTakenLines.Count, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                        AutomationProperties.AutomationId="DetailResend" />
+                            </views:TextAndActionsPanel>
+                        </Border>
+                        <Border Style="{StaticResource BannerStrip}" Visibility="{Binding ResendError, Converter={StaticResource PresenceToVisibilityConverter}}">
+                            <TextBlock FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource App.Brush.Failed}" Text="{Binding ResendError}"
+                                       AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="DetailResendError" />
+                        </Border>
+                        <!-- What the failed agent left behind (failure-last-line). -->
+                        <ContentPresenter Content="{Binding Failure}" ContentTemplate="{StaticResource FailureOutput}"
+                                          Visibility="{Binding DataContext.Failure, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource PresenceToVisibilityConverter}}" />
+                        <WrapPanel HorizontalAlignment="Right">
+                            <!-- The PR that is not merged yet: opening it is what is asked for, unless the agent works on it. -->
+                            <Button Style="{StaticResource MaterialDesignOutlinedButton}" Height="36" Padding="16,0" Margin="8,8,0,0"
+                                    Foreground="{DynamicResource App.Brush.Ink}" BorderBrush="{DynamicResource App.Brush.Muted}"
+                                    Content="{Binding PullRequest.MergedText}" Command="{Binding PullRequest.TellMergedCommand}"
+                                    Visibility="{Binding PullRequest.IsWaiting, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}"
+                                    AutomationProperties.AutomationId="DetailMergedButton" />
+                            <Button Height="36" Padding="16,0" Margin="8,8,0,0" Content="{Binding PullRequest.OpenText}" Command="{Binding PullRequest.OpenCommand}"
+                                    Visibility="{Binding PullRequest, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                    AutomationProperties.AutomationId="DetailOpenPr">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource MaterialDesignRaisedButton}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding PullRequest.IsWaiting}" Value="False">
+                                                <Setter Property="Background" Value="Transparent" />
+                                                <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
+                                                <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Muted}" />
+                                                <Setter Property="materialDesign:ElevationAssist.Elevation" Value="Dp0" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                            <Button Style="{StaticResource MaterialDesignOutlinedButton}" Height="36" Padding="16,0" Margin="8,8,0,0"
+                                    Foreground="{DynamicResource App.Brush.Ink}" BorderBrush="{DynamicResource App.Brush.Muted}"
+                                    Content="{Binding DismissLabel}" Command="{Binding DismissFailureCommand}"
+                                    Visibility="{Binding Banner.CanDismiss, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}"
+                                    AutomationProperties.AutomationId="DetailDismiss" />
+                            <Button Style="{StaticResource MaterialDesignRaisedButton}" Height="36" Padding="16,0" Margin="8,8,0,0"
+                                    Content="{Binding RestartLabel}" Command="{Binding RestartAgentCommand}"
+                                    Visibility="{Binding Banner.CanRestart, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}"
+                                    AutomationProperties.AutomationId="DetailRestart" />
+                            <Grid Visibility="{Binding IsConfirmingClose, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
+                                <Button x:Name="CloseButton" Style="{StaticResource MaterialDesignRaisedButton}" Height="36" Padding="16,0" Margin="8,8,0,0"
+                                        Content="{Binding CloseLabel}" Command="{Binding AskCloseCommand}"
+                                        Visibility="{Binding Banner.CanClose, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}"
+                                        AutomationProperties.AutomationId="DetailClose" />
+                            </Grid>
+                        </WrapPanel>
+                        <Border x:Name="CloseStrip" Style="{StaticResource BannerStrip}" views:CloseQuestion.Strip="{Binding CloseStrip}"
                                 Visibility="{Binding IsConfirmingClose, Converter={StaticResource BooleanToVisibilityConverter}}">
                             <Border.InputBindings>
                                 <KeyBinding Key="Escape" Command="{Binding CancelCloseCommand}" />
                             </Border.InputBindings>
                             <views:TextAndActionsPanel MinTextWidth="300">
-                                <TextBlock FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center" Text="{Binding CloseConfirmText}" />
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
-                                            IsEnabled="{Binding CanAnswerClose}">
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock FontSize="13" TextWrapping="Wrap" Text="{Binding CloseStrip.Text}" AutomationProperties.AutomationId="DetailCloseText" />
+                                    <ListBox Style="{StaticResource App.FileList}" Margin="0,8,0,0" ItemsSource="{Binding CloseStrip.Files}"
+                                             Visibility="{Binding CloseStrip.IsDirty, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}"
+                                             AutomationProperties.Name="{Binding CloseStrip.Text}" AutomationProperties.AutomationId="DetailCloseFiles" />
+                                </StackPanel>
+                                <views:ActionsWrapPanel ItemHeight="36" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                         IsEnabled="{Binding CloseStrip.CanAnswer, FallbackValue=True}">
                                     <Button x:Name="CloseCancelButton" Style="{StaticResource MaterialDesignOutlinedButton}" Height="32" Padding="12,0"
                                             Foreground="{DynamicResource App.Brush.Ink}" BorderBrush="{DynamicResource App.Brush.Muted}"
                                             Content="{Binding CloseCancelLabel}" Command="{Binding CancelCloseCommand}"
                                             AutomationProperties.AutomationId="DetailCloseCancel" />
-                                    <Button Style="{StaticResource MaterialDesignRaisedButton}" Height="32" Padding="12,0" Margin="8,0,0,0"
-                                            Content="{Binding CloseConfirmLabel}" Command="{Binding ConfirmCloseCommand}"
+                                    <Button Style="{StaticResource MaterialDesignRaisedButton}" Height="32" Padding="12,0" Margin="8,0,0,0" Content="{Binding CloseStrip.ConfirmLabel}" Command="{Binding ConfirmCloseCommand}"
+                                            Visibility="{Binding CloseStrip.IsClean, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}"
                                             AutomationProperties.AutomationId="DetailCloseConfirm" />
-                                </StackPanel>
+                                    <Button Style="{StaticResource AbandonButton}" Padding="12,0" Margin="8,0,0,0" Content="{Binding CloseStrip.ConfirmLabel}" Command="{Binding ConfirmCloseCommand}"
+                                            Visibility="{Binding CloseStrip.IsDirty, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}"
+                                            AutomationProperties.AutomationId="DetailCloseDiscard" />
+                                    <Button Style="{StaticResource MaterialDesignRaisedButton}" Height="32" Padding="12,0" Margin="8,0,0,0" Content="{Binding OpenFolderText}" Command="{Binding OpenFolderCommand}"
+                                            Visibility="{Binding CloseStrip.IsDirty, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}"
+                                            AutomationProperties.AutomationId="DetailCloseOpenFolder" />
+                                    <Button Style="{StaticResource MaterialDesignRaisedButton}" Height="32" Padding="12,0" Margin="8,0,0,0" Content="{Binding CloseRetryLabel}" Command="{Binding RetryCloseCommand}"
+                                            Visibility="{Binding CloseStrip.IsUnreadable, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}"
+                                            AutomationProperties.AutomationId="DetailCloseRetry" />
+                                </views:ActionsWrapPanel>
                             </views:TextAndActionsPanel>
                         </Border>
                         <Border Style="{StaticResource BannerStrip}" Visibility="{Binding CloseError, Converter={StaticResource PresenceToVisibilityConverter}}">
@@ -791,12 +621,15 @@
                                        AutomationProperties.AutomationId="DetailCloseError" />
                         </Border>
                         <Border Style="{StaticResource BannerStrip}" Visibility="{Binding RestartError, Converter={StaticResource PresenceToVisibilityConverter}}">
-                            <TextBlock FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource App.Brush.Failed}" Text="{Binding RestartError}"
-                                       AutomationProperties.AutomationId="DetailRestartError" />
+                            <TextBlock FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource App.Brush.Failed}" views:LiveText.Text="{Binding RestartError}"
+                                       AutomationProperties.LiveSetting="Assertive" AutomationProperties.AutomationId="DetailRestartError" />
                         </Border>
-                        </StackPanel>
-                    </Border>
-                </GroupBox>
+                    </StackPanel>
+                </Border>
+                </views:UnlessEmptyPanel>
+                <Button Style="{StaticResource LastLineButton}" Margin="0,12,0,0" Command="{Binding OpenLastLineCommand}"
+                        AutomationProperties.AutomationId="DetailLastLineButton" />
+                </StackPanel>
 
                 <!-- The result banner of a finished workshop, in place of the status banner: ok green for merged and
                      released, muted gray for abandoned; line 1 the result and closing time (and the reason), line 2 where
@@ -836,10 +669,6 @@
                                     </TextBlock.Style>
                                 </TextBlock>
                             </Border>
-                            <Button DockPanel.Dock="Right" Style="{StaticResource SmallOutlined}" Margin="14,0,0,0" VerticalAlignment="Center"
-                                    Content="{Binding OpenPrText}" Command="{Binding OpenPrCommand}"
-                                    Visibility="{Binding OpenPrText, Converter={StaticResource PresenceToVisibilityConverter}}"
-                                    AutomationProperties.AutomationId="DetailOpenPr" />
                             <StackPanel VerticalAlignment="Center">
                                 <WrapPanel>
                                     <TextBlock FontSize="13" FontWeight="Bold" Margin="0,0,10,0" VerticalAlignment="Center"
@@ -870,8 +699,10 @@
                     </Border>
                 </GroupBox>
 
-                <!-- Six labelled segments spec..pr: done muted, current in the banner's state color with a bold label, todo line. -->
+                <!-- Six labelled segments spec..pr of a finished workshop, which has no status above: done muted, where it stopped with a
+                     bold label, todo line. -->
                 <views:VisualItemsControl ItemsSource="{Binding Phases}" IsTabStop="False" Margin="0,12,-4,4"
+                              Visibility="{Binding IsFinished, Converter={StaticResource BooleanToVisibilityConverter}}"
                               AutomationProperties.AutomationId="DetailPhaseBar"
                               AutomationProperties.Name="{Binding PhaseText}">
                     <ItemsControl.ItemsPanel>
@@ -897,8 +728,8 @@
                                         </Style>
                                     </Border.Style>
                                 </Border>
-                                <TextBlock FontFamily="{StaticResource App.Font.Mono}" FontSize="12" Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"
-                                           AutomationProperties.AutomationId="{Binding Name, StringFormat='DetailPhase-{0}'}">
+                                <TextBlock FontSize="12" Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"
+                                           AutomationProperties.AutomationId="{Binding Key, StringFormat='DetailPhase-{0}'}">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock">
                                             <Setter Property="Foreground" Value="{DynamicResource App.Brush.Muted}" />
@@ -915,12 +746,13 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </views:VisualItemsControl>
-
                 </StackPanel>
+            </StackPanel>
+            </ScrollViewer>
 
                 <!-- The tab strip. Radio buttons expose the selected tab to UI Automation (SelectionItem).
                      In a narrow window the strip scrolls sideways and keeps the selected tab in view (narrow-window). -->
-                <views:SidewaysScrollViewer Margin="0,6,0,0" AutomationProperties.AutomationId="DetailTabs">
+                <views:SidewaysScrollViewer Margin="24,6,24,0" AutomationProperties.AutomationId="DetailTabs">
                 <StackPanel Orientation="Horizontal">
                     <RadioButton Style="{StaticResource DetailTab}" AutomationProperties.AutomationId="DetailTab-Summary"
                                  AutomationProperties.Name="{Binding SummaryTabText}"
@@ -957,6 +789,9 @@
                                  IsChecked="{Binding SelectedTab, Converter={StaticResource EqualsParameter}, ConverterParameter={x:Static vm:DetailTab.Checks}}">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="{Binding ChecksTabText}" VerticalAlignment="Center" />
+                            <TextBlock Style="{StaticResource App.Muted}" FontSize="13" FontWeight="Normal" Margin="6,0,0,0" VerticalAlignment="Center" Text="{Binding ChecksCountText}"
+                                       Visibility="{Binding ChecksCountText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                       AutomationProperties.AutomationId="DetailChecksCountText" />
                             <Border Style="{StaticResource TabBadge}"
                                     Visibility="{Binding ChecksWaitingBadge, Converter={StaticResource PresenceToVisibilityConverter}}">
                                 <TextBlock Style="{StaticResource TabBadgeText}" Text="{Binding ChecksWaitingBadge}"
@@ -1004,7 +839,12 @@
 
                 <!-- The review bar of 規格 (mockup-v1): fixed under the tab strip, above the scrolling spec. Section
                      chips on the left; 只看變更, the status, the draft count and 送出 review on the right. -->
-                <StackPanel Visibility="{Binding SelectedTab, Converter={StaticResource EqualsParameter}, ConverterParameter={x:Static vm:DetailTab.Spec}}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False"
+                              Visibility="{Binding SelectedTab, Converter={StaticResource EqualsParameter}, ConverterParameter={x:Static vm:DetailTab.Spec}}">
+                <ScrollViewer.Resources>
+                    <Style TargetType="ScrollBar" BasedOn="{StaticResource App.ThinScrollBar}" />
+                </ScrollViewer.Resources>
+                <StackPanel Margin="24,0">
                 <StackPanel DataContext="{Binding Review}" Visibility="{Binding GoalLine, Converter={StaticResource PresenceToVisibilityConverter}}">
                     <!-- The stop row (spec-review-v3): the lead stopped for the developer's review. Orange while it waits,
                          green once approved, gray once a review went out for the round. 規格 OK，開始 / 這幾項 OK，繼續
@@ -1029,76 +869,81 @@
                                 </Style>
                             </Border.Style>
                             <!-- The buttons go below the text when the text would get too narrow beside them (spec-review-layout). -->
-                            <views:TextAndActionsPanel MinTextWidth="270">
-                                <DockPanel VerticalAlignment="Center">
-                                    <materialDesign:PackIcon DockPanel.Dock="Left" Width="20" Height="20" Margin="0,2,10,0" VerticalAlignment="Top">
-                                        <materialDesign:PackIcon.Style>
-                                            <Style TargetType="materialDesign:PackIcon">
-                                                <Setter Property="Kind" Value="FileDocumentEditOutline" />
-                                                <Setter Property="Foreground" Value="{DynamicResource App.Brush.Attention}" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsReviewed}" Value="True">
-                                                        <Setter Property="Kind" Value="SendOutline" />
-                                                        <Setter Property="Foreground" Value="{DynamicResource App.Brush.Muted}" />
-                                                    </DataTrigger>
-                                                    <DataTrigger Binding="{Binding IsApproved}" Value="True">
-                                                        <Setter Property="Kind" Value="CheckCircle" />
-                                                        <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ok}" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </materialDesign:PackIcon.Style>
-                                    </materialDesign:PackIcon>
-                                    <StackPanel VerticalAlignment="Center">
-                                        <TextBlock FontSize="14" FontWeight="Bold" TextWrapping="Wrap" Text="{Binding StopPromptText}"
-                                                   Visibility="{Binding ApproveStateText, Converter={StaticResource PresenceToVisibilityConverter}, ConverterParameter=Invert}"
-                                                   AutomationProperties.AutomationId="SpecReviewPrompt" />
-                                        <TextBlock FontSize="14" FontWeight="Bold" TextWrapping="Wrap" Text="{Binding ApproveStateText}"
-                                                   Visibility="{Binding ApproveStateText, Converter={StaticResource PresenceToVisibilityConverter}}"
-                                                   AutomationProperties.AutomationId="SpecApproveState" />
-                                        <TextBlock Style="{StaticResource App.Muted}" FontSize="13" TextWrapping="Wrap" Margin="0,2,0,0"
-                                                   Text="{Binding StopDetailText}"
-                                                   Visibility="{Binding StopDetailText, Converter={StaticResource PresenceToVisibilityConverter}}" />
-                                    </StackPanel>
-                                </DockPanel>
-                                <!-- Waiting: 下一個要確認, the blocked reason, SpecApprove. Each has its gap on the left and above, so the panel starts
-                                     one gap outside and wrapped rows begin at the edge of the row. -->
-                                <WrapPanel Margin="-12,-8,0,0" VerticalAlignment="Center"
-                                           Visibility="{Binding ApproveStateText, Converter={StaticResource PresenceToVisibilityConverter}, ConverterParameter=Invert}">
-                                    <Button Style="{StaticResource SpecReview.Action}" Height="32" Margin="12,8,0,0"
-                                            Content="{Binding Texts.LowConfidenceNext}" Command="{Binding NextLowConfidenceCommand}"
-                                            Visibility="{Binding LowConfidenceCount, Converter={StaticResource PresenceToVisibilityConverter}}"
-                                            AutomationProperties.AutomationId="LowConfidenceNext" />
-                                    <TextBlock FontSize="13" Margin="12,8,0,0" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="260"
-                                               Foreground="{DynamicResource App.Brush.AttentionSmallText}" Text="{Binding ApproveBlockedText}"
-                                               AutomationProperties.AutomationId="SpecApproveBlocked">
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock">
-                                                <Setter Property="Visibility" Value="Visible" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding ApproveBlockedText}" Value="{x:Null}">
-                                                        <Setter Property="Visibility" Value="Collapsed" />
-                                                    </DataTrigger>
-                                                    <DataTrigger Binding="{Binding IsApproveBlockedLink}" Value="True">
-                                                        <Setter Property="Visibility" Value="Collapsed" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </TextBlock.Style>
-                                    </TextBlock>
-                                    <!-- 還有 N 項待決定 ›: goes to the first Open entry left. -->
-                                    <Button Style="{StaticResource SpecReview.TextAction}" Height="28" Margin="12,8,0,0"
-                                            Content="{Binding ApproveBlockedText}" ContentStringFormat="{}{0} ›" Command="{Binding GoToBlockingCommand}"
-                                            Foreground="{DynamicResource App.Brush.AttentionSmallText}"
-                                            Visibility="{Binding IsApproveBlockedLink, Converter={StaticResource BooleanToVisibilityConverter}}"
-                                            AutomationProperties.Name="{Binding ApproveBlockedText}"
-                                            AutomationProperties.AutomationId="SpecApproveBlockedLink" />
-                                    <Button Style="{StaticResource MaterialDesignRaisedButton}" Height="32" Margin="12,8,0,0"
-                                            Content="{Binding ApproveText}" Command="{Binding ApproveCommand}"
-                                            ToolTip="{Binding ApproveBlockedText}" ToolTipService.ShowOnDisabled="True"
-                                            AutomationProperties.AutomationId="SpecApprove" />
-                                </WrapPanel>
-                            </views:TextAndActionsPanel>
+                            <StackPanel>
+                                <views:TextAndActionsPanel MinTextWidth="270">
+                                    <DockPanel VerticalAlignment="Center">
+                                        <materialDesign:PackIcon DockPanel.Dock="Left" Width="20" Height="20" Margin="0,2,10,0" VerticalAlignment="Top">
+                                            <materialDesign:PackIcon.Style>
+                                                <Style TargetType="materialDesign:PackIcon">
+                                                    <Setter Property="Kind" Value="FileDocumentEditOutline" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.Attention}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsReviewed}" Value="True">
+                                                            <Setter Property="Kind" Value="SendOutline" />
+                                                            <Setter Property="Foreground" Value="{DynamicResource App.Brush.Muted}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding IsApproved}" Value="True">
+                                                            <Setter Property="Kind" Value="CheckCircle" />
+                                                            <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ok}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </materialDesign:PackIcon.Style>
+                                        </materialDesign:PackIcon>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock FontSize="14" FontWeight="Bold" TextWrapping="Wrap" Text="{Binding StopPromptText}"
+                                                       Visibility="{Binding ApproveStateText, Converter={StaticResource PresenceToVisibilityConverter}, ConverterParameter=Invert}"
+                                                       AutomationProperties.AutomationId="SpecReviewPrompt" />
+                                            <TextBlock FontSize="14" FontWeight="Bold" TextWrapping="Wrap" Text="{Binding ApproveStateText}"
+                                                       Visibility="{Binding ApproveStateText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                                       AutomationProperties.AutomationId="SpecApproveState" />
+                                            <TextBlock Style="{StaticResource App.Muted}" FontSize="13" TextWrapping="Wrap" Margin="0,2,0,0"
+                                                       Text="{Binding StopDetailText}"
+                                                       Visibility="{Binding StopDetailText, Converter={StaticResource PresenceToVisibilityConverter}}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <!-- Waiting: 下一個要確認, the blocked reason, SpecApprove. Each has its gap on the left and above, so the panel starts
+                                         one gap outside and wrapped rows begin at the edge of the row. -->
+                                    <WrapPanel Margin="-12,-8,0,0" VerticalAlignment="Center"
+                                               Visibility="{Binding ApproveStateText, Converter={StaticResource PresenceToVisibilityConverter}, ConverterParameter=Invert}">
+                                        <Button Style="{StaticResource SpecReview.Action}" Height="32" Margin="12,8,0,0"
+                                                Content="{Binding Texts.LowConfidenceNext}" Command="{Binding NextLowConfidenceCommand}"
+                                                Visibility="{Binding LowConfidenceCount, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                                AutomationProperties.AutomationId="LowConfidenceNext" />
+                                        <TextBlock FontSize="13" Margin="12,8,0,0" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="260"
+                                                   Foreground="{DynamicResource App.Brush.AttentionSmallText}" Text="{Binding ApproveBlockedText}"
+                                                   AutomationProperties.AutomationId="SpecApproveBlocked">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding ApproveBlockedText}" Value="{x:Null}">
+                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding IsApproveBlockedLink}" Value="True">
+                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <!-- 還有 N 項待決定 ›: goes to the first Open entry left. -->
+                                        <Button Style="{StaticResource SpecReview.TextAction}" Height="28" Margin="12,8,0,0"
+                                                Content="{Binding ApproveBlockedText}" ContentStringFormat="{}{0} ›" Command="{Binding GoToBlockingCommand}"
+                                                Foreground="{DynamicResource App.Brush.AttentionSmallText}"
+                                                Visibility="{Binding IsApproveBlockedLink, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                                AutomationProperties.Name="{Binding ApproveBlockedText}"
+                                                AutomationProperties.AutomationId="SpecApproveBlockedLink" />
+                                        <Button Style="{StaticResource MaterialDesignRaisedButton}" Height="32" Margin="12,8,0,0"
+                                                Content="{Binding ApproveText}" Command="{Binding ApproveCommand}"
+                                                ToolTip="{Binding ApproveBlockedText}" ToolTipService.ShowOnDisabled="True"
+                                                AutomationProperties.AutomationId="SpecApprove" />
+                                    </WrapPanel>
+                                </views:TextAndActionsPanel>
+                                <!-- Beside the button that sends it again (send-error-places). -->
+                                <TextBlock FontSize="13" TextWrapping="Wrap" Margin="0,8,0,0" Foreground="{DynamicResource App.Brush.Error}"
+                                           views:LiveText.Text="{Binding ApproveErrorText}" AutomationProperties.LiveSetting="Assertive" AutomationProperties.AutomationId="SpecApproveError" />
+                            </StackPanel>
                         </Border>
                     </GroupBox>
 
@@ -1282,15 +1127,15 @@
                     </GroupBox>
                 </StackPanel>
                 </StackPanel>
-            </StackPanel>
-            </ScrollViewer>
+                </ScrollViewer>
+            </views:HeaderPanel>
         </Border>
 
         <Grid Margin="0,-80,0,0">
         <!-- 草圖 fills the area itself (its canvas scales to fit); every other tab scrolls. -->
         <sketch:SketchTabView DataContext="{Binding Sketch}"
                               Visibility="{Binding DataContext.SelectedTab, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource EqualsParameter}, ConverterParameter={x:Static vm:DetailTab.Sketch}}" />
-        <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto">
+        <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" ScrollChanged="OnPageScrolled">
             <ScrollViewer.Style>
                 <Style TargetType="ScrollViewer" BasedOn="{StaticResource {x:Type ScrollViewer}}">
                     <Style.Triggers>
@@ -1301,7 +1146,7 @@
                 </Style>
             </ScrollViewer.Style>
             <!-- The bottom room lets a jump to the last item lift it above the Snackbar. -->
-            <StackPanel Margin="24,18,24,80">
+            <StackPanel x:Name="ScrolledContent" Margin="24,18,24,80">
                 <!-- The workspace left the list: the last content stays below this line. -->
                 <Border CornerRadius="10" Padding="12,8" Margin="0,0,0,12" Background="{DynamicResource App.Brush.Sunken}"
                         BorderBrush="{DynamicResource App.Brush.Line}" BorderThickness="1"
@@ -1320,254 +1165,39 @@
                                Text="{Binding LoadingText}" AutomationProperties.AutomationId="DetailLoading" />
                 </Grid>
 
-                <!-- 概要: the goal, the numbers, Progress. Nothing before the details are read. -->
+                <!-- 概要: what must not be missed, the goal, one line of progress. Nothing before the details are read. -->
                 <StackPanel Visibility="{Binding SelectedTab, Converter={StaticResource EqualsParameter}, ConverterParameter={x:Static vm:DetailTab.Summary}}">
-                    <!-- The agent's waiting cards, oldest first, then the receipt of its last answer, above the goal
-                         (workshop-answer-design, receipt). 到卡片 focuses a card. -->
-                    <Grid>
+                    <Grid Visibility="{Binding HasSummary, Converter={StaticResource BooleanToVisibilityConverter}}">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" MaxWidth="820" />
+                            <ColumnDefinition MaxWidth="820" />
                         </Grid.ColumnDefinitions>
                         <StackPanel>
-                            <ItemsControl x:Name="AgentCardList" ItemsSource="{Binding AgentCards}" IsTabStop="False" Focusable="False">
-                                <ItemsControl.ItemContainerStyle>
-                                    <Style TargetType="ContentPresenter">
-                                        <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
-                                    </Style>
-                                </ItemsControl.ItemContainerStyle>
-                            </ItemsControl>
-                            <GroupBox Style="{StaticResource AutomationGroup}"
-                                      Visibility="{Binding Receipt, Converter={StaticResource PresenceToVisibilityConverter}}"
-                                      AutomationProperties.AutomationId="{Binding Receipt.RequestId, StringFormat='DetailQuestionAnswered-{0}'}"
-                                      AutomationProperties.Name="{Binding Receipt.TitleText}">
-                                <Border CornerRadius="12" BorderThickness="1" Padding="14,10" Margin="0,0,0,10"
-                                        BorderBrush="{DynamicResource App.Brush.Ok}" Background="{DynamicResource App.Brush.OkBackground}">
-                                    <DockPanel>
-                                        <TextBlock DockPanel.Dock="Left" FontSize="16" FontWeight="Bold" Margin="0,0,10,0"
-                                                   Foreground="{DynamicResource App.Brush.Ok}" Text="✓" />
-                                        <StackPanel>
-                                            <TextBlock FontSize="14" FontWeight="Bold" TextWrapping="Wrap" Text="{Binding Receipt.TitleText}"
-                                                       AutomationProperties.AutomationId="{Binding Receipt.RequestId, StringFormat='DetailQuestionAnsweredBy-{0}'}" />
-                                            <TextBlock FontSize="14" TextWrapping="Wrap" Margin="0,4,0,0"
-                                                       Text="{Binding Receipt.Lines, Converter={StaticResource Lines}}"
-                                                       AutomationProperties.AutomationId="{Binding Receipt.RequestId, StringFormat='DetailQuestionAnsweredText-{0}'}" />
-                                            <TextBlock Style="{StaticResource App.Muted}" FontSize="13" TextWrapping="Wrap" Margin="0,4,0,0"
-                                                       Text="{Binding Receipt.MergeText}"
-                                                       Visibility="{Binding Receipt.MergeText, Converter={StaticResource PresenceToVisibilityConverter}}" />
-                                        </StackPanel>
-                                    </DockPanel>
-                                </Border>
-                            </GroupBox>
+                            <ContentControl Content="{Binding Exceptions}" ContentTemplate="{StaticResource DetailExceptions}" IsTabStop="False"
+                                            Visibility="{Binding Exceptions, Converter={StaticResource PresenceToVisibilityConverter}}" />
+                            <TextBlock Style="{StaticResource H2}" Margin="0,0,0,8" Text="{Binding GoalTitle}" />
+                            <TextBlock Style="{StaticResource Body}" FontSize="16" md:MarkdownText.Text="{Binding Goal}"
+                                       AutomationProperties.AutomationId="SummaryGoal" />
+
+                            <!-- One line; every step, as it was written, only on request. The current one has the banner's state color as a 4 px
+                                 bar and a tint, and pulses while IsPulseEnabled. -->
+                            <StackPanel Visibility="{Binding ProgressText, Converter={StaticResource PresenceToVisibilityConverter}}">
+                                <TextBlock Style="{StaticResource H2}" Text="{Binding ProgressTitle}" />
+                                <WrapPanel>
+                                    <TextBlock Style="{StaticResource Body}" Margin="0,0,16,0" VerticalAlignment="Center" Text="{Binding ProgressText}"
+                                               AutomationProperties.AutomationId="DetailProgressText" />
+                                    <Button Style="{StaticResource LinkButton}" Content="{Binding StepsToggleText}" Command="{Binding ToggleStepsCommand}"
+                                            AutomationProperties.AutomationId="DetailStepsToggle" />
+                                </WrapPanel>
+                                <GroupBox Style="{StaticResource AutomationGroup}" Margin="0,8,0,0"
+                                          Visibility="{Binding AreStepsShown, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                          AutomationProperties.AutomationId="ProgressList" AutomationProperties.Name="{Binding ProgressTitle}">
+                                    <Border BorderBrush="{DynamicResource App.Brush.Line}" BorderThickness="1" CornerRadius="10" Padding="0,6" ClipToBounds="True">
+                                        <views:VisualItemsControl ItemsSource="{Binding Progress}" IsTabStop="False" ItemTemplate="{StaticResource ProgressLine}" />
+                                    </Border>
+                                </GroupBox>
+                            </StackPanel>
                         </StackPanel>
                     </Grid>
-                    <StackPanel Visibility="{Binding HasSummary, Converter={StaticResource BooleanToVisibilityConverter}}">
-                        <TextBlock Style="{StaticResource H2}" Margin="0,0,0,8" Text="{Binding GoalTitle}" />
-                        <TextBlock Style="{StaticResource Body}" FontSize="16" MaxWidth="820" HorizontalAlignment="Left" md:MarkdownText.Text="{Binding Goal}"
-                                   AutomationProperties.AutomationId="SummaryGoal" />
-
-                        <TextBlock Style="{StaticResource H2}" Text="{Binding NumbersTitle}" />
-                        <views:VisualItemsControl ItemsSource="{Binding Numbers}" IsTabStop="False" Margin="0,0,-10,-10">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <UniformGrid Rows="1" />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate DataType="{x:Type vm:NumberViewModel}">
-                                    <Button Command="{Binding DataContext.SelectTabCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                            CommandParameter="{Binding Target}"
-                                            AutomationProperties.AutomationId="{Binding Key, StringFormat='Number-{0}'}"
-                                            AutomationProperties.Name="{Binding Label}">
-                                        <!-- 待決定 is orange while questions wait (workshop-banner-v1); a finished workshop has nothing waiting. -->
-                                        <Button.Style>
-                                            <Style TargetType="Button" BasedOn="{StaticResource StatTile}">
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsAttention}" Value="True">
-                                                        <Setter Property="Background" Value="{DynamicResource App.Brush.AttentionBackground}" />
-                                                        <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Attention}" />
-                                                        <Setter Property="Foreground" Value="{DynamicResource App.Brush.AttentionSmallText}" />
-                                                    </DataTrigger>
-                                                    <DataTrigger Binding="{Binding Value}" Value="0">
-                                                        <Setter Property="Background" Value="{DynamicResource App.Brush.Sunken}" />
-                                                        <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Line}" />
-                                                        <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Button.Style>
-                                        <StackPanel>
-                                            <TextBlock FontSize="22" FontWeight="Medium" Text="{Binding Value}"
-                                                       AutomationProperties.AutomationId="{Binding Key, StringFormat='NumberValue-{0}'}" />
-                                            <TextBlock Style="{StaticResource App.Muted}" FontSize="13" Text="{Binding Label}" />
-                                        </StackPanel>
-                                    </Button>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </views:VisualItemsControl>
-
-                        <TextBlock Style="{StaticResource H2}" Text="{Binding ProgressTitle}" />
-                        <!-- Short Progress (progress-entry): the earlier and the later lines fold behind the two toggles. The current
-                             line has the banner's state color as a 4 px bar and a tint, and pulses while IsPulseEnabled. -->
-                        <GroupBox Style="{StaticResource AutomationGroup}" MaxWidth="820" HorizontalAlignment="Left"
-                                  AutomationProperties.AutomationId="ProgressList" AutomationProperties.Name="{Binding ProgressTitle}">
-                            <Border BorderBrush="{DynamicResource App.Brush.Line}" BorderThickness="1" CornerRadius="10" Padding="0,6" ClipToBounds="True">
-                                <StackPanel>
-                                    <Button Style="{StaticResource ProgressFold}" Content="{Binding ProgressFoldText}" Command="{Binding ToggleProgressFoldCommand}"
-                                            Tag="{Binding IsProgressEarlierShown}"
-                                            Visibility="{Binding ProgressFoldText, Converter={StaticResource PresenceToVisibilityConverter}}"
-                                            AutomationProperties.Name="{Binding ProgressFoldText}"
-                                            AutomationProperties.AutomationId="ProgressFoldToggle" />
-                                    <views:VisualItemsControl ItemsSource="{Binding Progress}" IsTabStop="False">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate DataType="{x:Type vm:ProgressLineViewModel}">
-                                                <GroupBox Style="{StaticResource AutomationGroup}"
-                                                          AutomationProperties.AutomationId="{Binding Id, StringFormat='ProgressLine-{0}'}"
-                                                          AutomationProperties.Name="{Binding Text, Converter={x:Static md:MarkdownPlainTextConverter.Instance}}">
-                                                    <Grid>
-                                                        <Border BorderThickness="4,0,0,0">
-                                                            <Border.Style>
-                                                                <Style TargetType="Border">
-                                                                    <Setter Property="Background" Value="Transparent" />
-                                                                    <Setter Property="BorderBrush" Value="Transparent" />
-                                                                    <Setter Property="Padding" Value="14,4" />
-                                                                    <Style.Triggers>
-                                                                        <DataTrigger Binding="{Binding Depth}" Value="1">
-                                                                            <Setter Property="Padding" Value="36,4,14,4" />
-                                                                        </DataTrigger>
-                                                                        <DataTrigger Binding="{Binding Depth}" Value="2">
-                                                                            <Setter Property="Padding" Value="58,4,14,4" />
-                                                                        </DataTrigger>
-                                                                        <MultiDataTrigger>
-                                                                            <MultiDataTrigger.Conditions>
-                                                                                <Condition Binding="{Binding IsCurrent}" Value="True" />
-                                                                                <Condition Binding="{Binding Depth}" Value="0" />
-                                                                            </MultiDataTrigger.Conditions>
-                                                                            <Setter Property="Padding" Value="14,7" />
-                                                                        </MultiDataTrigger>
-                                                                        <MultiDataTrigger>
-                                                                            <MultiDataTrigger.Conditions>
-                                                                                <Condition Binding="{Binding IsCurrent}" Value="True" />
-                                                                                <Condition Binding="{Binding Depth}" Value="1" />
-                                                                            </MultiDataTrigger.Conditions>
-                                                                            <Setter Property="Padding" Value="36,7,14,7" />
-                                                                        </MultiDataTrigger>
-                                                                        <MultiDataTrigger>
-                                                                            <MultiDataTrigger.Conditions>
-                                                                                <Condition Binding="{Binding IsCurrent}" Value="True" />
-                                                                                <Condition Binding="{Binding Depth}" Value="2" />
-                                                                            </MultiDataTrigger.Conditions>
-                                                                            <Setter Property="Padding" Value="58,7,14,7" />
-                                                                        </MultiDataTrigger>
-                                                                        <DataTrigger Binding="{Binding IsCurrent}" Value="True">
-                                                                            <Setter Property="BorderBrush" Value="{Binding BorderBrush, ElementName=BannerBox}" />
-                                                                            <Setter Property="Background" Value="{Binding Background, ElementName=BannerBox}" />
-                                                                        </DataTrigger>
-                                                                    </Style.Triggers>
-                                                                </Style>
-                                                            </Border.Style>
-                                                            <DockPanel>
-                                                                <DockPanel.Style>
-                                                                    <Style TargetType="DockPanel">
-                                                                        <Setter Property="TextElement.Foreground" Value="{DynamicResource App.Brush.Ink}" />
-                                                                        <Setter Property="TextElement.FontSize" Value="14" />
-                                                                        <Style.Triggers>
-                                                                            <DataTrigger Binding="{Binding Mark}" Value="{x:Static vm:StepMark.Done}">
-                                                                                <Setter Property="TextElement.Foreground" Value="{DynamicResource App.Brush.Muted}" />
-                                                                            </DataTrigger>
-                                                                            <DataTrigger Binding="{Binding Mark}" Value="{x:Static vm:StepMark.NotApplicable}">
-                                                                                <Setter Property="TextElement.Foreground" Value="{DynamicResource App.Brush.Muted}" />
-                                                                            </DataTrigger>
-                                                                            <DataTrigger Binding="{Binding Mark}" Value="{x:Static vm:StepMark.Current}">
-                                                                                <Setter Property="TextElement.FontWeight" Value="SemiBold" />
-                                                                            </DataTrigger>
-                                                                        </Style.Triggers>
-                                                                    </Style>
-                                                                </DockPanel.Style>
-                                                                <TextBlock DockPanel.Dock="Left" Width="22" FontFamily="{StaticResource App.Font.Mono}"
-                                                                           AutomationProperties.AutomationId="{Binding Id, StringFormat='ProgressMark-{0}'}">
-                                                                    <TextBlock.Style>
-                                                                        <Style TargetType="TextBlock">
-                                                                            <Setter Property="Text" Value="☐" />
-                                                                            <Style.Triggers>
-                                                                                <DataTrigger Binding="{Binding Mark}" Value="{x:Static vm:StepMark.Done}">
-                                                                                    <Setter Property="Text" Value="☑" />
-                                                                                </DataTrigger>
-                                                                                <DataTrigger Binding="{Binding Mark}" Value="{x:Static vm:StepMark.NotApplicable}">
-                                                                                    <Setter Property="Text" Value="—" />
-                                                                                </DataTrigger>
-                                                                                <DataTrigger Binding="{Binding Mark}" Value="{x:Static vm:StepMark.Current}">
-                                                                                    <Setter Property="Text" Value="▶" />
-                                                                                    <Setter Property="Foreground" Value="{Binding Foreground, ElementName=BannerStateWord}" />
-                                                                                </DataTrigger>
-                                                                            </Style.Triggers>
-                                                                        </Style>
-                                                                    </TextBlock.Style>
-                                                                </TextBlock>
-                                                                <!-- The state word of the current line: 進行中, 等你, 暫停, 失敗. -->
-                                                                <TextBlock DockPanel.Dock="Right" Margin="12,1,0,0" FontSize="12" FontWeight="Normal" VerticalAlignment="Top"
-                                                                           Foreground="{Binding Foreground, ElementName=BannerStateWord}" Text="{Binding StateText}"
-                                                                           Visibility="{Binding StateText, Converter={StaticResource PresenceToVisibilityConverter}}" />
-                                                                <!-- The step number: the CLI's step text does not carry it. -->
-                                                                <TextBlock DockPanel.Dock="Left" Margin="0,0,8,0" FontFamily="{StaticResource App.Font.Mono}" FontWeight="Normal"
-                                                                           FontSize="13" VerticalAlignment="Top" Padding="0,1,0,0" Foreground="{DynamicResource App.Brush.Muted}"
-                                                                           Text="{Binding Id}" />
-                                                                <StackPanel>
-                                                                    <TextBlock TextWrapping="Wrap" md:MarkdownText.Text="{Binding Text}" />
-                                                                    <TextBlock FontSize="13" FontWeight="Normal" TextWrapping="Wrap"
-                                                                               Foreground="{DynamicResource App.Brush.AttentionSmallText}"
-                                                                               md:MarkdownText.Text="{Binding Note, StringFormat='— {0}'}"
-                                                                               Visibility="{Binding Note, Converter={StaticResource PresenceToVisibilityConverter}}"
-                                                                               AutomationProperties.AutomationId="{Binding Id, StringFormat='ProgressNote-{0}'}" />
-                                                                </StackPanel>
-                                                            </DockPanel>
-                                                        </Border>
-                                                        <!-- The pulse: the state color over the row, background opacity 0 -> 12 % -> 0 every 2.4 s. -->
-                                                        <Rectangle x:Name="Pulse" IsHitTestVisible="False" Opacity="0"
-                                                                   Fill="{Binding BorderBrush, ElementName=BannerBox}" />
-                                                    </Grid>
-                                                </GroupBox>
-                                                <DataTemplate.Triggers>
-                                                    <MultiDataTrigger>
-                                                        <MultiDataTrigger.Conditions>
-                                                            <Condition Binding="{Binding IsCurrent}" Value="True" />
-                                                            <Condition Binding="{Binding DataContext.IsPulseEnabled, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True" />
-                                                        </MultiDataTrigger.Conditions>
-                                                        <MultiDataTrigger.EnterActions>
-                                                            <BeginStoryboard x:Name="PulseStoryboard">
-                                                                <Storyboard RepeatBehavior="Forever">
-                                                                    <DoubleAnimationUsingKeyFrames Storyboard.TargetName="Pulse" Storyboard.TargetProperty="Opacity">
-                                                                        <EasingDoubleKeyFrame KeyTime="0:0:0" Value="0" />
-                                                                        <EasingDoubleKeyFrame KeyTime="0:0:1.2" Value="0.12">
-                                                                            <EasingDoubleKeyFrame.EasingFunction>
-                                                                                <SineEase EasingMode="EaseInOut" />
-                                                                            </EasingDoubleKeyFrame.EasingFunction>
-                                                                        </EasingDoubleKeyFrame>
-                                                                        <EasingDoubleKeyFrame KeyTime="0:0:2.4" Value="0">
-                                                                            <EasingDoubleKeyFrame.EasingFunction>
-                                                                                <SineEase EasingMode="EaseInOut" />
-                                                                            </EasingDoubleKeyFrame.EasingFunction>
-                                                                        </EasingDoubleKeyFrame>
-                                                                    </DoubleAnimationUsingKeyFrames>
-                                                                </Storyboard>
-                                                            </BeginStoryboard>
-                                                        </MultiDataTrigger.EnterActions>
-                                                        <MultiDataTrigger.ExitActions>
-                                                            <StopStoryboard BeginStoryboardName="PulseStoryboard" />
-                                                        </MultiDataTrigger.ExitActions>
-                                                    </MultiDataTrigger>
-                                                </DataTemplate.Triggers>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </views:VisualItemsControl>
-                                    <Button Style="{StaticResource ProgressFold}" Content="{Binding ProgressTodoText}" Command="{Binding ToggleProgressTodoCommand}"
-                                            Tag="{Binding IsProgressLaterShown}"
-                                            Visibility="{Binding ProgressTodoText, Converter={StaticResource PresenceToVisibilityConverter}}"
-                                            AutomationProperties.Name="{Binding ProgressTodoText}"
-                                            AutomationProperties.AutomationId="ProgressTodoToggle" />
-                                </StackPanel>
-                            </Border>
-                        </GroupBox>
-                    </StackPanel>
                 </StackPanel>
 
                 <!-- 規格: Goal, Open as decision cards, Decisions, Acceptance as commentable lines with their threads and
@@ -1812,7 +1442,7 @@
                     </StackPanel>
                     </StackPanel>
 
-                <!-- 驗收 (read-only in v0.1): manual cases above automatic ones, each with its latest result at HEAD. -->
+                <!-- 驗收: manual cases, which the developer judges on their cards, above automatic ones, each with its latest result at HEAD. -->
                 <StackPanel Visibility="{Binding SelectedTab, Converter={StaticResource EqualsParameter}, ConverterParameter={x:Static vm:DetailTab.Checks}}">
                     <StackPanel Visibility="{Binding IsLoading, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
                         <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Margin="0,0,0,10" Text="{Binding ChecksHint}"
@@ -1839,7 +1469,23 @@
                             <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center"
                                        Text="{Binding ManualCases.Count}" />
                         </StackPanel>
-                        <views:VisualItemsControl ItemsSource="{Binding ManualCases}" IsTabStop="False" ItemTemplate="{StaticResource CheckCaseTemplate}" />
+                        <views:VisualItemsControl ItemsSource="{Binding ManualCases}" IsTabStop="False" ItemTemplate="{StaticResource CheckCaseTemplate}">
+                            <views:VisualItemsControl.Style>
+                                <Style TargetType="ItemsControl">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding ManualChecks}" Value="{x:Null}">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </views:VisualItemsControl.Style>
+                        </views:VisualItemsControl>
+                        <StackPanel x:Name="ManualChecksArea" views:WaitingCards.IsHere="True" Background="Transparent"
+                                    Visibility="{Binding ManualChecks, Converter={StaticResource PresenceToVisibilityConverter}}">
+                            <views:VisualItemsControl ItemsSource="{Binding ManualChecks.Cards}" IsTabStop="False" ItemTemplate="{StaticResource ManualCheckCard}" />
+                            <ContentControl Content="{Binding ManualChecks}" ContentTemplate="{StaticResource ManualChecksHandoff}" Focusable="False" />
+                        </StackPanel>
 
                         <StackPanel Orientation="Horizontal">
                             <StackPanel.Style>

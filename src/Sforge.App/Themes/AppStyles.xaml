@@ -3,6 +3,7 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
                     xmlns:views="clr-namespace:Sforge.App.Views"
+                    xmlns:web="clr-namespace:Sforge.App.Views.Web"
                     xmlns:chrome="clr-namespace:Sforge.App.Views.Chrome">
 
     <!-- Roboto for Latin text, Microsoft JhengHei UI for Chinese (wpf-theme default for Chinese text). -->
@@ -25,6 +26,8 @@
 
     <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
     <views:PresenceToVisibilityConverter x:Key="PresenceToVisibilityConverter" />
+    <views:ListWidthConverter x:Key="WorkspaceListWidth" Wide="300" Narrow="248" />
+    <views:ListWidthConverter x:Key="IssueListWidth" Wide="380" Narrow="320" />
     <views:NoBreakShortcutConverter x:Key="NoBreakShortcutConverter" />
     <views:InverseBooleanToVisibilityConverter x:Key="InverseBooleanToVisibilityConverter" />
 
@@ -83,6 +86,8 @@
         <Setter Property="FontFamily" Value="{StaticResource App.Font.Mono}" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="TextWrapping" Value="Wrap" />
+        <!-- The Material style stretches the content, which a TextBox without an alignment of its own shows as justified text. -->
+        <Setter Property="TextAlignment" Value="Left" />
         <Setter Property="Padding" Value="8,4" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Line}" />
@@ -96,6 +101,62 @@
                         <ScrollViewer x:Name="PART_ContentHost" />
                     </Border>
                 </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Paths that are only read: about six lines show, more scroll; a long path wraps, so all of it can be read. -->
+    <Style x:Key="App.FileList" TargetType="ListBox">
+        <Setter Property="MaxHeight" Value="146" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
+        <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+        <Setter Property="ScrollViewer.CanContentScroll" Value="True" />
+        <Setter Property="VirtualizingPanel.ScrollUnit" Value="Pixel" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListBox">
+                    <Border x:Name="Frame" Background="{DynamicResource App.Brush.Sunken}" BorderBrush="{DynamicResource App.Brush.Line}"
+                            BorderThickness="1" CornerRadius="6" Padding="0,6">
+                        <ScrollViewer Focusable="False">
+                            <ItemsPresenter />
+                        </ScrollViewer>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                            <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource App.Brush.Ink}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Setter Property="ItemContainerStyle">
+            <Setter.Value>
+                <Style TargetType="ListBoxItem">
+                    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="ListBoxItem">
+                                <Border x:Name="Line" Background="Transparent" MinHeight="22" Padding="12,2">
+                                    <ContentPresenter VerticalAlignment="Center" />
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsKeyboardFocused" Value="True">
+                                        <Setter TargetName="Line" Property="Background" Value="{DynamicResource App.Brush.Surface}" />
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </Setter.Value>
+        </Setter>
+        <Setter Property="ItemTemplate">
+            <Setter.Value>
+                <DataTemplate>
+                    <TextBlock TextWrapping="Wrap" Text="{Binding}" />
+                </DataTemplate>
             </Setter.Value>
         </Setter>
     </Style>
@@ -303,5 +364,17 @@
         <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Line}" />
         <Setter Property="Background" Value="{DynamicResource App.Brush.Sunken}" />
         <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- A web page beside a list. WPF cannot draw over it, so it hides while a dialog of the window is open. -->
+    <Style x:Key="App.WebPageUnderDialog" TargetType="web:BridgedWebView">
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding DataContext.IsClosing, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                <Setter Property="Visibility" Value="Hidden" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding DataContext.IsRestartConfirming, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                <Setter Property="Visibility" Value="Hidden" />
+            </DataTrigger>
+        </Style.Triggers>
     </Style>
 </ResourceDictionary>

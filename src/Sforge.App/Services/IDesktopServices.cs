@@ -27,6 +27,13 @@ public interface IFileOpener
     void Open(string path);
 }
 
+/// <summary>A file or folder where it lies.</summary>
+public interface IFileLocator
+{
+    /// <summary>Opens a File Explorer window with the file or folder selected, or on its folder when it is gone.</summary>
+    void Show(string path);
+}
+
 /// <summary>Short messages at the bottom of the main area (the Snackbar).</summary>
 public interface INotificationService
 {

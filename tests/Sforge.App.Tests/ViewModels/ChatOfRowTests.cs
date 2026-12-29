@@ -15,7 +15,7 @@ public sealed class ChatOfRowTests : IDisposable
     public void Dispose() => _h.Dispose();
 
     [Fact]
-    public async Task AFailedChat_OpensOnTheChatsPage_Selected()
+    public async Task AFailedChat_OpensBesideTheList_Selected()
     {
         await _h.OpenGroupAsync();
         _h.Put(A);
@@ -24,12 +24,13 @@ public sealed class ChatOfRowTests : IDisposable
         var chat = _h.Chat(A, "工作區清單加上篩選\n細節");
         _h.Fail(chat);
 
-        var row = Assert.Single(_h.Overview.Workspaces);
-        Assert.Equal("工作區清單加上篩選", row.Title);
-        row.OpenCommand.Execute(null);
+        await _h.Window.OpenTargetAsync(new ChatTarget(A, chat), string.Empty);
 
-        Assert.Same(_h.Chats, _h.Shell.CurrentViewModel);
-        Assert.Equal(chat, _h.Chats.Selected?.SessionId);
+        Assert.Same(_h.Workspaces, _h.Shell.CurrentViewModel);
+        Assert.True(_h.Workspaces.ShowsChat);
+        Assert.Equal([chat], _h.Panel.ShownSessions);
+        var row = Assert.Single(_h.Workspaces.Groups.SelectMany(g => g.Items).OfType<WaitingChatRowViewModel>(), r => r.Shows == RightSideKind.Chat);
+        Assert.Equal((chat, "工作區清單加上篩選"), (row.SessionId, row.Title));
         Assert.Empty(_h.Panel.Shown);
     }
 
@@ -52,5 +53,24 @@ public sealed class ChatOfRowTests : IDisposable
 
         Assert.Equal([("w1", ChatFocus.None)], _h.Panel.Shown);
         Assert.Empty(_h.Panel.ShownSessions);
+    }
+
+    // The content page may show another workspace, or none.
+    [Fact]
+    public async Task TheFolderButtonOfTheChat_OpensTheFolderOfItsWorkspace()
+    {
+        await _h.OpenGroupAsync();
+        _h.Put(A, new Shop("w1"), new Shop("w2"));
+        _h.Put(B);
+        _h.Put(C);
+        await _h.Window.OpenTargetAsync(new WorkspaceTarget(A, "w1"), string.Empty);
+        await _h.Window.OpenTargetAsync(new WorkspaceChatTarget(A, "w2"), string.Empty);
+
+        _h.Workspaces.OpenChatFolderCommand.Execute(null);
+
+        Assert.Equal(_h.Hub.State.Workspaces.Single(w => w.Id == "w2").Path, Assert.Single(_h.Folders.Opened));
+        var chat = _h.Chat(A, "a question");
+        await _h.Window.OpenTargetAsync(new ChatTarget(A, chat), string.Empty);
+        Assert.False(_h.Workspaces.OpenChatFolderCommand.CanExecute(null));
     }
 }

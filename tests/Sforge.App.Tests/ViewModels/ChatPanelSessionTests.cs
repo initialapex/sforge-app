@@ -3,6 +3,7 @@ using Sforge.App.Core.Chat;
 using Sforge.App.Core.Hub;
 using Sforge.App.Tests.Fakes;
 using static Sforge.App.Tests.Fakes.ChatHarness;
+using Sforge.App.ViewModels;
 
 namespace Sforge.App.Tests.ViewModels;
 
@@ -24,17 +25,16 @@ public sealed class ChatPanelSessionTests : IDisposable
     }
 
     [Fact]
-    public void ShowSession_ExpandsThePanel_ShowsTheChat_AndTakesNoFocus()
+    public void ShowSession_StandsBesideTheList_ShowsTheChat_AndTakesNoFocus()
     {
         OpenNewTask("把 README 的標題改成中文\n第二行");
-        _h.Panel.IsExpanded = false;
 
         _h.Panel.ShowSession(Chat);
 
-        Assert.True(_h.Panel.IsExpanded);
+        Assert.Equal((RightSideKind.Chat, Chat), (_h.Right.Kind, _h.Right.Address?.SessionId));
         Assert.Null(_h.Panel.WorkspaceId);
         Assert.Equal(("把 README 的標題改成中文", Key, "執行中", true), (_h.Header.Title, _h.Header.Conversation, _h.Header.StateText, _h.Header.CanStop));
-        Assert.True(_h.Header.Composer!.IsEnabled);
+        Assert.True(_h.Panel.Box.IsEnabled);
         Assert.Equal(EntryKind.Me, Assert.Single(_h.Entries).Kind);
         Assert.Empty(_h.Page.Posted.OfType<FocusMessage>());
     }
@@ -45,12 +45,12 @@ public sealed class ChatPanelSessionTests : IDisposable
         OpenNewTask("改標題");
         _h.Panel.ShowSession(Chat);
 
-        _h.Page.Receive(new SendMessage(null, "README.md", Conversation: Key));
+        _h.Panel.Box.Send("README.md");
         _h.Page.Receive(new StopTurnMessage(null, Key));
 
         Assert.Equal([(Chat, "README.md")], _h.Conversations.SentToSessions);
         Assert.Equal([Chat], _h.Conversations.StoppedSessions);
-        Assert.Equal(new SendResultMessage(null, true, Key), _h.Page.Posted.OfType<SendResultMessage>().Single());
+        Assert.Empty(_h.Panel.Box.Text);
     }
 
     [Fact]
@@ -67,7 +67,7 @@ public sealed class ChatPanelSessionTests : IDisposable
     }
 
     [Fact]
-    public void ShowingAWorkspaceAfterwards_LeavesTheChat()
+    public async Task ShowingAWorkspaceAfterwards_LeavesTheChat()
     {
         OpenNewTask("改標題");
         _h.Panel.ShowSession(Chat);
@@ -75,7 +75,7 @@ public sealed class ChatPanelSessionTests : IDisposable
         _h.Panel.Show(B);
 
         Assert.Equal((B, null), (_h.Header.WorkspaceId, _h.Header.Conversation));
-        _h.Page.Receive(new SendMessage(null, "late", Conversation: Key));
+        await _h.Panel.SendAsync(Key, "late", isConfirmed: false);
         Assert.Empty(_h.Conversations.SentToSessions);
     }
 }

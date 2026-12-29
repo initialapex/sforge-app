@@ -18,7 +18,7 @@ using static Sforge.App.Tests.Views.DetailLayout;
 namespace Sforge.App.Tests.Views;
 
 /// <summary>
-/// The header, the stop row of the 規格 tab and the toolbar of the 草圖 tab in a narrow window (spec-review-layout, canvas-matches-png).
+/// The stop row of the 規格 tab and the toolbar of the 草圖 tab in a narrow window (spec-review-layout, canvas-matches-png).
 /// The widths are those of <see cref="DetailLayout"/>.
 /// </summary>
 public sealed class NarrowDetailLayoutTests
@@ -81,18 +81,12 @@ public sealed class NarrowDetailLayoutTests
     [InlineData(AppLocale.English, Smallest, 754)]
     [InlineData(AppLocale.English, Smallest, 454)]
     [InlineData(AppLocale.English, Default, 454)]
-    public void TheHeader_LeavesRoomForTheSpec_AndShowsItsButtons(AppLocale locale, double width, double height) => AppResources.Run(() =>
+    public void WhatStandsAbove_LeavesRoomForTheSpec(AppLocale locale, double width, double height) => AppResources.Run(() =>
     {
         var view = Show(Page(StopState.Draft, locale), width, height);
 
         var content = Bounds((FrameworkElement)view.FindName("Scroller"), view);
         Assert.True(content.Height >= 80 && content.Bottom <= height, $"The spec has {content}.");
-        Assert.True(Bounds(Element(view, "DetailTitle"), view).Height < 60, "The title is a narrow column.");
-        Assert.True(Bounds(Element(view, "DetailBanner"), view).Height < 200, "The banner's text is a narrow column.");
-        foreach (var id in new[] { "DetailOpenFolder", "DetailOpenTerminal", "DetailAbandon", "DetailBannerAction" })
-        {
-            Assert.True(Bounds(Element(view, id), view).Right <= width - 24 + 0.5, $"{id} is cut on the right.");
-        }
     });
 
     [Theory]

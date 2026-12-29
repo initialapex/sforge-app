@@ -32,35 +32,35 @@ public sealed class EndedWorkspaceInboxTests
     private IReadOnlyList<Guid> FailedIn(string repository) =>
         [.. InboxBuilder.Build(_hub.State.In(repository)!).Sections.SelectMany(s => s.Items).OfType<FailedSessionItem>().Select(f => f.Session.SessionId)];
 
-    private int OverviewCount => GroupInbox.Build(_hub.State, [Repo, Other]).Count;
+    private int GroupCount => GroupInbox.Build(_hub.State, [Repo, Other]).Count;
 
     [Fact]
     [Trait("AC", "delete-sync.failed-item")]
-    public void WorkspaceLeavesTheList_ItsFailedAgentLeavesTheInboxTheCountAndTheOverview()
+    public void WorkspaceLeavesTheList_ItsFailedAgentLeavesTheInboxTheCountAndTheGroup()
     {
         _hub.Apply(new WorkspacesListed([Ws("a")], Now));
         Fail(S1, "a");
-        Assert.Equal((1, 1), (InboxBuilder.Build(_hub.State).Count, OverviewCount));
+        Assert.Equal((1, 1), (InboxBuilder.Build(_hub.State).Count, GroupCount));
 
         _hub.Apply(new WorkspacesListed([], Now));
 
         Assert.Empty(FailedIn(Repo));
-        Assert.Equal((0, 0), (InboxBuilder.Build(_hub.State).Count, OverviewCount));
+        Assert.Equal((0, 0), (InboxBuilder.Build(_hub.State).Count, GroupCount));
     }
 
     [Fact]
     [Trait("AC", "delete-sync.failed-item")]
-    public void WorkspaceOfAnotherRepositoryLeavesItsList_ItsFailedAgentLeavesTheOverview()
+    public void WorkspaceOfAnotherRepositoryLeavesItsList_ItsFailedAgentLeavesTheGroup()
     {
         _hub.Apply(new WorkspacesListed([Ws("a")], Now));
         _hub.Apply(Read(Ws("a")));
         Fail(S2, "a", Other);
-        Assert.Equal(1, OverviewCount);
+        Assert.Equal(1, GroupCount);
 
         _hub.Apply(Read());
 
         Assert.Empty(FailedIn(Other));
-        Assert.Equal(0, OverviewCount);
+        Assert.Equal(0, GroupCount);
     }
 
     // Before the first list nobody knows which workspaces ended, so every failure shows.

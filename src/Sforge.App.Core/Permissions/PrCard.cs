@@ -23,6 +23,9 @@ public enum PrCardKind
 /// </summary>
 public sealed partial record PrCard(PrCardKind Kind, string Question, string MergedLabel, string? Url, int? Number)
 {
+    /// <summary>"PR #62" or "MR !17", as the platforms write it; null for a Merge card.</summary>
+    public string? Name => Number is { } number ? Kind == PrCardKind.MergeRequest ? $"MR !{number}" : $"PR #{number}" : null;
+
     /// <summary>The card the questions are, or null: not one question, another header, or a PR / MR card without its URL.</summary>
     public static PrCard? Read(IReadOnlyList<AskQuestion> questions)
     {

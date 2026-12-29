@@ -1,3 +1,4 @@
+using System.Globalization;
 using Sforge.App.Core.Localization;
 
 namespace Sforge.App.Core;
@@ -20,6 +21,12 @@ public sealed record AppOptions(string DataRoot, AppLocale? Locale, string? Repo
     public IReadOnlyList<string> ClaudeArguments { get; init; } = [];
 
     /// <summary>
+    /// After how long without a new action an agent counts as quiet (<c>--quiet-after &lt;seconds&gt;</c>), so that the live
+    /// checks need not wait for the normal time.
+    /// </summary>
+    public TimeSpan QuietAfter { get; init; } = Hub.AgentStage.DefaultQuietAfter;
+
+    /// <summary>
     /// The quick notes folder: <c>%USERPROFILE%\.sforge\notes</c>, or <c>&lt;data-dir&gt;\notes</c> when <c>--data-dir</c> is given.
     /// </summary>
     public string NotesFolder
@@ -32,6 +39,9 @@ public sealed record AppOptions(string DataRoot, AppLocale? Locale, string? Repo
     /// <summary>The WebView2 user data folder.</summary>
     public string WebView2Folder => Path.Combine(DataRoot, "webview2");
 
+    /// <summary>The data folder without <c>--data-dir</c>.</summary>
+    public static string DefaultDataRoot(string userProfile) => Path.Combine(userProfile, ".sforge", "app");
+
     /// <summary>
     /// Reads the options from the command-line arguments (without the program path). Unknown arguments are
     /// ignored; a known option with a missing or wrong value throws <see cref="ArgumentException"/>.
@@ -39,12 +49,13 @@ public sealed record AppOptions(string DataRoot, AppLocale? Locale, string? Repo
     public static AppOptions Parse(IReadOnlyList<string> args, string userProfile)
     {
         ArgumentNullException.ThrowIfNull(args);
-        var dataRoot = Path.Combine(userProfile, ".sforge", "app");
+        var dataRoot = DefaultDataRoot(userProfile);
         var notesFolder = Path.Combine(userProfile, ".sforge", "notes");
         AppLocale? locale = null;
         string? repo = null;
         string? sforge = null;
         string? group = null;
+        var quietAfter = Hub.AgentStage.DefaultQuietAfter;
         IReadOnlyList<string> claudeArguments = [];
         for (var i = 0; i < args.Count; i++)
         {
@@ -71,6 +82,12 @@ public sealed record AppOptions(string DataRoot, AppLocale? Locale, string? Repo
                 case "--group":
                     group = ValueOf(args, ref i);
                     break;
+                case "--quiet-after":
+                    var text = ValueOf(args, ref i);
+                    quietAfter = int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds) && seconds > 0
+                        ? TimeSpan.FromSeconds(seconds)
+                        : throw new ArgumentException($"--quiet-after takes a number of seconds above 0, not '{text}'.");
+                    break;
                 case "--claude-args":
                     // Its value is a list of claude options, so it may start with "--".
                     claudeArguments = ValueOf(args, ref i, mayStartWithDashes: true).Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -78,7 +95,7 @@ public sealed record AppOptions(string DataRoot, AppLocale? Locale, string? Repo
             }
         }
 
-        return new AppOptions(dataRoot, locale, repo, sforge) { Group = group, ClaudeArguments = claudeArguments, NotesFolder = notesFolder };
+        return new AppOptions(dataRoot, locale, repo, sforge) { Group = group, ClaudeArguments = claudeArguments, NotesFolder = notesFolder, QuietAfter = quietAfter };
     }
 
     private static string ValueOf(IReadOnlyList<string> args, ref int i, bool mayStartWithDashes = false)

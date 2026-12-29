@@ -11,9 +11,21 @@ namespace Sforge.App.Views;
 public sealed class TextAndActionsPanel : Panel
 {
     private const double ColumnGap = 12;
-    private const double RowGap = 8;
+
+    /// <summary>True for what is in a panel narrower than its <see cref="CompactBelow"/>: the buttons drop what they can do without.</summary>
+    public static readonly DependencyProperty IsCompactProperty = DependencyProperty.RegisterAttached(
+        "IsCompact", typeof(bool), typeof(TextAndActionsPanel),
+        new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.Inherits));
+
+    public static readonly DependencyProperty HoldsHeightProperty = DependencyProperty.Register(
+        nameof(HoldsHeight), typeof(bool), typeof(TextAndActionsPanel),
+        new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsMeasure));
 
     private bool _isBelow;
+
+    // The size before the hold: it counts for the same width only.
+    private double _heldWidth;
+    private double _heldHeight;
 
     /// <summary>
     /// The least width of the text beside the buttons. When it is not set, the whole text on one line; its own right margin
@@ -21,12 +33,57 @@ public sealed class TextAndActionsPanel : Panel
     /// </summary>
     public double MinTextWidth { get; set; } = double.PositiveInfinity;
 
+    /// <summary>The gap between the text and the buttons below it.</summary>
+    public double RowGap { get; set; } = 8;
+
+    /// <summary>When it is set, the panel is always one row, and below this width a compact one.</summary>
+    public double? CompactBelow { get; set; }
+
+    /// <summary>While it is true the panel does not get lower than it was: what goes from it moves nothing around it.</summary>
+    public bool HoldsHeight
+    {
+        get => (bool)GetValue(HoldsHeightProperty);
+        set => SetValue(HoldsHeightProperty, value);
+    }
+
+    public static bool GetIsCompact(DependencyObject element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        return (bool)element.GetValue(IsCompactProperty);
+    }
+
+    public static void SetIsCompact(DependencyObject element, bool value)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        element.SetValue(IsCompactProperty, value);
+    }
+
     protected override Size MeasureOverride(Size availableSize)
+    {
+        if (CompactBelow is { } least)
+        {
+            SetIsCompact(this, availableSize.Width < least);
+        }
+
+        var size = MeasureChildren(availableSize);
+        if (!HoldsHeight)
+        {
+            (_heldWidth, _heldHeight) = (availableSize.Width, size.Height);
+        }
+        else if (_heldWidth == availableSize.Width)
+        {
+            size.Height = Math.Max(size.Height, _heldHeight);
+        }
+
+        return size;
+    }
+
+    private Size MeasureChildren(Size availableSize)
     {
         var (text, actions) = (InternalChildren[0], InternalChildren[1]);
         actions.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         var taken = Taken(actions);
-        _isBelow = taken > 0 && availableSize.Width - taken < LeastTextWidth(text);
+        _isBelow = CompactBelow is null && taken > 0 && availableSize.Width - taken < LeastTextWidth(text);
         if (_isBelow)
         {
             actions.Measure(new Size(availableSize.Width, double.PositiveInfinity));
@@ -45,8 +102,9 @@ public sealed class TextAndActionsPanel : Panel
         var (text, actions) = (InternalChildren[0], InternalChildren[1]);
         if (_isBelow)
         {
-            var top = text.DesiredSize.Height + RowGap;
-            text.Arrange(new Rect(0, 0, finalSize.Width, text.DesiredSize.Height));
+            var height = HoldsHeight ? Math.Max(text.DesiredSize.Height, finalSize.Height - RowGap - actions.DesiredSize.Height) : text.DesiredSize.Height;
+            var top = height + RowGap;
+            text.Arrange(new Rect(0, 0, finalSize.Width, height));
             actions.Arrange(new Rect(0, top, finalSize.Width, actions.DesiredSize.Height));
         }
         else

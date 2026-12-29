@@ -27,7 +27,7 @@ public sealed class AppWindowViewModelTests : IDisposable
 
     private AppWindowViewModel Create(string? repo = null)
     {
-        var shell = new MainViewModel(_navigation, _localizer, new ChatPanelViewModel(_theme, _localizer));
+        var shell = new MainViewModel(_navigation, _localizer);
         var recent = new RecentFolders(Data, _files);
         return new AppWindowViewModel(
             shell,
@@ -62,7 +62,7 @@ public sealed class AppWindowViewModelTests : IDisposable
         Assert.Equal(Root, window.RepositoryPath);
         Assert.Equal("環境正常", window.EnvironmentText);
         Assert.False(window.EnvironmentNeedsAttention);
-        Assert.Equal([typeof(WorkspacesViewModel)], _navigation.Requested);
+        Assert.Equal([typeof(HomeViewModel)], _navigation.Requested);
         Assert.Equal([Root], new RecentFolders(Data, _files).Load());
     }
 
@@ -92,7 +92,7 @@ public sealed class AppWindowViewModelTests : IDisposable
         check.EnterCommand.Execute(null);
 
         Assert.Null(window.Page);
-        Assert.Equal("2 項待處理", window.EnvironmentText);
+        Assert.Equal("環境：2 項要修", window.EnvironmentText);
         Assert.True(window.EnvironmentNeedsAttention);
         Assert.Equal([Root], new RecentFolders(Data, _files).Load());
     }
@@ -115,7 +115,7 @@ public sealed class AppWindowViewModelTests : IDisposable
         check.EnterCommand.Execute(null);
 
         Assert.Null(window.Page);
-        Assert.Equal([typeof(WorkspacesViewModel)], _navigation.Requested);
+        Assert.Equal([typeof(HomeViewModel)], _navigation.Requested);
     }
 
     [Fact]

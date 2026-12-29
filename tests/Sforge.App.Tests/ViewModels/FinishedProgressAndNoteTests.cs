@@ -61,22 +61,19 @@ public sealed class FinishedProgressAndNoteTests
     {
         var page = await OpenAsync(Task("20261217-done", status), Req("pr", Steps(17)));
 
-        Assert.Empty(page.Progress);
-        Assert.Equal("17 步都已完成", page.ProgressFoldText);
-        Assert.Null(page.ProgressTodoText);
+        Assert.Equal(("17 步都已完成", false, "看完整步驟"), (page.ProgressText, page.AreStepsShown, page.StepsToggleText));
 
-        page.ToggleProgressFoldCommand.Execute(null);
+        page.ToggleStepsCommand.Execute(null);
         Assert.Equal(17, page.Progress.Count);
-        Assert.Equal("收起較早的步驟", page.ProgressFoldText);
+        Assert.Equal((true, "收起步驟"), (page.AreStepsShown, page.StepsToggleText));
 
-        page.ToggleProgressFoldCommand.Execute(null);
-        Assert.Empty(page.Progress);
-        Assert.Equal("17 步都已完成", page.ProgressFoldText);
+        page.ToggleStepsCommand.Execute(null);
+        Assert.False(page.AreStepsShown);
     }
 
     [Fact]
     [Trait("AC", "finished.detail")]
-    public async Task Abandoned_ShowsTheStepItStoppedAt_WithTheUsualFoldsAroundIt()
+    public async Task Abandoned_ShowsTheStepItStoppedAt()
     {
         var steps = Enumerable.Range(1, 16)
             .Select(k => DetailHarness.Step(k.ToString(System.Globalization.CultureInfo.InvariantCulture), k < 8 ? "done" : k == 8 ? "doing" : "todo"))
@@ -87,9 +84,8 @@ public sealed class FinishedProgressAndNoteTests
         var stopped = Assert.Single(page.Progress, p => p.IsCurrent);
         Assert.Equal("8", stopped.Id);
         Assert.Equal("停在這裡", stopped.StateText);
-        Assert.Equal("前面 4 步已完成", page.ProgressFoldText);
-        Assert.Equal("後面還有 6 步", page.ProgressTodoText);
-        Assert.Equal(["5", "6", "7", "8", "9", "10"], page.Progress.Select(p => p.Id));
+        Assert.Equal("停在第 8 步，共 16 步", page.ProgressText);
+        Assert.Equal(16, page.Progress.Count);
     }
 
     [Fact]

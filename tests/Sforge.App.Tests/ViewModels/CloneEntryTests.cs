@@ -35,7 +35,7 @@ public sealed class CloneEntryTests : IDisposable
 
     private AppWindowViewModel CreateWindow()
     {
-        var shell = new MainViewModel(_navigation, _localizer, new ChatPanelViewModel(_theme, _localizer));
+        var shell = new MainViewModel(_navigation, _localizer);
         var recent = new RecentFolders(Data, _files);
         return new AppWindowViewModel(
             shell,

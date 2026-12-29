@@ -1,27 +1,32 @@
+using Sforge.App.Core.Groups;
 using Sforge.App.Core.Hub;
+using Sforge.App.Core.Localization;
+using Sforge.App.Core.Setup;
 
 namespace Sforge.App.ViewModels;
 
-/// <summary>A state group of the list: its key (waiting, running, idle), title, count, and rows.</summary>
-public sealed record WorkspaceGroupViewModel(string Key, string Title, int Count, IReadOnlyList<WorkspaceRowViewModel> Rows) : IListRow
+/// <summary>A state group of the list: its key (waiting, paused, running, idle), title, count, and rows from top to bottom.</summary>
+public sealed record WorkspaceGroupViewModel(string Key, string Title, int Count, IReadOnlyList<WorkRowView> Items) : IListRow
 {
-    /// <summary>The name of the section's repository, which has the same three groups as the others; null without a group.</summary>
-    public string? Repository { get; init; }
+    public string AutomationId => "WorkspaceGroup-" + Key;
 
-    public string AutomationId => Repository is null ? $"WorkspaceGroup-{Key}" : $"WorkspaceGroup-{Repository}-{Key}";
+    public string AccessibleName => $"{Title}, {Count}";
 
-    public string AccessibleName => Title;
+    /// <summary>等你: its header has the button to the next one.</summary>
+    public bool IsWaiting => Key == "waiting";
 
-    /// <summary>The new tasks shown above <see cref="Rows"/>, newest first (pending-row); <see cref="Count"/> counts them.</summary>
-    public IReadOnlyList<PendingRowViewModel> PendingRows { get; init; } = [];
+    public IReadOnlyList<WorkspaceRowViewModel> Rows => [.. Items.OfType<WorkspaceRowViewModel>()];
+
+    /// <summary>The new tasks, newest first (pending-row).</summary>
+    public IReadOnlyList<PendingRowViewModel> PendingRows => [.. Items.OfType<PendingRowViewModel>()];
 }
 
 /// <summary>
-/// The section of one repository of the open group: <see cref="StateText"/> "1 等你 · 2 執行中" also while it is
-/// collapsed, <see cref="MessageText"/> the one line of a repository without work or that cannot be read, and
-/// <see cref="Groups"/> its rows, the waiting ones first.
+/// The section of one repository of the open group: its header, and in <see cref="Groups"/> its rows that do not wait.
+/// Those that wait stand above all sections (group-list-order decision); <see cref="StateText"/> says how many, or the one
+/// line of a repository without work or that cannot be read.
 /// </summary>
-public sealed record WorkspaceRepositoryViewModel(string Key, string Path, string StateText, string? MessageText, IReadOnlyList<WorkspaceGroupViewModel> Groups) : IListRow
+public sealed record WorkspaceRepositoryViewModel(string Key, string Path, string StateText, IReadOnlyList<WorkspaceGroupViewModel> Groups) : IListRow
 {
     public string AutomationId => "WorkspaceRepo-" + Key;
 
@@ -33,24 +38,22 @@ public sealed record WorkspaceRepositoryViewModel(string Key, string Path, strin
     /// <summary>"目前" on the current repository; null on the others.</summary>
     public string? CurrentText { get; init; }
 
-    /// <summary>"1 等你", in the color of what waits; null when nothing does.</summary>
-    public string? WaitingText { get; init; }
-
-    /// <summary>"2 執行中 · 4 閒置"; null when there is neither.</summary>
-    public string? OtherCountsText { get; init; }
+    /// <summary>"1 停下來了 · 2 執行中 · 4 閒置" of a collapsed section; null while its rows say it.</summary>
+    public string? CountsText { get; init; }
 
     public bool IsCollapsed { get; init; }
 
     /// <summary>False for a repository that takes one line: there is nothing to collapse.</summary>
     public bool HasRows => Groups.Count > 0;
 
-    public bool IsExpanded => HasRows && !IsCollapsed;
-
     /// <summary>True while its workspaces are read for the first time.</summary>
     public bool IsReading { get; init; }
 
-    /// <summary>True when <see cref="MessageText"/> says why the repository could not be read.</summary>
+    /// <summary>True when <see cref="StateText"/> says why the repository could not be read.</summary>
     public bool IsUnreadable { get; init; }
+
+    /// <summary>The state with the folder of a repository that cannot be read, which has no room in the line.</summary>
+    public string StateToolTip => IsUnreadable ? StateText + Environment.NewLine + Path : StateText;
 
     /// <summary>"編輯專案組 ›" or "到檢查頁 ›" of one that cannot be read (WorkspaceRepoFix-…); null otherwise.</summary>
     public string? FixText { get; init; }
@@ -62,95 +65,97 @@ public sealed record WorkspaceRepositoryViewModel(string Key, string Path, strin
     public string? MoreText { get; init; }
 }
 
-/// <summary>A repository to start a new task in, by its name in the group.</summary>
+/// <summary>The last line of a section with more idle rows than it shows.</summary>
+public sealed record MoreRowsViewModel(WorkspaceRepositoryViewModel Section) : IListRow
+{
+    public string AutomationId => "WorkspaceRepoMoreRow-" + Section.Key;
+
+    public string AccessibleName => Section.MoreText ?? string.Empty;
+}
+
+/// <summary>A repository to pick, by its name in the group.</summary>
 public sealed record RepositoryChoice(string Key, string Path)
 {
     /// <summary>The name with 目前 or 讀不到.</summary>
     public string Label { get; init; } = Key;
 
-    /// <summary>False for one that cannot be read: no task can start there.</summary>
+    /// <summary>False for one that cannot be read: nothing can start there.</summary>
     public bool CanStart { get; init; } = true;
+
+    /// <summary>The repositories of the group, with how they stand now.</summary>
+    internal static List<RepositoryChoice> Of(HubState state, RepositoryGroup group, IFileSystem files, Localizer localizer) =>
+        GroupRepository.Of(state, group, files).ConvertAll(p => new RepositoryChoice(p.Key, p.Path)
+        {
+            Label = p.IsUnreadable ? localizer.Format("home.unreadable", p.Key)
+                : p.IsCurrent ? localizer.Format("home.current", p.Key)
+                : p.Key,
+            CanStart = !p.IsUnreadable,
+        });
 
     // The combo box and UI Automation show it.
     public override string ToString() => Label;
 }
 
-/// <summary>
-/// One row of the list. <see cref="TimeText"/> is "最後更新 …" with the last activity of the agent whose state the row
-/// shows, null when none ever ran; <see cref="ShowTerminal"/> marks a row whose agent is a terminal's.
-/// </summary>
-public sealed record WorkspaceRowViewModel(
-    string Id,
-    string Title,
-    string Type,
-    bool ShowTerminal,
-    string TerminalText,
-    string PhaseText,
-    IReadOnlyList<PhaseSegment> Segments,
-    string? TimeText) : WorkRowView, IListRow
+/// <summary>The row of a workspace.</summary>
+public sealed record WorkspaceRowViewModel(string Id, string Type, bool ShowTerminal, string TerminalText, string PhaseText) : WorkRowView
 {
-    /// <summary>What the AutomationIds of the row end in: the id, and in a group "&lt;repo&gt;-&lt;id&gt;".</summary>
-    public string Key { get; init; } = Id;
+    /// <summary>The row of the new task that created the workspace, which this one took the place of; null without one.</summary>
+    public string? FormerAutomationId => NewTask is { } task ? "PendingRow-" + Key[..^Id.Length] + task.ToString("D") : null;
 
-    /// <summary>The folder of the row's repository, which every action passes on.</summary>
-    public string? Repository { get; init; }
-
-    /// <summary>What 開啟 and a click open: a row that waits opens where its most urgent matter is handled (row-target).</summary>
-    public OverviewTarget? Target { get; init; }
-
-    /// <summary>What is begun on the row is kept by it: two repositories may have the same id.</summary>
-    public string ActionKey => $"{Repository}\n{Id}";
+    /// <summary>The session of that new task.</summary>
+    public Guid? NewTask { get; init; }
 
     /// <summary>True when the workspace's app session ended on its own.</summary>
     public bool IsFailed => StateKey == "failed";
 
-    public string AutomationId => $"WorkspaceRow-{Key}";
+    public override string AutomationId => "WorkspaceRow-" + Key;
 
-    public string AccessibleName => Title;
+    public override string TitleAutomationId => "WorkspaceTitle-" + Key;
 
-    protected override string Page => "Workspace";
+    public override string? OpenAutomationId => "WorkspaceOpen-" + Key;
 
-    protected override string Suffix => Key;
+    protected override string? Name => Id;
+
+    protected override string? About => string.Join(" · ", new[] { Type, PhaseText, TimeText, ShowTerminal ? TerminalText : null }.Where(t => !string.IsNullOrEmpty(t)));
 }
 
 /// <summary>
-/// A new task started from the workspaces page whose chat has not linked to a workspace yet (pending-row):
-/// <see cref="StateKey"/> is running (正在建立工作區…), failed (claude did not start; 再試一次) or waiting (the turn
-/// ended without a workspace). <see cref="Title"/> is the first line of the request, <see cref="Request"/> all of it.
+/// A new task whose chat has not linked to a workspace yet (pending-row): its state is running (正在建立工作區…), failed (claude
+/// did not start), waiting (a prompt), paused (the agent answered without a workspace) or idle (that was dismissed, or the
+/// turn was stopped). The title is the first line of the request, <see cref="Request"/> all of it.
 /// </summary>
-public sealed record PendingRowViewModel(
-    Guid SessionId,
-    string Title,
-    string Request,
-    string StatusText,
-    string StateKey,
-    string StateText,
-    string TimeText) : IListRow
+public sealed record PendingRowViewModel(Guid SessionId, string Request) : WorkRowView
 {
-    /// <summary>The folder of the repository where it was started.</summary>
-    public string? Repository { get; init; }
-
-    /// <summary>True when the row waits for the developer: it is tinted.</summary>
-    public bool IsWaiting => StateKey != "running";
-
-    /// <summary>True when claude did not start: 再試一次 shows.</summary>
-    public bool CanRetry => StateKey == "failed";
-
-    /// <summary>True when the row can be removed (failed or waiting); a running one cannot.</summary>
+    /// <summary>True when the row can be removed (all but a running one).</summary>
     public bool CanRemove => StateKey != "running";
 
-    public string AutomationId => $"PendingRow-{SessionId}";
+    public override string AutomationId => "PendingRow-" + Key;
 
-    public string AccessibleName => Title;
+    public override string TitleAutomationId => "PendingTitle-" + Key;
+
+    public override string ReasonAutomationId => "PendingStatus-" + Key;
+
+    public override string StateAutomationId => "PendingState-" + Key;
+
+    public override string ChatAutomationId => "PendingChat-" + Key;
+
+    protected override string? Name => Request == Title ? null : Request;
+}
+
+/// <summary>A chat without a workspace that waits (group-list-order, single-repo-chats decisions).</summary>
+public sealed record WaitingChatRowViewModel(Guid SessionId) : WorkRowView
+{
+    public override string AutomationId => "WorkspaceChatRow-" + Key;
+
+    public override string TitleAutomationId => "WorkspaceTitle-" + Key;
 }
 
 /// <summary>A closing-day group of 已結束: key today, yesterday, week, or yyyy-MM; its title, count and rows.</summary>
-public sealed record FinishedGroupViewModel(string Key, string Title, int Count, IReadOnlyList<FinishedRowViewModel> Rows)
+public sealed record FinishedGroupViewModel(string Key, string Title, int Count, IReadOnlyList<FinishedRowViewModel> Rows) : IListRow
 {
     public string AutomationId => $"WorkspaceGroup-{Key}";
 
-    // UI Automation names the list item after it.
-    public override string ToString() => Title;
+    public string AccessibleName => $"{Title}, {Count}";
 }
 
 /// <summary>
@@ -168,12 +173,21 @@ public sealed record FinishedRowViewModel(
     string? PrText,
     string? PrUrl,
     string ClosedText,
-    string? DurationText) : IListRow
+    string? DurationText) : IOpenableRow
 {
+    /// <inheritdoc/>
+    public RightSideKind Shows { get; init; }
+
     /// <summary>What the AutomationIds of the row end in: the id, and in a group "&lt;repo&gt;-&lt;id&gt;".</summary>
     public string Key { get; init; } = Id;
 
-    /// <summary>The name of the row's repository (FinishedRepo-…); null without a group.</summary>
+    /// <summary>"sforge · ✓ 已合併 · 05:58".</summary>
+    public string StateLine => string.Join(" · ", new[] { RepositoryText, $"{ResultGlyph} {ResultText}", ClosedText }.OfType<string>());
+
+    /// <summary>The rest of the row, and all of what the narrow list cuts.</summary>
+    public string ToolTipText => string.Join(Environment.NewLine, new[] { Title, Id, ReasonText, string.Join(" · ", new[] { Type, PrText, DurationText }.OfType<string>()) }.OfType<string>());
+
+    /// <summary>The name of the row's repository; null without a group.</summary>
     public string? RepositoryText { get; init; }
 
     /// <summary>The folder of the row's repository in a group; null without one.</summary>
@@ -187,5 +201,5 @@ public sealed record FinishedRowViewModel(
 
     public string AutomationId => $"FinishedRow-{Key}";
 
-    public string AccessibleName => Title;
+    public string AccessibleName => $"{Title}, {StateLine}";
 }

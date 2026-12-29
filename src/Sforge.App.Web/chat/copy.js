@@ -41,6 +41,19 @@ export function createCopyButton(dataId) {
 }
 
 /**
+ * A copy button with a text on it instead of the icon.
+ * @param {string} dataId
+ * @param {string} label
+ * @param {string} text What it copies.
+ * @param {string} copied What it says once that is on the clipboard.
+ */
+export function createCopyTextButton(dataId, label, text, copied) {
+  const button = createButton(label, dataId, () => press(button));
+  contents.set(button, { text, copied });
+  return button;
+}
+
+/**
  * What the button copies and is called. Without a text there is nothing to copy and no button.
  * @param {HTMLButtonElement} button
  * @param {string | null | undefined} text The original text, which the page may show shortened.

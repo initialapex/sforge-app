@@ -1,4 +1,5 @@
 using Sforge.App.Core.Chat;
+using Sforge.App.Core.Checks;
 
 namespace Sforge.App.Core.Hub;
 
@@ -9,7 +10,13 @@ public static class HubReducer
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(input);
-        return input switch
+        var (after, changes) = ApplyInput(state, input);
+        after = after.Refused.Count == 0 ? after : DropRefused(after);
+        return (WaitStartsReducer.Follow(state, after, input.At), changes);
+    }
+
+    private static (HubState State, IReadOnlyList<HubChange> Changes) ApplyInput(HubState state, HubInput input) =>
+        input switch
         {
             SourceInput source when source.IsLate(state) => (state, []),
             RepositoryOpened opened => WithPrune(OpenRepository(state, opened)),
@@ -22,35 +29,55 @@ public static class HubReducer
             {
                 Stops = read.Stops ?? before?.Stops ?? [],
                 StopAnswers = read.StopAnswers ?? before?.StopAnswers ?? [],
+                Handoff = read.Handoff ?? before?.Handoff ?? CheckHandoff.None,
             })),
             DetailsFailed failed => SetDetail(state, failed.WorkspaceId, before => new WorkspaceDetail(
                 failed.WorkspaceId, before?.Req, before?.Verify, failed.At, failed.Message)
             {
                 Stops = before?.Stops ?? [],
                 StopAnswers = before?.StopAnswers ?? [],
+                Handoff = before?.Handoff ?? CheckHandoff.None,
             }),
             ReviewStopsRead read => state.Details.ContainsKey(read.WorkspaceId)
                 ? SetDetail(state, read.WorkspaceId, before => before! with { Stops = read.Stops, StopAnswers = read.StopAnswers })
                 : (state, []),
-            PermissionRequested or PermissionResolved or AgentSessionOpened or AgentSessionEnded => ApplyToBoth(state, input),
+            CheckHandoffChanged changed => SetHandoff(state, changed),
+            PermissionRequested or PermissionResolved or RefusedPermissionDismissed or AgentSessionOpened or AgentSessionEnded => ApplyToBoth(state, input),
             ChatEventReceived { Event: WorktreeEntered entered } => EnterWorktree(state, entered),
             ChatEventReceived { Event: TurnCompleted } => EndTurn(state, input),
-            MessageSent or ChatEventReceived or SessionRestored => TranscriptReducer.Apply(state, input),
-            AgentFailureDismissed or ChatHidden or PendingTaskRemoved or TaskDispatched or MergesChecked or MergeCheckFailed => InboxReducer.Apply(state, input),
+            MessageSent or ChatEventReceived or SessionRestored or AgentPauseDismissed or AgentStoppedByDeveloper or TranscriptRead => TranscriptReducer.Apply(state, input),
+            AgentFailureDismissed or ChatHidden or PendingTaskRemoved or TaskDispatched or MergesChecked or MergeCheckFailed
+                or QuestionDraftSet or QuestionDraftEdited or DenyReasonSet or CancelledQuestionsDismissed => InboxReducer.Apply(state, input),
             DraftInput draft => ApplyDraft(state, draft),
-            ChatDeleted deleted => DeleteChat(state, deleted.SessionId),
+            ChatDeleted deleted => DeleteChat(state, deleted),
+            ListedSessionStopped stopped => (
+                state with { StoppedSessions = new Dictionary<string, DateTimeOffset>(state.StoppedSessions, StringComparer.OrdinalIgnoreCase) { [stopped.SessionId] = stopped.At } },
+                []),
             TerminalSubagentsRead read => SetTerminalSubagents(state, read),
             GroupOpened opened => OpenGroup(state, opened),
             GroupClosed => (state with { Others = HubState.Empty.Others, InGroup = false }, []),
             RepositoryRead read => ReadRepository(state, read),
+            WaitStartsKept => (state with { WaitStarts = state.WaitStarts ?? WaitStartsReducer.Empty }, []),
+            WaitStartsRestored restored => (WaitStartsReducer.Restore(state, restored), []),
             _ => throw new ArgumentException($"The hub does not know the input {input.GetType().Name}.", nameof(input)),
         };
-    }
 
     // Prompts and the opening and end of a session belong to the inbox and to the conversation. The inbox's changes name
     // what happened (the prompt, the session), so the conversation's entry is not listed a second time.
     private static (HubState, IReadOnlyList<HubChange>) ApplyToBoth(HubState state, HubInput input) =>
         InboxReducer.Apply(TranscriptReducer.Apply(state, input).State, input);
+
+    // A refused card goes with its workspace, by whatever list first misses it (refused-in-hub).
+    private static HubState DropRefused(HubState state)
+    {
+        foreach (var refused in state.Refused.Where(p => state.Sessions.FirstOrDefault(s => s.SessionId == p.Ask.SessionId) is { } session
+            && (session.Repository is { } repository ? state.In(repository) : state) is { } home && WorkspaceSessions.IsOfEnded(home, session)))
+        {
+            (state, _) = ApplyToBoth(state, new RefusedPermissionDismissed(refused.Ask.RequestId, refused.At));
+        }
+
+        return state;
+    }
 
     // The end of a turn is the conversation's, and a new task that handed its work on is done with it (dispatched-rule).
     private static (HubState, IReadOnlyList<HubChange>) EndTurn(HubState state, HubInput input)
@@ -75,6 +102,21 @@ public static class HubReducer
         }
 
         return (state.WithSlice(repository, applied.State.Slice), [new SliceChanged(home.RepositoryPath!)]);
+    }
+
+    // It changes nothing before the workspace has details: the first read brings it.
+    private static (HubState, IReadOnlyList<HubChange>) SetHandoff(HubState state, CheckHandoffChanged changed)
+    {
+        var home = changed.Repository is { } repository ? state.In(repository) : state;
+        if (home?.Details.ContainsKey(changed.WorkspaceId) != true)
+        {
+            return (state, []);
+        }
+
+        var applied = SetDetail(home, changed.WorkspaceId, before => before! with { Handoff = changed.Handoff });
+        return ReferenceEquals(home, state)
+            ? applied
+            : (state.WithSlice(changed.Repository!, applied.State.Slice), [new SliceChanged(home.RepositoryPath!)]);
     }
 
     // A new list or new details may take drafts and merges with them; their changes follow the list's and details'.
@@ -103,6 +145,11 @@ public static class HubReducer
         if (!state.Others.TryGetValue(read.Repository, out var slice) || (read.Ends is not null && read.Ends != slice.Ends))
         {
             return (state, []);
+        }
+
+        if (read.Loaded)
+        {
+            state = InboxReducer.DropCancelled(state, read.Repository, slice.Workspaces.Select(w => w.Id).Except(read.Workspaces.Select(w => w.Id)));
         }
 
         slice = !read.Loaded ? slice with { Error = read.Error } : slice with
@@ -157,6 +204,7 @@ public static class HubReducer
             changes.AddRange(gone.Select(d => new DetailChanged(d.WorkspaceId, d, null)));
         }
 
+        state = InboxReducer.DropCancelled(state, state.RepositoryPath, state.Workspaces.Select(w => w.Id).Where(id => !listedIds.Contains(id)));
         return (
             state with { Workspaces = listed.Workspaces, Loaded = true, Refreshing = false, RefreshedAt = listed.At, Error = null, Details = details },
             changes);
@@ -166,6 +214,7 @@ public static class HubReducer
     // end counts also when the list does not have the workspace yet: a list on its way may.
     private static (HubState, IReadOnlyList<HubChange>) EndWorkspace(HubState state, WorkspaceEnded ended)
     {
+        state = InboxReducer.DropCancelled(state, ended.Repository, [ended.WorkspaceId]);
         if (state.In(ended.Repository) is not { } home)
         {
             return (state, []);
@@ -253,23 +302,27 @@ public static class HubReducer
             ? state.Workspaces.FirstOrDefault(w => string.Equals(RepositoryPaths.FullPathOf(w.Path), full, StringComparison.OrdinalIgnoreCase))
             : null;
 
-    // A deleted chat leaves with its conversation and its prompts, which nobody answers any more.
-    private static (HubState, IReadOnlyList<HubChange>) DeleteChat(HubState state, Guid sessionId)
+    // A deleted chat leaves with its conversation, its prompts, which nobody answers any more, and what was written for them.
+    private static (HubState, IReadOnlyList<HubChange>) DeleteChat(HubState state, ChatDeleted deleted)
     {
+        var sessionId = deleted.SessionId;
         if (!state.Sessions.Any(s => s.SessionId == sessionId))
         {
             return (state, []);
         }
 
         var gone = state.Permissions.Where(p => p.Ask.SessionId == sessionId).ToList();
+        (state, var drafts) = InboxReducer.DropDrafts(state, gone, withdrawn: false, deleted.At);
         return (
             state with
             {
+                CancelledQuestions = [.. state.CancelledQuestions.Where(c => c.Ask.SessionId != sessionId)],
                 Sessions = [.. state.Sessions.Where(s => s.SessionId != sessionId)],
                 Transcripts = state.Transcripts.Where(p => p.Key != sessionId).ToDictionary(),
                 Permissions = [.. state.Permissions.Where(p => p.Ask.SessionId != sessionId)],
+                Refused = [.. state.Refused.Where(p => p.Ask.SessionId != sessionId)],
             },
-            [.. gone.Select(p => new PermissionRemoved(p))]);
+            [.. gone.Select(p => new PermissionRemoved(p)), .. drafts]);
     }
 
     // A session without running subagents has no entry; the same list again changes nothing.
@@ -295,7 +348,7 @@ public static class HubReducer
     }
 
     // A detail input for a workspace that is not listed (gone, or of another repository) changes nothing.
-    private static (HubState, IReadOnlyList<HubChange>) SetDetail(HubState state, string id, Func<WorkspaceDetail?, WorkspaceDetail> update)
+    private static (HubState State, IReadOnlyList<HubChange> Changes) SetDetail(HubState state, string id, Func<WorkspaceDetail?, WorkspaceDetail> update)
     {
         if (!state.Workspaces.Any(w => string.Equals(w.Id, id, StringComparison.Ordinal)))
         {

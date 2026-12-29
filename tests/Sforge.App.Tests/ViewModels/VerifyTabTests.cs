@@ -68,7 +68,7 @@ public sealed class VerifyTabTests
 
         var a1 = page.AutoCases[0];
         Assert.Equal(CaseResult.Fail, a1.Result);
-        Assert.Equal("未通過", a1.ResultText);
+        Assert.Equal("不通過", a1.ResultText);
         Assert.Equal("N", a1.Note);
         Assert.Equal("A1Tests", a1.Evidence);
 

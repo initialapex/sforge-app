@@ -7,8 +7,7 @@ namespace Sforge.App.Tests.ViewModels;
 
 /// <summary>
 /// Progress of a merged or released workshop whose archive keeps the steps left after the PR, as every real archive
-/// does (17 close is never checked): the done steps fold into one line that counts them, the steps left stay listed
-/// as plain todo lines (a sub-step left under its step, which stays as its heading), and no step is marked current.
+/// does (17 close is never checked): one line counts the top-level steps left, and no step is marked current.
 /// </summary>
 public sealed class FinishedProgressLeftStepsTests
 {
@@ -68,46 +67,39 @@ public sealed class FinishedProgressLeftStepsTests
     [InlineData("merged")]
     [InlineData("released")]
     [Trait("AC", "finished.detail")]
-    public async Task MergedWithTheCloseStepLeft_FoldsTheDoneSteps_AndListsTheStepsLeftAsTodo(string status)
+    public async Task MergedWithTheCloseStepLeft_CountsTheStepsLeft_AndMarksThemAsTodo(string status)
     {
         var page = await OpenAsync(Task("20261217-done", status), Req(RealArchiveSteps()));
 
-        Assert.Equal("15 步已完成", page.ProgressFoldText);
-        Assert.Equal(["16", "16.7", "17"], page.Progress.Select(p => p.Id));
-        Assert.Equal([StepMark.Done, StepMark.Todo, StepMark.Todo], page.Progress.Select(p => p.Mark));
-        Assert.Equal([0, 1, 0], page.Progress.Select(p => p.Depth));
+        Assert.Equal("還有 1 步沒有完成，共 17 步", page.ProgressText);
+        Assert.Equal(["16.7", "17"], page.Progress.Where(p => p.Mark == StepMark.Todo).Select(p => p.Id));
         Assert.All(page.Progress, p =>
         {
             Assert.False(p.IsCurrent);
             Assert.Null(p.StateText);
         });
-        Assert.Null(page.ProgressTodoText);
-        Assert.False(page.IsProgressEarlierShown);
+        Assert.False(page.AreStepsShown);
     }
 
     [Fact]
     [Trait("AC", "finished.detail")]
-    public async Task Expanded_ShowsEveryTopLevelStepAndTheSubStepsLeft_WithNoneCurrent()
+    public async Task Expanded_ShowsEveryStep_WithNoneCurrent()
     {
         var page = await OpenAsync(Task("20261217-done", "merged"), Req(RealArchiveSteps()));
 
-        page.ToggleProgressFoldCommand.Execute(null);
-        Assert.Equal(18, page.Progress.Count);
-        Assert.Equal("收起較早的步驟", page.ProgressFoldText);
-        Assert.True(page.IsProgressEarlierShown);
+        page.ToggleStepsCommand.Execute(null);
+        Assert.True(page.AreStepsShown);
+        Assert.Equal(24, page.Progress.Count);
         Assert.DoesNotContain(page.Progress, p => p.IsCurrent || p.Mark == StepMark.Current || p.StateText is not null);
         Assert.All(page.Progress.Take(16), p => Assert.Equal(StepMark.Done, p.Mark));
-        Assert.Equal(["16.7", "17"], page.Progress.Skip(16).Select(p => p.Id));
 
-        page.ToggleProgressFoldCommand.Execute(null);
-        Assert.Equal("15 步已完成", page.ProgressFoldText);
-        Assert.False(page.IsProgressEarlierShown);
-        Assert.Equal(["16", "16.7", "17"], page.Progress.Select(p => p.Id));
+        page.ToggleStepsCommand.Execute(null);
+        Assert.False(page.AreStepsShown);
     }
 
     [Fact]
     [Trait("AC", "finished.detail")]
-    public async Task ADoneSubStep_FoldsWithTheDoneSteps_AndATodoParentIsListedOnce()
+    public async Task OnlyTopLevelSteps_AreCounted()
     {
         IReadOnlyList<StepView> steps =
         [
@@ -120,13 +112,13 @@ public sealed class FinishedProgressLeftStepsTests
 
         var page = await OpenAsync(Task("20261217-done", "merged"), Req(steps));
 
-        Assert.Equal("1 步已完成", page.ProgressFoldText);
-        Assert.Equal(["2", "2.2"], page.Progress.Select(p => p.Id));
+        Assert.Equal("還有 1 步沒有完成，共 2 步", page.ProgressText);
+        Assert.Equal(["2", "2.2"], page.Progress.Where(p => p.Mark == StepMark.Todo).Select(p => p.Id));
     }
 
     [Fact]
     [Trait("AC", "finished.detail")]
-    public async Task DoingAndNotApplicableSteps_ADoingStepIsListedAsTodo_AnNaStepFoldsWithTheDoneOnes()
+    public async Task ADoingStep_IsLeft_AndASkippedOneIsNot()
     {
         IReadOnlyList<StepView> steps =
         [
@@ -139,21 +131,17 @@ public sealed class FinishedProgressLeftStepsTests
 
         var page = await OpenAsync(Task("20261217-done", "merged"), Req(steps));
 
-        Assert.Equal("3 步已完成", page.ProgressFoldText);
-        Assert.Equal(["4", "5"], page.Progress.Select(p => p.Id));
-        Assert.All(page.Progress, p =>
-        {
-            Assert.Equal(StepMark.Todo, p.Mark);
-            Assert.False(p.IsCurrent);
-        });
+        Assert.Equal("還有 2 步沒有完成，共 5 步", page.ProgressText);
+        Assert.Equal(["4", "5"], page.Progress.Where(p => p.Mark == StepMark.Todo).Select(p => p.Id));
+        Assert.DoesNotContain(page.Progress, p => p.IsCurrent);
     }
 
     [Fact]
     [Trait("AC", "finished.detail")]
-    public async Task English_CountsTheDoneSteps()
+    public async Task English_CountsTheStepsLeft()
     {
         var page = await OpenAsync(Task("20261217-done", "merged"), Req(RealArchiveSteps()), AppLocale.English);
 
-        Assert.Equal("15 steps done", page.ProgressFoldText);
+        Assert.Equal("1 of 17 steps left", page.ProgressText);
     }
 }

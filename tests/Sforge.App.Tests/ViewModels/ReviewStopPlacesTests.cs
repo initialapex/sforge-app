@@ -61,7 +61,7 @@ public sealed class ReviewStopPlacesTests
 
     [Fact]
     [Trait("AC", "workspaces.same-rule")]
-    public void TheList_TheOverview_AndTheBanner_SayTheSame()
+    public void TheList_AndTheBanner_SayTheSame()
     {
         var open = DetailHarness.Req(open: [DetailHarness.Open("q")]);
         var manual = DetailHarness.Req(cases: [DetailHarness.Case("a.look", "manual")]);
@@ -80,13 +80,12 @@ public sealed class ReviewStopPlacesTests
             new("merged", p => { p.Show(phase: "pr"); p.Merge(); }, "close", "分支已合併進 基礎分支，可以收尾", BannerState.Finished),
         ];
 
-        var expected = situations.Select(s => (s.Name, List: s.Key, Overview: s.Key, s.Reason, s.Banner));
+        var expected = situations.Select(s => (s.Name, List: s.Key, s.Reason, s.Banner));
         var actual = situations.Select(s =>
         {
             using var places = new Places();
             s.Arrange(places);
-            var overview = Assert.Single(places.H.Overview.Workspaces);
-            return (s.Name, List: places.Row.StateKey, Overview: overview.StateKey, overview.ReasonText, places.Page.Banner!.State);
+            return (s.Name, List: places.Row.StateKey, places.Row.ReasonText, places.Page.Banner!.State);
         }).ToList();
 
         Assert.All(expected.Zip(actual), pair => Assert.Equal(pair.First, pair.Second));
@@ -96,32 +95,35 @@ public sealed class ReviewStopPlacesTests
 
     [Fact]
     [Trait("AC", "overview.review-stop")]
-    public void AStopOfTheCurrentRepository_IsInTheOverview()
+    public void AStopOfTheCurrentRepository_StandsOnTop()
     {
         using var places = new Places();
         places.Show(stops: [Final]);
 
-        AssertOverviewWaits(places.H.Overview, A, "a");
+        AssertWaits(places.H, A, "a");
 
         places.Show(req: DetailHarness.Req(open: [DetailHarness.Open("q1"), DetailHarness.Open("q2")]));
-        Assert.Equal("2 題等你決定", Assert.Single(places.H.Overview.Workspaces).ReasonText);
+        Assert.Equal("2 題等你決定", Assert.Single(places.H.List.Rows()).ReasonText);
     }
 
     [Fact]
     [Trait("AC", "overview.review-stop")]
-    public void AStopOfAnotherRepository_IsInTheOverview()
+    public void AStopOfAnotherRepository_StandsOnTop()
     {
         using var places = new Places();
         places.H.Read(B, [GroupHarness.Ws(B, "w1", "spec")], [GroupHarness.Asks("w1", 0) with { Stops = [Final] }]);
 
-        AssertOverviewWaits(places.H.Overview, B, "b");
+        AssertWaits(places.H, B, "b");
     }
 
-    private static void AssertOverviewWaits(OverviewViewModel overview, string repository, string key)
+    private static void AssertWaits(GroupHarness h, string repository, string key)
     {
-        var row = Assert.Single(overview.Workspaces);
-        Assert.Equal((key, "waiting", "等你", "等你審查規格，準備定稿"), (row.Repository, row.StateKey, row.StateText, row.ReasonText));
-        Assert.Equal("1 件等你", overview.Repositories.Single(r => r.Path == repository).StateText);
+        var section = h.List.Repositories.Single(r => r.Path == repository);
+        var row = Assert.Single(h.List.Rows());
+        Assert.Same(row, Assert.Single(Assert.Single(h.List.Groups).Rows));
+        Assert.Equal((repository, "waiting", "等你", "等你審查規格，準備定稿"), (row.Repository, row.StateKey, row.StateText, row.ReasonText));
+        Assert.Equal((key, "等你 1 在上面"), (section.Key, section.StateText));
+        Assert.Equal("1 件等你", h.Status.Repositories.Single(r => r.Path == repository).StateText);
     }
 
     // ---------- inbox.review-stop ----------
@@ -133,7 +135,7 @@ public sealed class ReviewStopPlacesTests
         using var places = new Places();
         places.Show(AgentActivity.Waiting, stops: [Mockup, Final]);
 
-        Assert.Equal(("waiting", 1), (Assert.Single(places.List.Groups).Key, places.H.Overview.WaitingCount));
+        Assert.Equal(("waiting", 1), (Assert.Single(places.List.Groups).Key, WorkRows.CountWaiting(places.H.Hub.State)));
         Assert.Equal(("等你審查 mockup v2", "另有 審查規格"), (places.Row.ReasonText, places.Row.OtherText));
 
         places.Show(stops: [Mockup, Final], answers:
@@ -141,7 +143,7 @@ public sealed class ReviewStopPlacesTests
             new ReviewStopAnswer("mockup-v2", ReviewStopAnswerState.Accepted, null, null, Now),
             new ReviewStopAnswer("spec-final", ReviewStopAnswerState.Approved, null, 1, Now),
         ]);
-        Assert.Equal((null, null, 0), (places.Row.ReasonText, places.Row.OtherText, places.H.Overview.WaitingCount));
+        Assert.Equal((null, null, 0), (places.Row.ReasonText, places.Row.OtherText, WorkRows.CountWaiting(places.H.Hub.State)));
     }
 
     private sealed record Situation(string Name, Action<Places> Arrange, string Key, string? Reason, BannerState Banner);

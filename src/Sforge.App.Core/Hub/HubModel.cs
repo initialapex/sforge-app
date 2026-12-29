@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Immutable;
 using Sforge.App.Core.Chat;
+using Sforge.App.Core.Checks;
 using Sforge.App.Core.Cli;
 using Sforge.App.Core.Review;
 
@@ -36,7 +37,11 @@ public sealed record WorkspaceInfo(
 }
 
 /// <summary>One claude session of a workspace, as <c>sforge list</c> reports it.</summary>
-public sealed record ListedSession(string? Id, AgentActivity Activity, DateTimeOffset? UpdatedAt);
+public sealed record ListedSession(string? Id, AgentActivity Activity, DateTimeOffset? UpdatedAt)
+{
+    /// <summary>lead, or the role of the meeting room, such as ui-ux; null when the CLI does not say.</summary>
+    public string? Role { get; init; }
+}
 
 /// <summary>The sessions of one workspace. Two with the same content are equal, so an unchanged row stays an unchanged row.</summary>
 public sealed class ListedSessions(IEnumerable<ListedSession> sessions) : IReadOnlyList<ListedSession>, IEquatable<ListedSessions>
@@ -79,6 +84,9 @@ public sealed record WorkspaceDetail(string WorkspaceId, ReqView? Req, VerifyLis
 
     /// <summary>The developer's answers to <see cref="Stops"/>, in file order.</summary>
     public IReadOnlyList<ReviewStopAnswer> StopAnswers { get; init; } = [];
+
+    /// <summary>The recorded manual checks that the lead has not heard of (undelivered-place decision).</summary>
+    public CheckHandoff Handoff { get; init; } = CheckHandoff.None;
 }
 
 /// <summary>
@@ -102,9 +110,16 @@ public sealed record HubState(
     private static readonly IReadOnlyDictionary<string, WorkspaceDetail> NoDetails = new Dictionary<string, WorkspaceDetail>(StringComparer.Ordinal);
     private static readonly IReadOnlyDictionary<string, ReviewDraft> NoDrafts = new Dictionary<string, ReviewDraft>(StringComparer.Ordinal);
 
+    private static readonly IReadOnlyDictionary<string, string> NoDenyReasons = new Dictionary<string, string>(StringComparer.Ordinal);
+    private static readonly IReadOnlyDictionary<string, QuestionDraft> NoQuestionDrafts = new Dictionary<string, QuestionDraft>(StringComparer.Ordinal);
+
     private static readonly IReadOnlyDictionary<Guid, Transcript> NoTranscripts = new Dictionary<Guid, Transcript>();
     private static readonly IReadOnlyDictionary<string, IReadOnlyList<RunningSubagent>> NoTerminalSubagents =
         new Dictionary<string, IReadOnlyList<RunningSubagent>>(StringComparer.OrdinalIgnoreCase);
+
+    private static readonly IReadOnlyDictionary<string, Transcript> NoReadTranscripts = new Dictionary<string, Transcript>(StringComparer.OrdinalIgnoreCase);
+
+    private static readonly IReadOnlyDictionary<string, DateTimeOffset> NoStoppedSessions = new Dictionary<string, DateTimeOffset>(StringComparer.OrdinalIgnoreCase);
 
     private static readonly IReadOnlyDictionary<string, RepositorySlice> NoOthers =
         new Dictionary<string, RepositorySlice>(RepositoryPaths.Comparer);
@@ -216,6 +231,21 @@ public sealed record HubState(
     /// </summary>
     public IReadOnlyList<AnsweredQuestions> Receipts { get; init; } = [];
 
+    /// <summary>The answers begun for waiting AskUserQuestion prompts, by request id (question-draft-store).</summary>
+    public IReadOnlyDictionary<string, QuestionDraft> QuestionDrafts { get; init; } = NoQuestionDrafts;
+
+    /// <summary>The reasons begun for denying waiting permission prompts, by request id (drafts-in-hub); an empty one has no entry.</summary>
+    public IReadOnlyDictionary<string, string> DenyReasons { get; init; } = NoDenyReasons;
+
+    /// <summary>The prompts that were withdrawn with an answer begun, until the developer closes them (cancelled-leaves).</summary>
+    public IReadOnlyList<CancelledQuestions> CancelledQuestions { get; init; } = [];
+
+    /// <summary>
+    /// The permission prompts whose answer was refused because claude had withdrawn them (refused-in-hub), until 關閉 or
+    /// the end of their session. Nothing waits on them.
+    /// </summary>
+    public IReadOnlyList<PendingPermission> Refused { get; init; } = [];
+
     /// <summary>The agent sessions the app started, in open order.</summary>
     public IReadOnlyList<AgentSessionInfo> Sessions { get; init; } = [];
 
@@ -232,10 +262,28 @@ public sealed record HubState(
     public string? MergeError { get; init; }
 
     /// <summary>
+    /// When what waits in the workspaces began to, by repository and workspace, also of repositories that are not open
+    /// (question-start decision); null while no <see cref="Hub.WaitStarts"/> keeps them. <see cref="WaitStartsReducer"/> reads it.
+    /// </summary>
+    internal ImmutableDictionary<string, ImmutableDictionary<string, ImmutableDictionary<string, DateTimeOffset>>>? WaitStarts { get; init; }
+
+    /// <summary>
     /// The running background subagents of sessions the app did not start, by their session id as <c>sforge list</c>
     /// names it; a session without one has no entry (terminal-sessions decision).
     /// </summary>
     public IReadOnlyDictionary<string, IReadOnlyList<RunningSubagent>> TerminalSubagents { get; init; } = NoTerminalSubagents;
+
+    /// <summary>
+    /// The conversations of the listed sessions that the app did not start, by their session id, as far as Claude Code's
+    /// files were read (role-data decision).
+    /// </summary>
+    public IReadOnlyDictionary<string, Transcript> ReadTranscripts { get; init; } = NoReadTranscripts;
+
+    /// <summary>
+    /// When the app stopped sessions that it did not start, by their session id. <see cref="WorkspaceSessions.ActivityOf(HubState, ListedSession)"/>
+    /// reads it (stopped-role-state decision).
+    /// </summary>
+    public IReadOnlyDictionary<string, DateTimeOffset> StoppedSessions { get; init; } = NoStoppedSessions;
 }
 
 /// <summary>The running subagents of a session the app did not start were read from its transcript.</summary>
@@ -296,6 +344,9 @@ public sealed record DetailsRead(string WorkspaceId, ReqView? Req, VerifyList? V
 
     /// <summary>The answers read with the details; null keeps the previous ones.</summary>
     public IReadOnlyList<ReviewStopAnswer>? StopAnswers { get; init; }
+
+    /// <summary>The handoff read with the details; null keeps the previous one.</summary>
+    public CheckHandoff? Handoff { get; init; }
 }
 
 /// <summary>
@@ -304,6 +355,12 @@ public sealed record DetailsRead(string WorkspaceId, ReqView? Req, VerifyList? V
 /// </summary>
 public sealed record ReviewStopsRead(
     string WorkspaceId, IReadOnlyList<ReviewStop> Stops, IReadOnlyList<ReviewStopAnswer> StopAnswers, DateTimeOffset At) : SourceInput(At);
+
+/// <summary>
+/// The app wrote or cleared the handoff of a workspace (handoff-state decision), so every page follows at once and not with
+/// the next read. <see cref="Repository"/> is the workspace's own: the developer may have switched since.
+/// </summary>
+public sealed record CheckHandoffChanged(string? Repository, string WorkspaceId, CheckHandoff Handoff, DateTimeOffset At) : HubInput(At);
 
 /// <summary>A read of one workspace failed; its previous views stay.</summary>
 public sealed record DetailsFailed(string WorkspaceId, string Message, DateTimeOffset At) : SourceInput(At);
@@ -317,11 +374,11 @@ public sealed class HubChangedEventArgs(HubState state, IReadOnlyList<HubChange>
     /// <summary>
     /// True when the input touched one conversation only, and not whether its agent works. These come many times a
     /// second while an agent works, so screens that show nothing of a conversation skip them. A change of the running
-    /// subagents changes whether the workspace works, and a chat that links to its workspace on entering the worktree
-    /// (link-on-enter) changes what every workspace screen shows.
+    /// subagents or commands changes whether the workspace works, and a chat that links to its workspace on entering the
+    /// worktree (link-on-enter) changes what every workspace screen shows.
     /// </summary>
     public bool IsConversationOnly =>
-        Input is ChatEventReceived { Event: not SubagentsChanged } or MessageSent && !Changes.Any(c => c is TurnChanged or AgentSessionChanged);
+        Input is ChatEventReceived { Event: not (SubagentsChanged or BackgroundCommandsChanged) } or MessageSent or TranscriptRead && !Changes.Any(c => c is TurnChanged or AgentSessionChanged);
 
     public HubState State { get; } = state;
 

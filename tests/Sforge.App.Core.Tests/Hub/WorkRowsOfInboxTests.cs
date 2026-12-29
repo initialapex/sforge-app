@@ -11,19 +11,19 @@ public sealed class WorkRowsOfInboxTests
 {
     [Fact]
     [Trait("AC", "overview.order")]
-    public void EveryItemOfTheInbox_IsInExactlyOneRow_InTheOrderOfItsSection()
+    public void EveryItemOfTheInbox_IsInExactlyOneRow_InTheOrderOfItsSection_TheLongestWaitFirst()
     {
         var state = Sections.State();
 
         var rows = WorkRows.Of(state);
 
         Assert.Equal(
-            ["20261211-w1", "20261211-w2", "20261211-w3", "20261211-w4", "20261211-w7", "20261211-w5", "20261211-w6"],
+            ["20261211-w3", "20261211-w2", "20261211-w1", "20261211-w4", "20261211-w7", "20261211-w5", "20261211-w6"],
             rows.Select(r => r.WorkspaceId));
         Assert.Equal(
             InboxBuilder.Build(state).Sections.Sum(s => s.Items.Count),
             rows.Sum(r => (r.Item is null ? 0 : 1) + r.Others.Count));
-        Assert.Equal(["p1", "p2"], rows[0].Others.Prepend(rows[0].Item!).Cast<PermissionItem>().Select(i => i.Permission.Ask.RequestId));
+        Assert.Equal(["p1", "p2"], rows[2].Others.Prepend(rows[2].Item!).Cast<PermissionItem>().Select(i => i.Permission.Ask.RequestId));
     }
 
     [Fact]

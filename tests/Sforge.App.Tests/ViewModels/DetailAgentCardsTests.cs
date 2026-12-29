@@ -13,9 +13,9 @@ using static Sforge.App.Tests.ViewModels.MergeAnswererTests;
 namespace Sforge.App.Tests.ViewModels;
 
 /// <summary>
-/// The agent's waiting cards on the workshop's 概要 (workshop-answer-design): the session's question and permission
-/// prompts under the banner, one click for one single-select question, the PR card's extras, the Merge card's two steps,
-/// 到卡片, and the receipt after an answer.
+/// The agent's waiting cards on the workshop (workshop-answer-design): the session's question and permission prompts in the
+/// place of the banner, one click and 5 seconds for one single-select question, the PR card's extras, the Merge card's two steps,
+/// and the receipt after an answer.
 /// </summary>
 public sealed class DetailAgentCardsTests
 {
@@ -37,7 +37,8 @@ public sealed class DetailAgentCardsTests
         _h.Hub.Apply(new MessageSent(S, "go", Now));
         var page = new WorkspaceDetailViewModel(
             _h.Hub, _h.Details, _h.Navigation, _h.Folders, _h.Terminal, new Localizer(AppLocale.TraditionalChinese), _h.Time, _chat,
-            null, null, _h.Notifications, _h.Motion, _archive, null, _links, null, sessions ?? _h.Sessions);
+            null, null, _h.Notifications, _h.Motion, _archive, null, _links, null, sessions ?? _h.Sessions,
+            desk: new QuestionDesk(_h.Hub, sessions ?? _h.Sessions, _h.Time, run => run()));
         page.Open("w1");
         return page;
     }
@@ -126,12 +127,14 @@ public sealed class DetailAgentCardsTests
 
     [Fact]
     [Trait("AC", "answer.one-click")]
-    public void OneSingleSelectQuestion_SendsOnItsPick()
+    public void OneSingleSelectQuestion_SendsItsPickAfter5Seconds()
     {
         var page = OpenPage();
         Ask(OneQuestion());
 
         Question(page).Cards[0].Options[1].IsSelected = true;
+        Assert.Empty(_h.Sessions.Answers);
+        _h.Time.Advance(TimeSpan.FromSeconds(5));
 
         var (requestId, answer) = Assert.Single(_h.Sessions.Answers);
         Assert.Equal("q1", requestId);
@@ -215,7 +218,7 @@ public sealed class DetailAgentCardsTests
 
     [Fact]
     [Trait("AC", "answer.merge-two-step")]
-    public void MergeOption2_SendsAtOnce()
+    public void MergeOption2_NeedsNoConfirm()
     {
         var page = OpenPage();
         Ask(MergeCard());
@@ -224,6 +227,7 @@ public sealed class DetailAgentCardsTests
         card.Cards[0].Options[1].IsSelected = true;
 
         Assert.False(card.IsConfirming);
+        _h.Time.Advance(TimeSpan.FromSeconds(5));
         Assert.Equal(new Dictionary<string, string> { ["Merge feat/w1 into develop now?"] = "先不要" }, Assert.Single(_h.Sessions.Answers).Answer.Answers);
     }
 
@@ -269,26 +273,24 @@ public sealed class DetailAgentCardsTests
     {
         var page = OpenPage();
         Ask(question ? OneQuestion("r") : InboxHub.Ask(S, "r", "git push", PermissionRisk.Normal));
-        List<string> focused = [];
-        page.FocusCardRequested += (_, requestId) => focused.Add(requestId);
         page.SelectedTab = DetailTab.Spec;
 
-        Assert.Equal("到卡片", page.Banner!.ActionText);
+        Assert.Null(page.Banner!.ActionText);
         page.RunBannerActionCommand.Execute(null);
 
-        Assert.Equal(DetailTab.Summary, page.SelectedTab);
-        Assert.Equal(["r"], focused);
+        Assert.Equal(DetailTab.Spec, page.SelectedTab);
+        Assert.Equal("r", Assert.IsType<AgentCardViewModel>(page.WaitCard.Item, exactMatch: false).RequestId);
         Assert.Empty(_chat.Shown);
     }
 
     [Fact]
     [Trait("AC", "answer.banner-to-card")]
-    public void AWorkingSession_Keeps看對話()
+    public void AWorkingSession_OpensItsConversationFromTheLastLine()
     {
         var page = OpenPage();
 
-        Assert.Equal("看對話", page.Banner!.ActionText);
-        page.RunBannerActionCommand.Execute(null);
+        Assert.Null(page.Banner!.ActionText);
+        page.OpenLastLineCommand.Execute(null);
         Assert.Equal([("w1", ChatFocus.None)], _chat.Shown);
     }
 
@@ -364,6 +366,7 @@ public sealed class DetailAgentCardsTests
         var card = Question(page);
 
         card.Cards[0].Options[0].IsSelected = true;
+        _h.Time.Advance(TimeSpan.FromSeconds(5));
 
         Assert.StartsWith("無法送出：", card.SendErrorText, StringComparison.Ordinal);
     }

@@ -79,10 +79,10 @@ public sealed class RelistTests : IDisposable
 
         Assert.Equal(
             [
-                new ListedSession(Terminal, AgentActivity.Waiting, Start.AddMinutes(2)),
-                new ListedSession(Own.ToString(), AgentActivity.Idle, Start.AddMinutes(1)),
-                new ListedSession(null, AgentActivity.Running, Start),
-                new ListedSession("", AgentActivity.Idle, Start),
+                new ListedSession(Terminal, AgentActivity.Waiting, Start.AddMinutes(2)) { Role = "lead" },
+                new ListedSession(Own.ToString(), AgentActivity.Idle, Start.AddMinutes(1)) { Role = "lead" },
+                new ListedSession(null, AgentActivity.Running, Start) { Role = "lead" },
+                new ListedSession("", AgentActivity.Idle, Start) { Role = "lead" },
             ],
             Listed.Sessions!);
 

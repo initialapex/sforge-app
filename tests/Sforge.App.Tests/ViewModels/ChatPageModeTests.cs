@@ -19,6 +19,7 @@ public sealed class ChatPageModeTests : IDisposable
     private readonly ChatHarness _h = new();
     private readonly ThemeService _theme = new(new FakeWindowsThemeSource(appsUseLightTheme: true), new NullThemeApplier());
     private readonly FakeWebBridge _web = new();
+    private ChatsViewModel? _chats;
 
     public ChatPageModeTests() => _theme.Start();
 
@@ -61,9 +62,11 @@ public sealed class ChatPageModeTests : IDisposable
         }
     }
 
+    private MessageBoxViewModel Box => _chats!.Page!.Box;
+
     private PermissionModeView Mode()
     {
-        var mode = Header.Composer?.Mode;
+        var mode = Box.Mode;
         Assert.NotNull(mode);
         return mode;
     }
@@ -109,11 +112,11 @@ public sealed class ChatPageModeTests : IDisposable
     public void RunningChat_PickSavesTheDefault_AndSwitchesItsClaude()
     {
         RunningChat();
-        var chats = Create();
+        var chats = _chats = Create();
         chats.Selected = Assert.Single(chats.Rows, r => r.Key == Key(C1));
         Assert.Equal((PermissionMode.Auto, "自動"), (Mode().Mode, Mode().Text));
 
-        Inline(() => _web.Receive(new PermissionModeMessage(null, PermissionMode.AcceptEdits, Key(C1))));
+        Inline(() => Box.PickModeCommand.Execute(PermissionMode.AcceptEdits));
 
         Assert.Equal([PermissionMode.AcceptEdits], _h.Conversations.SavedDefaults);
         Assert.Equal([(C1, PermissionMode.AcceptEdits)], _h.Conversations.ModeSets);
@@ -130,11 +133,11 @@ public sealed class ChatPageModeTests : IDisposable
     [Trait("AC", "chat-mode.pick-idle")]
     public void NewChat_ShowsTheDefault_AndAPickOnlySavesIt()
     {
-        Create();
+        _chats = Create();
         Assert.Equal((Draft, PermissionMode.Auto, "自動"), (Header.Conversation, Mode().Mode, Mode().Text));
         var posted = _web.Posted.Count;
 
-        Inline(() => _web.Receive(new PermissionModeMessage(null, PermissionMode.Manual, Draft)));
+        Inline(() => Box.PickModeCommand.Execute(PermissionMode.Manual));
 
         Assert.Equal([PermissionMode.Manual], _h.Conversations.SavedDefaults);
         Assert.Equal((PermissionMode.Manual, "手動確認", false), (Mode().Mode, Mode().Text, Mode().IsSwitching));

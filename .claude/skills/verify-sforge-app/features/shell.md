@@ -1,48 +1,37 @@
 # Shell
 
 The main window (title "<repository> - sforge"; its title bar is in [titlebar.md](titlebar.md)): a navigation rail on the
-left with Workspaces, Issues, Chat and Notes (quick-notes.md), and 總覽 (`NavOverview`) first when a repository group is open
-([groups.md](groups.md)); the selected page in the middle (the workspace list, see workspaces.md; Issues, see issues.md; Chat,
-the chats and the app's workspace conversations, see chats.md); and the chat panel on the right, hidden on the Chat page and
-on 總覽. Ctrl+N anywhere opens a new chat on the Chat page. Opening a group starts on 總覽, a single repository on Workspaces
-(shell.landing), and what waits never changes the page. The rail counts what waits ([waiting.md](waiting.md)). The chat panel collapses
-to a thin edge with a toggle button and the shown agent's state dot. DialogHost and Snackbar live in the main area only and never cover the chat
-panel (the standard WebView2 control would hide them).
+left with 新工作, 工作區, Issues, 對話 and 筆記, and the selected page beside it. Opening a repository or a group shows the start
+page ([home.md](home.md)); what waits is counted on the rail ([waiting.md](waiting.md)) and never changes the page. The pages:
+[workspaces.md](workspaces.md) with the content ([detail.md](detail.md)) or the conversation
+([conversation.md](conversation.md)) of the selected row, [issues.md](issues.md), [chats.md](chats.md),
+[quick-notes.md](quick-notes.md).
+
+Keys on every page, also from a web page: Ctrl+0 the start page, Ctrl+N a new chat on the Chat page, F8 the next matter
+that waits ([waiting.md](waiting.md)), Ctrl+1 to 9 the repositories of a group ([groups.md](groups.md)).
+
+A dialog (`CloseQuestion`, the language restart) hides the conversation's web page while it asks, for WPF cannot draw over the
+standard WebView2 control. The Snackbar keeps off it.
 
 ## Entry points
-- Navigation rail items `NavWorkspaces`, `NavIssues`, `NavChat`, `NavNotes` (mouse click).
-- Chat panel toggle `ChatPanelToggle`.
+- Rail items `NewTaskButton`, `NavWorkspaces`, `NavIssues`, `NavChat`, `NavNotes`.
 
 ## Cases
 
 ### shell.navigation  [agent]
 - Preconditions: app launched.
 - Steps:
-  1. Look at the rail -> `sforge ui tree --id Navigation` -> TabItems `NavWorkspaces`, `NavIssues`,
-     `NavChat`, `NavNotes` ("工作區", "Issues", "對話", "筆記" with `--locale zh-TW`).
-  2. Select Workspaces -> `sforge ui click NavWorkspaces`, `sforge ui read WorkspacesPageTitle` -> "工作區".
-  3. Select Chat -> `sforge ui click NavChat` -> `ChatListPane` and `ChatPageWebView`, no `ChatPanel` (chats.md).
-  4. Select Issues -> `sforge ui click NavIssues`, `sforge ui read IssuesPageTitle` -> "Issues" (issues.md).
+  1. Look at the rail -> `sforge ui tree --id Navigation` -> TabItems `NewTaskButton`, `NavWorkspaces`, `NavIssues`,
+     `NavChat`, `NavNotes` ("新工作", "工作區", "Issues", "對話", "筆記" with `--locale zh-TW`), the first one selected.
+  2. `sforge ui click NavWorkspaces`, `sforge ui read WorkspacesPageTitle` -> "工作區".
+  3. `sforge ui click NavIssues`, `sforge ui read IssuesPageTitle` -> "Issues".
+  4. `sforge ui click NavChat` -> `ChatListPane` and `ChatPageWebView`.
+  5. `sforge ui click NewTaskButton`, `sforge ui read HomePageTitle` -> "要做什麼？".
 - Evidence: tree.txt of `Navigation`, one screenshot per page.
 
-### shell.landing  [auto]
-- Entering the app selects `NavWorkspaces` and shows the workspace list; the rail order is Workspaces,
-  Issues, Chat, Notes (shell.issues-nav, issues.md). It stays there when something waits (waiting.no-inbox). Evidence: `dotnet test -c Release --filter "AC=shell.landing"` (MainViewModelTests).
-
-### shell.chat-panel  [agent]
-- Preconditions: app launched; a workspace with an idle app session is shown in the panel (chat-panel.md).
-- Steps:
-  1. Panel open -> `sforge ui tree --id ChatPanel` -> `ChatPanelToggle` and `ChatWebView`, no `ChatPanelStatus`;
-     compare the screenshot with the prototype, light and dark (the page's theme can be emulated; the Windows theme
-     is the developer's).
-  2. Collapse -> `sforge ui click ChatPanelToggle` -> a thin edge with the toggle and `ChatPanelState` 閒置; no
-     `ChatWebView`.
-  3. Expand -> `sforge ui click ChatPanelToggle` -> the same conversation is there (read the page).
-- Evidence: trees before and after, screenshots open and collapsed.
-
-## States
-default: panel open / collapsed: thin edge / loading, error: see bridge.md / empty, disabled: n/a
+### shell.landing, shell.issues-nav  [auto]
+- `dotnet test -c Release --filter "AC=<case id>"` (MainViewModelTests).
 
 ## Gotchas
-- Page titles exist only on the page that is shown; read a title after selecting its item.
-- `ChatPanelStatus` is in the tree only while the page loads or failed.
+- A page other than 工作區 and 對話 exists only while it shows: read a title after selecting its item. Those two stay in the
+  window with their web pages, which the UI Automation tree leaves out while they are hidden.

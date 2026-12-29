@@ -78,6 +78,9 @@ public sealed class QuickNoteWindows : IDisposable
     public void Dispose()
     {
         _hotkey.Dispose();
+
+        // The count may still change while the app ends; the icon that is gone must not follow it.
+        _trayIcon.DataContext = null;
         _trayIcon.Dispose();
     }
 

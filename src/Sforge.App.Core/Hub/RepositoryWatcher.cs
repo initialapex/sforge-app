@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Sforge.App.Core.Checks;
 using Sforge.App.Core.Review;
 
 namespace Sforge.App.Core.Hub;
@@ -9,7 +10,7 @@ public enum WorkspaceFile
     /// <summary><c>req.md</c>.</summary>
     Req,
 
-    /// <summary><c>verify.json</c>.</summary>
+    /// <summary><c>verify.json</c>, or the app's own <c>check-handoff.json</c>, which is read with it.</summary>
     Verify,
 
     /// <summary><c>sessions/*.json</c>.</summary>
@@ -40,7 +41,8 @@ public interface IRepositoryWatcher : IDisposable
 /// <summary>
 /// FileSystemWatcher on <c>&lt;repo&gt;/&lt;worktreeRoot&gt;</c> (folders, not recursive) and on each workspace's
 /// <c>.sforge</c> folder, passing on only <c>req.md</c> (and <c>review-replies.md</c>, <c>review-stop.json</c> and
-/// <c>review-stop-answers.json</c> as req), <c>verify.json</c> and <c>sessions/*.json</c>.
+/// <c>review-stop-answers.json</c> as req), <c>verify.json</c> (and
+/// <c>check-handoff.json</c>) and <c>sessions/*.json</c>.
 /// </summary>
 public sealed class RepositoryWatcher : IRepositoryWatcher
 {
@@ -123,7 +125,9 @@ public sealed class RepositoryWatcher : IRepositoryWatcher
             return WorkspaceFile.Req;
         }
 
-        if (string.Equals(name, "verify.json", StringComparison.OrdinalIgnoreCase))
+        // The handoff: a read that began before the app wrote it would otherwise bring the old one back.
+        if (string.Equals(name, "verify.json", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, CheckHandoffStore.FileName, StringComparison.OrdinalIgnoreCase))
         {
             return WorkspaceFile.Verify;
         }

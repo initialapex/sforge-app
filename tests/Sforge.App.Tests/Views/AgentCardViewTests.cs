@@ -18,8 +18,8 @@ using static Sforge.App.Tests.ViewModels.MergeAnswererTests;
 namespace Sforge.App.Tests.Views;
 
 /// <summary>
-/// The agent's waiting cards as the views draw them (workshop-answer-design): the workshop's 概要 shows them with the
-/// Detail AutomationIds of the mockup.
+/// The agent's waiting cards as the views draw them (workshop-answer-design): the workshop's detail shows them one at a
+/// time with the Detail AutomationIds of the mockup.
 /// </summary>
 public sealed class AgentCardViewTests
 {
@@ -46,14 +46,22 @@ public sealed class AgentCardViewTests
         {
             "DetailQuestion-pr1", "DetailQuestionCard-pr1-0", "DetailQuestionOption-pr1-0-0", "DetailQuestionOther-pr1-0",
             "DetailQuestionOpenPrButton-pr1", "DetailQuestionAutoNote-pr1",
-            "DetailPermission-p1", "DetailPermissionCommand-p1", "DetailPermissionDeny-p1", "DetailPermissionAllow-p1",
         })
         {
             Assert.True(Shown(view, id), id + " is not shown among " + string.Join(", ", Ids(view)));
         }
 
         // One click sends: no 送出回答 until 其他.
-        Assert.False(Shown(view, "DetailQuestionSend-pr1"));
+        Assert.False(Shown(view, "DetailWaitCardSendButton"));
+
+        // The permission waits behind the card (card-never-replaced).
+        h.Hub.Apply(new PermissionResolved("pr1", Now));
+        view = Layout(new WorkspaceDetailView { DataContext = page });
+        foreach (var id in new[] { "DetailPermission-p1", "DetailPermissionCommand-p1", "DetailPermissionDeny-p1", "DetailPermissionAllow-p1" })
+        {
+            Assert.True(Shown(view, id), id + " is not shown among " + string.Join(", ", Ids(view)));
+        }
+
         Assert.DoesNotContain(Ids(view), id => id.StartsWith("Inbox", StringComparison.Ordinal) && Shown(view, id));
     });
 

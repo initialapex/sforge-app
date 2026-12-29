@@ -41,9 +41,6 @@ public partial class WorkspacesViewModel
     /// <summary>FinishedSearchClear.</summary>
     public string ClearSearchText { get; }
 
-    /// <summary>The tooltip of a row's PR link (FinishedPr-&lt;id&gt;).</summary>
-    public string OpenPrToolTip { get; }
-
     /// <summary>The finished workshops by closing day: today, yesterday, week, then yyyy-MM, newest first (finished-design).</summary>
     public ObservableCollection<FinishedGroupViewModel> FinishedGroups { get; } = [];
 
@@ -62,30 +59,6 @@ public partial class WorkspacesViewModel
     /// <summary>FinishedSearchClear, and Esc in the search box.</summary>
     [RelayCommand]
     private void ClearSearch() => SearchText = string.Empty;
-
-    /// <summary>開啟 of a finished row (FinishedOpen-&lt;id&gt;): the read-only detail.</summary>
-    [RelayCommand]
-    private void OpenFinished(FinishedRowViewModel row)
-    {
-        if (row.Repository is { } repository)
-        {
-            OpenRequested?.Invoke(this, new FinishedTarget(repository, row.Id));
-        }
-        else
-        {
-            _opener?.OpenFinished(row.Id);
-        }
-    }
-
-    /// <summary>The PR link of a finished row (FinishedPr-&lt;id&gt;), in the browser.</summary>
-    [RelayCommand]
-    private void OpenPr(FinishedRowViewModel row)
-    {
-        if (row.PrUrl is { } url)
-        {
-            _links?.Open(url);
-        }
-    }
 
     // The first showing of 已結束, and the next one after the archive went stale, read it (archive-reads).
     partial void OnShowFinishedChanged(bool value)

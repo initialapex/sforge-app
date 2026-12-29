@@ -26,7 +26,7 @@ public sealed class AppWindowInboxTests : IDisposable
 
     private AppWindowViewModel Create()
     {
-        var shell = new MainViewModel(new FakeNavigationService(), _localizer, new ChatPanelViewModel(_theme, _localizer));
+        var shell = new MainViewModel(new FakeNavigationService(), _localizer);
         var recent = new RecentFolders(Data, _files);
         return new AppWindowViewModel(
             shell,

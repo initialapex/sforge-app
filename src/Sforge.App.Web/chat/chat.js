@@ -1,12 +1,12 @@
 // @ts-check
 // The agent conversation of a workspace (the chat panel) or of a chat (the 對話 page). The app sends what to show;
-// the page keeps only what is expanded, the typed texts, and the scroll position.
+// the page keeps only what is expanded, and the scroll position. The message box under it is the app's.
 import { connect, send, t } from '../shared/bridge.js';
-import { focusComposer, initComposer, keyOfHeader, onConfirmStart, onSendResult, showComposer } from './composer.js';
 import { clearCopyResult, onCopyResult } from './copy.js';
 import { byId, create, createButton, setText, showText } from './dom.js';
 import { createEntry, keyOf, refreshTimes } from './entries.js';
 import { isWebLink } from './markdown.js';
+import { createPlace } from './place.js';
 
 /** @typedef {import('../shared/bridge.js').HeaderView} HeaderView */
 /** @typedef {import('../shared/bridge.js').EntryView} EntryView */
@@ -16,8 +16,6 @@ const stream = byId('stream');
 const notice = byId('notice');
 const typing = byId('typing');
 const stop = byId('stop');
-const form = byId('composer');
-const newChat = byId('new');
 const wsChip = /** @type {HTMLButtonElement} */ (byId('ws-chip'));
 const readOnly = byId('readonly');
 
@@ -27,25 +25,86 @@ const entries = new Map();
 /** @type {HeaderView | null} */
 let header = null;
 
+/**
+ * The key of the shown conversation: the header's conversation, else its workspace (beside the workspace list).
+ * @param {HeaderView | null} header
+ * @returns {string | null}
+ */
+function keyOfHeader(header) {
+  return header?.conversation ?? header?.workspaceId ?? null;
+}
+
+// What had the focus here is gone: the keyboard goes to the message box, but only from this page.
+function focusBox() {
+  if (document.hasFocus()) {
+    send({ type: 'focus-box' });
+  }
+}
+
 // ---------- scroll ----------
 
 // Whether the end was in view before a change; then it stays in view.
 let isPinned = true;
 
+// While a waiting card is in use the page keeps the card's place instead (guards).
+const place = createPlace(stream, () => followEnd());
+
+const toEnd = () => stream.scrollHeight - stream.scrollTop - stream.clientHeight;
+
+let topBefore = 0;
 function readPinned() {
-  isPinned = stream.scrollHeight - stream.scrollTop - stream.clientHeight < 40;
+  const isAtEnd = toEnd() < 40;
+  // Only a scroll up is a wish to leave the end. What comes below is none, such as the countdown of an answer that was picked
+  // on another screen. The page scrolls by itself while a card keeps its place: there the card has to go down.
+  const wentDown = place.read() > 0;
+  const isUp = place.isHeld() ? wentDown : stream.scrollTop < topBefore;
+  topBefore = stream.scrollTop;
+  if (isAtEnd || isUp) {
+    isPinned = isAtEnd;
+  }
 }
 
-function followEnd() {
-  if (isPinned) {
+// An entry is about to change its height and keeps its own place (keep-place): the list does not follow that change.
+let isPlaceKept = false;
+
+/** @param {boolean} [isNews] False for a change that the end does not follow. */
+function followEnd(isNews = true) {
+  const wasKept = isPlaceKept;
+  isPlaceKept = false;
+  if (place.take()) {
+    place.keep();
+  } else if (!wasKept && isNews && isPinned) {
     stream.scrollTop = stream.scrollHeight;
   }
 }
 
-// Messages read the position themselves; these two keep it current for a change of the panel's or the box's size.
+// The developer asked for the end, wherever the pointer is.
+function goToEnd() {
+  place.free();
+  isPinned = true;
+  stream.scrollTop = stream.scrollHeight;
+}
+
+// Messages read the position themselves; these keep it current for a change of the panel's or the box's size.
 stream.addEventListener('scroll', readPinned);
-stream.addEventListener('click', readPinned);
-new ResizeObserver(followEnd).observe(stream);
+let toEndBefore = 0;
+stream.addEventListener('click', () => { toEndBefore = toEnd(); }, true);
+stream.addEventListener('click', () => {
+  readPinned();
+  if (toEnd() > toEndBefore) {
+    // The click opened something: that stays in view.
+    isPinned = toEnd() < 40;
+  }
+});
+stream.addEventListener('keep-place', () => {
+  isPlaceKept = true;
+  // The entry scrolls the list itself now: where its card is then, is its place.
+  queueMicrotask(() => place.read());
+});
+const sizes = new ResizeObserver(() => followEnd());
+sizes.observe(stream);
+// An entry can change its height without a message, such as a long message that collapses once it is laid out.
+const entrySizes = new ResizeObserver(() => place.keep());
 
 // ---------- the 對話 page's parts ----------
 
@@ -124,29 +183,19 @@ function placeFailureActions() {
   }
 }
 
-// The new-chat prompt takes the place of the conversation, with the composer in it.
-/** @param {boolean} isNew */
-function showNew(isNew) {
-  newChat.hidden = !isNew;
-  stream.hidden = isNew;
-  if (isNew && form.parentElement !== byId('new-slot')) {
-    byId('new-slot').append(form);
-  } else if (!isNew && form.previousElementSibling !== newChat) {
-    newChat.after(form);
-  }
-  document.body.classList.toggle('new', isNew);
-}
-
 // ---------- content ----------
 
 /** @param {HeaderView} next */
 function showHeader(next) {
   header = next;
+  // The app's new-chat prompt stands in the page's place.
   const isNew = next.page?.isNew === true;
-  byId('head').hidden = !keyOfHeader(next) || isNew;
+  byId('head').hidden = !keyOfHeader(next) || isNew || next.page?.hidesHead === true;
   const title = byId('title');
   setText(title, next.title ?? '');
   title.title = next.title ?? '';
+  title.hidden = next.page?.hidesTitle === true;
+  document.body.classList.toggle('beside', title.hidden);
   byId('dot').className = `sdot ${next.stateKey}`;
   byId('state').dataset.state = next.stateKey;
   setText(byId('state'), next.stateText);
@@ -154,18 +203,17 @@ function showHeader(next) {
   typing.hidden = next.stateKey !== 'working' || isNew;
   // Who works: null is the lead agent, a text names a background subagent (typing-subagent).
   setText(typing, next.typingText ?? t('chat.typing'));
-  showNew(isNew);
-  showComposer(next);
+  stream.hidden = isNew;
   readOnly.hidden = next.page?.isReadOnly !== true;
   if (!next.canStop && document.activeElement === stop) {
-    focusComposer();
+    focusBox();
   }
   stop.hidden = !next.canStop;
   showWorkspace(next.page?.workspace);
   showNotice();
 }
 
-// In place of the conversation while it is empty, above the composer otherwise.
+// In place of the conversation while it is empty, below it otherwise.
 function showNotice() {
   const isEmpty = entries.size === 0;
   if (isEmpty) {
@@ -177,24 +225,64 @@ function showNotice() {
   showText(notice, header?.notice);
 }
 
-/** @param {EntryView} view */
+/**
+ * @param {EntryView} view
+ * @returns {boolean} True when it was updated in place.
+ */
 function showEntry(view) {
   const shown = entries.get(view.id);
   if (shown?.key === keyOf(view)) {
     shown.update(view);
-    return;
+    return true;
   }
   const entry = createEntry(view);
   entries.set(view.id, entry);
+  entrySizes.observe(entry.element, { box: 'border-box' });
+  if (view.permission) {
+    // A card gets its last row, 顯示全部, only once it is laid out; its buttons must stay in view.
+    sizes.observe(entry.element);
+  }
   if (!shown) {
     typing.before(entry.element);
-    return;
+    return false;
   }
   const hadFocus = shown.element.contains(document.activeElement);
+  shown.dispose?.();
+  entrySizes.unobserve(shown.element);
+  if (view.ask) {
+    // The app says what became of a question, on whichever screen it was answered; the log would say it a second time.
+    entry.element.ariaLive = 'off';
+  }
   shown.element.replaceWith(entry.element);
   if (hadFocus) {
-    focusComposer();
+    const target = /** @type {HTMLElement | null} */ (entry.element.querySelector('[data-focus]'));
+    if (target) {
+      target.focus();
+    } else {
+      focusBox();
+    }
   }
+  return false;
+}
+
+/**
+ * An entry that changed. A card that came by itself, and every card when one of them left or changed its height, takes no
+ * press for a moment (arrival.js). A question that stays changes with what the developer picks, here or on another screen:
+ * that is no arrival.
+ * @param {EntryView} view
+ * @returns {boolean} True when it was updated in place.
+ */
+function showNews(view) {
+  const shown = entries.get(view.id);
+  const height = shown?.element.offsetHeight;
+  const isUpdate = showEntry(view);
+  const now = entries.get(view.id);
+  if (!shown) {
+    now?.arrive?.();
+  } else if ((shown.arrive ?? now?.arrive) && !(isUpdate && view.kind === 'ask') && (now !== shown || now.element.offsetHeight !== height)) {
+    entries.forEach((entry) => entry.arrive?.());
+  }
+  return isUpdate;
 }
 
 /**
@@ -205,8 +293,10 @@ function showEntry(view) {
 function showConversation(nextHeader, views) {
   const isSame = keyOfHeader(header) === keyOfHeader(nextHeader);
   const kept = new Set(isSame ? views.map((view) => view.id) : []);
-  for (const [id, { element }] of entries) {
+  for (const [id, { element, dispose }] of entries) {
     if (!kept.has(id)) {
+      dispose?.();
+      entrySizes.unobserve(element);
       element.remove();
       entries.delete(id);
     }
@@ -214,31 +304,29 @@ function showConversation(nextHeader, views) {
   if (!isSame) {
     wsCard.remove();
     clearCopyResult();
+    place.free();
   }
   isPinned ||= !isSame;
-  views.forEach(showEntry);
+  views.forEach((view) => showEntry(view));
   showHeader(nextHeader);
 }
 
-/** @param {'none' | 'permission' | 'end' | 'composer'} target */
+/** @param {'none' | 'permission' | 'end'} target */
 function focusOn(target) {
-  isPinned ||= target === 'end';
-  if (target === 'composer') {
-    focusComposer();
-    return;
+  if (target === 'end') {
+    goToEnd();
   }
-  // A waiting permission card or question card, whichever comes first.
-  const card = target === 'permission' && stream.querySelector('[data-kind="permission"], [data-kind="ask"]');
+  // A waiting permission card or question card, whichever comes first; one whose answer was refused waits for nothing.
+  const card = target === 'permission'
+    && (stream.querySelector('[data-kind="permission"]:not(.gone), [data-kind="ask"]') ?? stream.querySelector('.gone'));
   if (card) {
+    place.free();
     card.scrollIntoView({ block: 'center' });
     if (card.matches('[data-kind="ask"]')) {
-      // The question card: its first option tile.
-      /** @type {HTMLElement | null} */ (card.querySelector('.opt'))?.focus();
+      // The question card: its first option tile, or the line that goes to it.
+      /** @type {HTMLElement | null} */ (card.querySelector('.opt, [data-focus]'))?.focus();
     } else {
-      // While the reason box is open the default button is hidden, and the box is where the developer was.
-      const button = /** @type {HTMLElement} */ (card.querySelector('[data-default]'));
-      const reason = /** @type {HTMLElement} */ (card.querySelector('input'));
-      (button.checkVisibility() ? button : reason).focus();
+      entries.get(Number(/** @type {HTMLElement} */ (card).dataset.entry))?.focus?.();
     }
     readPinned();
   }
@@ -269,20 +357,24 @@ for (const type of ['click', 'auxclick']) {
   });
 }
 
+// Esc goes back from the conversation of an agent; while an input method composes it belongs to that.
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && header?.page?.isAgent && !event.defaultPrevented && !event.isComposing) {
+    send({ type: 'leave-agent' });
+  }
+});
+
 setInterval(() => refreshTimes(stream), 30_000);
 
 connect(
   () => {
     setText(byId('role'), t('chat.role.lead'));
     setText(stop, t('chat.stop'));
-    setText(byId('new-title'), t('chat.new.title'));
-    setText(byId('new-intro'), t('chat.new.intro'));
     setText(wsGo, t('chat.workspace.go'));
     setText(retryButton, t('chat.retry'));
     setText(dismissButton, t('inbox.failed.dismiss'));
     setText(byId('readonly-text'), t('chat.readOnly.note'));
     setText(byId('readonly-new'), t('chat.readOnly.new'));
-    initComposer();
   },
   (message) => {
     readPinned();
@@ -291,6 +383,7 @@ connect(
       onCopyResult(message.id, message.copied);
       return;
     }
+    let isAskUpdate = false;
     switch (message.type) {
       case 'conversation':
         showConversation(message.header, message.entries);
@@ -298,21 +391,21 @@ connect(
       case 'header':
         showHeader(message.header);
         break;
-      case 'entry':
-        showEntry(message.entry);
+      case 'entry': {
+        const isNew = !entries.has(message.entry.id);
+        isAskUpdate = showNews(message.entry) && message.entry.kind === 'ask';
         showNotice();
+        if (isNew && isPinned && message.entry.kind === 'me') {
+          goToEnd();
+        }
         break;
+      }
       case 'focus':
         focusOn(message.target);
         break;
-      case 'send-result':
-        onSendResult(message.conversation ?? message.workspaceId ?? '', message.sent);
-        break;
-      case 'confirm-start':
-        onConfirmStart(message.conversation ?? message.workspaceId ?? '', message.question);
-        break;
     }
     placeFailureActions();
-    followEnd();
+    // A question card changes under the pointer that picks: its options stay where they are (its countdown is sticky).
+    followEnd(!isAskUpdate);
   },
 );

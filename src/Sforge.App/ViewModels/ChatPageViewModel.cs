@@ -1,8 +1,10 @@
 using System.ComponentModel;
 using System.IO;
+using CommunityToolkit.Mvvm.ComponentModel;
 using Sforge.App.Core.Bridge;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Localization;
+using Sforge.App.Core.Mentions;
 using Sforge.App.Core.Theming;
 using Sforge.App.Services;
 
@@ -10,10 +12,11 @@ namespace Sforge.App.ViewModels;
 
 /// <summary>
 /// The conversation in the middle of the 對話 page (chat-page-layout), drawn by the same chat web page as the panel:
-/// the selected row's conversation, or the new-chat prompt (要做什麼？) for the draft and when nothing is selected.
+/// the selected row's conversation. For a draft and when nothing is selected the app's own new-chat prompt (要做什麼？)
+/// stands in the page's place (<see cref="IsNewChat"/>).
 /// The page names the shown conversation by the row's key (<see cref="ChatRowViewModel.Key"/>).
 /// </summary>
-public sealed class ChatPageViewModel : ConversationPageClient
+public sealed partial class ChatPageViewModel : ConversationPageClient
 {
     private readonly ChatsViewModel _chats;
     private readonly IConversations _conversations;
@@ -34,15 +37,32 @@ public sealed class ChatPageViewModel : ConversationPageClient
         ILinkOpener links,
         TimeProvider time,
         IWorkspaceOpener? workspaces,
-        IClipboardService? clipboard)
-        : base(theme, localizer, hub, sessions, links, time, conversations, clipboard)
+        IClipboardService? clipboard,
+        QuestionDesk? desk,
+        MessageBoxServices? box,
+        SentFiles? sent)
+        : base(theme, localizer, hub, sessions, links, time, conversations, clipboard, desk, box, sent)
     {
         _chats = chats;
         _conversations = conversations;
         _workspaces = workspaces;
         _shownKey = SelectedKey(hub.State);
         chats.PropertyChanged += OnChatsChanged;
+        Box.Edited += OnBoxEdited;
+
+        // The box needs no page: it is there before the page is.
+        ShowBox(hub.State);
     }
+
+    /// <summary>要做什麼？ with the box in the middle, instead of the web page.</summary>
+    [ObservableProperty]
+    private bool _isNewChat;
+
+    /// <summary>要做什麼？ (chat-new-title).</summary>
+    public string NewChatTitle => Localizer.Get("chat.new.title");
+
+    /// <summary>What a chat is for (chat-new-intro).</summary>
+    public string NewChatIntro => Localizer.Get("chat.new.intro");
 
     public override Uri Source => WebPages.ChatPage;
 
@@ -55,26 +75,51 @@ public sealed class ChatPageViewModel : ConversationPageClient
     {
         if (Shown is not { } row)
         {
-            var repository = state.RepositoryPath is { } path ? Path.GetFileName(Path.TrimEndingDirectorySeparator(path)) : string.Empty;
-            var prompt = new ComposerView(true, Localizer.Get("chat.new.placeholder"), Localizer.Get("chat.send"), Hint: Localizer.Format("chat.new.hint", repository), Mode: ModeView(null));
-            return new HeaderView(null, null, "none", Localizer.Get("chat.state.none"), false, null, prompt, SelectedKey(state), new ChatPageView(IsNew: true, IsChat: true));
+            return new HeaderView(null, null, "none", Localizer.Get("chat.state.none"), false, null, SelectedKey(state), new ChatPageView(IsNew: true, IsChat: true));
         }
 
-        // The agent itself, not its background subagents: a message reaches an agent that waits for them.
         var session = state.Sessions.FirstOrDefault(s => s.SessionId == row.SessionId);
-        var atWork = session is not null
-            && WorkspaceSessions.TurnActivityOf(state, session) is SessionActivity.Working or SessionActivity.Waiting;
-        var composer = row.IsReadOnly
-            ? null
-            : new ComposerView(
-                true,
-                Localizer.Get(atWork ? "chat.composer.working" : "chat.composer.label"),
-                Localizer.Get("chat.send"),
-                Warning: !row.CanDelete && row.WorkspaceId is { } id ? OtherAgentTexts.Warning(Localizer, WorkspaceSessions.OtherAgentActiveIn(state, id)) : null,
-                Hint: Localizer.Get("chat.page.hint"),
-                Mode: ModeView(row.SessionId));
         var page = new ChatPageView(IsChat: row.CanDelete, Workspace: Opened(state, row), CanRetry: row.IsFailed, IsReadOnly: row.IsReadOnly);
-        return new HeaderView(row.WorkspaceId, row.Title, row.StateKey, row.StateText, atWork, null, composer, KeyOf(state, row), page, TypingText(state, session));
+        return new HeaderView(row.WorkspaceId, row.Title, row.StateKey, row.StateText, IsAtWork(state, session), null, KeyOf(state, row), page, TypingText(state, session));
+    }
+
+    internal override BoxView? BoxOf(HubState state)
+    {
+        IsNewChat = Shown is null;
+        if (Shown is not { } row)
+        {
+            var repository = state.RepositoryPath is { } path ? Path.GetFileName(Path.TrimEndingDirectorySeparator(path)) : string.Empty;
+            return new BoxView(
+                SelectedKey(state), true, Localizer.Get("chat.new.placeholder"), Localizer.Get("chat.send"), Localizer.Format("chat.new.hint", repository), Mode: ModeView(null));
+        }
+
+        return row.IsReadOnly
+            ? null
+            : new BoxView(
+                KeyOf(state, row),
+                true,
+                Localizer.Get(IsAtWork(state, state.Sessions.FirstOrDefault(s => s.SessionId == row.SessionId)) ? "chat.composer.working" : "chat.composer.label"),
+                Localizer.Get("chat.send"),
+                Localizer.Get("chat.composer.hint"),
+                Warning: !row.CanDelete && row.WorkspaceId is { } id ? OtherAgentTexts.Warning(Localizer, WorkspaceSessions.OtherAgentActiveIn(state, id)) : null,
+                Mode: ModeView(row.SessionId));
+    }
+
+    // The agent itself, not its background subagents or commands: a message reaches an agent that waits for them.
+    private static bool IsAtWork(HubState state, AgentSessionInfo? session) =>
+        session is not null && WorkspaceSessions.TurnActivityOf(state, session) is SessionActivity.Working or SessionActivity.Waiting;
+
+    protected override Guid? ShownSession(HubState state) => Shown?.SessionId;
+
+    protected override IReadOnlyList<MentionRepository> RepositoriesOf(HubState state) => MentionRepositories.OfConversation(state, Shown?.WorkspaceId);
+
+    // The draft's row is named after what the box holds, and leaving an empty draft removes it.
+    private void OnBoxEdited(object? sender, EventArgs e)
+    {
+        if (Shown is null)
+        {
+            _chats.EditDraft(Box.Text, Box.Attachments.FirstOrDefault()?.Name);
+        }
     }
 
     protected override void OnHubChanged(HubChangedEventArgs e)
@@ -100,16 +145,8 @@ public sealed class ChatPageViewModel : ConversationPageClient
     {
         switch (message)
         {
-            case SendMessage send:
-                // Never throws: the conversations answer false instead.
-                _ = SendAsync(send);
-                break;
             case StopTurnMessage stop when stop.Conversation == _shownKey && Shown is { SessionId: { } session } row:
                 _ = row.CanDelete ? _conversations.StopSessionTurnAsync(session) : _conversations.StopTurnAsync(row.WorkspaceId!);
-                break;
-            // Only the shown draft's: a late message of a draft left since changes nothing.
-            case DraftMessage draft when Shown is null && (draft.Conversation ?? _shownKey) == _shownKey:
-                _chats.DraftText = draft.Text;
                 break;
             case RetryMessage retry when retry.Conversation == _shownKey:
                 _ = _chats.RetryCommand.ExecuteAsync(null);
@@ -123,54 +160,24 @@ public sealed class ChatPageViewModel : ConversationPageClient
             case OpenWorkspaceMessage open when Shown is not { IsWorkspaceEnded: true }:
                 _workspaces?.Open(open.WorkspaceId);
                 break;
-            case PermissionModeMessage pick:
-                PickPermissionMode(pick);
-                break;
-            case PermissionModeRetryMessage retry:
-                RetryPermissionMode(retry);
-                break;
         }
     }
 
-    // mode-switch: the pick becomes the default; a running claude of the shown chat switches to it.
-    private void PickPermissionMode(PermissionModeMessage pick)
+    public override async Task<MessageSendResult> SendAsync(string key, string message, bool isConfirmed)
     {
-        if (pick.Conversation == _shownKey)
+        if (key != _shownKey || Hub is null)
         {
-            PickMode(Shown?.SessionId, pick.Mode);
-        }
-    }
-
-    // 再試一次: the switch that failed is sent again.
-    private void RetryPermissionMode(PermissionModeRetryMessage retry)
-    {
-        if (retry.Conversation == _shownKey)
-        {
-            RetryMode(Shown?.SessionId);
-        }
-    }
-
-    // Every send gets exactly one answer, with the conversation it named: the page waits for it.
-    private async Task SendAsync(SendMessage message)
-    {
-        var key = message.Conversation;
-        if (key != _shownKey || Hub is null || string.IsNullOrWhiteSpace(message.Text))
-        {
-            Post(new SendResultMessage(message.WorkspaceId, false, key));
-            return;
+            return new MessageSendResult(false);
         }
 
-        var row = Shown;
-        if (!message.Confirmed && row is { CanDelete: false, WorkspaceId: { } workspace }
+        if (!isConfirmed && Shown is { CanDelete: false, WorkspaceId: { } workspace }
             && WorkspaceSessions.OtherAgentActiveIn(Hub.State, workspace) is not OtherAgent.None and var other)
         {
-            Post(new ConfirmStartMessage(workspace, OtherAgentTexts.Question(Localizer, other), key));
-            return;
+            return new MessageSendResult(false, OtherAgentTexts.Question(Localizer, other));
         }
 
         // The prompt shows with nothing selected too (no chat yet): the list makes it the draft that is sent.
-        var sent = await _chats.SendAsync(message.Text).ConfigureAwait(true);
-        Post(new SendResultMessage(message.WorkspaceId, sent, key));
+        return new MessageSendResult(await _chats.SendAsync(message).ConfigureAwait(true));
     }
 
     // Another row, or the draft: the whole conversation; the same row rebuilt: the hub's change sends its head.

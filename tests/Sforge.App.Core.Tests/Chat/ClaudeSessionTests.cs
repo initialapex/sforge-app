@@ -48,7 +48,7 @@ public sealed class ClaudeSessionTests : IDisposable
     // names no mode starts in auto (default-mode); the guard settings follow the MCP config (guard-mechanism).
     private string[] StandardArguments(string sessionOption, Guid id, string mode = "auto") =>
     [
-        "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+        "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--forward-subagent-text",
         sessionOption, id.ToString(), "--name", Name, "--mcp-config", McpConfigPath(id), "--settings", GuardSettingsPath(id),
         "--permission-prompt-tool", "mcp__sforge_app__approve", "--permission-mode", mode,
     ];
@@ -79,7 +79,7 @@ public sealed class ClaudeSessionTests : IDisposable
         Assert.Equal(Worktree, request.WorkingDirectory);
         Assert.Equal(
             [
-                "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+                "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--forward-subagent-text",
                 "--session-id", U.ToString(), "--name", "20261210-demo-lead", "--mcp-config", McpConfigPath(U),
                 "--settings", GuardSettingsPath(U),
                 "--permission-prompt-tool", "mcp__sforge_app__approve", "--permission-mode", "acceptEdits",

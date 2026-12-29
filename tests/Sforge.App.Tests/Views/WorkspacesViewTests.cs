@@ -20,13 +20,13 @@ public sealed class WorkspacesViewTests
 {
     [Fact]
     [Trait("AC", "workspaces.repo-sections")]
-    public void AGroup_DrawsASectionPerRepository_AndACollapsedOneOnlyItsHeader() => AppResources.Run(() =>
+    public void AGroup_DrawsWhatWaitsAndASectionPerRepository_AndACollapsedOneOnlyItsHeader() => AppResources.Run(() =>
     {
         ViewLoadTests.EnsureAppResources();
         using var h = new OneListHarness();
         OpenGroup(h);
         h.Put(A, new Shop("same"));
-        h.Put(B, new Shop("same", "pr") { Merged = true });
+        h.Put(B, new Shop("same", "pr") { Merged = true }, new Shop("idle"));
         h.Put(C);
         h.Workspaces.ToggleRepositoryCommand.Execute(h.Workspaces.Repositories[0]);
 
@@ -34,8 +34,8 @@ public sealed class WorkspacesViewTests
 
         string[] shown =
         [
-            "WorkspaceRepoToggle-app", "WorkspaceRepoState-app", "WorkspaceRepoToggle-tools", "WorkspaceGroup-tools-waiting", "WorkspaceRow-tools-same",
-            "WorkspaceReason-tools-same", "WorkspaceClose-tools-same", "WorkspaceOpen-tools-same", "WorkspaceRepoState-docs", "NewTaskRepoComboBox", "WorkspaceReposToggleAll",
+            "WorkspaceRepoToggle-app", "WorkspaceRepoCounts-app", "WorkspaceRepoToggle-tools", "WorkspaceGroup-waiting", "WorkspaceRow-tools-same",
+            "WorkspaceReason-tools-same", "WorkspaceState-tools-same", "WorkspaceOpen-tools-same", "WorkspaceRow-tools-idle", "WorkspaceRepoState-docs", "WorkspaceReposToggleAll",
         ];
         Assert.All(shown, id => Assert.Contains(id, ids));
         Assert.DoesNotContain("WorkspaceRow-app-same", ids);
@@ -56,10 +56,11 @@ public sealed class WorkspacesViewTests
 
         string[] shown =
         [
-            "WorkspaceGroup-waiting", "WorkspaceGroupTitle-waiting", "WorkspaceGroupCount-idle", "WorkspaceRow-decide", "WorkspaceTitle-decide", "WorkspaceId-decide",
-            "WorkspaceType-decide", "WorkspacePhaseBar-decide", "WorkspacePhase-decide", "WorkspaceState-decide", "WorkspaceChat-decide", "WorkspaceOpen-decide",
+            "WorkspaceGroup-waiting", "WorkspaceGroupTitle-waiting", "WorkspaceGroupCount-idle", "WorkspaceRow-decide", "WorkspaceTitle-decide",
+            "WorkspaceReason-decide", "WorkspaceState-decide", "WorkspaceChat-decide", "WorkspaceOpen-decide",
         ];
         Assert.All(shown, id => Assert.Contains(id, ids));
+        Assert.All(["decide", "feat"], part => Assert.Contains(part, h.Workspaces.Rows()[0].ToolTipText, StringComparison.Ordinal));
         Assert.DoesNotContain(ids, id => id.StartsWith("WorkspaceRepo", StringComparison.Ordinal) || id is "NewTaskRepoComboBox");
     });
 
@@ -83,41 +84,59 @@ public sealed class WorkspacesViewTests
         Assert.Same(before, Button(view, "WorkspaceOpen-app-a-idle"));
     });
 
-    // The page of a window 800 wide with the chat panel open.
+    // The list of a window 800 wide.
     [Fact]
     [Trait("AC", "workspaces.repo-sections")]
-    public void InANarrowPage_TheCountIsWhole_AndTheRepositoryAndTheIdEndInAnEllipsis() => AppResources.Run(() =>
+    public void InTheNarrowList_TheCountIsWhole_AndTheRepositoryAndTheTitleEndInAnEllipsis() => AppResources.Run(() =>
     {
         ViewLoadTests.EnsureAppResources();
         using var h = new OneListHarness();
         OpenGroup(h);
-        h.Put(A, new Shop("20261222-overview-one-list-of-every-repository"));
+        const string Id = "20261222-overview-one-list-of-every-repository";
+        h.Put(A, new Shop(Id));
         h.Put(B);
         h.Put(C);
         var view = new WorkspacesView { DataContext = h.Workspaces };
-        Layout(view, 288);
-        Layout(view, 288);
+        Layout(view, 248);
+        Layout(view, 248);
 
         var texts = Shown(view).OfType<TextBlock>().ToList();
         AssertDrawnWhole(texts.Single(t => AutomationProperties.GetAutomationId(t) == "WorkspacesCount"));
-        var id = texts.Single(t => AutomationProperties.GetAutomationId(t).StartsWith("WorkspaceId-", StringComparison.Ordinal));
-        Assert.True(id.ActualWidth > 150, $"the id is {id.ActualWidth} wide");
-        var picker = Shown(view).OfType<ComboBox>().Single();
-        var repository = Descendants(picker).OfType<TextBlock>().First(t => t.Text == h.Workspaces.NewTaskRepository!.Label);
-        foreach (var text in (TextBlock[])[id, repository])
-        {
-            Assert.Equal(TextTrimming.CharacterEllipsis, text.TextTrimming);
-            AssertDrawnWhole(text);
-        }
+        var title = texts.Single(t => AutomationProperties.GetAutomationId(t).StartsWith("WorkspaceTitle-", StringComparison.Ordinal));
+        Assert.True(title.ActualWidth > 150, $"the title is {title.ActualWidth} wide");
+        Assert.Equal(TextTrimming.CharacterEllipsis, title.TextTrimming);
+        AssertDrawnWhole(title);
+        Assert.All([title.Text, Id], part => Assert.Contains(part, (string)ToolTipOf(title)!, StringComparison.Ordinal));
+    });
 
-        Assert.Equal((id.Text, repository.Text), (id.ToolTip, picker.ToolTip));
+    // The start page of a window 800 wide.
+    [Fact]
+    [Trait("AC", "workspaces.repo-sections")]
+    public void OnTheNarrowStartPage_TheRepositoryEndsInAnEllipsis_AndItsTooltipHasItWhole() => AppResources.Run(() =>
+    {
+        ViewLoadTests.EnsureAppResources();
+        using var h = new OneListHarness();
+        OpenGroup(h);
+        h.Put(A);
+        h.Put(B);
+        h.Put(C);
+        var view = new HomeView { DataContext = h.Home };
+        Layout(view, 700);
+        Layout(view, 700);
+
+        var picker = Shown(view).OfType<ComboBox>().Single();
+        Assert.Equal("NewTaskRepoComboBox", AutomationProperties.GetAutomationId(picker));
+        var repository = Descendants(picker).OfType<TextBlock>().First(t => t.Text == h.Home.NewTaskRepository!.Label);
+        Assert.Equal(TextTrimming.CharacterEllipsis, repository.TextTrimming);
+        AssertDrawnWhole(repository);
+        Assert.Equal(repository.Text, picker.ToolTip);
         var box = Shown(view).OfType<TextBox>().Single(t => AutomationProperties.GetAutomationId(t) == "NewTaskBox");
-        Assert.Equal(h.Workspaces.NewTaskPlaceholder, box.ToolTip);
+        Assert.Equal(h.Home.NewTaskPlaceholder, box.ToolTip);
     });
 
     [Fact]
     [Trait("AC", "workspaces.repo-sections")]
-    public void InANarrowPage_TheHeaderShowsTheWholeName_CurrentAndEveryCount() => AppResources.Run(() =>
+    public void InTheNarrowList_TheHeaderShowsTheWholeName_CurrentAndEveryCount() => AppResources.Run(() =>
     {
         ViewLoadTests.EnsureAppResources();
         using var h = new OneListHarness();
@@ -126,12 +145,14 @@ public sealed class WorkspacesViewTests
         h.Put(B);
         h.Put(C);
         var view = new WorkspacesView { DataContext = h.Workspaces };
-        Layout(view, 288);
-        Layout(view, 288);
+        Layout(view, 248);
+        Layout(view, 248);
 
+        h.Workspaces.ToggleRepositoryCommand.Execute(h.Workspaces.Repositories[0]);
+        Layout(view, 248);
         var section = h.Workspaces.Repositories[0];
         var texts = Descendants(Button(view, "WorkspaceRepoToggle-app")).OfType<TextBlock>().ToList();
-        foreach (var expected in (string?[])[section.Key, section.CurrentText, section.WaitingText, section.OtherCountsText])
+        foreach (var expected in (string?[])[section.Key, section.CurrentText, section.StateText, section.CountsText])
         {
             var text = texts.Single(t => t.Text == expected);
             AssertDrawnWhole(text);
@@ -139,26 +160,26 @@ public sealed class WorkspacesViewTests
         }
 
         var name = texts.Single(t => t.Text == section.Key);
-        Assert.Equal((TextTrimming.CharacterEllipsis, section.Key), (name.TextTrimming, name.ToolTip));
+        Assert.Equal((TextTrimming.CharacterEllipsis, section.Path), (name.TextTrimming, name.ToolTip));
     });
 
     [Fact]
     [Trait("AC", "workspaces.finished-group")]
-    public void InANarrowPage_TheSearchBoxHasTheWholeLine() => AppResources.Run(() =>
+    public void TheSearchBoxHasTheWholeLine() => AppResources.Run(() =>
     {
         ViewLoadTests.EnsureAppResources();
         using var h = new OneListHarness();
         OpenGroup(h);
         h.Workspaces.ShowFinished = true;
         var view = new WorkspacesView { DataContext = h.Workspaces };
-        Layout(view, 288);
-        Layout(view, 288);
+        Layout(view, 248);
+        Layout(view, 248);
 
         var box = Shown(view).OfType<TextBox>().Single(t => AutomationProperties.GetAutomationId(t) == "FinishedSearch");
-        Assert.Equal((240, (object)h.Workspaces.SearchPlaceholder), (Math.Round(box.ActualWidth), box.ToolTip));
+        Assert.Equal((219, (object)h.Workspaces.SearchPlaceholder), (Math.Round(box.ActualWidth), box.ToolTip));
 
         Layout(view);
-        Assert.Equal(300, Math.Round(box.ActualWidth));
+        Assert.Equal(271, Math.Round(box.ActualWidth));
     });
 
     // Every kind of row at once: a text is whole, or it ends in an ellipsis and its tooltip has the rest.
@@ -191,22 +212,16 @@ public sealed class WorkspacesViewTests
         h.EndTurn(h.Chat(A, "Add an option", newTask: true));
         h.Fail(h.Chat(Long, "Write the manual", newTask: true));
         var page = new WorkspacesViewModel(
-            h.Hub, new FakeWorkspaceSource(), new Localizer(locale), h.Time, null, null, h.Archives, null, null, null, null, h.Open, files: h.Files);
+            h.Hub, new FakeWorkspaceSource(), new Localizer(locale), h.Time, null, null, h.Archives, h.Open, files: h.Files);
         var view = new WorkspacesView { DataContext = page };
 
-        // From 800 wide with the chat panel open to a wide window: every layout between them.
-        double[] widths = [288, 340, 400, 480, 560, 620, 688, 760, 860, 940, 1100];
+        double[] widths = [248, 300];
         var active = CutAt(view, widths);
         page.ShowFinished = true;
         var finished = CutAt(view, widths);
         Assert.Equal(3, page.FinishedGroups.Sum(g => g.Rows.Count));
 
-        // 總覽 has no chat panel beside it, and the same rows.
-        var overview = new OverviewView { DataContext = h.Overview };
-        var all = CutAt(overview, [688, 760, 860, 940, 1100]);
-        Assert.Contains("OverviewWorkspacesList", Ids(overview));
-
-        string[] cut = [.. active, .. finished, .. all];
+        string[] cut = [.. active, .. finished];
         Assert.True(cut.Length == 0, string.Join("\n", cut));
     });
 
@@ -267,7 +282,7 @@ public sealed class WorkspacesViewTests
 
     private static string? ClippedAt(TextBlock text)
     {
-        for (DependencyObject at = text; at is not ScrollContentPresenter; at = VisualTreeHelper.GetParent(at))
+        for (DependencyObject? at = text; at is not null and not ScrollContentPresenter; at = VisualTreeHelper.GetParent(at))
         {
             if (at is FrameworkElement element && System.Windows.Controls.Primitives.LayoutInformation.GetLayoutClip(element) is { } clip)
             {
@@ -296,10 +311,13 @@ public sealed class WorkspacesViewTests
         return view;
     }
 
-    private static void Layout(UserControl view, double width = 1100)
+    // The list is 248 wide in a small window, else 300.
+    private static void Layout(UserControl view, double width = 300)
     {
-        view.Measure(new Size(width, 6000));
-        view.Arrange(new Rect(0, 0, width, 6000));
+        view.ApplyTemplate();
+        Descendants(view).OfType<GroupBox>().SingleOrDefault(p => AutomationProperties.GetAutomationId(p) == "WorkspacesListPane")?.Width = width;
+        view.Measure(new Size(1100, 6000));
+        view.Arrange(new Rect(0, 0, 1100, 6000));
         view.UpdateLayout();
         view.Dispatcher.Invoke(() => { }, DispatcherPriority.Loaded);
     }

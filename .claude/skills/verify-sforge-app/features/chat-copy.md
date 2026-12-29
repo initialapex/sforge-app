@@ -1,6 +1,6 @@
 # Copy buttons of the conversation
 
-Each text block of the chat page, in the panel and on the 對話 page, has a copy button that always shows, in a column of
+Each text block of a conversation, beside the workspace list and on the 對話 page, has a copy button that always shows, in a column of
 its own beside the text. The page sends `copy` with an id and the original text; C# writes it through
 `IClipboardService` and answers `copy-result` with the id. The page cannot do it alone: `navigator.clipboard.writeText`
 resolves also when Windows refused the write.
@@ -9,7 +9,8 @@ resolves also when Windows refused the write.
 |---|---|---|---|
 | Agent's code block, n-th of the entry from 1 | `code-copy-<entry>-<n>` | 複製程式碼 | the code without the line break at its end |
 | Tool line | `tool-copy-<entry>` | 複製指令 (Bash, PowerShell), otherwise 複製參數 | the argument without the tool's name |
-| Tool output, once opened | `tool-output-copy-<entry>` | 複製輸出; 複製輸出的最後 200 行 when the app kept only those | what the output shows, a subagent's steps too |
+| Tool output, once opened | `tool-output-copy-<entry>` | 複製輸出; 複製輸出的最後 200 行 when the app kept only those | what the output shows |
+| Output of a background command ([stage.md](stage.md)) | `output-copy-<entry>` | as the tool output | what the output shows |
 | Permission card | `perm-copy-<request>` | as the tool line | what the card shows: the command, or another tool's input as JSON |
 | Own message | `me-copy-<entry>` | 複製訊息; a long one 複製整則訊息（N 字） | the whole message, also while collapsed |
 | Failure card's output | `failure-copy-<entry>` | 複製錯誤輸出 | the output |
@@ -34,7 +35,7 @@ button (已複製…); scrolling takes the text away, not the mark. Refused: aft
      included; the check mark and the text show for 2 s.
   2. Read and the long output -> 複製參數 and 複製輸出的最後 200 行.
   3. A tool without argument or output, a failure of one line -> no visible button.
-- Evidence: clipboard read-backs, DOM values, screenshots; the panel and the 對話 page.
+- Evidence: clipboard read-backs, DOM values, screenshots; beside the workspace list and on the 對話 page.
 
 ### chat-copy.own-message  [agent]
 - Steps:
@@ -44,7 +45,7 @@ button (已複製…); scrolling takes the text away, not the mark. Refused: aft
 ### chat-copy.permission-card  [agent]
 - Steps:
   1. `perm-copy-<request>` of a waiting Bash card -> the whole command; the card still waits, no answer was sent.
-  2. From the banner's 到卡片 to the card -> the focus does not go to `perm-copy-<request>`.
+  2. Give the card the focus through the page's focus message -> it does not go to `perm-copy-<request>`.
 
 ### chat-copy.refused-live  [agent]
 - Steps:
@@ -64,7 +65,7 @@ button (已複製…); scrolling takes the text away, not the mark. Refused: aft
 
 ### chat-copy.layout  [agent]
 - Steps:
-  1. The panel at 360 px and the 對話 page, light and dark -> no button over text.
+  1. Beside the workspace list at window width 800 and on the 對話 page, light and dark -> no button over text.
   2. Default, hover, focus, pending, copied, refused -> each looks different; nothing moves when copied.
 
 ## Gotchas

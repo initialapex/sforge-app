@@ -54,9 +54,6 @@ public sealed partial class SketchTabViewModel : ObservableObject
     // given to another sketch.
     private int _lastNumber;
 
-    // Whether the chat panel was expanded before 放大畫面 folded it.
-    private bool _chatWasExpanded;
-
     public SketchTabViewModel(
         ForgeHub hub,
         IReviewStopStore? stops,
@@ -170,26 +167,12 @@ public sealed partial class SketchTabViewModel : ObservableObject
 
     private bool CanNewSketch() => _workspaceId is not null && !IsReadOnly;
 
-    /// <summary>放大畫面 (F): folds the header and the chat panel, or brings them back.</summary>
+    /// <summary>放大畫面 (F): folds the header and covers the workspace list, or brings them back.</summary>
     [RelayCommand]
     private void ToggleFocus()
     {
         IsFocusMode = !IsFocusMode;
         FocusText = _localizer.Get(IsFocusMode ? "sketch.unfocus" : "sketch.focus");
-        if (_chat is null)
-        {
-            return;
-        }
-
-        if (IsFocusMode)
-        {
-            _chatWasExpanded = _chat.IsExpanded;
-            _chat.IsExpanded = false;
-        }
-        else if (_chatWasExpanded)
-        {
-            _chat.IsExpanded = true;
-        }
     }
 
     private void RequestFocus(string automationId) => FocusRequested?.Invoke(this, automationId);
@@ -347,6 +330,11 @@ public sealed partial class SketchTabViewModel : ObservableObject
             : answer?.State == ReviewStopAnswerState.Feedback ? Joined(_localizer.Format("mockup.state.feedback", answer.Sketch ?? 0), newer)
             : newer ?? string.Empty;
         mockup.ShowsAccept = mockup.IsWaiting;
+        if (!mockup.IsWaiting)
+        {
+            mockup.AcceptErrorText = null;
+        }
+
         mockup.ShowsFeedback = !IsReadOnly;
         mockup.AcceptText = _localizer.Format("mockup.accept", v);
         mockup.FeedbackText = _localizer.Get(mockup.IsWaiting ? "mockup.feedback" : "mockup.drawOn");
@@ -686,6 +674,7 @@ public sealed partial class SketchTabViewModel : ObservableObject
 
         var text = _localizer.Format("mockup.accept.message", mockup.Version, mockup.Ref);
         var home = _home;
+        mockup.AcceptErrorText = null;
         mockup.IsBusy = true;
         bool isSent;
         try
@@ -700,7 +689,17 @@ public sealed partial class SketchTabViewModel : ObservableObject
         // Recorded only once the agent has the message, so the two never disagree.
         if (!isSent)
         {
-            _notifications?.Show(_localizer.Format("inbox.send.error", DecisionGroupViewModel.FailureReason(home, id, _localizer)));
+            var error = _localizer.Format("mockup.accept.error", DecisionGroupViewModel.FailureReason(home, id, _localizer), mockup.Version, mockup.AcceptText);
+            if (Mockups.Contains(mockup))
+            {
+                mockup.AcceptErrorText = error;
+            }
+            else
+            {
+                // Another workspace is shown by now.
+                _notifications?.Show(error);
+            }
+
             return;
         }
 
@@ -774,6 +773,10 @@ public sealed partial class MockupViewModel : ObservableObject
 
     /// <summary>The mockup file, relative to the worktree.</summary>
     public string Ref { get; }
+
+    /// <summary>Why the accept did not reach the agent (MockupAcceptError); null otherwise (send-error-places).</summary>
+    [ObservableProperty]
+    private string? _acceptErrorText;
 
     /// <summary>"v&lt;n&gt;" on the chip.</summary>
     [ObservableProperty]

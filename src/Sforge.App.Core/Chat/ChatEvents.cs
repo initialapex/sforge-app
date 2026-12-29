@@ -41,11 +41,38 @@ public sealed record ToolResult(Guid SessionId, string ToolUseId, string Content
     public string? ParentToolUseId { get; init; }
 
     /// <summary>
-    /// True when it is the launch of a background subagent: the Agent call runs on until <see cref="SubagentEnded"/>
-    /// (row-shape decision).
+    /// True when it is the launch of a background subagent or command: the call runs on until <see cref="SubagentEnded"/>
+    /// (row-shape, lead-command-row decisions).
     /// </summary>
     public bool Background { get; init; }
+
+    /// <summary>The file that a launched background command writes its output to; null otherwise (command-output decision).</summary>
+    public string? OutputPath { get; init; }
 }
+
+/// <summary>
+/// A message that an agent got, with what it works on: what a subagent was told, or what the developer or a lead wrote to a
+/// session that the app did not start.
+/// </summary>
+public sealed record UserText(Guid SessionId, string Text) : ChatEvent(SessionId)
+{
+    /// <summary>The id of the Agent call whose subagent got it; null for the session's own agent.</summary>
+    public string? ParentToolUseId { get; init; }
+}
+
+/// <summary>
+/// claude started a subagent at any depth, in the foreground or the background, or a background command of the lead
+/// (<paramref name="IsCommand"/>); also when it wakes one that waited, by the same <paramref name="TaskId"/>.
+/// <paramref name="ToolUseId"/> is the call that started it.
+/// </summary>
+public sealed record AgentTaskStarted(Guid SessionId, string TaskId, string ToolUseId, string Name, string Description, bool IsCommand)
+    : ChatEvent(SessionId);
+
+/// <summary>
+/// The task of an <see cref="AgentTaskStarted"/> ended with claude's <paramref name="Status"/> (completed, failed, stopped,
+/// killed). A subagent that waits for its own command has not ended.
+/// </summary>
+public sealed record AgentTaskEnded(Guid SessionId, string TaskId, string Status) : ChatEvent(SessionId);
 
 /// <summary>
 /// One turn ended (claude's <c>result</c> line). <paramref name="TotalCostUsd"/> is the session's total, also across
@@ -65,8 +92,16 @@ public sealed record TurnCompleted(Guid SessionId, string Subtype, bool IsError,
 }
 
 /// <summary>
-/// The background subagent that the lead's Agent call <paramref name="ToolUseId"/> started ended with claude's
-/// <paramref name="Status"/> (completed, failed, stopped, killed; row-state decision).
+/// claude refused the turn because a usage limit is reached (its <c>rate_limit_event</c> with status rejected; usage-limit
+/// decision). <paramref name="LimitType"/> is claude's name of the limit, such as five_hour or seven_day;
+/// <paramref name="ResetsAt"/> is null when claude does not say when it ends.
+/// </summary>
+public sealed record UsageLimitReached(Guid SessionId, string? LimitType, DateTimeOffset? ResetsAt) : ChatEvent(SessionId);
+
+/// <summary>
+/// The background subagent or command that the lead's call <paramref name="ToolUseId"/> started, or the subagent that its
+/// message woke, ended with claude's <paramref name="Status"/> (completed, failed, stopped, killed; row-state,
+/// lead-command-row decisions). A subagent that waits for its own command has not ended (agent-row-end decision).
 /// </summary>
 public sealed record SubagentEnded(Guid SessionId, string ToolUseId, string Status) : ChatEvent(SessionId);
 
@@ -87,11 +122,36 @@ public sealed record SessionEnded(Guid SessionId, bool Stopped, int ExitCode, st
 /// <paramref name="Description"/> the Agent call's description, <paramref name="StartedAt"/> when it started, null when
 /// unknown (subagent-text decision).
 /// </summary>
-public sealed record RunningSubagent(string Id, string Name, string Description, DateTimeOffset? StartedAt);
+public sealed record RunningSubagent(string Id, string Name, string Description, DateTimeOffset? StartedAt)
+{
+    /// <summary>
+    /// The description of the background command that it ended its turn to wait for; claude wakes it when the command
+    /// ends. Null while it works (waiting-source decision).
+    /// </summary>
+    public string? WaitsFor { get; init; }
+}
 
 /// <summary>
-/// The session's running background subagents changed; <paramref name="Running"/> is the whole list, oldest first, and
-/// empty when none runs any more (stream-lines decision).
+/// A command that the lead itself runs in the background: <paramref name="Id"/> is claude's task id,
+/// <paramref name="Description"/> the call's description (separate-command-list decision).
+/// </summary>
+public sealed record BackgroundCommand(string Id, string Description, DateTimeOffset? StartedAt);
+
+/// <summary>
+/// The lead's own background commands changed; <paramref name="Running"/> is the whole list, oldest first
+/// (separate-command-list decision). A command that ended stays in it until claude goes on (lead-command-end decision).
+/// </summary>
+public sealed record BackgroundCommandsChanged(Guid SessionId, IReadOnlyList<BackgroundCommand> Running) : ChatEvent(SessionId)
+{
+    public bool Equals(BackgroundCommandsChanged? other) =>
+        other is not null && SessionId == other.SessionId && Running.SequenceEqual(other.Running);
+
+    public override int GetHashCode() => HashCode.Combine(SessionId, Running.Count);
+}
+
+/// <summary>
+/// The session's running background subagents changed; <paramref name="Running"/> is the whole list, also the ones that
+/// wait for a command, oldest first, and empty when none runs any more (stream-lines, waiting-source decisions).
 /// </summary>
 public sealed record SubagentsChanged(Guid SessionId, IReadOnlyList<RunningSubagent> Running) : ChatEvent(SessionId)
 {

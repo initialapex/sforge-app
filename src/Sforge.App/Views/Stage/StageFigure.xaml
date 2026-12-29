@@ -1,0 +1,197 @@
+<Button x:Class="Sforge.App.Views.Stage.StageFigure" x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:vm="clr-namespace:Sforge.App.ViewModels"
+        xmlns:views="clr-namespace:Sforge.App.Views"
+        mc:Ignorable="d"
+        d:DataContext="{d:DesignInstance Type=vm:StageFigureViewModel, IsDesignTimeCreatable=False}"
+        Cursor="Hand" FocusVisualStyle="{x:Null}" Foreground="{DynamicResource App.Brush.Ink}"
+        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+        AutomationProperties.Name="{Binding SpokenName}" AutomationProperties.ItemStatus="{Binding CurrentText}">
+    <Button.Resources>
+        <views:PresenceToVisibilityConverter x:Key="Presence" />
+        <Style x:Key="Line" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="LineHeight" Value="16" />
+            <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
+            <Setter Property="TextAlignment" Value="Center" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Button}}" Value="True">
+                    <Setter Property="TextDecorations" Value="Underline" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </Button.Resources>
+    <Button.Template>
+        <ControlTemplate TargetType="Button">
+            <Border Background="Transparent">
+                <ContentPresenter />
+            </Border>
+        </ControlTemplate>
+    </Button.Template>
+
+    <!-- Every distance is from the bottom of the stage, as in the accepted mockup. The canvas lets the bubble be wider than
+         the place of its figure. -->
+    <Canvas x:Name="Mover">
+        <Canvas.RenderTransform>
+            <TranslateTransform x:Name="Offset" />
+        </Canvas.RenderTransform>
+        <Rectangle x:Name="Shadow" Canvas.Bottom="38" Width="56" Height="12" Fill="{DynamicResource App.Brush.StageShadow}" />
+        <Viewport3D x:Name="Scene" Canvas.Bottom="2" Width="150" Height="160" IsHitTestVisible="False">
+            <Viewport3D.Camera>
+                <OrthographicCamera Position="0,-12.333,100" LookDirection="0,0,-1" UpDirection="0,1,0" Width="50" />
+            </Viewport3D.Camera>
+        </Viewport3D>
+        <TextBlock x:Name="Sleeping" Canvas.Bottom="122" FontFamily="{StaticResource App.Font.Mono}" FontSize="15" FontWeight="Bold"
+                   Foreground="{DynamicResource App.Brush.Muted}" Text="Zz" />
+
+        <!-- Two lines, so that neither the name nor the state is cut. -->
+        <Border x:Name="Words" Canvas.Left="0" Canvas.Bottom="3" CornerRadius="4" BorderThickness="2">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Setter Property="BorderBrush" Value="Transparent" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsKeyboardFocused, RelativeSource={RelativeSource AncestorType=Button}}" Value="True">
+                            <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Ink}" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+            <StackPanel>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                    <!-- Its conversation is open: a line below the name, which takes no room. -->
+                    <Grid>
+                        <TextBlock Style="{StaticResource Line}" FontWeight="Bold" Text="{Binding Name}" />
+                        <Rectangle Height="2" Margin="0,0,0,-1" VerticalAlignment="Bottom" Fill="{DynamicResource App.Brush.Ink}">
+                            <Rectangle.Style>
+                                <Style TargetType="Rectangle">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Rectangle.Style>
+                        </Rectangle>
+                    </Grid>
+                    <TextBlock Style="{StaticResource Line}" Margin="4,0,0,0" Foreground="{DynamicResource App.Brush.Muted}" Text="{Binding Source}"
+                               Visibility="{Binding Source, Converter={StaticResource Presence}}" />
+                </StackPanel>
+                <Grid Height="16">
+                    <TextBlock Style="{StaticResource Line}" Text="{Binding Sub}" Visibility="{Binding Chip, Converter={StaticResource Presence}, ConverterParameter=Invert}" />
+                    <Grid HorizontalAlignment="Center" Visibility="{Binding Chip, Converter={StaticResource Presence}}">
+                        <Rectangle Fill="{DynamicResource App.Brush.Surface}" RadiusX="4" RadiusY="4">
+                            <Rectangle.Style>
+                                <Style TargetType="Rectangle">
+                                    <Setter Property="Stroke" Value="{DynamicResource App.Brush.Muted}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Look}" Value="{x:Static vm:FigureLook.Need}">
+                                            <Setter Property="Stroke" Value="{DynamicResource App.Brush.Attention}" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Look}" Value="{x:Static vm:FigureLook.Gone}">
+                                            <Setter Property="Stroke" Value="{DynamicResource App.Brush.Failed}" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Look}" Value="{x:Static vm:FigureLook.Stale}">
+                                            <Setter Property="StrokeDashArray" Value="3 2" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Rectangle.Style>
+                        </Rectangle>
+                        <TextBlock Margin="6,0" Text="{Binding Chip}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource Line}">
+                                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Look}" Value="{x:Static vm:FigureLook.Need}">
+                                            <Setter Property="Foreground" Value="{DynamicResource App.Brush.AttentionSmallText}" />
+                                            <Setter Property="FontWeight" Value="Bold" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Look}" Value="{x:Static vm:FigureLook.Gone}">
+                                            <Setter Property="Foreground" Value="{DynamicResource App.Brush.Failed}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Grid>
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <!-- What it said last. -->
+        <Grid x:Name="Bubble" Canvas.Bottom="127" IsHitTestVisible="False">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="8" />
+            </Grid.RowDefinitions>
+            <Rectangle StrokeThickness="2">
+                <Rectangle.Style>
+                    <Style TargetType="Rectangle">
+                        <Setter Property="Fill" Value="{DynamicResource App.Brush.Surface}" />
+                        <Setter Property="Stroke" Value="{DynamicResource App.Brush.Ink}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Look}" Value="{x:Static vm:FigureLook.Need}">
+                                <Setter Property="Fill" Value="{DynamicResource App.Brush.AttentionBackground}" />
+                                <Setter Property="Stroke" Value="{DynamicResource App.Brush.Attention}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Look}" Value="{x:Static vm:FigureLook.Stale}">
+                                <Setter Property="Stroke" Value="{DynamicResource App.Brush.Muted}" />
+                                <Setter Property="StrokeDashArray" Value="3 2" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Rectangle.Style>
+            </Rectangle>
+            <Canvas Grid.Row="1" HorizontalAlignment="Left">
+                <Canvas.RenderTransform>
+                    <TranslateTransform x:Name="Tail" />
+                </Canvas.RenderTransform>
+                <Rectangle Canvas.Left="-6" Width="12" Height="8">
+                    <Rectangle.Style>
+                        <Style TargetType="Rectangle">
+                            <Setter Property="Fill" Value="{DynamicResource App.Brush.Ink}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Look}" Value="{x:Static vm:FigureLook.Need}">
+                                    <Setter Property="Fill" Value="{DynamicResource App.Brush.Attention}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Look}" Value="{x:Static vm:FigureLook.Stale}">
+                                    <Setter Property="Fill" Value="{DynamicResource App.Brush.Muted}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Rectangle.Style>
+                </Rectangle>
+                <Rectangle Canvas.Left="-4" Canvas.Top="-2" Width="8" Height="8">
+                    <Rectangle.Style>
+                        <Style TargetType="Rectangle">
+                            <Setter Property="Fill" Value="{DynamicResource App.Brush.Surface}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Look}" Value="{x:Static vm:FigureLook.Need}">
+                                    <Setter Property="Fill" Value="{DynamicResource App.Brush.AttentionBackground}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Rectangle.Style>
+                </Rectangle>
+            </Canvas>
+            <TextBlock x:Name="Speech" Margin="11,7" FontSize="13" LineHeight="18" MaxHeight="36" LineStackingStrategy="BlockLineHeight" TextWrapping="Wrap" TextTrimming="CharacterEllipsis">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Look}" Value="{x:Static vm:FigureLook.Stale}">
+                                <Setter Property="Foreground" Value="{DynamicResource App.Brush.Muted}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+                <Run x:Name="Said" /><Run x:Name="Coming" Foreground="Transparent" />
+            </TextBlock>
+        </Grid>
+    </Canvas>
+</Button>

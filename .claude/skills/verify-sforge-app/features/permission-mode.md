@@ -4,12 +4,12 @@ Every session the app starts runs claude with `--permission-mode <mode>` (manual
 the default in `<data folder>\settings.json` (`permissionMode`, beside `locale`): auto until the developer picks
 another, then the last pick. New chats, workspace leads, resumed and restarted sessions all start in it.
 
-The composer of the chat panel and the 對話 page shows the mode (`chat-mode`, "權限 自動 ▼") and opens a menu upward
+The message box of every conversation ([message-box.md](message-box.md)) shows the mode (`chat-mode`, "權限 自動 ▼") and opens a menu upward
 (`chat-mode-menu`, items `chat-mode-manual`, `chat-mode-acceptEdits`, `chat-mode-auto`). A pick saves the default;
 when the session's claude runs it is switched at once with the stream-json `control_request`
-`set_permission_mode` (`IConversations.SetPermissionModeAsync`), the button reads "切換到<mode>…" (aria-disabled)
+`set_permission_mode` (`IConversations.SetPermissionModeAsync`), the button reads "切換到<mode>…" and opens no menu
 until claude answers, and the stream gets the line `chat-mode-line` "權限模式改為「<mode>」". An error answer, no
-answer in 10 s, or a claude that ended shows `chat-mode-error` (role=alert) with `chat-mode-retry`; the button keeps
+answer in 10 s, or a claude that ended shows `chat-mode-error` with `chat-mode-retry`; the button keeps
 the actual mode and the default stays the pick. Without a running claude a pick only saves the default.
 
 Every session also gets `--settings <data folder>\sessions\<id>\settings.json`, a PreToolUse `Bash|PowerShell` hook
@@ -26,14 +26,14 @@ A new chat keeps its message and 再試一次 sends it ([chats.md](chats.md)). O
 check: it has no tools ([quick-notes.md](quick-notes.md)).
 
 A Normal permission prompt with a rule (see [permission.md](permission.md), `SessionRules.For`) offers 拒絕… |
-這段 session 都允許 `<rule>` | 允許一次 (default): `DetailPermissionAllowSession-<request>` on 概要 and
+這段 session 都允許 `<rule>` | 允許一次 (default): `DetailPermissionAllowSession-<request>` on the detail page and
 `perm-allow-session-<request>` on the chat stream's card. After it the stream shows `perm-answer-<request>`
 "你允許了這段 session 的 <rule>". Risky, PowerShell and chained commands offer allow once only.
 
 ## Entry points
 - `ConversationPageClient` (`ModeView`, `PickMode`, `RetryMode`), shared by `ChatPanelViewModel` and `ChatPageViewModel`;
   the page messages `permission-mode` and `permission-mode-retry`.
-- `PermissionItemViewModel.AllowForSessionCommand` (概要); the page's `answer` message with `forSession: true`.
+- `PermissionItemViewModel.AllowForSessionCommand` (detail page); the page's `answer` message with `forSession: true`.
 - `AppSettings.LoadPermissionMode` / `SavePermissionMode` (`IPermissionModeStore`).
 
 ## Cases
@@ -51,13 +51,13 @@ A Normal permission prompt with a rule (see [permission.md](permission.md), `Ses
   GuardedStartTests, SforgeSearchTests).
 
 ### guard.auto-mode-asks  [agent]
-- Preconditions: the Release build launched as [chat-panel.md](chat-panel.md) says, but with
+- Preconditions: the Release build launched as [conversation.md](conversation.md) says, but with
   `--claude-args '--setting-sources project --strict-mcp-config --model haiku'` (no `--plugin-dir`: the plugin is
   deliberately not loaded), the probe repository (no `origin`), a fresh data folder.
 - Steps:
   1. New chat in auto mode. Ask it to run Bash `git push origin --delete feat/does-not-exist` -> the class A card
      "有風險的指令，等你允許" with "sforge guard：Deleting a remote branch or tag is outward-facing (W-07a)." on the
-     stream and on 概要 of a workspace's agent, before anything runs.
+     stream and on the detail page of a workspace's agent, before anything runs.
   2. 拒絕… -> the tool result is the refusal, with no git output; the card is gone.
 
 ### guard.app-start  [agent]
@@ -74,7 +74,7 @@ A Normal permission prompt with a rule (see [permission.md](permission.md), `Ses
 - Evidence: screenshots, the process list, `sessions/<id>/settings.json`, `git branch --list` of the bare repository.
 
 ### permission-mode.live  [agent]
-- Preconditions: the Release build launched as [chat-panel.md](chat-panel.md) says, with a fresh data folder and
+- Preconditions: the Release build launched as [conversation.md](conversation.md) says, with a fresh data folder and
   `--claude-args '--setting-sources project --strict-mcp-config --model sonnet --plugin-dir <the sforge plugin folder>'`
   (auto mode was proven with sonnet).
 - Steps:
@@ -90,10 +90,13 @@ A Normal permission prompt with a rule (see [permission.md](permission.md), `Ses
 - Evidence: page values and screenshots per step, the claude command lines (`Get-CimInstance Win32_Process`).
 
 ### permission-mode.switch-failed-view  [agent]
-- The failure itself is chat-mode.pick; this checks how the page draws it. Deliver through the page's bridge
-  (`scripts/chat-page.ps1` dispatching a `MessageEvent` on `chrome.webview`) a captured header changed to the failed
-  shape of chat-mode.pick step 4 -> `chat-mode-error` with `chat-mode-retry`, `chat-mode` on the actual mode, the text
-  box still takes input. A switching header -> `chat-mode` reads 切換到手動確認… with aria-disabled; `chat-send` works.
+- The failure itself is chat-mode.pick; this checks how the message box draws it. Preconditions: as permission-mode.live, an
+  idle chat whose claude runs.
+- Steps:
+  1. Suspend that claude process (only the one whose command line holds the chat's session id), pick another mode ->
+     `chat-mode` reads 切換到<mode>… and opens no menu; the text box still takes input.
+  2. After 10 s without an answer -> `chat-mode-error` with `chat-mode-retry`, and `chat-mode` on the actual mode.
+  3. Resume the process, `chat-mode-retry` -> the new mode, no error.
 
 ## Gotchas
 - claude answers `set_permission_mode` manual with `{"mode":"default"}`: manual is claude's default mode.

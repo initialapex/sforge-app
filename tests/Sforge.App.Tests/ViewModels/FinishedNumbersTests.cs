@@ -5,7 +5,7 @@ using Sforge.App.ViewModels;
 
 namespace Sforge.App.Tests.ViewModels;
 
-/// <summary>The 待決定 number of the 概要 tab is orange only while questions wait for the developer.</summary>
+/// <summary>The orange 待決定 of the 規格 tab shows only while questions wait for the developer.</summary>
 public sealed class FinishedNumbersTests
 {
     private readonly DetailHarness _h = new();
@@ -30,9 +30,8 @@ public sealed class FinishedNumbersTests
 
         await page.OpenFinishedAsync(task.Id);
 
-        var open = page.Numbers.Single(n => n.Key == "open");
-        Assert.Equal("1", open.Value);
-        Assert.False(open.IsAttention);
+        Assert.Single(page.OpenCards);
+        Assert.Null(page.SpecBadge);
     }
 
     [Fact]
@@ -46,6 +45,6 @@ public sealed class FinishedNumbersTests
 
         page.Open(ws.Id);
 
-        Assert.True(page.Numbers.Single(n => n.Key == "open").IsAttention);
+        Assert.Equal("1 待決定", page.SpecBadge);
     }
 }

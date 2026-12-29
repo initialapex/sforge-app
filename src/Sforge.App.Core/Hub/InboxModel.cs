@@ -78,7 +78,11 @@ public sealed record ReviewDraft(IReadOnlyDictionary<string, CardAnswer> Answers
 }
 
 /// <summary>The answers of one send to the app's agent, by Open entry slug, and when they were sent.</summary>
-public sealed record SentAnswers(IReadOnlyDictionary<string, CardAnswer> Answers, DateTimeOffset At);
+public sealed record SentAnswers(IReadOnlyDictionary<string, CardAnswer> Answers, DateTimeOffset At)
+{
+    /// <summary>The answers in words, as they were sent: the agent may change the options that <see cref="Answers"/> counts by.</summary>
+    public IReadOnlyDictionary<string, string> Texts { get; init; } = new Dictionary<string, string>();
+}
 
 /// <summary>The broker asked the developer about a tool call of an app session.</summary>
 public sealed record PermissionRequested(PermissionAsked Ask, DateTimeOffset At) : HubInput(At);
@@ -87,7 +91,20 @@ public sealed record PermissionRequested(PermissionAsked Ask, DateTimeOffset At)
 public sealed record PermissionResolved(string RequestId, DateTimeOffset At) : HubInput(At)
 {
     public PermissionAnswer? Answer { get; init; }
+
+    /// <summary>
+    /// The developer answered, but the request was gone already (refused-in-hub). It is not kept in the session history:
+    /// after a restart of the app the prompt reads as withdrawn.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool Refused { get; init; }
+
+    /// <summary>True when the card stays to say so; a refused answer to a question leaves as a withdrawn one does.</summary>
+    internal bool LeavesACard(PermissionAsked ask) => Refused && Answer is null && ask.Questions is null;
 }
+
+/// <summary>關閉 on a permission card whose answer was refused (refused-in-hub).</summary>
+public sealed record RefusedPermissionDismissed(string RequestId, DateTimeOffset At) : HubInput(At);
 
 /// <summary>An app session started or was restarted; <see cref="WorkspaceId"/> is null for a chat without a workspace.</summary>
 public sealed record AgentSessionOpened(Guid SessionId, string? WorkspaceId, string Name, DateTimeOffset At) : HubInput(At)
@@ -146,7 +163,11 @@ public sealed record DraftAnswerSet(string WorkspaceId, string Slug, CardAnswer 
 public sealed record DraftAnswerCleared(string WorkspaceId, string Slug, DateTimeOffset At) : DraftInput(At);
 
 /// <summary>The developer's answers of a workspace reached its app agent (send-to-app-agent).</summary>
-public sealed record DraftSent(string WorkspaceId, IReadOnlyDictionary<string, CardAnswer> Answers, DateTimeOffset At) : DraftInput(At);
+public sealed record DraftSent(string WorkspaceId, IReadOnlyDictionary<string, CardAnswer> Answers, DateTimeOffset At) : DraftInput(At)
+{
+    /// <summary>The answers in words, by slug.</summary>
+    public IReadOnlyDictionary<string, string> Texts { get; init; } = new Dictionary<string, string>();
+}
 
 /// <summary>A merge check ended: the workspaces in phase pr whose branch has no commit outside the base branch.</summary>
 public sealed record MergesChecked(IReadOnlyList<string> MergedIds, DateTimeOffset At) : SourceInput(At);
@@ -177,6 +198,7 @@ public static class InboxReducer
         {
             PermissionRequested requested => RequestPermission(state, requested),
             PermissionResolved resolved => ResolvePermission(state, resolved),
+            RefusedPermissionDismissed dismissed => (state with { Refused = [.. state.Refused.Where(p => p.Ask.RequestId != dismissed.RequestId)] }, []),
             AgentSessionOpened opened => SetSession(state, opened.SessionId, before =>
                 new AgentSessionInfo(opened.SessionId, opened.WorkspaceId ?? before?.WorkspaceId, opened.Name, AgentSessionState.Running, null, null, opened.At)
                 {
@@ -207,6 +229,11 @@ public static class InboxReducer
             DraftAnswerSet set => SetAnswer(state, set.WorkspaceId, set.Slug, set.Answer),
             DraftAnswerCleared cleared => SetAnswer(state, cleared.WorkspaceId, cleared.Slug, null),
             DraftSent sent => SetSent(state, sent),
+            QuestionDraftSet set => SetQuestionDraft(state, set.RequestId, _ => set.Draft),
+            QuestionDraftEdited edited => SetQuestionDraft(state, edited.RequestId, edited.Edit),
+            DenyReasonSet set => SetDenyReason(state, set),
+            CancelledQuestionsDismissed dismissed => (
+                state with { CancelledQuestions = [.. state.CancelledQuestions.Where(c => c.Ask.RequestId != dismissed.RequestId)] }, []),
             MergesChecked checkedMerges => SetMerged(state with { MergeError = null }, checkedMerges.MergedIds),
             MergeCheckFailed failed => (state with { MergeError = failed.Message }, []),
             _ => throw new ArgumentException($"The inbox does not know the input {input?.GetType().Name}.", nameof(input)),
@@ -286,7 +313,8 @@ public static class InboxReducer
             [new PermissionAdded(pending)]);
     }
 
-    // An answered question leaves its session's receipt; a withdrawn question or an answered permission leaves none.
+    // An answered question leaves its session's receipt; a withdrawn question or an answered permission leaves none. A
+    // refused answer leaves its card, which nothing waits on.
     private static (HubState, IReadOnlyList<HubChange>) ResolvePermission(HubState state, PermissionResolved resolved)
     {
         var pending = state.Permissions.FirstOrDefault(p => p.Ask.RequestId == resolved.RequestId);
@@ -301,7 +329,123 @@ public static class InboxReducer
             receipts.Add(new AnsweredQuestions(pending.Ask, answer, resolved.At));
         }
 
-        return (state with { Permissions = [.. state.Permissions.Where(p => p != pending)], Receipts = receipts }, [new PermissionRemoved(pending)]);
+        var (after, changes) = DropDrafts(state, [pending], resolved.Answer is null, resolved.At);
+        return (
+            after with
+            {
+                Permissions = [.. state.Permissions.Where(p => p != pending)],
+                Receipts = receipts,
+                Refused = resolved.LeavesACard(pending.Ask) ? [.. state.Refused, pending] : state.Refused,
+            },
+            [new PermissionRemoved(pending), .. changes]);
+    }
+
+    // Only a waiting question has a draft. One without any pick is none, so a question that was only looked at leaves nothing.
+    private static (HubState, IReadOnlyList<HubChange>) SetQuestionDraft(HubState state, string requestId, Func<QuestionDraft?, QuestionDraft?> edit)
+    {
+        if (state.Permissions.FirstOrDefault(p => p.Ask.RequestId == requestId)?.Ask.Questions is null)
+        {
+            return (state, []);
+        }
+
+        var before = state.QuestionDrafts.GetValueOrDefault(requestId);
+        var after = edit(before);
+        if (after?.Picks.All(p => p == QuestionPick.None) == true)
+        {
+            after = null;
+        }
+
+        if (after == before)
+        {
+            return (state, []);
+        }
+
+        var drafts = new Dictionary<string, QuestionDraft>(state.QuestionDrafts, StringComparer.Ordinal);
+        if (after is null)
+        {
+            drafts.Remove(requestId);
+        }
+        else
+        {
+            drafts[requestId] = after;
+        }
+
+        return (state with { QuestionDrafts = drafts }, [new QuestionDraftChanged(requestId, before, after)]);
+    }
+
+    // Only a waiting permission has a reason to write.
+    private static (HubState, IReadOnlyList<HubChange>) SetDenyReason(HubState state, DenyReasonSet set)
+    {
+        if (state.Permissions.FirstOrDefault(p => p.Ask.RequestId == set.RequestId) is not { Ask.Questions: null }
+            || (state.DenyReasons.GetValueOrDefault(set.RequestId) ?? string.Empty) == set.Reason)
+        {
+            return (state, []);
+        }
+
+        var reasons = new Dictionary<string, string>(state.DenyReasons, StringComparer.Ordinal);
+        if (set.Reason.Length == 0)
+        {
+            reasons.Remove(set.RequestId);
+        }
+        else
+        {
+            reasons[set.RequestId] = set.Reason;
+        }
+
+        return (state with { DenyReasons = reasons }, [new DenyReasonChanged(set.RequestId)]);
+    }
+
+    /// <summary>
+    /// The drafts of prompts that are over leave with them. Of one that was withdrawn the answers stay as
+    /// <see cref="HubState.CancelledQuestions"/> (cancelled-kept), unless its workspace, which shows them, has ended.
+    /// </summary>
+    internal static (HubState State, IReadOnlyList<HubChange> Changes) DropDrafts(
+        HubState state, IReadOnlyList<PendingPermission> gone, bool withdrawn, DateTimeOffset at)
+    {
+        var denied = gone.Where(p => state.DenyReasons.ContainsKey(p.Ask.RequestId)).Select(p => p.Ask.RequestId).ToHashSet(StringComparer.Ordinal);
+        if (denied.Count > 0)
+        {
+            state = state with { DenyReasons = state.DenyReasons.Where(r => !denied.Contains(r.Key)).ToDictionary(StringComparer.Ordinal) };
+        }
+
+        List<HubChange> changes = [.. denied.Select(id => new DenyReasonChanged(id))];
+        var begun = gone.Where(p => state.QuestionDrafts.ContainsKey(p.Ask.RequestId)).ToList();
+        if (begun.Count == 0)
+        {
+            return (state, changes);
+        }
+
+        var kept = begun
+            .Where(p => withdrawn && !IsOfEnded(state, p.Ask.SessionId))
+            .Select(p => new CancelledQuestions(p.Ask, state.QuestionDrafts[p.Ask.RequestId] with { Countdown = null, SendError = null }, at))
+            .Where(c => c.Draft.Picks.Any(p => p.HasContent));
+        return (
+            state with
+            {
+                QuestionDrafts = state.QuestionDrafts.Where(d => !begun.Exists(p => p.Ask.RequestId == d.Key)).ToDictionary(StringComparer.Ordinal),
+                CancelledQuestions = [.. state.CancelledQuestions, .. kept],
+            },
+            [.. changes, .. begun.Select(p => new QuestionDraftChanged(p.Ask.RequestId, state.QuestionDrafts[p.Ask.RequestId], null))]);
+    }
+
+    private static bool IsOfEnded(HubState state, Guid sessionId) =>
+        state.Sessions.FirstOrDefault(s => s.SessionId == sessionId) is { } session
+        && WorkspaceSessions.IsOfEnded((session.Repository is { } repository ? state.In(repository) : null) ?? state, session);
+
+    /// <summary>The withdrawn questions of workspaces of <paramref name="repository"/> that ended leave with them (cancelled-leaves).</summary>
+    internal static HubState DropCancelled(HubState state, string? repository, IEnumerable<string> endedIds)
+    {
+        if (state.CancelledQuestions.Count == 0)
+        {
+            return state;
+        }
+
+        var ended = endedIds.ToHashSet(StringComparer.Ordinal);
+        var sessions = state.Sessions
+            .Where(s => s.WorkspaceId is { } id && ended.Contains(id) && RepositoryPaths.Same(s.Repository ?? state.RepositoryPath, repository))
+            .Select(s => s.SessionId)
+            .ToHashSet();
+        return sessions.Count == 0 ? state : state with { CancelledQuestions = [.. state.CancelledQuestions.Where(c => !sessions.Contains(c.Ask.SessionId))] };
     }
 
     // Its prompts go with it: nobody waits for their answer any more.
@@ -310,10 +454,17 @@ public static class InboxReducer
         var (after, changes) = SetSession(state, ended.SessionId, before => before is null ? null
             : ended.Stopped ? before with { State = AgentSessionState.Stopped, ExitCode = null, StdErrTail = null, At = ended.At }
             : before with { State = AgentSessionState.Failed, ExitCode = ended.ExitCode, StdErrTail = ended.StdErrTail, At = ended.At });
+        after = after with { Refused = [.. after.Refused.Where(p => p.Ask.SessionId != ended.SessionId)] };
         var gone = after.Permissions.Where(p => p.Ask.SessionId == ended.SessionId).ToList();
-        return gone.Count == 0
-            ? (after, changes)
-            : (after with { Permissions = [.. after.Permissions.Where(p => p.Ask.SessionId != ended.SessionId)] }, [.. changes, .. gone.Select(p => new PermissionRemoved(p))]);
+        if (gone.Count == 0)
+        {
+            return (after, changes);
+        }
+
+        var (dropped, drafts) = DropDrafts(after, gone, withdrawn: true, ended.At);
+        return (
+            dropped with { Permissions = [.. after.Permissions.Where(p => p.Ask.SessionId != ended.SessionId)] },
+            [.. changes, .. gone.Select(p => new PermissionRemoved(p)), .. drafts]);
     }
 
     // An update that returns null (an input of a session the hub never saw open) changes nothing.
@@ -375,7 +526,7 @@ public static class InboxReducer
 
         var before = state.Drafts.GetValueOrDefault(sent.WorkspaceId);
         var answers = new Dictionary<string, CardAnswer>(sent.Answers, StringComparer.Ordinal);
-        var after = (before ?? new ReviewDraft(answers)) with { Sent = new SentAnswers(answers, sent.At) };
+        var after = (before ?? new ReviewDraft(answers)) with { Sent = new SentAnswers(answers, sent.At) { Texts = sent.Texts } };
         return SetDraft(state, sent.WorkspaceId, before, after);
     }
 
@@ -414,7 +565,7 @@ public enum InboxSectionKey
     /// <summary>要你決定: decision cards grouped by workspace.</summary>
     Decide,
 
-    /// <summary>要你驗收: manual cases not passed at HEAD.</summary>
+    /// <summary>要你驗收: manual cases that the developer has not judged at HEAD.</summary>
     Verify,
 
     /// <summary>可以收尾: merged workspaces.</summary>
@@ -442,7 +593,7 @@ public sealed record ReviewStopItem(WorkspaceInfo Workspace, ReviewStop Stop, in
 /// <summary>The decision cards of one workspace, in Open order (open-card-rule).</summary>
 public sealed record DecisionGroupItem(WorkspaceInfo Workspace, IReadOnlyList<OpenView> Cards) : InboxItem(Workspace.Id);
 
-/// <summary>A workspace with manual cases not passed at HEAD (verify-action).</summary>
+/// <summary>A workspace with manual cases that the developer has not judged at HEAD (manual-phases decision).</summary>
 public sealed record VerifyItem(WorkspaceInfo Workspace, IReadOnlyList<string> ManualCaseIds) : InboxItem(Workspace.Id);
 
 /// <summary>A merged workspace that can be closed; <see cref="BaseBranch"/> is the base its req names, when known.</summary>
@@ -468,9 +619,6 @@ public sealed record Inbox(
 /// <summary>Derives the inbox from a hub snapshot: one rule for the page, the rail count and the workspace badges.</summary>
 public static class InboxBuilder
 {
-    // The phases whose manual cases wait for the developer (verify-item): verification has started.
-    private static readonly HashSet<string> VerifyPhases = new(["verify", "integrate", "pr"], StringComparer.OrdinalIgnoreCase);
-
     public static Inbox Build(HubState state)
     {
         ArgumentNullException.ThrowIfNull(state);
@@ -496,8 +644,8 @@ public static class InboxBuilder
         foreach (var workspace in state.Workspaces)
         {
             var detail = state.Details.GetValueOrDefault(workspace.Id);
-            var cards = Cards(detail?.Req);
-            var manual = VerifyPhases.Contains(workspace.Phase) ? ManualCasesToCheck(detail?.Verify) : [];
+            var cards = WorkspaceAttention.ToAnswer(state, workspace.Id, detail?.Req);
+            var manual = WorkspaceAttention.ManualCasesWaiting(state, workspace, detail);
             var isMerged = merged.Contains(workspace.Id);
             var waiting = detail is null ? [] : ReviewStops.Waiting(detail.Stops, detail.StopAnswers);
             stops.AddRange(waiting.Select(s => new ReviewStopItem(workspace, s, WorkspaceAttention.LowConfidenceCount(detail!.Req))));
@@ -556,21 +704,4 @@ public static class InboxBuilder
             sections.Add(new InboxSection(key, items, count(items)));
         }
     }
-
-    // open-card-rule: an entry is a card unless its after names an entry still in Open.
-    private static IReadOnlyList<OpenView> Cards(ReqView? req)
-    {
-        if (req is null)
-        {
-            return [];
-        }
-
-        return [.. req.Open.Where(o => WorkspaceAttention.WaitsFor(o, req.Open) is null)];
-    }
-
-    // verify-action: the manual cases that are not passed at HEAD.
-    private static IReadOnlyList<string> ManualCasesToCheck(VerifyList? verify) =>
-        verify is null
-            ? []
-            : [.. verify.Cases.Where(c => WorkspaceAttention.IsManual(c.Level) && !c.Ok).Select(c => c.Id)];
 }

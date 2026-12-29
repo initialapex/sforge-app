@@ -67,7 +67,7 @@ public sealed class AppAgentStateTests
         Assert.Equal(("running", "執行中"), (Group, Row.StateText));
 
         EndTurn();
-        Assert.Equal(("idle", "閒置"), (Group, Row.StateText));
+        Assert.Equal(("paused", "停下來了"), (Group, Row.StateText));
     }
 
     // claude starts a queued message's turn by itself: no input of the developer comes before it.
@@ -99,7 +99,7 @@ public sealed class AppAgentStateTests
         Both(BannerState.Waiting, "waiting", "等你");
         Allow();
         EndTurn();
-        Both(BannerState.Idle, "idle", "閒置");
+        Both(BannerState.Paused, "paused", "停下來了");
 
         // The banner's failed state word is shorter than the row's (banner-design decision).
         Fail();

@@ -3,7 +3,9 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Sforge.App.Core.Groups;
+using Sforge.App.Core.Messages;
 using Sforge.App.Core.Permissions;
+using static Sforge.App.Core.Chat.ClaudeLine;
 
 namespace Sforge.App.Core.Chat;
 
@@ -22,12 +24,13 @@ internal sealed class ClaudeSession(
 {
     private static readonly TimeSpan StopGrace = TimeSpan.FromSeconds(5);
 
-    // How long a set_permission_mode request waits for claude's control_response (live-switch).
+    // How long a control request waits for claude's control_response (live-switch).
     private static readonly TimeSpan ControlAnswerTimeout = TimeSpan.FromSeconds(10);
 
     // Enough of stderr to show why claude ended, without keeping a long run's output.
     private const int StdErrTailLength = 4096;
 
+    private const string GeneralPurpose = "general-purpose";
     private const string NotRunningReason = "claude is not running";
     private const string NoAnswerReason = "claude did not answer within 10 s";
     private const string EndedReason = "claude ended before it answered";
@@ -40,9 +43,9 @@ internal sealed class ClaudeSession(
     private Task? _stop;
     private volatile bool _stopped;
 
-    // The set_permission_mode requests that wait for claude's answer, by request_id: the mode asked for, and the answer
-    // (null for success, else claude's error).
-    private readonly ConcurrentDictionary<string, (PermissionMode Mode, TaskCompletionSource<string?> Answer)> _modeSets = new(StringComparer.Ordinal);
+    // The control requests that wait for claude's answer, by request_id: what a success raises, and the answer (null for
+    // success, else claude's error).
+    private readonly ConcurrentDictionary<string, (ChatEvent? OnSuccess, TaskCompletionSource<string?> Answer)> _controls = new(StringComparer.Ordinal);
 
     // Set by an interrupt, taken by the next result: that turn ended because of it, or had already finished.
     private bool _interrupting;
@@ -50,12 +53,32 @@ internal sealed class ClaudeSession(
     // The session's total cost before the next result line; null when a resumed session's total is unknown.
     private decimal? _previousTotal = spec.LastTotalCostUsd;
 
-    // The background subagents that run, oldest first; only the stdout reader touches it (stream-lines decision).
+    // The background subagents that run or wait for a command, oldest first; only the stdout reader touches it and the
+    // fields below (stream-lines decision).
     private List<RunningSubagent> _subagents = [];
 
-    // The lead's Agent calls whose subagent runs in the background, until its notification; only the stdout reader
-    // touches it (row-shape decision).
-    private readonly HashSet<string> _backgroundCalls = new(StringComparer.Ordinal);
+    // The lead's calls whose subagent or command runs in the background, with its task id, until it ends (row-shape
+    // decision).
+    private readonly Dictionary<string, string> _backgroundCalls = new(StringComparer.Ordinal);
+
+    // Every subagent that claude listed as working, by task id: a waiting one is only named.
+    private readonly Dictionary<string, RunningSubagent> _known = new(StringComparer.Ordinal);
+
+    // The subagents that ended their turn and wait to be woken (waiting-source decision).
+    private HashSet<string> _waiting = new(StringComparer.Ordinal);
+
+    // True once claude sent waiting_task_ids.
+    private bool _namesWaiting;
+
+    // The running background tasks of subagents, oldest first; Command is null for one that is no command.
+    private List<(string Id, string Parent, string? Command)> _children = [];
+
+    // The lead's own commands, oldest first, and which of them ended (lead-command-end decision).
+    private List<BackgroundCommand> _commands = [];
+    private readonly HashSet<string> _endedCommands = new(StringComparer.Ordinal);
+
+    // The agents at any depth and the lead's commands that were raised as started and not as ended, by task id.
+    private readonly Dictionary<string, (string Call, bool IsBackground, bool IsNested)> _tasks = new(StringComparer.Ordinal);
 
     public Guid SessionId => spec.SessionId;
 
@@ -66,7 +89,7 @@ internal sealed class ClaudeSession(
     /// <summary>The claude arguments of <paramref name="spec"/>, in the agreed order, then its extra arguments.</summary>
     internal static List<string> Arguments(ClaudeSessionSpec spec, string mcpConfigPath, string guardSettingsPath) =>
     [
-        "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+        "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--forward-subagent-text",
         spec.Resume ? "--resume" : "--session-id", (spec.Resume ? spec.ResumeId : null) ?? spec.SessionId.ToString(),
         "--name", spec.Name,
         "--mcp-config", mcpConfigPath,
@@ -129,18 +152,59 @@ internal sealed class ClaudeSession(
             throw new InvalidOperationException("The session is not running.");
         }
 
+        var content = await ImagesOfAsync(text, cancellationToken).ConfigureAwait(false);
+        content.Add(new JsonObject { ["type"] = "text", ["text"] = text });
         var line = new JsonObject
         {
             ["type"] = "user",
             ["message"] = new JsonObject
             {
                 ["role"] = "user",
-                ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = text }),
+                ["content"] = content,
             },
         }.ToJsonString();
 
         await WriteLineAsync(process, line, cancellationToken).ConfigureAwait(false);
     }
+
+    // The content of the pictures the message names (image-transport): claude drops a larger one that it only gets as an
+    // @ path, without an error. One that is gone or cannot be read is left out; its path is still in the text.
+    private static async Task<JsonArray> ImagesOfAsync(string text, CancellationToken cancellationToken)
+    {
+        var images = new JsonArray();
+        foreach (var image in MessageFormat.Parse(text).Attachments.Where(a => a.Kind == AttachmentKind.Image))
+        {
+            if (MediaTypeOf(image.Path) is not { } mediaType)
+            {
+                continue;
+            }
+
+            try
+            {
+                var bytes = await File.ReadAllBytesAsync(image.Path, cancellationToken).ConfigureAwait(false);
+                images.Add(new JsonObject
+                {
+                    ["type"] = "image",
+                    ["source"] = new JsonObject { ["type"] = "base64", ["media_type"] = mediaType, ["data"] = Convert.ToBase64String(bytes) },
+                });
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // The text goes without it.
+            }
+        }
+
+        return images;
+    }
+
+    private static string? MediaTypeOf(string path) => Path.GetExtension(path).ToLowerInvariant() switch
+    {
+        ".png" => "image/png",
+        ".jpg" or ".jpeg" => "image/jpeg",
+        ".gif" => "image/gif",
+        ".webp" => "image/webp",
+        _ => null,
+    };
 
     public async Task InterruptAsync(CancellationToken cancellationToken = default)
     {
@@ -170,15 +234,35 @@ internal sealed class ClaudeSession(
 
     public async Task SetPermissionModeAsync(PermissionMode mode, CancellationToken cancellationToken = default)
     {
+        var request = new JsonObject { ["subtype"] = "set_permission_mode", ["mode"] = mode.ToCliValue() };
+        if (await AskAsync(request, new PermissionModeChanged(spec.SessionId, mode), cancellationToken).ConfigureAwait(false) is { } failure)
+        {
+            throw new PermissionModeException(failure.Kind, failure.Reason, failure.Cause);
+        }
+    }
+
+    public async Task StopTaskAsync(string taskId, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(taskId);
+        var request = new JsonObject { ["subtype"] = "stop_task", ["task_id"] = taskId };
+        if (await AskAsync(request, null, cancellationToken).ConfigureAwait(false) is { } failure)
+        {
+            throw new StopTaskException(failure.Reason, failure.Cause);
+        }
+    }
+
+    // Sends one control request and waits for claude's answer: null for success, which raises onSuccess first.
+    private async Task<(PermissionModeFailure Kind, string Reason, Exception? Cause)?> AskAsync(JsonObject request, ChatEvent? onSuccess, CancellationToken cancellationToken)
+    {
         var process = _process;
         if (process is null || _stopped || Completion.IsCompleted)
         {
-            throw new PermissionModeException(PermissionModeFailure.NotRunning, NotRunningReason);
+            return (PermissionModeFailure.NotRunning, NotRunningReason, null);
         }
 
         var requestId = Guid.NewGuid().ToString();
         var answer = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _modeSets[requestId] = (mode, answer);
+        _controls[requestId] = (onSuccess, answer);
         try
         {
             // Armed before the request leaves, so the 10 s count from the moment claude can read it.
@@ -188,7 +272,7 @@ internal sealed class ClaudeSession(
             {
                 ["type"] = "control_request",
                 ["request_id"] = requestId,
-                ["request"] = new JsonObject { ["subtype"] = "set_permission_mode", ["mode"] = mode.ToCliValue() },
+                ["request"] = request,
             }.ToJsonString();
             try
             {
@@ -196,28 +280,24 @@ internal sealed class ClaudeSession(
             }
             catch (Exception e) when (e is IOException or ObjectDisposedException)
             {
-                throw new PermissionModeException(PermissionModeFailure.NotRunning, NotRunningReason, e);
+                return (PermissionModeFailure.NotRunning, NotRunningReason, e);
             }
 
             if (await Task.WhenAny(answer.Task, timeout).ConfigureAwait(false) != answer.Task)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                throw new PermissionModeException(PermissionModeFailure.NoAnswer, NoAnswerReason);
+                return (PermissionModeFailure.NoAnswer, NoAnswerReason, null);
             }
 
             await cancelWait.CancelAsync().ConfigureAwait(false);
 
-            // The reader raised PermissionModeChanged before it gave the answer; the end of claude answers EndedReason.
-            if (await answer.Task.ConfigureAwait(false) is { } error)
-            {
-                throw ReferenceEquals(error, EndedReason)
-                    ? new PermissionModeException(PermissionModeFailure.NotRunning, error)
-                    : new PermissionModeException(PermissionModeFailure.Refused, error);
-            }
+            // The reader raised onSuccess before it gave the answer; the end of claude answers EndedReason.
+            return await answer.Task.ConfigureAwait(false) is not { } error ? null
+                : (ReferenceEquals(error, EndedReason) ? PermissionModeFailure.NotRunning : PermissionModeFailure.Refused, error, null);
         }
         finally
         {
-            _modeSets.TryRemove(requestId, out _);
+            _controls.TryRemove(requestId, out _);
         }
     }
 
@@ -374,7 +454,7 @@ internal sealed class ClaudeSession(
         foreach (var copy in references)
         {
             note.Append($"- {copy.Name}: `{copy.Path}`, at {copy.Ref} ({copy.Commit}).\n");
-            note.Append($"  The developer's own checkout is `{copy.Source}`: do not read or change it.\n");
+            note.Append($"  The developer's own checkout is `{copy.Source}`: do not read or change it, except that you may read a file the developer marked with @ (or the files of a folder marked so). Change nothing there.\n");
         }
 
         note.Append("\nThe copies are refreshed when a session starts. The developer's local branches, also unpushed ones, are in\n");
@@ -413,13 +493,13 @@ internal sealed class ClaudeSession(
             }
 
             List<ChatEvent> events;
-            (TaskCompletionSource<string?> Answer, string? Error)? modeSet = null;
+            (TaskCompletionSource<string?> Answer, string? Error)? control = null;
             try
             {
                 using var document = JsonDocument.Parse(line);
                 if (StringOf(document.RootElement, "type") == "control_response")
                 {
-                    modeSet = ModeSetAnswer(document.RootElement, out events);
+                    control = ControlAnswer(document.RootElement, out events);
                 }
                 else
                 {
@@ -437,25 +517,25 @@ internal sealed class ClaudeSession(
                 Raise(e);
             }
 
-            // After the event, so a caller that awaited the switch finds the new mode already known.
-            modeSet?.Answer.TrySetResult(modeSet.Value.Error);
+            // After the event, so a caller that awaited a switch finds the new mode already known.
+            control?.Answer.TrySetResult(control.Value.Error);
         }
 
-        // claude ended: no switch that still waits will be answered.
-        foreach (var (_, (_, answer)) in _modeSets)
+        // claude ended: no request that still waits will be answered.
+        foreach (var (_, (_, answer)) in _controls)
         {
             answer.TrySetResult(EndedReason);
         }
     }
 
-    // The answer to a set_permission_mode request of this session; null for other control responses. A success raises
-    // PermissionModeChanged.
-    private (TaskCompletionSource<string?> Answer, string? Error)? ModeSetAnswer(JsonElement root, out List<ChatEvent> events)
+    // The answer to a control request of this session; null for other control responses. A success raises what the
+    // request said.
+    private (TaskCompletionSource<string?> Answer, string? Error)? ControlAnswer(JsonElement root, out List<ChatEvent> events)
     {
         events = [];
         if (PropertyOf(root, "response") is not { } response
             || StringOf(response, "request_id") is not { } requestId
-            || !_modeSets.TryRemove(requestId, out var waiting))
+            || !_controls.TryRemove(requestId, out var waiting))
         {
             return null;
         }
@@ -463,7 +543,11 @@ internal sealed class ClaudeSession(
         var subtype = StringOf(response, "subtype");
         if (subtype == "success")
         {
-            events.Add(new PermissionModeChanged(spec.SessionId, waiting.Mode));
+            if (waiting.OnSuccess is { } raised)
+            {
+                events.Add(raised);
+            }
+
             return (waiting.Answer, null);
         }
 
@@ -498,10 +582,11 @@ internal sealed class ClaudeSession(
         {
             case "system" when StringOf(root, "subtype") == "init":
                 events.Add(new SessionInitialized(id, StringOf(root, "session_id") ?? string.Empty, StringOf(root, "model")));
+                DropEndedCommands(events);
                 break;
 
             case "system":
-                SubagentLine(root, events);
+                TaskLine(root, events);
                 break;
 
             case "stream_event":
@@ -519,45 +604,57 @@ internal sealed class ClaudeSession(
                 break;
 
             case "assistant":
-                foreach (var block in ContentBlocks(root))
-                {
-                    switch (StringOf(block, "type"))
-                    {
-                        case "text" when StringOf(block, "text") is { } text:
-                            events.Add(new AssistantText(id, text) { ParentToolUseId = parent });
-                            break;
-                        case "tool_use":
-                            var input = PropertyOf(block, "input")?.Clone() ?? default;
-                            events.Add(new ToolCalled(id, StringOf(block, "id") ?? string.Empty, StringOf(block, "name") ?? string.Empty, input) { ParentToolUseId = parent });
-                            break;
-                    }
-                }
-
+                events.AddRange(AssistantEvents(root, id, parent));
                 break;
 
             case "user":
+                var launched = ResultOf(root);
+
+                // claude moved a command of the lead to the background after it had started in the foreground.
+                if (parent is null
+                    && launched is { } moved
+                    && _commands.Find(c => c.Id == StringOf(moved, "backgroundTaskId")) is { } command
+                    && !_tasks.ContainsKey(command.Id)
+                    && ContentBlocks(root).Select(b => StringOf(b, "tool_use_id")).FirstOrDefault(c => c is not null) is { } movedCall)
+                {
+                    _tasks[command.Id] = (movedCall, true, false);
+                    events.Add(new AgentTaskStarted(id, command.Id, movedCall, "Bash", command.Description, true));
+                }
+
                 foreach (var block in ContentBlocks(root).Where(b => StringOf(b, "type") == "tool_result"))
                 {
                     var toolUseId = StringOf(block, "tool_use_id") ?? string.Empty;
                     events.Add(new ToolResult(id, toolUseId, ToolResultText(block), BoolOf(block, "is_error"))
                     {
                         ParentToolUseId = parent,
-                        Background = parent is null && _backgroundCalls.Contains(toolUseId),
+                        Background = _backgroundCalls.ContainsKey(toolUseId) || _tasks.Values.Any(t => t is { IsBackground: true, IsNested: true } && t.Call == toolUseId),
+                        OutputPath = parent is null && launched is { } result ? StringOf(result, "backgroundOutputPath") : null,
                     });
+                }
+
+                // Only of a subagent: what the lead is told is in its conversation when it is sent.
+                if (parent is not null)
+                {
+                    events.AddRange(UserTexts(root, id, parent));
                 }
 
                 // link-on-enter: the lead's EnterWorktree that succeeded names the worktree it entered.
                 if (parent is null
                     && !ContentBlocks(root).Any(b => BoolOf(b, "is_error"))
-                    && PropertyOf(root, "tool_use_result") is { ValueKind: JsonValueKind.Object } toolResult
-                    && StringOf(toolResult, "worktreePath") is { Length: > 0 } worktree)
+                    && launched is { } entered
+                    && StringOf(entered, "worktreePath") is { Length: > 0 } worktree)
                 {
                     events.Add(new WorktreeEntered(id, worktree));
                 }
 
                 break;
 
+            case "rate_limit_event" when PropertyOf(root, "rate_limit_info") is { } limit && StringOf(limit, "status") == "rejected":
+                events.Add(new UsageLimitReached(id, StringOf(limit, "rateLimitType"), ResetOf(limit)));
+                break;
+
             case "result":
+                DropEndedCommands(events);
                 events.Add(Completed(root));
                 break;
         }
@@ -565,43 +662,54 @@ internal sealed class ClaudeSession(
         return events;
     }
 
-    // background_tasks_changed is the whole list; task_started adds a backgrounded agent and task_notification removes
-    // one, for a claude that omits the list. Tasks of subagents and other task types never count (stream-lines decision).
-    private void SubagentLine(JsonElement root, List<ChatEvent> events)
-    {
-        // task_started comes before the Agent call's result, which it marks as a background launch; the call's
-        // notification ends it (row-shape decision).
-        var subtype = StringOf(root, "subtype");
-        if (StringOf(root, "tool_use_id") is { } call)
-        {
-            if (subtype == "task_started" && IsOwnAgent(root) && BoolOf(root, "is_backgrounded"))
-            {
-                _backgroundCalls.Add(call);
-            }
-            else if (subtype == "task_notification" && !BoolOf(root, "owned_by_subagent") && _backgroundCalls.Remove(call))
-            {
-                events.Add(new SubagentEnded(spec.SessionId, call, StringOf(root, "status") ?? string.Empty));
-            }
-        }
+    // In epoch seconds; a number that is no time counts as missing.
+    private static DateTimeOffset? ResetOf(JsonElement limit) =>
+        PropertyOf(limit, "resetsAt") is { ValueKind: JsonValueKind.Number } at && at.TryGetInt64(out var seconds)
+        && seconds > 0 && seconds <= DateTimeOffset.MaxValue.ToUnixTimeSeconds()
+            ? DateTimeOffset.FromUnixTimeSeconds(seconds)
+            : null;
 
-        List<RunningSubagent> next;
-        switch (subtype)
+    // background_tasks_changed is the whole list; task_started adds a backgrounded agent or lead's command and
+    // task_notification ends one, for a claude that omits the list. Tasks of subagents never count as the lead's
+    // (stream-lines decision), but they tell which subagent waits (waiting-source decision).
+    private void TaskLine(JsonElement root, List<ChatEvent> events)
+    {
+        var next = _subagents;
+        var id = StringOf(root, "task_id");
+        switch (StringOf(root, "subtype"))
         {
             case "background_tasks_changed":
-                var tasks = PropertyOf(root, "tasks") is { ValueKind: JsonValueKind.Array } array
-                    ? array.EnumerateArray().Where(IsOwnAgent)
-                    : [];
-                next = [.. tasks.Select(t => SubagentOf(t, _subagents.Find(s => s.Id == StringOf(t, "task_id"))?.StartedAt))
-                    .OrderBy(s => s.StartedAt ?? DateTimeOffset.MaxValue)];
+                next = TaskList(root, events);
                 break;
-            case "task_started" when IsOwnAgent(root) && BoolOf(root, "is_backgrounded") && !_subagents.Exists(s => s.Id == StringOf(root, "task_id")):
-                next = [.. _subagents, SubagentOf(root, time.GetUtcNow())];
+
+            case "task_started" when IsAgent(root) || IsLeadCommand(root):
+                TaskStarted(root, events);
+                if (BoolOf(root, "is_backgrounded") && (IsOwnAgent(root) || IsLeadCommand(root)))
+                {
+                    next = BackgroundStarted(root, events);
+                }
+
                 break;
-            case "task_notification" when StringOf(root, "task_id") is { } ended:
-                next = _subagents.FindAll(s => s.Id != ended);
+
+            case "task_notification" when id is not null:
+                _children.RemoveAll(c => c.Id == id);
+                _endedCommands.Add(id);
+                var status = StringOf(root, "status") ?? string.Empty;
+                if (status == "completed" && _subagents.Exists(s => s.Id == id) && _children.Exists(c => c.Parent == id))
+                {
+                    // Only its turn ended: claude wakes it when its command ends (agent-row-end decision).
+                    _waiting.Add(id);
+                    next = _subagents.ConvertAll(s => s.Id == id ? s with { WaitsFor = CommandOfSubagent(id) } : s);
+                }
+                else
+                {
+                    _waiting.Remove(id);
+                    EndTask(id, status, events);
+                    EndCalls(id, status, events);
+                    next = _subagents.FindAll(s => s.Id != id);
+                }
+
                 break;
-            default:
-                return;
         }
 
         if (!next.SequenceEqual(_subagents))
@@ -611,17 +719,157 @@ internal sealed class ClaudeSession(
         }
     }
 
-    private static bool IsOwnAgent(JsonElement task) =>
-        StringOf(task, "task_type") == "local_agent" && !BoolOf(task, "owned_by_subagent") && StringOf(task, "task_id") is not null;
+    // Every agent at any depth and the lead's background commands. A command in the foreground is only a tool call.
+    private void TaskStarted(JsonElement root, List<ChatEvent> events)
+    {
+        var isCommand = IsLeadCommand(root);
+        var isBackground = BoolOf(root, "is_backgrounded");
+        if ((isCommand && !isBackground) || StringOf(root, "tool_use_id") is not { } call)
+        {
+            return;
+        }
+
+        var id = StringOf(root, "task_id")!;
+        _tasks[id] = (call, isBackground, BoolOf(root, "owned_by_subagent") || StringOf(root, "parent_task_id") is not null);
+        events.Add(new AgentTaskStarted(
+            spec.SessionId, id, call, isCommand ? "Bash" : StringOf(root, "subagent_type") ?? GeneralPurpose, StringOf(root, "description") ?? string.Empty, isCommand));
+    }
+
+    private void EndTask(string id, string status, List<ChatEvent> events)
+    {
+        if (_tasks.Remove(id))
+        {
+            events.Add(new AgentTaskEnded(spec.SessionId, id, status));
+        }
+    }
+
+    // It comes before the call's result, which it marks as a background launch (row-shape decision).
+    private List<RunningSubagent> BackgroundStarted(JsonElement root, List<ChatEvent> events)
+    {
+        var id = StringOf(root, "task_id")!;
+        if (StringOf(root, "tool_use_id") is { } call)
+        {
+            // A message that woke a waiting subagent has its own row: the row it waited on is over.
+            EndCalls(id, "completed", events, except: call);
+            _backgroundCalls[call] = id;
+        }
+
+        if (IsLeadCommand(root))
+        {
+            if (!_commands.Exists(c => c.Id == id))
+            {
+                SetCommands([.. _commands, CommandOf(root, time.GetUtcNow())], events);
+            }
+
+            return _subagents;
+        }
+
+        return _waiting.Remove(id) || !_subagents.Exists(s => s.Id == id)
+            ? [.. _subagents.Where(s => s.Id != id), SubagentOf(root, time.GetUtcNow())]
+            : _subagents;
+    }
+
+    // The subagents after a background_tasks_changed line: the ones that work, and the ones that wait.
+    private List<RunningSubagent> TaskList(JsonElement root, List<ChatEvent> events)
+    {
+        List<JsonElement> tasks = PropertyOf(root, "tasks") is { ValueKind: JsonValueKind.Array } array ? [.. array.EnumerateArray()] : [];
+        _children = [.. tasks.Where(t => StringOf(t, "task_id") is not null && StringOf(t, "parent_task_id") is not null)
+            .OrderBy(t => StartOf(t) ?? DateTimeOffset.MaxValue)
+            .Select(t => (StringOf(t, "task_id")!, StringOf(t, "parent_task_id")!, IsShell(t) ? StringOf(t, "description") : null))];
+
+        var working = tasks.Where(IsOwnAgent).Select(t => SubagentOf(t, _known.GetValueOrDefault(StringOf(t, "task_id")!)?.StartedAt)).ToList();
+        foreach (var subagent in working)
+        {
+            _known[subagent.Id] = subagent;
+        }
+
+        // claude leaves the field out when nobody waits; one that never sent it may not know it.
+        var named = PropertyOf(root, "waiting_task_ids") is { ValueKind: JsonValueKind.Array } ids
+            ? ids.EnumerateArray().Where(i => i.ValueKind == JsonValueKind.String).Select(i => i.GetString()!).ToList()
+            : null;
+        _namesWaiting |= named is not null;
+        var waiting = (named ?? (_namesWaiting ? [] : _children.Select(c => c.Parent).Where(_waiting.Contains)))
+            .Where(i => _known.ContainsKey(i) && !working.Exists(s => s.Id == i))
+            .ToHashSet(StringComparer.Ordinal);
+
+        // One that leaves without being woken gets no notification: it was stopped. Without the field its command's end
+        // looks the same, so what it reported itself counts.
+        foreach (var gone in _waiting.Where(i => !waiting.Contains(i) && !working.Exists(s => s.Id == i)))
+        {
+            EndTask(gone, _namesWaiting ? "stopped" : "completed", events);
+            EndCalls(gone, _namesWaiting ? "stopped" : "completed", events);
+        }
+
+        _waiting = waiting;
+
+        List<BackgroundCommand> commands = [.. tasks.Where(IsLeadCommand)
+            .Select(t => CommandOf(t, _commands.Find(c => c.Id == StringOf(t, "task_id"))?.StartedAt))];
+        var ended = _commands.FindAll(c => !commands.Exists(l => l.Id == c.Id));
+        _endedCommands.UnionWith(ended.Select(c => c.Id));
+        SetCommands([.. ended.Concat(commands).OrderBy(c => c.StartedAt ?? DateTimeOffset.MaxValue)], events);
+
+        // Its command is not listed any more in the moment before claude wakes it: the text stays.
+        return [.. working
+            .Concat(waiting.Select(i => _known[i] with { WaitsFor = CommandOfSubagent(i) ?? _subagents.Find(s => s.Id == i)?.WaitsFor }))
+            .OrderBy(s => s.StartedAt ?? DateTimeOffset.MaxValue)];
+    }
+
+    private string? CommandOfSubagent(string id) => _children.Find(c => c.Parent == id && c.Command is not null).Command;
+
+    private void EndCalls(string task, string status, List<ChatEvent> events, string? except = null)
+    {
+        foreach (var call in _backgroundCalls.Where(c => c.Value == task && c.Key != except).Select(c => c.Key).ToList())
+        {
+            _backgroundCalls.Remove(call);
+            events.Add(new SubagentEnded(spec.SessionId, call, status));
+        }
+    }
+
+    private void SetCommands(List<BackgroundCommand> next, List<ChatEvent> events)
+    {
+        if (!next.SequenceEqual(_commands))
+        {
+            _commands = next;
+            events.Add(new BackgroundCommandsChanged(spec.SessionId, [.. next]));
+        }
+    }
+
+    // claude goes on, or its turn ends: what ended before it no longer counts (lead-command-end decision).
+    private void DropEndedCommands(List<ChatEvent> events)
+    {
+        SetCommands(_commands.FindAll(c => !_endedCommands.Contains(c.Id)), events);
+        _endedCommands.Clear();
+
+        // One that left the list and got no notification until now gets none any more.
+        foreach (var gone in _tasks.Where(t => t.Value is { IsBackground: true, IsNested: false } && !_subagents.Exists(s => s.Id == t.Key) && !_commands.Exists(c => c.Id == t.Key)).Select(t => t.Key).ToList())
+        {
+            EndTask(gone, "completed", events);
+        }
+    }
+
+    private static bool IsShell(JsonElement task) => StringOf(task, "task_type") == "local_bash";
+
+    private static bool IsLeadCommand(JsonElement task) =>
+        IsShell(task) && !BoolOf(task, "owned_by_subagent") && StringOf(task, "parent_task_id") is null && StringOf(task, "task_id") is not null;
+
+    private static BackgroundCommand CommandOf(JsonElement task, DateTimeOffset? knownStart) =>
+        new(StringOf(task, "task_id")!, StringOf(task, "description") ?? string.Empty, StartOf(task) ?? knownStart);
+
+    private static bool IsAgent(JsonElement task) => StringOf(task, "task_type") == "local_agent" && StringOf(task, "task_id") is not null;
+
+    private static bool IsOwnAgent(JsonElement task) => IsAgent(task) && !BoolOf(task, "owned_by_subagent");
 
     private static RunningSubagent SubagentOf(JsonElement task, DateTimeOffset? knownStart) =>
         new(
             StringOf(task, "task_id")!,
-            StringOf(task, "subagent_type") ?? "general-purpose",
+            StringOf(task, "subagent_type") ?? GeneralPurpose,
             StringOf(task, "description") ?? string.Empty,
-            PropertyOf(task, "start_time") is { ValueKind: JsonValueKind.Number } start && start.TryGetInt64(out var ms)
-                ? DateTimeOffset.FromUnixTimeMilliseconds(ms)
-                : knownStart);
+            StartOf(task) ?? knownStart);
+
+    private static DateTimeOffset? StartOf(JsonElement task) =>
+        PropertyOf(task, "start_time") is { ValueKind: JsonValueKind.Number } start && start.TryGetInt64(out var ms)
+            ? DateTimeOffset.FromUnixTimeMilliseconds(ms)
+            : null;
 
     private TurnCompleted Completed(JsonElement result)
     {
@@ -648,31 +896,6 @@ internal sealed class ClaudeSession(
                 && PropertyOf(result, "origin") is { } origin && StringOf(origin, "kind") == "task-notification",
         };
     }
-
-    private static IEnumerable<JsonElement> ContentBlocks(JsonElement line) =>
-        PropertyOf(line, "message") is { } message && PropertyOf(message, "content") is { ValueKind: JsonValueKind.Array } content
-            ? content.EnumerateArray().Where(b => b.ValueKind == JsonValueKind.Object)
-            : [];
-
-    // A tool result's content is a string or a list of blocks, of which the text blocks are joined.
-    private static string ToolResultText(JsonElement block) =>
-        PropertyOf(block, "content") switch
-        {
-            { ValueKind: JsonValueKind.String } text => text.GetString() ?? string.Empty,
-            { ValueKind: JsonValueKind.Array } blocks => string.Join(
-                "\n",
-                blocks.EnumerateArray().Where(b => b.ValueKind == JsonValueKind.Object && StringOf(b, "type") == "text").Select(b => StringOf(b, "text"))),
-            _ => string.Empty,
-        };
-
-    private static JsonElement? PropertyOf(JsonElement element, string name) =>
-        element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) ? value : null;
-
-    private static string? StringOf(JsonElement element, string name) =>
-        PropertyOf(element, name) is { ValueKind: JsonValueKind.String } value ? value.GetString() : null;
-
-    private static bool BoolOf(JsonElement element, string name) =>
-        PropertyOf(element, name) is { ValueKind: JsonValueKind.True };
 
     private void Raise(ChatEvent e) => EventReceived?.Invoke(this, e);
 }

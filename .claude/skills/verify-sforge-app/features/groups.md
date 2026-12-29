@@ -1,28 +1,24 @@
 # Repository groups: several repositories together
 
 A group is a named list of repositories in `<data-dir>\groups.json` (only this computer; no repository changes). With a
-group open, one repository is the current one (the title bar, the issues and the chats
-are of it; 總覽 and the workspace list show all of them) and the others are followed in the background by the same sources (`RepositoryFeed`). Without a group
-the app is as before: no 總覽, no group part in the menu.
+group open, one repository is the current one (the title bar and the 對話 page are of it; the workspace list and the issues show
+all of them) and the others are followed in the background by the same sources (`RepositoryFeed`).
 
 - Start screen: 專案組 above 最近開過的; a row opens the group at its last repository (the first whose folder exists when
   that one is gone), the pencil edits it. The editor needs a name and two git repositories; a missing folder stays in the
   group until it is located again or removed. Delete asks once and deletes the list only.
-- 總覽 (`NavOverview`, Ctrl+0, first in the rail, no chat panel): a card per repository (件等你, workspaces, issues), what agents
-  can read, 工作 and Issues (newest first; the first 6). 工作 is one list with one row per workspace: those that wait first and
-  tinted, with the reason and 另有 … for the rest ([waiting.md](waiting.md)), merged ones last of them and green; then running and
-  idle. A waiting chat without a workspace (對話 · 沒有工作區) and a new task have a row too. 再顯示 N 個 folds only rows that do not
-  wait (the first 8 show). A row switches to its repository and opens where its matter is handled. On the row, for its own
-  repository and without switching: 收尾 with its confirmation, 重新啟動 agent, 不用處理, and 「開啟 PR #n ↗」 / 「開啟 MR !n ↗」 of a
-  PR / MR card, which only opens the web page. Keys: a list is one Tab stop; the arrows move between the rows, Right goes to a
-  row's buttons and Left back. F5 or 重新整理 reads everything again.
-- 工作區 shows every repository of the group in its own section, and 已結束 those of all of them ([workspaces.md](workspaces.md)).
-- A card that cannot be read says why: no `.sforge.json` -> its environment check (Back returns to 總覽); folder gone ->
-  the editor.
-- Switch: the title bar's menu, a card, or Ctrl+1 to 9 in the group's order, also from the chat web page. The page stays;
-  a detail page falls back to its list. A repository whose check was ok in this run is not checked again. What is typed
-  or picked and not sent (chat text, new task, new issue, decisions) stays in its repository; an action that still runs
-  ends in the repository it started in.
+- 工作區 lists what waits in every repository on top, then a section per repository, and in 已結束 those of all of them
+  ([workspaces.md](workspaces.md)); Issues is one list of all of them ([issues.md](issues.md)). A new task and a new issue pick their
+  repository ([home.md](home.md)).
+- A repository that cannot be read says why in its section, with a button: no `.sforge.json` -> its environment check (Back
+  returns to 工作區); folder gone -> the editor.
+- Switch: the title bar's menu or Ctrl+1 to 9 in the group's order, also from a web page. The page stays; the right side of 工作區
+  goes back to nothing selected. A first visit shows the repository's environment check when that has something to fix; one
+  whose check was ok in this run is not checked again.
+- Opening a workspace, a chat or a notice of another repository makes that one current at once: its check runs meanwhile, and
+  only `TopBarEnvironment` says what it found.
+- What is typed or picked and not sent (chat text, new task, new issue, decisions) stays in its repository; an action that
+  still runs ends in the repository it started in.
 - Reading other repositories (switch in the editor, on by default): an agent of a group's repository gets a copy of each
   other one in `<data-dir>\references\<name>-<hash>`, at the newest base branch of its remote, refreshed when a session
   starts. The session's `settings.json` allows `Read` and denies `Edit` there, and a SessionStart hook prints the
@@ -40,19 +36,13 @@ the app is as before: no 總覽, no group part in the menu.
 | `GroupEditorName`, `GroupEditorNameError`, `GroupEditorRepos`, `GroupEditorUp<i>`, `GroupEditorDown<i>`, `GroupEditorRemove<i>`, `GroupEditorLocate<i>`, `GroupEditorRepoMissing<i>`, `GroupEditorReposError` | Editor: name and list |
 | `GroupEditorAdd-<r>`, `GroupEditorPick`, `GroupEditorPickError`, `GroupEditorAgentRead` | Editor: add, and the switch for the agents |
 | `GroupEditorSave`, `GroupEditorSaveError`, `GroupEditorCancel`, `GroupEditorBack`, `GroupEditorDelete`, `GroupEditorDeleteConfirm`, `GroupEditorDeleteCancel` | Editor: end |
-| `NavOverview`, `NavOverviewCount`, `OverviewPage`, `OverviewRefresh`, `OverviewRefreshText`, `OverviewAgentReads`, `OverviewEditGroup`, `OverviewLead`, `OverviewRepos` | 總覽 |
-| `OverviewRepo-<r>`, `OverviewRepoState-<r>`, `OverviewCurrent` | Cards |
-| `OverviewWorkspace-<r>-<id>`, `OverviewChat-<r>-<session>`, `OverviewPending-<r>-<session>`, `OverviewIssue-<r>-<number>` | Rows |
-| `Overview{Workspace,Chat,Pending}{Reason,Other}-<r>-<id or session>` | A row's reason and 另有 … |
-| `Overview{OpenPr,Dismiss,Restart,RestartError,Close,CloseConfirm,CloseCancel,CloseError}-<r>-<id or session>` | The buttons of a row, its confirmation and errors |
-| `Overview{Workspaces,Issues}{Title,Count,Note,List,Loading,Empty,More}`, `OverviewWaitingCount`, `OverviewNothingWaiting`, `OverviewIssuesError` | The two lists; N 件等你 beside 工作, and ✓ 沒有事等你 |
 | `RepoMenuGroupName`, `RepoMenuRepo-<r>`, `RepoMenuAgentReads`, `RepoMenuEditGroup` | Title bar menu, with a group only |
 
 ## Driving notes
 
 - Use throwaway repositories with a local bare remote and `sforge setup` run in them. A group can be written to
   `groups.json` before the start and opened with `--group`.
-- A live agent needs the Live preconditions of [chat-panel.md](chat-panel.md).
+- A live agent needs the Live preconditions of [conversation.md](conversation.md).
 
 ## Fixture
 
@@ -73,39 +63,39 @@ $groups = @{ version = 1; groups = @(@{ id = 'g1'; name = 'verify'; agentsRead =
 & $sforge ui click CheckEnter
 ```
 
-The first visit of the other repository shows its environment check too: `CheckEnter` there continues to the row that was
-clicked.
 
 ## Cases
 
-"Not driven yet" marks steps rewritten for the one list that no run has proven since.
-
 ### overview.one-row, overview.order, overview.chat-row, overview.row-actions, overview.open-row, overview.states  [auto]
-- `dotnet test -c Release --filter "AC=<case id>"` (OneListOverviewTests, OneListViewTests, WorkRowsTests, WorkRowsOfInboxTests).
+- `dotnet test -c Release --filter "AC=<case id>"` (OneListWorkspacesTests, OneListViewTests, WorkRowsTests, WorkRowsOfInboxTests, WorkspaceCloserTests).
+
+### overview-top.labels  [auto]
+- `dotnet test -c Release --filter "AC=overview-top.labels"` (RepositoryRepairTests).
+
+### overview.removed  [auto]
+- `dotnet test -c Release --filter "AC=overview.removed"` (OneChatPlaceTests): the group's menu and what a notice opens.
 
 ### overview-one-list.live-group  [agent]
 - Preconditions: the group fixture above, entered.
 - Steps:
-  1. The page is 總覽; `OverviewWaitingCount` 8 件等你, `NavOverviewCount` 8, both `OverviewRepoState-<r>` 4 件等你; 8 rows
-     in `OverviewWorkspacesList`: C, A, B, D of the two repositories in this order; no `NavInbox`, no `NavWorkspacesCount`.
-  2. `OverviewWorkspace-beta/repo-<B>`, then `CheckEnter` -> `TopBarRepoName` beta/repo, `DetailRepo` beta/repo, 驗收 selected.
-  3. `sforge verify record settings.theme-switch PASS --by developer --evidence fixture` in beta's B -> `NavOverviewCount` 7.
-  4. `NavOverview`, `OverviewWorkspace-alpha/repo-<A>` -> alpha/repo, 規格 selected, `NowText` 等你決定 2 項.
-  5. `NavOverview`, `OverviewWorkspace-beta/repo-<D>` -> beta/repo; `DetailClose`, `DetailCloseConfirm` -> within 5 s
-     `NavOverviewCount` 6; beta's worktree of D is gone, alpha's of the same id stays.
-  6. `NavWorkspaces` -> `WorkspacesCount` equals the rows of 總覽; a section per repository.
-  7. On a fresh fixture, on 總覽 with alpha current: `OverviewClose-beta/repo-<D>`, `OverviewCloseCancel-…` -> still 8; again with
-     `OverviewCloseConfirm-…` -> 7 within 5 s, `TopBarRepoName` stays alpha/repo, only beta's worktree of D is gone.
+  1. `NavWorkspacesCount` 8; `NavWorkspaces` -> `WorkspaceGroupCount-waiting` 8, C, A, B, D of the two repositories in this
+     order, then a section per repository with `WorkspaceRepoState-<r>` 等你 4 在上面 and no rows.
+  2. `WorkspaceOpen-beta/repo-<B>` -> `TopBarRepoName` beta/repo without an environment check page, `DetailRepo` beta/repo, 驗收
+     selected; the list stays.
+  3. `sforge verify record settings.theme-switch PASS --by developer --evidence fixture` in beta's B -> `NavWorkspacesCount` 7.
+  4. `WorkspaceOpen-alpha/repo-<A>` -> alpha/repo, 規格 selected, `status-sentence` 有 2 項等你決定.
+  5. `WorkspaceOpen-beta/repo-<D>` -> beta/repo; `DetailClose`, `DetailCloseConfirm` -> within 5 s `NavWorkspacesCount` 6 and
+     `WorkspacesNoneSelected`; beta's worktree of D is gone, alpha's of the same id stays.
 - Evidence: UI trees, screenshots at 1280 and 800 wide, the worktree folders.
 
 ### overview-one-list.live-dispatch  [agent]
 - One new task over two repositories. Preconditions: a group of two throwaway repositories with sforge set up; a real,
   logged-in claude; a sforge plugin whose forge skill has `reference/dispatch.md`, given with `--claude-args` as
-  [chat-panel.md](chat-panel.md) says.
+  [conversation.md](conversation.md) says.
 - Steps:
-  1. `NavWorkspaces`, pick any of the two in `NewTaskRepoComboBox`, type a request that changes both into `NewTaskBox`,
-     `NewTaskStart` -> `PendingRow-<sid>` in the picked repository's section; the current repository stays. The agent lists the
-     split and asks for a confirmation; no workspace exists yet.
+  1. On the start page pick any of the two in `NewTaskRepoComboBox`, type a request that changes both into `NewTaskBox`,
+     `NewTaskStart` -> `PendingRow-<r>-<sid>`, selected, its conversation on the right; the picked repository is the current one.
+     The agent lists the split and asks for a confirmation; no workspace exists yet.
   2. Confirm in the conversation -> `open_task` ([open-task.md](open-task.md)) opens a task in each repository, each with its row;
      after the turn the first chat's row is gone and the chat is still on the 對話 page.
 - Say only what to change. A request that itself says to open a task in each repository can count as the confirmation:
@@ -115,33 +105,20 @@ clicked.
 ### groups.store, groups.edit, groups.start-list, groups.open, groups.switch, groups.restart, group-hub.slices, group-hub.same-id, group-hub.feeds, overview.lists, overview.waiting, overview.review-stop, overview.open-item, references.copy, references.source-untouched, references.session, references.which  [auto]
 - `dotnet test -c Release --filter "AC=<case id>"` (the copy cases run real git in a temporary folder).
 
-### groups.e2e  [agent]  (steps 2, 3 and 5 not driven yet)
+### groups.e2e  [agent]
 - Preconditions: three repositories; B has a workspace with an open question.
 - Steps:
-  1. `StartGroupNew`, name it, add the three, save -> the app opens at the first one on 總覽; the rail has `NavOverview`.
-  2. Read the cards and lists -> B's row is first in 工作 with 1 題等你決定 and counted in `NavOverviewCount`.
+  1. `StartGroupNew`, name it, add the three, save -> the app opens at the first one on the start page.
+  2. `NavWorkspaces` -> B's row is first in 等你 with 1 題等你決定 and counted in `NavWorkspacesCount`.
   3. Click B's row -> the title bar reads B, 規格 shows the question.
-  4. Ctrl+1, Ctrl+3, Ctrl+0 -> A, C, 總覽; the same with the focus in the chat page.
+  4. Ctrl+1, Ctrl+3, Ctrl+0 -> A, C, the start page; the same with the focus in a web page.
   5. Add an Open question to the `req.md` of a workspace in a repository that is not the current one -> its row
      moves to those that wait within seconds.
-  6. 換資料夾, then click the same group again -> 總覽 with everything loaded.
+  6. 換資料夾, then click the same group again -> the start page, and 工作區 with everything loaded.
   7. Close the app and start it with `--group` -> the same group at the last repository.
   8. Change the language and restart from the Snackbar -> the same group and repository, and the Issues list loads.
   9. Open the title bar's menu and make a count of another repository change -> the menu stays open, the count is new.
 - Evidence: UI trees, screenshots, `groups.json`.
-
-### overview.pr-link, overview.pr-link-only-pr, overview.pr-link-keyboard  [auto]
-- `dotnet test -c Release --filter "AC=<case id>"` (OverviewPrLinkTests, PrLinkViewTests).
-
-### overview.live-pr-link  [agent]  (not driven since the one list)
-- Preconditions: a group; the Live preconditions of [chat-panel.md](chat-panel.md); a haiku agent asked for one
-  AskUserQuestion question with header `PR` and a public pull request URL. The buttons open the default browser.
-- Steps:
-  1. 總覽 in both themes at 1280x800 and 800x500 -> the button on the row, nothing cut or covered.
-  2. Click it -> one new browser tab with the page; the app stays on 總覽.
-  3. Click the row -> the card on 概要 with the link, the button and the note; each opens the page.
-  4. The card still waits: no answer in the session's `events.jsonl`.
-- Evidence: UI trees, screenshots, browser tab titles, `events.jsonl`.
 
 ### references.e2e  [agent]
 - Preconditions: a live claude; repository B's remote has a commit that B's checkout does not have.
@@ -154,6 +131,6 @@ clicked.
   4. Restart the app, continue the chat -> the agent still knows the copies.
 - Evidence: the conversation, the session's `settings.json` and `references.md`, git output.
 
-### overview.look  [agent]
-- 總覽, the editor, the start screen and the menu in both themes at 1280x800 and 800x500 -> no cut text without a
-  tooltip, one column below 1000 of content width, readable colors. Evidence: screenshots.
+### groups.look  [agent]
+- The editor, the start screen and the menu in both themes at 1280x800 and 800x500 -> no cut text without a
+  tooltip, readable colors. Evidence: screenshots.

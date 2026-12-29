@@ -1,0 +1,466 @@
+<UserControl x:Class="Sforge.App.Views.MessageBoxView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
+             xmlns:views="clr-namespace:Sforge.App.Views"
+             xmlns:vm="clr-namespace:Sforge.App.ViewModels"
+             xmlns:messages="clr-namespace:Sforge.App.Core.Messages;assembly=Sforge.App.Core"
+             x:Name="Root" Focusable="False" mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance Type=vm:MessageBoxViewModel, IsDesignTimeCreatable=False}">
+
+    <!-- The one message box of the app (shared-composer, message-box-design): under a conversation, in the new chat, and on the
+         start page. What differs between them is set in the code from Place. Everything that opens is a Popup, because a web
+         page may be above it and WPF cannot draw over that. -->
+    <UserControl.Resources>
+        <views:OrdinalConverter x:Key="Ordinal" />
+        <views:ShortFileNameConverter x:Key="ShortFileName" />
+
+        <!-- A container UI Automation can see (a Border has no automation peer), drawing only its content. -->
+        <Style x:Key="AutomationGroup" TargetType="GroupBox">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="GroupBox">
+                        <ContentPresenter />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="SmallButton" TargetType="Button" BasedOn="{StaticResource MaterialDesignOutlinedButton}">
+            <Setter Property="Height" Value="32" />
+            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="FontSize" Value="13" />
+        </Style>
+        <Style x:Key="TextButton" TargetType="Button">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <TextBlock FontWeight="SemiBold" TextDecorations="Underline" Text="{TemplateBinding Content}" />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- One attachment: a picture shows itself, anything else its icon. -->
+        <Style x:Key="AttachmentItem" TargetType="ListBoxItem">
+            <Setter Property="AutomationProperties.AutomationId"
+                    Value="{Binding Path=(ItemsControl.AlternationIndex), RelativeSource={RelativeSource Self}, Converter={StaticResource Ordinal}, StringFormat='AttachmentCard-{0}'}" />
+            <Setter Property="AutomationProperties.Name" Value="{Binding SpokenName}" />
+            <Setter Property="Margin" Value="0,0,6,6" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <EventSetter Event="Loaded" Handler="OnCardLoaded" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Frame" Width="170" Height="48" CornerRadius="8" BorderThickness="1" Padding="4,0,2,0"
+                                Background="{DynamicResource App.Brush.Sunken}" BorderBrush="{DynamicResource App.Brush.Line}">
+                            <DockPanel>
+                                <Border DockPanel.Dock="Left" Width="38" Height="38" Margin="0,0,6,0" VerticalAlignment="Center">
+                                    <Grid>
+                                        <materialDesign:PackIcon x:Name="Icon" Kind="FileOutline" Width="24" Height="24" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                 Foreground="{DynamicResource App.Brush.Muted}" />
+                                        <Image x:Name="Picture" Stretch="UniformToFill" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Grid>
+                                </Border>
+                                <Button x:Name="Remove" DockPanel.Dock="Right" Style="{StaticResource MaterialDesignIconButton}" Width="24" Height="24" Padding="0" Focusable="False"
+                                        VerticalAlignment="Center" Foreground="{DynamicResource App.Brush.Muted}" Click="OnRemoveClick"
+                                        ToolTip="{Binding DataContext.RemoveTip, RelativeSource={RelativeSource AncestorType=views:MessageBoxView}}"
+                                        AutomationProperties.Name="{Binding RemoveText}"
+                                        AutomationProperties.AutomationId="{Binding Path=(ItemsControl.AlternationIndex), RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource Ordinal}, StringFormat='AttachmentRemoveButton-{0}'}">
+                                    <materialDesign:PackIcon Kind="Close" Width="14" Height="14" />
+                                </Button>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock FontSize="13" TextTrimming="CharacterEllipsis" Text="{Binding Name, Converter={StaticResource ShortFileName}}" />
+                                    <TextBlock x:Name="Detail" FontSize="11" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource App.Brush.Muted}" Text="{Binding Detail}" />
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <DataTrigger Binding="{Binding Attachment.Kind}" Value="{x:Static messages:AttachmentKind.Folder}">
+                                <Setter TargetName="Icon" Property="Kind" Value="FolderOutline" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Attachment.Kind}" Value="{x:Static messages:AttachmentKind.Image}">
+                                <Setter TargetName="Icon" Property="Kind" Value="ImageOutline" />
+                                <Setter TargetName="Picture" Property="Visibility" Value="Visible" />
+                                <Setter TargetName="Picture" Property="views:PictureSource.Path" Value="{Binding Attachment.Path}" />
+                            </DataTrigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource App.Brush.Muted}" />
+                            </Trigger>
+                            <DataTrigger Binding="{Binding IsMissing}" Value="True">
+                                <Setter TargetName="Frame" Property="Background" Value="{DynamicResource App.Brush.ErrorBackground}" />
+                                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource App.Brush.Error}" />
+                                <Setter TargetName="Detail" Property="Foreground" Value="{DynamicResource App.Brush.Error}" />
+                                <Setter TargetName="Detail" Property="FontWeight" Value="Bold" />
+                                <Setter TargetName="Detail" Property="Text" Value="{Binding DataContext.MissingText, RelativeSource={RelativeSource AncestorType=views:MessageBoxView}}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding IsSending}" Value="True">
+                                <Setter TargetName="Frame" Property="Opacity" Value="0.55" />
+                                <Setter TargetName="Remove" Property="Visibility" Value="Hidden" />
+                            </DataTrigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource App.Brush.Ink}" />
+                                <Setter TargetName="Frame" Property="BorderThickness" Value="2" />
+                                <Setter TargetName="Frame" Property="Padding" Value="3,0,1,0" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- On the pointer or the focus: the picture itself, large, and the path. -->
+        <DataTemplate x:Key="AttachmentTip" DataType="{x:Type vm:AttachmentCardViewModel}">
+            <StackPanel MaxWidth="560">
+                <Image x:Name="Large" MaxWidth="560" MaxHeight="420" Margin="0,4,0,6" StretchDirection="DownOnly" Visibility="Collapsed" views:PictureSource.Width="1120" />
+                <TextBlock TextWrapping="Wrap" Text="{Binding Tip}" />
+            </StackPanel>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Attachment.Kind}" Value="{x:Static messages:AttachmentKind.Image}">
+                    <Setter TargetName="Large" Property="Visibility" Value="Visible" />
+                    <Setter TargetName="Large" Property="views:PictureSource.Path" Value="{Binding Attachment.Path}" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <Style x:Key="MentionItem" TargetType="ListBoxItem">
+            <Setter Property="AutomationProperties.AutomationId" Value="{Binding AutomationId}" />
+            <Setter Property="AutomationProperties.Name" Value="{Binding SpokenName}" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Cursor" Value="Hand" />
+            <EventSetter Event="PreviewMouseLeftButtonDown" Handler="OnMentionPressed" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Frame" Height="43" CornerRadius="7" BorderThickness="3,0,0,0" BorderBrush="Transparent" Background="Transparent" Padding="5,0,8,0">
+                            <DockPanel>
+                                <materialDesign:PackIcon x:Name="Icon" DockPanel.Dock="Left" Kind="FileOutline" Width="20" Height="20" Margin="0,0,8,0" VerticalAlignment="Center"
+                                                         Foreground="{DynamicResource App.Brush.Muted}" />
+                                <Border x:Name="RepositoryChip" DockPanel.Dock="Right" MaxWidth="110" Margin="8,0,0,0" Padding="8,0" CornerRadius="9" BorderThickness="1" VerticalAlignment="Center"
+                                        BorderBrush="{DynamicResource App.Brush.Line}" Visibility="{Binding Repository, Converter={StaticResource PresenceToVisibilityConverter}}">
+                                    <TextBlock x:Name="Repository" FontSize="12" TextTrimming="CharacterEllipsis" Text="{Binding Repository}" />
+                                </Border>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock FontSize="14" TextTrimming="CharacterEllipsis"><Run Text="{Binding Before, Mode=OneWay}" /><Run FontWeight="Bold" TextDecorations="Underline" Text="{Binding Match, Mode=OneWay}" /><Run Text="{Binding After, Mode=OneWay}" /></TextBlock>
+                                    <TextBlock FontSize="12" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource App.Brush.Muted}" Text="{Binding Folder}" />
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <DataTrigger Binding="{Binding Entry.IsFolder}" Value="True">
+                                <Setter TargetName="Icon" Property="Kind" Value="FolderOutline" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding IsOwn}" Value="True">
+                                <Setter TargetName="RepositoryChip" Property="BorderBrush" Value="Transparent" />
+                                <Setter TargetName="Repository" Property="Foreground" Value="{DynamicResource App.Brush.Muted}" />
+                            </DataTrigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Frame" Property="Background" Value="{DynamicResource App.Brush.Sunken}" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Frame" Property="Background" Value="{DynamicResource App.Brush.Sunken}" />
+                                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource App.Brush.Ink}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="MentionLine" TargetType="TextBlock" BasedOn="{StaticResource App.Muted}">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Margin" Value="8,5" />
+        </Style>
+
+        <!-- The permission menu, with the edge of the list of files: the toolkit's menu has a shadow only, which a dark page
+             swallows, and its template draws no border. -->
+        <Style x:Key="ModeMenu" TargetType="ContextMenu" BasedOn="{StaticResource {x:Type ContextMenu}}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ContextMenu">
+                        <Border CornerRadius="10" BorderThickness="1" Padding="0,10" Margin="0,4" Background="{DynamicResource App.Brush.Surface}" BorderBrush="{DynamicResource App.Brush.Muted}">
+                            <ScrollViewer Focusable="False" VerticalScrollBarVisibility="Auto">
+                                <ItemsPresenter KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.DirectionalNavigation="Cycle" />
+                            </ScrollViewer>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- One entry of the permission menu (chat-mode-menu): the check, the name, the key that picks it, and its detail. -->
+        <Style x:Key="ModeChoice" TargetType="MenuItem">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <!-- The toolkit's entry has room for one line. -->
+                    <ControlTemplate TargetType="MenuItem">
+                        <Border x:Name="Row" Padding="16,6" Background="Transparent">
+                            <ContentPresenter ContentSource="Header" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="Row" Property="Background" Value="{DynamicResource App.Brush.Sunken}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="HeaderTemplate">
+                <Setter.Value>
+                    <DataTemplate>
+                        <DockPanel Width="280">
+                            <materialDesign:PackIcon x:Name="Check" DockPanel.Dock="Left" Kind="Check" Width="16" Height="16" Margin="0,2,8,0" VerticalAlignment="Top" Visibility="Hidden" />
+                            <TextBlock DockPanel.Dock="Right" Margin="8,2,0,0" FontFamily="{StaticResource App.Font.Mono}" FontSize="12" Foreground="{DynamicResource App.Brush.Muted}"
+                                       Text="{Binding Tag, RelativeSource={RelativeSource AncestorType=MenuItem}}" />
+                            <StackPanel>
+                                <TextBlock FontSize="14" FontWeight="Bold" Text="{Binding Text}" />
+                                <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Text="{Binding Detail}" />
+                            </StackPanel>
+                        </DockPanel>
+                        <DataTemplate.Triggers>
+                            <DataTrigger Binding="{Binding IsChecked, RelativeSource={RelativeSource AncestorType=MenuItem}}" Value="True">
+                                <Setter TargetName="Check" Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                        </DataTemplate.Triggers>
+                    </DataTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <Border x:Name="Edge">
+        <GroupBox x:Name="Panel" Style="{StaticResource AutomationGroup}" AutomationProperties.Name="{Binding LabelText}">
+            <StackPanel>
+                <TextBlock FontSize="13" Margin="0,0,0,6" TextWrapping="Wrap" Foreground="{DynamicResource App.Brush.AttentionSmallText}" Text="{Binding Warning}"
+                           Visibility="{Binding Warning, Converter={StaticResource PresenceToVisibilityConverter}}" AutomationProperties.AutomationId="chat-warning" />
+
+                <!-- Before a second agent starts: the focus is on 取消, Esc cancels. -->
+                <GroupBox x:Name="Confirm" Style="{StaticResource AutomationGroup}" Margin="0,0,0,6" KeyDown="OnConfirmKeyDown" IsVisibleChanged="OnConfirmVisibleChanged"
+                          Visibility="{Binding Question, Converter={StaticResource PresenceToVisibilityConverter}}"
+                          AutomationProperties.AutomationId="chat-confirm" AutomationProperties.Name="{Binding Question}">
+                    <Border CornerRadius="10" BorderThickness="1" Padding="10,8" BorderBrush="{DynamicResource App.Brush.Attention}" Background="{DynamicResource App.Brush.AttentionBackground}">
+                        <StackPanel>
+                            <TextBlock FontSize="14" TextWrapping="Wrap" Text="{Binding Question}" />
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
+                                <Button Style="{StaticResource SmallButton}" Content="{Binding ConfirmText}" Command="{Binding ConfirmCommand}" Click="OnGoBackToText"
+                                        AutomationProperties.AutomationId="chat-confirm-yes" />
+                                <Button x:Name="ConfirmNo" Style="{StaticResource MaterialDesignRaisedButton}" Height="32" Padding="12,0" FontSize="13" Margin="6,0,0,0"
+                                        Content="{Binding CancelText}" Command="{Binding CancelQuestionCommand}" Click="OnGoBackToText"
+                                        AutomationProperties.AutomationId="chat-confirm-no" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </GroupBox>
+
+                <GroupBox Style="{StaticResource AutomationGroup}" Margin="0,0,0,6" Visibility="{Binding Mode.Error, FallbackValue=Collapsed, Converter={StaticResource PresenceToVisibilityConverter}}"
+                          AutomationProperties.AutomationId="chat-mode-error" AutomationProperties.Name="{Binding Mode.Error}">
+                    <Border CornerRadius="8" BorderThickness="1" Padding="10,4,6,4" BorderBrush="{DynamicResource App.Brush.Error}" Background="{DynamicResource App.Brush.ErrorBackground}">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource SmallButton}" Margin="8,0,0,0" Content="{Binding Mode.RetryText}" Command="{Binding RetryModeCommand}"
+                                    Click="OnGoBackToText" AutomationProperties.AutomationId="chat-mode-retry" />
+                            <TextBlock FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center" views:LiveText.Text="{Binding Mode.Error}" AutomationProperties.LiveSetting="Assertive" />
+                        </DockPanel>
+                    </Border>
+                </GroupBox>
+
+                <Border x:Name="Card" CornerRadius="12" SizeChanged="OnCardSizeChanged">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Background" Value="{DynamicResource App.Brush.Surface}" />
+                            <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Muted}" />
+                            <Setter Property="BorderThickness" Value="1" />
+                            <Setter Property="Padding" Value="{Binding CardPadding, ElementName=Root}" />
+                            <Style.Triggers>
+                                <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                    <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Ink}" />
+                                    <!-- The thicker line takes its room from the padding, so nothing moves. -->
+                                    <Setter Property="BorderThickness" Value="2" />
+                                    <Setter Property="Padding" Value="{Binding FocusedCardPadding, ElementName=Root}" />
+                                </Trigger>
+                                <!-- Not while a message is on its way: a start locks the box for a moment only. -->
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding IsEnabled}" Value="False" />
+                                        <Condition Binding="{Binding IsSending}" Value="False" />
+                                    </MultiDataTrigger.Conditions>
+                                    <Setter Property="Background" Value="{DynamicResource App.Brush.Sunken}" />
+                                </MultiDataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,6" Visibility="{Binding CountText, Converter={StaticResource PresenceToVisibilityConverter}}">
+                            <Button DockPanel.Dock="Right" Style="{StaticResource TextButton}" Content="{Binding RemoveAllText}" Command="{Binding RemoveAllCommand}" Click="OnGoBackToText"
+                                    AutomationProperties.AutomationId="AttachmentRemoveAllButton" />
+                            <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Text="{Binding CountText}" AutomationProperties.AutomationId="AttachmentCountText" />
+                        </DockPanel>
+
+                        <!-- One stop of the Tab key; the arrows move from card to card. A little more than two rows show. -->
+                        <ListBox x:Name="Cards" MaxHeight="128" Margin="0,0,0,2" Padding="0" BorderThickness="0" Background="Transparent" ItemsSource="{Binding Attachments}"
+                                 ItemContainerStyle="{StaticResource AttachmentItem}" AlternationCount="1000" KeyboardNavigation.TabNavigation="Once"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="False" PreviewKeyDown="OnCardKeyDown"
+                                 Visibility="{Binding ListName, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                 AutomationProperties.AutomationId="AttachmentList" AutomationProperties.Name="{Binding ListName}">
+                            <ListBox.Template>
+                                <ControlTemplate TargetType="ListBox">
+                                    <ScrollViewer Focusable="False" VerticalScrollBarVisibility="Auto">
+                                        <ItemsPresenter />
+                                    </ScrollViewer>
+                                </ControlTemplate>
+                            </ListBox.Template>
+                            <ListBox.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel />
+                                </ItemsPanelTemplate>
+                            </ListBox.ItemsPanel>
+                        </ListBox>
+
+                        <!-- Where the attachment would be: why it is not there, or which one is gone. -->
+                        <DockPanel Margin="0,0,0,6" Visibility="{Binding AttachmentError, Converter={StaticResource PresenceToVisibilityConverter}}">
+                            <Button DockPanel.Dock="Right" Style="{StaticResource SmallButton}" Margin="8,0,0,0" Content="{Binding RemoveMissingText}" Command="{Binding RemoveMissingAndSendCommand}"
+                                    Click="OnGoBackToText" Visibility="{Binding HasMissing, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                    AutomationProperties.AutomationId="AttachmentRemoveMissingButton" />
+                            <TextBlock FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource App.Brush.Error}" views:LiveText.Text="{Binding AttachmentError}"
+                                       AutomationProperties.LiveSetting="Assertive" AutomationProperties.AutomationId="AttachmentError" />
+                        </DockPanel>
+                        <DockPanel Margin="0,0,0,6" Visibility="{Binding MentionError, Converter={StaticResource PresenceToVisibilityConverter}}">
+                            <Button DockPanel.Dock="Right" Style="{StaticResource SmallButton}" Margin="8,0,0,0" Content="{Binding SendAnywayText}" Command="{Binding SendAnywayCommand}"
+                                    Click="OnGoBackToText" AutomationProperties.AutomationId="MentionSendAnywayButton" />
+                            <TextBlock FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource App.Brush.Error}" views:LiveText.Text="{Binding MentionError}"
+                                       AutomationProperties.LiveSetting="Assertive" AutomationProperties.AutomationId="MentionError" />
+                        </DockPanel>
+                        <TextBlock FontSize="13" Margin="0,0,0,6" TextWrapping="Wrap" Foreground="{DynamicResource App.Brush.Error}" Visibility="Collapsed"
+                                   views:LiveText.Text="{Binding SendError}" AutomationProperties.LiveSetting="Assertive" AutomationProperties.AutomationId="MessageSendError" />
+
+                        <!-- Enter is a new line, Ctrl+Enter sends. -->
+                        <Grid>
+                            <TextBox x:Name="Input" Style="{StaticResource MaterialDesignTextBox}" Padding="2,0" BorderThickness="0" VerticalContentAlignment="Top" TextAlignment="Left"
+                                     TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" materialDesign:TextFieldAssist.DecorationVisibility="Collapsed"
+                                     IsEnabled="{Binding IsEnabled}" Text="{Binding Text, Mode=TwoWay, UpdateSourceTrigger=Explicit}"
+                                     TextChanged="OnTextChanged" SelectionChanged="OnSelectionChanged" PreviewKeyDown="OnInputKeyDown" KeyDown="OnUnusedKey"
+                                     PreviewTextInput="OnTyped" GotKeyboardFocus="OnInputFocused" LostKeyboardFocus="OnInputLeft"
+                                     TextCompositionManager.PreviewTextInputStart="OnComposing" TextCompositionManager.PreviewTextInputUpdate="OnComposing">
+                                <TextBox.InputBindings>
+                                    <KeyBinding Key="Enter" Modifiers="Control" Command="{Binding SendCommand}" />
+                                </TextBox.InputBindings>
+                            </TextBox>
+                            <!-- The toolkit draws the hint of a box of several lines in its middle, away from the caret. -->
+                            <TextBlock Margin="4,0" TextWrapping="Wrap" IsHitTestVisible="False" FontSize="{Binding FontSize, ElementName=Input}" Text="{Binding Placeholder}">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource App.Muted}">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Text, ElementName=Input}" Value="">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Grid>
+
+                        <DockPanel Margin="0,8,0,0">
+                            <!-- In the order of the Tab key: the button that sends comes last. -->
+                            <Button x:Name="ModeButton" DockPanel.Dock="Left" Style="{StaticResource MaterialDesignOutlinedButton}" Height="32" Padding="10,0" FontSize="13" Margin="0,0,8,0"
+                                    materialDesign:ButtonAssist.CornerRadius="16" BorderBrush="{DynamicResource App.Brush.Line}" Foreground="{DynamicResource App.Brush.Ink}"
+                                    Visibility="{Binding Mode, Converter={StaticResource PresenceToVisibilityConverter}}" Click="OnModeClick" PreviewKeyDown="OnModeKeyDown"
+                                    AutomationProperties.AutomationId="chat-mode">
+                                <AutomationProperties.Name>
+                                    <MultiBinding StringFormat="{}{0} {1}">
+                                        <Binding Path="Mode.Label" />
+                                        <Binding Path="Mode.Text" />
+                                    </MultiBinding>
+                                </AutomationProperties.Name>
+                                <Grid>
+                                    <StackPanel Orientation="Horizontal">
+                                        <StackPanel.Style>
+                                            <Style TargetType="StackPanel">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Mode.IsSwitching}" Value="True">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </StackPanel.Style>
+                                        <TextBlock Foreground="{DynamicResource App.Brush.Muted}" Margin="0,0,6,0" Text="{Binding Mode.Label}" />
+                                        <TextBlock FontWeight="Bold" Text="{Binding Mode.Text}" />
+                                        <materialDesign:PackIcon Kind="ChevronDown" Width="16" Height="16" Margin="4,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource App.Brush.Muted}" />
+                                    </StackPanel>
+                                    <!-- Looks disabled but is not: that would take the focus away. -->
+                                    <TextBlock FontWeight="Bold" Opacity="0.55" Text="{Binding Mode.Text, StringFormat='◌ {0}'}">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Mode.IsSwitching}" Value="True">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Grid>
+                            </Button>
+                            <ContentPresenter x:Name="RowHost" DockPanel.Dock="Left" Content="{Binding RowContent, ElementName=Root}" />
+                            <Button x:Name="Send" DockPanel.Dock="Right" Style="{StaticResource MaterialDesignRaisedButton}" Height="32" Padding="16,0" Margin="12,0,0,0"
+                                    Content="{Binding ButtonText}" Command="{Binding SendCommand}" Click="OnSendClick" />
+                            <!-- It goes with the turn, and the focus goes back to the text. -->
+                            <Button DockPanel.Dock="Right" Style="{StaticResource MaterialDesignOutlinedButton}" Height="32" Padding="14,0" Margin="12,0,0,0" FontSize="14"
+                                    Content="{Binding StopText}" Command="{Binding StopCommand}" Click="OnGoBackToText"
+                                    Visibility="{Binding CanStop, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                    AutomationProperties.AutomationId="chat-stop" AutomationProperties.Name="{Binding StopText}" />
+                            <TextBlock x:Name="HintLine" Style="{StaticResource App.Muted}" FontSize="12" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                       Text="{Binding Hint}" ToolTip="{Binding Hint}" AutomationProperties.AutomationId="ChatMessageHint" />
+                        </DockPanel>
+
+                        <!-- Said to a screen reader only; the focus stays in the text. -->
+                        <TextBlock Width="0" Height="0" AutomationProperties.Name="{Binding Announcement}" views:ManualCheckBehavior.Announces="{Binding Announcement}"
+                                   AutomationProperties.LiveSetting="Polite" />
+                        <TextBlock Width="0" Height="0" AutomationProperties.Name="{Binding Mention.SpokenText}" views:ManualCheckBehavior.Announces="{Binding Mention.SpokenText}"
+                                   AutomationProperties.LiveSetting="Assertive" />
+                    </StackPanel>
+                </Border>
+
+                <!-- The list of files; the focus stays in the text. -->
+                <Popup x:Name="MentionPopup" PlacementTarget="{Binding ElementName=Card}" StaysOpen="True" AllowsTransparency="True"
+                       Width="{Binding ActualWidth, ElementName=Card}" MaxWidth="600">
+                    <GroupBox Style="{StaticResource AutomationGroup}" DataContext="{Binding Mention}" FontFamily="{StaticResource App.Font}" Foreground="{DynamicResource App.Brush.Ink}"
+                              AutomationProperties.AutomationId="MentionPopup" AutomationProperties.Name="{Binding DataContext.MentionListName, ElementName=Root}">
+                        <Border CornerRadius="10" BorderThickness="1" Padding="4" Margin="0,4" Background="{DynamicResource App.Brush.Surface}" BorderBrush="{DynamicResource App.Brush.Muted}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource MentionLine}" Text="{Binding TitleText}" Visibility="{Binding TitleText, Converter={StaticResource PresenceToVisibilityConverter}}" />
+                                <!-- Six rows show. -->
+                                <ListBox x:Name="Mentions" MaxHeight="258" Padding="0" BorderThickness="0" Background="Transparent" Focusable="False" ItemsSource="{Binding Rows}"
+                                         SelectedIndex="{Binding SelectedIndex, Mode=OneWay}" ItemContainerStyle="{StaticResource MentionItem}" SelectionChanged="OnMentionSelected"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                         Visibility="{Binding Rows.Count, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                         AutomationProperties.AutomationId="MentionList" AutomationProperties.Name="{Binding DataContext.MentionListName, ElementName=Root}">
+                                    <ListBox.Template>
+                                        <ControlTemplate TargetType="ListBox">
+                                            <ScrollViewer Focusable="False" VerticalScrollBarVisibility="Auto">
+                                                <ItemsPresenter />
+                                            </ScrollViewer>
+                                        </ControlTemplate>
+                                    </ListBox.Template>
+                                </ListBox>
+                                <TextBlock Style="{StaticResource MentionLine}" views:LiveText.Text="{Binding EmptyText}" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="MentionEmptyText" />
+                                <TextBlock Style="{StaticResource MentionLine}" views:LiveText.Text="{Binding LoadingText}" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="MentionLoadingText" />
+                                <TextBlock Style="{StaticResource MentionLine}" Foreground="{DynamicResource App.Brush.AttentionSmallText}" views:LiveText.Text="{Binding RepositoryErrorText}" Visibility="Collapsed"
+                                           AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="MentionRepoErrorText" />
+                                <Border BorderThickness="0,1,0,0" Margin="0,4,0,0" BorderBrush="{DynamicResource App.Brush.Line}" Visibility="{Binding KeysText, Converter={StaticResource PresenceToVisibilityConverter}}">
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Right" Style="{StaticResource MentionLine}" Text="{Binding CountText}" AutomationProperties.AutomationId="MentionCountText" />
+                                        <TextBlock Style="{StaticResource MentionLine}" Text="{Binding KeysText}" />
+                                    </DockPanel>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+                    </GroupBox>
+                </Popup>
+            </StackPanel>
+        </GroupBox>
+    </Border>
+</UserControl>

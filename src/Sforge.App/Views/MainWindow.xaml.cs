@@ -55,6 +55,18 @@ public partial class MainWindow : Window
         };
     }
 
+    // Esc comes here from wherever the focus is once nothing on its way took it (esc-anywhere decision). It is no key binding
+    // like the window's other keys: a binding takes its key also while there is nothing to do, and what WPF takes the browser
+    // does not hand to its page, which has an Esc of its own.
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e is { Handled: false, Key: Key.Escape, KeyboardDevice.Modifiers: ModifierKeys.None } && DataContext is AppWindowViewModel window)
+        {
+            e.Handled = window.LeaveAgent();
+        }
+    }
+
     /// <summary>
     /// Closing only hides the window to the tray (close-question-moves-to-exit); after 結束 it asks first while agents
     /// work (close-while-running), and the ViewModel ends the app afterwards.
@@ -88,12 +100,14 @@ public partial class MainWindow : Window
         {
             old.CloseConfirmed -= OnCloseConfirmed;
             old.ShowRequested -= OnShowRequested;
+            old.TitleFocusRequested -= OnTitleFocusRequested;
         }
 
         if (e.NewValue is AppWindowViewModel window)
         {
             window.CloseConfirmed += OnCloseConfirmed;
             window.ShowRequested += OnShowRequested;
+            window.TitleFocusRequested += OnTitleFocusRequested;
         }
     }
 
@@ -102,6 +116,8 @@ public partial class MainWindow : Window
 
     // 結束 asks while agents work: the question must be seen, also from the tray.
     private void OnShowRequested(object? sender, EventArgs e) => QuickNotes.QuickNoteWindows.ShowWindow(this);
+
+    private void OnTitleFocusRequested(object? sender, string? matter) => TitleFocus.Request(this, matter);
 
     // Window state is the View's business; the ViewModel only provides the button names.
     private void OnMinimizeClick(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
@@ -118,6 +134,15 @@ public partial class MainWindow : Window
             && ItemsControl.ItemsControlFromItemContainer(tab)?.DataContext is MainViewModel shell)
         {
             shell.ShowNavigationItemCommand.Execute(item);
+        }
+    }
+
+    // Undoes the dimming of the toolkit's template, which would take the count with it; the item template dims the rest.
+    private void OnRailItemLoaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is TabItem tab && tab.Template.FindName("contentPresenter", tab) is UIElement content)
+        {
+            content.Opacity = 1;
         }
     }
 

@@ -42,7 +42,7 @@ public sealed class LanguageRestartTests : IDisposable
             new AppSettings(@"C:\data", files),
             new FakeNotifications());
         return new AppWindowViewModel(
-            new MainViewModel(new FakeNavigationService(), localizer, new ChatPanelViewModel(_theme, localizer)),
+            new MainViewModel(new FakeNavigationService(), localizer),
             () => new StartViewModel(recent, sforge, new FakeFolderPicker(), files, localizer, @"C:\Users\dev"),
             folder => new EnvironmentCheckViewModel(folder, sforge, new FakeCommandRunner(), new FakeTerminalLauncher(), new FakeClipboard(), localizer),
             recent,

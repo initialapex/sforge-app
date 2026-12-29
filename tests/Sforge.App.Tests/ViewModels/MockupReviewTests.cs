@@ -129,7 +129,6 @@ public sealed class MockupReviewTests
         var page = _s.Page();
 
         Assert.Equal("等你審查 mockup v2", page.Banner!.Text);
-        Assert.Equal("另有 2 項待決定", page.Banner.OpenCountText);
     }
 
     [Fact]

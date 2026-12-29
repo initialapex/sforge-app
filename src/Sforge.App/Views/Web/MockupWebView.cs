@@ -33,6 +33,9 @@ public sealed class MockupWebView : ContentControl
     public MockupWebView()
     {
         Focusable = false;
+        // The composition control throws in its SizeChanged, which ends the app, when a side is less than one pixel. The
+        // content above the view can take all of a low window; the view is then cut to nothing, but keeps a size.
+        MinWidth = MinHeight = 2;
         Loaded += (_, _) => Show();
         Unloaded += OnUnloaded;
     }

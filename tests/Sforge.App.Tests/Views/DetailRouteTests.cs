@@ -1,0 +1,109 @@
+using System.Windows;
+using System.Windows.Input;
+using Sforge.App.Tests.Fakes;
+using Sforge.App.Views;
+using static Sforge.App.Tests.Fakes.OneListHarness;
+
+namespace Sforge.App.Tests.Views;
+
+/// <summary>The way through the detail page where the lists change behind it (next-order decision).</summary>
+[Collection(nameof(KeyboardFocusCollection))]
+public sealed class DetailRouteTests
+{
+    private const string NextButton = "WorkspacesNextWaiting";
+
+    private static void ThreeWait(PagesBench b)
+    {
+        b.H.Put(A, new Shop("a1"), new Shop("a2"), new Shop("a3"));
+        b.AskCommand(A, "a1", "p1");
+        b.AskCommand(A, "a2", "p2");
+        b.AskCommand(A, "a3", "p3");
+    }
+
+    [Fact]
+    public void AfterAnAnswer_NextIsTheRowThatStoodBelow() => PagesBench.Run(ThreeWait, b =>
+    {
+        b.Open("WorkspaceOpen-app-a2");
+
+        // Answered, the row goes below those that wait.
+        b.Click("DetailPermissionAllow-p2");
+
+        b.Next();
+        Assert.Equal("a3", b.H.Detail.WorkspaceId);
+    });
+
+    [Fact]
+    public void AStoppedAgent_IsNotNext() => PagesBench.Run(
+        b =>
+        {
+            b.H.Put(A, new Shop("a1"), new Shop("a2"));
+            b.AskCommand(A, "a1", "p1");
+            b.Stop(A, "a2");
+        },
+        b =>
+        {
+            b.Open("WorkspaceOpen-app-a1");
+
+            b.Next();
+            Assert.Equal("a1", b.H.Detail.WorkspaceId);
+        });
+
+    [Fact]
+    public void WhenTheLastOneGoes_TheFocusLeavesTheButton() => PagesBench.Run(ThreeWait, b =>
+    {
+        b.Withdraw("p1");
+        b.Withdraw("p2");
+        b.Focus(NextButton);
+
+        b.Withdraw("p3");
+
+        Assert.False(b.Shows(NextButton));
+        Assert.Equal("WorkspaceRepoToggle-app", ViewHost.Focused);
+    });
+
+    [Fact]
+    public void Next_AsksForTheFocusOnTheTitleOfWhatWaitsThere() => PagesBench.Run(ThreeWait, b =>
+    {
+        b.Open("WorkspaceOpen-app-a1");
+        List<string?> asked = [];
+        b.H.Window.TitleFocusRequested += (_, matter) => asked.Add(matter);
+
+        b.Next();
+
+        Assert.Equal("a2", b.H.Detail.WorkspaceId);
+        Assert.Equal([b.H.Detail.WaitCard.Item!.Matter], asked);
+    });
+
+    // What waits there has no card: the status above the content says it (StageFocusTests has the focus itself).
+    [Theory]
+    [InlineData("failed", false)]
+    [InlineData("failed", true)]
+    [InlineData("manual", false)]
+    [InlineData("manual", true)]
+    public void Next_WithoutACard_AsksForTheFocusOnTheStatus(string next, bool isDeferred) => PagesBench.Run(
+        b =>
+        {
+            if (isDeferred)
+            {
+                AppHub.Defer(b.Hub);
+            }
+
+            b.H.Put(A, new Shop("a1"), next == "manual" ? new Shop("a2", "verify") { ManualCases = 1 } : new Shop("a2"));
+            b.AskCommand(A, "a1", "p1");
+            if (next == "failed")
+            {
+                b.H.Fail(b.SessionOf(A, "a2"));
+            }
+        },
+        b =>
+        {
+            b.Open("WorkspaceOpen-app-a1");
+            string? asked = null;
+            b.H.Window.TitleFocusRequested += (_, matter) => asked = matter;
+
+            b.Next();
+
+            Assert.Equal("a2", b.H.Detail.WorkspaceId);
+            Assert.Equal("banner", asked);
+        });
+}

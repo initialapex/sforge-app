@@ -6,7 +6,10 @@ namespace Sforge.App.Core.Hub;
 /// <summary>Keeps the hub's workspace slice current from <c>sforge list --json</c> (refresh-trigger decision).</summary>
 public interface IWorkspaceSource
 {
-    /// <summary>Opens a repository with the exe its environment check used; the same repository again only refreshes.</summary>
+    /// <summary>
+    /// Opens a repository with the exe its environment check used; the same repository again only refreshes. An empty exe
+    /// is not known yet: the repository is open, and nothing is read until it is opened again with one.
+    /// </summary>
     Task OpenAsync(string repository, string exePath, CancellationToken cancellationToken = default);
 
     /// <summary>Runs the list again (window activated, refresh button); queued behind a run in progress.</summary>
@@ -127,7 +130,7 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
         workshop.StateUpdatedAt)
     {
         Sessions = workshop.Sessions is { } sessions
-            ? new(sessions.Where(s => s is not null).Select(s => new ListedSession(s.Id, ToActivity(s.State), s.UpdatedAt)))
+            ? new(sessions.Where(s => s is not null).Select(s => new ListedSession(s.Id, ToActivity(s.State), s.UpdatedAt) { Role = s.Role }))
             : null,
     };
 
@@ -210,6 +213,11 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
 
     private async Task RunOnceAsync(string repository, string exePath, bool quiet)
     {
+        if (exePath.Length == 0)
+        {
+            return;
+        }
+
         if (!quiet)
         {
             _hub.Apply(new ListStarted(_time.GetUtcNow()) { Repository = repository });

@@ -22,8 +22,6 @@ public sealed class PermissionBroker(string pipeName, IProcessRunner runner, Tim
 
     private const string NoTasksMessage = "This sforge-app cannot open tasks.";
 
-    private const string CouldNotCheck = "sforge guard could not check: ";
-
     // How long the broker waits, after it wrote the answer, for the tool to read it and hang up.
     private static readonly TimeSpan AnswerReadGrace = TimeSpan.FromSeconds(5);
 
@@ -207,6 +205,7 @@ public sealed class PermissionBroker(string pipeName, IProcessRunner runner, Tim
             {
                 // An AskUserQuestion prompt is answered, never allowed for the session (ask-no-permission).
                 SessionRule = AskUserQuestion.Read(request.ToolName, request.Input) is null ? SessionRules.For(request.ToolName, request.Input, risk) : null,
+                WorkingDirectory = session.WorkingDirectory,
             });
 
             if (await Task.WhenAny(waiting.Task, hungUp).ConfigureAwait(false) == hungUp && _waiting.TryRemove(requestId, out _))
@@ -258,7 +257,8 @@ public sealed class PermissionBroker(string pipeName, IProcessRunner runner, Tim
         }
     }
 
-    // guard judges command lines only: Bash and PowerShell carry one in input.command.
+    // guard judges command lines only: Bash and PowerShell carry one in input.command. Whatever else asks is Unchecked, so
+    // the card never looks like one that guard allowed (unchecked-tools).
     private async Task<(PermissionRisk Risk, IReadOnlyList<GuardFinding> Findings, string? Note)> JudgeAsync(
         PermissionWire.Request request, string workingDirectory, string sforgeExe, CancellationToken cancellationToken)
     {
@@ -267,7 +267,8 @@ public sealed class PermissionBroker(string pipeName, IProcessRunner runner, Tim
             || !request.Input.TryGetProperty("command", out var commandElement)
             || commandElement.ValueKind != JsonValueKind.String)
         {
-            return (PermissionRisk.Normal, [], null);
+            // A question is answered, not allowed: it has nothing to check.
+            return (AskUserQuestion.Read(request.ToolName, request.Input) is null ? PermissionRisk.Unchecked : PermissionRisk.Normal, [], null);
         }
 
         var cli = new SforgeCli(sforgeExe, runner, guardTimeout);
@@ -281,8 +282,9 @@ public sealed class PermissionBroker(string pipeName, IProcessRunner runner, Tim
             "ask" => (PermissionRisk.Risky, Findings(data!.Value), null),
             "allow" => (PermissionRisk.Normal, [], null),
 
-            // Without guard's verdict the safe default is the one that makes the developer read.
-            _ => (PermissionRisk.Risky, [], CouldNotCheck + run.Message),
+            // Without guard's verdict the safe default is the one that makes the developer read. The note is the error as it
+            // came; the interface says what it means in its own language.
+            _ => (PermissionRisk.Risky, [], run.Message),
         };
     }
 

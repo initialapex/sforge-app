@@ -73,11 +73,11 @@ public sealed class ChatPageViewModelTests : IDisposable
     [Fact]
     public void WithNothingSelected_ThePageShowsTheNewChatPrompt()
     {
-        Create();
+        var page = Create().Page!;
 
-        var header = Header;
-        Assert.Equal(("ChatRow-draft", true, true), (header.Conversation, header.Page?.IsNew, header.Composer?.IsEnabled));
-        Assert.Equal(("例如：工作區清單加上依類型篩選", "Ctrl+Enter 送出 · 在 repo 的主目錄執行"), (header.Composer?.Placeholder, header.Composer?.Hint));
+        Assert.Equal(("ChatRow-draft", true, true), (Header.Conversation, Header.Page?.IsNew, page.Box.IsEnabled));
+        Assert.True(page.IsNewChat);
+        Assert.Equal(("例如：工作區清單加上依類型篩選", "Ctrl+Enter 送出 · Ctrl+V 貼圖片、檔案 · @ 找檔案 · 在 repo 的主目錄執行"), (page.Box.Placeholder, page.Box.Hint));
     }
 
     [Fact]
@@ -85,17 +85,16 @@ public sealed class ChatPageViewModelTests : IDisposable
     {
         var chats = Create();
         chats.NewChatCommand.Execute(null);
-        Assert.Contains(new FocusMessage(ChatFocus.Composer), _web.Posted);
         _h.Conversations.NextChatIds.Enqueue(C1);
-        _web.Receive(new DraftMessage("look at X"));
+        chats.Page!.Box.Write("look at X");
         Assert.Equal("look at X", chats.DraftText);
 
-        _web.Receive(new SendMessage(null, "look at X\nmore", false, "ChatRow-draft"));
+        chats.Page.Box.Send("look at X\nmore");
         await Task.Yield();
         OpenChat(C1, "look at X\nmore", 0);
 
         Assert.Equal(["look at X\nmore"], _h.Conversations.StartedChats);
-        Assert.Contains(new SendResultMessage(null, true, "ChatRow-draft"), _web.Posted);
+        Assert.Empty(chats.Page.Box.Text);
         Assert.Equal((Key(C1), "look at X", false, true), (Header.Conversation, Header.Title, Header.Page?.IsNew, Header.Page?.IsChat));
         Assert.Contains(_web.Posted.OfType<EntryMessage>(), m => m.Entry.Text == "look at X\nmore");
     }
@@ -106,13 +105,13 @@ public sealed class ChatPageViewModelTests : IDisposable
         var chats = Create();
         Assert.Null(chats.Selected);
 
-        _web.Receive(new SendMessage(null, "first question", false, "ChatRow-draft"));
+        chats.Page!.Box.Send("first question");
 
         Assert.Equal(["first question"], _h.Conversations.StartedChats);
     }
 
     [Fact]
-    public void AChat_IsSentToAndStoppedByItsKey_NotByAnother()
+    public async Task AChat_IsSentToAndStoppedByItsKey_NotByAnother()
     {
         OpenChat(C1, "Fix login", 30);
         OpenChat(C2, "Review parser", 20);
@@ -121,13 +120,12 @@ public sealed class ChatPageViewModelTests : IDisposable
 
         Assert.Equal((Key(C1), "Fix login", (string?)null, true, true), (Header.Conversation, Header.Title, Header.WorkspaceId, Header.CanStop, Header.Page?.IsChat));
 
-        _web.Receive(new SendMessage(null, "more", false, Key(C1)));
-        _web.Receive(new SendMessage(null, "wrong", false, Key(C2)));
+        chats.Page!.Box.Send("more");
+        Assert.False((await chats.Page.SendAsync(Key(C2), "wrong", isConfirmed: false)).IsSent);
         _web.Receive(new StopTurnMessage(null, Key(C1)));
         _web.Receive(new StopTurnMessage(null, Key(C2)));
 
         Assert.Equal([(C1, "more")], _h.Conversations.SentToSessions);
-        Assert.Contains(new SendResultMessage(null, false, Key(C2)), _web.Posted);
         Assert.Equal([C1], _h.Conversations.StoppedSessions);
     }
 
@@ -197,7 +195,7 @@ public sealed class ChatPageViewModelTests : IDisposable
         var chats = Create();
         chats.Selected = Row(chats, C1);
 
-        Assert.Equal((true, (ComposerView?)null, "readonly"), (Header.Page?.IsReadOnly, Header.Composer, Header.StateKey));
+        Assert.Equal((true, false, "readonly"), (Header.Page?.IsReadOnly, chats.Page!.HasBox, Header.StateKey));
 
         _web.Receive(new NewChatMessage());
 
@@ -216,7 +214,7 @@ public sealed class ChatPageViewModelTests : IDisposable
         Assert.Equal(("ChatRow-ws-" + A, A, false, (OpenedWorkspaceView?)null), (Header.Conversation, Header.WorkspaceId, Header.Page?.IsChat, Header.Page?.Workspace));
 
         _web.Receive(new StopTurnMessage(A, "ChatRow-ws-" + A));
-        _web.Receive(new SendMessage(A, "go on", false, "ChatRow-ws-" + A));
+        chats.Page!.Box.Send("go on");
 
         Assert.Equal([A], _h.Conversations.Stopped);
         Assert.Equal([(A, "go on")], _h.Conversations.Sent);

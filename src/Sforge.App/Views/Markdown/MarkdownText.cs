@@ -45,7 +45,7 @@ public static class MarkdownText
         element.SetValue(TextProperty, value);
     }
 
-    private static MarkdownRenderer Renderer => _renderer ??= new MarkdownRenderer(Links ?? NoLinks.Instance);
+    internal static MarkdownRenderer Renderer => _renderer ??= new MarkdownRenderer(Links ?? NoLinks.Instance);
 
     private static void OnTextChanged(DependencyObject element, DependencyPropertyChangedEventArgs e)
     {

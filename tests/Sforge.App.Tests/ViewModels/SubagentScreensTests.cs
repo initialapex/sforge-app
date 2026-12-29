@@ -57,9 +57,9 @@ public sealed class SubagentScreensTests : IDisposable
         _h.Panel.Show(A);
 
         Assert.Equal("執行中", _h.Header.StateText);
-        Assert.True(_h.Header.Composer!.IsEnabled);
-        Assert.Equal("給 lead 的訊息", _h.Header.Composer.Placeholder);
-        Assert.Equal("送出", _h.Header.Composer.ButtonText);
+        Assert.True(_h.Panel.Box.IsEnabled);
+        Assert.Equal("給 lead 的訊息", _h.Panel.Box.Placeholder);
+        Assert.Equal("送出", _h.Panel.Box.ButtonText);
         Assert.False(_h.Header.CanStop);
     }
 
@@ -73,7 +73,7 @@ public sealed class SubagentScreensTests : IDisposable
         var sforge = new FakeSforgeService();
         var recent = new RecentFolders(@"C:\data", files);
         var window = new AppWindowViewModel(
-            new MainViewModel(new FakeNavigationService(), localizer, new ChatPanelViewModel(_theme, localizer)),
+            new MainViewModel(new FakeNavigationService(), localizer),
             () => new StartViewModel(recent, sforge, new FakeFolderPicker(), files, localizer, @"C:\Users\dev"),
             folder => new EnvironmentCheckViewModel(folder, sforge, new FakeCommandRunner(), new FakeTerminalLauncher(), new FakeClipboard(), localizer),
             recent,

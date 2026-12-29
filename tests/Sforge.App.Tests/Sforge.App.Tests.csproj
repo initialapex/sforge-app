@@ -20,6 +20,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\Sforge.App.Core.Tests\Fakes\AgentTalk.cs" Link="Fakes\AgentTalk.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\Sforge.App\Sforge.App.csproj" />
   </ItemGroup>
 

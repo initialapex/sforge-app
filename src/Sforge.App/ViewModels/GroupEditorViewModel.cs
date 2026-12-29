@@ -66,6 +66,11 @@ public sealed partial class GroupEditorViewModel : ObservableObject
     /// <summary>True once the group was deleted here.</summary>
     public bool IsDeleted { get; private set; }
 
+    /// <summary>True while the page holds something that leaving it would lose.</summary>
+    public bool HasChanges => Name != (_group?.Name ?? string.Empty)
+        || AgentsRead != (_group?.AgentsRead ?? true)
+        || !_folders.SequenceEqual(_group?.Folders ?? [], StringComparer.Ordinal);
+
     /// <summary>The group's repositories in order.</summary>
     public ObservableCollection<GroupRepositoryItem> Repositories { get; } = [];
 

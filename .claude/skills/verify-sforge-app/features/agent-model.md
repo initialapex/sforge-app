@@ -35,7 +35,7 @@ resumed conversations. The resumed conversation then reports that model, and kee
   AgentModelSessionsTests, NoteSorterModelTests, ModelMenuTests).
 
 ### agent-model.live  [agent]
-- Preconditions: the Release build launched as [chat-panel.md](chat-panel.md) says, with a fresh data folder and
+- Preconditions: the Release build launched as [conversation.md](conversation.md) says, with a fresh data folder and
   `--claude-args '--setting-sources project --strict-mcp-config --plugin-dir <the sforge plugin folder>'` (no `--model`).
 - Steps:
   1. Pick `ModelMenuHaiku`, start chat A -> its claude's command line has `--model haiku`; its init event reports a haiku.

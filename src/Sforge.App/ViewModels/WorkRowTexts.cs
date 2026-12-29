@@ -9,28 +9,98 @@ namespace Sforge.App.ViewModels;
 /// <summary>What a row of the work list says and where it opens, in the same words on every page that lists the rows.</summary>
 internal static class WorkRowTexts
 {
-    /// <summary>waiting, failed, close, running, or idle: the color of the row and its dot.</summary>
+    /// <summary>waiting, failed, close, paused, running, or idle: the color of the row and its dot.</summary>
     public static string StateKey(WorkRow row) =>
         row.Activity == SessionActivity.Failed ? "failed"
         : row.Section == InboxSectionKey.Close ? "close"
         : row.IsWaiting ? "waiting"
+        : row.Pause is not null ? "paused"
         : WorkspacesViewModel.StateKey(row.Activity);
 
     public static string State(Localizer localizer, WorkRow row) => localizer.Get("workspaces.state." + StateKey(row));
 
-    /// <summary>The most urgent matter; null when nothing waits.</summary>
+    /// <summary>
+    /// The most urgent matter, or that the agent stopped; null when neither is, except of a new task that is not at work: it
+    /// has no workspace.
+    /// </summary>
     public static string? Reason(Localizer localizer, WorkRow row) => row switch
     {
+        { Kind: WorkRowKind.NewTask, Pause: not null } => localizer.Get("workspaces.pending.paused"),
+        { Pause: not null } => localizer.Get("wsSummary.now.stopped"),
+        { Kind: WorkRowKind.NewTask, IsWaiting: false, Activity: not SessionActivity.Working } => localizer.Get("workspaces.pending.noWorkspace"),
         { IsWaiting: false } => null,
         { Kind: WorkRowKind.NewTask, Item: FailedSessionItem failed } => localizer.Format("workspaces.pending.failed", WorkspacesViewModel.Reason(localizer, failed.Session)),
         { Item: { } item } => Reason(localizer, item),
-        { Kind: WorkRowKind.NewTask } => localizer.Get("workspaces.pending.noWorkspace"),
-        { Section: InboxSectionKey.Verify, Attention: { } attention } => localizer.Format("overview.verify", attention.ManualCases),
+        { Section: InboxSectionKey.Verify, Attention.Rule: AttentionRule.ChecksUndelivered } => localizer.Get("wsSummary.now.undelivered"),
+        { Section: InboxSectionKey.Verify, Attention: { } attention } => localizer.Format("row.verify", attention.ManualCases),
+        { Attention: { Rule: AttentionRule.PrOpen, PullRequest: { } card } } => PrOpen(localizer, card),
         _ => localizer.Get("wsSummary.now.visitorWaiting"),
     };
 
-    /// <summary>"另有 …": what else waits in the row, one short text per kind; null when nothing does.</summary>
+    /// <summary>"PR #62 已開好，還沒合併": all that the app knows of a PR or MR without asking the platform (pr-mergeable decision).</summary>
+    public static string PrOpen(Localizer localizer, PrCard card) => localizer.Format("wsSummary.now.prOpen", card.Name ?? string.Empty);
+
+    /// <summary>
+    /// What a Windows notice says of a matter of the row (notice-on-new-wait decision): the question itself, only the tool's
+    /// name of a permission prompt, and the row's own words for everything else.
+    /// </summary>
+    /// <param name="told">The keys of the matters that the notice is about.</param>
+    public static string Notice(Localizer localizer, WorkRow row, WaitingMatter matter, IReadOnlySet<string> told)
+    {
+        switch (matter.Item)
+        {
+            case PermissionItem { Permission.Ask.Questions: { Count: > 0 } questions }:
+                return questions.Count == 1 ? questions[0].Question : localizer.Format("notice.questions", questions[0].Question, questions.Count);
+            case PermissionItem permission:
+                return localizer.Format("row.permission", permission.Permission.Ask.ToolName);
+            case DecisionGroupItem group when group.Cards.Where(c => told.Contains(WaitingMatters.CardKey(group.Workspace.Id, c))).ToList() is [{ Question: { Length: > 0 } question }]:
+                return question;
+            default:
+                return Reason(localizer, row with { Item = matter.Item }) ?? string.Empty;
+        }
+    }
+
+    /// <summary>
+    /// 已等 … since the row began to wait (waiting-order decision); null when nobody knows since when (unknown-start decision).
+    /// </summary>
+    public static string? Waited(Localizer localizer, TimeProvider time, DateTimeOffset? since)
+    {
+        if (since is not { } at)
+        {
+            return null;
+        }
+
+        var age = time.GetUtcNow() - at;
+        return age < TimeSpan.FromMinutes(1) ? localizer.Get("time.waiting.justNow")
+            : age < TimeSpan.FromHours(1) ? localizer.Format("time.waiting.minutes", (int)age.TotalMinutes)
+            : age < TimeSpan.FromDays(1) ? localizer.Format("time.waiting.hours", (int)age.TotalHours)
+            : localizer.Format("time.waiting.days", (int)age.TotalDays);
+    }
+
+    /// <summary>"12 分": how long the row waits, as short as the list needs it; null when nobody knows since when.</summary>
+    public static string? WaitedShort(Localizer localizer, TimeProvider time, DateTimeOffset? since)
+    {
+        if (since is not { } at)
+        {
+            return null;
+        }
+
+        var age = time.GetUtcNow() - at;
+        return age < TimeSpan.FromMinutes(1) ? localizer.Get("time.justNow")
+            : age < TimeSpan.FromHours(1) ? localizer.Format("time.short.minutes", (int)age.TotalMinutes)
+            : age < TimeSpan.FromDays(1) ? localizer.Format("time.short.hours", (int)age.TotalHours)
+            : localizer.Format("time.short.days", (int)age.TotalDays);
+    }
+
+    /// <summary>What stands beside the reason: what else waits, and that the agent did not take the answers; null without either.</summary>
     public static string? Others(Localizer localizer, WorkRow row)
+    {
+        var notTaken = row is { IsWaiting: true, Attention.NotTaken.Count: > 0 } ? localizer.Get("wsSummary.now.notTaken") : null;
+        return AlsoWaits(localizer, row) is not { } others ? notTaken : notTaken is null ? others : others + " · " + notTaken;
+    }
+
+    // "另有 …", one short text per kind.
+    private static string? AlsoWaits(Localizer localizer, WorkRow row)
     {
         if (row.Others.Count == 0)
         {
@@ -71,7 +141,7 @@ internal static class WorkRowTexts
             }
         }
 
-        return localizer.Format("overview.others", string.Join(localizer.Get("inbox.verify.separator"), texts));
+        return localizer.Format("row.others", string.Join(localizer.Get("inbox.verify.separator"), texts));
     }
 
     /// <summary>The tab of the detail page where the row's most urgent matter is handled (row-target).</summary>
@@ -84,27 +154,18 @@ internal static class WorkRowTexts
     };
 
     /// <summary>What a click on the row opens (row-target); a row that waits for nothing opens its page as the list does.</summary>
-    public static OverviewTarget Target(string repository, WorkRow row) =>
+    public static OpenTarget Target(string repository, WorkRow row) =>
         row.SessionId is { } session ? new ChatTarget(repository, session)
         : row.IsWaiting ? new DetailTarget(repository, row.WorkspaceId!, Tab(row))
         : new WorkspaceTarget(repository, row.WorkspaceId!);
 
-    /// <summary>When the most urgent matter began to wait; null when it does not say.</summary>
-    public static DateTimeOffset? Since(WorkRow row) => row.Item switch
-    {
-        PermissionItem permission => permission.Permission.At,
-        FailedSessionItem failed => failed.Session.At,
-        TerminalWaitItem terminal => terminal.At,
-        ReviewStopItem stop => ReviewStopTexts.RequestedAt(stop.Stop),
-        _ => null,
-    };
-
-    /// <summary>The first PR / MR card that waits in the row; null when none does.</summary>
+    /// <summary>The PR / MR card that waits in the row, or the PR / MR that waits to be merged; null without either.</summary>
     public static PrCard? PrCardOf(WorkRow row) =>
         (row.Item is null ? row.Others : row.Others.Prepend(row.Item))
             .OfType<PermissionItem>()
             .Select(i => i.Permission.Ask.Questions is { } questions ? PrCard.Read(questions) : null)
-            .FirstOrDefault(c => c?.Url is not null);
+            .FirstOrDefault(c => c?.Url is not null)
+        ?? (row.Attention is { Rule: AttentionRule.PrOpen, PullRequest: { } open } ? open : null);
 
     /// <summary>The questions' headers joined with 、, at most three, then 等 (ask-mockup).</summary>
     public static string Headers(Localizer localizer, IReadOnlyList<AskQuestion> questions)
@@ -117,13 +178,13 @@ internal static class WorkRowTexts
     private static string Reason(Localizer localizer, InboxItem item) => item switch
     {
         PermissionItem { Permission.Ask.Questions: { } questions } => localizer.Format("wsSummary.now.question", questions.Count, Headers(localizer, questions)),
-        PermissionItem permission => localizer.Format("overview.permission", Command(localizer, permission.Permission.Ask)),
-        FailedSessionItem failed => localizer.Format("overview.runFailed", failed.Session.ExitCode ?? 0),
+        PermissionItem permission => localizer.Format("row.permission", Command(localizer, permission.Permission.Ask)),
+        FailedSessionItem failed => localizer.Format("row.runFailed", failed.Session.ExitCode ?? 0),
         TerminalWaitItem => localizer.Get("inbox.terminal.title"),
         ReviewStopItem stop => ReviewStopTexts.Sentence(localizer, stop.Stop, stop.LowConfidenceCount),
         DecisionGroupItem group => localizer.Format("inbox.decide.count", group.Cards.Count),
-        VerifyItem verify => localizer.Format("overview.verify", verify.ManualCaseIds.Count),
-        CloseItem close => localizer.Format("overview.merged", close.BaseBranch ?? localizer.Get("inbox.close.baseUnknown")),
+        VerifyItem verify => localizer.Format("row.verify", verify.ManualCaseIds.Count),
+        CloseItem close => localizer.Format("row.merged", close.BaseBranch ?? localizer.Get("inbox.close.baseUnknown")),
         _ => throw new ArgumentException($"The work list does not know the item {item.GetType().Name}.", nameof(item)),
     };
 

@@ -43,6 +43,14 @@ public sealed class TrayIconTests
         AssertBrandTile(Sizes.First(s => s >= small), tray.Icon);
     });
 
+    [Fact]
+    [Trait("AC", "waiting-notice.live-two-folders")]
+    public void EachDataFolder_HasAnIconOfItsOwn()
+    {
+        Assert.Equal(TrayIcon.IdOf(@"C:\one"), TrayIcon.IdOf(@"c:\ONE"));
+        Assert.NotEqual(TrayIcon.IdOf(@"C:\one"), TrayIcon.IdOf(@"C:\two"));
+    }
+
     private static void AssertBrandTile(int side, Icon actual)
     {
         using var stream = Application.GetResourceStream(new Uri(IconFile)).Stream;

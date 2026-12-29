@@ -2,38 +2,41 @@ using Sforge.App.Core.Bridge;
 
 namespace Sforge.App.Services;
 
-/// <summary>The chat panel as other screens use it (panel-scope and entry-points decisions).</summary>
+/// <summary>The chat beside the workspace list, as other screens open it (chat-place, entry-points decisions).</summary>
 public interface IChatPanel
 {
-    /// <summary>Shows the workspace's conversation without expanding a collapsed panel (its detail page opened).</summary>
-    void Follow(string workspaceId);
-
-    /// <summary>Expands the panel and shows the workspace's conversation, at <paramref name="focus"/>.</summary>
+    /// <summary>Shows the workspace's conversation beside the list, on the workspaces page, at <paramref name="focus"/>.</summary>
     void Show(string workspaceId, ChatFocus focus = ChatFocus.None);
 
     /// <summary>
-    /// Expands the panel at the workspace's own conversation, where its lead starts (啟動 lead), also while another chat
-    /// of the app is there, which <see cref="Show"/> would open.
+    /// Shows the workspace's own conversation, where its lead starts (啟動 lead), also while another chat of the app is
+    /// there, which <see cref="Show"/> would open.
     /// </summary>
     void ShowToStart(string workspaceId) => Show(workspaceId);
 
     /// <summary>
-    /// True while the panel is expanded; 放大畫面 of the 草圖 tab folds it and unfolds it again. A panel that cannot fold
-    /// stays as it is.
+    /// Shows the session's conversation: a chat without a workspace yet; once it links, it goes on as its workspace's
+    /// conversation. Only <see cref="ChatFocus.Composer"/> takes the keyboard to the chat (after-start).
     /// </summary>
-    bool IsExpanded
+    void ShowSession(Guid sessionId, ChatFocus focus = ChatFocus.None)
     {
-        get => true;
-        set { }
     }
 
     /// <summary>
-    /// Expands the panel and shows the session's conversation without taking the focus (after-send): a chat without a
-    /// workspace yet; once it links, the panel goes on showing it as its workspace's conversation. A panel that shows
-    /// workspaces only does nothing.
+    /// Shows the read-only conversation of an agent of the workspace, or of the chat without one; without
+    /// <paramref name="agentId"/> the lead's again.
     /// </summary>
-    void ShowSession(Guid sessionId)
+    void ShowAgent(string? workspaceId, Guid? sessionId, string? agentId)
     {
+    }
+
+    /// <summary>The agent whose conversation is open in place of the lead's, by its id on the stage; null for the lead's.</summary>
+    string? AgentId => null;
+
+    event EventHandler? AgentChanged
+    {
+        add { }
+        remove { }
     }
 }
 

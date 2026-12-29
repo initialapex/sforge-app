@@ -153,21 +153,20 @@ public sealed class ChatPageMessagesTests
 
     [Fact]
     [Trait("AC", "chat.messages")]
-    public void PageMessages_HaveTheAgreedWireNames_AndBadOnesAreDropped()
+    public async Task PageMessages_HaveTheAgreedWireNames_AndBadOnesAreDropped()
     {
-        Assert.Equal(new SendMessage("w", "hi", true), BridgeSerializer.Parse("""{"type":"send","workspaceId":"w","text":"hi","confirmed":true}"""));
         Assert.Equal(new StopTurnMessage("w"), BridgeSerializer.Parse("""{"type":"stop","workspaceId":"w"}"""));
         Assert.Equal(new AnswerMessage("p", false, "no"), BridgeSerializer.Parse("""{"type":"answer","requestId":"p","allow":false,"reason":"no"}"""));
         Assert.Equal(new OpenLinkMessage("https://x.y"), BridgeSerializer.Parse("""{"type":"open-link","url":"https://x.y"}"""));
-        Assert.Null(BridgeSerializer.Parse("""{"type":"send","workspaceId":"w"}"""));
+        Assert.Null(BridgeSerializer.Parse("""{"type":"open-link"}"""));
         Assert.Null(BridgeSerializer.Parse("""{"type":"no-such-message"}"""));
 
         // A message for a workspace that is not shown, or of a kind only the app sends, does nothing.
         using var h = ShowingA();
-        h.Page.Receive(new SendMessage(B, "not shown"));
+        await h.Panel.SendAsync(B, "not shown", isConfirmed: false);
         h.Page.Receive(new FocusMessage(ChatFocus.End));
         Assert.Empty(h.Conversations.Sent);
-        h.Page.Receive(new SendMessage(A, "shown"));
+        h.Panel.Box.Send("shown");
         Assert.Equal([(A, "shown")], h.Conversations.Sent);
     }
 
@@ -191,36 +190,31 @@ public sealed class ChatPageMessagesTests
 
     [Fact]
     [Trait("AC", "thread.subagent-detail")]
-    public void AgentEntry_ListsItsSteps_AboveItsOwnOutput()
+    public void AgentEntry_SaysHowTheAgentEnded_WithTheWayToItsConversation()
     {
         using var h = ShowingA();
-        AgentLaunched(h);
+        h.Chat(new ToolCalled(SA, "toolu_A", "Agent", Json("""{"description":"Child probe","subagent_type":"general-purpose","prompt":"Run echo x."}""")));
         h.Chat(new ToolCalled(SA, "toolu_B", "Bash", Json("""{"command":"echo x"}""")) { ParentToolUseId = "toolu_A" });
         h.Chat(new ToolResult(SA, "toolu_B", "x", false) { ParentToolUseId = "toolu_A" });
         h.Chat(new AssistantText(SA, "done") { ParentToolUseId = "toolu_A" });
+        h.Chat(new ToolResult(SA, "toolu_A", "done", false));
 
-        // Only the Agent entry's view is checked here; that the steps add no entries is thread.subagent-fold.
-        var agent = Assert.Single(LastSent(h), e => e.Text.StartsWith("Agent ", StringComparison.Ordinal));
-        Assert.Equal((EntryKind.Tool, "Agent Child probe", "完成", EntryTone.Good), (agent.Kind, agent.Text, agent.Result, agent.Tone));
-        var lines = agent.Detail!.Split('\n');
-        var bash = Array.IndexOf(lines, "Bash echo x · 完成");
-        var text = Array.IndexOf(lines, "done");
-        var output = Array.IndexOf(lines, "Async agent launched successfully.");
-        Assert.True(bash >= 0, $"No step line 'Bash echo x · 完成' in: {agent.Detail}");
-        Assert.True(text > bash, $"The text step 'done' does not follow the Bash step in: {agent.Detail}");
-        Assert.True(output > text, $"The call's own output does not follow the steps in: {agent.Detail}");
+        // What it did is in its own conversation (agent-chat.open), and not in this row.
+        var agent = Assert.Single(LastSent(h));
+        Assert.Equal((EntryKind.Tool, "general-purpose Child probe 結束：「done」", EntryTone.Good), (agent.Kind, agent.Text, agent.Tone));
+        Assert.Equal(new AgentLinkView("toolu_A", "看對話"), agent.Agent);
+        Assert.Null(agent.Detail);
     }
 
     [Fact]
     [Trait("AC", "thread.subagent-detail")]
-    public void AgentEntryWithoutSteps_IsAsBefore()
+    public void AgentEntryOfASilentAgent_SaysOnlyThatItIsDone()
     {
         using var h = ShowingA();
         AgentLaunched(h);
 
         var agent = Assert.Single(LastSent(h));
-        Assert.Equal(
-            new EntryView(agent.Id, EntryKind.Tool, "Agent Child probe", "Async agent launched successfully.", "完成", EntryTone.Good, Argument: "Child probe"),
-            agent);
+        Assert.Equal(("general-purpose Child probe　完成", EntryTone.Good), (agent.Text, agent.Tone));
+        Assert.Equal("toolu_A", agent.Agent?.Id);
     }
 }

@@ -13,7 +13,7 @@ namespace Sforge.App.Views;
 
 public partial class WorkspaceDetailView : UserControl
 {
-    // How long 到卡片's flash, or its still thick border without animations, stays on the card (workshop-answer-v1).
+    // How long the flash of a jump, or its still thick border without animations, stays on the card (workshop-answer-v1).
     private static readonly TimeSpan FlashTime = TimeSpan.FromSeconds(1.2);
 
     // Room a jump leaves above its target, so a card's border and a thread's first line show whole.
@@ -22,72 +22,140 @@ public partial class WorkspaceDetailView : UserControl
     // Room a jump keeps clear at the bottom of the page for the Snackbar, which lies over it.
     private const double SnackbarRoom = 72;
 
+    // What has, or had last, the keyboard focus in the strip of actions.
+    private IInputElement? _focusedInStrip;
+
+    // The window of the page, and what had the focus in the page when another window took it.
+    private Window? _window;
+    private IInputElement? _leftOn;
+
+    // True while a close runs that was confirmed with the keyboard focus in the question.
+    private bool _questionHadFocus;
+
+    // The margin of the page without the room of KeepPlace.
+    private readonly Thickness _pageMargin;
+
+    // What the last layout showed: a header that changes its height together with it does not do so by itself.
+    private object? _shown;
+
+    // Where the page was before KeepPlace scrolled it, while it does; where that scroll goes until it is laid out; whether the
+    // developer has scrolled since; and the empty room that it needed before and after the page's content.
+    private double? _home;
+    private double? _target;
+    private bool _hasScrolled;
+    private double _roomAbove;
+    private double _roomBelow;
+
     public WorkspaceDetailView()
     {
         InitializeComponent();
+        _pageMargin = ScrolledContent.Margin;
         DataContextChanged += OnDataContextChanged;
+        Head.Card = Waiting;
+        Waiting.FocusLeft += OnWaitingLeft;
+        ActionStrip.GotKeyboardFocus += (_, e) => _focusedInStrip = e.NewFocus;
+        ActionStrip.IsKeyboardFocusWithinChanged += OnStripFocusLost;
+        LayoutUpdated += OnLaidOut;
+        PreviewMouseMove += OnInputMoved;
+        PreviewMouseLeftButtonUp += OnInputMoved;
+        MouseLeave += OnInputMoved;
+        LostKeyboardFocus += OnInputMoved;
+        LostKeyboardFocus += (_, e) => _leftOn = e.NewFocus is null ? e.OldFocus : null;
+        Loaded += (_, _) => Watch(Window.GetWindow(this));
+        Unloaded += (_, _) => Watch(null);
+    }
+
+    private void Watch(Window? window)
+    {
+        _window?.Activated -= OnWindowActivated;
+        _window = window;
+        _window?.Activated += OnWindowActivated;
+    }
+
+    // The agent asks, or an answer is sent, while the developer is in another window: the element that had the focus is gone
+    // when they come back.
+    private void OnWindowActivated(object? sender, EventArgs e)
+    {
+        var left = _leftOn;
+        _leftOn = null;
+        if (left is not null && ReferenceEquals(left, _focusedInStrip))
+        {
+            KeepStripFocus();
+        }
+        else
+        {
+            Waiting.KeepFocus(left);
+        }
     }
 
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
         if (e.OldValue is WorkspaceDetailViewModel old)
         {
-            old.FocusCardRequested -= OnFocusCard;
+            old.FocusCheckRequested -= OnFocusCheck;
             old.PropertyChanged -= OnPageChanged;
             old.Review.ScrollRequested -= OnScrollRequested;
         }
 
         if (e.NewValue is WorkspaceDetailViewModel page)
         {
-            page.FocusCardRequested += OnFocusCard;
+            page.FocusCheckRequested += OnFocusCheck;
             page.PropertyChanged += OnPageChanged;
             page.Review.ScrollRequested += OnScrollRequested;
         }
     }
 
-    // 收尾 asks before it runs: the focus goes to 取消, and back to 收尾 when the answer was no or the close failed.
+    // 收尾 asks before it runs: the focus goes to 取消, also when the question takes its next step while the focus is in it,
+    // and back to 收尾 when the answer was no or the close failed.
     private void OnPageChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(WorkspaceDetailViewModel.IsConfirmingClose) || sender is not WorkspaceDetailViewModel page)
+        // The view stays when another workspace opens in it: that one starts at its top.
+        if (e.PropertyName == nameof(WorkspaceDetailViewModel.WorkspaceId))
+        {
+            Scroller.ScrollToTop();
+            return;
+        }
+
+        if (e.PropertyName != nameof(WorkspaceDetailViewModel.CloseStrip) || sender is not WorkspaceDetailViewModel page)
         {
             return;
         }
 
-        if (page.IsConfirmingClose)
+        // The buttons are off while the close runs, which takes the focus from them.
+        var hadFocus = _questionHadFocus || CloseStrip.IsKeyboardFocusWithin;
+        _questionHadFocus = hadFocus && page.CloseStrip is { IsClosing: true };
+        if (page.CloseStrip is { IsClosing: false })
         {
-            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => CloseCancelButton.Focus());
+            if (hadFocus || !CloseStrip.IsVisible)
+            {
+                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => CloseCancelButton.Focus());
+            }
         }
-        else if (IsKeyboardFocusWithin)
+        else if (page.CloseStrip is null && (hadFocus || IsKeyboardFocusWithin))
         {
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => CloseButton.Focus());
         }
     }
 
-    // 到卡片 (workshop-answer-design): once 概要 is laid out, the card scrolls into view, its border flashes once, and the
-    // focus goes to its first option, or a permission card's 拒絕….
-    private void OnFocusCard(object? sender, string requestId) =>
-        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => FocusCard(requestId));
+    // 開始驗收 (start-button decision): the card itself takes the focus, not 通過, so another Enter judges nothing. It
+    // flashes, because it may have the focus already.
+    private void OnFocusCheck(object? sender, ManualCheckCardViewModel? card) =>
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => FocusCheck(card is null ? "ChecksHandoff" : "Check-" + card.Id));
 
-    private void FocusCard(string requestId)
+    private void FocusCheck(string automationId)
     {
-        var ids = new[] { "DetailQuestion-" + requestId, "DetailPermission-" + requestId };
-        if (Descendants(AgentCardList).OfType<GroupBox>().FirstOrDefault(g => ids.Contains(AutomationProperties.GetAutomationId(g))) is not { } card)
+        if (Descendants(ManualChecksArea).OfType<GroupBox>().FirstOrDefault(g => g.IsVisible && AutomationProperties.GetAutomationId(g) == automationId) is not { } target)
         {
             return;
         }
 
-        if (Descendants(card).OfType<Border>().FirstOrDefault() is { } frame)
+        if (Descendants(target).OfType<Border>().FirstOrDefault() is { } frame)
         {
             Flash(frame);
         }
 
-        // The focus first: it brings only its own control into view. Once that scroll is laid out, the card's top goes
-        // to the top of the page, so its kind and question show above the focused option.
-        var deny = "DetailPermissionDeny-" + requestId;
-        var target = Descendants(card).OfType<Control>().FirstOrDefault(c =>
-            c.IsVisible && (c is ToggleButton || (c is Button && AutomationProperties.GetAutomationId(c) == deny)));
-        target?.Focus();
-        Dispatcher.BeginInvoke(DispatcherPriority.Background, () => ShowTop(card));
+        target.Focus();
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, () => ShowTop(target));
     }
 
     // 到規格, 下一個要確認, a source link or 也在 待決定 › of the 規格 tab: once the tab is laid out, the element of that
@@ -191,6 +259,159 @@ public partial class WorkspaceDetailView : UserControl
     }
 
     private FrameworkElement? Shown(string name) => FindName(name) is FrameworkElement { IsVisible: true } element ? element : null;
+
+    // The header changes its height by itself: a question arrives, or was answered. While a card of the tab is in use the page scrolls by the same height, so what the pointer or the focus is on stays there (guards, layout). A resized
+    // window, another tab, another workspace and the arrival of its details lay out the page anew: there is no place to keep.
+    // Before Loaded the bindings settle.
+    private void OnHeaderSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (IsLoaded && e.HeightChanged && Equals(Shown(), _shown) && WaitingCards.AreInUse)
+        {
+            KeepPlace(e.NewSize.Height - e.PreviousSize.Height);
+        }
+    }
+
+    private object? Shown() =>
+        DataContext is WorkspaceDetailViewModel page ? (RenderSize, page, page.WorkspaceId, page.SelectedTab, page.IsLoading, page.Sketch?.IsFocusMode) : null;
+
+    // Every layout ends here, and with it a card that has gone, a resized window and another tab.
+    private void OnLaidOut(object? sender, EventArgs e)
+    {
+        var shown = Shown();
+        if (!Equals(shown, _shown))
+        {
+            FreePlace();
+        }
+
+        _shown = shown;
+        FreePlaceWhenUnused();
+    }
+
+    // Scrolls the page by the height that the header took. Where the page cannot scroll that far, it gets empty room at its
+    // end or its start. The heights are those of the layout that runs: the scroller's own numbers are still the old ones.
+    private void KeepPlace(double height)
+    {
+        var offset = _target ?? Scroller.VerticalOffset;
+        _home ??= offset;
+        var target = offset - _roomAbove + height;
+        var content = ScrolledContent.DesiredSize.Height - _roomAbove - _roomBelow;
+        SetRoom(Math.Max(0, -target), target > 0 ? Math.Max(0, target + Scroller.ActualHeight - content) : 0);
+        _target = target + _roomAbove;
+        Scroller.ScrollToVerticalOffset(_target.Value);
+    }
+
+    private void SetRoom(double above, double below)
+    {
+        (_roomAbove, _roomBelow) = (above, below);
+        ScrolledContent.Margin = new Thickness(_pageMargin.Left, _pageMargin.Top + above, _pageMargin.Right, _pageMargin.Bottom + below);
+    }
+
+    // A press that takes the focus out of a card must not lose what it is on before the button is up.
+    private void FreePlaceWhenUnused()
+    {
+        if (_home is not null && !WaitingCards.AreInUse && Mouse.LeftButton != MouseButtonState.Pressed)
+        {
+            FreePlace();
+        }
+    }
+
+    // What the pointer and the focus are on is settled only after the event that says they left.
+    private void OnInputMoved(object sender, RoutedEventArgs e)
+    {
+        if (_home is not null)
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, FreePlaceWhenUnused);
+        }
+    }
+
+    // The page goes back to where it would be without the kept place, or stays where the developer has scrolled it since.
+    private void FreePlace()
+    {
+        if (_home is not { } home)
+        {
+            return;
+        }
+
+        var to = _hasScrolled ? (_target ?? Scroller.VerticalOffset) - _roomAbove : home;
+        SetRoom(0, 0);
+        (_home, _target, _hasScrolled) = (null, null, false);
+        Scroller.ScrollToVerticalOffset(Math.Max(0, to));
+    }
+
+    private void OnPageScrolled(object sender, ScrollChangedEventArgs e)
+    {
+        if (!ReferenceEquals(e.OriginalSource, Scroller))
+        {
+            return;
+        }
+
+        // A page that becomes shorter scrolls by itself.
+        var isTheirs = e.VerticalChange != 0 && e.ExtentHeightChange == 0 && e.ViewportHeightChange == 0
+            && (_target is not { } target || Math.Abs(e.VerticalOffset - target) > 1);
+        _target = null;
+        if (_home is null || !isTheirs)
+        {
+            return;
+        }
+
+        // The room goes as soon as the developer has scrolled it out of sight, also while the card is still in use.
+        _hasScrolled = true;
+        if (_roomBelow > 0 && Scroller.ScrollableHeight - Scroller.VerticalOffset >= _roomBelow)
+        {
+            SetRoom(_roomAbove, 0);
+        }
+
+        if (_roomAbove > 0 && Scroller.VerticalOffset >= _roomAbove)
+        {
+            _target = Scroller.VerticalOffset - _roomAbove;
+            Scroller.ScrollToVerticalOffset(_target.Value);
+            SetRoom(0, _roomBelow);
+        }
+    }
+
+    // The status is above this view, in the same window.
+    private DependencyObject Around => Window.GetWindow(this) ?? (DependencyObject)this;
+
+    // Nothing else waits: the focus goes to the receipt of what the developer sent, else to the status, which is no button.
+    private void OnWaitingLeft(string? request) =>
+        TitleFocus.Move(Around, request is not null && DataContext is WorkspaceDetailViewModel { Receipt: { ByApp: false } receipt } && receipt.RequestId == request ? "receipt" : "banner");
+
+    // A button of the strip that did its work goes with the focus on it, or is off while it works: the focus goes to the
+    // status. 收尾 moves the focus itself. When the agent asks, the whole strip goes, with the receipt that got the focus after
+    // the last answer: the card in its place takes the focus. One that the developer took elsewhere stays.
+    private void OnStripFocusLost(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is false)
+        {
+            KeepStripFocus();
+        }
+    }
+
+    private void KeepStripFocus()
+    {
+        if (_focusedInStrip is not UIElement { IsVisible: var isVisible, IsEnabled: var isEnabled } element
+            || (isVisible && isEnabled))
+        {
+            return;
+        }
+
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+        {
+            if (!TitleFocus.HasFallenFrom(ActionStrip))
+            {
+                return;
+            }
+
+            if (!ActionStrip.IsVisible)
+            {
+                Waiting.TakeFocus();
+            }
+            else if (!CloseStrip.IsAncestorOf(element))
+            {
+                TitleFocus.Move(Around, "banner");
+            }
+        });
+    }
 
     // The submit panel's overall comment takes the focus when the panel opens.
     private void OnFocusWhenShown(object sender, DependencyPropertyChangedEventArgs e)

@@ -7,7 +7,6 @@
                 xmlns:vm="clr-namespace:Sforge.App.ViewModels"
                 mc:Ignorable="d"
                 d:DataContext="{d:DesignInstance Type=vm:TrayViewModel, IsDesignTimeCreatable=False}"
-                ToolTipText="{Binding ToolTipText}"
                 NoLeftClickDelay="True"
                 LeftClickCommand="{Binding OpenCommand}">
 
@@ -21,6 +20,10 @@
                       AutomationProperties.AutomationId="TrayMenuNewNote" />
             <MenuItem Header="{Binding FloatingIconText}" IsCheckable="True" IsChecked="{Binding IsFloatingVisible, Mode=TwoWay}"
                       AutomationProperties.AutomationId="TrayMenuFloatingIcon" />
+            <MenuItem Header="{Binding PauseNoticesText}" IsCheckable="True" IsChecked="{Binding Notices.IsPaused, Mode=TwoWay}"
+                      AutomationProperties.AutomationId="TrayMenuPauseNotices" />
+            <MenuItem Header="{Binding NamesOnlyText}" IsCheckable="True" IsChecked="{Binding Notices.NamesOnly, Mode=TwoWay}"
+                      AutomationProperties.AutomationId="TrayMenuNamesOnly" />
             <Separator />
             <MenuItem Header="{Binding ExitText}" Command="{Binding ExitCommand}"
                       AutomationProperties.AutomationId="TrayMenuExit" />

@@ -18,11 +18,14 @@ public sealed class EndedWorkspaceScreensTests : IDisposable
 
     private readonly ChatHarness _h = new();
     private readonly FakeNavigationService _navigation = new();
+    private readonly RightSide _right;
     private readonly FakeNotifications _notifications = new();
     private readonly FakeWorkspaceAbandoner _abandoner = new();
     private readonly FakeWorkspaceOpener _workspaces = new();
     private readonly Localizer _localizer = new(AppLocale.TraditionalChinese);
     private readonly ThemeService _theme = new(new FakeWindowsThemeSource(appsUseLightTheme: true), new NullThemeApplier());
+
+    public EndedWorkspaceScreensTests() => _right = new RightSide(_navigation);
 
     public void Dispose()
     {
@@ -30,14 +33,16 @@ public sealed class EndedWorkspaceScreensTests : IDisposable
         _h.Dispose();
     }
 
-    // The page of A, as the shell shows it.
+    // The page of A, beside the list.
     private WorkspaceDetailViewModel OpenPageOfA(bool isShown = true)
     {
         var page = new WorkspaceDetailViewModel(
             _h.Hub, new FakeWorkspaceDetailSource(), _navigation, new RecordingFolderOpener(), new FakeTerminalLauncher(), _localizer, _h.Time, _h.Panel,
             id => new WorkspaceAbandonDialogViewModel(id, _h.Hub, _abandoner, _h.Sessions, _navigation, _notifications, _localizer),
             _h.Conversations,
-            _notifications);
+            _notifications,
+            null, null, null, null, null,
+            right: _right);
         page.Open(A);
         page.IsShown = isShown;
         _navigation.Requested.Clear();
@@ -48,16 +53,16 @@ public sealed class EndedWorkspaceScreensTests : IDisposable
 
     [Fact]
     [Trait("AC", "delete-sync.page-leaves")]
-    public void WorkspaceEndsElsewhere_ThePageGoesToTheList_AndSaysSoOnce()
+    public void WorkspaceEndsElsewhere_ThePageLeavesTheList_AndSaysSoOnce()
     {
         OpenPageOfA();
         _h.Hub.Apply(new ListFailed("locked", Now));
-        Assert.Empty(_navigation.Requested);
+        Assert.Equal(RightSideKind.Content, _right.Kind);
 
         EndA();
         EndA();
 
-        Assert.Equal([typeof(WorkspacesViewModel)], _navigation.Requested);
+        Assert.Equal(RightSideKind.None, _right.Kind);
         Assert.Equal(["量測匯出 已結束"], _notifications.Shown);
     }
 
@@ -88,9 +93,10 @@ public sealed class EndedWorkspaceScreensTests : IDisposable
     [Trait("AC", "delete-sync.page-leaves")]
     public void WhileAnotherPageShows_NothingMovesAndNothingIsSaid()
     {
-        var shell = new MainViewModel(new FakeNavigationService(), _localizer, _h.Panel, _h.Hub);
+        var shell = new MainViewModel(new FakeNavigationService(), _localizer, _h.Hub);
         var page = OpenPageOfA(isShown: false);
-        shell.CurrentViewModel = page;
+        shell.CurrentViewModel = new WorkspacesViewModel(
+            _h.Hub, new FakeWorkspaceSource(), _localizer, _h.Time, page, _h.Panel, null, right: _right);
         Assert.True(page.IsShown);
         shell.CurrentViewModel = new object();
         Assert.False(page.IsShown);
@@ -109,18 +115,19 @@ public sealed class EndedWorkspaceScreensTests : IDisposable
         _h.Say(SA, "to a");
         _h.Open(SB, B);
         _h.Say(SB, "to b");
-        var page = OpenPageOfA();
+        _h.Panel.Show(A);
+        OpenPageOfA();
 
         EndA();
 
-        Assert.Equal([typeof(WorkspacesViewModel)], _navigation.Requested);
+        Assert.Equal(RightSideKind.None, _right.Kind);
         Assert.Equal("to a", Assert.Single(_h.Entries).Text);
         Assert.Contains("已經結束", _h.Header.Notice, StringComparison.Ordinal);
-        Assert.False(_h.Header.Composer!.IsEnabled);
+        Assert.False(_h.Panel.Box.IsEnabled);
 
-        page.Open(B);
+        _h.Panel.Show(B);
         Assert.Equal("to b", Assert.Single(_h.Entries).Text);
-        Assert.Equal((B, true), (_h.Header.WorkspaceId, _h.Header.Composer!.IsEnabled));
+        Assert.Equal((B, true), (_h.Header.WorkspaceId, _h.Panel.Box.IsEnabled));
     }
 
     [Fact]

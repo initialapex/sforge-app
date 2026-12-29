@@ -25,7 +25,7 @@ bar stays on the screen.
 | `TitleBarLogo` | The sforge mark (Image, `Brand.Image.MarkOnDark`); caption area: drag and the system menu, no click of its own |
 | `TitleBarAppName` | "sforge" |
 | `TopBarRepoButton` | Repository button; contains `TopBarRepoName` (folder name); tooltip = full path |
-| `RepoMenuGroupName`, `RepoMenuRepo-<r>`, `RepoMenuAgentReads`, `RepoMenuEditGroup` | With a repository group open, above the header: [groups.md](groups.md) |
+| `RepoMenuGroupName`, `RepoMenuRepo-<r>`, `RepoMenuAgentReads`, `RepoMenuEditGroup` | With a repository group open, above the header: its repositories, each with 件等你 or why it cannot be read ([groups.md](groups.md)) |
 | `RepoMenuHeader` | Menu header (not clickable): 完整路徑 and `TopBarRepoPath`, the full path in mono; a separator below it |
 | `RepoMenuCopyPath` | 複製路徑: clipboard, then the Snackbar text 已複製路徑 (a refused write: [clipboard.md](clipboard.md)) |
 | `RepoMenuOpenExplorer` | 在檔案總管開啟 |
@@ -143,7 +143,7 @@ button, 10 left, 12 top, 17 bottom-right.
 ## States
 inactive also: the mark stays at full opacity /
 default: normal window / maximized: restore glyph and name, inset / inactive: bar text, repo button, ok-state
-environment button and glyphs at half opacity; the orange need state stays / start and check pages: only "sforge"
+environment button and glyphs at half opacity; the need state (white frame, wrench) stays / start and check pages: only "sforge"
 and the three buttons / menu open: a popup below the repository button.
 
 ## Gotchas

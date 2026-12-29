@@ -2,19 +2,22 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Sforge.App.Core.Bridge;
 using Sforge.App.Core.Cli;
+using Sforge.App.Core.Groups;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Issues;
 using Sforge.App.Core.Localization;
+using Sforge.App.Core.Setup;
 using Sforge.App.Services;
 
 namespace Sforge.App.ViewModels;
 
 /// <summary>
-/// The Issues page (issues-mockup): the tracker's open issues of the repository, read live through
-/// <see cref="IIssueSource"/> (refresh-trigger), filtered on the page (list-filters), the selected issue's body
-/// (issue-detail), the new-issue form (create-issue), and a task started from an issue (start-from-issue,
-/// issue-session-link).
+/// The Issues page: the tracker's open issues, read live (refresh-trigger), filtered on the page (list-filters), the
+/// selected issue's body (issue-detail), the new-issue form (create-issue), and a task started from an issue
+/// (start-from-issue, issue-session-link). It shows the issues of the repository, or in a group those of all its
+/// repositories as one list (overview-issues), which stays as it is when another one of them becomes the current one.
 /// </summary>
 public partial class IssuesViewModel : ObservableObject
 {
@@ -26,7 +29,7 @@ public partial class IssuesViewModel : ObservableObject
     [
         nameof(Lead), nameof(IsCountShown), nameof(CountText), nameof(RefreshText), nameof(IsListFaded), nameof(IsLoading),
         nameof(IsEmpty), nameof(ErrorText), nameof(IsTooOld), nameof(IsListShown), nameof(IsLimitNoteShown),
-        nameof(IsNoMatch), nameof(NoMatchText), nameof(LabelFilter), nameof(LabelFilterText),
+        nameof(LimitNoteText), nameof(EmptyText), nameof(IsNoMatch), nameof(NoMatchText), nameof(LabelFilter), nameof(LabelFilterText),
     ];
 
     private readonly ForgeHub _hub;
@@ -34,102 +37,101 @@ public partial class IssuesViewModel : ObservableObject
     private readonly IssueSettings? _settings;
     private readonly Localizer _localizer;
     private readonly TimeProvider _time;
-    private readonly IWorkspaceOpener? _opener;
-    private readonly IChatPanel? _chat;
     private readonly ILinkOpener? _links;
     private readonly IConversations? _conversations;
     private readonly IAgentSessions? _sessions;
     private readonly IClaudeAvailability? _claude;
     private readonly INotificationService? _notifications;
+    private readonly IOpenGroup? _openGroup;
+    private readonly IGroupIssues? _groupIssues;
+    private readonly IFileSystem? _files;
 
-    // The repository the list is of; another one starts the page over.
-    private string? _repository;
-
-    // The last list that was read (null before one), its platform and time; whether a read runs, the first one ended,
-    // and how the last one failed. A read that a newer one overtook is dropped (_reads).
-    private IReadOnlyList<IssueSummary>? _list;
-    private string? _platform;
-    private DateTimeOffset? _readAt;
-    private bool _reading;
-    private bool _firstReadEnded;
-    private bool _tooOld;
-    private string? _error;
-    private int _reads;
+    // The repositories whose issues show: those of the open group, or the one that is open. Another group or repository
+    // starts the page over (_scope), and what was on its way for the one before is dropped.
+    private List<RepositoryIssues> _parts = [];
+    private string? _groupId;
+    private int _scope;
     private bool _shown;
 
-    // Every row of the last list, in the CLI's order; Rows holds the ones the search and the label leave.
+    // Every row of the repositories in view, the latest change first; Rows holds the ones the search and the label leave.
     private List<IssueRowViewModel> _all = [];
+    private string? _filterPath;
     private string? _labelFilter;
     private bool _rebuilding;
 
     // The selected issue whose body shows, and the read of it that counts.
-    private int? _detailNumber;
+    private (RepositoryIssues Home, int Number)? _detail;
     private int _detailReads;
 
-    // The issue to select once a list is read (ShowIssue).
-    private int? _wantedNumber;
+    // Where the new issue goes, and whether the page itself changes a choice.
+    private string? _newIssuePath;
+    private bool _isChoosing;
 
     // The tasks this page started: the issues whose start runs, and the chats they got (issue-session-link reads the
     // rest from each chat's first message). Two repositories may both have an issue of that number.
-    private readonly List<(RepositoryHome Home, int Number)> _starting = [];
-    private readonly Dictionary<Guid, (RepositoryHome Home, int Number)> _startedChats = [];
-
-    // The new-issue forms of the group's repositories that are not shown.
-    private readonly KeptByRepository<NewIssueForm> _forms;
+    private readonly List<(string? Repository, int Number)> _starting = [];
+    private readonly Dictionary<Guid, (string? Repository, int Number)> _startedChats = [];
 
     // True while the saved 只看指派給我 is put back: that is no change of the developer's.
     private bool _loadingSettings;
 
+    /// <param name="source">The issues of the repository that is open on its own.</param>
     /// <param name="settings">Keeps 只看指派給我 per repository (mine-only-store); null keeps nothing.</param>
     /// <param name="conversations">Starts a task's chat; null leaves 開工作 without effect.</param>
     /// <param name="sessions">Restarts a chat whose claude did not start (再試一次).</param>
     /// <param name="claude">Whether Claude Code was found; null counts as found.</param>
     /// <param name="notifications">The Snackbar for 已建立 #N.</param>
+    /// <param name="groups">The open group; <paramref name="groupIssues"/> has the issues of its repositories, and <paramref name="files"/> says whether their folders are there.</param>
     public IssuesViewModel(
         ForgeHub hub,
         IIssueSource source,
         IssueSettings? settings,
         Localizer localizer,
         TimeProvider time,
-        IWorkspaceOpener? opener,
-        IChatPanel? chat,
         ILinkOpener? links,
         IConversations? conversations,
         IAgentSessions? sessions,
         IClaudeAvailability? claude,
-        INotificationService? notifications)
+        INotificationService? notifications,
+        IOpenGroup? groups = null,
+        IGroupIssues? groupIssues = null,
+        IFileSystem? files = null)
     {
         ArgumentNullException.ThrowIfNull(hub);
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(localizer);
         ArgumentNullException.ThrowIfNull(time);
+        if (groups is not null)
+        {
+            ArgumentNullException.ThrowIfNull(groupIssues);
+            ArgumentNullException.ThrowIfNull(files);
+        }
+
         _hub = hub;
         _source = source;
         _settings = settings;
         _localizer = localizer;
         _time = time;
-        _opener = opener;
-        _chat = chat;
         _links = links;
         _conversations = conversations;
         _sessions = sessions;
         _claude = claude;
         _notifications = notifications;
+        _openGroup = groups;
+        _groupIssues = groupIssues;
+        _files = files;
 
         Title = localizer.Get("issues.title");
         LoadingText = localizer.Get("issues.loading");
-        EmptyText = localizer.Get("issues.empty");
         TooOldText = localizer.Get("issues.tooOld");
-        LimitNoteText = localizer.Format("issues.limit", ListLimit);
         DetailNoneText = localizer.Get("issues.detail.none");
-        UseRepository(hub.State.RepositoryPath);
-        _forms = new(_repository);
+        StartOver(hub.State);
 
         // A chat's state reaches the rows at once (row-link-timing): its sending, its turns, its end and its link.
         // The many other inputs of a conversation change nothing here.
         hub.Changed += (_, e) =>
         {
-            if (!RepositoryPaths.Same(e.State.RepositoryPath, _repository))
+            if (IsElsewhere(e.State))
             {
                 StartOver(e.State);
             }
@@ -141,13 +143,25 @@ public partial class IssuesViewModel : ObservableObject
 
             UpdateRowStates(e.State);
             OnPropertyChanged(nameof(RefreshText));
+            if (IsNewIssueOpen)
+            {
+                ShowNewIssueRepositories(e.State);
+            }
 
             // An issue's chat that linked to its workspace: the list reads again to show the workshop (row-link-timing).
-            if (_shown && e.Changes.OfType<ChatLinked>().Any(c => IssueOfChat(e.State, c.SessionId) is not null))
+            if (_shown && e.Changes.OfType<ChatLinked>().ToList() is { Count: > 0 } linked)
             {
-                _ = ReadAsync();
+                foreach (var part in _parts.FindAll(p => StateOf(p, e.State) is { } state
+                    && linked.Exists(c => state.ShownSessions.Any(s => s.SessionId == c.SessionId) && IssueOfChat(p, state, c.SessionId) is not null)))
+                {
+                    _ = ReadAsync(part);
+                }
             }
         };
+        if (groups is not null)
+        {
+            groups.Changed += (_, _) => FollowGroup();
+        }
 
         if (claude is not null)
         {
@@ -168,22 +182,27 @@ public partial class IssuesViewModel : ObservableObject
         return ReadAsync();
     }
 
-    /// <summary>The View brings this row into view and focuses it.</summary>
-    public event EventHandler<IssueRowViewModel>? RowFocusRequested;
-
-    /// <summary>Selects the issue once the next list has it: the page shows right after this (a row of 總覽).</summary>
-    public void ShowIssue(int number) => _wantedNumber = number;
-
     /// <summary>IssuesPageTitle.</summary>
     public string Title { get; }
 
+    /// <summary>Something of an issue to open: its workspace, or its chat, also that of a task that just started (issue-start).</summary>
+    public event EventHandler<OpenTarget>? OpenRequested;
+
+    private bool IsGroup => _groupId is not null;
+
+    // The repositories that the filter leaves.
+    private List<RepositoryIssues> InView => _filterPath is null ? _parts : _parts.FindAll(p => RepositoryPaths.Same(p.Path, _filterPath));
+
+    private List<RepositoryIssues> Listed => InView.FindAll(p => p.IsListed);
+
     /// <summary>IssuesLead: names the tracker's platform once a list was read.</summary>
-    public string Lead => _platform is { Length: > 0 } platform
+    public string Lead => IsGroup ? _localizer.Get("issues.leadGroup")
+        : _parts[0].Platform is { Length: > 0 } platform
         ? _localizer.Format("issues.lead", PlatformName(platform))
         : _localizer.Get("issues.leadNoPlatform");
 
     /// <summary>False before the first list and while the CLI is too old.</summary>
-    public bool IsCountShown => _list is not null && !_tooOld;
+    public bool IsCountShown => IsListShown;
 
     /// <summary>IssuesCount: the number of issues, "shown / all" while a search or a label filters them.</summary>
     public string CountText => IsFiltering
@@ -191,14 +210,15 @@ public partial class IssuesViewModel : ObservableObject
         : _all.Count.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>IssuesRefreshText: 剛剛更新, N 分鐘前更新, or 正在更新… while a read runs.</summary>
+    /// <remarks>The oldest read counts: the list is no newer than that.</remarks>
     public string RefreshText =>
-        _reading ? _localizer.Get("workspaces.refreshing")
-        : _readAt is not { } at ? string.Empty
-        : _error is not null ? _localizer.Format("issues.refreshFailed", Ago(at))
+        _parts.Exists(p => p.IsReading) ? _localizer.Get("workspaces.refreshing")
+        : _parts.Min(p => p.ReadAt) is not { } at ? string.Empty
+        : _parts.Exists(p => p is { ReadAt: not null, Error: not null }) ? _localizer.Format("issues.refreshFailed", Ago(at))
         : _localizer.Format("workspaces.refreshed", Ago(at));
 
     /// <summary>The old rows fade while a read runs and after a read failed.</summary>
-    public bool IsListFaded => _list is not null && (_reading || _error is not null);
+    public bool IsListFaded => Listed is { Count: > 0 } listed && listed.TrueForAll(p => p.IsReading || p.Error is not null);
 
     /// <summary>IssuesRefresh (F5).</summary>
     [RelayCommand]
@@ -207,31 +227,35 @@ public partial class IssuesViewModel : ObservableObject
     /// <summary>The label of IssuesRefresh.</summary>
     public string RefreshLabel => _localizer.Get("workspaces.refresh");
 
-    /// <summary>IssuesLoading: true until the first read ended.</summary>
-    public bool IsLoading => !_firstReadEnded;
+    /// <summary>IssuesLoading: true until the first read ended; in a group until one has an issue to show, or all ended.</summary>
+    public bool IsLoading => InView.Exists(p => !p.HasRead) && Listed.TrueForAll(p => p.List!.Count == 0);
 
     public string LoadingText { get; }
 
     /// <summary>IssuesEmpty: the last read had no open issue.</summary>
-    public bool IsEmpty => _list is { Count: 0 } && !_tooOld;
+    public bool IsEmpty => IsListShown && _all.Count == 0;
 
-    public string EmptyText { get; }
+    public string EmptyText => _localizer.Get(InView.Count == 1 ? "issues.empty" : Listed.Count == InView.Count ? "issues.emptyGroup" : "issues.emptyOthers");
 
     /// <summary>IssuesError: "無法讀取 issue：&lt;CLI message&gt;" after a failed read; null otherwise.</summary>
-    public string? ErrorText => _tooOld ? null : _error;
+    public string? ErrorText => !IsGroup && _parts[0] is { IsTooOld: false, Error: { } error } ? _localizer.Format("issues.error", error) : null;
+
+    /// <summary>IssuesError-&lt;repo&gt;: a line for each repository of the group that could not be read; the others show below.</summary>
+    [ObservableProperty]
+    private IReadOnlyList<IssuesErrorLine> _errorLines = [];
 
     /// <summary>IssuesTooOld: the exe has no issue command; the page shows only <see cref="TooOldText"/> and 重新整理.</summary>
-    public bool IsTooOld => _tooOld;
+    public bool IsTooOld => _parts.Count > 0 && _parts.TrueForAll(p => p.IsTooOld);
 
     public string TooOldText { get; }
 
     /// <summary>The list, the search, the filters and 新增 issue show (not while the CLI is too old, not before a list).</summary>
-    public bool IsListShown => _list is not null && !_tooOld;
+    public bool IsListShown => Listed.Count > 0 && !IsLoading;
 
     /// <summary>IssuesLimitNote: the read returned exactly the CLI's limit (100).</summary>
-    public bool IsLimitNoteShown => IsListShown && _list!.Count == ListLimit;
+    public bool IsLimitNoteShown => IsListShown && Listed.Exists(p => p.List!.Count == ListLimit);
 
-    public string LimitNoteText { get; }
+    public string LimitNoteText => _localizer.Format(IsGroup ? "issues.limitGroup" : "issues.limit", ListLimit);
 
     /// <summary>IssuesSearch: filters title, number (58 or #58) and labels of the read list, without a new read.</summary>
     [ObservableProperty]
@@ -252,12 +276,23 @@ public partial class IssuesViewModel : ObservableObject
 
     public string? NoMatchText => IsNoMatch ? _localizer.Format("issues.noMatch", Search.Length > 0 ? Search : _labelFilter ?? string.Empty) : null;
 
-    /// <summary>IssuesMineOnly: reads again with <c>--assignee @me</c>; remembered per repository.</summary>
+    /// <summary>IssuesMineOnly: reads again with <c>--assignee @me</c>; remembered per repository, in a group for each of them.</summary>
     [ObservableProperty]
     private bool _mineOnly;
 
     /// <summary>The text of IssuesMineOnly.</summary>
     public string MineOnlyText => _localizer.Get("issues.mineOnly");
+
+    /// <summary>所有 repo and the group's repositories (IssuesRepoFilterComboBox); empty without a group.</summary>
+    [ObservableProperty]
+    private IReadOnlyList<RepositoryChoice> _repositoryFilters = [];
+
+    /// <summary>The repository whose issues show; the first choice shows those of all.</summary>
+    [ObservableProperty]
+    private RepositoryChoice? _repositoryFilter;
+
+    /// <summary>What a screen reader calls IssuesRepoFilterComboBox.</summary>
+    public string RepositoryFilterLabel => _localizer.Get("issues.repository.filter");
 
     /// <summary>The label the rows are filtered by; null for none.</summary>
     public string? LabelFilter => _labelFilter;
@@ -284,7 +319,7 @@ public partial class IssuesViewModel : ObservableObject
         ShowRows();
     }
 
-    /// <summary>The rows the search and the label leave, in the CLI's order.</summary>
+    /// <summary>The rows the search and the label leave, in the CLI's order; in a group the latest change first.</summary>
     public ObservableCollection<IssueRowViewModel> Rows { get; } = [];
 
     /// <summary>The selected row; its body shows in IssueDetail.</summary>
@@ -306,7 +341,7 @@ public partial class IssuesViewModel : ObservableObject
 
     /// <summary>IssueStart-&lt;n&gt; and IssueDetailStart-&lt;n&gt;: starts the issue's task (start-from-issue).</summary>
     [RelayCommand(CanExecute = nameof(CanStartRow), AllowConcurrentExecutions = true)]
-    private Task StartAsync(IssueRowViewModel row) => StartIssueAsync(Shown, row.Number, row.Title);
+    private Task StartAsync(IssueRowViewModel row) => StartIssueAsync(row.Home, row.Number, row.Title);
 
     private bool CanStartRow(IssueRowViewModel? row) => row is { CanStart: true } && _conversations is not null;
 
@@ -337,17 +372,17 @@ public partial class IssuesViewModel : ObservableObject
     {
         if (row.WorkspaceId is { } id)
         {
-            _opener?.Open(id);
+            OpenRequested?.Invoke(this, new WorkspaceTarget(row.Home.Path ?? string.Empty, id));
         }
     }
 
-    /// <summary>IssueChat-&lt;n&gt; and IssueDetailChat-&lt;n&gt;: shows the issue's chat in the panel.</summary>
+    /// <summary>IssueChat-&lt;n&gt; and IssueDetailChat-&lt;n&gt;: shows the issue's chat.</summary>
     [RelayCommand]
     private void ShowChat(IssueRowViewModel row)
     {
         if (row.SessionId is { } session)
         {
-            _chat?.ShowSession(session);
+            OpenRequested?.Invoke(this, new ChatTarget(row.Home.Path ?? string.Empty, session));
         }
     }
 
@@ -434,12 +469,27 @@ public partial class IssuesViewModel : ObservableObject
     {
         NewIssueErrorText = null;
         IsDiscardConfirmShown = false;
+        _newIssuePath = _hub.State.RepositoryPath;
+        ShowNewIssueRepositories(_hub.State);
         IsNewIssueOpen = true;
     }
 
     private bool CanOpenNewIssue() => !IsNewIssueOpen;
 
     public string NewIssueText => _localizer.Get("issues.new");
+
+    /// <summary>The group's repositories to create the issue in (NewIssueRepoComboBox); empty without a group.</summary>
+    [ObservableProperty]
+    private IReadOnlyList<RepositoryChoice> _newIssueRepositories = [];
+
+    /// <summary>Where the issue is created: the repository that was the current one when the form opened, until another one is picked.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(CreateIssueCommand))]
+    [NotifyCanExecuteChangedFor(nameof(CreateIssueAndStartCommand))]
+    private RepositoryChoice? _newIssueRepository;
+
+    /// <summary>The label of NewIssueRepoComboBox.</summary>
+    public string NewIssueRepositoryLabel => _localizer.Get("issues.repository.new");
 
     /// <summary>NewIssueTitle (required).</summary>
     [ObservableProperty]
@@ -482,7 +532,7 @@ public partial class IssuesViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanCreateIssueAndStart))]
     private Task CreateIssueAndStartAsync() => CreateAsync(start: true);
 
-    private bool CanCreateIssue() => IsNewIssueOpen && !IsCreating && !string.IsNullOrWhiteSpace(NewIssueTitle);
+    private bool CanCreateIssue() => IsNewIssueOpen && !IsCreating && NewIssueRepository is not { CanStart: false } && !string.IsNullOrWhiteSpace(NewIssueTitle);
 
     private bool CanCreateIssueAndStart() => CanCreateIssue() && IsStartAvailable && _conversations is not null;
 
@@ -552,9 +602,9 @@ public partial class IssuesViewModel : ObservableObject
             return;
         }
 
-        if (_repository is { } repository)
+        foreach (var part in _parts.Where(p => p.Path is not null))
         {
-            _settings?.SaveMineOnly(repository, value);
+            _settings?.SaveMineOnly(part.Path!, value);
         }
 
         _ = ReadAsync();
@@ -563,14 +613,15 @@ public partial class IssuesViewModel : ObservableObject
     // A row that the rebuilt list still has keeps its body: only another issue reads one.
     partial void OnSelectedRowChanged(IssueRowViewModel? value)
     {
-        if (_rebuilding || value?.Number == _detailNumber)
+        (RepositoryIssues, int)? selected = value is null ? null : (value.Home, value.Number);
+        if (_rebuilding || selected == _detail)
         {
             return;
         }
 
         if (value is null)
         {
-            _detailNumber = null;
+            _detail = null;
             _detailReads++;
             DetailState = "none";
             return;
@@ -579,90 +630,71 @@ public partial class IssuesViewModel : ObservableObject
         _ = ReadDetailAsync(value);
     }
 
+    // The list of a combo box clears the choice while it gets new items; the page keeps it.
+    partial void OnRepositoryFilterChanged(RepositoryChoice? value)
+    {
+        if (!_isChoosing && value is not null)
+        {
+            _filterPath = value.Path.Length == 0 ? null : value.Path;
+            ShowRows();
+        }
+    }
+
+    partial void OnNewIssueRepositoryChanged(RepositoryChoice? value)
+    {
+        if (!_isChoosing && value is not null)
+        {
+            _newIssuePath = value.Path;
+        }
+    }
+
     private string Search => SearchText.Trim();
 
     private bool IsFiltering => Search.Length > 0 || _labelFilter is not null;
 
+    // Each repository shows its issues as soon as it has them: a slow one does not hold back the others.
+    private Task ReadAsync() => Task.WhenAll(_parts.Select(ReadAsync));
+
     // Never throws: a failed or too old CLI shows on the page. The await stays on the UI thread.
-    private async Task ReadAsync()
+    private async Task ReadAsync(RepositoryIssues part)
     {
-        var read = ++_reads;
-        _reading = true;
+        var read = ++part.Reads;
+        part.IsReading = true;
         NotifyPage();
-        var result = await _source.ListAsync(MineOnly).ConfigureAwait(true);
-        if (read != _reads)
+        var result = await (IsGroup ? _groupIssues!.ListAsync(part.Path!, MineOnly) : _source.ListAsync(MineOnly)).ConfigureAwait(true);
+        if (read != part.Reads || !_parts.Contains(part))
         {
-            // A newer read runs (another switch, another repository); its answer is the one to show.
+            // A newer read runs (another switch), or the page is of other repositories by now.
             return;
         }
 
-        _reading = false;
-        _firstReadEnded = true;
-        switch (result.Status)
+        part.IsReading = false;
+        part.HasRead = true;
+        part.IsTooOld = result.Status == CliStatus.TooOld;
+        part.Error = result.Status is CliStatus.Ok or CliStatus.TooOld ? null : result.Message;
+        if (result.Status == CliStatus.Ok)
         {
-            case CliStatus.Ok:
-                _list = result.Value!.Issues;
-                _platform = result.Value.Platform;
-                _readAt = _time.GetUtcNow();
-                _error = null;
-                _tooOld = false;
-                BuildRows();
-                break;
-            case CliStatus.TooOld:
-                _tooOld = true;
-                _error = null;
-                break;
-            default:
-                _tooOld = false;
-                _error = _localizer.Format("issues.error", result.Message);
-                break;
-        }
-
-        NotifyPage();
-        ShowWanted();
-    }
-
-    private void ShowWanted()
-    {
-        if (_wantedNumber is not { } number || _list is null || _error is not null)
-        {
-            return;
-        }
-
-        if (MineOnly && _all.All(r => r.Number != number))
-        {
-            // The overview lists everyone's issues: read them here too. The developer's own choice stays saved.
-            _loadingSettings = true;
-            MineOnly = false;
-            _loadingSettings = false;
-            _ = ReadAsync();
-            return;
-        }
-
-        _wantedNumber = null;
-        Select(number);
-        if (SelectedRow is { } row && row.Number == number)
-        {
-            RowFocusRequested?.Invoke(this, row);
-        }
-    }
-
-    // New rows for a new list; the selected issue stays selected when the list still has it.
-    private void BuildRows()
-    {
-        var chats = IssueChats(_hub.State);
-        _all = [.. _list!.Select(issue => new IssueRowViewModel(issue, _localizer, _time))];
-        foreach (var row in _all)
-        {
-            row.Apply(StateOf(row, _hub.State, chats), IsStartAvailable);
+            part.List = result.Value!.Issues;
+            part.Platform = result.Value.Platform;
+            part.ReadAt = _time.GetUtcNow();
+            BuildRows(part);
         }
 
         ShowRows();
     }
 
+    // New rows for a new list; the selected issue stays selected when the list still has it.
+    private void BuildRows(RepositoryIssues part)
+    {
+        part.Rows = [.. (part.List ?? []).Select(issue => new IssueRowViewModel(issue, part, _localizer, _time))];
+        UpdateRowStates(part, _hub.State);
+    }
+
     private void ShowRows()
     {
-        var keep = SelectedRow?.Number;
+        var keep = SelectedRow;
+        var rows = Listed.SelectMany(p => p.Rows);
+        _all = [.. IsGroup ? rows.OrderByDescending(r => r.Issue.UpdatedAt ?? DateTimeOffset.MinValue) : rows];
         _rebuilding = true;
         try
         {
@@ -672,14 +704,14 @@ public partial class IssuesViewModel : ObservableObject
                 Rows.Add(row);
             }
 
-            SelectedRow = keep is { } number ? Rows.FirstOrDefault(r => r.Number == number) : null;
+            SelectedRow = keep is null ? null : Find(keep.Home, keep.Number);
         }
         finally
         {
             _rebuilding = false;
         }
 
-        if (SelectedRow is null && _detailNumber is not null)
+        if (SelectedRow is null && _detail is not null)
         {
             // The selected issue left the rows: nothing is selected any more.
             OnSelectedRowChanged(null);
@@ -687,6 +719,8 @@ public partial class IssuesViewModel : ObservableObject
 
         NotifyPage();
     }
+
+    private IssueRowViewModel? Find(RepositoryIssues home, int number) => Rows.FirstOrDefault(r => r.Home == home && r.Number == number);
 
     // The label (any case), then the search in the title, the labels, or the number (58 or #58).
     private bool Matches(IssueRowViewModel row)
@@ -713,8 +747,9 @@ public partial class IssuesViewModel : ObservableObject
     {
         var read = ++_detailReads;
         var issue = row.Issue;
-        _detailNumber = issue.Number;
-        DetailNumberText = _localizer.Format("issues.detail.state", issue.Number);
+        var repository = row.RepositoryName is { } name ? name + " · " : string.Empty;
+        _detail = (row.Home, issue.Number);
+        DetailNumberText = repository + _localizer.Format("issues.detail.state", issue.Number);
         DetailTitle = issue.Title;
         DetailMeta = Meta(issue.Author, null, issue.UpdatedAt, issue.Assignees);
         DetailLabels = [.. issue.Labels.Select(l => new IssueLabelViewModel(l, "IssueDetailLabel-" + IssueLabelViewModel.IdOf(l)))];
@@ -722,7 +757,7 @@ public partial class IssuesViewModel : ObservableObject
         DetailErrorText = null;
         DetailState = "loading";
 
-        var result = await _source.ShowAsync(issue.Number).ConfigureAwait(true);
+        var result = await (IsGroup ? _groupIssues!.ShowAsync(row.Home.Path!, issue.Number) : _source.ShowAsync(issue.Number)).ConfigureAwait(true);
         if (read != _detailReads)
         {
             // Another issue was selected meanwhile; its body is the one to show.
@@ -737,7 +772,7 @@ public partial class IssuesViewModel : ObservableObject
         }
 
         var detail = result.Value!;
-        DetailNumberText = _localizer.Format(
+        DetailNumberText = repository + _localizer.Format(
             string.Equals(detail.State, "closed", StringComparison.OrdinalIgnoreCase) ? "issues.detail.stateClosed" : "issues.detail.state",
             detail.Number);
         DetailTitle = detail.Title;
@@ -774,9 +809,10 @@ public partial class IssuesViewModel : ObservableObject
 
     private async Task CreateAsync(bool start)
     {
-        var home = Shown;
+        var scope = _scope;
+        var home = _parts.Find(p => RepositoryPaths.Same(p.Path, _newIssuePath)) ?? _parts[0];
         var title = NewIssueTitle.Trim();
-        var body = NewIssueBody;
+        var body = string.IsNullOrWhiteSpace(NewIssueBody) ? null : NewIssueBody;
         IsDiscardConfirmShown = false;
         NewIssueErrorText = null;
         NewIssueStatusText = _localizer.Get("issues.form.creating");
@@ -784,33 +820,41 @@ public partial class IssuesViewModel : ObservableObject
         CliResult<CreatedIssue> result;
         try
         {
-            result = await _source.CreateAsync(title, string.IsNullOrWhiteSpace(body) ? null : body).ConfigureAwait(true);
+            result = await (IsGroup ? _groupIssues!.CreateAsync(home.Path!, title, body) : _source.CreateAsync(title, body)).ConfigureAwait(true);
         }
         finally
         {
-            ChangeForm(home, form => form with { IsCreating = false, StatusText = null });
+            // The form of what was opened since then is another one.
+            if (scope == _scope)
+            {
+                (IsCreating, NewIssueStatusText) = (false, null);
+            }
         }
 
         if (result.Status != CliStatus.Ok)
         {
-            ChangeForm(home, form => form with { ErrorText = _localizer.Format("issues.form.failed", result.Message) });
+            if (scope == _scope)
+            {
+                NewIssueErrorText = _localizer.Format("issues.form.failed", result.Message);
+            }
+
             return;
         }
 
         var created = result.Value!;
-        ChangeForm(home, _ => NewIssueForm.Closed);
-        if (IsShown(home))
+        if (scope == _scope)
         {
-            await ReadAsync().ConfigureAwait(true);
+            CloseForm();
+            await ReadAsync(home).ConfigureAwait(true);
         }
 
-        if (IsShown(home))
+        if (scope == _scope)
         {
-            Select(created.Number);
+            Select(home, created.Number);
         }
 
         _notifications?.Show(
-            _localizer.Format("issues.created", created.Number),
+            home.Key is { } name ? _localizer.Format("issues.createdIn", created.Number, name) : _localizer.Format("issues.created", created.Number),
             _localizer.Get("issues.created.open"),
             () => _links?.Open(created.Url));
         if (start)
@@ -819,99 +863,88 @@ public partial class IssuesViewModel : ObservableObject
         }
     }
 
-    private void CloseForm() => Form = NewIssueForm.Closed;
+    private void CloseForm() =>
+        (IsDiscardConfirmShown, NewIssueErrorText, NewIssueStatusText, NewIssueTitle, NewIssueBody, IsCreating, IsNewIssueOpen) =
+            (false, null, null, string.Empty, string.Empty, false, false);
 
-    /// <summary>The form as it is now; setting it shows another one.</summary>
-    private NewIssueForm Form
+    // Selects the issue's row; a search or filter that hides it is cleared first.
+    private void Select(RepositoryIssues home, int number)
     {
-        get => new(IsNewIssueOpen, NewIssueTitle, NewIssueBody, IsCreating, NewIssueStatusText, NewIssueErrorText, IsDiscardConfirmShown);
-        set => (IsDiscardConfirmShown, NewIssueErrorText, NewIssueStatusText, NewIssueTitle, NewIssueBody, IsCreating, IsNewIssueOpen) =
-            (value.IsDiscardConfirmShown, value.ErrorText, value.StatusText, value.Title, value.Body, value.IsCreating, value.IsOpen);
-    }
-
-    // The form a create came from: the shown one, or the one put away when the developer left its repository.
-    private void ChangeForm(RepositoryHome home, Func<NewIssueForm, NewIssueForm> change)
-    {
-        if (IsShown(home))
-        {
-            Form = change(Form);
-        }
-        else if (_forms.Of(home.Repository) is { } kept)
-        {
-            _forms.Put(home.Repository, change(kept));
-        }
-    }
-
-    // The repository the page shows, which an action of the page belongs to.
-    private RepositoryHome Shown => new(_hub, _repository);
-
-    private bool IsShown(RepositoryHome home) => RepositoryPaths.Same(home.Repository, _repository);
-
-    // Selects the issue's row; a search or label that hides it is cleared first.
-    private void Select(int number)
-    {
-        if (Rows.All(r => r.Number != number) && _all.Any(r => r.Number == number))
+        if (Find(home, number) is null && home.Rows.Exists(r => r.Number == number))
         {
             _labelFilter = null;
             SearchText = string.Empty;
+            ShowRepositoryFilters(null);
             ShowRows();
         }
 
-        SelectedRow = Rows.FirstOrDefault(r => r.Number == number) ?? SelectedRow;
+        SelectedRow = Find(home, number) ?? SelectedRow;
     }
 
-    // The row shows 建立中… at once; the chat shows in the panel, the page and its selection stay (start-from-issue).
-    private async Task StartIssueAsync(RepositoryHome home, int number, string title)
+    // The row shows 建立中… at once; the chat shows beside the workspace list, as after a start on the start page (issue-start).
+    private async Task StartIssueAsync(RepositoryIssues home, int number, string title)
     {
         if (_conversations is null)
         {
             return;
         }
 
-        _starting.Add((home, number));
+        _starting.Add((home.Path, number));
         UpdateRowStates(_hub.State);
         Guid? started;
         try
         {
-            started = await _conversations.StartIssueTaskAsync(home.Repository, number, title).ConfigureAwait(true);
+            started = await _conversations.StartIssueTaskAsync(home.Path, number, title).ConfigureAwait(true);
         }
         finally
         {
-            _starting.Remove((home, number));
+            _starting.Remove((home.Path, number));
         }
 
         if (started is { } session)
         {
-            _startedChats[session] = (home, number);
+            _startedChats[session] = (home.Path, number);
         }
 
         UpdateRowStates(_hub.State);
-        if (started is { } shown && IsShown(home))
+        if (started is { } shown && _parts.Exists(p => RepositoryPaths.Same(p.Path, home.Path)))
         {
-            _chat?.ShowSession(shown);
+            OpenRequested?.Invoke(this, new ChatTarget(home.Path ?? string.Empty, shown, ChatFocus.Composer));
         }
     }
 
     private void UpdateRowStates(HubState state)
     {
-        var chats = IssueChats(state);
-        foreach (var row in _all)
+        foreach (var part in _parts)
         {
-            row.Apply(StateOf(row, state, chats), IsStartAvailable);
+            UpdateRowStates(part, state);
         }
 
         StartCommand.NotifyCanExecuteChanged();
         RetryCommand.NotifyCanExecuteChanged();
     }
 
+    private void UpdateRowStates(RepositoryIssues part, HubState state)
+    {
+        var own = StateOf(part, state);
+        var chats = own is null ? [] : IssueChats(part, own);
+        foreach (var row in part.Rows)
+        {
+            row.Apply(own is null ? IssueRowState.None : StateOf(row, own, chats), IsStartAvailable);
+        }
+    }
+
+    // The snapshot as the repository sees it; null while the hub does not hold it.
+    private static HubState? StateOf(RepositoryIssues part, HubState state) => part.Path is null ? state : state.In(part.Path);
+
     // The app's chats for each issue, newest first: the ones this page started, and every chat whose first message
     // was composed for an issue (issue-session-link).
-    private Dictionary<int, List<AgentSessionInfo>> IssueChats(HubState state)
+    private Dictionary<int, List<AgentSessionInfo>> IssueChats(RepositoryIssues part, HubState state)
     {
         var chats = new Dictionary<int, List<AgentSessionInfo>>();
         foreach (var session in state.ShownSessions.Reverse())
         {
-            if (IssueOfChat(state, session.SessionId) is { } number)
+            if (IssueOfChat(part, state, session.SessionId) is { } number)
             {
                 if (!chats.TryGetValue(number, out var list))
                 {
@@ -925,8 +958,8 @@ public partial class IssuesViewModel : ObservableObject
         return chats;
     }
 
-    private int? IssueOfChat(HubState state, Guid sessionId) =>
-        _startedChats.TryGetValue(sessionId, out var started) && IsShown(started.Home) ? started.Number
+    private int? IssueOfChat(RepositoryIssues part, HubState state, Guid sessionId) =>
+        _startedChats.TryGetValue(sessionId, out var started) && RepositoryPaths.Same(started.Repository, part.Path) ? started.Number
         : FirstMessage(state, sessionId) is { } text ? NewTaskPrompt.IssueOf(text)
         : null;
 
@@ -934,7 +967,7 @@ public partial class IssuesViewModel : ObservableObject
         state.Transcripts.GetValueOrDefault(sessionId)?.Entries.OfType<DeveloperMessage>().FirstOrDefault()?.Text;
 
     // issue-session-link: the list's workshop, a chat linked to a listed workspace, the newest unlinked chat whose row
-    // was not removed (running, waiting, failed), a start that runs, then none.
+    // was not removed (running, waiting, stopped, failed), a start that runs, then none.
     private IssueRowState StateOf(IssueRowViewModel row, HubState state, Dictionary<int, List<AgentSessionInfo>> chats)
     {
         if (row.Issue.Workshop is { Length: > 0 } workshop)
@@ -951,24 +984,27 @@ public partial class IssuesViewModel : ObservableObject
         if (mine.FirstOrDefault(s => s.WorkspaceId is null && !s.HiddenFromPending) is { } pending)
         {
             // Before its first message is on the hub the chat is still starting.
-            var activity = FirstMessage(state, pending.SessionId) is null ? SessionActivity.Working : WorkspaceSessions.TurnActivityOf(state, pending);
+            var activity = FirstMessage(state, pending.SessionId) is null ? SessionActivity.Working : WorkspaceSessions.ActivityOf(state, pending);
             return activity switch
             {
                 SessionActivity.Failed => new("failed", _localizer.Format("issues.notStarted", WorkspacesViewModel.Reason(_localizer, pending)), null, pending.SessionId),
                 SessionActivity.Working => new("creating", _localizer.Get("workspaces.pending.creating"), null, pending.SessionId),
-                _ => new("waiting", _localizer.Get("issues.waiting"), null, pending.SessionId),
+                SessionActivity.Waiting => new("waiting", _localizer.Get("workspaces.state.waiting"), null, pending.SessionId),
+
+                // new-task-text: its agent only stopped, as the lists of work say.
+                _ => new("paused", _localizer.Get(state.Transcripts.GetValueOrDefault(pending.SessionId)?.Pause is null ? "workspaces.pending.noWorkspace" : "workspaces.pending.paused"), null, pending.SessionId),
             };
         }
 
-        if (_starting.Any(s => s.Number == row.Number && IsShown(s.Home)))
+        if (_starting.Exists(s => s.Number == row.Number && RepositoryPaths.Same(s.Repository, row.Home.Path)))
         {
             return new("creating", _localizer.Get("workspaces.pending.creating"), null, null);
         }
 
         // Started here, and the hub has not seen its chat yet.
-        foreach (var (session, (home, number)) in _startedChats)
+        foreach (var (session, (repository, number)) in _startedChats)
         {
-            if (number == row.Number && IsShown(home) && state.Sessions.All(s => s.SessionId != session))
+            if (number == row.Number && RepositoryPaths.Same(repository, row.Home.Path) && state.Sessions.All(s => s.SessionId != session))
             {
                 return new("creating", _localizer.Get("workspaces.pending.creating"), null, session);
             }
@@ -977,50 +1013,125 @@ public partial class IssuesViewModel : ObservableObject
         return IssueRowState.None;
     }
 
-    // Another repository: its own list, filters, form and switch.
+    private bool IsElsewhere(HubState state) =>
+        _openGroup?.Current?.Id != _groupId || (!IsGroup && !RepositoryPaths.Same(state.RepositoryPath, _parts[0].Path));
+
+    // Another repository or group: its own lists, filters, form and switch.
     private void StartOver(HubState state)
     {
-        _forms.HasSwitched(state, () => Form, out var form, out _);
-        _reads++;
+        _scope++;
         _detailReads++;
-        _list = null;
-        _platform = null;
-        _readAt = null;
-        _reading = false;
-        _firstReadEnded = false;
-        _tooOld = false;
-        _error = null;
-        _all = [];
+        _groupId = _openGroup?.Current?.Id;
+        _parts = [];
+        _parts = _openGroup?.Current is { } group ? PartsOf(group) : [new RepositoryIssues(null, state.RepositoryPath)];
         _labelFilter = null;
-        _detailNumber = null;
-        _wantedNumber = null;
+        _detail = null;
         DetailState = "none";
-        Form = form ?? NewIssueForm.Closed;
+        CloseForm();
         SearchText = string.Empty;
-        UseRepository(state.RepositoryPath);
-        ShowRows();
-    }
-
-    private void UseRepository(string? repository)
-    {
-        _repository = repository;
+        ShowRepositoryFilters(null);
+        ShowNewIssueRepositories(state);
         _loadingSettings = true;
         try
         {
-            MineOnly = repository is not null && _settings?.LoadMineOnly(repository) == true;
+            MineOnly = _parts.TrueForAll(p => p.Path is not null && _settings?.LoadMineOnly(p.Path) == true);
         }
         finally
         {
             _loadingSettings = false;
         }
+
+        ShowRows();
+    }
+
+    // The group was opened or edited: the repositories that stay keep what was read of them.
+    private void FollowGroup()
+    {
+        if (IsElsewhere(_hub.State))
+        {
+            StartOver(_hub.State);
+            return;
+        }
+
+        if (_openGroup?.Current is not { } group || PartsOf(group) is var parts && parts.Select(p => (p.Key, p.Path)).SequenceEqual(_parts.Select(p => (p.Key, p.Path))))
+        {
+            return;
+        }
+
+        _parts = parts;
+        ShowRepositoryFilters(_filterPath);
+        ShowNewIssueRepositories(_hub.State);
+        ShowRows();
+        foreach (var added in parts.Where(p => _shown && !p.HasRead && !p.IsReading))
+        {
+            _ = ReadAsync(added);
+        }
+    }
+
+    // A repository may get another name when one with the same folder name joins or leaves.
+    private List<RepositoryIssues> PartsOf(RepositoryGroup group) =>
+        [.. group.Folders.Zip(RepositoryNames.Keys(group.Folders)).Select(f =>
+        {
+            var known = _parts.Find(p => p.Key is not null && RepositoryPaths.Same(p.Path, f.First));
+            if (known is null || known.Key == f.Second)
+            {
+                return known ?? new RepositoryIssues(f.Second, f.First);
+            }
+
+            var renamed = known.Renamed(f.Second);
+            BuildRows(renamed);
+            return renamed;
+        })];
+
+    private void ShowRepositoryFilters(string? path)
+    {
+        _isChoosing = true;
+        RepositoryFilters = IsGroup ? [new RepositoryChoice(_localizer.Get("issues.repository.all"), string.Empty), .. _parts.Select(p => new RepositoryChoice(p.Key!, p.Path!))] : [];
+        RepositoryFilter = RepositoryFilters.FirstOrDefault(r => RepositoryPaths.Same(r.Path, path)) ?? RepositoryFilters.FirstOrDefault();
+        _filterPath = RepositoryFilter is { Path.Length: > 0 } filter ? filter.Path : null;
+        _isChoosing = false;
+    }
+
+    private void ShowNewIssueRepositories(HubState state)
+    {
+        List<RepositoryChoice> choices = _openGroup?.Current is { } group ? RepositoryChoice.Of(state, group, _files!, _localizer) : [];
+        _isChoosing = true;
+        if (!choices.SequenceEqual(NewIssueRepositories))
+        {
+            NewIssueRepositories = choices;
+        }
+
+        NewIssueRepository = choices.Find(r => RepositoryPaths.Same(r.Path, _newIssuePath)) ?? choices.Find(r => RepositoryPaths.Same(r.Path, state.RepositoryPath));
+        _newIssuePath = NewIssueRepository?.Path;
+        _isChoosing = false;
     }
 
     private void NotifyPage()
     {
+        // The same lines again would be read out again.
+        List<IssuesErrorLine> errors = IsGroup && !IsTooOld ? [.. InView.Select(ErrorOf).OfType<IssuesErrorLine>()] : [];
+        if (!errors.SequenceEqual(ErrorLines))
+        {
+            ErrorLines = errors;
+        }
+
         foreach (var name in PageProperties)
         {
             OnPropertyChanged(name);
         }
+    }
+
+    private IssuesErrorLine? ErrorOf(RepositoryIssues part)
+    {
+        if ((part.IsTooOld ? TooOldText : part.Error)?.Trim().TrimEnd('.', '。') is not { } reason)
+        {
+            return null;
+        }
+
+        var text = part is { IsListed: true, ReadAt: { } at }
+            ? _localizer.Format("issues.errorKept", part.Key!, reason, WorkspacesViewModel.Local(_time, at).ToString("HH:mm", CultureInfo.InvariantCulture))
+            : _localizer.Format(Listed.Exists(p => p.List!.Count > 0) ? "issues.errorOthers" : "issues.errorOf", part.Key!, reason);
+        return new IssuesErrorLine("IssuesError-" + part.Key, text);
     }
 
     private string Ago(DateTimeOffset at) => WorkspacesViewModel.Ago(_localizer, _time, at);
@@ -1036,11 +1147,52 @@ public partial class IssuesViewModel : ObservableObject
     };
 }
 
-/// <summary>What the new-issue form holds (NewIssuePanel).</summary>
-internal sealed record NewIssueForm(
-    bool IsOpen, string Title, string Body, bool IsCreating, string? StatusText, string? ErrorText, bool IsDiscardConfirmShown)
+/// <summary>Why the issues of a repository of the group could not be read (IssuesError-&lt;repo&gt;).</summary>
+public sealed record IssuesErrorLine(string AutomationId, string Text)
 {
-    public static NewIssueForm Closed { get; } = new(false, string.Empty, string.Empty, false, null, null, false);
+    // UI Automation names the line after it.
+    public override string ToString() => Text;
+}
+
+/// <summary>
+/// The issues of one repository of the page: what was read last, and how the read after it failed.
+/// <paramref name="key"/> is its name in the group, null for the one that is open on its own.
+/// </summary>
+internal sealed class RepositoryIssues(string? key, string? path)
+{
+    public string? Key { get; } = key;
+
+    /// <summary>Null only while no repository is open.</summary>
+    public string? Path { get; } = path;
+
+    /// <summary>The last list that was read; null before one.</summary>
+    public IReadOnlyList<IssueSummary>? List { get; set; }
+
+    public string? Platform { get; set; }
+
+    public DateTimeOffset? ReadAt { get; set; }
+
+    /// <summary>The count of its reads: one that a newer one overtook is dropped.</summary>
+    public int Reads { get; set; }
+
+    public bool IsReading { get; set; }
+
+    /// <summary>The first read ended.</summary>
+    public bool HasRead { get; set; }
+
+    public bool IsTooOld { get; set; }
+
+    /// <summary>The CLI's message of the last read when it failed.</summary>
+    public string? Error { get; set; }
+
+    /// <summary>A row for each issue of <see cref="List"/>, in its order.</summary>
+    public List<IssueRowViewModel> Rows { get; set; } = [];
+
+    public bool IsListed => List is not null && !IsTooOld;
+
+    /// <summary>The same with another name; a read that runs is of the old one.</summary>
+    public RepositoryIssues Renamed(string name) =>
+        new(name, Path) { List = List, Platform = Platform, ReadAt = ReadAt, HasRead = HasRead && !IsReading, IsTooOld = IsTooOld, Error = Error };
 }
 
 /// <summary>What a row shows of its task: <see cref="Key"/> none, creating, waiting, failed or working.</summary>
@@ -1062,26 +1214,39 @@ public sealed class IssueRowViewModel : ObservableObject
     private IssueRowState _state = IssueRowState.None;
     private bool _startAvailable = true;
 
-    internal IssueRowViewModel(IssueSummary issue, Localizer localizer, TimeProvider time)
+    internal IssueRowViewModel(IssueSummary issue, RepositoryIssues home, Localizer localizer, TimeProvider time)
     {
         Issue = issue;
+        Home = home;
         _localizer = localizer;
-        Labels = [.. issue.Labels.Select(l => new IssueLabelViewModel(l, $"IssueLabel-{issue.Number}-{IssueLabelViewModel.IdOf(l)}"))];
+        Labels = [.. issue.Labels.Select(l => new IssueLabelViewModel(l, $"IssueLabel-{Key}-{IssueLabelViewModel.IdOf(l)}"))];
         AssigneesText = issue.Assignees.Count > 0 ? IssuesViewModel.Assignees(issue.Assignees) : null;
         TimeText = issue.UpdatedAt is { } at ? localizer.Format("issues.updated", WorkspacesViewModel.Ago(localizer, time, at)) : string.Empty;
     }
 
     internal IssueSummary Issue { get; }
 
+    /// <summary>The repository it belongs to.</summary>
+    internal RepositoryIssues Home { get; }
+
+    /// <summary>IssueRepo-&lt;n&gt;: the repository's name in the group; null for the one that is open on its own.</summary>
+    public string? RepositoryName => Home.Key;
+
+    /// <summary>What tells the row's elements from those of the others: "58", in a group "sforge-app-58".</summary>
+    public string Key => RepositoryName is { } name ? $"{name}-{Number}" : Number.ToString(CultureInfo.InvariantCulture);
+
     public int Number => Issue.Number;
 
     /// <summary>IssueRow-&lt;n&gt;.</summary>
-    public string AutomationId => $"IssueRow-{Number}";
+    public string AutomationId => $"IssueRow-{Key}";
 
     /// <summary>IssueNumber-&lt;n&gt;: "#58".</summary>
     public string NumberText => "#" + Number.ToString(CultureInfo.InvariantCulture);
 
     public string Title => Issue.Title;
+
+    /// <summary>What a screen reader calls the row.</summary>
+    public string AccessibleName => RepositoryName is { } name ? $"{name}, {Title}" : Title;
 
     public string Url => Issue.Url;
 
@@ -1104,8 +1269,8 @@ public sealed class IssueRowViewModel : ObservableObject
     /// <summary>The chat started for the issue, if any.</summary>
     public Guid? SessionId => _state.SessionId;
 
-    /// <summary>IssueStart-&lt;n&gt; shows (states none, creating, waiting).</summary>
-    public bool IsStartShown => StateKey is "none" or "creating" or "waiting";
+    /// <summary>IssueStart-&lt;n&gt; shows (states none, creating, waiting, paused).</summary>
+    public bool IsStartShown => StateKey is "none" or "creating" or "waiting" or "paused";
 
     /// <summary>開工作 can be pressed (state none and Claude Code found).</summary>
     public bool CanStart => StateKey == "none" && _startAvailable;
@@ -1119,8 +1284,8 @@ public sealed class IssueRowViewModel : ObservableObject
     /// <summary>IssueWorkspace-&lt;n&gt; shows (state working).</summary>
     public bool IsWorkspaceShown => StateKey == "working";
 
-    /// <summary>IssueChat-&lt;n&gt; shows (states waiting and failed).</summary>
-    public bool IsChatShown => StateKey is "waiting" or "failed";
+    /// <summary>IssueChat-&lt;n&gt; shows (states waiting, paused and failed).</summary>
+    public bool IsChatShown => StateKey is "waiting" or "paused" or "failed";
 
     /// <summary>True while its workspace is being created: the spinner of 建立中….</summary>
     public bool IsBusy => StateKey is "creating" or "waiting";
@@ -1140,7 +1305,7 @@ public sealed class IssueRowViewModel : ObservableObject
     }
 
     // UI Automation names the list item after it.
-    public override string ToString() => $"#{Number} {Title}";
+    public override string ToString() => RepositoryName is { } name ? $"{name} #{Number} {Title}" : $"#{Number} {Title}";
 }
 
 /// <summary>A label chip: <see cref="AutomationId"/> is IssueLabel-&lt;n&gt;-&lt;label with blanks as -&gt;.</summary>

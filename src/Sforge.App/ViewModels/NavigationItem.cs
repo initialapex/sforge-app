@@ -17,7 +17,7 @@ public sealed partial class NavigationItem(string title, string icon, string aut
     [NotifyPropertyChangedFor(nameof(HasCount))]
     private int _count;
 
-    /// <summary>The name screen readers read: the title, plus the count when there is one ("總覽，6 件等你").</summary>
+    /// <summary>The name screen readers read: the title, plus the count when there is one ("工作區，6 件等你").</summary>
     [ObservableProperty]
     private string _accessibleName = title;
 
@@ -27,8 +27,10 @@ public sealed partial class NavigationItem(string title, string icon, string aut
     /// True when another item's number includes this one's: it is drawn hollow, so that nobody adds the two up
     /// (count-scope).
     /// </summary>
-    [ObservableProperty]
-    private bool _isCountIncluded;
+    public bool IsCountIncluded { get; init; }
+
+    /// <summary>True for 新工作: drawn as a button, not as a page (new-task-button-place).</summary>
+    public bool IsAction { get; init; }
 
     /// <summary>What the count means, and the shortcut that shows the page; null when there is neither.</summary>
     [ObservableProperty]
