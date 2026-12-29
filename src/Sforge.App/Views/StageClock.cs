@@ -9,7 +9,7 @@ namespace Sforge.App.Views;
 /// </summary>
 public sealed class StageClock : IDisposable
 {
-    public const int FramesPerSecond = 8;
+    public const int FramesPerSecond = 15;
 
     /// <summary>The clock of a window, for every view in it.</summary>
     public static readonly DependencyProperty OfProperty = DependencyProperty.RegisterAttached(

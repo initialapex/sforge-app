@@ -64,7 +64,7 @@ meeting thread. Without the app's lead an idle terminal lead stands there, else 
   stage, at most 35 % of the height: those at work, then "沒有在執行 N 個", newest first. A row has the name, task, source, state (失敗, 完成,
   已停止, 你停止了, …), the result and the time. The result is the first line of its last text that is no heading. In a narrow window
   the result gives way first, then the task, with …; the row's tooltip has all of the task. Another workspace closes it.
-- The figures move 8 times a second, and not at all while the stage is folded or out of sight, the window is minimized,
+- The figures move 15 times a second, and not at all while the stage is folded or out of sight, the window is minimized,
   Windows animation effects are off, or no figure works.
 - The one whose conversation shows is underlined (UIA ItemStatus 目前顯示).
 - Keys: the stage and the list are one Tab stop each; Left / Right, Home and End move, Enter is a click. A screen reader hears the
@@ -186,7 +186,22 @@ In the page: `card-<id>` (看對話 / 看輸出 of a row), `output-copy-<n>` (co
   1. `TotalProcessorTime` of the app over 20 s, with the stage and with 收起小人, several rounds in turn -> the stage costs at most
      10 % of one core more.
   2. The same minimized -> as folded, within 1 %.
-- Evidence: the numbers of each round (one round is not enough: the app's other work varies).
+- Evidence: the numbers of each round (one round is not enough: the app's other work varies). Compare medians of 2 s windows in
+  alternating order. `TotalProcessorTime` counts in ticks of 15.6 ms and can miss short frames: `QueryProcessCycleTime` does not.
+  Other test runs on the machine make the numbers useless.
+
+### stage.real-rate  [agent]
+- Preconditions: as stage.cpu, with a trial build that logs `StageClock.Frames`.
+- Steps:
+  1. Count for 10 s, three rounds -> 14 to 16 frames a second on average in each.
+- Evidence: the counts.
+
+### stage.same-look  [agent]
+- For a change of how the figures are drawn that must not change their look.
+- Steps:
+  1. Draw `BlockFigure` of the base and of the branch offscreen, every role and look, at the same seconds, and compare the
+     pixels -> the same shapes and poses; only edges, or colors by 1 or 2 levels of 255, differ.
+- Evidence: the numbers and a side-by-side picture.
 
 ### stage.figures-you  [manual]
 - Preconditions: the app with an agent at work, one that waits for a command and a quiet one.
