@@ -136,6 +136,11 @@ public partial class App : Application
         var app = _host.Services.GetRequiredService<AppWindowViewModel>();
         window.DataContext = app;
         MainWindow = window;
+
+        // After the window's own handler, which refreshes the current repository: its list is then on, and is not run twice.
+        var foreground = _host.Services.GetRequiredService<AppForeground>();
+        window.Activated += (_, _) => foreground.Set(true);
+        window.Deactivated += (_, _) => foreground.Set(false);
         _instance!.AgentsAtWork = () => app.AgentsWorking;
 
         // Before the first repository opens: what it holds then is known, and only what comes later is told.
@@ -174,7 +179,7 @@ public partial class App : Application
             var outcome = await _instance.StartAsync(
                 new LaunchRequest(options.Repo, options.Group),
                 agents => Dispatcher.InvokeAsync(() => AskToEndOlder(new OlderVersionQuestion(localizer, version, agents))).Task);
-            if (outcome == InstanceOutcome.First)
+            if (outcome == InstanceOutcome.First && await EndAppsWithoutPipeAsync(options, localizer, version))
             {
                 return true;
             }
@@ -188,6 +193,15 @@ public partial class App : Application
         }
 
         return false;
+    }
+
+    // The apps before 0.6.0 have no pipe, so AppInstance does not meet them; false when the developer keeps them.
+    private async Task<bool> EndAppsWithoutPipeAsync(AppOptions options, Localizer localizer, string version)
+    {
+        using var processes = new WindowsAppProcesses();
+        return await new OlderApps(processes, Environment.ProcessId, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)).ClearAsync(
+            options.DataRoot,
+            conversations => Dispatcher.InvokeAsync(() => AskToEndOlder(OlderVersionQuestion.ForConversations(localizer, version, conversations))).Task);
     }
 
     private static bool AskToEndOlder(OlderVersionQuestion question)
@@ -350,8 +364,10 @@ public partial class App : Application
         services.AddSingleton<IRepositoryWatcher, RepositoryWatcher>();
         services.AddSingleton<WorkspaceDetailSource>();
         services.AddSingleton<IWorkspaceDetailSource>(sp => sp.GetRequiredService<WorkspaceDetailSource>());
-        // The container fills WorkspaceSource's optional detail source with the registered one.
+        // The container fills WorkspaceSource's optional detail source and foreground with the registered ones.
         services.AddSingleton<WorkspaceSource>();
+        services.AddSingleton<AppForeground>();
+        services.AddSingleton<IAppForeground>(sp => sp.GetRequiredService<AppForeground>());
         services.AddSingleton<IWorkspaceSource>(sp => sp.GetRequiredService<WorkspaceSource>());
 
         // The chat back end (APP-22): headless claude sessions and their permission prompts. The broker is given as
@@ -434,7 +450,8 @@ public partial class App : Application
             async cancellationToken => (await sp.GetRequiredService<SforgeExeLocator>().LocateAsync(options.Sforge, repository, cancellationToken)).Path,
             sp.GetRequiredService<IProcessRunner>(),
             new RepositoryWatcher(),
-            sp.GetRequiredService<TimeProvider>()));
+            sp.GetRequiredService<TimeProvider>(),
+            sp.GetRequiredService<IAppForeground>()));
         services.AddSingleton<OpenGroup>();
         services.AddSingleton<ICollapsedRepositories>(sp => new CollapsedRepositories(options.DataRoot, sp.GetRequiredService<IFileSystem>()));
         services.AddSingleton<IOpenGroup>(sp => sp.GetRequiredService<OpenGroup>());
