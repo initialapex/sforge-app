@@ -384,6 +384,12 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
   whose `<id>\subagents\agent-<agentId>.jsonl` has not changed for 15 minutes no longer counts. Every screen counts
   them as 執行中 (list row, the close-app count); the message box stays as when idle (no 停止).
 
+### subagent.first-read-memory  [auto] / subagent.first-read-real  [agent]
+- Evidence: `dotnet test -c Release --filter "AC=subagent.first-read-memory"` (ClaudeSubagentsTests).
+- first-read-real: a throwaway console project that references Sforge.App.Core calls `ClaudeSubagents.Running(<session id>)`
+  once per process, between two `GC.GetTotalAllocatedBytes(true)` -> at most 25 MB for a transcript of 43 MB. The buffer
+  grows to the longest line, so that line sets the number.
+
 ### background-wait.subagent-waits / .subagent-stopped / .old-claude / .lead-waits / .lead-command-row / .resumed-agent / .all-screens / .no-stop-notice  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (BackgroundWaitTests, BackgroundWaitScreensTests;
   ClaudeSessionWaitTests has more orders of the lines).
