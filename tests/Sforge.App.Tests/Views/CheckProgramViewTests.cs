@@ -7,6 +7,7 @@ using Sforge.App.Core.Localization;
 using Sforge.App.Tests.Brand;
 using Sforge.App.Tests.Fakes;
 using Sforge.App.ViewModels;
+using Sforge.App.Views;
 using static Sforge.App.Tests.Fakes.StageScene;
 
 namespace Sforge.App.Tests.Views;
@@ -17,6 +18,7 @@ public sealed class CheckProgramViewTests
 {
     private static readonly ProgramLook Building = new(false, true, null, "Restoring\nBuilding App");
     private static readonly ProgramLook Open = new(true, true, null, "Building App");
+    private static readonly ProgramLook InTray = Open with { HasWindow = false };
 
     // 391 is the line in the smallest window (800); from 238, a card beside an open chat, so that no wrap in between is missed.
     [Theory]
@@ -34,6 +36,9 @@ public sealed class CheckProgramViewTests
             h.H.Time.Advance(TimeSpan.FromSeconds(100));
             heights.Add(Height(host));
             Look(h, Open);
+            heights.Add(Height(host));
+            Look(h, InTray);
+            Assert.False(program.CanSwitch);
             heights.Add(Height(host));
 
             Assert.Equal(CheckProgramState.Running, program.State);
@@ -124,6 +129,34 @@ public sealed class CheckProgramViewTests
 
             b.Click("ChecksProgramOutputToggle");
             Assert.Equal("$ run\nno such file", ((TextBox)b["ChecksProgramOutput"]).Text);
+        },
+        new BenchWork(Id, "verify") { Cases = Cases, Verify = Verified(Cases), RunCommand = "run" });
+
+    [Fact]
+    public void WindowThatGoesToTheTray_TakesItsButton_AndTheFocusStaysOnTheLine() => Run(
+        (b, s) =>
+        {
+            s.EndTurn();
+            b.Click("status-go");
+            Look(b, Open);
+            b["ChecksProgramSwitch"].Focus();
+            b.Programs.Runs[^1].Now = InTray;
+            b.Pass(TimeSpan.FromSeconds(1));
+            Assert.False(b.Shows("ChecksProgramSwitch"));
+            Assert.True(b["ChecksProgramReopen"].IsKeyboardFocused);
+
+            b.Click("ChecksProgramReopen");
+            b.Pass(TimeSpan.FromSeconds(6));
+            Assert.Equal("程式沒有視窗了", b.Text("ChecksProgramText"));
+            Assert.False(b.Shows("ChecksProgramSwitch"));
+            Assert.True(b["ChecksProgramEnd"].IsKeyboardFocused);
+            Assert.True(b.Place("ChecksProgramCancel").Right <= b.Place("ChecksProgramEnd").Left);
+            Assert.True(ManualCheckBehavior.GetArms(b["ChecksProgramEnd"]));
+
+            b.Click("ChecksProgramEnd");
+            b.Pass(TimeSpan.FromSeconds(1));
+            Assert.Equal(1, b.Programs.Runs[0].Stopped);
+            Assert.Equal(2, b.Programs.Started.Count);
         },
         new BenchWork(Id, "verify") { Cases = Cases, Verify = Verified(Cases), RunCommand = "run" });
 

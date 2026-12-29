@@ -23,9 +23,9 @@ public static class ManualCheckBehavior
     public static readonly DependencyProperty StateProperty = DependencyProperty.RegisterAttached(
         "State", typeof(ManualCheckState?), typeof(ManualCheckBehavior), new PropertyMetadata(null, OnStateChanged));
 
-    /// <summary>The state of the line of the program, set on its container: a change moves the focus only when its button went with it.</summary>
-    public static readonly DependencyProperty ProgramStateProperty = DependencyProperty.RegisterAttached(
-        "ProgramState", typeof(CheckProgramState?), typeof(ManualCheckBehavior), new PropertyMetadata(null, OnProgramStateChanged));
+    /// <summary>What says which buttons the line of the program has, set on its container: a change moves the focus only when its button went with it.</summary>
+    public static readonly DependencyProperty ProgramButtonsProperty = DependencyProperty.RegisterAttached(
+        "ProgramButtons", typeof(object), typeof(ManualCheckBehavior), new PropertyMetadata(null, OnProgramButtonsChanged));
 
     /// <summary>True on a box whose text grows: it shows the end, until the developer scrolls up in it.</summary>
     public static readonly DependencyProperty KeepsEndProperty = DependencyProperty.RegisterAttached(
@@ -59,9 +59,9 @@ public static class ManualCheckBehavior
 
     public static void SetState(DependencyObject element, ManualCheckState? value) => Checked(element).SetValue(StateProperty, value);
 
-    public static CheckProgramState? GetProgramState(DependencyObject element) => (CheckProgramState?)Checked(element).GetValue(ProgramStateProperty);
+    public static object? GetProgramButtons(DependencyObject element) => Checked(element).GetValue(ProgramButtonsProperty);
 
-    public static void SetProgramState(DependencyObject element, CheckProgramState? value) => Checked(element).SetValue(ProgramStateProperty, value);
+    public static void SetProgramButtons(DependencyObject element, object? value) => Checked(element).SetValue(ProgramButtonsProperty, value);
 
     public static bool GetKeepsEnd(DependencyObject element) => (bool)Checked(element).GetValue(KeepsEndProperty);
 
@@ -173,8 +173,8 @@ public static class ManualCheckBehavior
         }
     }
 
-    // The state is the first property the line raises, as with a card.
-    private static void OnProgramStateChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    // The buttons are the first property the line raises, as the state is with a card.
+    private static void OnProgramButtonsChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is UIElement line && FocusedIn(line) is { } focused)
         {

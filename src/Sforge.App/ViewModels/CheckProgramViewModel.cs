@@ -48,11 +48,11 @@ public sealed partial class CheckProgramViewModel : ObservableObject
     // After the command has ended without a window: its program may still show one, or it left a build server that stays for minutes.
     private static readonly TimeSpan LingerTime = TimeSpan.FromSeconds(10);
 
-    // The state first: the view then still knows which button had the focus.
+    // The buttons first: the view then still knows which one had the focus.
     private static readonly string[] Properties =
-        [nameof(State), nameof(IsShown), nameof(Text), nameof(Detail), nameof(Command), nameof(TimeText), nameof(VersionText), nameof(OpenedVersionText),
-        nameof(LastLine), nameof(Output), nameof(CanOpen), nameof(CanCancel), nameof(CanSwitch), nameof(HasFailed), nameof(CancelText),
-        nameof(RetryText)];
+        [nameof(Buttons), nameof(State), nameof(IsShown), nameof(Text), nameof(Detail), nameof(Command), nameof(TimeText), nameof(VersionText),
+        nameof(OpenedVersionText), nameof(LastLine), nameof(Output), nameof(CanOpen), nameof(CanCancel), nameof(CanSwitch), nameof(HasFailed),
+        nameof(CancelText), nameof(RetryText)];
 
     private readonly ManualChecksViewModel _checks;
     private readonly ManualCheckDesk _desk;
@@ -70,10 +70,13 @@ public sealed partial class CheckProgramViewModel : ObservableObject
 
     public CheckProgramState State =>
         _timer is null || _run is not { } run ? _ended
-        : run.AskedAt is { } asked && Now - asked >= CloseTime ? CheckProgramState.NotClosing
+        : run.AskedAt is { } asked && Now - asked >= CloseTime ? HasWindow ? CheckProgramState.NotClosing : CheckProgramState.WindowGone
         : run.ShownAt is null ? CheckProgramState.Opening
         : run.Commit is { } commit && _checks.Head is { } head && commit != head ? CheckProgramState.Outdated
         : CheckProgramState.Running;
+
+    /// <summary>Changes whenever a button goes or comes.</summary>
+    public object Buttons => (State, CanSwitch);
 
     /// <summary>False without a run command, without manual cases and before phase verify.</summary>
     public bool IsShown => Command is not null && _desk.Programs is not null && _checks.IsVerifying && _checks.Cards.Count > 0;
@@ -86,6 +89,7 @@ public sealed partial class CheckProgramViewModel : ObservableObject
         CheckProgramState.Done => "checkProgram.done",
         CheckProgramState.Outdated => "checkProgram.outdated",
         CheckProgramState.NotClosing => "checkProgram.notClosing",
+        CheckProgramState.WindowGone => "checkProgram.windowGone",
         CheckProgramState.Failed => "checkProgram.failed",
         CheckProgramState.Crashed => "checkProgram.crashed",
         _ => "checkProgram.ready",
@@ -95,6 +99,7 @@ public sealed partial class CheckProgramViewModel : ObservableObject
     public string? Detail => State switch
     {
         CheckProgramState.NotClosing => T("checkProgram.notClosing.text"),
+        CheckProgramState.WindowGone => T("checkProgram.windowGone.text"),
         CheckProgramState.Failed when _run?.Error is { } error => F("checkProgram.failed.start", error),
         CheckProgramState.Failed => F("checkProgram.failed.text", ExitCode),
         CheckProgramState.Crashed => F("checkProgram.crashed.text", OpenTime(), ExitCode),
@@ -143,21 +148,23 @@ public sealed partial class CheckProgramViewModel : ObservableObject
     public bool CanOpen => State is CheckProgramState.Ready or CheckProgramState.Done;
 
     /// <summary>取消 while it opens, 不重開了 while it does not close.</summary>
-    public bool CanCancel => State is CheckProgramState.Opening or CheckProgramState.NotClosing;
+    public bool CanCancel => State is CheckProgramState.Opening or CheckProgramState.NotClosing or CheckProgramState.WindowGone;
 
-    /// <summary>切到程式 beside another button that matters more, or as much.</summary>
-    public bool CanSwitch => State is CheckProgramState.Running or CheckProgramState.Outdated;
+    /// <summary>切到程式 beside another button that matters more, or as much; not without a window (window-gone decision).</summary>
+    public bool CanSwitch => State is CheckProgramState.Running or CheckProgramState.Outdated && HasWindow;
 
     /// <summary>重試 or 重新開啟, and the output can be copied.</summary>
     public bool HasFailed => State is CheckProgramState.Failed or CheckProgramState.Crashed;
 
     public string OpenText => T("checkProgram.open");
 
-    public string CancelText => T(State == CheckProgramState.NotClosing ? "checkProgram.keep" : "manualCheck.cancel");
+    public string CancelText => T(State == CheckProgramState.Opening ? "manualCheck.cancel" : "checkProgram.keep");
 
     public string SwitchText => T("checkProgram.switch");
 
     public string ReopenText => T("checkProgram.reopen");
+
+    public string EndText => T("checkProgram.end");
 
     /// <summary>What the same command is called when HEAD has moved.</summary>
     public string OpenNewText => T("checkProgram.reopenNew");
@@ -176,6 +183,8 @@ public sealed partial class CheckProgramViewModel : ObservableObject
     /// <summary>已複製錯誤輸出, or that Windows refused it; null before a copy.</summary>
     [ObservableProperty]
     private string? _copyText;
+
+    private bool HasWindow => _run?.Look is { HasWindow: true };
 
     private DateTimeOffset Now => _desk.Time.GetUtcNow();
 
@@ -230,7 +239,7 @@ public sealed partial class CheckProgramViewModel : ObservableObject
                 _run!.Process!.Stop();
                 End(CheckProgramState.Ready);
                 break;
-            case CheckProgramState.NotClosing:
+            case CheckProgramState.NotClosing or CheckProgramState.WindowGone:
                 _run!.AskedAt = null;
                 Follow();
                 break;
@@ -257,9 +266,16 @@ public sealed partial class CheckProgramViewModel : ObservableObject
         }
     }
 
-    /// <summary>結束並重開: ends the program that has no window left to close, then opens it again (window-gone decision).</summary>
+    /// <summary>結束並重開: ends the program that has no window left to close; the look that finds it gone opens it again (window-gone decision).</summary>
     [RelayCommand]
-    private void EndAndReopen() => throw new NotImplementedException();
+    private void EndAndReopen()
+    {
+        if (State == CheckProgramState.WindowGone)
+        {
+            _run!.IsStopped = true;
+            _run.Process!.Stop();
+        }
+    }
 
     [RelayCommand]
     private void Retry() => Open();
@@ -287,13 +303,17 @@ public sealed partial class CheckProgramViewModel : ObservableObject
         var before = run.Shown;
         var look = run.Look = run.Process!.Look();
         run.ShownAt ??= look.HasWindow ? Now : null;
+        run.IsDetached |= look is { ExitCode: not null, HasWindow: true };
         run.WindowlessSince = look is { ExitCode: not null, HasWindow: false } ? run.WindowlessSince ?? Now : null;
         if (run.WindowlessSince is { } since && look.ExitCode is { } code)
         {
             var hasFailed = run.ShownAt is null && code != 0;
-            if (hasFailed || !look.HasProcesses || Now - since >= LingerTime)
+            var reopens = run.AskedAt is not null;
+            // A command that waits for its program ends with it, and what is left is a build server. One that did not wait says
+            // nothing about a program without a window: opened now, it would run twice. A program that was ended may still hold its files.
+            var isOver = reopens ? !run.IsDetached && !run.IsStopped : hasFailed || Now - since >= LingerTime;
+            if (isOver || !look.HasProcesses)
             {
-                var reopens = run.AskedAt is not null;
                 End(reopens ? CheckProgramState.Ready
                     : hasFailed ? CheckProgramState.Failed
                     : run.ShownAt is null ? CheckProgramState.Done
@@ -309,7 +329,7 @@ public sealed partial class CheckProgramViewModel : ObservableObject
         }
 
         // Most looks at an open program find nothing new.
-        run.Shown = (State, TimeText, look.Output);
+        run.Shown = (Buttons, TimeText, look.Output);
         if (run.Shown != before)
         {
             Follow();
@@ -362,12 +382,18 @@ public sealed partial class CheckProgramViewModel : ObservableObject
         // The command has ended and there is no window.
         public DateTimeOffset? WindowlessSince { get; set; }
 
+        // The command has ended while the window was there: it did not wait for its program.
+        public bool IsDetached { get; set; }
+
+        // 結束並重開 was pressed.
+        public bool IsStopped { get; set; }
+
         // 關閉並重開 was pressed.
         public DateTimeOffset? AskedAt { get; set; }
 
         public DateTimeOffset? EndedAt { get; set; }
 
         // What the last look showed on the line.
-        public (CheckProgramState State, string? Time, string Output)? Shown { get; set; }
+        public (object Buttons, string? Time, string Output)? Shown { get; set; }
     }
 }

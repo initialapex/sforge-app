@@ -443,10 +443,10 @@
     </DataTemplate>
 
     <!-- The program to check, above the cards (mockup decision). Opening and running are equally high, so that the cards do not
-         move under the pointer when the program has opened: while it opens, the hidden text and buttons of the open program keep
+         move under the pointer when the program has opened: the hidden text and buttons of the open program keep
          their room; once it is open, HoldsHeight keeps the room that opening took. -->
     <DataTemplate x:Key="CheckProgram" DataType="{x:Type vm:CheckProgramViewModel}">
-        <GroupBox Style="{StaticResource ManualCheck.Part}" Margin="0,0,0,12" views:ManualCheckBehavior.ProgramState="{Binding State}"
+        <GroupBox Style="{StaticResource ManualCheck.Part}" Margin="0,0,0,12" views:ManualCheckBehavior.ProgramButtons="{Binding Buttons}"
                   AutomationProperties.AutomationId="ChecksProgram" AutomationProperties.Name="{Binding Text}"
                   Visibility="{Binding IsShown, Converter={StaticResource BooleanToVisibilityConverter}}">
             <Border CornerRadius="10" Padding="12,10" BorderThickness="1">
@@ -460,6 +460,10 @@
                             <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Attention}" />
                         </DataTrigger>
                         <DataTrigger Binding="{Binding State}" Value="{x:Static vm:CheckProgramState.NotClosing}">
+                            <Setter Property="Background" Value="{DynamicResource App.Brush.AttentionBackground}" />
+                            <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Attention}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding State}" Value="{x:Static vm:CheckProgramState.WindowGone}">
                             <Setter Property="Background" Value="{DynamicResource App.Brush.AttentionBackground}" />
                             <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Attention}" />
                         </DataTrigger>
@@ -482,6 +486,10 @@
                                 <Setter Property="Visibility" Value="Collapsed" />
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding State}" Value="{x:Static vm:CheckProgramState.Opening}">
+                                        <Setter Property="Visibility" Value="Hidden" />
+                                    </DataTrigger>
+                                    <!-- 切到程式 goes with the window. -->
+                                    <DataTrigger Binding="{Binding State}" Value="{x:Static vm:CheckProgramState.Running}">
                                         <Setter Property="Visibility" Value="Hidden" />
                                     </DataTrigger>
                                 </Style.Triggers>
@@ -528,6 +536,10 @@
                                                     <Setter Property="Kind" Value="ExclamationThick" />
                                                     <Setter Property="Foreground" Value="{DynamicResource App.Brush.AttentionSmallText}" />
                                                 </DataTrigger>
+                                                <DataTrigger Binding="{Binding State}" Value="{x:Static vm:CheckProgramState.WindowGone}">
+                                                    <Setter Property="Kind" Value="ExclamationThick" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.AttentionSmallText}" />
+                                                </DataTrigger>
                                                 <DataTrigger Binding="{Binding State}" Value="{x:Static vm:CheckProgramState.Failed}">
                                                     <Setter Property="Kind" Value="AlertOutline" />
                                                     <Setter Property="Foreground" Value="{DynamicResource App.Brush.Error}" />
@@ -559,6 +571,9 @@
                                                         <Setter Property="FontWeight" Value="Bold" />
                                                     </DataTrigger>
                                                     <DataTrigger Binding="{Binding State}" Value="{x:Static vm:CheckProgramState.NotClosing}">
+                                                        <Setter Property="FontWeight" Value="Bold" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding State}" Value="{x:Static vm:CheckProgramState.WindowGone}">
                                                         <Setter Property="FontWeight" Value="Bold" />
                                                     </DataTrigger>
                                                     <DataTrigger Binding="{Binding State}" Value="{x:Static vm:CheckProgramState.Failed}">
@@ -641,6 +656,10 @@
                                     Visibility="{Binding CanOpen, Converter={StaticResource BooleanToVisibilityConverter}}" AutomationProperties.AutomationId="ChecksProgramOpen" />
                             <Button Style="{StaticResource ManualCheck.Action}" Content="{Binding CancelText}" Command="{Binding CancelCommand}"
                                     Visibility="{Binding CanCancel, Converter={StaticResource BooleanToVisibilityConverter}}" AutomationProperties.AutomationId="ChecksProgramCancel" />
+                            <!-- Not filled: it loses what is not saved. -->
+                            <Button Style="{StaticResource ManualCheck.Action}" Content="{Binding EndText}" Command="{Binding EndAndReopenCommand}"
+                                    Visibility="{Binding State, Converter={StaticResource ManualCheck.IsState}, ConverterParameter={x:Static vm:CheckProgramState.WindowGone}}"
+                                    AutomationProperties.AutomationId="ChecksProgramEnd" />
                             <Button Style="{StaticResource ManualCheck.Action}" Padding="12,0" Content="{Binding ReopenText}" Command="{Binding ReopenCommand}"
                                     Visibility="{Binding State, Converter={StaticResource ManualCheck.IsState}, ConverterParameter={x:Static vm:CheckProgramState.Running}}"
                                     AutomationProperties.AutomationId="ChecksProgramReopen" />
