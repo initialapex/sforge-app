@@ -30,6 +30,10 @@ public class WorkListBox : ListBox
     private readonly ObservableCollection<RowHolder> _holders = [];
     private bool _isUpdating;
 
+    // After a real key ListBox selects the item that the keyboard focus moves to, and here a selection opens the row.
+    static WorkListBox() => EventManager.RegisterClassHandler(
+        typeof(WorkListBox), Keyboard.GotKeyboardFocusEvent, new KeyboardFocusChangedEventHandler((_, e) => e.Handled = true));
+
     public WorkListBox() => ItemsSource = _holders;
 
     public IEnumerable<IListRow>? Rows

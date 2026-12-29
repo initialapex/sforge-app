@@ -12,6 +12,7 @@
 
 - ask before running beside an app older than 0.6.0 (#76)
 - survive a far reset, end a woken agent's row, open the visitor that waits (#78)
+- open a row of the workspace list only with Enter or a click, not when an arrow key moves the focus to it
 
 ### Performance
 
