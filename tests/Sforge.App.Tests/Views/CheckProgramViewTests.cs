@@ -57,6 +57,15 @@ public sealed class CheckProgramViewTests
     });
 
     [Fact]
+    public void LastLineOfAFailure_ShowsWhole_UpToABound() => AppResources.Run(() =>
+    {
+        // A compiler error with its path, as long as they get.
+        Assert.False(IsCut(string.Join(' ', Enumerable.Repeat("CsvWriter.cs(48,31):", 14))));
+        Assert.True(IsCut(string.Join(' ', Enumerable.Repeat("CsvWriter.cs(48,31):", 200)), out var height));
+        Assert.True(height < 300, $"The line is {height} high.");
+    });
+
+    [Fact]
     public void Focus_FollowsTheLine_ButStaysOnACard() => Run(
         (b, s) =>
         {
@@ -208,6 +217,23 @@ public sealed class CheckProgramViewTests
         host.UpdateLayout();
         // What it wants, without its margin: the host is higher and stretches it.
         return DetailLayout.Element(host, "ChecksProgram").DesiredSize.Height - 12;
+    }
+
+    private static bool IsCut(string line) => IsCut(line, out _);
+
+    private static bool IsCut(string line, out double height)
+    {
+        var (h, _, host) = Line(391, AppLocale.TraditionalChinese);
+        Look(h, new ProgramLook(false, false, 1, line));
+        height = Height(host);
+        var text = (TextBlock)DetailLayout.Element(host, "ChecksProgramLastLine");
+        var whole = new TextBlock
+        {
+            Text = line, FontFamily = text.FontFamily, FontSize = text.FontSize, TextWrapping = text.TextWrapping, LineHeight = text.LineHeight,
+            LineStackingStrategy = text.LineStackingStrategy,
+        };
+        whole.Measure(new Size(text.ActualWidth, double.PositiveInfinity));
+        return whole.DesiredSize.Height > text.ActualHeight + 0.5;
     }
 
     private static void Look(AppBench b, ProgramLook look)

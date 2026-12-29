@@ -619,9 +619,9 @@
                                            Visibility="{Binding Detail, Converter={StaticResource PresenceToVisibilityConverter}}"
                                            AutomationProperties.AutomationId="ChecksProgramDetail" />
                                 <StackPanel Visibility="{Binding HasFailed, Converter={StaticResource BooleanToVisibilityConverter}}">
-                                    <!-- At most three lines, so a long one leaves the cards in sight; 顯示更多輸出 has all of it. -->
+                                    <!-- Whole, as long as error messages get; one of thousands of characters is cut, and 顯示更多輸出 has all of it. -->
                                     <TextBlock Style="{StaticResource App.Mono}" Foreground="{DynamicResource App.Brush.Ink}" LineHeight="17" LineStackingStrategy="BlockLineHeight"
-                                               MaxHeight="51" TextTrimming="CharacterEllipsis" Text="{Binding LastLine}"
+                                               MaxHeight="170" TextTrimming="CharacterEllipsis" Text="{Binding LastLine}"
                                                Visibility="{Binding LastLine, Converter={StaticResource PresenceToVisibilityConverter}}"
                                                AutomationProperties.AutomationId="ChecksProgramLastLine" />
                                     <WrapPanel Visibility="{Binding Output, Converter={StaticResource PresenceToVisibilityConverter}}">
