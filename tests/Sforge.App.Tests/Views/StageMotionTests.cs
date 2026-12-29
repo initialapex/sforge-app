@@ -3,7 +3,7 @@ using static Sforge.App.Tests.Fakes.StageScene;
 
 namespace Sforge.App.Tests.Views;
 
-/// <summary>The figures move 8 times a second, and only while somebody can see it (figure-frames).</summary>
+/// <summary>The figures move 15 times a second, and only while somebody can see it (figure-frames).</summary>
 [Collection(nameof(KeyboardFocusCollection))]
 public sealed class StageMotionTests
 {
@@ -23,7 +23,7 @@ public sealed class StageMotionTests
         (b, s) =>
         {
             s.Start("a", "implementer", "one");
-            Assert.Equal(8, InASecond(b));
+            Assert.Equal(15, InASecond(b));
             test(b, s);
         },
         before: b => b.Motion.AnimationsEnabled = true);
@@ -35,12 +35,12 @@ public sealed class StageMotionTests
         b.Click("status-figures");
         Assert.Equal(0, InASecond(b));
         b.Click("status-figures");
-        Assert.Equal(8, InASecond(b));
+        Assert.Equal(15, InASecond(b));
 
         b.Click("NavNotes");
         Assert.Equal(0, InASecond(b));
         b.Click("NavWorkspaces");
-        Assert.Equal(8, InASecond(b));
+        Assert.Equal(15, InASecond(b));
     });
 
     [Fact]
@@ -51,7 +51,7 @@ public sealed class StageMotionTests
         Assert.Equal(0, InASecond(b));
 
         b.Minimize(false);
-        Assert.Equal(8, InASecond(b));
+        Assert.Equal(15, InASecond(b));
     });
 
     [Fact]
