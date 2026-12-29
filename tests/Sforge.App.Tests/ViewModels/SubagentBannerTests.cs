@@ -1,6 +1,7 @@
 using Sforge.App.Core.Chat;
 using Sforge.App.Core.Cli;
 using Sforge.App.Core.Hub;
+using Sforge.App.Core.Tests.Fakes;
 using Sforge.App.Tests.Fakes;
 using Sforge.App.ViewModels;
 using static Sforge.App.Tests.Fakes.DetailHarness;
@@ -23,6 +24,7 @@ public sealed class SubagentBannerTests
 
     private readonly DetailHarness _h = new();
     private readonly FakeChatPanel _chat = new();
+    private RunningSubagent[] _running = [];
 
     private WorkspaceDetailViewModel OpenW1(WorkspaceInfo? workspace = null)
     {
@@ -41,8 +43,27 @@ public sealed class SubagentBannerTests
         _h.Hub.Apply(new ChatEventReceived(new TurnCompleted(S, "success", false, "ok", 0.1m, 0.1m), Now));
     }
 
-    private void Subagents(params RunningSubagent[] running) =>
-        _h.Hub.Apply(new ChatEventReceived(new SubagentsChanged(S, running), Now));
+    // What claude's stream says of the background agents that run now: a new one was started by a call of the lead.
+    private void Subagents(params RunningSubagent[] running)
+    {
+        foreach (var agent in running.Except(_running))
+        {
+            var input = AgentTalk.Json(new { description = agent.Description, subagent_type = agent.Name, prompt = "Do it" });
+            Chat(new ToolCalled(S, "call-" + agent.Id, "Agent", input));
+            Chat(new AgentTaskStarted(S, agent.Id, "call-" + agent.Id, agent.Name, agent.Description, false));
+            Chat(new ToolResult(S, "call-" + agent.Id, "Launched.", false) { Background = true });
+        }
+
+        foreach (var agent in _running.Except(running))
+        {
+            Chat(new AgentTaskEnded(S, agent.Id, "completed"));
+        }
+
+        _running = running;
+        Chat(new SubagentsChanged(S, running));
+    }
+
+    private void Chat(ChatEvent e) => _h.Hub.Apply(new ChatEventReceived(e, Now));
 
     [Fact]
     [Trait("AC", "subagent.app-banner")]
@@ -58,6 +79,7 @@ public sealed class SubagentBannerTests
 
     [Fact]
     [Trait("AC", "subagent.app-banner")]
+    [Trait("AC", "stage.says-what-waits")]
     public void AppSubagent_IsRunning()
     {
         var page = OpenW1();
@@ -66,8 +88,7 @@ public sealed class SubagentBannerTests
 
         var banner = Assert.IsType<BannerViewModel>(page.Banner);
         Assert.Equal(BannerState.Running, banner.State);
-        Assert.Equal("執行中", banner.StateText);
-        Assert.Equal("subagent 正在工作", banner.Text);
+        Assert.Equal(("進行中", "verifier 正在Verify two cases", null), _h.Stage(page, _chat).Says);
 
         var status = WorkspaceStatus.Of(_h.Hub.State, _h.Hub.State.Workspaces.Single());
         Assert.Equal(SessionActivity.Working, status.Activity);
@@ -90,6 +111,7 @@ public sealed class SubagentBannerTests
 
     [Fact]
     [Trait("AC", "subagent.app-banner")]
+    [Trait("AC", "stage.says-what-waits")]
     public void AppSubagentEnds_BannerSaysThatTheAgentStopped()
     {
         var page = OpenW1();
@@ -99,13 +121,16 @@ public sealed class SubagentBannerTests
 
         var banner = Assert.IsType<BannerViewModel>(page.Banner);
         Assert.Equal(BannerState.Paused, banner.State);
-        Assert.Equal("agent 停下來了，沒有留下文字", banner.Text);
+        
+        // claude wakes the lead in a moment; when it does not, it has stopped.
+        _h.Time.Advance(TimeSpan.FromSeconds(31));
+        Assert.Equal(("lead 停下來了", "沒有留下文字", null), _h.Stage(page, _chat).Says);
         Assert.Empty(WorkspaceStatus.Of(_h.Hub.State, _h.Hub.State.Workspaces.Single()).Subagents);
     }
 
     [Fact]
     [Trait("AC", "subagent.app-banner")]
-    public void MainTurnRunning_ShowsTheAgentNotTheSubagent()
+    public void MainTurnRunning_BesideASubagent_IsRunning()
     {
         var page = OpenW1();
         AppTurnEnded();
@@ -114,7 +139,7 @@ public sealed class SubagentBannerTests
 
         var banner = Assert.IsType<BannerViewModel>(page.Banner);
         Assert.Equal(BannerState.Running, banner.State);
-        Assert.Equal("agent 正在工作", banner.Text);
+        Assert.Equal(("進行中", "verifier 正在Verify two cases", null), _h.Stage(page, _chat).Says);
     }
 
     [Fact]
@@ -132,13 +157,14 @@ public sealed class SubagentBannerTests
 
     [Fact]
     [Trait("AC", "subagent.several")]
+    [Trait("AC", "stage.says-what-waits")]
     public void Several_AreOneMessage()
     {
         var page = OpenW1();
         AppTurnEnded();
         Subagents(Implementer, Verifier);
 
-        Assert.Equal((BannerState.Running, "subagent 正在工作"), (page.Banner!.State, page.Banner.Text));
+        Assert.Equal((BannerState.Running, "2 個 agent 正在執行"), (page.Banner!.State, _h.Stage(page, _chat).Text));
     }
 
     [Fact]
@@ -154,7 +180,7 @@ public sealed class SubagentBannerTests
 
         var banner = Assert.IsType<BannerViewModel>(page.Banner);
         Assert.Equal(BannerState.Running, banner.State);
-        Assert.Equal("subagent 正在工作", banner.Text);
+        Assert.Equal(("進行中", "agent 正在工作（終端機）", null), _h.Stage(page, _chat).Says);
 
         var status = WorkspaceStatus.Of(_h.Hub.State, _h.Hub.State.Workspaces.Single());
         Assert.Equal(SessionActivity.Working, status.Activity);

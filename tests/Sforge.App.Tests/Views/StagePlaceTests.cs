@@ -1,3 +1,6 @@
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Media;
 using Sforge.App.Tests.Fakes;
 using static Sforge.App.Tests.Fakes.StageScene;
 
@@ -31,5 +34,22 @@ public sealed class StagePlaceTests
         Assert.True(b.Place("DetailTabs").Top >= b.Place("status-phase").Bottom);
         Assert.False(b.Shows("DetailBanner"));
         Assert.False(b.Shows("DetailPhaseBar"));
+    });
+
+    [Fact]
+    [Trait("AC", "detail.one-header-id")]
+    public void TheHeader_IsTheOnlyOneWithItsId() => Run((b, _) =>
+    {
+        var header = Assert.Single(WithId(Window.GetWindow(b["status-text"])!, "DetailHeader"));
+
+        Assert.True(IsIn(b["DetailTitle"], header));
+        Assert.True(b.Place("DetailHeader").Bottom <= b.Place("status-text").Top);
+
+        static IEnumerable<DependencyObject> WithId(DependencyObject root, string id) =>
+            Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(root)).SelectMany(i => WithId(VisualTreeHelper.GetChild(root, i), id))
+                .Concat(AutomationProperties.GetAutomationId(root) == id ? [root] : []);
+
+        static bool IsIn(DependencyObject? element, DependencyObject parent) =>
+            element is not null && (element == parent || IsIn(VisualTreeHelper.GetParent(element), parent));
     });
 }

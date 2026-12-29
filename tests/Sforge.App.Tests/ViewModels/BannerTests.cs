@@ -44,10 +44,20 @@ public sealed class BannerTests
 
     private void Merge() => _h.Hub.Apply(new MergesChecked(["w1"], Now));
 
+    private static void AssertGoesToTheCard(WorkspaceDetailViewModel page, StageBeside stage)
+    {
+        var asked = 0;
+        page.WaitCard.FocusRequested += (_, _) => asked++;
+        stage.Go();
+        Assert.Equal(1, asked);
+    }
+
     // ---------- banner.states ----------
 
     [Fact]
     [Trait("AC", "banner.states")]
+    [Trait("AC", "stage.go-targets")]
+    [Trait("AC", "stage.says-what-waits")]
     public void Permission_IsWaiting_AndGoesToItsCard()
     {
         var page = OpenW1(AgentActivity.Waiting, Req(open: [Open("a")]));
@@ -56,14 +66,16 @@ public sealed class BannerTests
 
         var banner = Assert.IsType<BannerViewModel>(page.Banner);
         Assert.Equal(BannerState.Waiting, banner.State);
-        Assert.Equal("等你", banner.StateText);
-        Assert.Equal("agent 等你允許：Bash", banner.Text);
-        Assert.Null(banner.ActionText);
+        var stage = _h.Stage(page, _chat);
+        Assert.Equal(("需要你", "lead 要執行指令，等你允許", "前往處理"), stage.Says);
+        AssertGoesToTheCard(page, stage);
         Assert.Empty(_chat.Shown);
     }
 
     [Fact]
     [Trait("AC", "banner.states")]
+    [Trait("AC", "stage.go-targets")]
+    [Trait("AC", "stage.says-what-waits")]
     public void FailedAppAgent_IsFailed_WithItsTime_AndShowsTheLog()
     {
         var page = OpenW1(req: Req(open: [Open("a")]));
@@ -72,44 +84,50 @@ public sealed class BannerTests
 
         var banner = Assert.IsType<BannerViewModel>(page.Banner);
         Assert.Equal(BannerState.Failed, banner.State);
-        Assert.Equal("agent 意外結束了，等你處理", banner.Text);
-        Assert.NotNull(banner.TimeText);
-        Assert.Equal("看記錄", banner.ActionText);
+        var stage = _h.Stage(page, _chat);
+        Assert.Equal(("lead 異常結束", "結束代碼 1", "看原因"), stage.Says);
+        Assert.NotNull(_h.Row().TimeText);
 
-        page.RunBannerActionCommand.Execute(null);
+        stage.Go();
         Assert.Equal([("w1", ChatFocus.End)], _chat.Shown);
     }
 
     [Fact]
     [Trait("AC", "banner.states")]
+    [Trait("AC", "stage.says-what-waits")]
     public void TerminalWaiting_IsWaiting_WithTheTime_AndNoButton()
     {
         var page = OpenW1(AgentActivity.Waiting, Req(open: [Open("a")]), updated: Now.AddMinutes(-5));
 
         var banner = Assert.IsType<BannerViewModel>(page.Banner);
         Assert.Equal(BannerState.Waiting, banner.State);
-        Assert.Equal("agent 在終端機等你回覆，請回到終端機", banner.Text);
-        Assert.Equal("最後更新 5 分鐘前", banner.TimeText);
-        Assert.Null(banner.ActionText);
+        Assert.Equal(("需要你", "agent 在終端機等你回覆，請回到終端機", null), _h.Stage(page).Says);
+        _h.Read("w1", Req(), Verify());
+        _h.List(InTerminal(Ws("w1", activity: AgentActivity.Waiting, updated: Now.AddMinutes(-5))));
+        Assert.Equal("已等 5 分鐘", _h.Row().TimeText);
     }
 
     [Fact]
     [Trait("AC", "banner.states")]
+    [Trait("AC", "stage.go-targets")]
+    [Trait("AC", "stage.says-what-waits")]
     public void OpenQuestions_WinOverAWorkingAgent_AndGoToSpec()
     {
         var page = OpenW1(AgentActivity.Running, Req(open: [Open("a"), Open("b"), Open("c", after: "a")]));
 
         var banner = Assert.IsType<BannerViewModel>(page.Banner);
         Assert.Equal(BannerState.Waiting, banner.State);
-        Assert.Equal("等你決定 2 項", banner.Text);
-        Assert.Equal("到規格", banner.ActionText);
+        var stage = _h.Stage(page);
+        Assert.Equal(("需要你", "有 2 項等你決定", "前往回答"), stage.Says);
 
-        page.RunBannerActionCommand.Execute(null);
+        stage.Go();
         Assert.Equal(DetailTab.Spec, page.SelectedTab);
     }
 
     [Fact]
     [Trait("AC", "banner.states")]
+    [Trait("AC", "stage.go-targets")]
+    [Trait("AC", "stage.says-what-waits")]
     public void ManualCasesInVerify_AreWaiting_AndStartChecks()
     {
         var page = OpenW1(
@@ -120,15 +138,17 @@ public sealed class BannerTests
 
         var banner = Assert.IsType<BannerViewModel>(page.Banner);
         Assert.Equal(BannerState.Waiting, banner.State);
-        Assert.Equal("等你手動檢查 1 個 case", banner.Text);
-        Assert.Equal("開始驗收", banner.ActionText);
+        var stage = _h.Stage(page);
+        Assert.Equal(("需要你", "有 1 項要你手動驗收", "前往驗收"), stage.Says);
 
-        page.RunBannerActionCommand.Execute(null);
+        stage.Go();
         Assert.Equal(DetailTab.Checks, page.SelectedTab);
     }
 
     [Fact]
     [Trait("AC", "banner.states")]
+    [Trait("AC", "stage.says-what-waits")]
+    [Trait("AC", "detail.last-line-opens")]
     public void WorkingAppAgent_IsRunning_AndShowsTheConversation()
     {
         var page = OpenW1(AgentActivity.Waiting);
@@ -136,9 +156,7 @@ public sealed class BannerTests
 
         var banner = Assert.IsType<BannerViewModel>(page.Banner);
         Assert.Equal(BannerState.Running, banner.State);
-        Assert.Equal("執行中", banner.StateText);
-        Assert.Equal("agent 正在工作", banner.Text);
-        Assert.Null(banner.ActionText);
+        Assert.Equal(("進行中", "lead 接著處理中", null), _h.Stage(page).Says);
 
         page.OpenLastLineCommand.Execute(null);
         Assert.Equal([("w1", ChatFocus.None)], _chat.Shown);
@@ -146,18 +164,19 @@ public sealed class BannerTests
 
     [Fact]
     [Trait("AC", "banner.states")]
+    [Trait("AC", "stage.says-what-waits")]
     public void WorkingTerminalAgent_IsRunning_WithoutAButton()
     {
         var page = OpenW1(AgentActivity.Running);
 
         var banner = Assert.IsType<BannerViewModel>(page.Banner);
         Assert.Equal(BannerState.Running, banner.State);
-        Assert.Equal("agent 正在工作（終端機）", banner.Text);
-        Assert.Null(banner.ActionText);
+        Assert.Equal(("進行中", "agent 正在工作（終端機）", null), _h.Stage(page).Says);
     }
 
     [Fact]
     [Trait("AC", "banner.states")]
+    [Trait("AC", "stage.says-what-waits")]
     public void MergedWorkspace_IsReadyToClose_WithoutAJump()
     {
         var page = OpenW1(phase: "pr");
@@ -165,26 +184,24 @@ public sealed class BannerTests
 
         var banner = Assert.IsType<BannerViewModel>(page.Banner);
         Assert.Equal(BannerState.Finished, banner.State);
-        Assert.Equal("可以收尾", banner.StateText);
-        Assert.Equal("PR 已合併進 基礎分支", banner.Text);
-        Assert.Null(banner.ActionText);
+        Assert.Equal(("已結案", "PR 已合併進 基礎分支", null), _h.Stage(page).Says);
     }
 
     [Fact]
     [Trait("AC", "banner.states")]
+    [Trait("AC", "stage.says-what-waits")]
     public void Idle_WithoutAnAppSession_HasNoButton()
     {
         var page = OpenW1();
 
         var banner = Assert.IsType<BannerViewModel>(page.Banner);
         Assert.Equal(BannerState.Idle, banner.State);
-        Assert.Equal("閒置", banner.StateText);
-        Assert.Equal("agent 閒置中，沒有等你的事", banner.Text);
-        Assert.Null(banner.ActionText);
+        Assert.Equal(("閒置", "沒有等你的事", null), _h.Stage(page).Says);
     }
 
     [Fact]
     [Trait("AC", "banner.states")]
+    [Trait("AC", "detail.last-line-opens")]
     public void Idle_WithAnAppSession_ShowsTheConversation()
     {
         var page = OpenW1();
@@ -192,7 +209,7 @@ public sealed class BannerTests
 
         var banner = Assert.IsType<BannerViewModel>(page.Banner);
         Assert.Equal(BannerState.Idle, banner.State);
-        Assert.Null(banner.ActionText);
+        Assert.Null(_h.Stage(page).Says.Go);
 
         page.OpenLastLineCommand.Execute(null);
         Assert.Equal([("w1", ChatFocus.None)], _chat.Shown);

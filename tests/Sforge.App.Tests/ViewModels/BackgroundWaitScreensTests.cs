@@ -3,6 +3,7 @@ using Sforge.App.Core.Chat;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Localization;
 using Sforge.App.Core.Setup;
+using Sforge.App.Core.Tests.Fakes;
 using Sforge.App.Tests.Fakes;
 using Sforge.App.ViewModels;
 using static Sforge.App.Tests.Fakes.ChatHarness;
@@ -143,9 +144,10 @@ public sealed class BackgroundWaitBannerTests
 
     [Theory]
     [Trait("AC", "background-wait.all-screens")]
-    [InlineData(false, false, "implementer 在等背景指令：Run the tests")]
-    [InlineData(true, false, "agent 在等背景指令：Build the app")]
-    [InlineData(false, true, "subagent 正在工作")]
+    [Trait("AC", "stage.says-what-waits")]
+    [InlineData(false, false, "implementer 在等背景指令")]
+    [InlineData(true, false, "背景指令 Build the app 執行中")]
+    [InlineData(false, true, "2 個 agent 正在執行")]
     public void TheBanner_SaysWhoWaits(bool lead, bool another, string expected)
     {
         var at = DetailHarness.Now;
@@ -163,10 +165,30 @@ public sealed class BackgroundWaitBannerTests
             subagents.Add(new("a2", "sforge:verifier", "Verify two cases", at));
         }
 
-        _h.Hub.Apply(new ChatEventReceived(new SubagentsChanged(SA, subagents), at));
-        _h.Hub.Apply(new ChatEventReceived(new BackgroundCommandsChanged(SA, lead ? [new("b1", "Build the app", at)] : []), at));
+        // As claude's stream says it: calls of the lead started them.
+        foreach (var agent in subagents)
+        {
+            Started(agent.Id, "Agent", agent.Name, agent.Description, isCommand: false);
+        }
 
-        Assert.Equal((BannerState.Running, expected), (page.Banner!.State, page.Banner.Text));
+        if (lead)
+        {
+            Started("b1", "Bash", "Bash", "Build the app", isCommand: true);
+        }
+
+        Chat(new SubagentsChanged(SA, subagents));
+        Chat(new BackgroundCommandsChanged(SA, lead ? [new("b1", "Build the app", at)] : []));
+
+        void Started(string id, string tool, string name, string task, bool isCommand)
+        {
+            Chat(new ToolCalled(SA, "call-" + id, tool, AgentTalk.Json(new { description = task, subagent_type = name, command = "x" })));
+            Chat(new AgentTaskStarted(SA, id, "call-" + id, name, task, isCommand));
+            Chat(new ToolResult(SA, "call-" + id, "Launched.", false) { Background = true });
+        }
+
+        void Chat(ChatEvent e) => _h.Hub.Apply(new ChatEventReceived(e, at));
+
+        Assert.Equal((BannerState.Running, expected), (page.Banner!.State, _h.Stage(page).Text));
     }
 }
 

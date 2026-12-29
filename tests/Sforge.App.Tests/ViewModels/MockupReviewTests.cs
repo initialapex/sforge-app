@@ -34,6 +34,7 @@ public sealed class MockupReviewTests
 
     [Fact]
     [Trait("AC", "mockup-review.waiting")]
+    [Trait("AC", "stage.says-what-waits")]
     public void AWaitingMockupStop_IsTheBanner_TheSketchBadge_AndAnOrangeChip()
     {
         TwoVersions();
@@ -43,14 +44,14 @@ public sealed class MockupReviewTests
 
         var banner = Assert.IsType<BannerViewModel>(page.Banner);
         Assert.Equal(BannerState.Waiting, banner.State);
-        Assert.Equal("等你審查 mockup v2", banner.Text);
-        Assert.Equal("看 mockup", banner.ActionText);
+        Assert.Equal(("需要你", "審查 mockup v2", "前往審查"), _s.H.Stage(page).Says);
         Assert.Equal("審查 v2", page.SketchBadge);
         Assert.True(Chip(page, 2).IsWaiting);
     }
 
     [Fact]
     [Trait("AC", "mockup-review.waiting")]
+    [Trait("AC", "stage.go-targets")]
     public void ShowMockup_OpensTheSketchTab_OnTheWaitingVersion_AndFocusesAccept()
     {
         TwoVersions();
@@ -59,7 +60,7 @@ public sealed class MockupReviewTests
         var focused = new List<string>();
         page.Sketch.FocusRequested += (_, id) => focused.Add(id);
 
-        page.RunBannerActionCommand.Execute(null);
+        _s.H.Stage(page).Go();
 
         Assert.Equal(DetailTab.Sketch, page.SelectedTab);
         var shown = Assert.IsType<MockupViewModel>(page.Sketch.SelectedMockup);
@@ -96,14 +97,15 @@ public sealed class MockupReviewTests
         Stops.Write(Worktree, MockupStop(2, RefV2));
         _s.Workspace(Req());
         var page = _s.Page();
+        var stage = _s.H.Stage(page);
         _s.Hub.Apply(new MessageSent(S1, "go", Now));
         _s.Hub.Apply(new PermissionRequested(InboxHub.Ask(S1, "p", "git push", PermissionRisk.Normal), Now));
 
-        Assert.Equal("agent 等你允許：Bash", page.Banner!.Text);
+        Assert.Equal(("需要你", "lead 要執行指令，等你允許", "前往處理"), stage.Says);
 
         _s.Hub.Apply(new PermissionResolved("p", Now));
 
-        Assert.Equal("等你審查 mockup v2", page.Banner!.Text);
+        Assert.Equal(("需要你", "審查 mockup v2", "前往審查"), stage.Says);
     }
 
     [Fact]
@@ -116,7 +118,7 @@ public sealed class MockupReviewTests
         var page = _s.Page();
 
         Assert.Equal(BannerState.Waiting, page.Banner!.State);
-        Assert.Equal("等你審查 mockup v2", page.Banner.Text);
+        Assert.Equal(("需要你", "審查 mockup v2", "前往審查"), _s.H.Stage(page).Says);
     }
 
     [Fact]
@@ -128,7 +130,7 @@ public sealed class MockupReviewTests
 
         var page = _s.Page();
 
-        Assert.Equal("等你審查 mockup v2", page.Banner!.Text);
+        Assert.Equal(("需要你", "審查 mockup v2", "前往審查"), _s.H.Stage(page).Says);
     }
 
     [Fact]
@@ -140,7 +142,7 @@ public sealed class MockupReviewTests
 
         var page = _s.Page();
 
-        Assert.Equal("等你審查 mockup v2", page.Banner!.Text);
+        Assert.Equal(("需要你", "審查 mockup v2", "前往審查"), _s.H.Stage(page).Says);
     }
 
     // ---------- mockup-review.accept ----------
@@ -152,7 +154,7 @@ public sealed class MockupReviewTests
         TwoVersions();
         _s.Workspace(Req());
         var page = _s.Page();
-        page.RunBannerActionCommand.Execute(null);
+        _s.H.Stage(page).Go();
         var v2 = Assert.IsType<MockupViewModel>(page.Sketch.SelectedMockup);
 
         await v2.AcceptCommand.ExecuteAsync(null);
@@ -172,7 +174,7 @@ public sealed class MockupReviewTests
         TwoVersions();
         _s.Workspace(Req());
         var page = _s.Page();
-        page.RunBannerActionCommand.Execute(null);
+        _s.H.Stage(page).Go();
         var v2 = Assert.IsType<MockupViewModel>(page.Sketch.SelectedMockup);
 
         await v2.AcceptCommand.ExecuteAsync(null);
@@ -181,7 +183,7 @@ public sealed class MockupReviewTests
         Assert.Contains("✓ 已接受", chip.TagText, StringComparison.Ordinal);
         Assert.True(chip.IsAccepted);
         Assert.False(chip.IsWaiting);
-        Assert.NotEqual("等你審查 mockup v2", page.Banner!.Text);
+        Assert.DoesNotContain("審查", _s.H.Stage(page).Text, StringComparison.Ordinal);
         Assert.Null(page.SketchBadge);
         Assert.Equal(["mockup-v1", "mockup-v2"], Stops.ReadStops(Worktree).Select(s => s.Id));
     }

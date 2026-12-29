@@ -24,13 +24,21 @@ public sealed class ViewHost : IDisposable
 
     public FrameworkElement View { get; }
 
-    public static string? Focused => Keyboard.FocusedElement is DependencyObject element ? AutomationProperties.GetAutomationId(element) : null;
+    public static string? Focused
+    {
+        get
+        {
+            FocusKeeper.GiveBack();
+            return Keyboard.FocusedElement is DependencyObject element ? AutomationProperties.GetAutomationId(element) : null;
+        }
+    }
 
     public static void Drain() => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
 
     /// <summary>Presses a key on what has the focus; true when it was handled.</summary>
     public static bool Press(Key key, ModifierKeys modifiers = ModifierKeys.None, bool isRepeat = false)
     {
+        FocusKeeper.GiveBack();
         var target = Assert.IsType<UIElement>(Keyboard.FocusedElement, exactMatch: false);
         var source = PresentationSource.FromVisual(target)!;
         var handled = false;

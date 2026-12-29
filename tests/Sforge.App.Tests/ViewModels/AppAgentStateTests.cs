@@ -19,6 +19,7 @@ public sealed class AppAgentStateTests
     private readonly FakeChatPanel _chat = new();
     private readonly WorkspacesViewModel _list;
     private readonly WorkspaceDetailViewModel _page;
+    private readonly StageBeside _stage;
 
     public AppAgentStateTests()
     {
@@ -28,6 +29,7 @@ public sealed class AppAgentStateTests
         _list = new WorkspacesViewModel(_h.Hub, new FakeWorkspaceSource(), zh, _h.Time);
         _page = new WorkspaceDetailViewModel(_h.Hub, _h.Details, _h.Navigation, _h.Folders, _h.Terminal, zh, _h.Time, _chat);
         _page.Open("w1");
+        _stage = _h.Stage(_page, _chat);
     }
 
     private WorkspaceRowViewModel Row => _list.Groups.SelectMany(g => g.Rows).Single(r => r.Id == "w1");
@@ -85,30 +87,31 @@ public sealed class AppAgentStateTests
 
     [Fact]
     [Trait("AC", "detail.app-agent")]
+    [Trait("AC", "stage.says-what-waits")]
     public void Header_SaysTheSameAsTheRow()
     {
-        void Both(BannerState state, string key, string text)
+        void Both(BannerState state, string word, string key, string text)
         {
-            Assert.Equal((state, text), (_page.Banner!.State, _page.Banner.StateText));
+            Assert.Equal((state, word), (_page.Banner!.State, _stage.Says.State));
             Assert.Equal((key, text), (Row.StateKey, Row.StateText));
         }
 
         StartTurn();
-        Both(BannerState.Running, "running", "執行中");
+        Both(BannerState.Running, "進行中", "running", "執行中");
         AskPermission();
-        Both(BannerState.Waiting, "waiting", "等你");
+        Both(BannerState.Waiting, "需要你", "waiting", "等你");
         Allow();
         EndTurn();
-        Both(BannerState.Paused, "paused", "停下來了");
+        Both(BannerState.Paused, "lead 停下來了", "paused", "停下來了");
 
-        // The banner's failed state word is shorter than the row's (banner-design decision).
         Fail();
-        Assert.Equal((BannerState.Failed, "失敗"), (_page.Banner!.State, _page.Banner.StateText));
+        Assert.Equal((BannerState.Failed, "lead 異常結束"), (_page.Banner!.State, _stage.Says.State));
         Assert.Equal(("failed", "已停止（錯誤）"), (Row.StateKey, Row.StateText));
     }
 
     [Fact]
     [Trait("AC", "agent-state.both-agents")]
+    [Trait("AC", "stage.says-what-waits")]
     public void TerminalAgentBesideAnIdleAppAgent_ShowsOnEveryPlace()
     {
         StartTurn();
@@ -116,17 +119,16 @@ public sealed class AppAgentStateTests
 
         ListAgain(AgentActivity.Running, Later);
         Assert.Equal(("running", "執行中"), (Group, Row.StateText));
-        Assert.Equal("執行中", _page.Banner!.StateText);
-        Assert.Equal("agent 正在工作（終端機）", _page.Banner.Text);
+        Assert.Equal(("進行中", "agent 正在工作（終端機）", null), _stage.Says);
 
         ListAgain(AgentActivity.Waiting, Later);
         Assert.Equal(("waiting", "等你"), (Group, Row.StateText));
-        Assert.Equal("等你", _page.Banner!.StateText);
-        Assert.Equal("agent 在終端機等你回覆，請回到終端機", _page.Banner.Text);
+        Assert.Equal(("需要你", "agent 在終端機等你回覆，請回到終端機", null), _stage.Says);
     }
 
     [Fact]
     [Trait("AC", "now-card.failed")]
+    [Trait("AC", "stage.says-what-waits")]
     public void FailedAgent_ComesBeforeAnOpenQuestion_AndLeadsToTheEndOfItsConversation()
     {
         _h.Read("w1", Req(open: [Open("a")]), Verify());
@@ -134,29 +136,29 @@ public sealed class AppAgentStateTests
 
         Fail();
 
-        Assert.Equal("agent 意外結束了，等你處理", _page.Banner!.Text);
-        Assert.Equal(BannerState.Failed, _page.Banner.State);
-        Assert.Equal("看記錄", _page.Banner.ActionText);
-        _page.RunBannerActionCommand.Execute(null);
+        Assert.Equal(("lead 異常結束", "結束代碼 1", "看原因"), _stage.Says);
+        Assert.Equal(BannerState.Failed, _page.Banner!.State);
+        _stage.Go();
         Assert.Equal([("w1", ChatFocus.End)], _chat.Shown);
 
         StartTurn();
-        Assert.Equal("等你決定 1 項", _page.Banner!.Text);
+        Assert.Equal(("需要你", "有 1 項等你決定", "前往回答"), _stage.Says);
     }
 
     [Fact]
     [Trait("AC", "now-card.failed")]
+    [Trait("AC", "stage.says-what-waits")]
     public void FailedAgent_InEnglish()
     {
         var page = new WorkspaceDetailViewModel(
             _h.Hub, _h.Details, _h.Navigation, _h.Folders, _h.Terminal, new Localizer(AppLocale.English), _h.Time, _chat);
         page.Open("w1");
+        var stage = _h.Stage(page, _chat, AppLocale.English);
         StartTurn();
 
         Fail();
 
-        Assert.Equal("The agent ended unexpectedly and waits for you", page.Banner!.Text);
-        Assert.Equal("Show log", page.Banner.ActionText);
+        Assert.Equal(("The lead ended with an error", "exit code 1", "Show why"), stage.Says);
     }
 
     [Fact]

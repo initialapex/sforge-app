@@ -104,13 +104,13 @@ internal static class ConversationText
         };
     }
 
-    /// <summary>A subagent's name without its plugin prefix, as the workspace banner and the typing line show it (subagent-name).</summary>
+    /// <summary>A subagent's name without its plugin prefix, as the typing line shows it (subagent-name).</summary>
     public static string SubagentName(RunningSubagent subagent) => NameOf(subagent.Name);
 
     private static string NameOf(string agentType) => agentType[(agentType.LastIndexOf(':') + 1)..];
 
     /// <summary>
-    /// Who waits for which background command, and how many more wait, as the workspace banner and the typing line show it:
+    /// Who waits for which background command, and how many more wait, as the typing line shows it:
     /// the subagents, then the lead; null while a subagent works or when nobody waits (waiting-text decision).
     /// </summary>
     public static string? Waits(IReadOnlyList<RunningSubagent> subagents, IReadOnlyList<BackgroundCommand> commands, Localizer localizer)

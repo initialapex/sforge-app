@@ -361,7 +361,7 @@ public abstract partial class ConversationPageClient : ObservableObject, IWebPag
 
     /// <summary>
     /// The typing line while the session's agent has no turn of its own but background subagents run (typing-subagent
-    /// decision): the oldest one that works, by the name the workspace banner shows, and how many more work; when none
+    /// decision): the oldest one that works, by its name without the plugin prefix, and how many more work; when none
     /// works, who waits for which background command (waiting-text decision). Null otherwise, which is the page's
     /// default, agent 正在工作….
     /// </summary>
