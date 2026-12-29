@@ -1131,6 +1131,7 @@ public static class Strings
         ("instance.older.title", "舊版的 sforge 還在執行",             "An older sforge is still running"),
         ("instance.older.text",  "要結束舊版，改用新版 {0} 嗎？",      "End it and use the new version {0}?"),
         ("instance.older.agents", "舊版有 {0} 個 agent 正在工作，結束後會停止。", "{0} agent works in it and will stop.|{0} agents work in it and will stop."),
+        ("instance.older.conversations", "舊版還開著 {0} 個對話，結束後，正在工作的 agent 會停止。", "{0} conversation is open in it; agents that work will stop.|{0} conversations are open in it; agents that work will stop."),
         ("instance.older.end",   "結束舊版",                           "End the older version"),
         ("instance.older.cancel", "取消",                              "Cancel"),
         ("instance.noAnswer",    "另一個 sforge 正在使用同一個資料夾，但沒有回應。請先結束它，再開啟一次。", "Another sforge uses the same data folder and does not answer. End it, then open sforge again."),

@@ -174,7 +174,7 @@ public partial class App : Application
             var outcome = await _instance.StartAsync(
                 new LaunchRequest(options.Repo, options.Group),
                 agents => Dispatcher.InvokeAsync(() => AskToEndOlder(new OlderVersionQuestion(localizer, version, agents))).Task);
-            if (outcome == InstanceOutcome.First)
+            if (outcome == InstanceOutcome.First && await EndAppsWithoutPipeAsync(options, localizer, version))
             {
                 return true;
             }
@@ -188,6 +188,15 @@ public partial class App : Application
         }
 
         return false;
+    }
+
+    // The apps before 0.6.0 have no pipe, so AppInstance does not meet them; false when the developer keeps them.
+    private async Task<bool> EndAppsWithoutPipeAsync(AppOptions options, Localizer localizer, string version)
+    {
+        using var processes = new WindowsAppProcesses();
+        return await new OlderApps(processes, Environment.ProcessId, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)).ClearAsync(
+            options.DataRoot,
+            conversations => Dispatcher.InvokeAsync(() => AskToEndOlder(OlderVersionQuestion.ForConversations(localizer, version, conversations))).Task);
     }
 
     private static bool AskToEndOlder(OlderVersionQuestion question)
