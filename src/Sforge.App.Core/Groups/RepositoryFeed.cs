@@ -35,20 +35,22 @@ public sealed class RepositoryFeed : IRepositoryFeed
 
     /// <param name="findExe">Finds the sforge.exe of the repository; null when there is none.</param>
     /// <param name="watcher">The feed's own: it watches one repository, and goes with the feed.</param>
+    /// <param name="foreground">Whether the app is in front; null counts as always in front.</param>
     public RepositoryFeed(
         ForgeHub hub,
         string repository,
         Func<CancellationToken, Task<string?>> findExe,
         IProcessRunner runner,
         IRepositoryWatcher watcher,
-        TimeProvider time)
+        TimeProvider time,
+        IAppForeground? foreground = null)
     {
         _hub = hub;
         _repository = repository;
         _findExe = findExe;
         _time = time;
         _details = new WorkspaceDetailSource(_own, runner, watcher, time);
-        _workspaces = new WorkspaceSource(_own, runner, watcher, time, _details);
+        _workspaces = new WorkspaceSource(_own, runner, watcher, time, _details, foreground);
         _merges = new MergeSource(_own, runner, time);
         _own.Changed += OnRead;
         _ends = hub.State.In(repository)?.Ends ?? 0;

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.Unicode;
 
 namespace Sforge.App.Core.Chat;
 
@@ -86,6 +87,9 @@ public sealed class ClaudeSubagents : IClaudeSubagents
     // One session's transcript as far as it was read: the launched subagents that have not ended, in launch order.
     private sealed class Reading(string path)
     {
+        // Small enough to stay out of the large object heap; it grows only for a line that is longer.
+        private const int PartSize = 64 * 1024;
+
         private readonly Dictionary<string, (string? Type, string? Description)> _agentCalls = new(StringComparer.Ordinal);
         private long _offset;
 
@@ -94,7 +98,8 @@ public sealed class ClaudeSubagents : IClaudeSubagents
         /// <summary>The running subagents by the tool-use id of their Agent call, in launch order.</summary>
         public OrderedDictionary<string, RunningSubagent> Launched { get; } = new(StringComparer.Ordinal);
 
-        // Reads the whole lines added since the last read; a line still being written is read next time.
+        // Reads the whole lines added since the last read; a line still being written is read next time. The first read goes
+        // through the whole transcript, which may have tens of megabytes, and holds one part of it at a time.
         public void ReadNew()
         {
             using var stream = new FileStream(Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
@@ -107,30 +112,47 @@ public sealed class ClaudeSubagents : IClaudeSubagents
             }
 
             stream.Seek(_offset, SeekOrigin.Begin);
-            var bytes = new byte[stream.Length - _offset];
-            stream.ReadExactly(bytes);
-            var end = Array.LastIndexOf(bytes, (byte)'\n');
-            if (end < 0)
+            if (stream.Length == _offset)
             {
                 return;
             }
 
-            _offset += end + 1;
-            foreach (var line in Encoding.UTF8.GetString(bytes, 0, end).Split('\n'))
+            // The buffer begins with the held bytes of a line whose end was not read yet.
+            var buffer = new byte[Math.Min(stream.Length - _offset, PartSize)];
+            var held = 0;
+            while (stream.Read(buffer, held, buffer.Length - held) is > 0 and var read)
             {
-                if (!string.IsNullOrWhiteSpace(line))
+                var filled = held + read;
+                var start = 0;
+                for (var from = held; Array.IndexOf(buffer, (byte)'\n', from, filled - from) is >= 0 and var end; from = start)
                 {
+                    var line = buffer.AsMemory(start, end - start);
+                    start = end + 1;
+                    _offset += line.Length + 1;
                     Read(line);
+                }
+
+                held = filled - start;
+                Buffer.BlockCopy(buffer, start, buffer, 0, held);
+                if (held == buffer.Length)
+                {
+                    Array.Resize(ref buffer, buffer.Length * 2);
                 }
             }
         }
 
-        private void Read(string line)
+        private void Read(ReadOnlyMemory<byte> line)
         {
+            if (line.Span.Trim(" \t\r"u8).IsEmpty)
+            {
+                return;
+            }
+
             JsonDocument document;
             try
             {
-                document = JsonDocument.Parse(line);
+                // Decoding replaces invalid bytes, which the parser would refuse only once their text is asked for.
+                document = Utf8.IsValid(line.Span) ? JsonDocument.Parse(line) : JsonDocument.Parse(Encoding.UTF8.GetString(line.Span));
             }
             catch (JsonException)
             {
