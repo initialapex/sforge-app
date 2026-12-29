@@ -20,6 +20,11 @@ command the same way (subtype stop_task with its task id, 10 s for the answer). 
 arguments after the standard ones, for checks. Stop closes stdin and kills the process
 tree after 5 s; the app's exit stops every session it started.
 
+claude and everything it starts later (the permission tool, shells, builds, tests, the build servers it starts) run below
+normal priority (base priority 6), held by a Windows job object, so a process cannot raise itself. The app and its own
+`sforge` and git calls stay at normal (8). A build server that something else started before is not lowered; one that an
+agent started serves the developer's builds below normal too, until it ends.
+
 ## Entry points
 - `ClaudeSessionLauncher.Create(ClaudeSessionSpec)` then `StartAsync`, `SendAsync`, `StopAsync`, `SetPermissionModeAsync` (registered in DI).
 
@@ -34,6 +39,25 @@ tree after 5 s; the app's exit stops every session it started.
 
 ### chat-session.interrupt, chat-session.extra-args, chat-session.set-mode  [auto]
 - `dotnet test -c Release --filter "AC=<case id>"` (ClaudeSessionInterruptTests, AppOptionsClaudeArgsTests).
+
+### chat-session.low-priority, chat-session.priority-held, chat-session.priority-failure  [auto]
+- `dotnet test -c Release --filter "AC=<case id>"` (InteractiveProcessPriorityTests, InteractiveProcessPriorityHeldTests).
+
+### chat-session.low-priority-live, permission.low-priority-live  [agent]
+- Preconditions: a workspace of the probe repo with a small solution of several .NET projects; permission mode 手動; see
+  [conversation.md](conversation.md), Live cases.
+- Steps:
+  1. Ask the agent for two full `dotnet build`s in one command, with an own `MSBUILDNODEHANDSHAKESALT` and
+     `-p:SharedCompilationId=<name>` so that it starts its own nodes and compiler server; meanwhile run
+     `scripts/agent-priority.ps1 tree -ProcessId <pid of claude>` -> exit code 0: all are at 6 in both builds; the app is at 8.
+  2. Allow the command of one permission card and deny another with a reason -> it ran; the agent knows the reason.
+- Evidence: the script's output, DOM dumps.
+
+### chat-session.build-time  [agent]
+- Preconditions: no other build runs, and no app of this worktree (the build replaces its exe).
+- Steps:
+  1. `scripts/agent-priority.ps1 build -Pairs 5` -> exit code 0: below normal is at most 10 % slower (median).
+- Evidence: the script's output.
 
 ### chat-session.live  [agent]
 - Preconditions: a logged-in claude; the probe repo; see "Live claude" in the verify skill.

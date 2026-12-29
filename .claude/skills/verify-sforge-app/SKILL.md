@@ -223,6 +223,8 @@ data folder under `.sforge/scratch/` is ignored by git.
   app is refused (features/clipboard.md).
 - [scripts/key-probe.ps1](scripts/key-probe.ps1): presses caret keys in a WPF text box and reports the page, the caret and the focus per key
   ([features/textkeys.md](features/textkeys.md)).
+- [scripts/agent-priority.ps1](scripts/agent-priority.ps1): `tree` lists the base priorities under a process, `build` times
+  builds at normal and below normal priority ([features/chat-session.md](features/chat-session.md)).
 - [scripts/chat-page.ps1](scripts/chat-page.ps1) `-Port <DevTools port> -Expr <JavaScript>`: evaluates the expression
   in the chat page and prints its value.
 - [scripts/terminal-claude.ps1](scripts/terminal-claude.ps1): a real interactive claude as in a terminal, without a window
