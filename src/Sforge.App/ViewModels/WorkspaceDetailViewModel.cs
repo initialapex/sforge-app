@@ -92,6 +92,9 @@ public sealed record BannerViewModel(BannerState State, string StateText, string
     /// <summary>The kind of review stop the button opens (看 mockup, 到規格); null for other actions.</summary>
     public ReviewStopKind? ActionStop { get; init; }
 
+    /// <summary>True when the button leads to a case to judge, not only to what the lead has not heard: it opens the program too (launch-trigger decision).</summary>
+    public bool OpensProgram { get; init; }
+
     /// <summary>What the app knows of the PR, below the message (DetailBannerDetailText); null when there is nothing to say.</summary>
     public string? DetailText { get; init; }
 
@@ -662,6 +665,11 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             SelectedTab = tab;
             if (tab == DetailTab.Checks && ManualChecks is { } checks)
             {
+                if (Banner.OpensProgram)
+                {
+                    checks.Program.OpenCommand.Execute(null);
+                }
+
                 FocusCheckRequested?.Invoke(this, checks.FirstOpen);
             }
         }
@@ -1562,6 +1570,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             ActionFocus = action?.Focus,
             ActionSession = status.VisitorId,
             ActionStop = action?.Stop,
+            OpensProgram = attention.Rule == AttentionRule.ManualCases,
             CanClose = attention.Rule == AttentionRule.Merged && _closer is not null,
             CanRestart = attention.Rule == AttentionRule.Failed && _sessions is not null,
             CanDismiss = attention.Rule is AttentionRule.Failed or AttentionRule.Paused,

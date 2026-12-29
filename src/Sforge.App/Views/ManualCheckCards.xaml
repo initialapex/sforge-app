@@ -7,6 +7,7 @@
     <!-- The card of a manual case and the line about the lead below the cards (card-design). They depend on no page. -->
 
     <views:EvidenceThumbConverter x:Key="ManualCheck.Thumb" />
+    <views:EqualsParameterConverter x:Key="ManualCheck.IsState" />
 
     <Style x:Key="ManualCheck.FocusRing" TargetType="Control">
         <Setter Property="Template">
@@ -436,6 +437,196 @@
                             </views:TextAndActionsPanel>
                         </StackPanel>
                     </Border>
+                </StackPanel>
+            </Border>
+        </GroupBox>
+    </DataTemplate>
+
+    <!-- The program to check, above the cards (mockup decision). Opening and running are equally high, so that the cards do not
+         move under the pointer when the program has opened. -->
+    <DataTemplate x:Key="CheckProgram" DataType="{x:Type vm:CheckProgramViewModel}">
+        <GroupBox Style="{StaticResource ManualCheck.Part}" Margin="0,0,0,12" views:ManualCheckBehavior.ProgramState="{Binding State}"
+                  AutomationProperties.AutomationId="ChecksProgram" AutomationProperties.Name="{Binding Text}"
+                  Visibility="{Binding IsShown, Converter={StaticResource BooleanToVisibilityConverter}}">
+            <Border CornerRadius="10" Padding="12,10" BorderThickness="1">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Background" Value="{DynamicResource App.Brush.Sunken}" />
+                        <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Line}" />
+                        <Style.Triggers>
+                        <DataTrigger Binding="{Binding State}" Value="{x:Static vm:CheckProgramState.Outdated}">
+                            <Setter Property="Background" Value="{DynamicResource App.Brush.AttentionBackground}" />
+                            <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Attention}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding State}" Value="{x:Static vm:CheckProgramState.NotClosing}">
+                            <Setter Property="Background" Value="{DynamicResource App.Brush.AttentionBackground}" />
+                            <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Attention}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding State}" Value="{x:Static vm:CheckProgramState.Failed}">
+                            <Setter Property="Background" Value="{DynamicResource App.Brush.ErrorBackground}" />
+                            <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Error}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding State}" Value="{x:Static vm:CheckProgramState.Crashed}">
+                            <Setter Property="Background" Value="{DynamicResource App.Brush.ErrorBackground}" />
+                            <Setter Property="BorderBrush" Value="{DynamicResource App.Brush.Error}" />
+                        </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <StackPanel>
+                    <views:TextAndActionsPanel MinTextWidth="180"
+                                               HoldsHeight="{Binding State, Mode=OneWay, Converter={StaticResource ManualCheck.IsState}, ConverterParameter={x:Static vm:CheckProgramState.Running}}">
+                        <DockPanel VerticalAlignment="Center">
+                            <Grid Width="18" Margin="0,1,8,0" VerticalAlignment="Top">
+                                <ProgressBar Style="{StaticResource MaterialDesignCircularProgressBar}" Width="16" Height="16" IsTabStop="False"
+                                             IsIndeterminate="{Binding State, Mode=OneWay, Converter={StaticResource ManualCheck.IsState}, ConverterParameter={x:Static vm:CheckProgramState.Opening}}"
+                                             Visibility="{Binding State, Converter={StaticResource ManualCheck.IsState}, ConverterParameter={x:Static vm:CheckProgramState.Opening}}" />
+                                <materialDesign:PackIcon Width="18" Height="18">
+                                    <materialDesign:PackIcon.Style>
+                                        <Style TargetType="materialDesign:PackIcon">
+                                            <Setter Property="Kind" Value="PlayOutline" />
+                                            <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding State}" Value="{x:Static vm:CheckProgramState.Opening}">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding State}" Value="{x:Static vm:CheckProgramState.Running}">
+                                                    <Setter Property="Kind" Value="Check" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ok}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding State}" Value="{x:Static vm:CheckProgramState.Done}">
+                                                    <Setter Property="Kind" Value="Check" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ok}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding State}" Value="{x:Static vm:CheckProgramState.Outdated}">
+                                                    <Setter Property="Kind" Value="Refresh" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.AttentionSmallText}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding State}" Value="{x:Static vm:CheckProgramState.NotClosing}">
+                                                    <Setter Property="Kind" Value="ExclamationThick" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.AttentionSmallText}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding State}" Value="{x:Static vm:CheckProgramState.Failed}">
+                                                    <Setter Property="Kind" Value="AlertOutline" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.Error}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding State}" Value="{x:Static vm:CheckProgramState.Crashed}">
+                                                    <Setter Property="Kind" Value="AlertOutline" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.Error}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </materialDesign:PackIcon.Style>
+                                </materialDesign:PackIcon>
+                            </Grid>
+                            <StackPanel>
+                                <WrapPanel>
+                                    <TextBlock VerticalAlignment="Center" Text="{Binding Text}" AutomationProperties.LiveSetting="Polite"
+                                               views:ManualCheckBehavior.Announces="{Binding Text}" AutomationProperties.AutomationId="ChecksProgramText">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock" BasedOn="{StaticResource ManualCheck.Text}">
+                                                <Style.Triggers>
+                                                    <!-- The height of the link beside it, which is there only while it opens. -->
+                                                    <DataTrigger Binding="{Binding State}" Value="{x:Static vm:CheckProgramState.Opening}">
+                                                        <Setter Property="Padding" Value="0,4" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding State}" Value="{x:Static vm:CheckProgramState.Running}">
+                                                        <Setter Property="Padding" Value="0,4" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding State}" Value="{x:Static vm:CheckProgramState.Outdated}">
+                                                        <Setter Property="FontWeight" Value="Bold" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding State}" Value="{x:Static vm:CheckProgramState.NotClosing}">
+                                                        <Setter Property="FontWeight" Value="Bold" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding State}" Value="{x:Static vm:CheckProgramState.Failed}">
+                                                        <Setter Property="FontWeight" Value="Bold" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding State}" Value="{x:Static vm:CheckProgramState.Crashed}">
+                                                        <Setter Property="FontWeight" Value="Bold" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <TextBlock Style="{StaticResource ManualCheck.Label}" Margin="6,0,0,0" VerticalAlignment="Center" Text="{Binding TimeText}"
+                                               Visibility="{Binding TimeText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                               AutomationProperties.AutomationId="ChecksProgramTime" />
+                                    <StackPanel VerticalAlignment="Center" Visibility="{Binding State, Converter={StaticResource ManualCheck.IsState}, ConverterParameter={x:Static vm:CheckProgramState.Opening}}">
+                                        <Button Style="{StaticResource ManualCheck.Link}" Margin="0" Content="{Binding ToggleText}" Command="{Binding ToggleOutputCommand}"
+                                                Visibility="{Binding Output, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                                AutomationProperties.AutomationId="ChecksProgramOutputToggle" />
+                                    </StackPanel>
+                                </WrapPanel>
+                                <TextBlock Style="{StaticResource App.Mono}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Text="{Binding Command}" ToolTip="{Binding Command}"
+                                           Visibility="{Binding State, Converter={StaticResource ManualCheck.IsState}, ConverterParameter={x:Static vm:CheckProgramState.Ready}}"
+                                           AutomationProperties.AutomationId="ChecksProgramCommand" />
+                                <TextBlock Style="{StaticResource App.Mono}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" LineHeight="17" LineStackingStrategy="BlockLineHeight"
+                                           Text="{Binding LastLine}" ToolTip="{Binding LastLine}"
+                                           Visibility="{Binding State, Converter={StaticResource ManualCheck.IsState}, ConverterParameter={x:Static vm:CheckProgramState.Opening}}"
+                                           AutomationProperties.AutomationId="ChecksProgramLastLine" />
+                                <TextBlock Text="{Binding VersionText}" Visibility="{Binding VersionText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                           AutomationProperties.AutomationId="ChecksProgramVersion">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource ManualCheck.Label}">
+                                            <Setter Property="LineHeight" Value="17" />
+                                            <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding State}" Value="{x:Static vm:CheckProgramState.Outdated}">
+                                                    <Setter Property="FontSize" Value="14" />
+                                                    <Setter Property="LineHeight" Value="20" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <TextBlock Style="{StaticResource ManualCheck.Text}" Text="{Binding Detail}"
+                                           Visibility="{Binding Detail, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                           AutomationProperties.AutomationId="ChecksProgramDetail" />
+                                <StackPanel Visibility="{Binding HasFailed, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                    <!-- At most three lines, so a long one leaves the cards in sight; 顯示更多輸出 has all of it. -->
+                                    <TextBlock Style="{StaticResource App.Mono}" Foreground="{DynamicResource App.Brush.Ink}" LineHeight="17" LineStackingStrategy="BlockLineHeight"
+                                               MaxHeight="51" TextTrimming="CharacterEllipsis" Text="{Binding LastLine}"
+                                               Visibility="{Binding LastLine, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                               AutomationProperties.AutomationId="ChecksProgramLastLine" />
+                                    <WrapPanel Visibility="{Binding Output, Converter={StaticResource PresenceToVisibilityConverter}}">
+                                        <Button Style="{StaticResource ManualCheck.Link}" Content="{Binding ToggleText}" Command="{Binding ToggleOutputCommand}"
+                                                AutomationProperties.AutomationId="ChecksProgramOutputToggle" />
+                                        <Button Style="{StaticResource ManualCheck.Link}" Margin="4,0,0,0" Content="{Binding CopyLabel}" Command="{Binding CopyCommand}"
+                                                AutomationProperties.AutomationId="ChecksProgramCopy" />
+                                        <TextBlock Style="{StaticResource ManualCheck.Label}" Margin="4,0,0,0" VerticalAlignment="Center" views:LiveText.Text="{Binding CopyText}"
+                                                   AutomationProperties.LiveSetting="Polite" />
+                                    </WrapPanel>
+                                </StackPanel>
+                            </StackPanel>
+                        </DockPanel>
+                        <!-- In the order they stand on the screen, which differs between the states: 關閉並重開 and 切到程式 are here twice. -->
+                        <views:ActionsWrapPanel Style="{StaticResource ManualCheck.Actions}">
+                            <Button Style="{StaticResource ManualCheck.Action}" Content="{Binding OpenText}" Command="{Binding OpenCommand}"
+                                    Visibility="{Binding CanOpen, Converter={StaticResource BooleanToVisibilityConverter}}" AutomationProperties.AutomationId="ChecksProgramOpen" />
+                            <Button Style="{StaticResource ManualCheck.Action}" Content="{Binding CancelText}" Command="{Binding CancelCommand}"
+                                    Visibility="{Binding CanCancel, Converter={StaticResource BooleanToVisibilityConverter}}" AutomationProperties.AutomationId="ChecksProgramCancel" />
+                            <Button Style="{StaticResource ManualCheck.Action}" Content="{Binding ReopenText}" Command="{Binding ReopenCommand}"
+                                    Visibility="{Binding State, Converter={StaticResource ManualCheck.IsState}, ConverterParameter={x:Static vm:CheckProgramState.Running}}"
+                                    AutomationProperties.AutomationId="ChecksProgramReopen" />
+                            <Button Style="{StaticResource ManualCheck.Action}" Content="{Binding SwitchText}" Command="{Binding SwitchCommand}"
+                                    Visibility="{Binding CanSwitch, Converter={StaticResource BooleanToVisibilityConverter}}" AutomationProperties.AutomationId="ChecksProgramSwitch" />
+                            <Button Style="{StaticResource ManualCheck.PrimaryAction}" Content="{Binding SwitchText}" Command="{Binding SwitchCommand}"
+                                    Visibility="{Binding State, Converter={StaticResource ManualCheck.IsState}, ConverterParameter={x:Static vm:CheckProgramState.NotClosing}}"
+                                    AutomationProperties.AutomationId="ChecksProgramSwitch" />
+                            <Button Style="{StaticResource ManualCheck.PrimaryAction}" Content="{Binding OpenNewText}" Command="{Binding ReopenCommand}"
+                                    Visibility="{Binding State, Converter={StaticResource ManualCheck.IsState}, ConverterParameter={x:Static vm:CheckProgramState.Outdated}}"
+                                    AutomationProperties.AutomationId="ChecksProgramReopen" />
+                            <Button Style="{StaticResource ManualCheck.PrimaryAction}" Content="{Binding RetryText}" Command="{Binding RetryCommand}"
+                                    Visibility="{Binding HasFailed, Converter={StaticResource BooleanToVisibilityConverter}}" AutomationProperties.AutomationId="ChecksProgramRetry" />
+                        </views:ActionsWrapPanel>
+                    </views:TextAndActionsPanel>
+                    <StackPanel Visibility="{Binding Output, Converter={StaticResource PresenceToVisibilityConverter}}">
+                        <TextBox Style="{StaticResource App.CommandBox}" Margin="0,6,0,4" MaxHeight="170" VerticalScrollBarVisibility="Auto" views:ManualCheckBehavior.KeepsEnd="True"
+                                 Text="{Binding Output, Mode=OneWay}" Visibility="{Binding IsOutputOpen, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                 AutomationProperties.Name="{Binding Text}" AutomationProperties.AutomationId="ChecksProgramOutput" />
+                    </StackPanel>
                 </StackPanel>
             </Border>
         </GroupBox>

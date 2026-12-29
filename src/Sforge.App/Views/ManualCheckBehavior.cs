@@ -23,6 +23,14 @@ public static class ManualCheckBehavior
     public static readonly DependencyProperty StateProperty = DependencyProperty.RegisterAttached(
         "State", typeof(ManualCheckState?), typeof(ManualCheckBehavior), new PropertyMetadata(null, OnStateChanged));
 
+    /// <summary>The state of the line of the program, set on its container: a change moves the focus only when its button went with it.</summary>
+    public static readonly DependencyProperty ProgramStateProperty = DependencyProperty.RegisterAttached(
+        "ProgramState", typeof(CheckProgramState?), typeof(ManualCheckBehavior), new PropertyMetadata(null, OnProgramStateChanged));
+
+    /// <summary>True on a box whose text grows: it shows the end, until the developer scrolls up in it.</summary>
+    public static readonly DependencyProperty KeepsEndProperty = DependencyProperty.RegisterAttached(
+        "KeepsEnd", typeof(bool), typeof(ManualCheckBehavior), new PropertyMetadata(false, OnKeepsEndChanged));
+
     /// <summary>The own width below which the two step columns stack.</summary>
     public static readonly DependencyProperty StackBelowProperty = DependencyProperty.RegisterAttached(
         "StackBelow", typeof(double), typeof(ManualCheckBehavior), new PropertyMetadata(0d, OnStackBelowChanged));
@@ -50,6 +58,14 @@ public static class ManualCheckBehavior
     public static ManualCheckState? GetState(DependencyObject element) => (ManualCheckState?)Checked(element).GetValue(StateProperty);
 
     public static void SetState(DependencyObject element, ManualCheckState? value) => Checked(element).SetValue(StateProperty, value);
+
+    public static CheckProgramState? GetProgramState(DependencyObject element) => (CheckProgramState?)Checked(element).GetValue(ProgramStateProperty);
+
+    public static void SetProgramState(DependencyObject element, CheckProgramState? value) => Checked(element).SetValue(ProgramStateProperty, value);
+
+    public static bool GetKeepsEnd(DependencyObject element) => (bool)Checked(element).GetValue(KeepsEndProperty);
+
+    public static void SetKeepsEnd(DependencyObject element, bool value) => Checked(element).SetValue(KeepsEndProperty, value);
 
     public static double GetStackBelow(DependencyObject element) => (double)Checked(element).GetValue(StackBelowProperty);
 
@@ -154,6 +170,42 @@ public static class ManualCheckBehavior
             {
                 command.Execute(null);
             }
+        }
+    }
+
+    // The state is the first property the line raises, as with a card.
+    private static void OnProgramStateChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is UIElement { IsKeyboardFocusWithin: true } line && Keyboard.FocusedElement is UIElement focused)
+        {
+            line.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+            {
+                if (!focused.IsVisible)
+                {
+                    LastButton(line)?.Focus();
+                }
+            });
+        }
+    }
+
+    private static Button? LastButton(DependencyObject root) =>
+        root is ActionsWrapPanel actions
+            ? actions.Children.OfType<Button>().LastOrDefault(b => b.IsVisible)
+            : Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(root)).Select(i => LastButton(VisualTreeHelper.GetChild(root, i))).FirstOrDefault(b => b is not null);
+
+    private static void OnKeepsEndChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is TextBox box && e.NewValue is true)
+        {
+            // The offsets are still those before the change.
+            box.TextChanged += (_, _) =>
+            {
+                if (box.VerticalOffset + box.ViewportHeight >= box.ExtentHeight - 1)
+                {
+                    box.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, box.ScrollToEnd);
+                }
+            };
+            box.IsVisibleChanged += (_, _) => box.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, box.ScrollToEnd);
         }
     }
 
