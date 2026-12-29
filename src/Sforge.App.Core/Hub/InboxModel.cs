@@ -21,7 +21,7 @@ public enum AgentSessionState
 
 /// <summary>
 /// One agent session the app started. <see cref="ExitCode"/> and <see cref="StdErrTail"/> are set when it ended on its
-/// own; <see cref="At"/> is when it last opened or ended. <see cref="WorkspaceId"/> is null for a chat that has not
+/// own; <see cref="At"/> is when it last opened or ended, an idle stop left out. <see cref="WorkspaceId"/> is null for a chat that has not
 /// opened a workspace yet (chat-design).
 /// </summary>
 public sealed record AgentSessionInfo(
@@ -59,6 +59,9 @@ public sealed record AgentSessionInfo(
     /// shows the session as if its claude still ran (asleep-is-not-an-end decision).
     /// </summary>
     public bool IsAsleep { get; init; }
+
+    /// <summary>True when the screens show a claude of the app that runs: one does, or the session is only asleep (asleep-is-not-an-end decision).</summary>
+    public bool IsRunningOrAsleep => State == AgentSessionState.Running || IsAsleep;
 
     /// <summary>
     /// True when the last task that this session asked to open did open (dispatched-rule): when its turn ends, a new task
@@ -462,8 +465,9 @@ public static class InboxReducer
     private static (HubState, IReadOnlyList<HubChange>) EndSession(HubState state, AgentSessionEnded ended)
     {
         var (after, changes) = SetSession(state, ended.SessionId, before => before is null ? null
-            : ended.Stopped ? before with { State = AgentSessionState.Stopped, ExitCode = null, StdErrTail = null, At = ended.At }
-            : before with { State = AgentSessionState.Failed, ExitCode = ended.ExitCode, StdErrTail = ended.StdErrTail, At = ended.At });
+            : ended.IsIdle ? before with { State = AgentSessionState.Stopped, IsAsleep = true }
+            : ended.Stopped ? before with { State = AgentSessionState.Stopped, IsAsleep = false, ExitCode = null, StdErrTail = null, At = ended.At }
+            : before with { State = AgentSessionState.Failed, IsAsleep = false, ExitCode = ended.ExitCode, StdErrTail = ended.StdErrTail, At = ended.At });
         after = after with { Refused = [.. after.Refused.Where(p => p.Ask.SessionId != ended.SessionId)] };
         var gone = after.Permissions.Where(p => p.Ask.SessionId == ended.SessionId).ToList();
         if (gone.Count == 0)
