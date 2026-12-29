@@ -454,7 +454,7 @@ public sealed partial class StageViewModel : ObservableObject
         }
 
         _shown = Read();
-        _timer.Change(_shown?.NextChange ?? Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        _timer.Change(_shown?.NextChange is { } next ? LongWait.Step(next) : Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         if (_shown is { } shown)
         {
             (Kind, StateText, Text, SubText, GoText) = (shown.Kind, shown.StateText, shown.Text, shown.SubText, shown.GoText);
