@@ -11,5 +11,6 @@
   ],
   "versionFiles": [],
   "changelog": "CHANGELOG.md",
-  "packageCommand": "powershell -NoProfile -ExecutionPolicy Bypass -File tools\\Build-ReleasePackage.ps1"
+  "packageCommand": "powershell -NoProfile -ExecutionPolicy Bypass -File tools\\Build-ReleasePackage.ps1",
+  "runCommand": "dotnet run --project src\\Sforge.App -- --data-dir .sforge\\scratch\\run-app"
 }
