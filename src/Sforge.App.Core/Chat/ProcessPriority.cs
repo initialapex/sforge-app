@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 
 namespace Sforge.App.Core.Chat;
@@ -9,5 +10,17 @@ public static class ProcessPriority
     /// Puts a started process below normal priority; Windows passes that on to the child processes it starts later.
     /// False when the process has ended or may not be changed.
     /// </summary>
-    public static bool TryLower(Process process) => throw new NotImplementedException();
+    public static bool TryLower(Process process)
+    {
+        ArgumentNullException.ThrowIfNull(process);
+        try
+        {
+            process.PriorityClass = ProcessPriorityClass.BelowNormal;
+            return true;
+        }
+        catch (Exception e) when (e is InvalidOperationException or Win32Exception)
+        {
+            return false;
+        }
+    }
 }
