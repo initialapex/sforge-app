@@ -875,7 +875,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         }
 
         var shown = PullRequest ?? new OpenPullRequestViewModel(_localizer, _links, _place.OtherAgentQuestion, _place.SenderTo(workspace.Id));
-        shown.Show(card, isWaiting, WorkspaceSessions.Find(state, workspace.Id) is { State: AgentSessionState.Running });
+        shown.Show(card, isWaiting, WorkspaceSessions.Find(state, workspace.Id) is { IsRunningOrAsleep: true });
         PullRequest = shown;
     }
 

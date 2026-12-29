@@ -92,6 +92,9 @@ internal sealed record StageSnapshot(StageKind Kind, string StateText, string Te
 
     public AttentionRule Rule { get; init; }
 
+    /// <summary>The chat of another workspace that works or waits here; null for none.</summary>
+    public Guid? VisitorId { get; init; }
+
     /// <summary>When one of the times above changes; null when none does by itself.</summary>
     public TimeSpan? NextChange { get; init; }
 }
@@ -135,6 +138,7 @@ internal sealed class StageBuilder(
         var snapshot = said with
         {
             Rule = attention.Rule,
+            VisitorId = attention.Status.VisitorId,
             Phases = phases,
             Also = said.Kind == StageKind.Need ? Behind([.. running.Where(a => a.State != StageAgentState.NeedsYou)]) : null,
             Result = said.Kind == StageKind.Closed ? null : Result(stage),
