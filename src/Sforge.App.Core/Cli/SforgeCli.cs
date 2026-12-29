@@ -161,10 +161,12 @@ public sealed class SforgeCli(string exePath, IProcessRunner runner, TimeSpan ti
 
     /// <summary>
     /// <c>sforge close &lt;id&gt; --json</c>, run inside the main checkout <paramref name="repository"/>: the envelope as the
-    /// CLI printed it (its exitCode is 0 when the workshop was closed).
+    /// CLI printed it (its exitCode is 0 when the workshop was closed). With <paramref name="discardUncommitted"/> it adds
+    /// <c>--discard-uncommitted</c>: since 0.7.0 the CLI refuses to delete uncommitted files without it, and an older one
+    /// ignores the option and deletes them.
     /// </summary>
-    public Task<CliResult<CliResponse>> CloseAsync(string repository, string workspaceId, CancellationToken cancellationToken = default) =>
-        RunAsync(repository, ["close", workspaceId], cancellationToken);
+    public Task<CliResult<CliResponse>> CloseAsync(string repository, string workspaceId, bool discardUncommitted, CancellationToken cancellationToken = default) =>
+        RunAsync(repository, discardUncommitted ? ["close", workspaceId, "--discard-uncommitted"] : ["close", workspaceId], cancellationToken);
 
     /// <summary>
     /// <c>sforge abandon &lt;id&gt; --json</c> without <c>--yes</c>, run inside the main checkout <paramref name="repository"/>:

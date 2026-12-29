@@ -31,6 +31,13 @@ public interface IWorkspaceCloser
     /// </summary>
     Task<string?> CloseAsync(string? repository, string workspaceId, CancellationToken cancellationToken = default) =>
         CloseAsync(workspaceId, cancellationToken);
+
+    /// <summary>
+    /// The same; <paramref name="discardUncommitted"/> says that the developer agreed to delete the uncommitted files, without
+    /// which the CLI refuses since 0.7.0. A closer that deletes nothing ignores it.
+    /// </summary>
+    Task<string?> CloseAsync(string? repository, string workspaceId, bool discardUncommitted, CancellationToken cancellationToken = default) =>
+        CloseAsync(repository, workspaceId, cancellationToken);
 }
 
 /// <summary>Runs <c>sforge close</c> in the main checkout and refreshes the workspace list after it.</summary>
@@ -84,12 +91,15 @@ public sealed class WorkspaceCloser : IWorkspaceCloser
     public Task<string?> CloseAsync(string workspaceId, CancellationToken cancellationToken = default) =>
         CloseAsync(null, workspaceId, cancellationToken);
 
+    public Task<string?> CloseAsync(string? repository, string workspaceId, CancellationToken cancellationToken = default) =>
+        CloseAsync(repository, workspaceId, false, cancellationToken);
+
     // The probe of close-section showed that close succeeds while the watcher watches the worktree, so it runs at once.
-    public async Task<string?> CloseAsync(string? repository, string workspaceId, CancellationToken cancellationToken = default)
+    public async Task<string?> CloseAsync(string? repository, string workspaceId, bool discardUncommitted, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(workspaceId);
         var (folder, exePath) = _exes.OfOrLast(repository) ?? throw new InvalidOperationException("No repository is open to close a workspace in.");
-        var run = await new SforgeCli(exePath, _runner, CloseTimeout).CloseAsync(folder, workspaceId, cancellationToken).ConfigureAwait(false);
+        var run = await new SforgeCli(exePath, _runner, CloseTimeout).CloseAsync(folder, workspaceId, discardUncommitted, cancellationToken).ConfigureAwait(false);
         if (run.Status != CliStatus.Ok)
         {
             return run.Message;
