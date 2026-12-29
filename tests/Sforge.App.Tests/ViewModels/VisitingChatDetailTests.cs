@@ -42,16 +42,40 @@ public sealed class VisitingChatDetailTests
     }
 
     [Fact]
+    [Trait("AC", "stage.go-targets")]
+    [Trait("AC", "stage.says-what-waits")]
     public void AVisitingChatThatWaits_IsNamedInTheBanner_WhoseButtonOpensIt()
     {
         Visit(AgentActivity.Waiting);
+        using var theme = new ThemeService(new FakeWindowsThemeSource(appsUseLightTheme: true), new NullThemeApplier());
+        var panel = PanelOf(theme);
+        var page = _h.Create(chat: panel);
+        page.Open("w1");
+        var stage = _h.Stage(page, panel);
+
+        Assert.Equal(BannerState.Waiting, page.Banner!.State);
+        Assert.Equal(("需要你", "app 的另一個對話在這個工作區等你回覆", "前往處理"), stage.Says);
+        stage.Go();
+
+        // The visiting chat is the conversation of w2.
+        Assert.Equal("w2", panel.WorkspaceId);
+    }
+
+    [Fact]
+    [Trait("AC", "detail.last-line-opens")]
+    public void TheLastLineOfAVisitingChat_OpensThatChat()
+    {
+        Visit(AgentActivity.Running);
         var page = OpenPage();
 
-        Assert.Equal((BannerState.Waiting, "app 的另一個對話在這個工作區等你回覆", "看對話"), (page.Banner!.State, page.Banner.Text, page.Banner.ActionText));
-        page.RunBannerActionCommand.Execute(null);
+        page.OpenLastLineCommand.Execute(null);
 
         Assert.Equal([Visitor], _chat.ShownSessions);
+        Assert.Empty(_chat.Shown);
     }
+
+    private ChatPanelViewModel PanelOf(ThemeService theme) =>
+        new(theme, new Localizer(AppLocale.TraditionalChinese), _h.Hub, new FakeConversations(), _h.Sessions, new FakeLinkOpener(), _h.Time);
 
     // 對話 opens the visiting chat; 啟動 lead must still lead to where this workspace's own lead starts.
     [Fact]
@@ -59,7 +83,7 @@ public sealed class VisitingChatDetailTests
     {
         Visit(AgentActivity.Running);
         using var theme = new ThemeService(new FakeWindowsThemeSource(appsUseLightTheme: true), new NullThemeApplier());
-        var panel = new ChatPanelViewModel(theme, new Localizer(AppLocale.TraditionalChinese), _h.Hub, new FakeConversations(), _h.Sessions, new FakeLinkOpener(), _h.Time);
+        var panel = PanelOf(theme);
         var page = _h.Create(chat: panel);
         page.Open("w1");
         panel.Show("w1");

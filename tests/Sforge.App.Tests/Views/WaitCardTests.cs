@@ -255,7 +255,7 @@ public sealed class WaitCardTests
         b.Page.Review.ScrollRequested += (_, id) => targets.Add(id);
 
         Assert.False(b.Shows(Card));
-        b.Page.RunBannerActionCommand.Execute(null);
+        StageBeside.Of(b.Page, b.Hub, b.H.Time, b.Panel, right: b.Right).Go();
         ViewHost.Drain();
 
         Assert.Equal(DetailTab.Spec, b.Page.SelectedTab);
@@ -274,7 +274,7 @@ public sealed class WaitCardTests
         b.Click("DetailQuestionSend-q");
 
         Assert.False(b.Shows(Card));
-        b.Page.RunBannerActionCommand.Execute(null);
+        StageBeside.Of(b.Page, b.Hub, b.H.Time, b.Panel, right: b.Right).Go();
         ViewHost.Drain();
 
         Assert.Equal(DetailTab.Sketch, b.Page.SelectedTab);

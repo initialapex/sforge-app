@@ -137,7 +137,7 @@ public partial class WorkspaceDetailView : UserControl
         }
     }
 
-    // 開始驗收 (start-button decision): the card itself takes the focus, not 通過, so another Enter judges nothing. It
+    // 前往驗收 (start-button decision): the card itself takes the focus, not 通過, so another Enter judges nothing. It
     // flashes, because it may have the focus already.
     private void OnFocusCheck(object? sender, ManualCheckCardViewModel? card) =>
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => FocusCheck(card is null ? "ChecksHandoff" : "Check-" + card.Id));
@@ -158,7 +158,7 @@ public partial class WorkspaceDetailView : UserControl
         Dispatcher.BeginInvoke(DispatcherPriority.Background, () => ShowTop(target));
     }
 
-    // 到規格, 下一個要確認, a source link or 也在 待決定 › of the 規格 tab: once the tab is laid out, the element of that
+    // 前往審查, 下一個要確認, a source link or 也在 待決定 › of the 規格 tab: once the tab is laid out, the element of that
     // AutomationId (a line, a thread, an Open card) scrolls into view and flashes once.
     private void OnScrollRequested(object? sender, string automationId) =>
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => ScrollTo(automationId));

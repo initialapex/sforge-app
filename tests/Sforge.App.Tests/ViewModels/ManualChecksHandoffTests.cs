@@ -252,7 +252,25 @@ public sealed class ManualChecksHandoffTests
     }
 
     [Fact]
+    [Trait("AC", "stage.go-targets")]
+    public void TheButtonAbove_LeadsToTheFirstCheckThatIsOpen()
+    {
+        _h.Listed();
+        var page = _h.Page();
+        page.SelectTabCommand.Execute(DetailTab.Summary);
+        List<string?> focused = [];
+        page.FocusCheckRequested += (_, card) => focused.Add(card?.Id);
+
+        _h.H.Stage(page).Go();
+
+        Assert.Equal(DetailTab.Checks, page.SelectedTab);
+        Assert.Equal(["m1"], focused);
+    }
+
+    [Fact]
     [Trait("AC", "manual-check.undelivered-waits")]
+    [Trait("AC", "stage.go-targets")]
+    [Trait("AC", "stage.says-what-waits")]
     public void TheBannerSaysThatTheLeadDoesNotKnow_AlsoAfterARestart_UntilItIsTold()
     {
         _h.Listed();
@@ -260,9 +278,16 @@ public sealed class ManualChecksHandoffTests
         var left = JudgeBoth();
         CaseResults();
         var page = _h.Page();
+        var stage = _h.H.Stage(page);
 
         Assert.Equal(BannerState.Waiting, page.Banner!.State);
-        Assert.Contains("lead 還沒收到", page.Banner.Text);
+        Assert.Contains("lead 還沒收到", stage.Text);
+        page.SelectTabCommand.Execute(DetailTab.Summary);
+        List<string?> focused = [];
+        page.FocusCheckRequested += (_, card) => focused.Add(card?.Id);
+        stage.Go();
+        Assert.Equal(DetailTab.Checks, page.SelectedTab);
+        Assert.Equal([null], focused);
 
         var restarted = _h.NewDesk().For(null, ChecksHarness.Id);
         restarted.Enter();
@@ -271,7 +296,7 @@ public sealed class ManualChecksHandoffTests
         _h.Conversations.Result = true;
         left.RetryHandoffCommand.Execute(null);
         CaseResults();
-        Assert.DoesNotContain("lead 還沒收到", page.Banner!.Text);
+        Assert.DoesNotContain("lead 還沒收到", stage.Text);
 
         void CaseResults() => _h.Read(
             results: [Result("m1", "PASS", "manual", "developer"), Result("m2", "FAIL", "manual", "developer", note: "The text is cut")]);
