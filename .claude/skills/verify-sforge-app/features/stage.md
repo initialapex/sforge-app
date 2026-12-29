@@ -192,7 +192,17 @@ In the page: `card-<id>` (看對話 / 看輸出 of a row), `output-copy-<n>` (co
   1. Look at the figures, their movement and the bubbles -> they look right to the developer.
 - Evidence: the developer's judgement.
 
-### agent-chat.open / agent-chat.stream / agent-chat.full-text / agent-chat.history / agent-chat.command  [auto]
+### stage.go-targets / stage.says-what-waits  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"`. The tests build the real block beside the page with `StageBeside`.
+
+### stage.live-actions  [agent]
+- Preconditions: a fixture repository with one workspace per state, a stand-in `claude.exe` for the agent, a fresh `--data-dir`.
+- Steps:
+  1. Bring each state of The state sentence about and click its action -> it leads where that table and the notes below it say.
+  2. Click 重新啟動 of a failed agent -> the agent runs again; 收尾 of a merged workspace -> the dialog, with the focus on 取消.
+- Evidence: UI trees before and after each click. To prove a refactor, run the same script on a build of the base and compare.
+
+### agent-chat.open / agent-chat.stream / agent-chat.full-text / agent-chat.history / agent-chat.command / agent-chat.steps-in-own  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (AgentChatTests, ClaudeSessionSubagentTests, AgentTranscriptTests,
   SessionHistoryTests, CommandOutputTests).
 

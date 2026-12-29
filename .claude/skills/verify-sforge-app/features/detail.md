@@ -283,8 +283,8 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
 
 ## Cases
 
-### detail.entry / detail.default-tab / detail.header / detail.header-actions / detail.gone / detail.read-states / detail.tab-badges / detail.locale  [auto]
-- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (WorkspaceDetailViewModelTests, WorkspaceGoneTests).
+### detail.entry / detail.default-tab / detail.header / detail.header-actions / detail.gone / detail.read-states / detail.tab-badges / detail.locale / detail.one-header-id  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (WorkspaceDetailViewModelTests, WorkspaceGoneTests, StagePlaceTests).
 
 ### summary.now-card / summary.goal-numbers / summary.progress / spec-tab.content / verify-tab.content  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (SummaryTests, SpecTabTests, VerifyTabTests).
@@ -293,8 +293,8 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
 ### banner.states / progress.short / progress.pulse / theme.running-color  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (BannerTests, SummaryTests, RunningColorTests).
 
-### last-line.extract / last-line.banner / last-line.open-chat  [auto]
-- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (LastLineTests).
+### last-line.extract / last-line.banner / last-line.open-chat / detail.last-line-opens  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (LastLineTests, BannerTests, DetailAgentCardsTests, VisitingChatDetailTests).
 
 ### detail-progress.one-line / detail-progress.exceptions / detail-progress.stall / detail-progress.checks-count  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (DetailProgressTests).
