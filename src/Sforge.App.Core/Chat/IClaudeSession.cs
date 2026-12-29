@@ -33,6 +33,9 @@ public sealed record ClaudeSessionSpec(
     /// </summary>
     public string? Model { get; init; }
 
+    /// <summary>What the developer allowed for the rest of the session, for a claude that goes on after an idle stop (keep-session-settings decision).</summary>
+    public IReadOnlyList<Permissions.SessionRule> AllowedRules { get; init; } = [];
+
     /// <summary>The copies of other repositories that claude may read but not write (reference-read-only decision).</summary>
     public IReadOnlyList<Groups.ReferenceCopy> References { get; init; } = [];
 

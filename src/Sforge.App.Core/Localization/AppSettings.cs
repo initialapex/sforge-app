@@ -69,6 +69,12 @@ public sealed class AppSettings(string dataRoot, IFileSystem files) : IPermissio
     /// <summary>Saves whether the stage is folded; a failed write throws the file system's exception.</summary>
     public void SaveStageFolded(bool folded) => Write(StageFoldedKey, folded);
 
+    /// <summary>
+    /// How long an idle claude runs before the app stops it (<c>idleStopMinutes</c>, idle-setting): 30 minutes when nothing
+    /// usable is saved, null when it is 0 (never).
+    /// </summary>
+    public TimeSpan? LoadIdleStop() => throw new NotImplementedException();
+
     private string? ReadString(string key) =>
         ReadObject() is { } settings && settings[key] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
 

@@ -55,6 +55,12 @@ public sealed record AgentSessionInfo(
     public bool HiddenFromPending { get; init; }
 
     /// <summary>
+    /// True while no claude runs only because the app stopped an idle one: the next message resumes it, and every screen
+    /// shows the session as if its claude still ran (asleep-is-not-an-end decision).
+    /// </summary>
+    public bool IsAsleep { get; init; }
+
+    /// <summary>
     /// True when the last task that this session asked to open did open (dispatched-rule): when its turn ends, a new task
     /// has handed its work on and its row goes.
     /// </summary>
@@ -141,7 +147,11 @@ public sealed record ChatHidden(Guid SessionId, DateTimeOffset At) : HubInput(At
 public sealed record ChatLinked(Guid SessionId, string WorkspaceId) : HubChange;
 
 /// <summary>An app session ended: <see cref="Stopped"/> when the app stopped it, otherwise on its own.</summary>
-public sealed record AgentSessionEnded(Guid SessionId, bool Stopped, int ExitCode, string? StdErrTail, DateTimeOffset At) : HubInput(At);
+public sealed record AgentSessionEnded(Guid SessionId, bool Stopped, int ExitCode, string? StdErrTail, DateTimeOffset At) : HubInput(At)
+{
+    /// <summary>True when the app stopped it only because it was idle: nothing happened that the developer should see (asleep-is-not-an-end decision).</summary>
+    public bool IsIdle { get; init; }
+}
 
 /// <summary>The developer does not want to continue a failed session (不用處理): it is stopped from now on, its conversation stays.</summary>
 public sealed record AgentFailureDismissed(Guid SessionId, DateTimeOffset At) : HubInput(At);
