@@ -9,7 +9,8 @@ resolves also when Windows refused the write.
 |---|---|---|---|
 | Agent's code block, n-th of the entry from 1 | `code-copy-<entry>-<n>` | 複製程式碼 | the code without the line break at its end |
 | Tool line | `tool-copy-<entry>` | 複製指令 (Bash, PowerShell), otherwise 複製參數 | the argument without the tool's name |
-| Tool output, once opened | `tool-output-copy-<entry>` | 複製輸出; 複製輸出的最後 200 行 when the app kept only those | what the output shows, a subagent's steps too |
+| Tool output, once opened | `tool-output-copy-<entry>` | 複製輸出; 複製輸出的最後 200 行 when the app kept only those | what the output shows |
+| Output of a background command ([stage.md](stage.md)) | `output-copy-<entry>` | as the tool output | what the output shows |
 | Permission card | `perm-copy-<request>` | as the tool line | what the card shows: the command, or another tool's input as JSON |
 | Own message | `me-copy-<entry>` | 複製訊息; a long one 複製整則訊息（N 字） | the whole message, also while collapsed |
 | Failure card's output | `failure-copy-<entry>` | 複製錯誤輸出 | the output |

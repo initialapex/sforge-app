@@ -3,6 +3,7 @@ using Microsoft.Extensions.Time.Testing;
 using Sforge.App.Core.Chat;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Permissions;
+using Sforge.App.Core.Tests.Fakes;
 using static Sforge.App.Core.Tests.Fakes.InboxFixture;
 
 namespace Sforge.App.Core.Tests.Hub;
@@ -328,5 +329,53 @@ public sealed class SessionHistoryTests : IDisposable
         Assert.Equal(
             ["me go", "tool Agent Child probe Done []", "tool Bash echo x Done []", "agent done", "agent MAIN-LAUNCHED", "end"],
             ShownWithSteps(hub));
+    }
+
+    [Fact]
+    [Trait("AC", "agent-chat.history")]
+    public async Task ASubagentOfAnOlderApp_IsInTheListAsNotRunning_WithItsConversation()
+    {
+        var hub = await RestoredSubagentTurn(withParents: true);
+
+        var workspace = Assert.Single(hub.State.Workspaces);
+        var agent = Assert.Single(AgentStage.Of(hub.State, workspace, Now, AgentStage.DefaultQuietAfter).Agents);
+        Assert.Equal(("toolu_A", "general-purpose", "Child probe", false), (agent.Id, agent.Name, agent.Task, agent.IsRunning));
+        Assert.Equal("done", agent.LastText);
+
+        var run = Assert.Single(hub.State.Transcripts[S1].Agents);
+        Assert.Collection(
+            run.Conversation.Entries,
+            e => Assert.Equal("Run echo x.", Assert.IsType<DeveloperMessage>(e).Text),
+            e => Assert.Equal(("Bash", "echo x", ToolCallState.Done), (Assert.IsType<ToolCallEntry>(e).Name, ((ToolCallEntry)e).Argument, ((ToolCallEntry)e).State)),
+            e => Assert.Equal("done", Assert.IsType<AgentMessage>(e).Text));
+    }
+
+    // What the new app writes: every new kind of event comes back after a restart.
+    [Fact]
+    [Trait("AC", "agent-chat.history")]
+    public async Task StopsAndNestedAgents_ComeBackAfterARestart()
+    {
+        var (before, writing) = StartApp();
+        List(before, Repo, "a");
+        before.Apply(new AgentSessionOpened(S1, "a", "a-lead", Now));
+        before.Apply(new MessageSent(S1, "go", Now));
+        void Hear(ChatEvent e) => before.Apply(new ChatEventReceived(e, Now));
+        Hear(new ToolCalled(S1, "OUTER", "Agent", StageFixture.Json(new { description = "outer", subagent_type = "general-purpose", prompt = "p" })));
+        Hear(new AgentTaskStarted(S1, "t1", "OUTER", "general-purpose", "outer", false));
+        Hear(new ToolCalled(S1, "INNER", "Agent", StageFixture.Json(new { description = "inner", subagent_type = "Explore", prompt = "p" })) { ParentToolUseId = "OUTER" });
+        Hear(new AgentTaskStarted(S1, "t2", "INNER", "Explore", "inner", false));
+        before.Apply(new AgentStoppedByDeveloper(S1, "INNER", Now));
+        Hear(new AgentTaskEnded(S1, "t2", "stopped"));
+        Hear(new AgentTaskEnded(S1, "t1", "completed"));
+        await writing.FlushAsync();
+        writing.Dispose();
+
+        var (hub, history) = StartApp();
+        List(hub, Repo, "a");
+        await history.FlushAsync();
+
+        Assert.Equal(
+            [("OUTER", null, AgentRunEnd.Done), ("INNER", "OUTER", AgentRunEnd.StoppedByDeveloper)],
+            hub.State.Transcripts[S1].Agents.Select(a => (a.ToolUseId, a.Parent, a.End!.Value)));
     }
 }

@@ -32,7 +32,7 @@ dotnet test -c Release
 The app opens on a start screen to pick a repository folder or clone one from a remote (SSH or HTTPS), runs
 `sforge doctor` on it, and enters the repository when no check is red, on the list of its unfinished workspaces,
 which follows `sforge list` as workspaces start, change state or phase, and end. 開啟 on a row shows the workspace's
-detail: what waits for the developer, its goal, numbers and progress, and its spec and checks read-only. It needs a sforge CLI with
+detail: what its agents do now, with a way to the conversation of each, what waits for the developer, its goal, numbers and progress, and its spec and checks read-only. It needs a sforge CLI with
 `doctor` (0.3.0 or later).
 
 Start-up options: `--data-dir <folder>` moves every file the app writes (default `%USERPROFILE%\.sforge\app`);
@@ -40,7 +40,8 @@ Start-up options: `--data-dir <folder>` moves every file the app writes (default
 button, else the Windows display language); `--repo <folder>` opens that
 folder instead of the start screen; `--group <id>` opens a repository group of `<data-dir>\groups.json`, at `--repo` when
 that is one of its repositories; `--sforge <exe>` picks the sforge CLI (default: the repository's
-`git config sforge.exe`, then the CLI inside the enabled sforge plugin).
+`git config sforge.exe`, then the CLI inside the enabled sforge plugin); `--quiet-after <seconds>` marks an agent without a
+sign of life sooner than after 10 minutes, for checks.
 
 `sforge-app.exe --mcp-permission --pipe <name> --session <id>` is not for people: it is the permission tool that
 the app's claude sessions start (a stdio MCP server without a window), which passes each permission prompt, and

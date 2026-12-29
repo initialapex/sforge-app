@@ -31,6 +31,17 @@ public sealed partial record LastLine(string Text, DateTimeOffset At)
         return null;
     }
 
+    /// <summary>
+    /// What a whole text begins with, without its markdown marks: its first line that is no heading, no code and no mark
+    /// alone; its first heading when it has nothing else. Null when there is none.
+    /// </summary>
+    public static string? FirstOf(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        List<(bool IsHeading, string Text)> lines = [.. Prose(text, isComplete: true).Select(l => (HeadingPattern().IsMatch(l), PlainText(l))).Where(l => HasWords(l.Item2))];
+        return lines.Find(l => !l.IsHeading).Text ?? lines.FirstOrDefault().Text;
+    }
+
     /// <summary>A line of markdown as it reads, without its marks.</summary>
     public static string PlainText(string line)
     {
@@ -38,14 +49,16 @@ public sealed partial record LastLine(string Text, DateTimeOffset At)
         return Markdown.ToPlainText(line.Trim(), Pipeline).Trim();
     }
 
-    // A line without a letter or a digit is only a mark, such as a rule or the edge of a table.
     private static string? LastOf(AgentMessage message) =>
-        Prose(message).AsEnumerable().Reverse().Select(PlainText).FirstOrDefault(l => l.Any(char.IsLetterOrDigit));
+        Prose(message.Text, message.IsComplete).AsEnumerable().Reverse().Select(PlainText).FirstOrDefault(HasWords);
+
+    // A line without a letter or a digit is only a mark, such as a rule or the edge of a table.
+    private static bool HasWords(string line) => line.Any(char.IsLetterOrDigit);
 
     // The finished lines outside code blocks. A block that is not closed yet is code to its end.
-    private static List<string> Prose(AgentMessage message)
+    private static List<string> Prose(string text, bool isComplete)
     {
-        var lines = message.Text.Split('\n');
+        var lines = text.Split('\n');
         List<string> prose = [];
         string? open = null;
         for (var i = 0; i < lines.Length; i++)
@@ -65,7 +78,7 @@ public sealed partial record LastLine(string Text, DateTimeOffset At)
             }
             else
             {
-                prose.Add(message.IsComplete || i < lines.Length - 1 ? lines[i] : UpToLastMark(lines[i]));
+                prose.Add(isComplete || i < lines.Length - 1 ? lines[i] : UpToLastMark(lines[i]));
             }
         }
 
@@ -101,6 +114,10 @@ public sealed partial record LastLine(string Text, DateTimeOffset At)
 
         return next == line.Length || char.IsWhiteSpace(line[next]);
     }
+
+    // A line that begins with #, or that is bold as a whole without the end of a sentence.
+    [GeneratedRegex(@"^\s*(#{1,6}\s|\*\*[^*]*[^*。！？.!?]\*\*\s*$)", RegexOptions.ExplicitCapture)]
+    private static partial Regex HeadingPattern();
 
     // A code fence, also in a quote or a list; `code` between three backticks in one line is none.
     [GeneratedRegex(@"^\s*(?:(?:>|[-*+]|\d+[.)])\s+)*(?:(?<mark>`{3,})(?<info>[^`]*)|(?<mark>~{3,})(?<info>.*))$", RegexOptions.ExplicitCapture)]

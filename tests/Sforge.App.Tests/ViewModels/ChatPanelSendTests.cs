@@ -57,12 +57,12 @@ public sealed class ChatPanelSendTests : IDisposable
     {
         _h.Open(SA, A);
         _h.Panel.Show(A);
-        Assert.False(_h.Header.CanStop);
+        Assert.False(_h.Panel.Box.CanStop);
 
         _h.Say(SA, "one");
-        Assert.True(_h.Header.CanStop);
+        Assert.True(_h.Panel.Box.CanStop);
         _h.Hub.Apply(new PermissionRequested(InboxHub.Ask(SA, "p", "git push", PermissionRisk.Normal), Now));
-        Assert.True(_h.Header.CanStop);
+        Assert.True(_h.Panel.Box.CanStop);
         Assert.Equal("等你", _h.Header.StateText);
 
         _h.Page.Receive(new StopTurnMessage(A));
@@ -71,7 +71,7 @@ public sealed class ChatPanelSendTests : IDisposable
         _h.Hub.Apply(new PermissionResolved("p", Now));
         _h.EndTurn(SA, interrupted: true);
 
-        Assert.False(_h.Header.CanStop);
+        Assert.False(_h.Panel.Box.CanStop);
         Assert.Equal("閒置", _h.Header.StateText);
         Assert.Equal("你停止了這一輪", _h.Entries[^1].Text);
         Assert.Equal("這個請求已取消", _h.Entries[^2].Text);

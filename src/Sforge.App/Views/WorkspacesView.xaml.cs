@@ -85,6 +85,9 @@ public partial class WorkspacesView : UserControl
         }
     });
 
+    // The button goes with the conversation that it leaves.
+    private void OnBackToLead(object sender, RoutedEventArgs e) => Dispatcher.BeginInvoke(DispatcherPriority.Input, () => ChatBox.FocusText());
+
     // A new task that just started has the keyboard in its message box (after-start).
     private void OnKeyboardRequested(object? sender, EventArgs e) => ChatBox.FocusText();
 }

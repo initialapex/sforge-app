@@ -645,7 +645,7 @@ public static class InboxBuilder
         {
             var detail = state.Details.GetValueOrDefault(workspace.Id);
             var cards = WorkspaceAttention.ToAnswer(state, workspace.Id, detail?.Req);
-            var manual = WorkspaceAttention.ManualCasesToCheck(workspace.Phase, detail);
+            var manual = WorkspaceAttention.ManualCasesWaiting(state, workspace, detail);
             var isMerged = merged.Contains(workspace.Id);
             var waiting = detail is null ? [] : ReviewStops.Waiting(detail.Stops, detail.StopAnswers);
             stops.AddRange(waiting.Select(s => new ReviewStopItem(workspace, s, WorkspaceAttention.LowConfidenceCount(detail!.Req))));

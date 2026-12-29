@@ -19,7 +19,7 @@ A row has at most three lines:
 
 Everything else is in its tooltip: the whole title, the id, the reason, 另有 …, the agent's last words, the type, "驗證 4/6", the
 time, and 終端機 when a terminal's agent was the last one at work (not for the app's own). What can be done about the matter
-(收尾, 重新啟動, 不用處理, 開啟 PR) is in the banner of the content.
+(收尾, 重新啟動, 不用處理, 開啟 PR) is in the content ([detail.md](detail.md)).
 
 A click on the row, Enter or 「開啟」 (`WorkspaceOpen-<id>`) shows the content, on the tab where the matter is handled; 「對話」
 (`WorkspaceChat-<id>`) shows the conversation in its place. The arrows, Home and End move the focus only, Right and Left between a
@@ -35,10 +35,11 @@ makes its repository the current one ([groups.md](groups.md)). 已結束 lists t
 with its repository; the search finds that name too, and a line names a repository whose archive could not be read.
 
 
-The state: `WorkspaceAttention.Of` (Sforge.App.Core/Hub) is the one rule of the row and the content's
-banner. The first that applies: a prompt of the app's agent, its failure, a mockup stop, a spec stop, a visiting or a
+The state: `WorkspaceAttention.Of` (Sforge.App.Core/Hub) is the one rule of the row and of the state sentence
+over the content ([stage.md](stage.md)). The first that applies: a prompt of the app's agent, its failure, a mockup stop, a spec stop, a visiting or a
 terminal's agent that waits, Open questions that can be answered now (not while the agent itself asks them), manual cases
-not judged at HEAD from phase verify on, their results not told to the lead (all 等你, also while an agent works), then 執行中, merged (可以收尾, in
+not judged at HEAD from phase verify on once no lead or agent works, their results not told to the lead (all 等你, the others also while an
+agent works), then 執行中, merged (可以收尾, in
 等你), an open PR that the app knows ([wait-card.md](wait-card.md), 等你), then 停下來了 when the app's agent ended its turn by itself, else 閒置.
 
 Whose agent: `WorkspaceStatus.Of` answers it for that rule and the tooltip's 終端機 and time.
@@ -200,7 +201,7 @@ Abandoning without `--reason` archives nothing: such a task never shows in 已�
 
 ### workspaces.review-stop / workspaces.same-rule / review-stop.shared-state  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (ReviewStopPlacesTests, which compares the list and the
-  banner; SharedReviewStopTests on a real temporary folder).
+  content; SharedReviewStopTests on a real temporary folder).
 
 ### workspaces.review-stop-live  [agent]  (not driven yet)
 - Preconditions: a group of two fixture repositories ([groups.md](groups.md)), one with a workspace without a stop and
@@ -208,7 +209,7 @@ Abandoning without `--reason` archives nothing: such a task never shows in 已�
 - Steps:
   1. Write a spec-final stop into the workspace's `.sforge/review-stop.json` (format in [detail.md](detail.md)) -> within
      a few seconds the row stands under `WorkspaceGroup-waiting` with `WorkspaceReason-<r>-<id>` 等你審查規格，準備定稿,
-     `NavWorkspacesCount` one more, and the banner 等你審查規格，準備定稿.
+     `NavWorkspacesCount` one more, and with the workspace open `status-sentence` 審查規格，準備定稿.
   2. `WorkspaceOpen-<r>-<id>` -> the content on its 規格 tab.
   3. Write the answer into `review-stop-answers.json` -> 閒置 again in the list, the count one less.
 - Evidence: UI trees and screenshots of the list and the content.
@@ -312,8 +313,8 @@ Abandoning without `--reason` archives nothing: such a task never shows in 已�
   `--setting-sources project --strict-mcp-config --model haiku --permission-mode default --plugin-dir <the sforge plugin folder>`.
   A headless claude does not do: `claude agents` never lists it as waiting.
 - Steps:
-  1. The terminal's claude is asked for `git commit --allow-empty -m probe` -> `WorkspaceState-<A>` and `DetailState` 等你,
-     the tooltip says 終端機, `NowText` agent 在終端機等你回覆，請回到終端機, `WorkspaceReason-<A>` agent 在終端機等你.
+  1. The terminal's claude is asked for `git commit --allow-empty -m probe` -> `WorkspaceState-<A>` 等你, `status-text` 需要你,
+     the tooltip says 終端機, `status-sentence` agent 在終端機等你回覆，請回到終端機, `WorkspaceReason-<A>` agent 在終端機等你.
   2. The app's agent answers a short message -> the same as before it. While it works the row stays 等你 and the composer
      does not warn; after it the composer warns.
   3. The terminal's prompt is answered and its turn ends -> 閒置 everywhere and `WorkspaceReason-<A>` is gone.
@@ -324,7 +325,7 @@ Abandoning without `--reason` archives nothing: such a task never shows in 已�
   refresh trigger).
 - Steps:
   1. The terminal's claude writes a long text (執行中, 終端機 in the row's tooltip), then Esc -> `WorkspaceState-<A>` and
-     `DetailState` 閒置 within 15 s.
+     `status-text` 閒置 within 15 s.
   2. The same, then stop the process of `pid.txt` by its id -> the same.
 - Evidence: the readings with their times.
 
@@ -350,17 +351,17 @@ Abandoning without `--reason` archives nothing: such a task never shows in 已�
   `$claudeArgs` loads the plugin with `--plugin-dir`): the hooks then write A's state file, as they do for a developer
   who has the plugin.
 - Steps:
-  1. `WorkspaceChat-<A>`, ask for the numbers 1 to 6000 (haiku finishes 1 to 1500 before the readings) -> the page's `chat-state`, `WorkspaceState-<A>` and
-     `DetailState` read 執行中 (A stands under `WorkspaceGroup-running`), `NowText` agent 正在工作, no 終端機 in the tooltip.
-  2. 停止 -> 閒置 in all of them (a CLI without `sessions` still lists running for A).
-  3. Ask for `git commit --allow-empty -m probe` -> 等你 in all of them, `NowText` agent 等你允許：Bash.
+  1. `WorkspaceChat-<A>`, ask for the numbers 1 to 6000 (haiku finishes 1 to 1500 before the readings) -> `WorkspaceState-<A>`
+     執行中 (A stands under `WorkspaceGroup-running`), `status-text` 進行中 with lead 接著處理中, no 終端機 in the tooltip.
+  2. 停止 (`chat-stop`) -> 閒置 in both (a CLI without `sessions` still lists running for A).
+  3. Ask for `git commit --allow-empty -m probe` -> 等你 and 需要你, `status-sentence` lead 要執行指令，等你允許.
 - Evidence: the readings, `sforge list --json`, screenshots.
 
 ### agent-state.live-failure  [agent]  (not driven yet)
 - Preconditions: `--claude-args "--no-such-option"` and a new data folder; a message was sent to A.
 - Steps:
-  1. `chat-state` and `ChatRow-ws-<A>` 失敗, `WorkspaceState-<A>` and `DetailState` 已停止（錯誤）, `NowText`
-     agent 意外結束了，等你處理 with `DetailBannerAction` 看記錄, `WorkspaceReason-<A>` 執行失敗（exit code 1）.
+  1. `ChatRow-ws-<A>` 失敗, `WorkspaceState-<A>` 已停止（錯誤）, `status-text` lead 異常結束 with 結束代碼 1 and
+     `status-go` 看原因, `WorkspaceReason-<A>` 執行失敗（exit code 1）.
   2. Close the app and start it with the same data folder -> the same.
   3. `DetailRestart` -> a new attempt, which fails again.
   4. `DetailDismiss` -> the reason goes and every place says 閒置, also after another restart.
@@ -369,7 +370,7 @@ Abandoning without `--reason` archives nothing: such a task never shows in 已�
 ### agent-state.live-terminal  [agent]
 - Preconditions: a workspace of the fixture without an app session.
 - Steps:
-  1. `sforge state set running`, then `waiting` inside it -> `WorkspaceState-<id>` and `DetailState` follow, the row's
+  1. `sforge state set running`, then `waiting` inside it -> `WorkspaceState-<id>` and `status-text` follow, the row's
      tooltip says 終端機; waiting also gives `WorkspaceReason-<id>` agent 在終端機等你.
 - Evidence: the readings.
 

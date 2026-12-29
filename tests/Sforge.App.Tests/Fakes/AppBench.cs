@@ -42,6 +42,15 @@ public sealed record BenchWork(string Id, string Phase = "implement")
     public bool IsMerged { get; init; }
 
     public DateTimeOffset? At { get; init; }
+
+    /// <summary>The sessions that sforge list names; null for a CLI that names none.</summary>
+    public IReadOnlyList<ListedSession>? Sessions { get; init; }
+
+    /// <summary>The acceptance cases of its spec, as (id, level).</summary>
+    public IReadOnlyList<(string Id, string Level)> Cases { get; init; } = [];
+
+    /// <summary>What sforge verify list says about them; null before anything was verified.</summary>
+    public VerifyList? Verify { get; init; }
 }
 
 /// <summary>
@@ -64,8 +73,14 @@ public sealed class AppBench : IDisposable
     private readonly MainWindow _window;
     private readonly AppWindowViewModel _app;
 
-    private AppBench(string? broken)
+    private AppBench(string? broken, string? settings = null)
     {
+        if (settings is not null)
+        {
+            Directory.CreateDirectory(_data);
+            File.WriteAllText(SettingsPath, settings);
+        }
+
         _checks.Broken = broken;
         foreach (var folder in (string[])[A, B, C])
         {
@@ -127,6 +142,29 @@ public sealed class AppBench : IDisposable
     /// <summary>When set, a claude that starts from now on fails with it.</summary>
     public Exception? StartError { get; set; }
 
+    /// <summary>What Claude Code's files hold of the sessions that the app did not start.</summary>
+    public FakeTranscriptReader Transcripts { get; } = new();
+
+    /// <summary>The output files of background commands.</summary>
+    public FakeCommandOutput Outputs { get; } = new();
+
+    /// <summary>What <c>claude stop</c> does.</summary>
+    public FakeRoleStopper Roles { get; } = new();
+
+    /// <summary>Windows' animation effects.</summary>
+    public FakeMotionPreference Motion { get; } = new() { AnimationsEnabled = SystemParameters.ClientAreaAnimation };
+
+    /// <summary>What the figures of the stage show.</summary>
+    public IReadOnlyList<StageFigureViewModel> Figures => _host.Services.GetRequiredService<StageViewModel>().Figures;
+
+    /// <summary>How often the figures were drawn.</summary>
+    public int Frames => _host.Services.GetRequiredService<StageClock>().Frames;
+
+    /// <summary>What the app keeps in its settings.json; null while there is none.</summary>
+    public string? Settings => File.Exists(SettingsPath) ? File.ReadAllText(SettingsPath) : null;
+
+    private string SettingsPath => Path.Combine(_data, "settings.json");
+
     /// <summary>The answers that reached an agent.</summary>
     public List<string> Answered { get; } = [];
 
@@ -138,12 +176,13 @@ public sealed class AppBench : IDisposable
     public static void InGroup(Action<AppBench> before, Action<AppBench> test, string? broken = null) => Run(before, b => b._app.OpenGroupAsync(Group), test, broken);
 
     /// <summary>The same with <see cref="A"/> open on its own.</summary>
-    public static void Alone(Action<AppBench> before, Action<AppBench> test) => Run(before, b => b._app.OpenFolderAsync(A), test);
+    /// <param name="settings">The settings.json that an earlier run of the app left.</param>
+    public static void Alone(Action<AppBench> before, Action<AppBench> test, string? settings = null) => Run(before, b => b._app.OpenFolderAsync(A), test, null, settings);
 
-    private static void Run(Action<AppBench> before, Func<AppBench, Task> open, Action<AppBench> test, string? broken = null) => AppResources.Run(() =>
+    private static void Run(Action<AppBench> before, Func<AppBench, Task> open, Action<AppBench> test, string? broken = null, string? settings = null) => AppResources.Run(() =>
     {
         ViewLoadTests.EnsureAppResources();
-        using var b = new AppBench(broken);
+        using var b = new AppBench(broken, settings);
         var opened = open(b);
         Until(() => opened.IsCompleted, "The opening");
         opened.GetAwaiter().GetResult();
@@ -171,11 +210,14 @@ public sealed class AppBench : IDisposable
     {
         _works[repository] = works;
         WorkspaceInfo[] list = [.. works.Select(w => new WorkspaceInfo(
-            w.Id, TitleOf(repository, w.Id), "feat", w.Phase, "feat/" + w.Id, repository + @"\.claude\worktrees\" + w.Id, AgentActivity.Idle, w.At))];
+            w.Id, TitleOf(repository, w.Id), "feat", w.Phase, "feat/" + w.Id, repository + @"\.claude\worktrees\" + w.Id, AgentActivity.Idle, w.At)
+        {
+            Sessions = w.Sessions is { } sessions ? new ListedSessions(sessions) : null,
+        })];
         var details = works.Select(w => new WorkspaceDetail(
             w.Id,
-            new ReqView("req.md", new Dictionary<string, string> { ["base"] = "develop" }, GoalOf(repository, w.Id), [], [], [], new ProgressView([], null, 0, 0)),
-            null,
+            new ReqView("req.md", new Dictionary<string, string> { ["base"] = "develop" }, GoalOf(repository, w.Id), [], [.. w.Cases.Select(c => new CaseView(c.Id, c.Level, null, null, [], null, new Dictionary<string, string>()))], [], new ProgressView([], null, 0, 0)),
+            w.Verify,
             Now,
             null)).ToList();
         string[] merged = [.. works.Where(w => w.IsMerged).Select(w => w.Id)];
@@ -385,7 +427,25 @@ public sealed class AppBench : IDisposable
 
     public void Resize(double width, double height = 800)
     {
+        _window.MinHeight = Math.Min(_window.MinHeight, height);
         (_window.Width, _window.Height) = (width, height);
+        ViewHost.Drain();
+    }
+
+    /// <summary>The height of the window that the right side has, from its header down.</summary>
+    public double RightHeight => ((FrameworkElement)_window.Content).ActualHeight - Place("DetailHeader").Top;
+
+    /// <summary>Makes the window so high that the right side has this height.</summary>
+    public void ResizeRight(double height, double width = 1280)
+    {
+        Resize(width);
+        Resize(width, 800 + height - RightHeight);
+        Assert.Equal(height, RightHeight, 1.0);
+    }
+
+    public void Minimize(bool isMinimized)
+    {
+        _window.WindowState = isMinimized ? WindowState.Minimized : WindowState.Normal;
         ViewHost.Drain();
     }
 
@@ -393,6 +453,9 @@ public sealed class AppBench : IDisposable
 
     /// <summary>What the chat on the right of the workspaces page shows; the test fails when no chat is there.</summary>
     public ShownChat RightChat => ChatIn("ChatWebView");
+
+    /// <summary>Everything that the page on the right was sent, in order.</summary>
+    public IReadOnlyList<BridgeMessage> RightPosted => _pages[Assert.IsType<BridgedWebView>(this["ChatWebView"])].Posted;
 
     /// <summary>What the 對話 page shows.</summary>
     public ShownChat ChatsPage => ChatIn("ChatPageWebView");
@@ -425,8 +488,9 @@ public sealed class AppBench : IDisposable
         var element = this[id];
         element.BringIntoView();
         ViewHost.Drain();
-        var point = element.TransformToAncestor(_window).Transform(new Point(element.ActualWidth / 2, element.ActualHeight / 2));
-        var hit = _window.InputHitTest(point) as DependencyObject;
+        var root = RootOf(element);
+        var point = element.TransformToAncestor(root).Transform(new Point(element.ActualWidth / 2, element.ActualHeight / 2));
+        var hit = root.InputHitTest(point) as DependencyObject;
         Assert.True(hit is not null, id + " cannot be clicked: nothing takes a click there.");
         for (var e = hit; e is not null and not Window; e = ParentOf(e))
         {
@@ -596,6 +660,18 @@ public sealed class AppBench : IDisposable
         return Shown(_window).OfType<FrameworkElement>().FirstOrDefault(e => AutomationProperties.GetAutomationId(e) == id);
     }
 
+    // The window, or the popup that the element stands in.
+    private UIElement RootOf(DependencyObject element)
+    {
+        var root = element;
+        while (VisualTreeHelper.GetParent(root) is { } parent)
+        {
+            root = parent;
+        }
+
+        return root as UIElement ?? _window;
+    }
+
     private static IEnumerable<DependencyObject> Shown(DependencyObject root)
     {
         if (root is UIElement { IsVisible: false })
@@ -604,6 +680,14 @@ public sealed class AppBench : IDisposable
         }
 
         yield return root;
+        if (root is Popup { IsOpen: true, Child: { } child })
+        {
+            foreach (var below in Shown(child))
+            {
+                yield return below;
+            }
+        }
+
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
         {
             foreach (var below in Shown(VisualTreeHelper.GetChild(root, i)))
@@ -668,6 +752,10 @@ public sealed class AppBench : IDisposable
         Put(Hub);
         Put<IFileSystem>(Files);
         Put<IProcessRunner>(new HeldRunner());
+        Put<ITranscriptReader>(Transcripts);
+        Put<ICommandOutputReader>(Outputs);
+        Put<IRoleStopper>(Roles);
+        Put<IMotionPreference>(Motion);
         Put<ISforgeService>(_checks);
         Put<IWorkspaceSource>(new OpeningSource(Hub));
         Put<IWorkspaceDetailSource>(new FakeWorkspaceDetailSource());

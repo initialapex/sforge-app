@@ -187,4 +187,68 @@ public sealed class ClaudeSessionSubagentTests : IDisposable
             [("tool", "toolu_B Bash", (string?)null), ("text", "done", null), ("result", "toolu_B x", null)],
             messages);
     }
+
+    // claude 2.1.348 for a foreground agent that starts another one, trimmed.
+    private const string OuterStarted = """{"type":"system","subtype":"task_started","task_id":"a4a","tool_use_id":"toolu_O","description":"OUTER","subagent_type":"general-purpose","is_backgrounded":false,"spawn_depth":1,"task_type":"local_agent"}""";
+    private const string InnerStarted = """{"type":"system","subtype":"task_started","task_id":"ad7","tool_use_id":"toolu_I","description":"INNER","subagent_type":"Explore","is_backgrounded":false,"spawn_depth":2,"parent_task_id":"a4a","task_type":"local_agent"}""";
+    private const string InnerCommand = """{"type":"system","subtype":"task_started","task_id":"bd2","owned_by_subagent":true,"tool_use_id":"toolu_C","description":"INNER-CMD","is_backgrounded":false,"parent_task_id":"ad7","task_type":"local_bash"}""";
+    private const string InnerKilled = """{"type":"system","subtype":"task_updated","task_id":"ad7","patch":{"status":"killed","end_time":1798391604354}}""";
+    private const string InnerStopped = """{"type":"system","subtype":"task_notification","task_id":"ad7","tool_use_id":"toolu_I","status":"stopped","summary":"INNER"}""";
+    private const string CommandStopped = """{"type":"system","subtype":"task_notification","task_id":"bd2","tool_use_id":"toolu_C","status":"stopped","summary":"INNER-CMD"}""";
+
+    private async Task<(EventLog<ChatEvent> Log, FakeInteractiveProcessStarter Starter)> EventsOf(params string[] lines)
+    {
+        var starter = new FakeInteractiveProcessStarter();
+        var launcher = new ClaudeSessionLauncher(
+            new ClaudeLaunchSettings("claude", @"C:\apps\sforge-app\sforge-app.exe", _dataRoot), starter, _environment, _permissions, TimeProvider.System);
+        var session = launcher.Create(ClaudeSessionSpec.New(U, "20261218-demo-lead", Worktree, @"C:\tools\sforge.exe"));
+        var log = new EventLog<ChatEvent>();
+        session.EventReceived += (_, e) => log.Add(e);
+        await session.StartAsync();
+        foreach (var line in lines)
+        {
+            starter.Last.Emit(line);
+        }
+
+        starter.Last.Exit(0);
+        await log.WaitForAsync<SessionEnded>();
+        return (log, starter);
+    }
+
+    [Fact]
+    [Trait("AC", "agent-chat.full-text")]
+    public async Task ClaudeIsAskedForTheTextOfItsSubagents()
+    {
+        var (_, starter) = await EventsOf();
+
+        Assert.Single(Assert.Single(starter.Requests).Arguments, a => a == "--forward-subagent-text");
+    }
+
+    [Fact]
+    [Trait("AC", "agent-chat.full-text")]
+    public async Task ForegroundAndNestedAgents_StartAndEnd_WithoutTheCommandsOfAnAgent()
+    {
+        var (log, _) = await EventsOf(OuterStarted, InnerStarted, InnerCommand, InnerKilled, InnerStopped, CommandStopped);
+
+        Assert.Equal(
+            [
+                new AgentTaskStarted(U, "a4a", "toolu_O", "general-purpose", "OUTER", false),
+                new AgentTaskStarted(U, "ad7", "toolu_I", "Explore", "INNER", false),
+            ],
+            log.Events.OfType<AgentTaskStarted>());
+        Assert.Equal("ad7", Assert.Single(log.Events.OfType<AgentTaskEnded>()).TaskId);
+    }
+
+    [Fact]
+    [Trait("AC", "agent-chat.full-text")]
+    public async Task ABackgroundCommandOfTheLead_IsATaskToo_AndItsResultNamesItsOutput()
+    {
+        const string Result = """{"type":"user","message":{"role":"user","content":[{"tool_use_id":"toolu_03","type":"tool_result","content":"Command running in background with ID: b88.","is_error":false}]},"parent_tool_use_id":null,"toolUseResult":{"stdout":"","stderr":"","interrupted":false,"backgroundTaskId":"b88","backgroundOutputPath":"C:\\Temp\\claude\\tasks\\b88.output"}}""";
+
+        var (log, _) = await EventsOf(BackgroundBash, Result);
+
+        var started = Assert.Single(log.Events.OfType<AgentTaskStarted>());
+        Assert.Equal(("b88", "toolu_03", "Run the build", true), (started.TaskId, started.ToolUseId, started.Description, started.IsCommand));
+        Assert.Equal(@"C:\Temp\claude\tasks\b88.output", Assert.Single(log.Events.OfType<ToolResult>()).OutputPath);
+    }
 }

@@ -24,10 +24,18 @@ internal static class ConversationText
     /// <param name="state">Has the begun answers of a question that waits.</param>
     /// <param name="sessionId">Whose entry it is.</param>
     /// <param name="repositories">What the marked files of a message are named by, the agent's own repository first.</param>
-    public static EntryView Entry(TranscriptEntry entry, Localizer localizer, HubState state, Guid sessionId, IReadOnlyList<MentionRepository> repositories) => entry switch
+    /// <param name="agents">The agents whose rows lead to their conversations; empty where none can be opened.</param>
+    /// <param name="sender">Who writes to the agent whose conversation it is; null for the developer.</param>
+    public static EntryView Entry(
+        TranscriptEntry entry, Localizer localizer, HubState state, Guid sessionId, IReadOnlyList<MentionRepository> repositories,
+        IReadOnlyList<AgentRun> agents, string? sender = null) => entry switch
     {
-        DeveloperMessage message => Sent(message, SentMessage.Of(message.Text, repositories), localizer, sessionId),
+        DeveloperMessage message => Sent(message, SentMessage.Of(message.Text, repositories), localizer, sessionId) with
+        {
+            SenderText = sender is null ? null : localizer.Format("chat.agent.brief", sender),
+        },
         AgentMessage message => new(entry.Id, EntryKind.Agent, message.Text),
+        ToolCallEntry tool when agents.LastOrDefault(r => r.ToolUseId == tool.ToolUseId) is { } run => Agent(tool, run, localizer),
         ToolCallEntry tool => Tool(tool, localizer),
         PermissionEntry { Ask.Questions: { } questions } asked => Asked(asked, questions, localizer, state),
         PermissionEntry { Outcome: PermissionOutcome.Waiting or PermissionOutcome.Refused } prompt => Prompt(prompt, localizer, state),
@@ -97,7 +105,9 @@ internal static class ConversationText
     }
 
     /// <summary>A subagent's name without its plugin prefix, as the workspace banner and the typing line show it (subagent-name).</summary>
-    public static string SubagentName(RunningSubagent subagent) => subagent.Name[(subagent.Name.LastIndexOf(':') + 1)..];
+    public static string SubagentName(RunningSubagent subagent) => NameOf(subagent.Name);
+
+    private static string NameOf(string agentType) => agentType[(agentType.LastIndexOf(':') + 1)..];
 
     /// <summary>
     /// Who waits for which background command, and how many more wait, as the workspace banner and the typing line show it:
@@ -139,6 +149,32 @@ internal static class ConversationText
         };
     }
 
+    // The row that says that an agent or a background command was started, and how it ended, with the way to it.
+    private static EntryView Agent(ToolCallEntry tool, AgentRun run, Localizer localizer)
+    {
+        var name = run.IsCommand ? localizer.Get("stage.command") : NameOf(run.Name);
+        var said = run.End == AgentRunEnd.Done
+            ? run.Conversation.Entries.OfType<AgentMessage>().LastOrDefault(m => m.IsComplete) is { } last ? LastLine.FirstOf(last.Text) : null
+            : null;
+        var text = run.End switch
+        {
+            null => localizer.Format(run.IsCommand ? "chat.agent.startedCommand" : "chat.agent.started", name, run.Task),
+            AgentRunEnd.StoppedByDeveloper => localizer.Format("chat.agent.stoppedByYou", name, run.Task),
+            AgentRunEnd.Done when said is not null => localizer.Format("chat.agent.said", name, run.Task, said),
+            var end => localizer.Format("chat.agent.ended", name, run.Task, localizer.Get(end switch
+            {
+                AgentRunEnd.Done => "stage.row.done",
+                AgentRunEnd.Failed => "stage.row.failed",
+                _ => "stage.row.stopped",
+            })),
+        };
+        return new(tool.Id, EntryKind.Tool, text, Tone: run.End switch { null => EntryTone.Busy, AgentRunEnd.Failed => EntryTone.Bad, _ => EntryTone.Good })
+        {
+            Agent = new AgentLinkView(run.ToolUseId, localizer.Get(run.IsCommand ? "stage.act.output" : "stage.act.chat")),
+            AgentName = name,
+        };
+    }
+
     private static EntryView Tool(ToolCallEntry tool, Localizer localizer)
     {
         var (result, tone) = tool.State switch
@@ -147,35 +183,14 @@ internal static class ConversationText
             ToolCallState.Done => (tool.Name == AskUserQuestion.ToolName ? "chat.ask.toolAnswered" : "chat.tool.done", EntryTone.Good),
             _ => (tool.Name == AskUserQuestion.ToolName ? "chat.ask.toolWithdrawn" : "chat.tool.failed", EntryTone.Bad),
         };
-        return new(tool.Id, EntryKind.Tool, ToolLine(tool.Name, tool.Argument), Detail(tool, localizer), localizer.Get(result), tone,
+        return new(tool.Id, EntryKind.Tool, ToolLine(tool.Name, tool.Argument), tool.Output, localizer.Get(result), tone,
             Argument: tool.Argument, IsCommand: IsShell(tool.Name), IsDetailCut: tool.IsOutputCut);
     }
 
     // The tools whose argument is a command to run (argument-copy decision).
     internal static bool IsShell(string toolName) => toolName is "Bash" or "PowerShell";
 
-    // The steps of the subagent an Agent call started, one line each, above the call's own output (fold-shape decision).
-    private static string? Detail(ToolCallEntry tool, Localizer localizer)
-    {
-        if (tool.Steps.IsEmpty)
-        {
-            return tool.Output;
-        }
-
-        var lines = tool.Steps.Select(s => s.Text is { } text ? FirstLine(text) : $"{ToolLine(s.Name, s.Argument)} · {StateText(s.State, localizer)}");
-        return string.Join("\n", tool.Output is { } output ? [.. lines, output] : lines);
-    }
-
-    private static string ToolLine(string? name, string? argument) => argument is null ? name ?? string.Empty : $"{name} {argument}";
-
-    private static string StateText(ToolCallState? state, Localizer localizer) => localizer.Get(state switch
-    {
-        ToolCallState.Done => "chat.tool.done",
-        ToolCallState.Failed => "chat.tool.failed",
-        _ => "chat.tool.running",
-    });
-
-    private static string FirstLine(string text) => text.Split('\n', 2)[0].TrimEnd('\r');
+    private static string ToolLine(string name, string? argument) => argument is null ? name : $"{name} {argument}";
 
     // An AskUserQuestion prompt (ask-mockup): the question card while it waits, 你回答了 (app 已替你回答 … when the app
     // answered it) with each answer once answered, and 這些問題已取消 once withdrawn or denied. That line keeps the answers

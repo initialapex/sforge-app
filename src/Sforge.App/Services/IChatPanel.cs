@@ -21,6 +21,23 @@ public interface IChatPanel
     void ShowSession(Guid sessionId, ChatFocus focus = ChatFocus.None)
     {
     }
+
+    /// <summary>
+    /// Shows the read-only conversation of an agent of the workspace, or of the chat without one; without
+    /// <paramref name="agentId"/> the lead's again.
+    /// </summary>
+    void ShowAgent(string? workspaceId, Guid? sessionId, string? agentId)
+    {
+    }
+
+    /// <summary>The agent whose conversation is open in place of the lead's, by its id on the stage; null for the lead's.</summary>
+    string? AgentId => null;
+
+    event EventHandler? AgentChanged
+    {
+        add { }
+        remove { }
+    }
 }
 
 /// <summary>Whether the app can start an agent here: Claude Code was found by the environment check.</summary>

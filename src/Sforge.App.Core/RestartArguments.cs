@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Sforge.App.Core;
 
 /// <summary>The start-up arguments of the app that "restart now" starts.</summary>
@@ -30,6 +32,11 @@ public static class RestartArguments
         if (group is not null)
         {
             arguments.AddRange(["--group", group]);
+        }
+
+        if (options.QuietAfter != Hub.AgentStage.DefaultQuietAfter)
+        {
+            arguments.AddRange(["--quiet-after", ((int)options.QuietAfter.TotalSeconds).ToString(CultureInfo.InvariantCulture)]);
         }
 
         return arguments;

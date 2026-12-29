@@ -1,6 +1,6 @@
 # 收尾: closing a merged workspace
 
-`sforge close` deletes the worktree and the branch. The banner of the workspace's content ([detail.md](detail.md))
+`sforge close` deletes the worktree and the branch. The workspace's content ([detail.md](detail.md))
 asks first; the question says only what was checked.
 
 - 收尾 reads `git status` in the workspace's own folder, whichever repository is open (正在檢查還沒提交的檔案…).

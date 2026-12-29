@@ -72,6 +72,16 @@ button[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
 .ev-agent .who { font-size: 12px; color: var(--mute); display: block; }
 .ev-done { font-size: 12px; color: var(--mute); text-align: center; overflow-wrap: anywhere; }
 
+.ev-me.brief { align-self: stretch; max-width: none; background: none; border: 1px solid var(--line); border-left: 4px solid var(--mute); border-radius: 6px; }
+.ev-me.brief > small { display: block; color: var(--mute); font-size: 12px; }
+.ev-me.brief > .cp { right: 4px; }
+.ev-started { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; border: 1px solid var(--line); border-radius: 8px; background: var(--sunk); padding: 6px 10px; font-size: 13px; }
+.ev-started .txt { overflow-wrap: anywhere; }
+.ev-started .txt.bad { color: var(--del-ink); }
+.ev-started .link { border: 0; background: none; padding: 2px 0; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+.ev-started .link:hover { text-decoration-thickness: 2px; }
+.ev-output { border: 1px solid var(--line); border-radius: 8px; background: var(--sunk); }
+.ev-output pre { margin: 0; padding: 6px 8px; font: 12px/1.5 "Roboto Mono", Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ev-tool { border: 1px solid var(--line); border-radius: 8px; font: 12px/1.5 "Roboto Mono", Consolas, monospace; background: var(--sunk); }
 .ev-tool .toggle { border: 0; border-radius: 8px; background: none; width: 100%; text-align: left; padding: 4px 4px 4px 8px; display: flex; gap: 6px; align-items: baseline; }
 .ev-tool .toggle:disabled { color: inherit; cursor: default; }

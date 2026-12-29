@@ -83,7 +83,7 @@ $groups = @{ version = 1; groups = @(@{ id = 'g1'; name = 'verify'; agentsRead =
   2. `WorkspaceOpen-beta/repo-<B>` -> `TopBarRepoName` beta/repo without an environment check page, `DetailRepo` beta/repo, 驗收
      selected; the list stays.
   3. `sforge verify record settings.theme-switch PASS --by developer --evidence fixture` in beta's B -> `NavWorkspacesCount` 7.
-  4. `WorkspaceOpen-alpha/repo-<A>` -> alpha/repo, 規格 selected, `NowText` 等你決定 2 項.
+  4. `WorkspaceOpen-alpha/repo-<A>` -> alpha/repo, 規格 selected, `status-sentence` 有 2 項等你決定.
   5. `WorkspaceOpen-beta/repo-<D>` -> beta/repo; `DetailClose`, `DetailCloseConfirm` -> within 5 s `NavWorkspacesCount` 6 and
      `WorkspacesNoneSelected`; beta's worktree of D is gone, alpha's of the same id stays.
 - Evidence: UI trees, screenshots at 1280 and 800 wide, the worktree folders.

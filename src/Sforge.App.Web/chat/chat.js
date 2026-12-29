@@ -190,7 +190,7 @@ function showHeader(next) {
   header = next;
   // The app's new-chat prompt stands in the page's place.
   const isNew = next.page?.isNew === true;
-  byId('head').hidden = !keyOfHeader(next) || isNew;
+  byId('head').hidden = !keyOfHeader(next) || isNew || next.page?.hidesHead === true;
   const title = byId('title');
   setText(title, next.title ?? '');
   title.title = next.title ?? '';
@@ -356,6 +356,13 @@ for (const type of ['click', 'auxclick']) {
     }
   });
 }
+
+// Esc goes back from the conversation of an agent; while an input method composes it belongs to that.
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && header?.page?.isAgent && !event.defaultPrevented && !event.isComposing) {
+    send({ type: 'leave-agent' });
+  }
+});
 
 setInterval(() => refreshTimes(stream), 30_000);
 

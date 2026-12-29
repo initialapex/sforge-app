@@ -39,6 +39,11 @@ public interface IMessageBoxOwner
 
     /// <summary>再試一次 (chat-mode-retry).</summary>
     void RetryMode();
+
+    /// <summary>停止 beside the button that sends (chat-stop).</summary>
+    void StopTurn()
+    {
+    }
 }
 
 /// <summary>What every message box of the app uses.</summary>
@@ -152,6 +157,15 @@ public sealed partial class MessageBoxViewModel : ObservableObject
 
     /// <summary>The box changed the text itself: the caret goes to <see cref="Caret"/>.</summary>
     public event EventHandler? CaretMoved;
+
+    /// <summary>True while 停止 stands beside the button that sends (turn-stop-place decision).</summary>
+    [ObservableProperty]
+    private bool _canStop;
+
+    public string StopText => Services.Localizer.Get("chat.stop");
+
+    [RelayCommand]
+    private void Stop() => Owner.StopTurn();
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SendCommand))]

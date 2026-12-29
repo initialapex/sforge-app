@@ -10,7 +10,7 @@ comes whole into view. A mockup chip's tag: 等你審查 (orange, only the
 newest version while no answer names its stop: an older one never waits), ✓ 已接受 (green) or 已回饋; a sketch chip's: 草稿 or 已送出. Entering
 the tab shows the version that waits, else the last draft, else the newest mockup, else a new blank sketch with the
 box tool (a finished workshop: the last sent sketch). The tab badge (`DetailBadge-Sketch`) is 審查 v<N> (orange) while
-a mockup stop waits, else "N 草稿" (gray) for the drafts with something drawn. The banner's 看 mockup selects the tab
+a mockup stop waits, else "N 草稿" (gray) for the drafts with something drawn. `status-go` 前往審查 ([stage.md](stage.md)) selects the tab
 and the waiting version and focuses 接受.
 
 Mockup (`MockupReviewBar`, `MockupView`): the HTML file of the stop's `ref` in an embedded WebView2 (composition
@@ -58,7 +58,7 @@ whole in the tooltip) with 複製成新草圖. At 800 x 800 in English without a
 放大畫面 gives it the window.
 
 ## Entry points
-- `DetailTab-Sketch`; `DetailBannerAction` 看 mockup while a mockup stop waits.
+- `DetailTab-Sketch`; `status-go` 前往審查 while a mockup stop waits.
 
 ## AutomationIds
 
@@ -118,7 +118,7 @@ and do nothing else.") and click `chat-send` ([message-box.md](message-box.md));
 ### mockup-review.show  [agent]
 - Preconditions: the fixture; the app on it (no session needed).
 - Steps:
-  1. Open the workspace -> `NowText` "等你審查 mockup v2", `DetailBadge-Sketch` 審查 v2; `DetailBannerAction` ->
+  1. Open the workspace -> `status-sentence` "審查 mockup v2", `DetailBadge-Sketch` 審查 v2; `status-go` ->
      `DetailTab-Sketch` selected, `MockupChip-2` "v2 等你審查", `MockupReviewState` 等你審查, `MockupAccept`.
   2. `MockupView` shows the page: `sforge ui tree` has its Document "Programs v2"; `sforge ui click flash` twice ->
      its text reads "2 clicks" (the page is live).
@@ -133,7 +133,7 @@ and do nothing else.") and click `chat-send` ([message-box.md](message-box.md));
      pixelHeight of the view in physical pixels and the display scale.
   2. Draw a box, type a note in `SketchNote` (click it with the mouse: a UIA click does not focus it), Ctrl+Enter ->
      `SketchStatusText` 已送出 · HH:mm, `MockupChip-2` "v2 已回饋", review-stop-answers.json gains
-     `{ stopId: mockup-v2, state: feedback, sketch: <n> }`, the banner drops the stop, the chat shows "[草圖 n] …".
+     `{ stopId: mockup-v2, state: feedback, sketch: <n> }`, the state sentence drops the stop, the chat shows "[草圖 n] …".
 - Evidence: the JSON files, trees, the chat page text.
 
 ### sketch.draw-box  [agent]
@@ -170,7 +170,7 @@ and do nothing else.") and click `chat-send` ([message-box.md](message-box.md));
 - Preconditions: the fixture with a waiting mockup v3 (give it a `summary`), a spec-final stop and an open question (the
   badges make the tab strip widest), and a draft. Window 1280, 985 and 800 px wide (800 high), zh-TW and en.
 - Steps:
-  1. `DetailBannerAction` -> `DetailTab-Sketch` lies whole inside `DetailTabs`. The wheel over the strip brings
+  1. `status-go` -> `DetailTab-Sketch` lies whole inside `DetailTabs`. The wheel over the strip brings
      `DetailTab-Summary` into view and a click selects it; Tab three times, then Space -> `DetailTab-Sketch` is in view and
      selected.
   2. Mockup v3 -> every part of `MockupReviewBar` lies whole inside it, 看說明 closed and open, without a session (with

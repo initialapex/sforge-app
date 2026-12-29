@@ -1,5 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using Sforge.App.Core.Bridge;
+using Sforge.App.Core.Chat;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Localization;
 using Sforge.App.Core.Mentions;
@@ -11,7 +13,8 @@ namespace Sforge.App.ViewModels;
 /// <summary>
 /// The chat beside the workspace list (chat-place decision): the conversation of one workspace's agent, or of a chat that
 /// has no workspace yet (a new task's, after-send), drawn by the chat web page (the protocol is
-/// <see cref="ConversationPageClient"/>'s). <see cref="RightSide"/> says whether it shows.
+/// <see cref="ConversationPageClient"/>'s). <see cref="RightSide"/> says whether it shows. In its place the read-only
+/// conversation of one of its agents can stand (<see cref="ShowAgent"/>), or the output of a background command.
 /// </summary>
 public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
 {
@@ -31,6 +34,17 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
     // The shown chat while it has no workspace; null when the panel shows a workspace or nothing. Once the chat links,
     // the panel shows it as its workspace's conversation.
     private Guid? _sessionId;
+
+    // The workspace whose stage has the open agent: the shown conversation may be of a chat that visits it.
+    private string? _agentHome;
+
+    // How often the output of the open background command is read.
+    private static readonly TimeSpan OutputInterval = TimeSpan.FromSeconds(0.5);
+
+    private readonly TranscriptSource? _source;
+    private readonly ICommandOutputReader? _outputs;
+    private ITimer? _outputTimer;
+    private CommandOutput? _output;
 
     public ChatPanelViewModel(ThemeService theme, Localizer localizer)
         : base(theme, localizer, null, null, null, null)
@@ -52,7 +66,9 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
         QuestionDesk? desk = null,
         RightSide? right = null,
         MessageBoxServices? box = null,
-        SentFiles? sent = null)
+        SentFiles? sent = null,
+        TranscriptSource? source = null,
+        ICommandOutputReader? outputs = null)
         : base(theme, localizer, hub ?? throw new ArgumentNullException(nameof(hub)), sessions, links, time ?? throw new ArgumentNullException(nameof(time)), conversations, clipboard, desk, box, sent)
     {
         _stateText = localizer.Get("chat.state.none");
@@ -61,6 +77,8 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
         _time = time;
         _right = right ?? new RightSide();
         _repository = hub.State.RepositoryPath;
+        _source = source;
+        _outputs = outputs;
     }
 
     /// <summary>The shown workspace; null before any is picked.</summary>
@@ -73,6 +91,132 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
 
     [ObservableProperty]
     private string _stateText;
+
+    /// <summary>The agent whose conversation is open, as it was seen last; null for the lead's.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ReadOnlyText))]
+    [NotifyCanExecuteChangedFor(nameof(LeaveAgentCommand))]
+    private StageAgent? _agent;
+
+    public string? AgentId => Agent?.Id;
+
+    public event EventHandler? AgentChanged;
+
+    /// <summary>"唯讀：implementer · 共用訊息框" in place of the message box (agent-readonly); null for the lead's conversation.</summary>
+    public string? ReadOnlyText => Agent is not { } agent ? null
+        : agent.Task.Length == 0 ? Localizer.Format("chat.agent.readOnly", NameOf(agent))
+        : Localizer.Format("chat.agent.readOnlyTask", NameOf(agent), agent.Task);
+
+    /// <summary>回到 lead (agent-back).</summary>
+    public string BackText => Localizer.Get("chat.agent.back");
+
+    private string NameOf(StageAgent agent) => agent.Kind == StageAgentKind.Command ? Localizer.Get("stage.command") : agent.Name;
+
+    public void ShowAgent(string? workspaceId, Guid? sessionId, string? agentId)
+    {
+        if (Hub is not { State: var state } || (workspaceId is null && sessionId is null))
+        {
+            return;
+        }
+
+        var agent = agentId is null ? null : AgentIn(state, workspaceId, sessionId, agentId);
+        Select(workspaceId is null ? null : ConversationIn(workspaceId), sessionId, workspaceId, agent);
+        _right.Open(RightSideKind.Chat, AddressOf(workspaceId, sessionId));
+    }
+
+    /// <summary>回到 lead, and Esc.</summary>
+    [RelayCommand(CanExecute = nameof(HasAgent))]
+    private void LeaveAgent() => Select(WorkspaceId, _sessionId, _agentHome, null);
+
+    private bool HasAgent => Agent is not null && IsShown;
+
+    private StageAgent? AgentIn(HubState state, string? workspaceId, Guid? sessionId, string agentId) =>
+        StageSubject.Of(state, workspaceId, sessionId) is not { } subject ? null
+        : AgentStage.Of(subject.State, subject.Workspace, _time!.GetUtcNow(), TimeSpan.MaxValue).Agents.Find(a => a.Id == agentId);
+
+    private AgentConversation? OpenConversation(HubState state) =>
+        Agent is { } agent && StageSubject.Of(state, _agentHome, _sessionId) is { } subject ? AgentStage.ConversationOf(subject.State, subject.Workspace, agent) : null;
+
+    // What the page shows changes at once: it gets the whole of the new conversation, and nothing of the one before.
+    private void Select(string? workspaceId, Guid? sessionId, string? agentHome, StageAgent? agent)
+    {
+        var isSame = string.Equals(workspaceId, WorkspaceId, StringComparison.Ordinal) && sessionId == _sessionId;
+        var isSameAgent = AgentId == agent?.Id;
+        if (isSame && isSameAgent)
+        {
+            return;
+        }
+
+        if (!isSame)
+        {
+            _sessionId = sessionId;
+            WorkspaceId = workspaceId;
+            _title = workspaceId;
+        }
+
+        _agentHome = agentHome;
+        Agent = agent;
+        Follow();
+        SendConversation();
+        if (!isSameAgent)
+        {
+            AgentChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    // What grows by itself is read often only while it is in sight.
+    private void Follow()
+    {
+        _source?.View(IsShown ? Agent?.ListedSessionId : null);
+        _outputTimer?.Dispose();
+        _outputTimer = null;
+        _output = null;
+        if (IsShown && Agent is { Kind: StageAgentKind.Command } command && _outputs is not null)
+        {
+            _outputTimer = _time!.CreateTimer(_ => ReadOutput(command.Id), null, TimeSpan.Zero, OutputInterval);
+        }
+    }
+
+    // On the thread of the timer; what was read belongs to the page's.
+    private void ReadOutput(string id)
+    {
+        var read = OpenConversation(Hub!.State)?.Run?.OutputPath is { } path ? _outputs!.Read(path) : null;
+        OnContext(() =>
+        {
+            if (AgentId == id && read is not null && read != _output)
+            {
+                _output = read;
+                Post(new EntryMessage(OutputEntry()));
+            }
+        });
+    }
+
+    private EntryView OutputEntry() => _output switch
+    {
+        null or { Text: "" } => new(1, EntryKind.Line, Localizer.Get("chat.output.none")),
+        { Text: null } => new(1, EntryKind.Line, Localizer.Get("chat.output.gone")),
+        { Text: var text } => new(1, EntryKind.Output, text, IsDetailCut: _output.IsCut),
+    };
+
+    protected override IReadOnlyList<EntryView> EntriesOf(Transcript? transcript, HubState state) =>
+        Agent is { Kind: StageAgentKind.Command } ? [OutputEntry()] : base.EntriesOf(transcript, state);
+
+    protected override IReadOnlyList<AgentRun> AgentsOf(HubState state) =>
+        Agent is null ? TranscriptOf(state)?.Agents ?? [] : OpenConversation(state)?.Agents ?? [];
+
+    // Who gave an agent its work: the lead, or the agent that started it. A terminal's lead is talked to by the developer.
+    protected override string? Sender => Agent switch
+    {
+        null or { Kind: StageAgentKind.Terminal } => null,
+        { Parent: { } parent } when AgentIn(Hub!.State, _agentHome, _sessionId, parent) is { } above => above.Name,
+        _ => "lead",
+    };
+
+    protected override IEnumerable<TranscriptEntry> NamedEntries(HubChangedEventArgs e, Transcript shown)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        return Agent is { } agent ? e.Changes.OfType<AgentEntryChanged>().Where(c => c.AgentId == agent.Id).Select(c => c.Entry) : base.NamedEntries(e, shown);
+    }
 
     public void Show(string workspaceId, ChatFocus focus = ChatFocus.None)
     {
@@ -114,12 +258,10 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
             return;
         }
 
-        if (_sessionId != sessionId)
+        // The conversation of an agent stays open over a look at something else; who asks for a place in the lead's gets that.
+        if (_sessionId != sessionId || focus != ChatFocus.None)
         {
-            _sessionId = sessionId;
-            WorkspaceId = null;
-            _title = null;
-            SendConversation();
+            Select(null, sessionId, null, null);
         }
 
         // Only then: the page hears of the keyboard once it shows, and this may be its first time.
@@ -137,10 +279,17 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
         get;
         set
         {
+            var isChanged = field != value;
             field = value;
             if (!value)
             {
                 ReleaseCountdown();
+            }
+
+            if (isChanged)
+            {
+                LeaveAgentCommand.NotifyCanExecuteChanged();
+                Follow();
             }
         }
     }
@@ -160,6 +309,14 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
     {
         switch (message)
         {
+            case ShowAgentMessage show when Hub is not null:
+                // The conversation of a chat that visits the workspace names agents of its own.
+                var home = _agentHome ?? _right.Address?.WorkspaceId;
+                ShowAgent(AgentIn(Hub.State, home, _sessionId, show.AgentId) is null ? WorkspaceId : home, _sessionId, show.AgentId);
+                break;
+            case LeaveAgentMessage:
+                LeaveAgentCommand.Execute(null);
+                break;
             case RetryMessage retry when _sessionId is { } session && retry.Conversation == SessionKey(session):
                 _ = RestartAsync(session);
                 break;
@@ -170,8 +327,16 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
                 _ = _conversations?.StopSessionTurnAsync(session);
                 break;
             case StopTurnMessage { WorkspaceId: { } stopped } stop when stopped == WorkspaceId && stop.Conversation == WorkspaceKey():
-                _ = _conversations?.StopTurnAsync(stopped);
+                StopTurn();
                 break;
+        }
+    }
+
+    public override void StopTurn()
+    {
+        if (WorkspaceId is { } id)
+        {
+            _ = _conversations?.StopTurnAsync(id);
         }
     }
 
@@ -224,12 +389,9 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
 
     private void ShowWorkspace(string? workspaceId, ChatFocus focus)
     {
-        if (!string.Equals(workspaceId, WorkspaceId, StringComparison.Ordinal) || _sessionId is not null)
+        if (!string.Equals(workspaceId, WorkspaceId, StringComparison.Ordinal) || _sessionId is not null || focus != ChatFocus.None)
         {
-            _sessionId = null;
-            WorkspaceId = workspaceId;
-            _title = workspaceId;
-            SendConversation();
+            Select(workspaceId, null, null, null);
         }
 
         RequestFocus(focus);
@@ -248,12 +410,17 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
         // The shown chat linked (ChatLinked): from now on it is its workspace's conversation.
         if (_sessionId is { } shown && state.Sessions.FirstOrDefault(s => s.SessionId == shown) is { WorkspaceId: { } linked })
         {
-            ShowWorkspace(linked, ChatFocus.None);
+            Select(linked, null, linked, Agent);
             if (_right.Address?.SessionId == shown)
             {
                 _right.Rename(AddressOf(linked, null));
             }
             return;
+        }
+
+        if (AgentId is { } id && AgentIn(state, _agentHome, _sessionId, id) is { } agent)
+        {
+            Agent = agent;
         }
 
         if (WorkspaceId is not null || _sessionId is not null)
@@ -263,7 +430,8 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
     }
 
     protected override Transcript? TranscriptOf(HubState state) =>
-        _sessionId is { } shown ? state.Transcripts.GetValueOrDefault(shown)
+        Agent is not null ? OpenConversation(state)?.Transcript
+        : _sessionId is { } shown ? state.Transcripts.GetValueOrDefault(shown)
         : WorkspaceId is { } id && WorkspaceSessions.Find(state, id) is { } session ? state.Transcripts.GetValueOrDefault(session.SessionId)
         : null;
 
@@ -271,6 +439,13 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
 
     protected override HeaderView Header(HubState state)
     {
+        if (Agent is { } agent)
+        {
+            var (key, text) = StateOf(agent.IsRunning && agent.Kind != StageAgentKind.Command ? SessionActivity.Working : SessionActivity.Idle, Localizer);
+            var isEmpty = agent.Kind != StageAgentKind.Command && TranscriptOf(state) is null or { Entries.IsEmpty: true };
+            return new HeaderView(WorkspaceId, NameOf(agent), key, text, CanStop: false, isEmpty ? Localizer.Get("chat.agent.unread") : null, "agent-" + agent.Id, AsAgent);
+        }
+
         if (_sessionId is { } chat)
         {
             return SessionHeader(state, chat);
@@ -291,11 +466,16 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
         var started = activity != SessionActivity.None;
         var own = WorkspaceSessions.Find(state, id);
         var notice = gone ? "chat.gone" : started ? null : "chat.notStarted";
-        return new HeaderView(id, _title, StateKey, StateText, CanStop: IsAtWork(state, own), notice is null ? null : Localizer.Get(notice), InGroup(state, id), Beside, TypingText: TypingText(state, own));
+        return new HeaderView(id, _title, StateKey, StateText, CanStop: false, notice is null ? null : Localizer.Get(notice), InGroup(state, id), OfWorkspace, TypingText: TypingText(state, own));
     }
 
     internal override BoxView? BoxOf(HubState state)
     {
+        if (Agent is not null)
+        {
+            return null;
+        }
+
         if (_sessionId is { } chat)
         {
             return state.Sessions.FirstOrDefault(s => s.SessionId == chat) is { } shown
@@ -318,7 +498,10 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
             Localizer.Get("chat.composer.hint"),
             isStarted ? string.Empty : StartText,
             gone ? null : OtherAgentTexts.Warning(Localizer, WorkspaceSessions.OtherAgentActiveIn(state, id)),
-            ModeView(ShownSession(state)));
+            ModeView(ShownSession(state)))
+        {
+            CanStop = !gone && IsAtWork(state, WorkspaceSessions.Find(state, id)),
+        };
     }
 
     private string PlaceholderOf(HubState state, AgentSessionInfo? session) =>
@@ -330,6 +513,11 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
 
     // The title is in the header above the page, which the content has too.
     private static ChatPageView Beside { get; } = new() { HidesTitle = true };
+
+    // The stage says what the lead does, and 停止 is beside the message box (turn-stop-place decision).
+    private static ChatPageView OfWorkspace { get; } = new() { HidesTitle = true, HidesHead = true };
+
+    private static ChatPageView AsAgent { get; } = new() { HidesTitle = true, HidesHead = true, IsAgent = true };
 
     // The head of a chat without a workspace: its request as the title, its state, and 停止 while it works. A chat deleted meanwhile shows nothing.
     private HeaderView SessionHeader(HubState state, Guid shown)

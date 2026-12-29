@@ -2,11 +2,11 @@
 
 `Sforge.App.Core.Chat`: the app starts and resumes headless claude sessions (APP-22) and reports what happens in
 them as `ChatEvent` records (`SessionStarted`, `SessionInitialized`, `TextDelta`, `AssistantText`, `ToolCalled`,
-`ToolResult`, `TurnCompleted`, `SessionEnded`), raised as `IClaudeSession.EventReceived`. `AgentSessions` feeds
+`ToolResult`, `AgentTaskStarted`, `AgentTaskEnded`, `TurnCompleted`, `SessionEnded`, …), raised as `IClaudeSession.EventReceived`. `AgentSessions` feeds
 them into the state hub, where the conversation pages read them ([conversation.md](conversation.md)).
 
 Each session is one `claude -p --input-format stream-json --output-format stream-json --verbose
---include-partial-messages (--session-id|--resume) <id> --name <workshop id>-<role> --mcp-config
+--include-partial-messages --forward-subagent-text (--session-id|--resume) <id> --name <workshop id>-<role> --mcp-config
 <data folder>\sessions\<id>\mcp.json --permission-prompt-tool mcp__sforge_app__approve --permission-mode <mode>` process
 in the worktree. Every new, resumed and restarted session starts in the default mode: `permissionMode` (`manual`,
 `acceptEdits`, `auto`) in `<data folder>\settings.json`, auto before any pick. `SetPermissionModeAsync` switches a
@@ -15,7 +15,8 @@ running claude with a `control_request` (subtype set_permission_mode), waits 10 
 The MCP config names this exe in `--mcp-permission` mode (see [permission.md](permission.md)). The environment
 loses the variables of a Claude Code host (the sforge-cli `RoleProcessEnvironment` rule). `total_cost_usd` is the
 session's total, also across `--resume`; a turn's cost is the difference. `InterruptAsync` ends the running
-turn with a `control_request` (subtype interrupt); the process stays and takes the next message. `--claude-args` adds
+turn with a `control_request` (subtype interrupt); the process stays and takes the next message. `StopTaskAsync` stops one subagent or background
+command the same way (subtype stop_task with its task id, 10 s for the answer). `--claude-args` adds
 arguments after the standard ones, for checks. Stop closes stdin and kills the process
 tree after 5 s; the app's exit stops every session it started.
 

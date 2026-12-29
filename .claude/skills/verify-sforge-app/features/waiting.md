@@ -12,14 +12,14 @@ repository the current one and lands where the matter is handled:
 | Matter, most urgent first | The content opens on | Handled with |
 |---|---|---|
 | Permission prompt or question of an app agent | 概要 | Its card there ([wait-card.md](wait-card.md), [ask.md](ask.md)), or in the conversation |
-| The app's agent failed | 概要 | `DetailRestart`, `DetailDismiss` or 看記錄 of the banner |
+| The app's agent failed | 概要 | `DetailRestart`, `DetailDismiss`, or `status-go` 看原因 |
 | A mockup or a spec review stop | 草圖 or 規格 | [sketch.md](sketch.md), [detail.md](detail.md) |
 | A terminal's agent waits | 概要 | In that terminal; the app cannot answer it |
-| The PR that the app's agent opened is not merged, no agent at work | 概要 | `DetailOpenPr`, `DetailMergedButton` of the banner ([wait-card.md](wait-card.md)) |
+| The PR that the app's agent opened is not merged, no agent at work | 概要 | `DetailOpenPr`, `DetailMergedButton` ([wait-card.md](wait-card.md)) |
 | Open questions that can be answered now | 概要; 規格 without an app session | The card there ([wait-card.md](wait-card.md)), or the cards of 待決定 with 送出 review |
-| Manual cases not judged at HEAD, from phase verify on | 驗收 | 通過 or 不通過… on the card ([manual-checks.md](manual-checks.md)) |
+| Manual cases not judged at HEAD, from phase verify on, no lead or agent at work | 驗收 | 通過 or 不通過… on the card ([manual-checks.md](manual-checks.md)) |
 | All of them judged, the lead not told | 驗收 | The buttons of `ChecksHandoff` there |
-| Merged into the base branch | 概要 | `DetailClose` of the banner, with a confirmation ([close.md](close.md)) |
+| Merged into the base branch | 概要 | `DetailClose`, with a confirmation ([close.md](close.md)) |
 | A chat without a workspace; a new task that failed or asks | Its conversation | The conversation; 不用處理 for a failed chat |
 
 `WorkspacesNextWaiting` (下一件), or F8 on any page and from a web page, opens the next one of the list after what shows on the
@@ -29,10 +29,10 @@ Enter sends nothing. When nothing waits, F8 does nothing. An answer alone never 
 Counts: `NavWorkspacesCount` is the number of waiting rows, equal to `WorkspaceGroupCount-waiting` and to the sum of the numbers in
 the repository menu ([titlebar.md](titlebar.md)). `NavChatCount` counts the waiting chats of the current repository, which are
 in `NavWorkspacesCount` too. At 0 a number is absent. Nothing that waits ever changes the page. The number of questions is
-the same everywhere (card or banner, `DetailBadge-Spec`, the rows): those that can be answered now.
+the same everywhere (card or state sentence, `DetailBadge-Spec`, the rows): those that can be answered now.
 
 agent 停下來了 (neutral, never counted): the app's agent ended its turn and none of the matters above applies. Nothing guesses
-whether its text asks something. The row's tooltip has the end of what it said, the banner all of it with a reply box
+whether its text asks something. The row's tooltip has the end of what it said, the content all of it with a reply box
 ([detail.md](detail.md)); 不用處理 makes this one stop idle, also after a restart. After a usage limit it says which limit and when
 it resets (`rate_limit_event`), later that it has reset. Not after 停止 by the developer, not while a background subagent or command runs,
 not when merged, and not when a terminal's agent was active later. A new task that only got a text is stopped too.
@@ -58,7 +58,7 @@ Rules of the matters:
 - A failure survives an app restart and goes when the agent runs again, with 不用處理, or when the workspace ends.
 - Merged: a workspace in phase pr whose branch has no commit outside the base branch, locally or on the remote after a
   fetch. 收尾 first reads the uncommitted files of its worktree and asks ([close.md](close.md)), then runs `sforge close <id>` in
-  its repository; the Snackbar says 已收尾 <title>, or the banner shows
+  its repository; the Snackbar says 已收尾 <title>, or the content shows
   無法收尾：<message>.
 
 Behind it: the hub slices `Permissions`, `Sessions`, `Drafts`, `Merged`/`MergeError` (Sforge.App.Core/Hub, `InboxReducer`),
@@ -71,7 +71,7 @@ when the window is activated, and every 5 minutes while a pr workspace is listed
 ## AutomationIds
 
 The rows' ids are in [workspaces.md](workspaces.md), the prompt cards'
-in [wait-card.md](wait-card.md), the banner's in [detail.md](detail.md). The Open cards on 規格:
+in [wait-card.md](wait-card.md), those of the state sentence in [stage.md](stage.md). The Open cards on 規格:
 
 | AutomationId | What it is |
 |---|---|
@@ -116,7 +116,7 @@ writes your session's state file. Delete the fixture folder afterwards. A group 
      section, with the end of the text in its tooltip.
   2. Open that row -> `DetailPausedText`, `DetailPausedReply` (without the focus) and `DetailDismiss`; `DetailPausedToggle` when
      the text is longer than 3 lines at this width.
-  3. Open A -> `NowText` and `DetailBadge-Spec` both say 2.
+  3. Open A -> `status-sentence` and `DetailBadge-Spec` both say 2.
   4. The pointer on the list, then change the order (`sforge state set`) -> the rows stay and `WorkspacesApplyOrder` shows;
      another page and back, with the pointer elsewhere -> the new order, and later changes apply at once.
   5. `DetailDismiss`, restart the app with the same data folder -> 閒置.
@@ -138,7 +138,7 @@ writes your session's state file. Delete the fixture folder afterwards. A group 
   2. `NavWorkspaces`, `sforge ui tree --id WorkspacesListBox` -> C, A, B, D in this order under `WorkspaceGroup-waiting`;
      `WorkspaceReason-<id>` agent 在終端機等你, 2 題等你決定, 還有 1 個 case 要你手動檢查, 分支已合併進 develop，可以收尾.
   3. F8 four times -> `DetailTitle` C, A, B, D; once more -> C.
-  4. `WorkspaceOpen-<D>` -> `DetailState` 可以收尾; `DetailClose`, `DetailCloseCancel` -> nothing ran; `DetailClose`,
+  4. `WorkspaceOpen-<D>` -> `status-text` 已結案; `DetailClose`, `DetailCloseCancel` -> nothing ran; `DetailClose`,
      `DetailCloseConfirm` -> within 5 s `NavWorkspacesCount` 3, D's worktree folder and branch are gone.
 - Evidence: UI trees, screenshots at 1280 and 800 wide, `git branch --list`.
 

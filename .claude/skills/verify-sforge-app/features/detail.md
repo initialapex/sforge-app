@@ -7,55 +7,46 @@ phase: spec opens 規格, verify opens 驗收, every other phase opens 概要; a
 for a fresh read (`IWorkspaceDetailSource.RefreshDetailAsync`); everything on the page comes from the hub: the
 workspace's row of `sforge list` and its details (`sforge req show --json`, `sforge verify list --json`).
 
-Header (fixed, above every tab): the title, 內容 / 對話, 「開啟資料夾」 (File Explorer on the
+Header (the same above 內容 and 對話): the title, 內容 / 對話, 「開啟資料夾」 (File Explorer on the
 worktree), 「開終端機」 (Windows Terminal, or PowerShell when wt is missing, in the worktree, no command) and the red-outlined
-「放棄」 (below), the repository (group), the id, the type, the branch, then the status banner (below) or, while the agent asks something, the card in its
-place ([wait-card.md](wait-card.md)), and the six phases in the interface language: 規格, 鎖定測試, 實作, 驗證, 整合, PR (a phase
-outside the six fills none; the current one in the banner's state color). Tab badges:
+「放棄」 (below; only in 內容), the repository (group), the id, the type and the branch. Under it stands the block with the state sentence, the
+phases and the agents ([stage.md](stage.md)), then what there is to do here (below), then the tabs. Tab badges:
 規格 "N 待決定" (Open entries that can be answered now) and "定稿" / "確認 N" (a spec stop that waits, `DetailBadge-SpecReview`), 驗收
 "3/8" (`DetailChecksCountText`: passed at HEAD / all, absent without cases), "N 等你檢查" (manual cases that the developer has not
 judged at HEAD, from phase verify on) and "N 不通過" (cases whose latest result at HEAD is FAIL).
 
-Status banner (`DetailBanner`, once the details are read): a 5 px bar, a tint and a glyph in the state's color: 執行中 blue ▶,
-等你 orange !, 停下來了 gray … on white, 閒置 gray ‖, 已完成 green ✓, 失敗 red ✕. Line 1: the state word and the message. Line 2: while the
-app's agent works or is idle its last sentence (below), else a detail text or the update time. The buttons are on the right
-(`DetailBannerAction` and those named here); a mouse click anywhere on the banner but the output of a failed agent runs the
-first, the keyboard uses the button. The first rule that applies:
+What the workspace is in, and what there is to do, follows the first rule that applies. The words are in [stage.md](stage.md),
+whose `status-go` leads to the place; above the tabs stands, only when there is something:
 
-1. A prompt of the app's agent -> no banner but the card.
-2. The app's agent failed -> 失敗 "agent 意外結束了，等你處理": 看記錄 (the conversation at its end), 不用處理 (`DetailDismiss`),
-   重新啟動 agent (`DetailRestart`).
-3. A mockup stop -> 等你 "等你審查 mockup v<N>": 看 mockup (the newest waiting version).
-4. A spec stop -> 等你 "等你審查規格，準備定稿" (spec-final) or "等你確認 N 個低信心項目" (spec-mid): 到規格 (the first item to check).
-5. A visiting chat of the app waits ([workspaces.md](workspaces.md)) -> 等你 "app 的另一個對話在這個工作區等你回覆": 看對話 (that chat).
-6. A terminal's agent waits -> 等你 "agent 在終端機等你回覆，請回到終端機", no button.
+1. A prompt of the app's agent -> the card ([wait-card.md](wait-card.md)).
+2. The app's agent failed -> what it left (`DetailFailure`, below), 不用處理 (`DetailDismiss`), 重新啟動 agent (`DetailRestart`).
+3. A mockup stop -> nothing; `status-go` shows the newest waiting version.
+4. A spec stop (spec-final, spec-mid) -> nothing; `status-go` goes to the first item to check.
+5. A visiting chat of the app waits ([workspaces.md](workspaces.md)) -> nothing; `status-go` shows that chat.
+6. A terminal's agent waits -> nothing.
 7. Open entries not locked by `after:`, even while an agent works -> the card; without an app session that can take answers,
-   or when the agent did not take what was sent (below), 等你 "等你決定 N 項": 到規格.
-8. From phase verify on, manual cases not judged at HEAD -> 等你 "等你手動檢查 N 個 case": 開始驗收 (the first card to judge); all judged but
-   the lead not told -> 等你 "驗收都記下來了，但 lead 還沒收到": 到驗收 ([manual-checks.md](manual-checks.md)).
-9. An agent works -> 執行中 "agent 正在工作" (a terminal's: "agent 正在工作（終端機）"), or only a background subagent ->
-   "subagent 正在工作", or only a wait for a background command -> "<name> 在等背景指令：<description>" (a subagent waits) or
-   "agent 在等背景指令：<description>" (the lead waits), "（另 N 個）" for more waits; no button.
-10. The workspace is merged ([waiting.md](waiting.md)) -> 可以收尾 "PR 已合併進 <base>": 收尾 (`DetailClose`, asks first: [close.md](close.md)).
-11. The PR that the app's agent opened is not merged -> 等你 "PR #n 已開好，還沒合併" ([wait-card.md](wait-card.md)).
-12. The app's agent ended its turn by itself -> 停下來了 "agent 停下來了，最後說：": 看對話, 不用處理, with the stopped strip below.
-13. Else 閒置 "agent 閒置中，沒有等你的事", no button.
+   or when the agent did not take what was sent (below), `status-go` goes to 規格.
+8. From phase verify on, manual cases not judged at HEAD, once no lead or agent of the workspace works (a background command alone does
+   not count); or all judged but the lead not told -> nothing; `status-go` goes to 驗收 ([manual-checks.md](manual-checks.md)).
+9. An agent or a background command works -> nothing but the last sentence.
+10. The workspace is merged ([waiting.md](waiting.md)) -> 收尾 (`DetailClose`, asks first: [close.md](close.md)).
+11. The PR that the app's agent opened is not merged -> its buttons ([wait-card.md](wait-card.md)).
+12. The app's agent ended its turn by itself -> the stopped strip (below), 不用處理.
+13. Else nothing but the last sentence.
 
 While the app's agent waits on a question, and after the answer until that turn ends, no Open entries are counted.
 
 Last sentence (`DetailLastLineButton`, "lead：<sentence> · 剛剛 ›" or "· N 分鐘前 ›"): the last finished sentence line of the lead's text
 without code and markdown marks (`LastLine`, Sforge.App.Core/Hub). A subagent's text never counts, and it changes at most every 2 s.
 A click shows the conversation at its end. The tooltip of a working agent's row has it too. A screen reader is not told of a new one.
-
-No sign of life: after 10 minutes without any event of an agent that works, `DetailStallText` "N 分鐘沒有動靜" stands on every tab until
-the next event. It does not count as waiting.
+It shows while the app's agent works or is idle.
 
 The stopped strip: the last text folded to its last 3 lines at this width behind "… " (`DetailPausedToggle` 顯示全部 / 只看最後幾行,
 only when something is left out; open it is at most 240 high and scrolls), and a reply box that never takes the focus by itself
-(`DetailPausedSend` or Ctrl+Enter; what could not be sent stays, with `DetailPausedError`). After a usage limit the message is that
-limit and its reset time, without claude's own text. Clicks in the strip do not run the banner.
+(`DetailPausedSend` or Ctrl+Enter; what could not be sent stays, with `DetailPausedError`). After a usage limit claude's own text is left out: the
+state sentence names the reset time.
 
-Sent answers: while the turn that got them runs they do not count ("已送出 N 個答案，agent 正在工作"; `DetailSentCount` "另 N 個答案已送出"
+Sent answers: while the turn that got them runs they do not count (`DetailSentCount` "另 N 個答案已送出"
 when others still wait). Questions still in Open after it count again, with `DetailNotTaken` "agent 還沒收下你的答案", the answers, and
 `DetailResend` 再送一次. It leaves out an answer whose option the agent has changed since.
 
@@ -63,8 +54,8 @@ when others still wait). Questions still in Open after it count again, with `Det
   n/a with its reason. Then 目標 (Goal, 16 px) and 進度: one line, "第 11 步，共 17 步" of the top-level steps, with 看完整步驟
   (`DetailStepsToggle`, folded until pressed, and again when another workspace opens). The steps (`ProgressList`) are as written:
   ☑ done, — n/a, ☐ todo, ▶ current (the first step marked doing, else the req's next step) with its note in orange. The current
-  one has a 4 px bar and a tint in the banner's state color and a small state word on the right (進行中, 等你, 暫停, 失敗, …); while the
-  banner is 執行中 and Windows animation effects are on (`SystemParameters.ClientAreaAnimation`), its background pulses (2.4 s,
+  one has a 4 px bar and a tint in the state's color and a small state word on the right (進行中, 等你, 暫停, 失敗, …); while an
+  agent works and Windows animation effects are on (`SystemParameters.ClientAreaAnimation`), its background pulses (2.4 s,
   opacity 0 -> 12 % -> 0).
 - 規格 (native WPF, line comments of feature F, [Line comments](#line-comments-規格)): a review bar under the tab
   strip, then Goal, 待決定 (the Open cards of `Views/DecisionCards.xaml` with the hub's draft, [waiting.md](waiting.md); answerable with an app session in the
@@ -92,7 +83,7 @@ When the shown workspace ends, whoever ended it (a terminal, an agent, the app),
 selected with one Snackbar "<title> 已結束"; an abandon confirmed on the page says only 已放棄 <title>. While another page shows,
 nothing is said.
 
-Failed agent (`DetailFailure`, below the banner's lines): the exit code, and 最後的輸出 with the last line of stderr that is not blank, at
+Failed agent (`DetailFailure`): the exit code, and 最後的輸出 with the last line of stderr that is not blank, at
 most three lines high; it is not called the cause. 顯示更多輸出 opens the kept end (4096 characters) with 複製錯誤輸出. Without
 output it reads 沒有留下任何輸出。 A claude that could not start has no strip. A restart that fails too adds its own message.
 
@@ -119,11 +110,11 @@ folder the CLI refuses abandon, which shows as a read failure.
 ## Finished workshops (read-only)
 
 「開啟」 of a 已結束 row (`FinishedOpen-<id>`) runs `sforge archive show <id> --json` in the main checkout and shows the
-same page read-only: no 內容 / 對話, 開啟資料夾, 開終端機 or 放棄 (the worktree and branch are gone). The status banner is replaced by the result banner (`DetailResultBanner`): ok green with ✓ for 已合併 and
+same page read-only: no 內容 / 對話, 開啟資料夾, 開終端機 or 放棄 (the worktree and branch are gone). Instead of the block of [stage.md](stage.md) it has the result banner (`DetailResultBanner`): ok green with ✓ for 已合併 and
 已發佈, muted gray with ✕ for 已放棄; line 1 the result (`DetailResult`), the closing time "MM/dd（週）HH:mm"
 (`DetailClosed`) and, when abandoned, "原因：…" (`DetailReason`); line 2 "停在 <phase name>" when abandoned
 (`DetailStopped`), "開始 MM/dd HH:mm · 歷時 …" (`DetailDuration`) and "已結束，唯讀"; 「開啟 PR #n ↗」
-(`DetailOpenPr`) only with a PR. The phase bar is all done when merged or released and stops at the archived req's
+(`DetailOpenPr`) only with a PR. The phase bar (`DetailPhaseBar`) is all done when merged or released and stops at the archived req's
 phase when abandoned. 概要 has the same parts as a live one: a merged or released one reads "17 步都已完成" or "還有 N 步沒有完成，共 M 步"
 (a real archive always keeps at least 17 close, and 16.7 under 16) with no step current; an abandoned one "停在第 N 步，共 M 步", the step
 marked 停在這裡 in the unfolded list, and its failed cases on top. 規格 is the archived spec read-only, without the
@@ -188,19 +179,19 @@ the primary button), at spec-final an unanswered Open entry ("還有 N 項待決
 it), or answers sent but not yet in Decisions ("等 agent 把回答寫進 Decisions"), then no session. Approve sends
 "規格 OK，開始" (or "這幾項 OK，繼續（<names>）") to the session first and records `approved` only after the send;
 a send that fails says why beside the button (`SpecApproveError`) until the next try, or in the Snackbar when another workspace is shown by then. The
-row turns green (`SpecApproveState` "你已核可規格 · HH:mm"), the banner and the badge drop the stop. 送出 review at a
+row turns green (`SpecApproveState` "你已核可規格 · HH:mm"), the state sentence and the badge drop the stop. 送出 review at a
 waiting stop records `reviewed` for its round: the row turns gray ("已送出 review（第 N 輪）· 等 agent 回覆") until the
 lead writes the next round. The row's second line then says what comes next: "agent 接著跑 spec gate，然後寫測試（target）。"
 after the approve of a spec-final stop (none after a spec-mid one), "agent 改完會再停下來，改過的行會標「改」。" after a
 review.
 
-Narrow windows: where a text and its buttons do not fit side by side (`TextAndActionsPanel`: the title row, the status
-banner, the stop row), the buttons go below the text and wrap. The content below the tabs (`Scroller`, or the 草圖 tab) keeps at
-least 80 px: what stands above the tab strip (`DetailHeader`: the title row, banner or card, phase bar) scrolls when it does not
+Narrow windows: where a text and its buttons do not fit side by side (`TextAndActionsPanel`: the title row, the
+stop row), the buttons go below the text and wrap. The content below the tabs (`Scroller`, or the 草圖 tab) keeps at
+least 80 px: what stands between the block and the tab strip (the card, or what there is to do) scrolls when it does not
 fit, and so does the review bar of 規格 under the tabs, each with a thin bar on its right.
 The tab strip (`DetailTabs`) scrolls sideways under the wheel or the Tab key when the four tabs do not fit (zh-TW at 800,
 English at 985 and 800 with the badges of two stops), with a thin bar under it only then. The selected tab comes whole into
-view when it is selected (the banner's button too) and when the window gets narrower.
+view when it is selected (by `status-go` too) and when the window gets narrower.
 
 Low confidence: a Decision with `review: needed` (its `review-why` under it) and a case with `review: needed` (its
 first line) are marked 要確認 (`LowConfidenceMark-<anchor>`, `LowConfidenceWhy-<anchor>` "為什麼：…") on an orange
@@ -230,7 +221,7 @@ in 待決定 (one hub draft) and goes with 送出 review. Its card in 待決定 
 
 | AutomationId | What it is |
 |---|---|
-| `DetailHeader` | Everything above the tab strip; scrolls only in a window too small for it |
+| `DetailHeader` | The header; what stands between the block and the tab strip has the same id, and scrolls only in a window too small for it |
 | `DetailTitle`, `DetailRepo`, `DetailId`, `DetailType`, `DetailBranch` | Header texts; the repository in a group only |
 | `DetailShowContent`, `DetailShowChat` | 內容, 對話: the one that shows is filled |
 | `DetailOpenFolder`, `DetailOpenTerminal`, `DetailAbandon` | The header buttons |
@@ -239,16 +230,15 @@ in 待決定 (one hub draft) and goes with 送出 review. Its card in 待決定 
 | `DetailAbandonUncommitted`, `DetailAbandonAgentNote`, `DetailAbandonTerminalWarning` | The uncommitted line, the app-agent note, the terminal-agent warning |
 | `DetailAbandonReason`, `DetailAbandonReasonHelp`, `DetailAbandonReadError`, `DetailAbandonError`, `DetailAbandonBusy` | Reason box and help, read failure, abandon failure, progress line |
 | `DetailAbandonCancel`, `DetailAbandonRetry`, `DetailAbandonConfirm` | 取消, 重試 (after a failed read only), 放棄工作區 |
-| `DetailPhaseBar`, `DetailPhase-<phase>` | The bar (Name = the phase in the interface language; control type Custom) and each segment's label; `<phase>` is spec, target, … as in the req |
+| `DetailPhaseBar`, `DetailPhase-<phase>` | Finished only: the bar (Name = the phase in the interface language; control type Custom) and each segment's label; `<phase>` is spec, target, … as in the req |
 | `DetailTabs` | The tab strip; a tab outside its rectangle is scrolled out (its IsOffscreen stays false) |
 | `DetailTab-Summary`, `DetailTab-Spec`, `DetailTab-Checks`, `DetailTab-Sketch` | Tab RadioButtons; the selected one: UIA SelectionItemPattern.IsSelected (only the selected tab's content ids are in the tree) |
 | `DetailBadge-Spec`, `DetailBadge-SpecReview`, `DetailBadge-ChecksWaiting`, `DetailBadge-ChecksFailed`, `DetailBadge-Sketch` | Tab badges (only when shown); the 草圖 tab and its ids are in [sketch.md](sketch.md) |
 | `DetailChecksCountText` | "3/8" beside 驗收 |
 | `DetailLoading`, `DetailError`, `DetailGone` | Page state lines |
-| `DetailBanner` | The status banner (Name = "<state>：<message>") |
-| `DetailState`, `NowText`, `NowTime` | The banner's state word, message and update time (absent while the last sentence shows) |
-| `DetailLastLineButton`, `DetailBannerDetailText`, `DetailStallText` | Line 2: the last sentence or a detail; "N 分鐘沒有動靜" |
-| `DetailBannerAction` | The banner's first button |
+| `status-…`, `agent-…` | The state, the phases and the agents: [stage.md](stage.md) |
+| `DetailLastLineButton`, `DetailBannerDetailText` | The last sentence; what the app knows of the PR |
+| `DetailDismiss`, `DetailRestart`, `DetailClose` | 不用處理, 重新啟動 agent, 收尾 |
 | `DetailPausedText`, `DetailPausedToggle`, `DetailPausedReply`, `DetailPausedSend`, `DetailPausedError` | The stopped strip |
 | `DetailSentCount`, `DetailNotTaken`, `DetailResend`, `DetailResendError` | Sent answers |
 | `DetailWaitCard…`, `DetailWaitLine…`, `DetailQuestion…`, `DetailPermission…`, `DetailOpenCard…` | What waits: [wait-card.md](wait-card.md) |
@@ -297,7 +287,7 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
 
 ### summary.now-card / summary.goal-numbers / summary.progress / spec-tab.content / verify-tab.content  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (SummaryTests, SpecTabTests, VerifyTabTests).
-  summary.now-card tests the banner's rules, summary.goal-numbers the goal and the count beside 驗收.
+  summary.now-card tests the order of the rules, summary.goal-numbers the goal and the count beside 驗收.
 
 ### banner.states / progress.short / progress.pulse / theme.running-color  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (BannerTests, SummaryTests, RunningColorTests).
@@ -325,22 +315,22 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
   agent-state.live-failure in [workspaces.md](workspaces.md).
 
 ### detail.banner-actions  [auto]
-- 收尾 of a merged workspace; 看記錄, 重新啟動 agent (`DetailRestart`) and 不用處理 (`DetailDismiss`) of a failed agent:
+- 收尾 of a merged workspace; 看原因 (`status-go`), 重新啟動 agent (`DetailRestart`) and 不用處理 (`DetailDismiss`) of a failed agent:
   `dotnet test -c Release --filter "AC=detail.banner-actions"` (OneListActionsTests). 收尾 live:
   overview-one-list.live-single ([waiting.md](waiting.md)).
 
 ### now-card.app-session  [auto]
 - With a session the app started: a waiting permission comes before every other rule and shows as the card; a working agent
-  reads agent 正在工作 without a button, a terminal's too. Evidence:
+  waits for nothing, a terminal's too. Evidence:
   `dotnet test -c Release --filter "AC=now-card.app-session"` (NowCardAppSessionTests).
 
 ### detail.open  [agent]
 - Preconditions: the fixture; the app launched with `--repo <fixture> --sforge <0.3.0 or later> --locale zh-TW`
   and a new `--data-dir`; `CheckEnter` clicked; the list shows S, I, V.
 - Steps:
-  1. Click `WorkspaceOpen-<I>` -> `DetailTitle`, `DetailState` 等你, `DetailId`, `DetailBranch`, `DetailType` feat;
-     implement is the current segment; 概要 selected (`SummaryGoal` exists).
-  2. `DetailBanner` is above `DetailPhaseBar`; `NowText` is the terminal waiting text with `NowTime`; `DetailProgressText`,
+  1. Click `WorkspaceOpen-<I>` -> `DetailTitle`, `status-text` 需要你, `DetailId`, `DetailBranch`, `DetailType` feat;
+     實作 is the current one of `status-phase`; 概要 selected (`SummaryGoal` exists).
+  2. `status-sentence` is the terminal waiting text; `DetailProgressText`,
      `DetailChecksCountText` and, after `DetailStepsToggle`, the `ProgressLine-*` marks and note match `sforge req show --json` and
      `sforge verify list --json` run in I; screenshot.
   3. Click `DetailTab-Spec` -> 規格: `SpecGoal`, the `InboxCard-<I>-*` in `SpecOpenGroup`, the `Decision-*`, the `Case-*`; screenshot.
@@ -356,19 +346,18 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
   detail.open. The app follows the Windows theme: capture the theme Windows has; the light colors are covered by
   theme.running-color.
 - Steps:
-  1. Open the workshop -> `DetailBanner` above `DetailPhaseBar`, Name "等你：等你決定 2 項"; `DetailState` 等你,
-     `DetailBannerAction` 到規格; no `DetailWaitCard`.
-  2. Select 規格, then 驗收 -> `DetailBanner` stays.
-  3. 概要, click `DetailBannerAction` -> 規格 is selected (`SpecGoal`).
-  4. Delete the Open entries from the req -> within 3 s `DetailState` 閒置.
-  5. Screenshot waiting and idle; bar, tint and the current phase segment have the same color.
+  1. Open the workshop -> `status-text` 需要你 with "有 2 項等你決定", `status-go` 前往回答; no `DetailWaitCard`.
+  2. Select 規格, then 驗收 -> `status-text` stays.
+  3. 概要, click `status-go` -> 規格 is selected (`SpecGoal`).
+  4. Delete the Open entries from the req -> within 3 s `status-text` 閒置.
+  5. Screenshot waiting and idle.
 - Evidence: tree.txt per step, screenshots.
 
 ### detail.running-row  [agent]
 - Preconditions: a fixture workshop with a doing step and a terminal agent at work (`$env:CLAUDE_CODE_SESSION_ID`
   set to a fixture name, `state set running` inside it); Windows animation effects on.
 - Steps:
-  1. Open it -> `DetailState` 執行中, the banner and the current phase segment blue (App.Brush.Running).
+  1. Open it -> `status-text` 進行中.
   2. 概要, `DetailStepsToggle`: the current `ProgressLine-<id>` has a 4 px blue bar, a tint and 進行中; two screenshots 1.2 s apart differ
      in that row's background (the pulse).
   3. `WorkspaceState-<id>` in the list reads 執行中.
@@ -380,7 +369,7 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
 - Steps:
   1. `progress set 2 done`, `progress set 3 doing --note "測試卡住"` inside I -> within 3 s `ProgressMark-3` ▶ with
      `ProgressNote-3` "測試卡住", `ProgressMark-2` ☑ (`sforge ui wait ... --timeout 3`).
-  2. `state set idle` inside I -> within 3 s `DetailState` 等你 and `NowText` "等你決定 1 項" (open questions win over the agent state).
+  2. `state set idle` inside I -> within 3 s `status-text` 需要你 and `status-sentence` "有 1 項等你決定" (open questions win over the agent state).
   3. `abandon <I> --yes --reason verify` in the fixture -> within 3 s `WorkspacesNoneSelected` shows, the list has no
      `WorkspaceRow-<I>`, and the Snackbar says "<title> 已結束" once.
 - Evidence: tree.txt and a screenshot per step.
@@ -393,7 +382,7 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
   app did not start: its transcript under `<claude config dir>\projects\*\<id>.jsonl`, an async_launched Agent result
   until a task-notification with its tool-use id, read every 5 s and after each list (TerminalSubagentSource); one
   whose `<id>\subagents\agent-<agentId>.jsonl` has not changed for 15 minutes no longer counts. Every screen counts
-  them as 執行中 (list row, chat header, the close-app count); the chat composer stays as when idle (no stop button).
+  them as 執行中 (list row, the close-app count); the message box stays as when idle (no 停止).
 
 ### background-wait.subagent-waits / .subagent-stopped / .old-claude / .lead-waits / .lead-command-row / .resumed-agent / .all-screens / .no-stop-notice  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (BackgroundWaitTests, BackgroundWaitScreensTests;
@@ -401,7 +390,7 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
 - A subagent that starts a command with run_in_background ends its turn (claude sends its task_notification "completed") and
   is woken when the command ends. Meanwhile `background_tasks_changed` names it in `waiting_task_ids`, also in the few ms in
   which `tasks` is already empty; for a claude without that field a listed command's `parent_task_id` tells. It stays a
-  running subagent, and its Agent row 執行中, until it is in neither. One stopped while it waits gets no second
+  running subagent, without an end in its Agent row, until it is in neither. One stopped while it waits gets no second
   notification: 失敗.
 - The lead's own background commands (task_type local_bash without a parent, also the Monitor tool's) count as 執行中 for as
   long as they run, a server that never ends too. One that ended counts until claude's next init or result line.
@@ -411,10 +400,11 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
 - Preconditions: as subagent.live-app, with `--allowedTools Bash,Agent` in the claude-args and a DevTools port.
 - Steps:
   1. Ask for one background Agent that runs `sleep 15` with run_in_background, ends its turn at once, and on the notification
-     runs `sleep 4` and replies; the lead ends its turn -> until the subagent's real end the chat header, the list row and
-     `DetailState` are 執行中, the Agent row is 執行中, and the typing line and `NowText` name the subagent and the command.
-  2. Ask the lead to run `sleep 15` with run_in_background and to end its turn -> 執行中 with "agent 在等背景指令：<description>",
-     its Bash row 執行中 until the command ends, then 完成; after the lead's follow-up turn 閒置 and 停下來了.
+     runs `sleep 4` and replies; the lead ends its turn -> until the subagent's real end the list row is 執行中 and
+     `status-text` 進行中, the Agent row says no end, the typing line names the subagent and the command, and `status-sentence` reads
+     "<name> 在等背景指令".
+  2. Ask the lead to run `sleep 15` with run_in_background and to end its turn -> 進行中 with "背景指令 <description> 執行中",
+     the typing line "agent 在等背景指令：<description>"; after the lead's follow-up turn 停下來了.
 - A MutationObserver on the page sees states that samples miss. Known: 閒置 for some 10 ms between a subagent's real end and
   the lead's next turn.
 - Evidence: the page's changes, the native values and window captures during both waits.
@@ -423,9 +413,8 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
 - Preconditions: a fixture workshop in the probe repository, the app on it with haiku claude-args.
 - Steps:
   1. In its chat ask for one background Agent (description "Wait a minute") that waits about 75 s, and to end the turn
-     -> after the turn ends: `DetailState` 執行中, `NowText` "subagent 正在工作", `DetailLastLineButton` the
-     lead's sentence; the list row under `WorkspaceGroup-running`; the chat header 執行中 with the
-     composer enabled and no stop button.
+     -> after the turn ends: `status-text` 進行中, `status-sentence` "<name> 正在做 Wait a minute", `DetailLastLineButton` the
+     lead's sentence; the list row under `WorkspaceGroup-running`; in 對話 the message box enabled and no `chat-stop`.
   2. Wait for the subagent and claude's follow-up turn -> 停下來了 everywhere.
 - Evidence: tree dumps and window captures at both moments.
 
@@ -433,7 +422,7 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
 - Preconditions: the app of subagent.live-app; `scripts/terminal-claude.ps1` (haiku) in the workshop's worktree.
 - Steps:
   1. Ask the terminal claude for one background Agent that waits about 80 s, ending its turn -> while `sforge list`
-     says idle, within ~5 s `DetailState` 執行中, `NowText` "subagent 正在工作"; the row's tooltip says 終端機.
+     says idle, within ~5 s `status-text` 進行中 with the subagent's name in `status-sentence`; the row's tooltip says 終端機.
   2. After it ends -> no longer 執行中 for it within ~10 s.
 - Evidence: tree dumps, window captures, `sforge list --json` while running.
 

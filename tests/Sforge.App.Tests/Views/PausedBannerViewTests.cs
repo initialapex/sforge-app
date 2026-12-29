@@ -49,7 +49,7 @@ public sealed class PausedBannerViewTests
     }
 
     [Fact]
-    public void AClickInAStrip_DoesNotRunTheBannersButton_AndOneOnTheMessageDoes() => AppResources.Run(() =>
+    public void AClickInAStrip_OpensNothing() => AppResources.Run(() =>
     {
         var page = Paused("One.\nTwo.\nThree.\nFour?");
         var view = DetailLayout.Show(page, DetailLayout.Default);
@@ -58,9 +58,6 @@ public sealed class PausedBannerViewTests
         Press(DetailLayout.Element(view, "DetailPausedText"));
         Press(StripOf(view, "DetailPausedReply"));
         Assert.Empty(_s.Chat.Shown);
-
-        Press(DetailLayout.Element(view, "NowText"));
-        Assert.Single(_s.Chat.Shown);
     });
 
     [Fact]
@@ -190,7 +187,7 @@ public sealed class PausedBannerViewTests
         var page = Paused("One long line that needs more than the width of the smallest window to show.\nTwo.\nThree.\nFour?", locale);
         page.Paused!.ReplyText = "A reply";
         var view = DetailLayout.Show(page, width);
-        Check(view, "DetailPausedText", "DetailPausedToggle", "DetailPausedReply", "DetailPausedSend", "DetailBannerAction", "DetailDismiss");
+        Check(view, "DetailPausedText", "DetailPausedToggle", "DetailPausedReply", "DetailPausedSend", "DetailDismiss");
 
         // The same page with answers that the agent did not take.
         _s.Reread(Req(open: [Open("a"), Open("b")]));
@@ -204,7 +201,7 @@ public sealed class PausedBannerViewTests
         Turn("Done.");
         page.SelectedTab = DetailTab.Spec;
         DetailLayout.Place(view, width, 1401);
-        Check(view, "DetailNotTaken", "DetailResend", "DetailBannerAction");
+        Check(view, "DetailNotTaken", "DetailResend");
         Check(view, "InboxCardState-w1-a");
 
         static void Check(WorkspaceDetailView view, params string[] ids)

@@ -1,6 +1,5 @@
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
 using System.Windows.Threading;
 
 namespace Sforge.App.Views;
@@ -12,8 +11,6 @@ public partial class StoppedAgent : ResourceDictionary
     {
         InitializeComponent();
     }
-
-    private void OnStripMouseDown(object sender, MouseButtonEventArgs e) => e.Handled = true;
 
     // The end of the output is what was written last.
     private void OnFailureOutputShown(object sender, DependencyPropertyChangedEventArgs e)

@@ -138,6 +138,8 @@ public sealed class FakeSorterSession(ClaudeSessionSpec spec) : IClaudeSession
 
     public int Stops => Volatile.Read(ref _stops);
 
+    public Task StopTaskAsync(string taskId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
     /// <summary>Completes when the first message was sent.</summary>
     public Task WhenSent => _sent.Task.Within();
 

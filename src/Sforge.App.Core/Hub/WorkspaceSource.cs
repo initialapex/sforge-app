@@ -130,7 +130,7 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
         workshop.StateUpdatedAt)
     {
         Sessions = workshop.Sessions is { } sessions
-            ? new(sessions.Where(s => s is not null).Select(s => new ListedSession(s.Id, ToActivity(s.State), s.UpdatedAt)))
+            ? new(sessions.Where(s => s is not null).Select(s => new ListedSession(s.Id, ToActivity(s.State), s.UpdatedAt) { Role = s.Role }))
             : null,
     };
 

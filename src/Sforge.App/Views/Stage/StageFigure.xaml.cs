@@ -1,0 +1,200 @@
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Media.Media3D;
+using Sforge.App.ViewModels;
+
+namespace Sforge.App.Views.Stage;
+
+/// <summary>
+/// One figure of the stage with its name, its state and its bubble. <see cref="Draw"/> puts it as it is at one moment; the
+/// stage calls it for every frame of its clock.
+/// </summary>
+internal sealed partial class StageFigure : Button
+{
+    private const double WalkTime = .7;
+
+    // How long one letter of a bubble takes.
+    private const double Letter = .045;
+
+    private readonly ModelVisual3D _visual = new();
+    private readonly string _role;
+    private BlockFigure? _figure;
+    private bool _isGray;
+    private double? _walkAt;
+    private double? _sayAt;
+    private double? _popAt;
+    private double _from;
+    private double _drawnAt;
+
+    // A figure whose place changed slides there; only one that comes or goes walks.
+    private bool _slidesOnly;
+
+    public StageFigure(StageFigureViewModel figure)
+    {
+        InitializeComponent();
+        _role = figure.Id == Core.Hub.AgentStage.LeadId ? "lead" : figure.Name;
+        Scene.Children.Add(_visual);
+        AutomationProperties.SetAutomationId(this, "agent-" + figure.Id);
+        View = figure;
+    }
+
+    public StageFigureViewModel View { get; private set; } = null!;
+
+    /// <summary>In which order the figures said what is in their bubbles.</summary>
+    public int SaidAt { get; private set; }
+
+    public bool IsLeaving { get; private set; }
+
+    /// <summary>Where its place is, or was before it left.</summary>
+    public Rect LastPlace { get; private set; }
+
+    /// <summary>True when an <see cref="IsLeaving"/> figure is out of sight.</summary>
+    public bool HasLeft { get; private set; }
+
+    /// <summary>Which way it looks: to the middle of the stage. One that does not move turns at once.</summary>
+    public double Turn
+    {
+        get;
+        set
+        {
+            if (field != value)
+            {
+                field = value;
+                Pose();
+            }
+        }
+    }
+
+    /// <summary>True while a frame of it differs from the one before.</summary>
+    public bool Moves => _walkAt is not null || _sayAt is not null || _popAt is not null || View.Look is FigureLook.Work or FigureLook.Wait or FigureLook.Command;
+
+    /// <param name="now">The time of the clock for one that shows its movements; null for one that is only put in place.</param>
+    public void Show(StageFigureViewModel figure, int order, double? now)
+    {
+        var said = View is { } before && SaidAt > 0 ? before.Speech : null;
+        View = figure;
+        DataContext = figure;
+        ToolTip = string.Join('\u3000', new[] { figure.Name, figure.Source, figure.Sub, figure.Chip, figure.Speech is null ? null : $"「{figure.Speech}」" }.Where(t => !string.IsNullOrEmpty(t)));
+        var isGray = figure.Look == FigureLook.Stale;
+        if (_figure is null || isGray != _isGray)
+        {
+            _isGray = isGray;
+            _figure = new BlockFigure(_role, isGray);
+            _visual.Content = _figure.Model;
+        }
+
+        Scene.Opacity = isGray ? .82 : 1;
+        Shadow.Visibility = figure.Look == FigureLook.Gone ? Visibility.Collapsed : Visibility.Visible;
+        Sleeping.Visibility = figure.Look.HasFlag(FigureLook.Sleep) ? Visibility.Visible : Visibility.Collapsed;
+        if (figure.Speech != said || SaidAt == 0)
+        {
+            SaidAt = order;
+            Type(figure.Speech?.Length ?? 0);
+
+            // A quiet one stays still.
+            _sayAt = figure.Speech is null || isGray ? null : now;
+        }
+    }
+
+    /// <summary>Walks in from <paramref name="offset"/> pixels beside its place, or to a place that changed.</summary>
+    public void WalkFrom(double offset, double now, bool isNew)
+    {
+        _from = offset;
+        _slidesOnly = !isNew;
+        _walkAt = now;
+    }
+
+    /// <summary>Walks out to the right, as nobody's figure any more.</summary>
+    public void Leave(double distance, double now)
+    {
+        AutomationProperties.SetAutomationId(this, string.Empty);
+        (IsLeaving, IsHitTestVisible, Focusable) = (true, false, false);
+        Bubble.Visibility = Visibility.Collapsed;
+        _from = distance;
+        _slidesOnly = false;
+        _walkAt = now;
+    }
+
+    /// <summary>Hops once more, so that the developer sees who asks.</summary>
+    public void Pop(double now) => _popAt = now;
+
+    /// <summary>Ends every movement of a moment at once.</summary>
+    public void Rest()
+    {
+        HasLeft |= IsLeaving;
+        _walkAt = _sayAt = _popAt = null;
+        Type(View.Speech?.Length ?? 0);
+        Offset.X = 0;
+    }
+
+    public void Draw(double now)
+    {
+        _drawnAt = now;
+        if (_walkAt is { } walkAt)
+        {
+            var part = Math.Clamp((now - walkAt) / WalkTime, 0, 1);
+            var eased = part * part * (3 - (2 * part));
+            Offset.X = _from * (IsLeaving ? eased : 1 - eased);
+            Mover.Opacity = IsLeaving ? 1 - Math.Min(1, part * WalkTime / .3) : 1;
+            if (part >= 1)
+            {
+                HasLeft = IsLeaving;
+                _walkAt = null;
+            }
+        }
+
+        if (_sayAt is { } sayAt && View.Speech is { } speech)
+        {
+            var letters = (int)((now - sayAt) / Letter) + 1;
+            Type(letters);
+            if (now - sayAt > Math.Max(1.7, speech.Length * Letter))
+            {
+                _sayAt = null;
+            }
+        }
+
+        if (now - _popAt >= .9)
+        {
+            _popAt = null;
+        }
+
+        Pose();
+    }
+
+    private void Pose() =>
+        _figure?.Pose(View.Look, new(_slidesOnly ? null : _drawnAt - _walkAt, _drawnAt - _sayAt, _drawnAt - _popAt), Turn, _drawnAt);
+
+    /// <summary>Gives everything the width of its place, on a stage of <paramref name="stageWidth"/>, before it is measured.</summary>
+    public void Fit(double width, double stageWidth, bool isTight, bool speaks)
+    {
+        Words.Width = width;
+        Bubble.Visibility = speaks ? Visibility.Visible : Visibility.Collapsed;
+        Bubble.MaxWidth = Math.Max(0, isTight ? Math.Min(280, stageWidth - 16) : width - 10);
+        Panel.SetZIndex(this, speaks ? 1 : 0);
+    }
+
+    /// <summary>Puts everything where it is in its place, once it has its size.</summary>
+    public void Place(double left, double width, double stageWidth)
+    {
+        LastPlace = new Rect(left, 0, width, 0);
+        Canvas.SetLeft(Shadow, (width - Shadow.Width) / 2);
+        Canvas.SetLeft(Scene, (width - Scene.Width) / 2);
+        Canvas.SetLeft(Sleeping, (width / 2) + 26);
+        var bubble = Bubble.DesiredSize.Width;
+        var x = Math.Max(8 - left, Math.Min(stageWidth - 8 - left - bubble, (width - bubble) / 2));
+        Canvas.SetLeft(Bubble, x);
+        Tail.X = (width / 2) - x;
+    }
+
+    // The letters to come are there from the start, only not to be seen: the bubble has its size at once.
+    private void Type(int letters)
+    {
+        var text = View.Speech ?? string.Empty;
+        letters = Math.Clamp(letters, 0, text.Length);
+        (Said.Text, Coming.Text) = (text[..letters], text[letters..]);
+
+        // The ellipsis would show before the letters that it stands for.
+        Speech.TextTrimming = letters < text.Length ? TextTrimming.None : TextTrimming.CharacterEllipsis;
+    }
+}

@@ -33,8 +33,8 @@ public sealed partial class WaitPlace : ObservableObject
     // The reply box: it outlives the stop it was made for, so what is typed is never lost to a change.
     private PausedAgentViewModel? _reply;
 
-    // Runs out when the shown usage limit resets.
-    private ITimer? _limitReset;
+    // Runs out when the stop is to be shown another way: its usage limit reset, or the lead was not woken after all.
+    private ITimer? _pauseChange;
 
     // The failure that Failure shows; the same one keeps its unfolded output over the hub's changes.
     private (Guid Session, int ExitCode, string? Output)? _failed;
@@ -129,7 +129,7 @@ public sealed partial class WaitPlace : ObservableObject
         Failure = null;
         _failed = null;
         Paused = null;
-        StopWaitingForReset();
+        ForgetPauseChange();
         AgentCards.Clear();
         CancelledCards.Clear();
         _openAnswers = null;
@@ -144,7 +144,7 @@ public sealed partial class WaitPlace : ObservableObject
     internal void Update(HubState state, WorkspaceInfo workspace, WorkspaceAttention attention, ReqView req, int comments)
     {
         OpenGroup = OpenGroupOf(state, workspace, attention, req.Open);
-        ShowPaused(attention.Pause, attention.Rule);
+        ShowPaused(attention.Pause, attention.Rule, AgentStage.WakesUntil(state, workspace.Id, attention.Pause));
         ShowFailure(state, attention.Rule is AttentionRule.Failed or AttentionRule.Paused ? WorkspaceSessions.Find(state, workspace.Id) : null);
         _openAnswers = OpenAnswersOf(state, workspace, attention, req, comments);
         _waitingElsewhere = attention.Stops.Count + (attention.ManualCases > 0 ? 1 : 0);
@@ -201,9 +201,9 @@ public sealed partial class WaitPlace : ObservableObject
 
     // The strip of the stopped agent. It also stays over a reply that is on its way or did not get there: a start that
     // fails makes the agent failed, and the reply would go with the strip.
-    private void ShowPaused(AgentPause? stopped, AttentionRule rule)
+    private void ShowPaused(AgentPause? stopped, AttentionRule rule, DateTimeOffset? wakesUntil)
     {
-        StopWaitingForReset();
+        ForgetPauseChange();
         if (stopped is not { } pause)
         {
             if (rule == AttentionRule.Working)
@@ -215,6 +215,14 @@ public sealed partial class WaitPlace : ObservableObject
             return;
         }
 
+        // handover-moment: it goes on by itself in a moment, so nothing is asked for yet.
+        if (rule == AttentionRule.Paused && wakesUntil - _time.GetUtcNow() is { } rest && rest > TimeSpan.Zero)
+        {
+            Paused = _reply is { HoldsReply: true } ? _reply : null;
+            AwaitPauseChange(rest);
+            return;
+        }
+
         _reply ??= NewReply();
         _reply.ReplyText = _desk.ReplyAt(Key);
         _reply.Show(pause);
@@ -223,8 +231,7 @@ public sealed partial class WaitPlace : ObservableObject
         // limit-after-reset: the page turns over by itself. A timer takes no more than some weeks, so a longer wait goes in steps.
         if (pause.Limit?.ResetsAt - _time.GetUtcNow() is { } left && left > TimeSpan.Zero)
         {
-            var due = left < TimeSpan.FromDays(30) ? left : TimeSpan.FromDays(30);
-            _limitReset = _time.CreateTimer(_ => Post(_refresh), null, due, Timeout.InfiniteTimeSpan);
+            AwaitPauseChange(left < TimeSpan.FromDays(30) ? left : TimeSpan.FromDays(30));
         }
     }
 
@@ -244,10 +251,12 @@ public sealed partial class WaitPlace : ObservableObject
         return reply;
     }
 
-    private void StopWaitingForReset()
+    private void AwaitPauseChange(TimeSpan due) => _pauseChange = _time.CreateTimer(_ => Post(_refresh), null, due, Timeout.InfiniteTimeSpan);
+
+    private void ForgetPauseChange()
     {
-        _limitReset?.Dispose();
-        _limitReset = null;
+        _pauseChange?.Dispose();
+        _pauseChange = null;
     }
 
     private void Post(Action action)

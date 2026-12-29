@@ -37,6 +37,10 @@
     <Color x:Key="App.Color.RunningBackground">#E4ECF6</Color>
     <Color x:Key="App.Color.Error">#D32F2F</Color>
     <Color x:Key="App.Color.ErrorBackground">#FDECEB</Color>
+    <Color x:Key="App.Color.StageWall">#F3F6F8</Color>
+    <Color x:Key="App.Color.StageEdge">#D3DACB</Color>
+    <Color x:Key="App.Color.StageFloor">#E3E7DD</Color>
+    <Color x:Key="App.Color.StageShadow">#33000000</Color>
 
     <SolidColorBrush x:Key="App.Brush.Background" Color="{StaticResource App.Color.Background}" />
     <SolidColorBrush x:Key="App.Brush.Surface" Color="{StaticResource App.Color.Surface}" />
@@ -67,6 +71,12 @@
     <SolidColorBrush x:Key="App.Brush.RunningBackground" Color="{StaticResource App.Color.RunningBackground}" />
     <SolidColorBrush x:Key="App.Brush.Error" Color="{StaticResource App.Color.Error}" />
     <SolidColorBrush x:Key="App.Brush.ErrorBackground" Color="{StaticResource App.Color.ErrorBackground}" />
+
+    <!-- The stage of the agents: the wall, the edge of the floor and the floor, as in the accepted mockup. -->
+    <SolidColorBrush x:Key="App.Brush.StageWall" Color="{StaticResource App.Color.StageWall}" />
+    <SolidColorBrush x:Key="App.Brush.StageEdge" Color="{StaticResource App.Color.StageEdge}" />
+    <SolidColorBrush x:Key="App.Brush.StageFloor" Color="{StaticResource App.Color.StageFloor}" />
+    <SolidColorBrush x:Key="App.Brush.StageShadow" Color="{StaticResource App.Color.StageShadow}" />
 
     <!-- The horizontal logo in this theme's colors (sforge-logo-on-light.svg), over the geometry of Themes/Brand.xaml.
          Owned by the palette so a theme switch swaps it (the start screen binds it with DynamicResource). -->

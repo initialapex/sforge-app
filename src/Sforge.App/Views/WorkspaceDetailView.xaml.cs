@@ -22,8 +22,8 @@ public partial class WorkspaceDetailView : UserControl
     // Room a jump keeps clear at the bottom of the page for the Snackbar, which lies over it.
     private const double SnackbarRoom = 72;
 
-    // What has, or had last, the keyboard focus in the banner.
-    private IInputElement? _focusedInBanner;
+    // What has, or had last, the keyboard focus in the strip of actions.
+    private IInputElement? _focusedInStrip;
 
     // The window of the page, and what had the focus in the page when another window took it.
     private Window? _window;
@@ -53,8 +53,8 @@ public partial class WorkspaceDetailView : UserControl
         DataContextChanged += OnDataContextChanged;
         Head.Card = Waiting;
         Waiting.FocusLeft += OnWaitingLeft;
-        BannerBox.GotKeyboardFocus += (_, e) => _focusedInBanner = e.NewFocus;
-        BannerBox.IsKeyboardFocusWithinChanged += OnBannerFocusLost;
+        ActionStrip.GotKeyboardFocus += (_, e) => _focusedInStrip = e.NewFocus;
+        ActionStrip.IsKeyboardFocusWithinChanged += OnStripFocusLost;
         LayoutUpdated += OnLaidOut;
         PreviewMouseMove += OnInputMoved;
         PreviewMouseLeftButtonUp += OnInputMoved;
@@ -78,9 +78,9 @@ public partial class WorkspaceDetailView : UserControl
     {
         var left = _leftOn;
         _leftOn = null;
-        if (left is not null && ReferenceEquals(left, _focusedInBanner))
+        if (left is not null && ReferenceEquals(left, _focusedInStrip))
         {
-            KeepBannerFocus();
+            KeepStripFocus();
         }
         else
         {
@@ -137,7 +137,6 @@ public partial class WorkspaceDetailView : UserControl
         }
     }
 
-    // A click on the last output selects text or does nothing; the banner behind it would open the conversation.
     // 開始驗收 (start-button decision): the card itself takes the focus, not 通過, so another Enter judges nothing. It
     // flashes, because it may have the focus already.
     private void OnFocusCheck(object? sender, ManualCheckCardViewModel? card) =>
@@ -370,25 +369,27 @@ public partial class WorkspaceDetailView : UserControl
         }
     }
 
-    // Nothing else waits: the focus goes to the receipt of what the developer sent, else to the banner, which is no button.
-    private void OnWaitingLeft(string? request) =>
-        TitleFocus.Move(this, request is not null && DataContext is WorkspaceDetailViewModel { Receipt: { ByApp: false } receipt } && receipt.RequestId == request ? "receipt" : "banner");
+    // The status is above this view, in the same window.
+    private DependencyObject Around => Window.GetWindow(this) ?? (DependencyObject)this;
 
-    // A button of the banner that did its work goes with the focus on it, or is off while it works: the focus stays in the
-    // banner, on its title. 收尾 moves the focus itself. When the agent asks, the whole banner goes, with the receipt or the
-    // title that got the focus after the last answer: the card in its place takes the focus. One that the developer took
-    // elsewhere stays.
-    private void OnBannerFocusLost(object sender, DependencyPropertyChangedEventArgs e)
+    // Nothing else waits: the focus goes to the receipt of what the developer sent, else to the status, which is no button.
+    private void OnWaitingLeft(string? request) =>
+        TitleFocus.Move(Around, request is not null && DataContext is WorkspaceDetailViewModel { Receipt: { ByApp: false } receipt } && receipt.RequestId == request ? "receipt" : "banner");
+
+    // A button of the strip that did its work goes with the focus on it, or is off while it works: the focus goes to the
+    // status. 收尾 moves the focus itself. When the agent asks, the whole strip goes, with the receipt that got the focus after
+    // the last answer: the card in its place takes the focus. One that the developer took elsewhere stays.
+    private void OnStripFocusLost(object sender, DependencyPropertyChangedEventArgs e)
     {
         if (e.NewValue is false)
         {
-            KeepBannerFocus();
+            KeepStripFocus();
         }
     }
 
-    private void KeepBannerFocus()
+    private void KeepStripFocus()
     {
-        if (_focusedInBanner is not UIElement { IsVisible: var isVisible, IsEnabled: var isEnabled } element
+        if (_focusedInStrip is not UIElement { IsVisible: var isVisible, IsEnabled: var isEnabled } element
             || (isVisible && isEnabled))
         {
             return;
@@ -396,24 +397,21 @@ public partial class WorkspaceDetailView : UserControl
 
         Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
         {
-            if (!TitleFocus.HasFallenFrom(BannerBox))
+            if (!TitleFocus.HasFallenFrom(ActionStrip))
             {
                 return;
             }
 
-            if (!BannerBox.IsVisible)
+            if (!ActionStrip.IsVisible)
             {
                 Waiting.TakeFocus();
             }
             else if (!CloseStrip.IsAncestorOf(element))
             {
-                TitleFocus.Move(this, "banner");
+                TitleFocus.Move(Around, "banner");
             }
         });
     }
-
-    // A click in a strip of the banner is about the strip: it must not run the banner's button.
-    private void OnBannerStripMouseDown(object sender, MouseButtonEventArgs e) => e.Handled = true;
 
     // The submit panel's overall comment takes the focus when the panel opens.
     private void OnFocusWhenShown(object sender, DependencyPropertyChangedEventArgs e)

@@ -118,8 +118,6 @@ public sealed class PrWaitTests
         AnswerThePrCard(b);
         b.EndTurn();
 
-        Assert.Contains(Waits, b.Text("NowText"), StringComparison.Ordinal);
-        Assert.Contains("等你", b.Text("DetailState"), StringComparison.Ordinal);
         Assert.Contains("PR #62", b.Text("DetailOpenPr"), StringComparison.Ordinal);
         b.Click("DetailOpenPr");
         Assert.Equal([PrUrl], b.Links.Opened);
@@ -173,7 +171,6 @@ public sealed class PrWaitTests
             Now)),
         b =>
         {
-            Assert.Contains(Waits, b.Text("NowText"), StringComparison.Ordinal);
             Assert.Equal("已合併，啟動 lead 收尾", b.Text(Merged));
             b.Click("DetailOpenPr");
             Assert.Equal([PrUrl], b.Links.Opened);
@@ -187,7 +184,6 @@ public sealed class PrWaitTests
         b.Say("要改什麼？");
         b.EndTurn();
 
-        Assert.Contains(Waits, b.Text("NowText"), StringComparison.Ordinal);
         Assert.Contains("要改什麼？", b.Text("DetailPausedText"), StringComparison.Ordinal);
         Assert.False(b.Shows("DetailLastLineButton"));
 
@@ -203,7 +199,6 @@ public sealed class PrWaitTests
     {
         AnswerThePrCard(b);
 
-        Assert.Contains("執行中", b.Text("DetailState"), StringComparison.Ordinal);
         Assert.False(b.Shows(Merged));
         b.Click("DetailOpenPr");
         Assert.Equal([PrUrl], b.Links.Opened);
@@ -216,7 +211,6 @@ public sealed class PrWaitTests
         b.Say("好了。");
         b.EndTurn();
 
-        Assert.Contains("停在 PR 階段，app 還沒看到合併", b.Text("DetailBanner"), StringComparison.Ordinal);
         Assert.False(b.Shows("DetailOpenPr"));
         Assert.False(b.Shows(Merged));
         Assert.Equal(AttentionRule.Paused, WorkspaceAttention.Of(b.Hub.State, b.Hub.State.Workspaces[0], null).Rule);

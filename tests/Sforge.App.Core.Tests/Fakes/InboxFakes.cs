@@ -46,6 +46,18 @@ public sealed class FakeClaudeSession(ClaudeSessionSpec spec) : IClaudeSession
         return Task.CompletedTask;
     }
 
+    /// <summary>The tasks that were stopped, by claude's task id.</summary>
+    public List<string> StoppedTasks { get; } = [];
+
+    /// <summary>When set, a stop of a task fails with it.</summary>
+    public string? StopTaskError { get; set; }
+
+    public Task StopTaskAsync(string taskId, CancellationToken cancellationToken = default)
+    {
+        StoppedTasks.Add(taskId);
+        return StopTaskError is { } reason ? Task.FromException(new StopTaskException(reason)) : Task.CompletedTask;
+    }
+
     /// <summary>How many times the session was stopped (its process ended).</summary>
     public int Stops { get; private set; }
 

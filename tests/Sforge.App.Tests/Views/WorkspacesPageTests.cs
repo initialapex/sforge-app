@@ -241,7 +241,7 @@ public sealed class WorkspacesPageTests
         b.Click("NavWorkspaces");
         b.Click("WorkspaceTitle-done");
         ShowsContent(b, A, "done");
-        b.In("DetailBanner", "DetailClose");
+        Assert.True(b.Shows("DetailClose"));
         b.Click("DetailClose");
         Assert.Empty(b.Closer.Closed);
 

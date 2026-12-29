@@ -19,7 +19,7 @@ import { renderInto } from './markdown.js';
  */
 
 /** @type {Record<import('../shared/bridge.js').EntryKind, (view: EntryView) => Shown>} */
-const KINDS = { me, agent, tool, permission, ask, answered, line, failure };
+const KINDS = { me, agent, tool, permission, ask, answered, line, failure, output };
 
 /**
  * The element of a new entry.
@@ -40,7 +40,7 @@ export function createEntry(view) {
  * @param {EntryView} view
  */
 export function keyOf(view) {
-  return `${view.kind} ${view.permission?.requestId ?? view.ask?.requestId ?? ''}`;
+  return `${view.kind} ${view.permission?.requestId ?? view.ask?.requestId ?? view.agent?.id ?? ''}`;
 }
 
 // A developer's message longer than this collapses (collapse-when, collapse-chars).
@@ -72,6 +72,11 @@ function me(first) {
   const copy = createCopyButton(`me-copy-${first.id}`);
   const sent = create('div', { class: 'sent' });
   const element = create('div', { class: 'ev-me' }, copy, text, more, sent);
+  if (first.senderText) {
+    // What an agent was told is not the developer's.
+    element.classList.add('brief');
+    element.prepend(create('small', { text: first.senderText }));
+  }
 
   let full = '';
   let whole = '';
@@ -244,6 +249,9 @@ function agent(first) {
  * @returns {Shown}
  */
 function tool(first) {
+  if (first.agent) {
+    return agentRow(first.agent);
+  }
   const mark = create('span', { class: 'mark' });
   mark.ariaHidden = 'true';
   const call = create('span', { class: 'call' });
@@ -282,6 +290,47 @@ function tool(first) {
       setCopy(copyOutput, view.detail, view.isDetailCut ? 'outputCut' : 'output');
       toggle.disabled = !view.detail;
       showOpen();
+    },
+  };
+}
+
+/**
+ * The row of an agent or a background command: what became of it, and the way to its own conversation.
+ * @param {import('../shared/bridge.js').AgentLinkView} first
+ * @returns {Shown}
+ */
+function agentRow({ id }) {
+  const text = create('span', { class: 'txt' });
+  const link = createButton('', `card-${id}`, () => send({ type: 'show-agent', agentId: id }), 'link');
+  return {
+    element: create('div', { class: 'ev-started' }, text, link),
+    update(view) {
+      const name = view.agentName ?? '';
+      const at = name ? view.text.indexOf(name) : -1;
+      text.replaceChildren(...(at < 0 ? [view.text] : [view.text.slice(0, at), create('b', { text: name }), view.text.slice(at + name.length)]));
+      text.classList.toggle('bad', view.tone === 'bad');
+      setText(link, view.agent?.linkText ?? '');
+      // Several rows have the same word: a screen reader hears whose it is.
+      link.ariaLabel = `${view.agent?.linkText ?? ''} ${view.text}`;
+    },
+  };
+}
+
+/**
+ * What a background command has written.
+ * @param {EntryView} first
+ * @returns {Shown}
+ */
+function output(first) {
+  const cut = create('div', { class: 'ev-done', text: t('chat.agent.cut') });
+  const text = create('pre');
+  const copy = createCopyButton(`output-copy-${first.id}`);
+  return {
+    element: create('div', { class: 'ev-output' }, cut, create('div', { class: 'withcp' }, text, copy)),
+    update(view) {
+      cut.hidden = !view.isDetailCut;
+      setText(text, view.text);
+      setCopy(copy, view.text, view.isDetailCut ? 'outputCut' : 'output');
     },
   };
 }

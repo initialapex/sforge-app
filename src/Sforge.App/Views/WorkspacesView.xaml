@@ -6,6 +6,7 @@
              xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
              xmlns:vm="clr-namespace:Sforge.App.ViewModels"
              xmlns:views="clr-namespace:Sforge.App.Views"
+             xmlns:stage="clr-namespace:Sforge.App.Views.Stage"
              xmlns:web="clr-namespace:Sforge.App.Views.Web"
              mc:Ignorable="d"
              PreviewKeyDown="OnPreviewKeyDown"
@@ -611,48 +612,130 @@
                     AutomationProperties.AutomationId="WorkspacesShowWaiting" AutomationProperties.AcceleratorKey="F8" />
         </StackPanel>
 
+        <Grid x:Name="RightSide" Grid.Column="1" Visibility="{Binding ShowsNothing, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- One header and one status for the content and the chat, so a switch moves nothing (shared-stage decision). 放大畫面 of
+                 草圖 folds both (sketch-tab-v2). -->
+            <StackPanel>
+                <StackPanel.Style>
+                    <Style TargetType="StackPanel">
+                        <Style.Triggers>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding ShowsContent}" Value="True" />
+                                    <Condition Binding="{Binding Detail.Sketch.IsFocusMode}" Value="True" />
+                                </MultiDataTrigger.Conditions>
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </MultiDataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </StackPanel.Style>
+                <GroupBox AutomationProperties.AutomationId="DetailHeader">
+                    <GroupBox.Style>
+                        <Style TargetType="GroupBox" BasedOn="{StaticResource AutomationGroup}">
+                            <Setter Property="AutomationProperties.Name" Value="{Binding Detail.Title}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ShowsChat}" Value="True">
+                                    <Setter Property="AutomationProperties.Name" Value="{Binding ChatTitle}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </GroupBox.Style>
+                    <Border BorderBrush="{DynamicResource App.Brush.Line}" BorderThickness="0,0,0,1" Padding="24,10,24,8">
+                        <Grid>
+                            <Grid Visibility="{Binding ShowsContent, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <StackPanel DataContext="{Binding Detail}">
+                                <!-- The buttons go below the title in a page too narrow for both. -->
+                                <views:TextAndActionsPanel MinTextWidth="100" RowGap="4">
+                                    <TextBlock Style="{StaticResource HeaderTitle}" MinHeight="32" Padding="0,4,0,0" Text="{Binding Title}" views:TitleFocus.Of="page"
+                                               AutomationProperties.AutomationId="DetailTitle" />
+                                    <Grid>
+                                        <!-- A finished workshop has no worktree, branch or chat left: only its PR (finished-design). -->
+                                        <Button Style="{StaticResource SmallOutlined}" Height="28" Content="{Binding OpenPrText}" Command="{Binding OpenPrCommand}"
+                                                Visibility="{Binding OpenPrText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                                                AutomationProperties.AutomationId="DetailOpenPr" />
+                                        <WrapPanel Visibility="{Binding IsFinished, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
+                                            <Border Style="{StaticResource SegmentBox}">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Button Style="{StaticResource SegmentShown}" Content="{Binding ContentText}" AutomationProperties.AutomationId="DetailShowContent" />
+                                                    <Button Style="{StaticResource Segment}" Content="{Binding ChatText}" Command="{Binding OpenChatCommand}" AutomationProperties.AutomationId="DetailShowChat" />
+                                                </StackPanel>
+                                            </Border>
+                                            <Button Style="{StaticResource HeaderIcon}" ToolTip="{Binding OpenFolderText}" Command="{Binding OpenFolderCommand}"
+                                                    AutomationProperties.AutomationId="DetailOpenFolder" AutomationProperties.Name="{Binding OpenFolderText}">
+                                                <materialDesign:PackIcon Kind="FolderOutline" Width="18" Height="18" />
+                                            </Button>
+                                            <Button Style="{StaticResource HeaderIcon}" ToolTip="{Binding OpenTerminalText}" Command="{Binding OpenTerminalCommand}"
+                                                    AutomationProperties.AutomationId="DetailOpenTerminal" AutomationProperties.Name="{Binding OpenTerminalText}">
+                                                <materialDesign:PackIcon Kind="Console" Width="18" Height="18" />
+                                            </Button>
+                                            <Button Style="{StaticResource HeaderAbandonButton}" Content="{Binding AbandonText}" Command="{Binding AbandonCommand}"
+                                                    AutomationProperties.AutomationId="DetailAbandon" />
+                                        </WrapPanel>
+                                    </Grid>
+                                </views:TextAndActionsPanel>
+                                <DockPanel LastChildFill="True">
+                                    <!-- In a group: whose workspace it is. -->
+                                    <StackPanel Orientation="Horizontal" Visibility="{Binding RepositoryText, Converter={StaticResource PresenceToVisibilityConverter}}">
+                                        <TextBlock Style="{StaticResource HeaderSub}" Text="{Binding RepositoryText}" AutomationProperties.AutomationId="DetailRepo" />
+                                        <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Text=" · " />
+                                    </StackPanel>
+                                    <TextBlock Style="{StaticResource HeaderSub}" Text="{Binding WorkspaceId}" AutomationProperties.AutomationId="DetailId" />
+                                    <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Text=" · " />
+                                    <TextBlock Style="{StaticResource HeaderSub}" Text="{Binding Type}" AutomationProperties.AutomationId="DetailType" />
+                                    <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Text=" · " />
+                                    <TextBlock Style="{StaticResource HeaderSub}" Text="{Binding Branch}" AutomationProperties.AutomationId="DetailBranch" />
+                                </DockPanel>
+                            </StackPanel>
+                            </Grid>
+                            <StackPanel Visibility="{Binding ShowsChat, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                <views:TextAndActionsPanel MinTextWidth="100" RowGap="4">
+                                    <TextBlock Style="{StaticResource HeaderTitle}" MinHeight="32" Padding="0,4,0,0" Text="{Binding ChatTitle}" views:TitleFocus.Of="page" AutomationProperties.AutomationId="DetailTitle" />
+                                    <Grid>
+                                        <Button Style="{StaticResource MaterialDesignOutlinedButton}" Height="28" Padding="12,0" FontSize="13"
+                                                DataContext="{Binding RemovableTask}" Content="{Binding DataContext.RemoveLabel, RelativeSource={RelativeSource AncestorType=views:WorkspacesView}}"
+                                                Command="{Binding DataContext.RemovePendingCommand, RelativeSource={RelativeSource AncestorType=views:WorkspacesView}}" CommandParameter="{Binding}"
+                                                Visibility="{Binding Converter={StaticResource PresenceToVisibilityConverter}}"
+                                                AutomationProperties.AutomationId="{Binding Key, StringFormat='PendingRemove-{0}'}" />
+                                        <WrapPanel Visibility="{Binding HasContent, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                            <Border Style="{StaticResource SegmentBox}">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Button Style="{StaticResource Segment}" Content="{Binding ContentLabel}" Command="{Binding ShowContentCommand}" AutomationProperties.AutomationId="DetailShowContent" />
+                                                    <Button Style="{StaticResource SegmentShown}" Content="{Binding ChatLabel}" AutomationProperties.AutomationId="DetailShowChat" />
+                                                </StackPanel>
+                                            </Border>
+                                            <Button Style="{StaticResource HeaderIcon}" ToolTip="{Binding Detail.OpenFolderText}" Command="{Binding OpenChatFolderCommand}"
+                                                    AutomationProperties.AutomationId="DetailOpenFolder" AutomationProperties.Name="{Binding Detail.OpenFolderText}">
+                                                <materialDesign:PackIcon Kind="FolderOutline" Width="18" Height="18" />
+                                            </Button>
+                                            <Button Style="{StaticResource HeaderIcon}" ToolTip="{Binding Detail.OpenTerminalText}" Command="{Binding OpenChatTerminalCommand}"
+                                                    AutomationProperties.AutomationId="DetailOpenTerminal" AutomationProperties.Name="{Binding Detail.OpenTerminalText}">
+                                                <materialDesign:PackIcon Kind="Console" Width="18" Height="18" />
+                                            </Button>
+                                            <!-- 放棄 of the content: its dialog cannot be drawn over the chat, but its place stays, so the
+                                                 buttons before it stand where the content has them. -->
+                                            <Button Style="{StaticResource HeaderAbandonButton}" Visibility="Hidden" Content="{Binding Detail.AbandonText}" />
+                                        </WrapPanel>
+                                    </Grid>
+                                </views:TextAndActionsPanel>
+                                <TextBlock Style="{StaticResource HeaderSub}" Text="{Binding ChatSubText}" AutomationProperties.AutomationId="DetailId" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </GroupBox>
+                <stage:StageView DataContext="{Binding Stage}" AvailableHeight="{Binding ActualHeight, ElementName=RightSide}" />
+            </StackPanel>
+
         <!-- The content. It stays in the window while the chat shows, as the chat does while this shows. -->
-        <views:WorkspaceDetailView Grid.Column="1" DataContext="{Binding Detail}"
+        <views:WorkspaceDetailView Grid.Row="1" DataContext="{Binding Detail}"
                                    Visibility="{Binding DataContext.ShowsContent, RelativeSource={RelativeSource AncestorType=views:WorkspacesView}, Converter={StaticResource BooleanToVisibilityConverter}}" />
 
         <!-- The chat, below the same header (chat-place decision). -->
-        <DockPanel x:Name="ChatArea" Grid.Column="1" Visibility="{Binding ShowsChat, Converter={StaticResource BooleanToVisibilityConverter}}">
-            <GroupBox DockPanel.Dock="Top" Style="{StaticResource AutomationGroup}" AutomationProperties.AutomationId="DetailHeader" AutomationProperties.Name="{Binding ChatTitle}">
-                <Border BorderBrush="{DynamicResource App.Brush.Line}" BorderThickness="0,0,0,1" Padding="24,10,24,8">
-                    <StackPanel>
-                        <views:TextAndActionsPanel MinTextWidth="100" RowGap="4">
-                            <TextBlock Style="{StaticResource HeaderTitle}" MinHeight="32" Padding="0,4,0,0" Text="{Binding ChatTitle}" views:TitleFocus.Of="page" AutomationProperties.AutomationId="DetailTitle" />
-                            <Grid>
-                                <Button Style="{StaticResource MaterialDesignOutlinedButton}" Height="28" Padding="12,0" FontSize="13"
-                                        DataContext="{Binding RemovableTask}" Content="{Binding DataContext.RemoveLabel, RelativeSource={RelativeSource AncestorType=views:WorkspacesView}}"
-                                        Command="{Binding DataContext.RemovePendingCommand, RelativeSource={RelativeSource AncestorType=views:WorkspacesView}}" CommandParameter="{Binding}"
-                                        Visibility="{Binding Converter={StaticResource PresenceToVisibilityConverter}}"
-                                        AutomationProperties.AutomationId="{Binding Key, StringFormat='PendingRemove-{0}'}" />
-                                <WrapPanel Visibility="{Binding HasContent, Converter={StaticResource BooleanToVisibilityConverter}}">
-                                    <Border Style="{StaticResource SegmentBox}">
-                                        <StackPanel Orientation="Horizontal">
-                                            <Button Style="{StaticResource Segment}" Content="{Binding ContentLabel}" Command="{Binding ShowContentCommand}" AutomationProperties.AutomationId="DetailShowContent" />
-                                            <Button Style="{StaticResource SegmentShown}" Content="{Binding ChatLabel}" AutomationProperties.AutomationId="DetailShowChat" />
-                                        </StackPanel>
-                                    </Border>
-                                    <Button Style="{StaticResource HeaderIcon}" ToolTip="{Binding Detail.OpenFolderText}" Command="{Binding OpenChatFolderCommand}"
-                                            AutomationProperties.AutomationId="DetailOpenFolder" AutomationProperties.Name="{Binding Detail.OpenFolderText}">
-                                        <materialDesign:PackIcon Kind="FolderOutline" Width="18" Height="18" />
-                                    </Button>
-                                    <Button Style="{StaticResource HeaderIcon}" ToolTip="{Binding Detail.OpenTerminalText}" Command="{Binding OpenChatTerminalCommand}"
-                                            AutomationProperties.AutomationId="DetailOpenTerminal" AutomationProperties.Name="{Binding Detail.OpenTerminalText}">
-                                        <materialDesign:PackIcon Kind="Console" Width="18" Height="18" />
-                                    </Button>
-                                    <!-- 放棄 of the content: its dialog cannot be drawn over the chat, but its place stays, so the
-                                         buttons before it stand where the content has them. -->
-                                    <Button Style="{StaticResource HeaderAbandonButton}" Visibility="Hidden" Content="{Binding Detail.AbandonText}" />
-                                </WrapPanel>
-                            </Grid>
-                        </views:TextAndActionsPanel>
-                        <TextBlock Style="{StaticResource HeaderSub}" Text="{Binding ChatSubText}" AutomationProperties.AutomationId="DetailId" />
-                    </StackPanel>
-                </Border>
-            </GroupBox>
+        <DockPanel x:Name="ChatArea" Grid.Row="1" Visibility="{Binding ShowsChat, Converter={StaticResource BooleanToVisibilityConverter}}">
             <!-- Only while the page loads or when it failed; a connected page draws its own head. -->
             <TextBlock DockPanel.Dock="Top" DataContext="{Binding ChatSide}" Margin="24,12" TextWrapping="Wrap" Text="{Binding Status}" AutomationProperties.AutomationId="ChatStatus">
                 <TextBlock.Style>
@@ -668,8 +751,27 @@
             <views:MessageBoxView x:Name="ChatBox" DockPanel.Dock="Bottom" DataContext="{Binding ChatSide.Box}"
                                   TextMaxHeight="{Binding ActualHeight, ElementName=ChatArea, Converter={StaticResource Half}}"
                                   Visibility="{Binding DataContext.ChatSide.HasBox, ElementName=ChatArea, Converter={StaticResource BooleanToVisibilityConverter}}" />
+            <!-- In place of the message box while the conversation of an agent is open. -->
+            <GroupBox DockPanel.Dock="Bottom" Style="{StaticResource AutomationGroup}" DataContext="{Binding ChatSide}"
+                      Visibility="{Binding ReadOnlyText, Converter={StaticResource PresenceToVisibilityConverter}}"
+                      AutomationProperties.AutomationId="agent-readonly" AutomationProperties.Name="{Binding ReadOnlyText}">
+                <Border Height="48" Padding="24,0" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource App.Brush.Line}" Background="{DynamicResource App.Brush.Sunken}">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Style="{StaticResource MaterialDesignOutlinedButton}" Height="32" Padding="14,0" Margin="12,0,0,0" FontSize="14"
+                                Command="{Binding LeaveAgentCommand}" Click="OnBackToLead"
+                                AutomationProperties.AutomationId="agent-back" AutomationProperties.Name="{Binding BackText}" AutomationProperties.AcceleratorKey="Esc">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{Binding BackText}" />
+                                <TextBlock Style="{StaticResource App.Muted}" FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center" Text="Esc" />
+                            </StackPanel>
+                        </Button>
+                        <TextBlock Style="{StaticResource App.Muted}" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Text="{Binding ReadOnlyText}" ToolTip="{Binding ReadOnlyText}" />
+                    </DockPanel>
+                </Border>
+            </GroupBox>
             <web:BridgedWebView x:Name="ChatPage" DataContext="{Binding ChatSide}" Source="{Binding Source}" Client="{Binding}" Style="{StaticResource App.WebPageUnderDialog}"
                                 AutomationProperties.AutomationId="ChatWebView" />
         </DockPanel>
+        </Grid>
     </Grid>
 </UserControl>

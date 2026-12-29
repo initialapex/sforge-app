@@ -45,11 +45,14 @@ public static class HubReducer
             PermissionRequested or PermissionResolved or RefusedPermissionDismissed or AgentSessionOpened or AgentSessionEnded => ApplyToBoth(state, input),
             ChatEventReceived { Event: WorktreeEntered entered } => EnterWorktree(state, entered),
             ChatEventReceived { Event: TurnCompleted } => EndTurn(state, input),
-            MessageSent or ChatEventReceived or SessionRestored or AgentPauseDismissed => TranscriptReducer.Apply(state, input),
+            MessageSent or ChatEventReceived or SessionRestored or AgentPauseDismissed or AgentStoppedByDeveloper or TranscriptRead => TranscriptReducer.Apply(state, input),
             AgentFailureDismissed or ChatHidden or PendingTaskRemoved or TaskDispatched or MergesChecked or MergeCheckFailed
                 or QuestionDraftSet or QuestionDraftEdited or DenyReasonSet or CancelledQuestionsDismissed => InboxReducer.Apply(state, input),
             DraftInput draft => ApplyDraft(state, draft),
             ChatDeleted deleted => DeleteChat(state, deleted),
+            ListedSessionStopped stopped => (
+                state with { StoppedSessions = new Dictionary<string, DateTimeOffset>(state.StoppedSessions, StringComparer.OrdinalIgnoreCase) { [stopped.SessionId] = stopped.At } },
+                []),
             TerminalSubagentsRead read => SetTerminalSubagents(state, read),
             GroupOpened opened => OpenGroup(state, opened),
             GroupClosed => (state with { Others = HubState.Empty.Others, InGroup = false }, []),

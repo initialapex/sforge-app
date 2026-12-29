@@ -115,7 +115,7 @@ public sealed class CloseQuestionViewTests
             Assert.Empty(h.Closer.Closed);
             AssertInView(view, id, "CloseText", "CloseFiles", "CloseCancel", "CloseDiscard", "CloseOpenFolder");
         },
-        height: 440,
+        height: 310,
         above: 12,
         hasFocus: hasFocus);
 

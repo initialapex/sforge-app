@@ -1,12 +1,12 @@
 # What waits on the detail page: one card
 
-What the agent asks shows once, as one card in the place of the banner (`DetailWaitCard` instead of `DetailBanner`), under
-the title and above the phase bar. The conversation is not needed to answer, and shows the same card. The banner itself: [detail.md](detail.md).
+What the agent asks shows once, as one card (`DetailWaitCard`) between the block with the state sentence ([stage.md](stage.md)) and the tabs.
+The conversation is not needed to answer, and shows the same card. What else can stand there: [detail.md](detail.md).
 
 - What it shows: the prompts of the app's session of this workspace (question, permission), oldest first; then the Open entries
   that can be answered now, as one card. The shown one is never replaced while it waits: `DetailWaitCardMoreText` "另有 N 件"
   counts the rest (other prompts, the Open entries as one, a review stop, the manual cases as one). It is text only.
-- Review stops, manual cases, a failure and an agent in a terminal stay banners, whose button leads to their place.
+- Review stops, manual cases, a failure and an agent in a terminal have no card; `status-go` leads to their place.
 - 概要 shows the whole card. The other tabs show one line (`DetailWaitLineButton`) that opens it in place: the tab stays, 收起
   (`DetailWaitCardCollapseButton`) or Esc makes it a line again and keeps the draft. Changing the tab folds it, and the next
   matter comes as a line there. While an answer counts down the line says so, with 復原.
@@ -15,12 +15,12 @@ the title and above the phase bar. The conversation is not needed to answer, and
   "等你決定：要不要合併到 <base>", "等你決定 N 項：<slugs>". A risky card has the error color and a warning sign, every other one the
   color of 等你.
 - The card is at most half the window high. Its middle scrolls; the title and the foot with the send button stay in sight.
-- Sending leaves a receipt in the banner, or the next matter in the same place.
+- Sending leaves a receipt in the place of the card, or the next matter in the same place.
 
 Focus: a card that arrives never takes it. Opening the line gives it to
 the picked option, else the first; for a PR / MR card to 開啟 PR, for a Merge card to the title, for a permission to 拒絕…. 收起 and Esc
 give it to the line. When the card goes while it has the focus, the next card's title gets it (on another tab the line), else
-the receipt, else the banner's title. A focus elsewhere stays. Enter and Space on a title do nothing. Esc takes one step at a
+the receipt, else the state sentence. A focus elsewhere stays. Enter and Space on a title do nothing. Esc takes one step at a
 time: first it undoes the countdown, then it collapses.
 
 ## Kinds of card
@@ -31,7 +31,7 @@ time: first it undoes the countdown, then it collapses.
   place the countdown takes. Nothing says that checks passed or that it can be merged. A `Merge` card's option 1 carries
   "class A · 兩步": picking it sends nothing and opens the red confirm panel above the foot (`git merge --no-ff <branch>`, 返回,
   確定合併到 <base>); 返回 or Esc puts the focus back on option 1; 確定合併 sends at once, option 2 counts down like any other.
-- Open entries: only when the app has a session that can take answers; without one the banner reads "等你決定 N 項" with 到規格.
+- Open entries: only when the app has a session that can take answers; without one the state sentence reads "有 N 項等你決定" and `status-go` goes to 規格.
   Entries locked by `after:` and sent ones are left out. The picks are the hub's drafts, the same as on 規格. 送出回答 (Ctrl+Enter)
   sends one message with one line per question; comments stay drafts, which `DetailWaitCardHintText` says. A failed send keeps
   the card and the answers (`DetailWaitCardErrorText`, 再送一次). Beside another agent the button asks once: 仍要送出.
@@ -53,7 +53,7 @@ time: first it undoes the countdown, then it collapses.
   the page opens answer at once.
 - Ended without an answer (a question whose answer was begun, a refused permission): whole on 概要 while nothing else waits,
   else one line above the card (`DetailCancelledToggle-<r>`). It is not counted.
-- Receipt (`DetailQuestionAnswered-<r>`, `<r>` is `open` for the Open entries), in the banner until the session's next prompt:
+- Receipt (`DetailQuestionAnswered-<r>`, `<r>` is `open` for the Open entries), above the tabs until the session's next prompt:
   你回答了 with "header → answer" lines, or "app 已替你回答 <header> 卡" plus "HH:mm 看到 PR #n 已合併進 <base>。agent 會自己再確認一次，然後收尾。". When
   the next question already waits it is one line in that card. A withdrawn question or an answered permission leaves none.
 - Auto-answer (`MergeAnswerer`): when the merge check ([waiting.md](waiting.md)) lists the workspace merged while its session
@@ -63,9 +63,9 @@ time: first it undoes the countdown, then it collapses.
 ## An open PR without a card
 
 The app knows the PR from a PR / MR card that its session showed, also after a restart. When no card waits, the agent does not
-work and the branch is not merged, the banner reads 等你 "PR #62 已開好，還沒合併": `DetailOpenPr`, and `DetailMergedButton` 已合併，請 lead 收尾
+work and the branch is not merged, the state sentence reads 需要你 "PR #62 已開好，還沒合併", with `DetailOpenPr` and `DetailMergedButton` 已合併，請 lead 收尾
 (已合併，啟動 lead 收尾 without a running lead). That one sends the lead a message; the app closes nothing itself. The last text of an
-agent that stopped, with its reply box, stays below. While the agent works the banner is 執行中 and keeps `DetailOpenPr`. The
+agent that stopped, with its reply box, stays below. While the agent works the state is 進行中 and `DetailOpenPr` stays. The
 workspace counts as waiting on every list. A phase-pr workspace whose PR the app never saw does not: it is stopped or idle with
 停在 PR 階段，app 還沒看到合併.
 
@@ -87,7 +87,7 @@ workspace counts as waiting on every list. A phase-pr workspace whose PR the app
 | `DetailPermission-<r>`, `DetailPermissionCommand-<r>`, `DetailPermissionReason-<r>`, `DetailPermissionAllow-<r>`, `DetailPermissionDeny-<r>`, `DetailPermissionDenyReason-<r>`, `DetailPermissionDenyCancel-<r>`, `DetailPermissionDenyConfirm-<r>`, `DetailPermissionAllowSession-<r>` | A permission card |
 | `DetailPermissionUnchecked-<r>`, `DetailPermissionAction-<r>`, `DetailPermissionPath-<r>`, `DetailPermissionSummary-<r>`, `DetailPermissionFields-<r>`, `DetailPermissionShowAll-<r>`, `DetailPermissionDescription-<r>` | Its 未檢查 chip, what the call does, 顯示全部, the agent's description |
 | `DetailPermissionHint-<r>`, `DetailPermissionSendError-<r>`, `DetailPermissionClose-<r>` | The line after a press that came too early; a refused answer and 關閉 |
-| `DetailOpenPr`, `DetailMergedButton`, `DetailMergedError` | The banner of an open PR |
+| `DetailOpenPr`, `DetailMergedButton`, `DetailMergedError`, `DetailBannerDetailText` | An open PR: its buttons, what failed, and what the app knows of the merge |
 
 ## Cases
 
@@ -179,7 +179,7 @@ workspace counts as waiting on every list. A phase-pr workspace whose PR the app
 - Steps:
   1. Ask for an edit -> 未檢查 with the change; the file changes only after the allow.
   2. Ask for `git push --force origin develop` -> the reasons in the interface language above guard's; deny -> the remote did not move.
-  3. End the claude process -> the banner and the chat show the exit code and the last output, or that there is none.
+  3. End the claude process -> the content and the chat show the exit code and the last output, or that there is none.
 - Evidence: screenshots, UI tree, events.jsonl.
 
 ## Gotchas
