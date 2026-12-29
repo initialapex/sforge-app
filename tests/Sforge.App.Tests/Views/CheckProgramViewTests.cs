@@ -1,4 +1,6 @@
+using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using Sforge.App.Core.Checks;
 using Sforge.App.Core.Localization;
 using Sforge.App.Tests.Brand;
@@ -76,6 +78,68 @@ public sealed class CheckProgramViewTests
             Assert.Equal("$ run\nno such file", ((TextBox)b["ChecksProgramOutput"]).Text);
         },
         new BenchWork(Id, "verify") { Cases = Cases, Verify = Verified(Cases), RunCommand = "run" });
+
+    [Theory]
+    [InlineData(1280, 800)]
+    [InlineData(1280, 560)]
+    [InlineData(800, 640)]
+    public void Start_ShowsTheWholeLine_AndTheBeginningOfTheCard(double width, double height) => Run(
+        (b, s) =>
+        {
+            s.EndTurn();
+            b.Click("status-go");
+            var window = Window.GetWindow(b["ChecksProgram"])!;
+            (window.Width, window.Height) = (width, height);
+            ViewHost.Drain();
+            b.Click("status-go");
+            AssertShown(b, "box.paste");
+
+            b.Programs.Runs[^1].Now = new ProgramLook(false, false, 1, "error CS1002: ; expected [OrderDesk.csproj]");
+            b.Pass(TimeSpan.FromSeconds(1));
+            Assert.Equal("程式沒有開起來", b.Text("ChecksProgramText"));
+            AssertShown(b, "box.paste");
+        },
+        new BenchWork(Id, "verify") { Cases = Cases, Verify = Verified(Cases), RunCommand = "run" });
+
+    [Theory]
+    [InlineData("run")]
+    [InlineData(null)]
+    public void Start_ShowsTheCardAtTheTop_WhenItIsFarDownOrThereIsNoLine(string? command)
+    {
+        (string Id, string Level)[] cases = [.. Enumerable.Range(1, 12).Select(n => ($"box.m{n}", "manual")), .. Cases];
+        var judged = DetailHarness.Verify([.. cases.Select(c =>
+            c.Id.StartsWith("box.m", StringComparison.Ordinal) && 8 >= int.Parse(c.Id[5..], System.Globalization.CultureInfo.InvariantCulture)
+                ? DetailHarness.Result(c.Id, "PASS", c.Level, "developer") : DetailHarness.NoResult(c.Id, c.Level))]);
+        Run(
+            (b, s) =>
+            {
+                s.EndTurn();
+                b.Click("status-go");
+                var card = b["Check-box.m9"];
+                Assert.True(card.IsKeyboardFocusWithin);
+                Assert.Equal(24, DetailLayout.Bounds(card, PageOf(card)).Top, 1.0);
+            },
+            new BenchWork(Id, "verify") { Cases = cases, Verify = judged, RunCommand = command });
+    }
+
+    private static void AssertShown(AppBench b, string card)
+    {
+        var page = PageOf(b["ChecksProgram"]);
+        var line = DetailLayout.Bounds(b["ChecksProgram"], page);
+        var first = DetailLayout.Bounds(b["Check-" + card], page);
+        Assert.True(line.Top >= 0 && line.Bottom <= page.ViewportHeight, $"The line {line} is not whole in {page.ViewportHeight}.");
+        Assert.True(first.Top + 60 <= page.ViewportHeight, $"The card {first} does not begin in {page.ViewportHeight}.");
+    }
+
+    private static ScrollViewer PageOf(DependencyObject element)
+    {
+        while (element is not ScrollViewer { Name: "Scroller" })
+        {
+            element = VisualTreeHelper.GetParent(element);
+        }
+
+        return (ScrollViewer)element;
+    }
 
     private static (ChecksHarness Checks, CheckProgramViewModel Program, Grid Host) Line(double width, AppLocale locale)
     {

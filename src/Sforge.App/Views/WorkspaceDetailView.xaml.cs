@@ -19,6 +19,9 @@ public partial class WorkspaceDetailView : UserControl
     // Room a jump leaves above its target, so a card's border and a thread's first line show whole.
     private const double TopRoom = 24;
 
+    // The least that a jump shows of a card below the line of the program: its head and its first step.
+    private const double CardStart = 100;
+
     // Room a jump keeps clear at the bottom of the page for the Snackbar, which lies over it.
     private const double SnackbarRoom = 72;
 
@@ -144,7 +147,7 @@ public partial class WorkspaceDetailView : UserControl
 
     private void FocusCheck(string automationId)
     {
-        if (Descendants(ManualChecksArea).OfType<GroupBox>().FirstOrDefault(g => g.IsVisible && AutomationProperties.GetAutomationId(g) == automationId) is not { } target)
+        if (Part(automationId) is not { } target)
         {
             return;
         }
@@ -155,8 +158,11 @@ public partial class WorkspaceDetailView : UserControl
         }
 
         target.Focus();
-        Dispatcher.BeginInvoke(DispatcherPriority.Background, () => ShowTop(target));
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, () => ShowTop(target, line: Part("ChecksProgram")));
     }
+
+    private GroupBox? Part(string automationId) =>
+        Descendants(ManualChecksArea).OfType<GroupBox>().FirstOrDefault(g => g.IsVisible && AutomationProperties.GetAutomationId(g) == automationId);
 
     // 到規格, 下一個要確認, a source link or 也在 待決定 › of the 規格 tab: once the tab is laid out, the element of that
     // AutomationId (a line, a thread, an Open card) scrolls into view and flashes once.
@@ -187,8 +193,8 @@ public partial class WorkspaceDetailView : UserControl
 
     // Scrolls the card's top to TopRoom below the top of the page: always for a jump of the 規格 tab (spec-review-layout),
     // else only when part of the card is out of view or within SnackbarRoom of the bottom. A card taller than the page
-    // shows its top first.
-    private void ShowTop(FrameworkElement card, bool always = false)
+    // shows its top first. The line of the program comes along above the card, unless the card then does not begin in view.
+    private void ShowTop(FrameworkElement card, bool always = false, FrameworkElement? line = null)
     {
         if (!card.IsVisible || !Scroller.IsAncestorOf(card))
         {
@@ -197,7 +203,13 @@ public partial class WorkspaceDetailView : UserControl
 
         Scroller.UpdateLayout();
         var top = card.TransformToAncestor(Scroller).Transform(new Point(0, 0)).Y;
-        if (always || top < TopRoom || top + card.ActualHeight > Scroller.ViewportHeight - SnackbarRoom)
+        var bottom = top + card.ActualHeight;
+        if (line?.TransformToAncestor(Scroller).Transform(new Point(0, 0)).Y is { } lineTop && TopRoom + top - lineTop + CardStart <= Scroller.ViewportHeight)
+        {
+            top = lineTop;
+        }
+
+        if (always || top < TopRoom || bottom > Scroller.ViewportHeight - SnackbarRoom)
         {
             Scroller.ScrollToVerticalOffset(Scroller.VerticalOffset + top - TopRoom);
         }
