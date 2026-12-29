@@ -87,6 +87,9 @@ public sealed record WorkspaceDetail(string WorkspaceId, ReqView? Req, VerifyLis
 
     /// <summary>The recorded manual checks that the lead has not heard of (undelivered-place decision).</summary>
     public CheckHandoff Handoff { get; init; } = CheckHandoff.None;
+
+    /// <summary>The project's command that opens the program to check (setting-name decision); null when it has none.</summary>
+    public string? RunCommand { get; init; }
 }
 
 /// <summary>
@@ -347,6 +350,9 @@ public sealed record DetailsRead(string WorkspaceId, ReqView? Req, VerifyList? V
 
     /// <summary>The handoff read with the details; null keeps the previous one.</summary>
     public CheckHandoff? Handoff { get; init; }
+
+    /// <summary>The run command read with the details; null when the project has none.</summary>
+    public string? RunCommand { get; init; }
 }
 
 /// <summary>

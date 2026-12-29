@@ -155,7 +155,7 @@ public sealed partial class WorkspaceAbandonDialogViewModel : ObservableObject
             TitleText = _localizer.Format("detail.abandon.title", _title);
         }
 
-        AgentNoteText = state is not null && WorkspaceSessions.Find(state, _workspaceId) is { State: AgentSessionState.Running }
+        AgentNoteText = state is not null && WorkspaceSessions.Find(state, _workspaceId) is { IsRunningOrAsleep: true }
             ? _localizer.Get("detail.abandon.agentNote")
             : null;
         TerminalWarningText = state is null || workspace is null ? null : OtherAgentWarning(state, workspace);

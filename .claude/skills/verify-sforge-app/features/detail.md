@@ -221,7 +221,8 @@ in 待決定 (one hub draft) and goes with 送出 review. Its card in 待決定 
 
 | AutomationId | What it is |
 |---|---|
-| `DetailHeader` | The header; what stands between the block and the tab strip has the same id, and scrolls only in a window too small for it |
+| `DetailHeader` | The header at the top of the page |
+| `DetailTopArea` | What stands between the block and the tab strip; it scrolls only in a window too small for it |
 | `DetailTitle`, `DetailRepo`, `DetailId`, `DetailType`, `DetailBranch` | Header texts; the repository in a group only |
 | `DetailShowContent`, `DetailShowChat` | 內容, 對話: the one that shows is filled |
 | `DetailOpenFolder`, `DetailOpenTerminal`, `DetailAbandon` | The header buttons |
@@ -282,8 +283,8 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
 
 ## Cases
 
-### detail.entry / detail.default-tab / detail.header / detail.header-actions / detail.gone / detail.read-states / detail.tab-badges / detail.locale  [auto]
-- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (WorkspaceDetailViewModelTests, WorkspaceGoneTests).
+### detail.entry / detail.default-tab / detail.header / detail.header-actions / detail.gone / detail.read-states / detail.tab-badges / detail.locale / detail.one-header-id  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (WorkspaceDetailViewModelTests, WorkspaceGoneTests, StagePlaceTests).
 
 ### summary.now-card / summary.goal-numbers / summary.progress / spec-tab.content / verify-tab.content  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (SummaryTests, SpecTabTests, VerifyTabTests).
@@ -292,8 +293,8 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
 ### banner.states / progress.short / progress.pulse / theme.running-color  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (BannerTests, SummaryTests, RunningColorTests).
 
-### last-line.extract / last-line.banner / last-line.open-chat  [auto]
-- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (LastLineTests).
+### last-line.extract / last-line.banner / last-line.open-chat / detail.last-line-opens  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (LastLineTests, BannerTests, DetailAgentCardsTests, VisitingChatDetailTests).
 
 ### detail-progress.one-line / detail-progress.exceptions / detail-progress.stall / detail-progress.checks-count  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (DetailProgressTests).
@@ -383,6 +384,12 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
   until a task-notification with its tool-use id, read every 5 s and after each list (TerminalSubagentSource); one
   whose `<id>\subagents\agent-<agentId>.jsonl` has not changed for 15 minutes no longer counts. Every screen counts
   them as 執行中 (list row, the close-app count); the message box stays as when idle (no 停止).
+
+### subagent.first-read-memory  [auto] / subagent.first-read-real  [agent]
+- Evidence: `dotnet test -c Release --filter "AC=subagent.first-read-memory"` (ClaudeSubagentsTests).
+- first-read-real: a throwaway console project that references Sforge.App.Core calls `ClaudeSubagents.Running(<session id>)`
+  once per process, between two `GC.GetTotalAllocatedBytes(true)` -> at most 25 MB for a transcript of 43 MB. The buffer
+  grows to the longest line, so that line sets the number.
 
 ### background-wait.subagent-waits / .subagent-stopped / .old-claude / .lead-waits / .lead-command-row / .resumed-agent / .all-screens / .no-stop-notice  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (BackgroundWaitTests, BackgroundWaitScreensTests;

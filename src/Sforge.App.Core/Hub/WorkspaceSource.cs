@@ -20,15 +20,17 @@ public interface IWorkspaceSource
 /// Runs <c>sforge list</c> on open, 300 ms after the last file event of a burst, every 60 s, after the app ended a
 /// workspace, and on request; runs never overlap, and triggers during a run queue one more run. While a terminal's agent
 /// works or waits it also lists quietly 10 s after the last run (relist-interval): an interrupt or a kill writes no
-/// file. The hub and the details hear of a quiet run only when it brings something new.
+/// file. While the app is not in front and no agent waits it does so after 30 s, and at once when the app comes to the
+/// front (background-interval). The hub and the details hear of a quiet run only when it brings something new.
 /// </summary>
 public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
 {
     public static readonly TimeSpan Debounce = TimeSpan.FromMilliseconds(300);
     public static readonly TimeSpan SafetyInterval = TimeSpan.FromSeconds(60);
     public static readonly TimeSpan ActiveInterval = TimeSpan.FromSeconds(10);
+    public static readonly TimeSpan BackgroundInterval = TimeSpan.FromSeconds(30);
 
-    // sforge list takes about 0.3 s; the limit only stops a hung exe.
+    // sforge list takes about 0.7 s; the limit only stops a hung exe.
     private static readonly TimeSpan ListTimeout = TimeSpan.FromSeconds(30);
 
     private readonly ForgeHub _hub;
@@ -39,6 +41,7 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
     private readonly ITimer _safety;
     private readonly ITimer _active;
     private readonly WorkspaceDetailSource? _details;
+    private readonly IAppForeground? _foreground;
     private readonly object _lock = new();
 
     // The triggers since the current run started: the next run completes them all.
@@ -48,11 +51,18 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
     private bool _running;
     private bool _disposed;
 
-    // True while the last list that succeeded has a terminal's agent at work; used by the run loop only.
-    private bool _relist;
+    // What the terminals' agents do in the last list that succeeded: Waiting when any waits. The run loop writes it.
+    private volatile AgentActivity _terminals = AgentActivity.Idle;
 
     /// <param name="details">The detail source this source hands the exe and every list to; null reads no details.</param>
-    public WorkspaceSource(ForgeHub hub, IProcessRunner runner, IRepositoryWatcher watcher, TimeProvider time, WorkspaceDetailSource? details = null)
+    /// <param name="foreground">Whether the app is in front; null counts as always in front.</param>
+    public WorkspaceSource(
+        ForgeHub hub,
+        IProcessRunner runner,
+        IRepositoryWatcher watcher,
+        TimeProvider time,
+        WorkspaceDetailSource? details = null,
+        IAppForeground? foreground = null)
     {
         ArgumentNullException.ThrowIfNull(watcher);
         ArgumentNullException.ThrowIfNull(time);
@@ -61,11 +71,16 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
         _watcher = watcher;
         _time = time;
         _details = details;
+        _foreground = foreground;
         _debounce = time.CreateTimer(OnTimer, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         _safety = time.CreateTimer(OnTimer, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         _active = time.CreateTimer(OnActiveTimer, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         watcher.Changed += OnFileEvent;
         hub.Changed += OnHubChanged;
+        if (foreground is not null)
+        {
+            foreground.Changed += OnForegroundChanged;
+        }
     }
 
     public Task OpenAsync(string repository, string exePath, CancellationToken cancellationToken = default)
@@ -105,6 +120,11 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
             _disposed = true;
             waiting = _waiting;
             _waiting = [];
+        }
+
+        if (_foreground is not null)
+        {
+            _foreground.Changed -= OnForegroundChanged;
         }
 
         _hub.Changed -= OnHubChanged;
@@ -179,11 +199,11 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
                 {
                     _running = false;
 
-                    // The 10 s wait starts when the last run has ended: a tick during the runs found _running set and was
+                    // The wait starts when the last run has ended: a tick during the runs found _running set and was
                     // dropped. Armed under the lock, so a later loop's end cannot be overtaken by this one's.
                     if (!_disposed)
                     {
-                        _active.Change(_relist ? ActiveInterval : Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+                        _active.Change(QuietInterval(), Timeout.InfiniteTimeSpan);
                     }
                 }
                 else
@@ -257,7 +277,7 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
         // A run that failed says nothing about the agents: what the last list said still holds. The end of the loop arms
         // the quiet timer by it.
         var listed = result as WorkspacesListed;
-        _relist = listed?.Workspaces.Any(IsTerminalActive) ?? _relist;
+        _terminals = listed is null ? _terminals : TerminalsOf(listed.Workspaces);
 
         // The 60 s list reports a failure that lasts.
         if (quiet && (listed is null || (_hub.State.Error is null && listed.Workspaces.SequenceEqual(_hub.State.Workspaces))))
@@ -286,9 +306,23 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
     }
 
     // Only a list that names its sessions is worth asking again: without them an interrupt does not show in it.
-    private bool IsTerminalActive(WorkspaceInfo workspace) =>
-        workspace.Sessions is not null
-        && WorkspaceSessions.TerminalAgentOf(_hub.State, workspace) is { Activity: not AgentActivity.Idle };
+    private AgentActivity TerminalsOf(IReadOnlyList<WorkspaceInfo> workspaces)
+    {
+        var state = _hub.State;
+        var activities = workspaces.Where(w => w.Sessions is not null).Select(w => WorkspaceSessions.TerminalAgentOf(state, w)?.Activity).ToList();
+        return activities.Contains(AgentActivity.Waiting) ? AgentActivity.Waiting
+            : activities.Contains(AgentActivity.Running) ? AgentActivity.Running
+            : AgentActivity.Idle;
+    }
+
+    // No hook tells that a permission was given: only a list does, and until then the agent's next prompt looks like the
+    // same one and gets no notice. So an agent that waits keeps the short interval in the background too.
+    private TimeSpan QuietInterval() => _terminals switch
+    {
+        AgentActivity.Idle => Timeout.InfiniteTimeSpan,
+        AgentActivity.Running when _foreground is { IsForeground: false } => BackgroundInterval,
+        _ => ActiveInterval,
+    };
 
     private bool IsCurrent(string repository)
     {
@@ -309,6 +343,18 @@ public sealed class WorkspaceSource : IWorkspaceSource, IDisposable
     }
 
     private void OnTimer(object? state) => _ = Trigger();
+
+    // The developer looks again: what the longer interval left behind is read now. A run that is on arms the timer itself.
+    private void OnForegroundChanged(object? sender, EventArgs e)
+    {
+        lock (_lock)
+        {
+            if (!_disposed && !_running && _foreground!.IsForeground && _terminals != AgentActivity.Idle)
+            {
+                _active.Change(TimeSpan.Zero, Timeout.InfiniteTimeSpan);
+            }
+        }
+    }
 
     // Dropped while a run is on: the end of its loop arms the timer again.
     private void OnActiveTimer(object? state)

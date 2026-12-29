@@ -6,6 +6,8 @@ finished workspace keeps the read-only rows of [detail.md](detail.md). Cases are
 before that the cards read 驗證階段才檢查. They wait for the developer only while no lead or agent of the workspace works, the terminal's
 included; a background command alone does not hold them back, since it may be the program to look at.
 
+A project with a run command has a line about the program above the cards: [open-program.md](open-program.md).
+
 - Card: result chip, `CheckCommit-<id>` (the version checked, HEAD when the card first came into sight), given, steps
   (做什麼 / 應該看到什麼, stacked below a card width), then the folded `CheckEvidenceToggle-<id>` or `CheckEvidenceEmpty-<id>`.
   An agent's INCONCLUSIVE is what it saw (`CheckObservation-<id>`), no verdict; its FAIL shows without buttons.
@@ -34,7 +36,7 @@ manual cases, `verify record <case> INCONCLUSIVE --by verifier --note "..."`, an
 
 | AutomationId | What it is |
 |---|---|
-| `Check-<id>` | The card; it takes the focus from `status-go` 前往驗收 |
+| `Check-<id>` | The card; it takes the focus from `status-go` 前往驗收 or 開始驗收 |
 | `CheckEvidenceFile-<id>-<n>`, `CheckEvidenceOpen-<id>` | An evidence file (n from 1), its folder; both open with the default program |
 | `CheckPass-<id>`, `CheckFail-<id>`, `CheckRetry-<id>`, `CheckErrorClose-<id>` | 通過, 不通過…, 重試, 關閉 |
 | `ChecksHandoffText` | What the lead knows |

@@ -20,7 +20,7 @@ public interface IWorkspaceDetailSource
 /// Runs <c>sforge req show</c> and <c>sforge verify list</c> in a workspace's worktree when the workspace is new, its list
 /// row changed, a file of its <c>.sforge</c> folder that <see cref="IRepositoryWatcher"/> reports changed, or a screen asks; re-runs <c>verify list</c> on every
 /// list for workspaces in phase verify, integrate, or pr. Every read also reads the review stops and their answers
-/// (stop-data-flow decision), and the handoff of the manual checks (handoff-state decision). At most <see cref="MaxProcesses"/> processes run at once,
+/// (stop-data-flow decision), the handoff of the manual checks (handoff-state decision) and the project's run command. At most <see cref="MaxProcesses"/> processes run at once,
 /// reads of one workspace never overlap, and triggers during a read queue one more.
 /// </summary>
 public sealed class WorkspaceDetailSource : IWorkspaceDetailSource, IDisposable
@@ -271,7 +271,7 @@ public sealed class WorkspaceDetailSource : IWorkspaceDetailSource, IDisposable
                 return;
             }
 
-            var result = await ReadAsync(id, path, exePath, kind).ConfigureAwait(false);
+            var result = await ReadAsync(id, path, repository, exePath, kind).ConfigureAwait(false);
             if (IsCurrent(generation))
             {
                 _hub.Apply(result with { Repository = repository });
@@ -282,7 +282,7 @@ public sealed class WorkspaceDetailSource : IWorkspaceDetailSource, IDisposable
     }
 
     // One read: req show (Full only), then verify list, each in a process slot. Never throws.
-    private async Task<SourceInput> ReadAsync(string id, string path, string exePath, ReadKind kind)
+    private async Task<SourceInput> ReadAsync(string id, string path, string? repository, string exePath, ReadKind kind)
     {
         try
         {
@@ -306,6 +306,7 @@ public sealed class WorkspaceDetailSource : IWorkspaceDetailSource, IDisposable
                     Stops = _stops.ReadStops(path),
                     StopAnswers = _stops.ReadAnswers(path),
                     Handoff = _handoffs.Read(path),
+                    RunCommand = RunCommand.Read(path, repository),
                 }
                 : new DetailsFailed(id, verify.Message, _time.GetUtcNow());
         }

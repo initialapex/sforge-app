@@ -2,7 +2,8 @@
 
 Every session the app starts runs claude with `--permission-mode <mode>` (manual, acceptEdits or auto). The mode is
 the default in `<data folder>\settings.json` (`permissionMode`, beside `locale`): auto until the developer picks
-another, then the last pick. New chats, workspace leads, resumed and restarted sessions all start in it.
+another, then the last pick. New chats, workspace leads, resumed and restarted sessions all start in it, except one that
+goes on after an idle stop: it keeps its own mode and its session rules ([idle-stop.md](idle-stop.md)).
 
 The message box of every conversation ([message-box.md](message-box.md)) shows the mode (`chat-mode`, "權限 自動 ▼") and opens a menu upward
 (`chat-mode-menu`, items `chat-mode-manual`, `chat-mode-acceptEdits`, `chat-mode-auto`). A pick saves the default;
@@ -10,7 +11,7 @@ when the session's claude runs it is switched at once with the stream-json `cont
 `set_permission_mode` (`IConversations.SetPermissionModeAsync`), the button reads "切換到<mode>…" and opens no menu
 until claude answers, and the stream gets the line `chat-mode-line` "權限模式改為「<mode>」". An error answer, no
 answer in 10 s, or a claude that ended shows `chat-mode-error` with `chat-mode-retry`; the button keeps
-the actual mode and the default stays the pick. Without a running claude a pick only saves the default.
+the actual mode and the default stays the pick. Without a running claude a pick only saves the default; after an idle stop it is also the mode of the next message.
 
 Every session also gets `--settings <data folder>\sessions\<id>\settings.json`, a PreToolUse `Bash|PowerShell` hook
 that runs `/usr/bin/timeout 10 "<the session's sforge.exe>" hook claude pre-tool-use || exit 2` (`ClaudeSession.WriteGuardSettingsAsync`). In

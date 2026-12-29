@@ -111,6 +111,17 @@ public sealed record SubagentEnded(Guid SessionId, string ToolUseId, string Stat
 public sealed record PermissionModeChanged(Guid SessionId, PermissionMode Mode) : ChatEvent(SessionId);
 
 /// <summary>
+/// An agent of the session planned a wakeup (ScheduleWakeup, CronCreate), which claude keeps in its process
+/// (track-scheduled-wakeups decision). <paramref name="Id"/> is the cron job's id, null for the session's one
+/// ScheduleWakeup; <paramref name="At"/> is when it fires next; one that <paramref name="Repeats"/> stays until it is
+/// cancelled.
+/// </summary>
+public sealed record WakeupScheduled(Guid SessionId, string? Id, DateTimeOffset At, bool Repeats) : ChatEvent(SessionId);
+
+/// <summary>An agent of the session cancelled the wakeup <paramref name="Id"/> (null: its ScheduleWakeup).</summary>
+public sealed record WakeupCancelled(Guid SessionId, string? Id) : ChatEvent(SessionId);
+
+/// <summary>
 /// The claude process ended: <paramref name="Stopped"/> when the app stopped it, otherwise on its own with
 /// <paramref name="ExitCode"/> and the last lines of its stderr.
 /// </summary>

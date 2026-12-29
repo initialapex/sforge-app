@@ -1,4 +1,6 @@
+using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Media.Media3D;
 
 namespace Sforge.App.Views.Stage;
@@ -24,7 +26,6 @@ internal sealed class BlockParts
     private static readonly Dictionary<(BlockRole, bool), BlockParts> All = [];
 
     private readonly bool _isGray;
-    private readonly Dictionary<(string, double), Material> _materials = [];
 
     private BlockParts(BlockRole role, bool isGray)
     {
@@ -198,73 +199,72 @@ internal sealed class BlockParts
     }
 
     private static T Frozen<T>(T model)
-        where T : System.Windows.Freezable
+        where T : Freezable
     {
         model.Freeze();
         return model;
     }
 
-    // The sides of one shade are one mesh, which is one thing to draw.
-    private Model3DGroup Part(Action<Dictionary<Material, MeshGeometry3D>> fill)
+    // A part is one mesh, which is one thing to draw: each corner takes its color from a palette image, one pixel per color.
+    // Only the outside is drawn, so the corners of a side go around it the same way, seen from outside.
+    private static GeometryModel3D Part(Action<List<(Color Color, Point3D[] Corners)>> fill)
     {
-        Dictionary<Material, MeshGeometry3D> meshes = [];
-        fill(meshes);
-        return Frozen(new Model3DGroup { Children = [.. meshes.Select(m => new GeometryModel3D(m.Value, m.Key) { BackMaterial = m.Key })] });
+        List<(Color Color, Point3D[] Corners)> sides = [];
+        fill(sides);
+        List<Color> palette = [.. sides.Select(s => s.Color).Distinct()];
+        MeshGeometry3D mesh = new();
+        foreach (var (color, corners) in sides)
+        {
+            var at = mesh.Positions.Count;
+            Point pixel = new((palette.IndexOf(color) + .5) / palette.Count, .5);
+            foreach (var corner in corners)
+            {
+                mesh.Positions.Add(corner);
+                mesh.TextureCoordinates.Add(pixel);
+            }
+
+            foreach (var index in (int[])[0, 1, 2, 0, 2, 3])
+            {
+                mesh.TriangleIndices.Add(at + index);
+            }
+        }
+
+        byte[] pixels = [.. palette.SelectMany(c => (byte[])[c.B, c.G, c.R, c.A])];
+        var image = BitmapSource.Create(palette.Count, 1, 96, 96, PixelFormats.Bgra32, null, pixels, pixels.Length);
+        ImageBrush brush = new(image) { ViewportUnits = BrushMappingMode.Absolute, Viewport = new(0, 0, 1, 1), Stretch = Stretch.Fill };
+        return Frozen(new GeometryModel3D(mesh, new DiffuseMaterial(brush)));
     }
 
-    private void Box(Dictionary<Material, MeshGeometry3D> part, double width, double height, double depth, double x, double top, double z, string color)
+    private void Box(List<(Color Color, Point3D[] Corners)> part, double width, double height, double depth, double x, double top, double z, string color)
     {
         var (left, right, bottom, front, back) = (x - (width / 2), x + (width / 2), top + height, z + (depth / 2), z - (depth / 2));
         Side(part, color, 1, new(left, top, front), new(right, top, front), new(right, bottom, front), new(left, bottom, front));
-        Side(part, color, .8, new(left, top, back), new(right, top, back), new(right, bottom, back), new(left, bottom, back));
+        Side(part, color, .8, new(right, top, back), new(left, top, back), new(left, bottom, back), new(right, bottom, back));
         Side(part, color, .72, new(left, top, back), new(left, top, front), new(left, bottom, front), new(left, bottom, back));
-        Side(part, color, .86, new(right, top, back), new(right, top, front), new(right, bottom, front), new(right, bottom, back));
+        Side(part, color, .86, new(right, top, front), new(right, top, back), new(right, bottom, back), new(right, bottom, front));
         Side(part, color, 1.13, new(left, top, back), new(right, top, back), new(right, top, front), new(left, top, front));
-        Side(part, color, .6, new(left, bottom, back), new(right, bottom, back), new(right, bottom, front), new(left, bottom, front));
+        Side(part, color, .6, new(right, bottom, back), new(left, bottom, back), new(left, bottom, front), new(right, bottom, front));
     }
 
     // A flat mark just before the front of a box.
-    private void Spot(Dictionary<Material, MeshGeometry3D> part, double width, double height, double x, double top, double front, string color, double shade = 1)
+    private void Spot(List<(Color Color, Point3D[] Corners)> part, double width, double height, double x, double top, double front, string color, double shade = 1)
     {
         var (left, right, z) = (x - (width / 2), x + (width / 2), front + .06);
         Side(part, color, shade, new(left, top, z), new(right, top, z), new(right, top + height, z), new(left, top + height, z));
     }
 
     // The same on the face, from its upper left corner.
-    private void Face(Dictionary<Material, MeshGeometry3D> part, double x, double y, double width, double height, string color, double front = 5) =>
+    private void Face(List<(Color Color, Point3D[] Corners)> part, double x, double y, double width, double height, string color, double front = 5) =>
         Spot(part, width, height, x - 5 + (width / 2), y - 9, front, color);
 
-    private void Side(Dictionary<Material, MeshGeometry3D> part, string color, double shade, params Point3D[] corners)
+    private void Side(List<(Color Color, Point3D[] Corners)> part, string color, double shade, params Point3D[] corners) =>
+        part.Add((Shade(color, shade), corners));
+
+    private Color Shade(string color, double shade)
     {
-        var material = MaterialOf(color, shade);
-        if (!part.TryGetValue(material, out var mesh))
-        {
-            part[material] = mesh = new MeshGeometry3D();
-        }
-
-        var at = mesh.Positions.Count;
-        foreach (var corner in corners)
-        {
-            mesh.Positions.Add(corner);
-        }
-
-        foreach (var index in (int[])[0, 1, 2, 0, 2, 3])
-        {
-            mesh.TriangleIndices.Add(at + index);
-        }
-    }
-
-    private Material MaterialOf(string color, double shade)
-    {
-        if (!_materials.TryGetValue((color, shade), out var material))
-        {
-            var full = (Color)ColorConverter.ConvertFromString(color);
-            var gray = (.299 * full.R) + (.587 * full.G) + (.114 * full.B);
-            byte Shaded(byte part) => (byte)Math.Min(255, Math.Round((_isGray ? part + ((gray - part) * .85) : part) * shade));
-            material = Frozen(new DiffuseMaterial(new SolidColorBrush(Color.FromRgb(Shaded(full.R), Shaded(full.G), Shaded(full.B)))));
-            _materials[(color, shade)] = material;
-        }
-
-        return material;
+        var full = (Color)ColorConverter.ConvertFromString(color);
+        var gray = (.299 * full.R) + (.587 * full.G) + (.114 * full.B);
+        byte Shaded(byte part) => (byte)Math.Min(255, Math.Round((_isGray ? part + ((gray - part) * .85) : part) * shade));
+        return Color.FromRgb(Shaded(full.R), Shaded(full.G), Shaded(full.B));
     }
 }

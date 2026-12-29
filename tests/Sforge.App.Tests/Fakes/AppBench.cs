@@ -51,6 +51,9 @@ public sealed record BenchWork(string Id, string Phase = "implement")
 
     /// <summary>What sforge verify list says about them; null before anything was verified.</summary>
     public VerifyList? Verify { get; init; }
+
+    /// <summary>The run command of the project; null for none.</summary>
+    public string? RunCommand { get; init; }
 }
 
 /// <summary>
@@ -151,6 +154,9 @@ public sealed class AppBench : IDisposable
     /// <summary>What <c>claude stop</c> does.</summary>
     public FakeRoleStopper Roles { get; } = new();
 
+    /// <summary>What was started with a run command.</summary>
+    public FakeProgramLauncher Programs { get; } = new();
+
     /// <summary>Windows' animation effects.</summary>
     public FakeMotionPreference Motion { get; } = new() { AnimationsEnabled = SystemParameters.ClientAreaAnimation };
 
@@ -219,14 +225,14 @@ public sealed class AppBench : IDisposable
             new ReqView("req.md", new Dictionary<string, string> { ["base"] = "develop" }, GoalOf(repository, w.Id), [], [.. w.Cases.Select(c => new CaseView(c.Id, c.Level, null, null, [], null, new Dictionary<string, string>()))], [], new ProgressView([], null, 0, 0)),
             w.Verify,
             Now,
-            null)).ToList();
+            null) { RunCommand = w.RunCommand }).ToList();
         string[] merged = [.. works.Where(w => w.IsMerged).Select(w => w.Id)];
         if (RepositoryPaths.Same(repository, Hub.State.RepositoryPath))
         {
             Hub.Apply(new WorkspacesListed(list, Time.GetUtcNow()));
             foreach (var detail in details)
             {
-                Hub.Apply(new DetailsRead(detail.WorkspaceId, detail.Req, detail.Verify, Now));
+                Hub.Apply(new DetailsRead(detail.WorkspaceId, detail.Req, detail.Verify, Now) { RunCommand = detail.RunCommand });
             }
 
             Hub.Apply(new MergesChecked(merged, Now));
@@ -580,6 +586,7 @@ public sealed class AppBench : IDisposable
     {
         get
         {
+            FocusKeeper.GiveBack();
             for (var e = Keyboard.FocusedElement as DependencyObject; e is not null; e = ParentOf(e))
             {
                 if (AutomationProperties.GetAutomationId(e) is { Length: > 0 } id)
@@ -598,6 +605,7 @@ public sealed class AppBench : IDisposable
     /// </summary>
     public void Shortcut(Key key, ModifierKeys modifiers = ModifierKeys.None)
     {
+        FocusKeeper.GiveBack();
         var focused = Keyboard.FocusedElement as DependencyObject;
         for (var e = focused is not null && Window.GetWindow(focused) == _window ? focused : _window; e is not null; e = ParentOf(e))
         {
@@ -786,6 +794,7 @@ public sealed class AppBench : IDisposable
         Put<ITrayNotices>(new FakeTrayNotices());
         Put<IWindowsNotices>(Windows);
         Put<IWindowForeground>(new FakeForeground());
+        Put<IProgramLauncher>(Programs);
         services.Replace(ServiceDescriptor.Singleton(_ => new AgentSessions(
             Hub,
             spec =>

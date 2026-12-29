@@ -89,7 +89,7 @@ public sealed partial class SketchTabViewModel : ObservableObject
         _focusText = localizer.Get("sketch.focus");
     }
 
-    /// <summary>The view moves the keyboard focus to the element of this AutomationId (看 mockup focuses MockupAccept).</summary>
+    /// <summary>The view moves the keyboard focus to the element of this AutomationId (前往審查 focuses MockupAccept).</summary>
     public event EventHandler<string>? FocusRequested;
 
     /// <summary>The developer answered a mockup stop (accepted, or sent a sketch on it): the page reads the answers again.</summary>
@@ -224,7 +224,7 @@ public sealed partial class SketchTabViewModel : ObservableObject
         NewSketchCommand.NotifyCanExecuteChanged();
     }
 
-    /// <summary>看 mockup of the banner: the waiting version, with the focus on 接受.</summary>
+    /// <summary>The waiting version, with the focus on 接受.</summary>
     internal void ShowWaiting()
     {
         if (Mockups.LastOrDefault(m => m.IsWaiting) is { } waiting)

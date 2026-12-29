@@ -14,6 +14,7 @@ public sealed class BannerQuestionTests
 
     [Fact]
     [Trait("AC", "banner.question-no-open-count")]
+    [Trait("AC", "stage.says-what-waits")]
     public void TheOpenCount_IsAwayFromTheQuestionUntilTheTurnEnds()
     {
         var h = new DetailHarness();
@@ -21,16 +22,19 @@ public sealed class BannerQuestionTests
         h.Read("w1", Req(open: [Open("a"), Open("b")]), Verify());
         var page = h.Create(chat: new FakeChatPanel());
         page.Open("w1");
+        var stage = h.Stage(page);
         h.Hub.Apply(new AgentSessionOpened(S, "w1", "w1-lead", Now));
         h.Hub.Apply(new MessageSent(S, "go", Now));
 
         h.Hub.Apply(new PermissionRequested(ChatPanelAskTests.Question(S, "q"), Now));
-        Assert.Equal("agent 等你回答 2 個問題：顏色、水果", page.Banner!.Text);
+        Assert.Equal(("需要你", "lead 問了 2 題", "前往回答"), stage.Says);
+        Assert.Equal("agent 等你回答 2 個問題：顏色、水果", h.Row().ReasonText);
 
         h.Hub.Apply(new PermissionResolved("q", Now) { Answer = PermissionAnswer.Answered(ChatPanelAskTests.BothAnswers()) });
         Assert.Equal(BannerState.Running, page.Banner!.State);
 
         h.Hub.Apply(new ChatEventReceived(new TurnCompleted(S, "success", false, "ok", 0.1m, 0.1m), Now));
-        Assert.Equal((BannerState.Waiting, "等你決定 2 項"), (page.Banner!.State, page.Banner.Text));
+        Assert.Equal(BannerState.Waiting, page.Banner!.State);
+        Assert.Equal(("需要你", "有 2 項等你決定", "前往回答"), stage.Says);
     }
 }

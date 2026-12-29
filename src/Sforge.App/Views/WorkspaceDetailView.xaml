@@ -408,7 +408,7 @@
              header scrolls, and the tab strip stays. -->
         <Border DockPanel.Dock="Top" Margin="0,0,0,80" BorderBrush="{DynamicResource App.Brush.Line}" BorderThickness="0,0,0,1">
             <views:HeaderPanel x:Name="Head" RoomBelow="80" SizeChanged="OnHeaderSizeChanged">
-            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" AutomationProperties.AutomationId="DetailHeader">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" AutomationProperties.AutomationId="DetailTopArea">
             <ScrollViewer.Resources>
                 <Style TargetType="ScrollBar" BasedOn="{StaticResource App.ThinScrollBar}" />
             </ScrollViewer.Resources>
@@ -1483,6 +1483,7 @@
                         </views:VisualItemsControl>
                         <StackPanel x:Name="ManualChecksArea" views:WaitingCards.IsHere="True" Background="Transparent"
                                     Visibility="{Binding ManualChecks, Converter={StaticResource PresenceToVisibilityConverter}}">
+                            <ContentControl Content="{Binding ManualChecks.Program}" ContentTemplate="{StaticResource CheckProgram}" Focusable="False" />
                             <views:VisualItemsControl ItemsSource="{Binding ManualChecks.Cards}" IsTabStop="False" ItemTemplate="{StaticResource ManualCheckCard}" />
                             <ContentControl Content="{Binding ManualChecks}" ContentTemplate="{StaticResource ManualChecksHandoff}" Focusable="False" />
                         </StackPanel>

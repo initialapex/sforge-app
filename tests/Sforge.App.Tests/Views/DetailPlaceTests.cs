@@ -140,14 +140,14 @@ public sealed class DetailPlaceTests
         view[Decisions[0]].Focus();
         ScrollTo(view, offset);
         var before = Tops(view, Decisions);
-        var header = view["DetailHeader"].ActualHeight;
+        var header = view["DetailTopArea"].ActualHeight;
 
         Grow(b);
-        Assert.True(view["DetailHeader"].ActualHeight > header + 10, "The header does not grow.");
+        Assert.True(view["DetailTopArea"].ActualHeight > header + 10, "The header does not grow.");
         AssertSame(before, Tops(view, Decisions));
 
         Shrink(b);
-        Assert.Equal(header, view["DetailHeader"].ActualHeight);
+        Assert.Equal(header, view["DetailTopArea"].ActualHeight);
         AssertSame(before, Tops(view, Decisions));
     });
 
@@ -179,14 +179,14 @@ public sealed class DetailPlaceTests
         // Its last line shows while it works, once it has said something.
         b.Chat(new AssistantText(S, "one"));
         ViewHost.Drain();
-        var header = view["DetailHeader"].ActualHeight;
+        var header = view["DetailTopArea"].ActualHeight;
         Stop(b);
-        Assert.True(view["DetailHeader"].ActualHeight > header + 10, "The banner does not grow.");
+        Assert.True(view["DetailTopArea"].ActualHeight > header + 10, "The banner does not grow.");
         AssertStart(view);
 
         b.Say("go on");
         ViewHost.Drain();
-        Assert.Equal(header, view["DetailHeader"].ActualHeight);
+        Assert.Equal(header, view["DetailTopArea"].ActualHeight);
         AssertStart(view);
 
         Stop(b);
@@ -212,7 +212,7 @@ public sealed class DetailPlaceTests
         b.Page.SelectedTab = tab;
         ViewHost.Drain();
         AssertStart(view);
-        var header = view["DetailHeader"].ActualHeight;
+        var header = view["DetailTopArea"].ActualHeight;
 
         switch (end)
         {
@@ -231,7 +231,7 @@ public sealed class DetailPlaceTests
         }
 
         ViewHost.Drain();
-        Assert.True(Math.Abs(view["DetailHeader"].ActualHeight - header) > 10, "The header does not change.");
+        Assert.True(Math.Abs(view["DetailTopArea"].ActualHeight - header) > 10, "The header does not change.");
         AssertStart(view);
     });
 
@@ -294,10 +294,10 @@ public sealed class DetailPlaceTests
         view[id].Focus();
         ViewHost.Drain();
         var before = Tops(view, [id]);
-        var header = view["DetailHeader"].ActualHeight;
+        var header = view["DetailTopArea"].ActualHeight;
         change();
         ViewHost.Drain();
-        Assert.True(Math.Abs(view["DetailHeader"].ActualHeight - header) > 10, "The header does not change.");
+        Assert.True(Math.Abs(view["DetailTopArea"].ActualHeight - header) > 10, "The header does not change.");
         AssertSame(before, Tops(view, [id]));
     }
 
@@ -333,10 +333,10 @@ public sealed class DetailPlaceTests
     [Fact]
     public void ThePage_ShowsItsStart_FromTheFirstCardToItsAnswer() => WithPage(300, 754, (b, view) =>
     {
-        var header = view["DetailHeader"].ActualHeight;
+        var header = view["DetailTopArea"].ActualHeight;
         b.Ask("q", Long);
         ViewHost.Drain();
-        Assert.True(view["DetailHeader"].ActualHeight > header + 10, "The card takes no room.");
+        Assert.True(view["DetailTopArea"].ActualHeight > header + 10, "The card takes no room.");
         AssertStart(view);
 
         b.Card.Cards[0].Options[1].IsSelected = true;
@@ -356,10 +356,10 @@ public sealed class DetailPlaceTests
     {
         b.Ask("q", Long);
         ViewHost.Drain();
-        var header = view["DetailHeader"].ActualHeight;
+        var header = view["DetailTopArea"].ActualHeight;
         (view.View.Width, view.View.Height) = (width, height);
         ViewHost.Drain();
-        Assert.True(width == 300 || Math.Abs(view["DetailHeader"].ActualHeight - header) > 10, "The header does not change.");
+        Assert.True(width == 300 || Math.Abs(view["DetailTopArea"].ActualHeight - header) > 10, "The header does not change.");
         Assert.Equal(0, Scroller(view).VerticalOffset);
         (view.View.Width, view.View.Height) = (420, 754);
         ViewHost.Drain();
@@ -371,7 +371,7 @@ public sealed class DetailPlaceTests
     {
         b.Ask("q", Long);
         ViewHost.Drain();
-        var header = view["DetailHeader"].ActualHeight;
+        var header = view["DetailTopArea"].ActualHeight;
         foreach (var id in new[] { "w2", "w1" })
         {
             b.Page.Open(id);
@@ -380,7 +380,7 @@ public sealed class DetailPlaceTests
             Assert.Equal(new Thickness(24, 18, 24, 80), Content(view).Margin);
         }
 
-        Assert.Equal(header, view["DetailHeader"].ActualHeight);
+        Assert.Equal(header, view["DetailTopArea"].ActualHeight);
     });
 
     // The details of a workspace come after the page has opened.
@@ -390,12 +390,12 @@ public sealed class DetailPlaceTests
         b.H.List(DetailHarness.Ws("w1"), DetailHarness.Ws("w2"), DetailHarness.Ws("w3"));
         b.Page.Open("w3");
         ViewHost.Drain();
-        var header = view["DetailHeader"].ActualHeight;
+        var header = view["DetailTopArea"].ActualHeight;
 
         b.H.Read("w3", DetailHarness.Req(open: Open), DetailHarness.Verify());
         ViewHost.Drain();
 
-        Assert.True(Math.Abs(view["DetailHeader"].ActualHeight - header) > 10, "The header does not change.");
+        Assert.True(Math.Abs(view["DetailTopArea"].ActualHeight - header) > 10, "The header does not change.");
         Assert.Equal(0, Scroller(view).VerticalOffset);
     });
 

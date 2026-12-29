@@ -39,7 +39,7 @@ public interface IInteractiveProcessStarter
     IInteractiveProcess Start(InteractiveProcessRequest request);
 }
 
-/// <summary>Starts programs with <see cref="System.Diagnostics.Process"/>, without a window.</summary>
+/// <summary>Starts programs with <see cref="System.Diagnostics.Process"/>, without a window and below normal priority.</summary>
 public sealed class InteractiveProcessStarter : IInteractiveProcessStarter
 {
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
@@ -85,6 +85,9 @@ public sealed class InteractiveProcessStarter : IInteractiveProcessStarter
             throw e as InvalidOperationException ?? new InvalidOperationException($"{request.FileName} could not be started: {e.Message}", e);
         }
 
+        // Right after the start, before claude starts its tools and builds: the limit holds for what it starts later. A
+        // program that stays at normal priority works all the same.
+        _ = ProcessPriority.TryLower(process);
         return new StartedProcess(process);
     }
 

@@ -17,7 +17,7 @@ public enum FigureLook
 {
     None = 0,
 
-    /// <summary>It does its work, 8 frames a second.</summary>
+    /// <summary>It does its work.</summary>
     Work = 1,
 
     /// <summary>It sits beside a terminal until its background command ends.</summary>
@@ -368,7 +368,11 @@ public sealed partial class StageViewModel : ObservableObject
                 await ContinueAsync().ConfigureAwait(true);
                 break;
             case AttentionRule.VisitorWait:
-                ShowConversationOf(AgentStage.LeadId);
+                if (_address?.WorkspaceId is { } visited && shown.VisitorId is { } visitor)
+                {
+                    _chat.ShowVisitor(visited, visitor);
+                }
+
                 break;
             default:
                 if (!IsDetailShown && _address?.WorkspaceId is { } id)
@@ -376,7 +380,7 @@ public sealed partial class StageViewModel : ObservableObject
                     _detail.Open(id);
                 }
 
-                _detail.RunBannerActionCommand.Execute(null);
+                _detail.GoTo(shown.Rule);
                 break;
         }
     }
@@ -454,7 +458,7 @@ public sealed partial class StageViewModel : ObservableObject
         }
 
         _shown = Read();
-        _timer.Change(_shown?.NextChange ?? Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        _timer.Change(_shown?.NextChange is { } next ? LongWait.Step(next) : Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         if (_shown is { } shown)
         {
             (Kind, StateText, Text, SubText, GoText) = (shown.Kind, shown.StateText, shown.Text, shown.SubText, shown.GoText);

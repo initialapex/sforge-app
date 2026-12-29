@@ -17,7 +17,8 @@ content ([detail.md](detail.md)); what it says:
 | 需要你 | "lead 問了 N 題", "有 N 項等你決定" | 前往回答 |
 | | "<who> 要執行指令，等你允許" ("要使用 <tool>"), "app 的另一個對話在這個工作區等你回覆" | 前往處理 |
 | | "審查 mockup v<N>", "審查規格，準備定稿", "確認 N 個低信心項目" | 前往審查 |
-| | "有 N 項要你手動驗收", "驗收都記下來了，但 lead 還沒收到" | 前往驗收 |
+| | "有 N 項要你手動驗收" | 前往驗收; 開始驗收 with a run command, which it runs ([open-program.md](open-program.md)) |
+| | "驗收都記下來了，但 lead 還沒收到" | 前往驗收 |
 | | "用量上限已重置，可以繼續" | 繼續: sends 繼續; beside another agent it shows the conversation instead |
 | | "agent 在終端機等你回覆，請回到終端機", "PR #n 已開好，還沒合併" | none |
 | lead 停下來了 | The first paragraph of its last text in 「」, or "沒有留下文字". A press on it (`status-said`) shows the conversation at its end | none |
@@ -63,7 +64,7 @@ meeting thread. Without the app's lead an idle terminal lead stands there, else 
   stage, at most 35 % of the height: those at work, then "沒有在執行 N 個", newest first. A row has the name, task, source, state (失敗, 完成,
   已停止, 你停止了, …), the result and the time. The result is the first line of its last text that is no heading. In a narrow window
   the result gives way first, then the task, with …; the row's tooltip has all of the task. Another workspace closes it.
-- The figures move 8 times a second, and not at all while the stage is folded or out of sight, the window is minimized,
+- The figures move 15 times a second, and not at all while the stage is folded or out of sight, the window is minimized,
   Windows animation effects are off, or no figure works.
 - The one whose conversation shows is underlined (UIA ItemStatus 目前顯示).
 - Keys: the stage and the list are one Tab stop each; Left / Right, Home and End move, Enter is a click. A screen reader hears the
@@ -90,6 +91,7 @@ panel of a quiet agent takes the Esc first, and in 內容 or on another page it 
 
 In the lead's conversation beside the list an agent is one row when it starts ("已交給 <name>：<task>", "開始 背景指令：<task>") and it says there how it
 ended ("<name> <task> 結束：「…」" with the same result as its row in the list, or 完成, 失敗, 已停止, 你停止了), with 看對話 / 看輸出.
+When claude ends, every agent that still ran says 已停止 there at once, also one that claude had woken after its end.
 
 ## A quiet agent
 
@@ -184,7 +186,22 @@ In the page: `card-<id>` (看對話 / 看輸出 of a row), `output-copy-<n>` (co
   1. `TotalProcessorTime` of the app over 20 s, with the stage and with 收起小人, several rounds in turn -> the stage costs at most
      10 % of one core more.
   2. The same minimized -> as folded, within 1 %.
-- Evidence: the numbers of each round (one round is not enough: the app's other work varies).
+- Evidence: the numbers of each round (one round is not enough: the app's other work varies). Compare medians of 2 s windows in
+  alternating order. `TotalProcessorTime` counts in ticks of 15.6 ms and can miss short frames: `QueryProcessCycleTime` does not.
+  Other test runs on the machine make the numbers useless.
+
+### stage.real-rate  [agent]
+- Preconditions: as stage.cpu, with a trial build that logs `StageClock.Frames`.
+- Steps:
+  1. Count for 10 s, three rounds -> 14 to 16 frames a second on average in each.
+- Evidence: the counts.
+
+### stage.same-look  [agent]
+- For a change of how the figures are drawn that must not change their look.
+- Steps:
+  1. Draw `BlockFigure` of the base and of the branch offscreen, every role and look, at the same seconds, and compare the
+     pixels -> the same shapes and poses; only edges, or colors by 1 or 2 levels of 255, differ.
+- Evidence: the numbers and a side-by-side picture.
 
 ### stage.figures-you  [manual]
 - Preconditions: the app with an agent at work, one that waits for a command and a quiet one.
@@ -192,9 +209,35 @@ In the page: `card-<id>` (看對話 / 看輸出 of a row), `output-copy-<n>` (co
   1. Look at the figures, their movement and the bubbles -> they look right to the developer.
 - Evidence: the developer's judgement.
 
-### agent-chat.open / agent-chat.stream / agent-chat.full-text / agent-chat.history / agent-chat.command  [auto]
+### stage.go-targets / stage.says-what-waits  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"`. The tests build the real block beside the page with `StageBeside`.
+
+### stage.far-reset / stage.go-visitor-beside-own  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (PausedAgentTests, VisitingChatDetailTests). For another chat of the app that
+  waits here, `status-go` shows that chat, also when the workspace has a conversation of its own; the title, the block and the
+  selected row stay with this workspace.
+
+### stage.far-reset-live  [agent]
+- Preconditions: as stage.live-actions; the stand-in answers with a `rate_limit_event` (status rejected) that resets in 70 days, longer
+  than a timer takes.
+- Steps:
+  1. Send a message -> `status-text` 用量上限 with the date of the reset, no `status-go`, and the app runs on.
+  2. Go to 對話, 內容 and the other pages and back -> the same text; `sforge ui doctor` still finds the process.
+- Evidence: UI trees, `sforge ui doctor`, screenshots.
+
+### stage.live-actions  [agent]
+- Preconditions: a fixture repository with one workspace per state, a stand-in `claude.exe` for the agent, a fresh `--data-dir`.
+- Steps:
+  1. Bring each state of The state sentence about and click its action -> it leads where that table and the notes below it say.
+  2. Click 重新啟動 of a failed agent -> the agent runs again; 收尾 of a merged workspace -> the dialog, with the focus on 取消.
+- Evidence: UI trees before and after each click. To prove a refactor, run the same script on a build of the base and compare.
+
+### agent-chat.open / agent-chat.stream / agent-chat.full-text / agent-chat.history / agent-chat.command / agent-chat.steps-in-own  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (AgentChatTests, ClaudeSessionSubagentTests, AgentTranscriptTests,
   SessionHistoryTests, CommandOutputTests).
+
+### conversation.woken-agent-ends  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=conversation.woken-agent-ends"` (WokenAgentRowTests).
 
 ### agent-chat.live  [agent]
 - Preconditions: as stage.live; unsent text in `chat-composer`.

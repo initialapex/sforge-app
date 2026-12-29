@@ -30,7 +30,8 @@ public sealed class ManualCheckDesk
         IFolderOpener folders,
         IClipboardService clipboard,
         Localizer localizer,
-        TimeProvider time)
+        TimeProvider time,
+        IProgramLauncher? programs = null)
     {
         ArgumentNullException.ThrowIfNull(hub);
         Hub = hub;
@@ -44,6 +45,7 @@ public sealed class ManualCheckDesk
         Clipboard = clipboard;
         Localizer = localizer;
         Time = time;
+        Programs = programs;
         Texts = new ManualCheckTexts(localizer);
         hub.Changed += (_, e) =>
         {
@@ -78,6 +80,9 @@ public sealed class ManualCheckDesk
     internal Localizer Localizer { get; }
 
     internal TimeProvider Time { get; }
+
+    /// <summary>Opens the programs to check; null where nothing opens one.</summary>
+    internal IProgramLauncher? Programs { get; }
 
     internal ManualCheckTexts Texts { get; }
 

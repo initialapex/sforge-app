@@ -59,6 +59,61 @@ public sealed class FakeCheckEvidence : ICheckEvidence
     public IReadOnlyList<string> Files(string worktree, string caseId) => ByCase.GetValueOrDefault(caseId, []);
 }
 
+/// <summary>A run of the run command that the test moves with <see cref="Now"/>.</summary>
+public sealed class FakeProgramRun : IProgramRun
+{
+    public ProgramLook Now { get; set; } = new(false, true, null, string.Empty);
+
+    public int Shown { get; private set; }
+
+    public int AskedToClose { get; private set; }
+
+    public int Stopped { get; private set; }
+
+    public ProgramLook Look() => Now;
+
+    public bool Show()
+    {
+        Shown++;
+        return Now.HasWindow;
+    }
+
+    public void AskToClose() => AskedToClose++;
+
+    public void Stop()
+    {
+        Stopped++;
+        Now = Now with { HasWindow = false, HasProcesses = false, ExitCode = 1 };
+    }
+
+    public void Dispose()
+    {
+    }
+}
+
+/// <summary>Stands for cmd.exe: keeps what was started.</summary>
+public sealed class FakeProgramLauncher : IProgramLauncher
+{
+    public List<(string Command, string Worktree)> Started { get; } = [];
+
+    public List<FakeProgramRun> Runs { get; } = [];
+
+    /// <summary>When set, nothing can be started.</summary>
+    public string? Error { get; set; }
+
+    public IProgramRun Start(string command, string worktree)
+    {
+        Started.Add((command, worktree));
+        if (Error is { } error)
+        {
+            throw new System.IO.IOException(error);
+        }
+
+        Runs.Add(new FakeProgramRun());
+        return Runs[^1];
+    }
+}
+
 /// <summary>Workspace w1 in phase verify with manual cases, the fakes of its checks, and the desk that holds the cards.</summary>
 public sealed class ChecksHarness
 {
@@ -87,6 +142,11 @@ public sealed class ChecksHarness
 
     public FakeClipboard Clipboard { get; } = new();
 
+    public FakeProgramLauncher Programs { get; } = new();
+
+    /// <summary>The project's run command, from the next <see cref="Read"/> on; null for none.</summary>
+    public string? RunCommand { get; set; }
+
     public ManualCheckDesk Desk { get; }
 
     public static string Worktree => Ws(Id).Path;
@@ -94,7 +154,7 @@ public sealed class ChecksHarness
     /// <summary>The desk of a new run of the app over the same files.</summary>
     public ManualCheckDesk NewDesk() => new(
         H.Hub, H.Details, Recorder, Handoffs, Evidence, Conversations, new RecordingFileOpener(), H.Folders, Clipboard,
-        new Localizer(AppLocale.TraditionalChinese), H.Time);
+        new Localizer(AppLocale.TraditionalChinese), H.Time, Programs);
 
     /// <summary>Lists w1, with the app's lead session when <paramref name="lead"/>, and reads its details at A.</summary>
     public ChecksHarness Listed(bool lead = true, AgentActivity terminal = AgentActivity.Idle, string phase = "verify")
@@ -117,6 +177,7 @@ public sealed class ChecksHarness
         H.Hub.Apply(new DetailsRead(Id, req, new VerifyList(head, all, new VerifySummary(all.Length, 0, 0, 0, 0, 0)), H.Time.GetUtcNow())
         {
             Handoff = Handoffs.Read(Worktree),
+            RunCommand = RunCommand,
         });
     }
 

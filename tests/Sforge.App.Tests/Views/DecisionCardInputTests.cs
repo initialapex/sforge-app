@@ -399,7 +399,7 @@ public sealed class DecisionCardInputTests
         AssertWhole(text);
         var counting = view["DetailWaitLine"].ActualHeight;
         var undo = view["DetailBannerUndo"];
-        var header = view["DetailHeader"];
+        var header = view["DetailTopArea"];
         Assert.InRange(undo.TransformToAncestor(header).Transform(new Point(0, undo.ActualHeight)).Y, undo.ActualHeight, header.ActualHeight + 0.5);
 
         // Neither the seconds nor a hold change the height.

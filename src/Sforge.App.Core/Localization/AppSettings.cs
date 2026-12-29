@@ -8,8 +8,9 @@ namespace Sforge.App.Core.Localization;
 /// <summary>
 /// The app's own settings, kept in <c>&lt;data-dir&gt;\settings.json</c>: the UI language (<c>locale</c>), the
 /// permission mode of new sessions (<c>permissionMode</c>, settings-file), the model of new agents (<c>model</c>,
-/// settings-key), what the Windows notices show (<c>noticeNamesOnly</c>, tray-options), and whether the stage of the agents
-/// is folded (<c>stageFolded</c>, fold-setting). Saving one key keeps the others.
+/// settings-key), what the Windows notices show (<c>noticeNamesOnly</c>, tray-options), whether the stage of the agents
+/// is folded (<c>stageFolded</c>, fold-setting), and how long an idle claude runs (<c>idleStopMinutes</c>, idle-setting;
+/// the developer writes it, no screen does). Saving one key keeps the others.
 /// </summary>
 public sealed class AppSettings(string dataRoot, IFileSystem files) : IPermissionModeStore
 {
@@ -18,6 +19,8 @@ public sealed class AppSettings(string dataRoot, IFileSystem files) : IPermissio
     private const string ModelKey = "model";
     private const string NoticeNamesOnlyKey = "noticeNamesOnly";
     private const string StageFoldedKey = "stageFolded";
+    private const string IdleStopMinutesKey = "idleStopMinutes";
+    private const int DefaultIdleStopMinutes = 30;
     private const string SystemValue = "system";
     private const string DefaultModelValue = "default";
 
@@ -68,6 +71,18 @@ public sealed class AppSettings(string dataRoot, IFileSystem files) : IPermissio
 
     /// <summary>Saves whether the stage is folded; a failed write throws the file system's exception.</summary>
     public void SaveStageFolded(bool folded) => Write(StageFoldedKey, folded);
+
+    /// <summary>
+    /// How long an idle claude runs before the app stops it (<c>idleStopMinutes</c>, idle-setting): 30 minutes when nothing
+    /// usable is saved, null when it is 0 (never).
+    /// </summary>
+    public TimeSpan? LoadIdleStop()
+    {
+        var minutes = ReadObject() is { } settings && settings[IdleStopMinutesKey] is JsonValue value && value.TryGetValue<int>(out var saved) && saved >= 0
+            ? saved
+            : DefaultIdleStopMinutes;
+        return minutes == 0 ? null : TimeSpan.FromMinutes(minutes);
+    }
 
     private string? ReadString(string key) =>
         ReadObject() is { } settings && settings[key] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;

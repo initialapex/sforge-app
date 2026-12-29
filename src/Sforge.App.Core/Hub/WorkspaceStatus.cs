@@ -76,7 +76,7 @@ public sealed record WorkspaceStatus(SessionActivity Activity, bool IsTerminal, 
         var isTerminal = terminal?.At is { } at
             && (workspace.Sessions is { } sessions
                 ? (last is null || at > last) && at == sessions.Max(s => s.UpdatedAt)
-                : session is not { State: AgentSessionState.Running });
+                : session is not { IsRunningOrAsleep: true });
         // Without either, only a chat of another workspace was here: the list has its time.
         return new(SessionActivity.Idle, isTerminal, isTerminal ? terminal!.At : last ?? workspace.Sessions?.Max(s => s.UpdatedAt));
     }

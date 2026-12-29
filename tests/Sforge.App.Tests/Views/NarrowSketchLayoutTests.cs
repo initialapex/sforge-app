@@ -86,13 +86,13 @@ public sealed class NarrowSketchLayoutTests
     [MemberData(nameof(Windows))]
     public void TheSelectedTab_IsWholeInTheStrip(AppLocale locale, double width) => AppResources.Run(() =>
     {
-        var page = Page(Bar.Waiting, locale);
+        var (page, s) = Arrange(Bar.Waiting, locale);
         page.SelectTabCommand.Execute(DetailTab.Summary);
         var view = Show(page, width, Height);
         Settle(view);
 
-        // 看 mockup of the banner.
-        page.RunBannerActionCommand.Execute(null);
+        // 前往審查 above the page.
+        s.H.Stage(page, locale: locale).Go();
         AssertInStrip(view, DetailTab.Sketch);
 
         foreach (var tab in new[] { DetailTab.Summary, DetailTab.Checks, DetailTab.Spec, DetailTab.Sketch })
@@ -212,7 +212,9 @@ public sealed class NarrowSketchLayoutTests
     }
 
     // The 草圖 tab of a workshop with an open question and a waiting spec: mockup v3 in the given state (or v2 shown), and drafts.
-    private static WorkspaceDetailViewModel Page(Bar state, AppLocale locale, int sketches = 4)
+    private static WorkspaceDetailViewModel Page(Bar state, AppLocale locale, int sketches = 4) => Arrange(state, locale, sketches).Page;
+
+    private static (WorkspaceDetailViewModel Page, StopHarness Harness) Arrange(Bar state, AppLocale locale, int sketches = 4)
     {
         const string summary = "The filter bar is above the list now, and the bulk actions are on its right.";
         var s = new StopHarness();
@@ -238,7 +240,7 @@ public sealed class NarrowSketchLayoutTests
         }
 
         page.Sketch.SelectMockupCommand.Execute(page.Sketch.Mockups[state == Bar.Older ? 1 : 2]);
-        return page;
+        return (page, s);
     }
 
     private static IEnumerable<(AppLocale Locale, double Width)> Sizes() =>

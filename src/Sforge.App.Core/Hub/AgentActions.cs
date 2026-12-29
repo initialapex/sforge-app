@@ -38,14 +38,14 @@ public sealed class AgentActions
 
     /// <summary>
     /// True when the workspace's lead is the app's, so that a message reaches it: the app has one, and no lead works in a
-    /// terminal while the app's claude does not run. Without one nobody may be started only to hear a message.
+    /// terminal while the app's claude does not run (one that is asleep counts as running). Without one nobody may be started only to hear a message.
     /// </summary>
     public static bool HasLead(HubState state, WorkspaceInfo workspace)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(workspace);
         return WorkspaceSessions.Find(state, workspace.Id) is { } session
-            && (session.State == AgentSessionState.Running
+            && (session.IsRunningOrAsleep
                 || workspace.Sessions?.Any(s => s.Role is null or "lead"
                     && WorkspaceSessions.IsTerminals(state, workspace.Id, s)
                     && WorkspaceSessions.ActivityOf(state, s) != AgentActivity.Idle) != true);

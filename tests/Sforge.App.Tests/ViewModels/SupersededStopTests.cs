@@ -26,12 +26,13 @@ public sealed class SupersededStopTests
         _s.Stops.Append(Worktree, new ReviewStopAnswer("mockup-v1", ReviewStopAnswerState.Feedback, 1, null, Now.AddMinutes(-30)));
         _s.Workspace(Req());
         var page = _s.Page();
-        Assert.Equal("等你審查 mockup v3", page.Banner!.Text);
-        page.RunBannerActionCommand.Execute(null);
+        var stage = _s.H.Stage(page);
+        Assert.Equal(("需要你", "審查 mockup v3", "前往審查"), stage.Says);
+        stage.Go();
 
         await Assert.IsType<MockupViewModel>(page.Sketch.SelectedMockup).AcceptCommand.ExecuteAsync(null);
 
-        Assert.DoesNotContain("等你審查", page.Banner!.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("審查", stage.Text, StringComparison.Ordinal);
         Assert.Null(page.SketchBadge);
         Assert.Equal(["mockup-v1", "mockup-v3"], _s.Stops.Written(Worktree).Select(a => a.StopId));
     }
@@ -50,7 +51,7 @@ public sealed class SupersededStopTests
         Assert.True(page.Review.IsApproved);
         Assert.Equal(2, page.Review.StopRound);
         Assert.Null(page.SpecReviewBadge);
-        Assert.DoesNotContain("等你審查", page.Banner!.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("審查", _s.H.Stage(page).Text, StringComparison.Ordinal);
     }
 
     [Fact]

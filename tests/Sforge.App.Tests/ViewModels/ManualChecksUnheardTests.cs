@@ -45,13 +45,14 @@ public sealed class ManualChecksUnheardTests
         Told();
         _h.Read(results: Result("m1", "PASS", "manual", "developer"));
         var page = _h.Page();
-        Assert.DoesNotContain("lead 還沒收到", page.Banner!.Text);
+        var stage = _h.H.Stage(page);
+        Assert.DoesNotContain("lead 還沒收到", stage.Text);
 
         Fails();
         Assert.Equal(BannerState.Failed, page.Banner!.State);
         _h.H.Hub.Apply(new AgentFailureDismissed(ChecksHarness.Lead, Now));
         Assert.Equal(BannerState.Waiting, page.Banner!.State);
-        Assert.Contains("lead 還沒收到", page.Banner.Text);
+        Assert.Contains("lead 還沒收到", stage.Text);
     }
 
     [Fact]

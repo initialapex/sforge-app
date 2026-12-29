@@ -52,6 +52,7 @@ public sealed class SpecReviewStopTests
 
     [Fact]
     [Trait("AC", "spec-review.final-stop")]
+    [Trait("AC", "stage.says-what-waits")]
     public void AWaitingSpecFinalStop_IsTheBanner_AndTheSpecBadge()
     {
         Stops.Write(Worktree, SpecFinal(round: 1));
@@ -61,13 +62,13 @@ public sealed class SpecReviewStopTests
 
         var banner = Assert.IsType<BannerViewModel>(page.Banner);
         Assert.Equal(BannerState.Waiting, banner.State);
-        Assert.Equal("等你審查規格，準備定稿", banner.Text);
-        Assert.Equal("到規格", banner.ActionText);
+        Assert.Equal(("需要你", "審查規格，準備定稿", "前往審查"), _s.H.Stage(page).Says);
         Assert.Equal("定稿", page.SpecReviewBadge);
     }
 
     [Fact]
     [Trait("AC", "spec-review.final-stop")]
+    [Trait("AC", "stage.go-targets")]
     public void GoToSpec_ShowsTheStopRow_AndScrollsToTheFirstItemToCheck()
     {
         Stops.Write(Worktree, SpecFinal(round: 1));
@@ -76,7 +77,7 @@ public sealed class SpecReviewStopTests
         page.SelectTabCommand.Execute(DetailTab.Summary);
         var scrolled = Scrolls(page.Review);
 
-        page.RunBannerActionCommand.Execute(null);
+        _s.H.Stage(page).Go();
 
         Assert.Equal(DetailTab.Spec, page.SelectedTab);
         var marked = Assert.Single(page.Review.Lines, l => l.IsLowConfidence);
@@ -248,7 +249,7 @@ public sealed class SpecReviewStopTests
 
         Assert.True(page.Review.IsApproved);
         Assert.StartsWith("你已核可規格", page.Review.ApproveStateText, StringComparison.Ordinal);
-        Assert.NotEqual("等你審查規格，準備定稿", page.Banner!.Text);
+        Assert.DoesNotContain("審查", _s.H.Stage(page).Text, StringComparison.Ordinal);
         Assert.Null(page.SpecReviewBadge);
     }
 
@@ -256,6 +257,7 @@ public sealed class SpecReviewStopTests
 
     [Fact]
     [Trait("AC", "spec-review.mid-stop")]
+    [Trait("AC", "stage.says-what-waits")]
     public void AMidStop_AsksForTheTwoItems_AndTheSpecTabShowsOnlyThem()
     {
         Stops.Write(Worktree, SpecMid());
@@ -263,7 +265,7 @@ public sealed class SpecReviewStopTests
 
         var page = _s.Page();
 
-        Assert.Equal("等你確認 2 個低信心項目", page.Banner!.Text);
+        Assert.Equal(("需要你", "確認 2 個低信心項目", "前往審查"), _s.H.Stage(page).Says);
         Assert.Equal("確認 2", page.SpecReviewBadge);
         Assert.True(page.Review.LowConfidenceOnly);
     }

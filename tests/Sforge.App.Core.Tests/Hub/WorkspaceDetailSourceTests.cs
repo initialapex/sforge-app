@@ -58,6 +58,19 @@ public sealed class WorkspaceDetailSourceTests : IDisposable
     }
 
     [Fact]
+    public async Task ARead_BringsTheRunCommand_OfTheMainCheckout()
+    {
+        using var main = new TempFolder();
+        main.Write(".sforge.json", """{ "runCommand": "tools\\run.cmd" }""");
+        _runner.List(("a", "verify", "idle"));
+
+        await _source.OpenAsync(main.Path, Exe);
+        await WaitUntil(() => HasBoth("a"));
+
+        Assert.Equal(@"tools\run.cmd", _hub.State.Details["a"].RunCommand);
+    }
+
+    [Fact]
     [Trait("AC", "details.read-triggers")]
     public async Task NextListWithTheSameRows_RunsOnlyVerifyList_ForVerifyIntegrateAndPr()
     {

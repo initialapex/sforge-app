@@ -124,6 +124,15 @@ public partial class ChatPanelViewModel : ConversationPageClient, IChatPanel
         _right.Open(RightSideKind.Chat, AddressOf(workspaceId, sessionId));
     }
 
+    public void ShowVisitor(string workspaceId, Guid visitorId)
+    {
+        if (Hub?.State.Sessions.FirstOrDefault(s => s.SessionId == visitorId) is { WorkspaceId: { } home })
+        {
+            Select(home, null, workspaceId, null);
+            _right.Open(RightSideKind.Chat, AddressOf(workspaceId, null));
+        }
+    }
+
     /// <summary>回到 lead, and Esc.</summary>
     [RelayCommand(CanExecute = nameof(HasAgent))]
     private void LeaveAgent() => Select(WorkspaceId, _sessionId, _agentHome, null);
