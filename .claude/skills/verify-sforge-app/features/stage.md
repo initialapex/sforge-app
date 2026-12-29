@@ -185,7 +185,22 @@ In the page: `card-<id>` (看對話 / 看輸出 of a row), `output-copy-<n>` (co
   1. `TotalProcessorTime` of the app over 20 s, with the stage and with 收起小人, several rounds in turn -> the stage costs at most
      10 % of one core more.
   2. The same minimized -> as folded, within 1 %.
-- Evidence: the numbers of each round (one round is not enough: the app's other work varies).
+- Evidence: the numbers of each round (one round is not enough: the app's other work varies). Compare medians of 2 s windows in
+  alternating order. `TotalProcessorTime` counts in ticks of 15.6 ms and can miss short frames: `QueryProcessCycleTime` does not.
+  Other test runs on the machine make the numbers useless.
+
+### stage.real-rate  [agent]
+- Preconditions: as stage.cpu, with a trial build that logs `StageClock.Frames`.
+- Steps:
+  1. Count for 10 s, three rounds -> 14 to 16 frames a second on average in each.
+- Evidence: the counts.
+
+### stage.same-look  [agent]
+- For a change of how the figures are drawn that must not change their look.
+- Steps:
+  1. Draw `BlockFigure` of the base and of the branch offscreen, every role and look, at the same seconds, and compare the
+     pixels -> the same shapes and poses; only edges, or colors by 1 or 2 levels of 255, differ.
+- Evidence: the numbers and a side-by-side picture.
 
 ### stage.figures-you  [manual]
 - Preconditions: the app with an agent at work, one that waits for a command and a quiet one.
