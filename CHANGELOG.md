@@ -16,7 +16,7 @@
 
 ### Fixes
 
-- list uncommitted files before closing deletes them (#63)
+- list uncommitted files before closing deletes them (#63), also with sforge CLI 0.7.0, which refuses to delete them unasked
 - say truthfully whether something waits for the developer (#64)
 - keep an agent working while it waits for a background command (#72)
 
