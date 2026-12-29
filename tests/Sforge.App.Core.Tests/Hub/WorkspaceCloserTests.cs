@@ -44,6 +44,22 @@ public sealed class WorkspaceCloserTests
         Assert.Equal(1, _workspaces.Refreshes);
     }
 
+    // CLI 0.7.0 refuses to delete uncommitted files without this option; an older one ignores it.
+    [Theory]
+    [InlineData(true, new[] { "close", Id, "--discard-uncommitted", "--json" })]
+    [InlineData(false, new[] { "close", Id, "--json" })]
+    [Trait("AC", "close.discard-confirmed")]
+    public async Task Close_TellsTheCli_OnlyWhenTheFilesMayBeDeleted(bool discard, string[] arguments)
+    {
+        _runner.On(r => r.FileName == Exe, FakeProcessRunner.Exited(0, Closed));
+
+        _closer.Use(Repo, Exe);
+        var message = await _closer.CloseAsync(Repo, Id, discard);
+
+        Assert.Null(message);
+        Assert.Equal(arguments, Assert.Single(_runner.Requests).Arguments);
+    }
+
     [Fact]
     [Trait("AC", "inbox.close-item")]
     public async Task CloseRefused_ReturnsTheClisMessage()

@@ -54,7 +54,7 @@ internal sealed class CloseFlow(IWorkspaceCloser closer, Localizer localizer, IN
         string? error;
         try
         {
-            error = await closer.CloseAsync(target.Repository, target.Id).ConfigureAwait(true);
+            error = await closer.CloseAsync(target.Repository, target.Id, now.Step == CloseStep.Dirty).ConfigureAwait(true);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
