@@ -34,6 +34,7 @@ public sealed class StageActionTests
         Assert.Equal(Said, Figure(b, "a").Speech);
 
         s.Tool("a", "t1", "git diff --stat");
+        PassSeconds(b, 4);
         Assert.Equal("正在執行 git diff --stat", Figure(b, "a").Speech);
         Assert.Contains("正在執行 git diff --stat", b.Text("agent-a"), StringComparison.Ordinal);
         Assert.DoesNotContain(Said, b.Text("agent-a"), StringComparison.Ordinal);
@@ -53,6 +54,7 @@ public sealed class StageActionTests
         {
             s.Say(null, "I begin.");
             s.Tool(null, "t1", "dotnet build");
+            PassSeconds(b, 4);
 
             Assert.Equal("正在執行 dotnet build", Figure(b, "lead").Speech);
             Assert.Equal("正在修改 mockup-v5.html", Figure(b, Ui).Speech);
@@ -102,6 +104,7 @@ public sealed class StageActionTests
             s.Hear(new ToolResult(s.Session, "t1", "Launched.", false) { ParentToolUseId = "a", Background = true });
         }
 
+        PassSeconds(b, 4);
         Assert.Equal(chinese, Figure(b, "a").Speech);
 
         var state = b.Hub.State;
@@ -115,6 +118,7 @@ public sealed class StageActionTests
     {
         s.Start("a", "implementer", "one");
         s.Say("a", Said);
+        PassSeconds(b, 4);
         s.Tool("a", "t1", "first");
         PassSeconds(b, .5);
         s.Tool("a", "t2", "second");
@@ -151,6 +155,7 @@ public sealed class StageActionTests
         s.Say(null, "I hand it over.");
         s.Tool(null, "t0", "git status");
         s.Result(null, "t0", "clean");
+        PassSeconds(b, 4);
         Assert.Equal("正在執行 git status", Figure(b, "lead").Speech);
 
         s.Start("a", "implementer", "one", background: false);
@@ -158,6 +163,7 @@ public sealed class StageActionTests
 
         s.Say("a", Said);
         s.Tool("a", "t1", "dotnet test");
+        PassSeconds(b, 4);
         Assert.Equal("正在執行 dotnet test", Figure(b, "a").Speech);
 
         s.AskPermission("a");
@@ -187,6 +193,7 @@ public sealed class StageActionTests
         Assert.Equal(["f"], Speaking(b));
 
         s.Tool("b", "t1", "dotnet test");
+        PassSeconds(b, 4);
         Assert.Equal("正在執行 dotnet test", Figure(b, "b").Speech);
         Assert.Equal(["f"], Speaking(b));
 
@@ -201,6 +208,7 @@ public sealed class StageActionTests
         s.Start("a", "implementer", "共用訊息框");
         s.Say("a", Said);
         s.Tool("a", "t1", "git diff --stat");
+        PassSeconds(b, 4);
 
         Assert.Equal("implementer，共用訊息框，執行中，正在執行 git diff --stat，看對話", b.NameOf("agent-a"));
     });
