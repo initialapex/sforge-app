@@ -202,7 +202,7 @@ public sealed class WorkspacesPageTests
     [Theory]
     [InlineData("ask", "implement|實作")]
     [InlineData("idle", "implement|實作")]
-    [InlineData("done", "pr|PR")]
+    [InlineData("done", "pr|PR/MR")]
     [Trait("AC", "workspaces.row")]
     public void TheTooltipHasTheRest(string id, string phase) => Alone(OneOfEachState, b =>
     {

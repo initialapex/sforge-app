@@ -72,7 +72,7 @@
                         <Setter Property="Margin" Value="0,0,16,0" />
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding IsNarrow, ElementName=Root}" Value="True">
-                                <Setter Property="Margin" Value="0,0,6,0" />
+                                <Setter Property="Margin" Value="0,0,5,0" />
                             </DataTrigger>
                         </Style.Triggers>
                     </Style>
@@ -425,7 +425,7 @@
 
                     <!-- Where the work is, and the agents beside it. -->
                     <DockPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3">
-                        <Button x:Name="AgentsLink" DockPanel.Dock="Right" Command="{Binding ToggleListCommand}" Height="Auto" FontWeight="Normal" Cursor="Hand" VerticalAlignment="Top" Margin="0,4,0,0"
+                        <Button x:Name="AgentsLink" DockPanel.Dock="Right" Command="{Binding ToggleListCommand}" Height="Auto" FontWeight="Normal" Cursor="Hand" VerticalAlignment="Top" Margin="5,4,0,0"
                                 Foreground="{DynamicResource App.Brush.Muted}" FocusVisualStyle="{StaticResource ActionFocus}"
                                 Visibility="{Binding AgentsText, Converter={StaticResource PresenceToVisibilityConverter}}"
                                 AutomationProperties.AutomationId="status-agents" AutomationProperties.Name="{Binding AgentsName}">
@@ -451,7 +451,8 @@
                         </Button>
                         <GroupBox Style="{StaticResource AutomationGroup}" AutomationProperties.AutomationId="status-phase" AutomationProperties.Name="{Binding PhasesLabel}"
                                   Visibility="{Binding Phases.Count, Converter={StaticResource PresenceToVisibilityConverter}}">
-                            <views:VisualItemsControl ItemsSource="{Binding Phases}" ItemTemplate="{StaticResource Phase}" IsTabStop="False" Margin="0,4,0,0">
+                            <!-- The gap after the last phase needs no room: in the smallest window the row is as wide as its words. -->
+                            <views:VisualItemsControl ItemsSource="{Binding Phases}" ItemTemplate="{StaticResource Phase}" IsTabStop="False" Margin="0,4,-5,0">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
                                         <WrapPanel />

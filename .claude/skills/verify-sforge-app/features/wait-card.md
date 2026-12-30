@@ -17,6 +17,11 @@ The conversation is not needed to answer, and shows the same card. What else can
 - The card is at most half the window high. Its middle scrolls; the title and the foot with the send button stay in sight.
 - Sending leaves a receipt in the place of the card, or the next matter in the same place.
 
+Typing: each letter in 其他 (question, Open entry) and in the reason of a denial is a draft that goes to the hub at once. The page keeps
+every list whose content did not change (`Collections.Keep`, records that compare their lists by content), so a letter builds
+no other element again; the same holds for any other hub change and for a spec read again. A new property of such a record
+has to take part in its `Equals`.
+
 Focus: a card that arrives never takes it. Opening the line gives it to
 the picked option, else the first; for a PR / MR card to 開啟 PR, for a Merge card to the title, for a permission to 拒絕…. 收起 and Esc
 give it to the line. When the card goes while it has the focus, the next card's title gets it (on another tab the line), else
@@ -67,7 +72,7 @@ work and the branch is not merged, the state sentence reads 需要你 "PR #62 �
 (已合併，啟動 lead 收尾 without a running lead). That one sends the lead a message; the app closes nothing itself. The last text of an
 agent that stopped, with its reply box, stays below. While the agent works the state is 進行中 and `DetailOpenPr` stays. The
 workspace counts as waiting on every list. A phase-pr workspace whose PR the app never saw does not: it is stopped or idle with
-停在 PR 階段，app 還沒看到合併.
+停在 PR/MR 階段，app 還沒看到合併.
 
 ## AutomationIds
 
@@ -181,6 +186,28 @@ workspace counts as waiting on every list. A phase-pr workspace whose PR the app
   2. Ask for `git push --force origin develop` -> the reasons in the interface language above guard's; deny -> the remote did not move.
   3. End the claude process -> the content and the chat show the exit code and the last output, or that there is none.
 - Evidence: screenshots, UI tree, events.jsonl.
+
+### typing.keeps-page / typing.same-cause-boxes / detail.unchanged-kept  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (TypingKeepsPageTests; ContentEqualityTests for a property that
+  an `Equals` misses).
+
+### typing.live-speed  [agent]
+- Preconditions: Live cases in [conversation.md](conversation.md); the window maximized, a group open, a workspace with a large
+  req (about 40 decisions, 25 cases, 50 steps) whose agent waits on a single-select question; 其他 picked.
+- Steps:
+  1. Type single keys and runs of 10 with real keys (`scripts/send-keys.ps1`) while the UI thread is sampled from another
+     process (`SendMessageTimeout` with WM_NULL) -> no block above 100 ms, also not in a control without keys.
+- Evidence: the list of blocks per round.
+
+### typing.live-behavior  [agent]
+- Preconditions: as above.
+- Steps:
+  1. Mixed Chinese and English text, another page and back -> the text is kept, the row reads 有草稿.
+  2. The conversation shows the same text; text added there shows on the card.
+  3. Pick an option, then 復原 -> the countdown ends, nothing is sent.
+  4. Compose with the Chinese input method, choose another candidate, Enter -> the text is right, nothing is sent.
+  5. The last key and Ctrl+Enter without a pause -> `events.jsonl` has the whole text.
+- Evidence: screenshots, `events.jsonl`.
 
 ## Gotchas
 - A phase-pr branch without a commit of its own counts as merged, so the app answers its PR card itself. Give the fixture's

@@ -157,6 +157,6 @@ public sealed class StageSentenceTests
         s.EndTurn();
         s.Put(new BenchWork(Id, "pr") { IsMerged = true });
 
-        Is("已結案 PR 已合併進 develop", b);
+        Is("已結案 PR/MR 已合併進 develop", b);
     });
 }
