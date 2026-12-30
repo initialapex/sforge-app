@@ -41,6 +41,9 @@ internal sealed partial class StageFigure : Button
 
     public StageFigureViewModel View { get; private set; } = null!;
 
+    /// <summary>The house beside it as it was drawn last; null without one.</summary>
+    internal HouseState? House => null;
+
     /// <summary>In which order the figures said what is in their bubbles.</summary>
     public int SaidAt { get; private set; }
 
