@@ -12,6 +12,7 @@ public sealed class WaitStartsTests : IDisposable
 
     private readonly string _data = Path.Combine(Path.GetTempPath(), "sforge-app-tests", Guid.NewGuid().ToString("N"));
 
+    // Every test flushes its WaitStarts before it ends: a write that still runs holds a file of this folder.
     public void Dispose()
     {
         if (Directory.Exists(_data))
@@ -143,7 +144,7 @@ public sealed class WaitStartsTests : IDisposable
     }
 
     [Fact]
-    public void ALockedQuestion_AndAManualCaseBeforeVerification_BeginToWaitWhenTheyCanBeHandled()
+    public async Task ALockedQuestion_AndAManualCaseBeforeVerification_BeginToWaitWhenTheyCanBeHandled()
     {
         var hub = new ForgeHub(null);
         using var starts = new WaitStarts(hub, _data);
@@ -156,10 +157,11 @@ public sealed class WaitStartsTests : IDisposable
         Assert.Null(Since(hub));
         hub.Apply(new WorkspacesListed([Ws("w", "verify")], Seen.AddMinutes(1)));
         Assert.Equal(Seen.AddMinutes(1), Since(hub));
+        await starts.FlushAsync();
     }
 
     [Fact]
-    public void OfTwoQuestions_OneWithoutAStart_LeavesTheRowWithoutOne()
+    public async Task OfTwoQuestions_OneWithoutAStart_LeavesTheRowWithoutOne()
     {
         var hub = new ForgeHub(null);
         using var starts = new WaitStarts(hub, _data);
@@ -168,5 +170,6 @@ public sealed class WaitStartsTests : IDisposable
         Read(hub, Req([Open("was-there"), Open("a")]), Seen);
 
         Assert.Null(Since(hub));
+        await starts.FlushAsync();
     }
 }
