@@ -250,8 +250,13 @@ public sealed partial class StageViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsLow))]
     private StageRoom _room;
 
-    /// <summary>True for the lower stage: in a low window, and where only the lead shows that nothing goes on.</summary>
-    public bool IsLow => Room == StageRoom.Low || Kind is StageKind.Stopped or StageKind.Limit or StageKind.Crashed or StageKind.Closed;
+    /// <summary>True on the tabs that need the room, 規格 and 草圖 (dense-tabs decision).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsLow))]
+    private bool _isDense;
+
+    /// <summary>True for the lower stage: in a low window, on a dense tab, and where only the lead shows that nothing goes on.</summary>
+    public bool IsLow => Room == StageRoom.Low || IsDense || Kind is StageKind.Stopped or StageKind.Limit or StageKind.Crashed or StageKind.Closed;
 
     public string PhasesLabel { get; }
 
@@ -499,13 +504,13 @@ public sealed partial class StageViewModel : ObservableObject
             : null;
     }
 
-    // Which parts show: the stage once there was an agent (stage-appears), not on the tabs that need the room
-    // (stage-on-dense-tabs), not folded, and the list in its place while that is open.
+    // Which parts show: the stage with the lead or once there was an agent (stage-from-start), lower on the tabs that need the
+    // room (dense-tabs), not folded, and the list in its place while that is open.
     private void Arrange()
     {
         var agents = _shown?.Rows.Count ?? 0;
-        var isDense = IsDetailShown && _detail.SelectedTab is DetailTab.Spec or DetailTab.Sketch;
-        var hasStage = agents > 0 && Room != StageRoom.None && !isDense;
+        IsDense = IsDetailShown && _detail.SelectedTab is DetailTab.Spec or DetailTab.Sketch;
+        var hasStage = (agents > 0 || _shown is { Figures.Count: > 0 }) && Room != StageRoom.None;
         var isListOpen = _isListOpen && agents > 0;
         FiguresText = hasStage ? _localizer.Get(_isFolded ? "stage.figures.show" : "stage.figures.hide") : null;
         AgentsText = agents < 2 && !isListOpen ? null
