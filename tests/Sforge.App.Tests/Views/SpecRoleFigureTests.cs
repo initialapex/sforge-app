@@ -236,4 +236,31 @@ public sealed class SpecRoleFigureTests
             }
         }
     });
+
+    [Fact]
+    [Trait("AC", "stage.speaking-head")]
+    public void WhoSpeaks_TurnsItsHeadFromItsWork_Nods_AndTurnsItBack() => AppResources.Run(() =>
+    {
+        foreach (var role in SpecRoles.Concat(OldRoles))
+        {
+            // At 2 s art-design looks at the easel. The nods in the middle are the same for everybody.
+            const double Start = 2;
+            foreach (var (say, nod) in new[] { (.42, default), (.63, new Turn(-9, 6, 0)), (.84, default), (1.05, new Turn(-9, 6, 0)), (1.26, default) })
+            {
+                IsTurned(nod, Head(Figure(role, Start + say, say)), $"{role}, speaking for {say} s: the head");
+            }
+
+            // From before the first word until after the last nod, 60 times a second: about 5 degrees are 0.09.
+            var before = Head(Figure(role, Start)).Transform.Value;
+            for (var i = 0; i <= 104; i++)
+            {
+                var say = i / 60.0;
+                var now = Head(Figure(role, Start + say, say)).Transform.Value;
+                Assert.True(Apart(before, now) < .09, $"{role}: the head jumps after {say:0.###} s.");
+                before = now;
+            }
+
+            Assert.True(Apart(before, Head(Figure(role, Start + (104 / 60.0))).Transform.Value) < .001, role);
+        }
+    });
 }
