@@ -58,6 +58,12 @@ meeting thread. Without the app's lead an idle terminal lead stands there, else 
 - A figure has a name, a state line and, in a bubble, the last whole text it said (the lead's question: "有 N 題要問你：…"). A figure
   that waits, is quiet or stopped has a chip instead of the state line: ◆ what it needs from you (◆ 等你允許, ◆ 等你回答, …), "⧗ 等指令 N 分",
   "◷ 沒動靜 N 分", "‖ 停下來了", "‖ <time> 重置", "✕ 異常結束", "✓ 已結案".
+- lead, implementer, verifier, ui-ux and the four that review a spec have a look and a movement of their own; every other agent
+  looks like Explore. art-design holds color cards against a picture on an easel, software-architect-designer measures a model
+  storey by storey, normal-user (no desk) taps a phone and wonders, pro-user works a laptop and a mouse with both hands.
+- Below its figure software-architect-designer is `architect`; the tooltip, the UIA name, the sentence, the list and the
+  conversation have the whole name.
+- Who speaks nods and waves for 1.7 s: the head and the left arm turn there from the work and back to it, without a jump.
 - A figure needs 118 px. When not all fit, those that need you stay first, then the lead, the quiet ones, the others; the last
   place is `status-more` ("+N", 還有 N 個, 看清單), which opens the list.
 - `status-agents` ("看 N 個 agent", "看 N 項工作" with commands, 收起清單 while open; absent for fewer than two) shows the list in place of the
@@ -169,6 +175,24 @@ Texts that do not know the platform say PR/MR: `dotnet test -c Release --filter 
 ### stage.figure-looks / stage.crowd / stage.list / stage.result / stage.keys / stage.motion  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (StageFigureTests, StageCrowdTests, StageListTests, StageResultTests,
   StageKeysTests, StageEscTests, StageKeepFocusTests, LongTaskTests, StageRealAgentTests, StageMotionTests).
+
+### stage.spec-role-looks / stage.spec-role-work / stage.spec-role-speaks / stage.speaking-head / stage.short-name  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (SpecRoleFigureTests, SpecRoleNameTests).
+
+### stage.spec-role-app  [agent]
+- Preconditions: a stand-in `claude.exe` that starts subagents named `sforge:<role>` for the four spec roles, in dark and light.
+- Steps:
+  1. All four at work -> each has its own look, tool and movement; none has a broken box.
+  2. So many that each has 118 px, the roles from the meeting room -> no name is cut, no hand or desk covers a neighbour's name.
+  3. Let them speak, go quiet (`--quiet-after`) and ask for permission -> the bubble without a jump of the head, gray, the raised
+     hand.
+- Evidence: screenshots, UI trees.
+
+### stage.spec-role-motion-you  [manual]
+- Preconditions: the four spec roles at work, as in stage.spec-role-app.
+- Steps:
+  1. Watch a few rounds of each -> smooth, at a good speed, and each is told apart at a glance.
+- Evidence: the developer's judgement.
 
 ### stage.live  [agent]
 - Preconditions: a workspace in the probe repository, launched as in Driving it.
