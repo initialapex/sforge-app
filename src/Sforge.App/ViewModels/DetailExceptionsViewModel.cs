@@ -12,6 +12,13 @@ public sealed record DetailExceptionsViewModel(string Name, string? ChecksText, 
     // The CLI writes this before the reason of a skipped step; agents write it once more.
     private const string NotApplicable = "n/a";
 
+    // Equal content is equal, so that an unchanged one keeps its controls.
+    public bool Equals(DetailExceptionsViewModel? other) =>
+        other is not null && Name == other.Name && ChecksText == other.ChecksText && CheckIds == other.CheckIds
+        && ShowChecksText == other.ShowChecksText && Steps.SequenceEqual(other.Steps);
+
+    public override int GetHashCode() => HashCode.Combine(Name, ChecksText, CheckIds, ShowChecksText, Steps.Count);
+
     /// <summary>Null when there is nothing to show.</summary>
     internal static DetailExceptionsViewModel? Of(Localizer localizer, IEnumerable<CheckCaseViewModel> checks, ProgressView progress)
     {
