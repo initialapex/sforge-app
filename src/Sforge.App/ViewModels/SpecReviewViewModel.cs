@@ -1181,8 +1181,8 @@ public sealed partial class SpecReviewViewModel : ObservableObject
             panel.Add(_localizer.Get("review.submit.clears"));
         }
 
-        PanelLines = panel;
-        Sections = Chips();
+        PanelLines = Collections.Keep(PanelLines, panel);
+        Sections = Collections.Keep(Sections, Chips());
         SubmitCommand.NotifyCanExecuteChanged();
     }
 
@@ -1468,8 +1468,8 @@ public sealed partial class SpecLineViewModel : ObservableObject
         Detail = line.Detail;
         By = change.New is null ? null : by;
         Change = change.Kind;
-        TextDiff = change.Kind == ChangeKind.Changed && change.Old?.Text != change.New?.Text ? change.TextDiff : [];
-        DetailDiff = change.Kind == ChangeKind.Changed && change.Old?.Detail != change.New?.Detail ? change.DetailDiff : [];
+        TextDiff = change.Kind == ChangeKind.Changed && change.Old?.Text != change.New?.Text ? Collections.Keep(TextDiff, change.TextDiff) : [];
+        DetailDiff = change.Kind == ChangeKind.Changed && change.Old?.Detail != change.New?.Detail ? Collections.Keep(DetailDiff, change.DetailDiff) : [];
         // Plain conditions, not a switch: the view model rule test walks the IL and does not step over a switch table.
         MarkText = change.Kind == ChangeKind.Unchanged ? null : _localizer.Get(MarkKey(change.Kind));
         Label = line.Kind == SpecLineKind.CaseGiven ? _localizer.Get("wsChecks.given")
@@ -1777,13 +1777,13 @@ public sealed partial class CommentViewModel : ObservableObject
         ReplyText = string.Join("\n\n", replies);
         // Keep the blocks whose text did not change, so a reply the developer expanded stays expanded on a refresh.
         var shown = ReplyItems;
-        ReplyItems = [.. replies.Select((text, i) =>
+        ReplyItems = Collections.Keep(shown, [.. replies.Select((text, i) =>
         {
             var automationId = i == 0 ? $"ThreadReplyText-{Id}" : $"ThreadReplyText-{Id}-{i + 1}";
             return i < shown.Count && shown[i].Text == text && shown[i].AutomationId == automationId
                 ? shown[i]
                 : new ReplyViewModel(text, automationId, _localizer);
-        })];
+        })]);
         IsFollowUp = followUp > 0;
         TextAutomationId = IsFollowUp ? $"FollowupText-{rootId}-{followUp}" : $"CommentText-{Id}";
         DeleteAutomationId = IsFollowUp ? $"FollowupDelete-{rootId}-{followUp}" : $"CommentDelete-{Id}";
