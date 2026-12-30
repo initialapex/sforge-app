@@ -100,12 +100,13 @@ internal sealed record StageSnapshot(StageKind Kind, string StateText, string Te
 }
 
 /// <summary>Reads the state of one workspace into the words of the accepted mockup (accepted-mockup decision).</summary>
-/// <param name="hasPhases">False for a chat without a workspace.</param>
+/// <param name="hasPhases">False for a chat that gets no workspace.</param>
 /// <param name="seen">The results that the developer looked at.</param>
 /// <param name="shownAgent">The agent whose conversation is open; null for the lead's.</param>
+/// <param name="isBuilding">True for a new task whose workspace is not there yet (building-scene decision).</param>
 internal sealed class StageBuilder(
     Localizer localizer, TimeProvider time, HubState state, WorkspaceInfo workspace, bool hasPhases, TimeSpan quietAfter, IReadOnlySet<string> seen,
-    string? shownAgent = null)
+    string? shownAgent = null, bool isBuilding = false)
 {
     // As much of a task as a screen reader says: a terminal's lead has the whole first line of its prompt.
     private const int SpokenTask = 80;
@@ -182,7 +183,7 @@ internal sealed class StageBuilder(
     private StageSnapshot Sentence(AgentStage stage, WorkspaceAttention attention, List<StageAgent> running) => attention.Rule switch
     {
         AttentionRule.Prompt => Asked(stage, attention.Prompt!.Ask),
-        AttentionRule.Failed => new(StageKind.Crashed, T("stage.state.crash"), ExitText()) { GoText = T("stage.go.why") },
+        AttentionRule.Failed => new(StageKind.Crashed, T("stage.state.crash"), isBuilding ? F("stage.building.crash", ExitText()) : ExitText()) { GoText = T("stage.go.why") },
         AttentionRule.MockupStop => Need(F("stage.need.mockup", attention.MockupStop!.Version ?? 0), "stage.go.review"),
         AttentionRule.SpecStop => Need(
             attention.SpecStop!.Kind == ReviewStopKind.SpecFinal ? T("stage.need.specFinal") : F("stage.need.specMid", attention.LowConfidence), "stage.go.review"),
@@ -199,7 +200,7 @@ internal sealed class StageBuilder(
         AttentionRule.Paused when attention.Pause is { Limit: { } limit } => Limited(limit),
         AttentionRule.Paused => new(StageKind.Stopped, T("stage.state.stop"), Reason(attention.Pause?.Text) is { } reason ? F("stage.quote", reason) : T("stage.stop.silent")),
         AttentionRule.Working => Working(stage, attention, running),
-        _ => running.Count > 0 ? Working(stage, attention, running) : new(StageKind.Idle, T("workspaces.state.idle"), T("stage.idle")),
+        _ => running.Count > 0 ? Working(stage, attention, running) : new(StageKind.Idle, T("workspaces.state.idle"), T(isBuilding ? "stage.building.idle" : "stage.idle")),
     };
 
     private StageSnapshot Need(string text, string? goKey) => new(StageKind.Need, T("stage.state.need"), text) { GoText = goKey is null ? null : T(goKey) };
@@ -228,6 +229,17 @@ internal sealed class StageBuilder(
     private StageSnapshot Working(AgentStage stage, WorkspaceAttention attention, List<StageAgent> running)
     {
         var run = new StageSnapshot(StageKind.Running, T("stage.state.run"), string.Empty);
+        if (isBuilding)
+        {
+            return run with
+            {
+                Text = T("stage.building"),
+                SubText = stage.Lead is { State: StageAgentState.Quiet } still ? QuietText(still)
+                    : stage.Lead is { StartedAt: { } from } && Age(from).TotalMinutes >= 1 ? Since(stage.Lead)
+                    : null,
+            };
+        }
+
         var leadWorks = stage.Lead is { State: StageAgentState.Working or StageAgentState.Quiet };
         if (running.Count == 0 || (leadWorks && running.TrueForAll(a => a.Kind == StageAgentKind.Command)))
         {
@@ -375,7 +387,7 @@ internal sealed class StageBuilder(
             var speech = said.Kind is StageKind.Crashed or StageKind.Closed or StageKind.Limit ? null
                 : attention.Prompt?.Ask.Questions is [var first, ..] all && lead.State == StageAgentState.NeedsYou ? F("stage.asks", all.Count, first.Question)
                 : Speech(lead);
-            figures.Add(Figure(lead.Id, lead.Name, null, null, look, chip, sub, speech, T("stage.act.lead")));
+            figures.Add(Figure(lead.Id, lead.Name, null, null, look, chip, sub, speech, T("stage.act.lead")) with { IsBuilding = isBuilding });
         }
 
         figures.AddRange(onStage.Select(a =>
@@ -403,6 +415,10 @@ internal sealed class StageBuilder(
         StageKind.Need when NeedChip(lead, attention) is { } key => (FigureLook.Need, T(key), null),
         _ => lead.State switch
         {
+            StageAgentState.Working when isBuilding => (FigureLook.Work, null, T("stage.building.sub")),
+
+            // The house stands where the terminal would be.
+            StageAgentState.WaitsForCommand when isBuilding => (FigureLook.Idle, F("stage.chip.wait", Minutes(lead.WaitsSince)), null),
             StageAgentState.Working when lead.WaitsForAgents => (FigureLook.Idle, null, T("stage.sub.waits")),
             StageAgentState.Working => (FigureLook.Work, null, T("stage.sub.working")),
             StageAgentState.WaitsForCommand => (FigureLook.Wait, F("stage.chip.wait", Minutes(lead.WaitsSince)), null),
@@ -428,6 +444,7 @@ internal sealed class StageBuilder(
     {
         // A chip begins with its mark, which says nothing aloud.
         var status = chip is not null ? chip[(chip.IndexOf(' ', StringComparison.Ordinal) + 1)..]
+            : isBuilding && id == AgentStage.LeadId && look == FigureLook.Work ? T("stage.building.spoken")
             : look is FigureLook.Work or FigureLook.Command ? T("stage.spoken.running")
             : sub;
         return new(id, name, look, Spoken(name, source, task is null ? null : Shortened(task), status, look == FigureLook.Stale ? null : speech, action)) { Source = source, Chip = chip, Sub = sub, Speech = speech };

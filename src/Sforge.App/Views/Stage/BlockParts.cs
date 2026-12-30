@@ -14,6 +14,20 @@ internal enum BlockRole
     Explorer,
 }
 
+/// <summary>What the lead of a new task builds its house of (building-scene decision); all of it is frozen.</summary>
+/// <param name="Walls">The parts under the roof, in the order they are built.</param>
+/// <param name="Roofs">The last parts, for every house of the round.</param>
+/// <param name="Lit">The part with the windows while there is light in them.</param>
+/// <param name="Dropped">The hammer on the floor.</param>
+internal sealed record HouseParts(IReadOnlyList<Model3D> Walls, IReadOnlyList<IReadOnlyList<Model3D>> Roofs, Model3D Lit, Model3D Flag, Model3D Hammer, Model3D Dropped)
+{
+    private const int Windows = 2;
+
+    /// <summary>The part <paramref name="at"/> of the house <paramref name="roof"/>.</summary>
+    public Model3D Of(int at, int roof, bool isLit) =>
+        at >= Walls.Count ? Roofs[roof][at - Walls.Count] : isLit && at == Windows ? Lit : Walls[at];
+}
+
 /// <summary>
 /// The frozen parts of one role's figure, each around its own joint: the arms and legs hang from it, the head stands on it.
 /// The light is even, and each side of a box has a shade of its own color.
@@ -60,8 +74,7 @@ internal sealed class BlockParts
             switch (role)
             {
                 case BlockRole.Implementer:
-                    Box(p, 1, 8, 1, 0, 8, 2, "#7a5230");
-                    Box(p, 4.4, 2.6, 2.6, 0, 14.6, 2, "#8c949c");
+                    Hammer(p);
                     break;
                 case BlockRole.Verifier:
                     Box(p, 3.6, 3.6, .8, 0, 8.6, 2, "#7fc4e0");
@@ -183,6 +196,9 @@ internal sealed class BlockParts
 
     public Model3D Stool { get; }
 
+    /// <summary>Made when the first house shows.</summary>
+    public HouseParts House => field ??= BuildHouse();
+
     public Model3D Terminal { get; }
 
     /// <summary>The full lines on the terminal, each with its left end.</summary>
@@ -196,6 +212,77 @@ internal sealed class BlockParts
         }
 
         return parts;
+    }
+
+    // Courses of beams with a gap for the door in front; the last one under the roof comes in two halves.
+    private HouseParts BuildHouse()
+    {
+        const string Wood = "#a9794a", DarkWood = "#8b6a48", Stone = "#8c949c", Handle = "#7a5230", Yellow = "#f2c14e";
+        Model3D Course(double top, string color, string? windows = null) => Part(p =>
+        {
+            Box(p, 2, 4, 13, -8, top, 0, color);
+            Box(p, 2, 4, 13, 8, top, 0, color);
+            Box(p, 14, 4, 2, 0, top, -5.5, color);
+            foreach (var x in (double[])[-5, 5])
+            {
+                Box(p, 4, 4, 2, x, top, 5.5, color);
+            }
+
+            if (windows is not null)
+            {
+                foreach (var x in (double[])[-6, 6])
+                {
+                    Spot(p, 3.2, 3, x, top + .5, 6.5, windows);
+                }
+            }
+        });
+        Model3D Half(int side) => Part(p =>
+        {
+            Box(p, 2, 4, 13, 8 * side, 11, 0, Wood);
+            Box(p, 7, 4, 2, 3.5 * side, 11, -5.5, Wood);
+            Box(p, 7, 4, 2, 3.5 * side, 11, 5.5, Wood);
+        });
+        Model3D dropped = Part(p =>
+        {
+            Box(p, 8, 1, 1, 0, 23.6, 0, Handle);
+            Box(p, 2.6, 2.4, 4.4, 5, 22.2, 0, Stone);
+        });
+        var place = new Transform3DGroup { Children = { new RotateTransform3D(new AxisAngleRotation3D(new Vector3D(0, 1, 0), -18)), new TranslateTransform3D(-14, 0, 5) } };
+        return new(
+            [
+                Part(p => Box(p, 20, 1.6, 15, 0, 23, 0, Stone)),
+                Course(19, Wood),
+                Course(15, DarkWood, "#7fc4e0"),
+                Part(p =>
+                {
+                    Box(p, 5.6, 8, 1, 0, 15, 5.6, "#80592f");
+                    Spot(p, .9, .9, 1.8, 19, 6.1, Yellow);
+                }),
+                Half(-1),
+                Half(1),
+            ],
+            [
+                .. ((string[])["#2f4a68", "#a33b4a", "#3f7a5b"]).Select(roof => (Model3D[])
+                [
+                    Part(p => Box(p, 21, 2.6, 16, 0, 8.4, 0, roof)),
+                    Part(p => Box(p, 15, 2.6, 16, 0, 5.8, 0, roof)),
+                    Part(p => Box(p, 8, 2.6, 16, 0, 3.2, 0, roof)),
+                ]),
+            ],
+            Course(15, DarkWood, Yellow),
+            Part(p =>
+            {
+                Box(p, .9, 7, .9, 0, -3.8, 0, "#f4f4f0");
+                Box(p, 5.4, 3.4, .7, 3, -3.8, 0, "#58c98b");
+            }),
+            Part(Hammer),
+            Frozen(new Model3DGroup { Children = { dropped }, Transform = place }));
+    }
+
+    private void Hammer(List<(Color Color, Point3D[] Corners)> part)
+    {
+        Box(part, 1, 8, 1, 0, 8, 2, "#7a5230");
+        Box(part, 4.4, 2.6, 2.6, 0, 14.6, 2, "#8c949c");
     }
 
     private static T Frozen<T>(T model)

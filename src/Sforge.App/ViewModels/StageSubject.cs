@@ -5,6 +5,9 @@ namespace Sforge.App.ViewModels;
 /// <summary>Whose agents the stage shows. A chat has no workspace yet, so it is read as one of its own.</summary>
 internal sealed record StageSubject(HubState State, WorkspaceInfo Workspace, bool HasWorkspace)
 {
+    /// <summary>True for a new task whose workspace is not there yet (only-new-tasks-build decision).</summary>
+    public bool IsBuilding { get; private init; }
+
     /// <summary>Null when there is no such workspace or chat.</summary>
     public static StageSubject? Of(HubState state, string? workspaceId, Guid? sessionId)
     {
@@ -19,6 +22,6 @@ internal sealed record StageSubject(HubState State, WorkspaceInfo Workspace, boo
         }
 
         var own = new WorkspaceInfo(session.SessionId.ToString("D"), session.Name, string.Empty, string.Empty, string.Empty, string.Empty, AgentActivity.Idle, null);
-        return new(state with { Sessions = [session with { WorkspaceId = own.Id }] }, own, false);
+        return new(state with { Sessions = [session with { WorkspaceId = own.Id }] }, own, false) { IsBuilding = session.IsNewTask };
     }
 }

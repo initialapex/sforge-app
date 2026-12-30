@@ -70,6 +70,9 @@ public sealed record StageFigureViewModel(string Id, string Name, FigureLook Loo
     public string? CurrentText { get; init; }
 
     public bool IsCurrent => CurrentText is not null;
+
+    /// <summary>True for the lead of a new task without a workspace: it stands beside the house that it builds.</summary>
+    public bool IsBuilding { get; init; }
 }
 
 /// <summary>How much of the stage the height of the right side leaves room for (stage.low-window).</summary>
@@ -114,6 +117,7 @@ public sealed partial class StageViewModel : ObservableObject
     private readonly HashSet<string> _seen = new(StringComparer.Ordinal);
     private readonly Dictionary<string, StageRowViewModel> _rows = new(StringComparer.Ordinal);
     private WaitAddress? _address;
+    private string? _addressSubject;
     private StageSnapshot? _shown;
 
     internal StageViewModel(
@@ -196,7 +200,7 @@ public sealed partial class StageViewModel : ObservableObject
     [ObservableProperty]
     private string? _goText;
 
-    /// <summary>Empty for a chat without a workspace.</summary>
+    /// <summary>Empty for a chat that gets no workspace.</summary>
     [ObservableProperty]
     private IReadOnlyList<StagePhase> _phases = [];
 
@@ -207,7 +211,10 @@ public sealed partial class StageViewModel : ObservableObject
     [ObservableProperty]
     private StageResult? _result;
 
-    /// <summary>Whose agents these are. The figures of another workspace stand there at once; they do not walk in.</summary>
+    /// <summary>
+    /// Whose agents these are. The figures of another workspace stand there at once; they do not walk in. A chat stays the same
+    /// one when it gets its workspace (keep-lead-on-link decision).
+    /// </summary>
     [ObservableProperty]
     private string? _subject;
 
@@ -450,6 +457,11 @@ public sealed partial class StageViewModel : ObservableObject
     {
         if (!Equals(_address, _right.Address))
         {
+            if (!IsLinked(_address, _right.Address))
+            {
+                _addressSubject = _right.Address?.WorkspaceId ?? _right.Address?.SessionId?.ToString();
+            }
+
             _address = _right.Address;
             _isListOpen = false;
             Quiet.Close();
@@ -471,9 +483,8 @@ public sealed partial class StageViewModel : ObservableObject
             Phases = Same(Phases, shown.Phases);
             Also = shown.Also;
             Result = shown.Result;
-            var subject = _address?.WorkspaceId ?? _address?.SessionId?.ToString();
-            var isSame = subject == Subject;
-            Subject = subject;
+            var isSame = _addressSubject == Subject;
+            Subject = _addressSubject;
 
             // Those of another workspace are other figures, also when they look the same.
             Figures = isSame ? Same(Figures, shown.Figures) : shown.Figures;
@@ -489,18 +500,25 @@ public sealed partial class StageViewModel : ObservableObject
         HasStatus = _shown is not null;
     }
 
+    // The chat that showed has its workspace now.
+    private bool IsLinked(WaitAddress? before, WaitAddress? now) =>
+        before is { WorkspaceId: null, SessionId: { } chat } && now is { WorkspaceId: { } linked }
+        && StateOf(now) is { } state && WorkspaceSessions.Find(state, linked)?.SessionId == chat;
+
+    private HubState? StateOf(WaitAddress address) => address.Repository.Length == 0 ? _hub.State : _hub.State.In(address.Repository);
+
     // An unchanged list stays the same one, so nothing is built or drawn again.
     private static IReadOnlyList<T> Same<T>(IReadOnlyList<T> shown, IReadOnlyList<T> read) => shown.SequenceEqual(read) ? shown : read;
 
     private StageSnapshot? Read()
     {
-        if (_right.IsFinished || _address is not { } address || (address.Repository.Length == 0 ? _hub.State : _hub.State.In(address.Repository)) is not { } state)
+        if (_right.IsFinished || _address is not { } address || StateOf(address) is not { } state)
         {
             return null;
         }
 
         return StageSubject.Of(state, address.WorkspaceId, address.SessionId) is { } subject
-            ? new StageBuilder(_localizer, _time, subject.State, subject.Workspace, subject.HasWorkspace, _quietAfter, _seen, _chat.AgentId).Build()
+            ? new StageBuilder(_localizer, _time, subject.State, subject.Workspace, subject.HasWorkspace || subject.IsBuilding, _quietAfter, _seen, _chat.AgentId, subject.IsBuilding).Build()
             : null;
     }
 
