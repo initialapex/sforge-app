@@ -123,7 +123,7 @@ internal sealed class BlockFigure
                 var nod = Between(0, 1, say % .42 / .42);
                 _head.Turn(-9 * nod, 6 * nod);
                 var wave = Between(0, 1, say % .84 / .84);
-                _armLeft.Turn(58 * wave, 0, 12 * wave);
+                _armLeft.Turn(workX + ((58 - workX) * wave), 0, workZ + ((12 - workZ) * wave));
             }
 
             Show(_mouth, say < 1.8 && (int)(say / .1) % 2 == 1 ? _parts.MouthOpen : _parts.Mouth);
