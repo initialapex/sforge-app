@@ -74,3 +74,26 @@ public sealed class MarkdownPlainTextConverter : IValueConverter
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
 }
+
+/// <summary>
+/// The answer to a question (first value) as its card shows it: the names of the options without markdown symbols, and at
+/// its end what the developer typed in 其他 (second value, or null) as typed.
+/// </summary>
+public sealed class MarkdownAnswerConverter : IMultiValueConverter
+{
+    public static readonly MarkdownAnswerConverter Instance = new();
+
+    public object? Convert(object[] values, Type targetType, object? parameter, CultureInfo culture)
+    {
+        if (values is not [string answer, var other])
+        {
+            return null;
+        }
+
+        var typed = (other as string)?.Trim() ?? string.Empty;
+        return answer.EndsWith(typed, StringComparison.Ordinal) ? MarkdownRenderer.PlainText(answer[..^typed.Length]) + typed
+            : MarkdownRenderer.PlainText(answer);
+    }
+
+    public object[] ConvertBack(object value, Type[] targetTypes, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+}
