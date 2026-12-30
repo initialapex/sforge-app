@@ -1407,6 +1407,12 @@ public static class Strings
         ("stage.go.why",         "看原因",                              "Show why"),
         ("stage.go.continue",    "繼續",                                "Continue"),
         ("stage.lead.goesOn",    "lead 接著處理中",                     "the lead is at it"),
+        // A new task whose workspace is not there yet
+        ("stage.building",       "lead 正在建立工作區",                 "the lead is creating the workspace"),
+        ("stage.building.sub",   "建立工作區中",                        "creating the workspace"),
+        ("stage.building.spoken", "正在建立工作區",                     "creating the workspace"),
+        ("stage.building.crash", "工作區還沒建好，{0}",                 "the workspace is not there yet, {0}"),
+        ("stage.building.idle",  "還沒有建立工作區",                    "there is no workspace yet"),
         ("stage.count.agents",   "{0} 個 agent 正在執行",               "{0} agent is running|{0} agents are running"),
         ("stage.count.commands", "{0} 個背景指令正在執行",              "{0} background command is running|{0} background commands are running"),
         ("stage.count.both",     "{0}、{1}正在執行",                    "{0} and {1} are running"),

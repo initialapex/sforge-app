@@ -239,7 +239,7 @@ public sealed class FigureStage : Panel
     {
         if (Clock is not { } clock)
         {
-            Draw(0);
+            Draw(null);
         }
         else if (IsVisible && _window is { WindowState: not WindowState.Minimized } && clock.IsMotionOn && Children.OfType<StageFigure>().Any(f => f.Moves))
         {
@@ -273,7 +273,7 @@ public sealed class FigureStage : Panel
         }
     }
 
-    private void Draw(double now)
+    private void Draw(double? now)
     {
         foreach (var figure in Children.OfType<StageFigure>())
         {
@@ -286,7 +286,7 @@ public sealed class FigureStage : Panel
         foreach (var figure in Children.OfType<StageFigure>())
         {
             figure.Rest();
-            figure.Draw(0);
+            figure.Draw(null);
         }
 
         RemoveGone();

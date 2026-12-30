@@ -2,8 +2,8 @@
 
 Right of the workspace list, one block between the header and what is under it says what the workspace does: the state in one
 sentence, the phases, and the stage, where every agent at work is a figure. It is the same block at the same place over 內容
-([detail.md](detail.md)) and 對話 ([conversation.md](conversation.md)). A chat without a workspace has it too, without
-phases; a finished workspace has none, and 放大畫面 of 草圖 ([sketch.md](sketch.md)) hides it.
+([detail.md](detail.md)) and 對話 ([conversation.md](conversation.md)). A chat without a workspace has it too: that of a new task
+with the phases (Before the workspace is there, below), an ordinary one without; a finished workspace has none, and 放大畫面 of 草圖 ([sketch.md](sketch.md)) hides it.
 
 ## The state sentence
 
@@ -38,6 +38,19 @@ A result line (`status-result`) stays for the last subagent that failed ("<name>
 agent case judged at HEAD: "agent 驗收 13 項過 12 項" with "沒過：<ids>", or "agent 驗收 13 項全過". 看對話 (`status-result-show`) makes
 it go; the all-passed one has no button and goes when the next agent starts. Not in 已結案.
 
+### Before the workspace is there
+
+A new task (`NewTaskStart`, a start from an issue, an agent's open_task) whose workspace is not there yet says instead:
+
+| State | Sentence |
+|---|---|
+| 進行中 | "lead 正在建立工作區", also while other agents run; "已 N 分鐘" from the first whole minute on, or "N 分鐘沒有新動作" |
+| lead 異常結束 | "工作區還沒建好，結束代碼 N" (or "沒有啟動"), with 看原因 |
+| 閒置 | "還沒有建立工作區" |
+
+需要你, lead 停下來了 and 用量上限 read as above. All six phases are gray, and none is the current one. The words change at the moment
+the workspace is there.
+
 ## The phases
 
 `status-phase`: 規格, 鎖定測試, 實作, 驗證, 整合, PR/MR; the done ones with ✓, the current one bold and underlined, all done once merged. After
@@ -50,11 +63,12 @@ Who stands on it: the app's lead; its subagents at any depth; its background com
 not the app's, a role of the meeting room (會議室) or a lead in a terminal (終端機), with their subagents. The commands of a terminal's lead do not show. A role's task is the name of its
 meeting thread. Without the app's lead an idle terminal lead stands there, else nobody.
 
-- It comes with the first agent and stays when none works. 收起小人 / 顯示小人 (`status-figures`) is one choice for all workspaces, kept
-  over a restart (`stageFolded` in `<data-dir>\settings.json`). 規格 and 草圖 always fold it and have no such button.
+- It shows in every phase while the app's lead is there, also alone, and stays, also empty, once there was an agent. With nobody to
+  show there is none. 收起小人 / 顯示小人 (`status-figures`) is one choice for all workspaces, kept
+  over a restart (`stageFolded` in `<data-dir>\settings.json`).
 - Folded, with more than one at work and nothing that needs you, the rows of those at work show in its place.
-- Height of the right side: under 600 the stage is lower and has no bubbles, under 440 there is none. It is also lower while the lead
-  is stopped, at a limit, crashed or closed.
+- Height of the right side: under 600 the stage is lower and has no bubbles, under 440 there is none. It is also lower on
+  規格 and 草圖 in 內容, and while the lead is stopped, at a limit, crashed or closed.
 - A figure has a name, a state line and, in a bubble, the last whole text it said (the lead's question: "有 N 題要問你：…"). Once one at
   work calls a tool after that text, the bubble says its newest action until it speaks again: 正在修改 / 正在讀取 <file name>, 正在執行
   <first line of the command>, 正在搜尋 <pattern>, 正在讀取網頁 <url>, 正在交辦 <task>, 正在使用 <tool>. An action stands at least 2 s, then the
@@ -84,6 +98,19 @@ meeting thread. Without the app's lead an idle terminal lead stands there, else 
   arrows go on from there.
 
 An idle role is under 沒有在執行. A terminal lead whose turn ended while its agents work stays with 等 agent and is not counted.
+
+### The house of a new task
+
+Until its workspace is there the lead builds a house, with "建立工作區中" below its name; a screen reader hears 正在建立工作區. The house has no
+AutomationId. An ordinary chat has none.
+
+- One round takes 14.2 s: nine parts fall one after the other, stop just above their place, and the hammer puts them there; then the
+  whole house goes up and the next one begins, with another roof (three in turn). It is no progress: the time is in the sentence.
+- When the workspace is there, the same figure stays: within 2.6 s the missing parts fall, the windows light up, a flag comes, the
+  house goes up, and the lead goes to its desk. From another workspace there is no such transition.
+- It is half built (five parts, dark windows, no flag) and still while the lead needs you, stopped, is at a limit, crashed, is idle, quiet or
+  waits for its command, with the hammer on the floor; with the Windows animation effects off the lead holds the hammer up, and the
+  usual look comes at once. After an answered prompt it begins with an empty place.
 
 ## An agent's conversation
 
@@ -176,6 +203,9 @@ Texts that do not know the platform say PR/MR: `dotnet test -c Release --filter 
 ### stage.appears / stage.fold / stage.dense-tabs / stage.low-window / stage.same-place / stage.actions-kept  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (StageVisibilityTests, StageFoldTests, StageLayoutTests, StagePlaceTests,
   StageActionsTests).
+
+### building.shows / building.states / building.loop / building.motion / building.handover  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (BuildingSceneTests, BuildingPoseTests, BuildingHandoverTests).
 
 ### stage.figure-looks / stage.crowd / stage.list / stage.result / stage.keys / stage.motion  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (StageFigureTests, StageCrowdTests, StageListTests, StageResultTests,
