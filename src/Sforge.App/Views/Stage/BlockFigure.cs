@@ -16,6 +16,9 @@ internal sealed class BlockFigure
 {
     public const double Block = 3;
 
+    /// <summary>How many seconds one that speaks nods and waves.</summary>
+    public const double SpeakTime = 1.68;
+
     // The turns of the working parts, in degrees over one round.
     private static readonly (double At, double Value)[] Hammer = [(0, 58), (.5, 140), (.68, 56), (.78, 70), (1, 58)];
     private static readonly (double At, double Value)[] DrawX = [(0, 62), (.25, 56), (.5, 68), (.75, 60), (1, 62)];
@@ -118,12 +121,12 @@ internal sealed class BlockFigure
         PoseWork(look, time);
         if (acts.Say is { } say)
         {
-            if (say < 1.68)
+            if (say < SpeakTime)
             {
                 var nod = Between(0, 1, say % .42 / .42);
 
                 // Away from what it does and back to it, each in the time of one nod.
-                var speaks = Smooth(Math.Min(1, Math.Min(say, 1.68 - say) / .42));
+                var speaks = Smooth(Math.Min(1, Math.Min(say, SpeakTime - say) / .42));
                 var (x, y, z) = _head.Angles;
                 _head.Turn(x + (((-9 * nod) - x) * speaks), y + (((6 * nod) - y) * speaks), z * (1 - speaks));
                 var wave = Between(0, 1, say % .84 / .84);

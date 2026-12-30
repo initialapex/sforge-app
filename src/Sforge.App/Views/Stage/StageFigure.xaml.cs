@@ -24,6 +24,7 @@ internal sealed partial class StageFigure : Button
     private string? _lastText;
     private double? _walkAt;
     private double? _sayAt;
+    private double? _nodAt;
     private double? _popAt;
     private double _from;
     private double _drawnAt;
@@ -115,6 +116,9 @@ internal sealed partial class StageFigure : Button
 
             // A quiet one stays still.
             _sayAt = figure.Speech is null || isGray ? null : now;
+
+            // One that still nods goes on with it: from the start again, its head would jump.
+            _nodAt = _sayAt is not null && now - _nodAt < BlockFigure.SpeakTime ? _nodAt : _sayAt;
         }
     }
 
@@ -144,7 +148,7 @@ internal sealed partial class StageFigure : Button
     public void Rest()
     {
         HasLeft |= IsLeaving;
-        _walkAt = _sayAt = _popAt = null;
+        _walkAt = _sayAt = _nodAt = _popAt = null;
         Type(View.Speech?.Length ?? 0);
         Offset.X = 0;
     }
@@ -171,7 +175,7 @@ internal sealed partial class StageFigure : Button
             Type((int)((now - sayAt) / letter) + 1);
             if (now - sayAt > Math.Max(1.7, speech.Length * letter))
             {
-                _sayAt = null;
+                _sayAt = _nodAt = null;
             }
         }
 
@@ -184,7 +188,7 @@ internal sealed partial class StageFigure : Button
     }
 
     private void Pose() =>
-        _figure?.Pose(View.Look, new(_slidesOnly ? null : _drawnAt - _walkAt, _drawnAt - _sayAt, _drawnAt - _popAt), Turn, _drawnAt);
+        _figure?.Pose(View.Look, new(_slidesOnly ? null : _drawnAt - _walkAt, _drawnAt - _nodAt, _drawnAt - _popAt), Turn, _drawnAt);
 
     /// <summary>Gives everything the width of its place, on a stage of <paramref name="stageWidth"/>, before it is measured.</summary>
     public void Fit(double width, double stageWidth, bool isTight, bool speaks)
