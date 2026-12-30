@@ -373,8 +373,9 @@ public sealed partial class WaitPlace : ObservableObject
         WaitCard.Update(waiting, ended, _waitingElsewhere, changed, _isOpening);
         WaitCard.Countdown = WaitCard.Item is QuestionItemViewModel question ? _lineCountdowns?.Of(state, question.RequestId, "DetailBannerCountdown") : null;
         WaitCard.Sent = WaitCard.Item is null || Receipt is not { } receipt ? null
-            : receipt.ByApp ? new SentLine(receipt.RequestId, receipt.TitleText)
-            : new SentLine(receipt.RequestId, _localizer.Format("waitCard.sent", string.Join(_localizer.Get("ask.headerSep"), receipt.Lines)));
+            : receipt.ByApp ? new SentLine(receipt.RequestId, [new AnswerLine(receipt.TitleText)])
+            : new SentLine(receipt.RequestId, [.. receipt.Answers.Select((a, i) =>
+                a with { Text = i == 0 ? _localizer.Format("waitCard.sent", a.Text) : _localizer.Get("ask.headerSep") + a.Text })]);
     }
 
     // card-scope: the Open entries that can be answered now, when a session can take the answers. A review stop, whose
@@ -411,7 +412,15 @@ public sealed partial class WaitPlace : ObservableObject
             if (IsAt(home, id))
             {
                 _openReceipt = (new ReceiptViewModel(
-                    OpenAnswersViewModel.ReceiptId, _localizer.Get("detailCard.answered"), [.. group.Cards.Where(c => texts.ContainsKey(c.Slug)).Select(c => _localizer.Format("detailCard.answerLine", c.AccessibleName, texts[c.Slug]))], null, false), at);
+                    OpenAnswersViewModel.ReceiptId,
+                    _localizer.Get("detailCard.answered"),
+                    [
+                        .. group.Cards.Where(c => texts.ContainsKey(c.Slug)).Select(c => new AnswerLine(
+                            _localizer.Format("detailCard.answerLine", c.AccessibleName, texts[c.Slug]),
+                            answers.GetValueOrDefault(c.Slug)?.Other)),
+                    ],
+                    null,
+                    false), at);
             }
 
             _hub.Apply(new DraftSent(id, answers, at) { Repository = home.Repository, Texts = texts });
@@ -456,8 +465,9 @@ public sealed partial class WaitPlace : ObservableObject
         var questions = answered.Ask.Questions ?? [];
         var answers = answered.Answer.Answers ?? new Dictionary<string, string>();
         var lines = questions
-            .Where(q => answers.ContainsKey(q.Question))
-            .Select(q => _localizer.Format("detailCard.answerLine", q.Header, answers[q.Question]))
+            .Select((q, i) => (Question: q, Typed: answered.Picks?[i].Other))
+            .Where(q => answers.ContainsKey(q.Question.Question))
+            .Select(q => new AnswerLine(_localizer.Format("detailCard.answerLine", q.Question.Header, answers[q.Question.Question]), q.Typed))
             .ToList();
         if (!answered.Answer.ByApp)
         {

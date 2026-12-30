@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using Sforge.App.Services;
+using Sforge.App.ViewModels;
 
 namespace Sforge.App.Views.Markdown;
 
@@ -90,10 +91,37 @@ public sealed class MarkdownAnswerConverter : IMultiValueConverter
             return null;
         }
 
-        var typed = (other as string)?.Trim() ?? string.Empty;
-        return answer.EndsWith(typed, StringComparison.Ordinal) ? MarkdownRenderer.PlainText(answer[..^typed.Length]) + typed
-            : MarkdownRenderer.PlainText(answer);
+        return MarkdownAnswer.Words(answer, other as string);
     }
 
     public object[] ConvertBack(object value, Type[] targetTypes, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
+/// <summary>Lines that quote answers, as <see cref="MarkdownAnswerConverter"/> shows one; the parameter goes between them.</summary>
+public sealed class AnswerLinesConverter : IValueConverter
+{
+    public static readonly AnswerLinesConverter Instance = new();
+
+    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is IEnumerable<AnswerLine> lines ? string.Join(parameter as string, lines.Select(l => MarkdownAnswer.Words(l.Text, l.TypedText))) : null;
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
+internal static class MarkdownAnswer
+{
+    /// <summary>The words of <paramref name="answer"/>, but what the developer typed, at its end, as typed.</summary>
+    public static string Words(string answer, string? typed)
+    {
+        typed = typed?.Trim() ?? string.Empty;
+        if (typed.Length == 0 || !answer.EndsWith(typed, StringComparison.Ordinal))
+        {
+            return MarkdownRenderer.PlainText(answer);
+        }
+
+        // The space before what was typed is no part of a markdown text.
+        var quoted = answer[..^typed.Length];
+        var end = quoted.TrimEnd().Length;
+        return MarkdownRenderer.PlainText(quoted[..end]) + quoted[end..] + typed;
+    }
 }

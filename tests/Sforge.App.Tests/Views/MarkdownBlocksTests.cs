@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
+using Sforge.App.Core.Hub;
 using Sforge.App.Tests.Brand;
 using Sforge.App.Tests.Fakes;
 using Sforge.App.ViewModels;
@@ -95,6 +96,21 @@ public sealed class MarkdownBlocksTests
     [InlineData("選**這個**", null, "選這個")]
     public void WhatTheDeveloperTyped_StaysAsTyped(string answer, string? typed, string shown) => AppResources.Run(() =>
         Assert.Equal(shown, MarkdownAnswerConverter.Instance.Convert([answer, typed!], typeof(string), null, null!)));
+
+    [Fact]
+    public void TheAnswerSentBefore_IsQuotedInWords_AndWhatWasTypedAsTyped() => AppResources.Run(() =>
+    {
+        ViewLoadTests.EnsureAppResources();
+        using var bench = new DecisionBench();
+        bench.Ask("q", new AskedQuestion("A", "A?", new("**X**"), new("Y")) { MultiSelect = true }, new AskedQuestion("B", "B?", new("`Z`"), new("Y")));
+        bench.Ask("next", DecisionBench.Scope);
+        bench.Desk.Pick("q", 0, new QuestionPick([0], "__init__.py"));
+        bench.Desk.Pick("q", 1, new QuestionPick([0]));
+        bench.Desk.Send("q");
+        using var view = new ViewHost(new WorkspaceDetailView { DataContext = bench.Page }, 900);
+
+        Assert.Equal("✓ 上一題已送出：A → X, __init__.py、B → Z", ((TextBlock)view["DetailQuestionAnswered-q"]).Text);
+    });
 
     private static IReadOnlyList<FrameworkElement> Render(string markdown) => new MarkdownRenderer(new FakeLinkOpener()).RenderBlocks(markdown);
 
