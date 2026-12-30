@@ -160,7 +160,7 @@ public sealed record FinishedGroupViewModel(string Key, string Title, int Count,
 
 /// <summary>
 /// One finished workshop of 已結束. <see cref="ResultKey"/> is merged, released or abandoned; <see cref="ReasonText"/>
-/// "原因：…" only for an abandoned one with a reason; <see cref="PrText"/> "#n" and <see cref="PrUrl"/> only with a PR;
+/// "原因：…" only for an abandoned one with a reason; <see cref="PrText"/> "#n", "!n" or "PR/MR" and <see cref="PrUrl"/> only with a link;
 /// <see cref="ClosedText"/> HH:mm today, else MM/dd（週）HH:mm; <see cref="DurationText"/> "歷時 …" (closed - started).
 /// </summary>
 public sealed record FinishedRowViewModel(
