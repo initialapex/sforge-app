@@ -956,7 +956,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     [NotifyCanExecuteChangedFor(nameof(OpenFolderCommand), nameof(OpenTerminalCommand), nameof(AbandonCommand))]
     private bool _isFinished;
 
-    /// <summary>"開啟 PR #n ↗" (DetailOpenPr); null without a PR.</summary>
+    /// <summary>"開啟 PR #n ↗" or "開啟 MR !n ↗" (DetailOpenPr); null without a link.</summary>
     [ObservableProperty]
     private string? _openPrText;
 
@@ -1092,7 +1092,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             abandoned && !string.IsNullOrWhiteSpace(task.Reason) ? _localizer.Format("finished.reason", task.Reason) : null,
             abandoned && phase.Length > 0 ? _localizer.Format("finished.stopped", PhaseText) : null,
             string.IsNullOrWhiteSpace(task.Pr) ? null : task.Pr);
-        OpenPrText = Result.PrUrl is null ? null : _localizer.Format("finished.openPrButton", WorkspacesViewModel.PrNumber(Result.PrUrl)!);
+        OpenPrText = Result.PrUrl is null ? null : _localizer.Format("finished.openPrButton", WorkspacesViewModel.PrName(Result.PrUrl)!);
 
         var checks = ArchivedChecks(req, archived.Verify, folder);
         // Nothing waits for the developer: Open entries left at abandon can no longer be answered.

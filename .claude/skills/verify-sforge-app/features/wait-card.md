@@ -72,7 +72,7 @@ work and the branch is not merged, the state sentence reads 需要你 "PR #62 �
 (已合併，啟動 lead 收尾 without a running lead). That one sends the lead a message; the app closes nothing itself. The last text of an
 agent that stopped, with its reply box, stays below. While the agent works the state is 進行中 and `DetailOpenPr` stays. The
 workspace counts as waiting on every list. A phase-pr workspace whose PR the app never saw does not: it is stopped or idle with
-停在 PR 階段，app 還沒看到合併.
+停在 PR/MR 階段，app 還沒看到合併.
 
 ## AutomationIds
 

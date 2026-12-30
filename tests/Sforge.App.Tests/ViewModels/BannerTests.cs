@@ -184,7 +184,7 @@ public sealed class BannerTests
 
         var banner = Assert.IsType<BannerViewModel>(page.Banner);
         Assert.Equal(BannerState.Finished, banner.State);
-        Assert.Equal(("已結案", "PR 已合併進 基礎分支", null), _h.Stage(page).Says);
+        Assert.Equal(("已結案", "PR/MR 已合併進 基礎分支", null), _h.Stage(page).Says);
     }
 
     [Fact]
