@@ -58,7 +58,8 @@ meeting thread. Without the app's lead an idle terminal lead stands there, else 
 - A figure has a name, a state line and, in a bubble, the last whole text it said (the lead's question: "有 N 題要問你：…"). Once one at
   work calls a tool after that text, the bubble says its newest action until it speaks again: 正在修改 / 正在讀取 <file name>, 正在執行
   <first line of the command>, 正在搜尋 <pattern>, 正在讀取網頁 <url>, 正在交辦 <task>, 正在使用 <tool>. An action stands at least 2 s, then the
-  newest one shows; it is typed within 0.6 s, a text at 0.045 s a letter. A text or another state shows at once. One that asks, is
+  newest one shows; it is typed within 0.6 s. A text is typed at 0.045 s a letter and stands 2 s more, at most 6 s since it was said,
+  before an action takes its place. A new text or another state shows at once. One that asks, is
   quiet or waits (the lead for an agent: 等 agent) shows no action. Where only one bubble fits, the last one that spoke has it. A figure
   that waits, is quiet or stopped has a chip instead of the state line: ◆ what it needs from you (◆ 等你允許, ◆ 等你回答, …), "⧗ 等指令 N 分",
   "◷ 沒動靜 N 分", "‖ 停下來了", "‖ <time> 重置", "✕ 異常結束", "✓ 已結案".
@@ -174,8 +175,8 @@ Texts that do not know the platform say PR/MR: `dotnet test -c Release --filter 
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (StageFigureTests, StageCrowdTests, StageListTests, StageResultTests,
   StageKeysTests, StageEscTests, StageKeepFocusTests, LongTaskTests, StageRealAgentTests, StageMotionTests).
 
-### bubble-action.replaces-old-text / .lead-and-others / .words / .hold / .other-states / .bubble-stays / .spoken / .typed-fast / .handover  [auto]
-- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (StageActionTests, StageActionFlowTests; without a case StageActionEdgeTests).
+### bubble-action.replaces-old-text / .lead-and-others / .words / .hold / .other-states / .bubble-stays / .spoken / .typed-fast / .handover / .text-hold  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (StageActionTests, StageActionFlowTests, StageTextHoldTests; without a case StageActionEdgeTests).
 
 ### bubble-action.live  [agent]
 - Preconditions: a workspace in the probe repository, launched as in Driving it, Windows animation effects on. Sample the bubble
@@ -187,6 +188,7 @@ Texts that do not know the platform say PR/MR: `dotnet test -c Release --filter 
   3. Ask for commands of 60 letters and more in a row -> each is typed completely before the next one comes.
   4. Ask for a command and then, without text, for a background agent, with and without run_in_background in the call -> the bubble
      goes to 正在交辦 …, and the old text does not come back.
+  5. Ask for a sentence and a command right after it -> the sentence is typed, stands about 2 s more, then the action shows.
 - Evidence: the samples as a time series, screenshots of the stage.
 
 ### stage.live  [agent]
