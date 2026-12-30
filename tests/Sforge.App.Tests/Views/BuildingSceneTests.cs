@@ -55,7 +55,7 @@ public sealed class BuildingSceneTests
     {
         var phases = DetailLayout.Descendants(b["status-phase"]).OfType<TextBlock>().ToList();
 
-        Assert.Equal(["規格", "鎖定測試", "實作", "驗證", "整合", "PR"], phases.Select(AppBench.TextOf));
+        Assert.Equal(["規格", "鎖定測試", "實作", "驗證", "整合", "PR/MR"], phases.Select(AppBench.TextOf));
         Assert.Single(phases.Select(p => (p.FontWeight, p.Foreground.ToString())).Distinct());
     });
 
