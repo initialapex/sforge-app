@@ -18,6 +18,10 @@ stay away meanwhile ([waiting.md](waiting.md)).
   is not clear which option is meant, none is marked and the recommendation shows below as written. Nothing is picked ahead.
 - 背景: without 原因, the last text (20 characters or more) that the lead wrote before the question in the same turn, 3 lines,
   展開 for the rest. 依據: an option's `preview`, folded.
+- Every text of the card is markdown, on both pages, the cancelled card too. 背景 also has tables (`md:FoldedMarkdownBlocks`; `fitTables` in
+  `chat/ask.js`): one that is too wide wraps inside its cells and never scrolls sideways. Where an option is quoted (你回答了,
+  上一題已送出, the countdown on the other tabs and in the list, `QuestionStatus`, accessible names) its words show without the
+  symbols. Text typed under 其他 shows as typed, and claude gets its own label unchanged. HTML shows as text.
 - The picks are one draft in the hub (`QuestionDraft`, by request id), the same in every place that shows the question. It
   survives a page change, not an app restart.
 - One question with one pick: the pick counts down 5 s (將送出：<option>, 復原, 立即送出) and is then sent. The countdown is
@@ -87,6 +91,18 @@ The Open cards of 規格 have the same parts as `InboxCard…-<ws>-<slug>` ([wai
 ### decision-card.full-format, .missing-fields, .unknown-format, .original-text-back, .background, .recommend-match, .preview, .shared-picks, .multi-index, .countdown, .countdown-pause, .countdown-leave, .countdown-pr, .countdown-ends, .cancelled, .spec-cards  [auto]
 - `dotnet test -c Release --filter "AC=decision-card.<name>"` (DecisionFormatTests; DecisionCardTests, QuestionCountdownTests,
   QuestionCountdownRowsTests, DecisionCardViewTests).
+
+### question-markdown.background, .all-texts, .table, .answer-unchanged, .pr-link, .quoted-option, .cjk-bold, .link-color  [auto]
+- `dotnet test -c Release --filter "AC=question-markdown.<name>"` (QuestionMarkdownTests, QuestionMarkdownElsewhereTests).
+
+### question-markdown.chat-page, .live-app  [agent]
+- Preconditions: Live cases in [conversation.md](conversation.md); light and dark; 1280 and 800 wide. The agent writes a text with
+  bold, code, a link, HTML and a five-column table, then asks a question whose texts and option names have markdown.
+- Steps:
+  1. The card on the detail page and in the conversation -> no `**`, backtick or `|` is left; 展開 shows the whole table, which
+     needs no sideways scrolling at 800, also after a resize; HTML is text and does not run.
+  2. Pick, look at another tab and the list, let it be sent -> the option's words without symbols everywhere; claude's transcript has
+     the original label.
 
 ### decision-card.keyboard  [agent]
 - Preconditions: a waiting single-select question on the detail page; then the same in the chat (對話 page).

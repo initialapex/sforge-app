@@ -74,7 +74,8 @@ when others still wait). Questions still in Open after it count again, with `Det
 Markdown (bold, italic, inline code, lists, http/https links that open in the browser; other links, tables, code
 blocks and headings as plain text) renders in Goal, Progress step text and note, Decisions (decision, why), the
 decision cards (question, options, why) and Acceptance (given, steps), through `md:MarkdownText.Text` on a TextBlock
-(`Views/Markdown`, Markdig); UI Automation reads the words without the markdown symbols.
+(`Views/Markdown`, Markdig); UI Automation reads the words without the markdown symbols. Bold also works between punctuation and
+a Chinese character (`**重點：**說明`), in the conversation too. The 背景 of a question has tables ([ask.md](ask.md)).
 
 Page states: "正在讀取工作區內容…" before the first read; "無法讀取工作區內容：<message>" above the last content after
 a failed read.
