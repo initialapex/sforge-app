@@ -43,7 +43,7 @@ public sealed class DetailMergeConfirmTests
 
         Assert.Equal("git merge --no-ff feat/workshop-pr-answers", card.ConfirmCommandText);
         Assert.Equal(
-            "會在本機執行 git merge --no-ff feat/workshop-pr-answers 到 develop，merge commit 的訊息是 PR 內容。之後 agent 推送 develop 並收尾。",
+            "會在本機執行 git merge --no-ff feat/workshop-pr-answers 到 develop，merge commit 的訊息是 PR/MR 內容。之後 agent 推送 develop 並收尾。",
             card.ConfirmNoteText);
         Assert.Equal(card.ConfirmNoteText, card.ConfirmNoteBefore + card.ConfirmCommandText + card.ConfirmNoteAfter);
         Assert.Equal("Esc 返回", card.ConfirmEscText);
@@ -56,7 +56,7 @@ public sealed class DetailMergeConfirmTests
         var card = OpenMergeCard(AppLocale.English);
 
         Assert.Equal(
-            "Runs git merge --no-ff feat/workshop-pr-answers into develop on this computer, with the PR body as the merge commit's message. The agent then pushes develop and closes the task.",
+            "Runs git merge --no-ff feat/workshop-pr-answers into develop on this computer, with the PR/MR body as the merge commit's message. The agent then pushes develop and closes the task.",
             card.ConfirmNoteText);
         Assert.Equal("Esc to go back", card.ConfirmEscText);
     }

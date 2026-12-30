@@ -11,9 +11,13 @@ using Sforge.App.Services;
 
 namespace Sforge.App.ViewModels;
 
-/// <summary>Updates an observable list in place to a new order of the same or new items, so shown items keep their controls.</summary>
+/// <summary>Changes what a list shows without building again what stays the same, so shown items keep their controls.</summary>
 internal static class Collections
 {
+    /// <summary><paramref name="current"/> when <paramref name="next"/> has equal items: a new list builds every control again.</summary>
+    public static IReadOnlyList<T> Keep<T>(IReadOnlyList<T> current, IReadOnlyList<T> next) => current.SequenceEqual(next) ? current : next;
+
+    /// <summary>Updates an observable list in place to a new order of the same or new items.</summary>
     public static void Sync<T>(ObservableCollection<T> target, IReadOnlyList<T> wanted)
         where T : class
     {

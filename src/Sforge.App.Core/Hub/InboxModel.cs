@@ -9,7 +9,11 @@ namespace Sforge.App.Core.Hub;
 public sealed record PendingPermission(PermissionAsked Ask, DateTimeOffset At);
 
 /// <summary>An AskUserQuestion prompt and its answer (<see cref="PermissionAnswer.Answers"/> set), answered at <see cref="At"/>.</summary>
-public sealed record AnsweredQuestions(PermissionAsked Ask, PermissionAnswer Answer, DateTimeOffset At);
+public sealed record AnsweredQuestions(PermissionAsked Ask, PermissionAnswer Answer, DateTimeOffset At)
+{
+    /// <summary>What the developer picked and typed, one per question; null when the app answered or nothing was drafted.</summary>
+    public IReadOnlyList<QuestionPick>? Picks { get; init; }
+}
 
 /// <summary>Where an app session is: running, stopped by the app, or ended on its own (failed).</summary>
 public enum AgentSessionState
@@ -339,7 +343,10 @@ public static class InboxReducer
         var receipts = state.Receipts.Where(r => r.Ask.SessionId != pending.Ask.SessionId).ToList();
         if (resolved.Answer is { Answers: not null } answer && pending.Ask.Questions is not null)
         {
-            receipts.Add(new AnsweredQuestions(pending.Ask, answer, resolved.At));
+            receipts.Add(new AnsweredQuestions(pending.Ask, answer, resolved.At)
+            {
+                Picks = answer.ByApp ? null : state.QuestionDrafts.GetValueOrDefault(resolved.RequestId)?.Picks,
+            });
         }
 
         var (after, changes) = DropDrafts(state, [pending], resolved.Answer is null, resolved.At);

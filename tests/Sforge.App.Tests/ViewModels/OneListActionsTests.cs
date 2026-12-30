@@ -32,7 +32,7 @@ public sealed class OneListActionsTests : IDisposable
         _h.Detail.Open("merged");
 
         var banner = Assert.IsType<BannerViewModel>(_h.Detail.Banner);
-        Assert.Equal(("已結案", "PR 已合併進 develop", null), StageBeside.Of(_h.Detail, _h.Hub, _h.Time, _h.Panel).Says);
+        Assert.Equal(("已結案", "PR/MR 已合併進 develop", null), StageBeside.Of(_h.Detail, _h.Hub, _h.Time, _h.Panel).Says);
         Assert.True(banner.CanClose);
         Assert.Equal((false, false), (banner.CanRestart, banner.CanDismiss));
 

@@ -24,7 +24,7 @@ content ([detail.md](detail.md)); what it says:
 | lead 停下來了 | The first paragraph of its last text in 「」, or "沒有留下文字". A press on it (`status-said`) shows the conversation at its end | none |
 | 用量上限 | "<time> 重置" or "還不知道什麼時候重置" | none |
 | lead 異常結束 | "結束代碼 N" or "沒有啟動" | 看原因: the conversation at its end |
-| 已結案 | "PR 已合併進 <base>" | none |
+| 已結案 | "PR/MR 已合併進 <base>" | none |
 | 閒置 | "沒有等你的事" | none |
 
 A prompt or Open entries: in 內容 `status-go` puts the focus on the wait card ([wait-card.md](wait-card.md)), in 對話 on the card
@@ -53,7 +53,7 @@ the workspace is there.
 
 ## The phases
 
-`status-phase`: 規格, 鎖定測試, 實作, 驗證, 整合, PR; the done ones with ✓, the current one bold and underlined, all done once merged. After
+`status-phase`: 規格, 鎖定測試, 實作, 驗證, 整合, PR/MR; the done ones with ✓, the current one bold and underlined, all done once merged. After
 驗證 stands "之後你驗收 N 項" (`status-your-turn`), and "你驗收 N 項" in orange when the manual cases wait
 ([manual-checks.md](manual-checks.md)).
 
@@ -176,6 +176,14 @@ In the page: `card-<id>` (看對話 / 看輸出 of a row), `output-copy-<n>` (co
   `sforge ui screenshot`.
 
 ## Cases
+
+### stage.phase-pr-mr / stage.generic-pr-mr  [auto]
+Texts that do not know the platform say PR/MR: `dotnet test -c Release --filter "AC=stage.phase-pr-mr|AC=stage.generic-pr-mr"`
+(StagePhaseTests, PrMrTextsTests).
+
+### stage.phase-pr-mr-app  [agent]
+- Steps: open a live workspace -> the last phase of `status-phase` is PR/MR, and the row is neither cut nor wrapped.
+- Evidence: `sforge ui tree --id status-phase`, a screenshot.
 
 ### stage.sentence / stage.phases / stage.behind-need / stage.nested  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (StageSentenceTests, StagePhaseTests, StageBehindNeedTests,
