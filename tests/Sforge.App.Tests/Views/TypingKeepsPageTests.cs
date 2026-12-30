@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -68,8 +69,8 @@ public sealed class TypingKeepsPageTests
         ViewHost.Drain();
     }
 
-    // Everything in the window, shown or not, but what is in the box: it draws its own text anew.
-    private static HashSet<DependencyObject> Elements(DependencyObject root, DependencyObject? box)
+    // Everything in the window, shown or not, but what is in the boxes: they draw their own text anew.
+    private static HashSet<DependencyObject> Elements(DependencyObject root, params DependencyObject?[] boxes)
     {
         HashSet<DependencyObject> all = [];
         Add(root);
@@ -77,7 +78,7 @@ public sealed class TypingKeepsPageTests
 
         void Add(DependencyObject element)
         {
-            if (element == box || !all.Add(element))
+            if (boxes.Contains(element) || !all.Add(element))
             {
                 return;
             }
@@ -89,24 +90,29 @@ public sealed class TypingKeepsPageTests
         }
     }
 
-    private static void BuildsNothing(DependencyObject inWindow, DependencyObject? box, Action change)
+    private static void BuildsNothing(DependencyObject inWindow, DependencyObject? box, Action change, DependencyObject? twin = null)
     {
         var window = Window.GetWindow(inWindow)!;
-        var before = Elements(window, box);
+        var before = Elements(window, box, twin);
         change();
-        var built = Elements(window, box).Where(e => !before.Contains(e))
+        var built = Elements(window, box, twin).Where(e => !before.Contains(e))
             .Select(e => $"{e.GetType().Name} of {(e as FrameworkElement)?.DataContext?.GetType().Name}").ToList();
         Assert.True(built.Count == 0, $"{built.Count} elements were built again: {string.Join(", ", built.Distinct().Take(12))}");
     }
 
     // The first letter may change what the page says; the next ones say nothing new.
-    private static void TypeTwo(AppBench b, string id)
+    // The box with the id twin shows the same draft on another tab, so it draws the new text too.
+    private static void TypeTwo(AppBench b, string id, string? twin = null)
     {
         b.Focus(id);
         var box = Assert.IsType<TextBox>(b[id]);
         Key(box, 'a');
-        BuildsNothing(box, box, () => Key(box, 'b'));
+        // Its tab is hidden, so the bench does not find it.
+        var same = twin is null ? null : Assert.Single(
+            Elements(Window.GetWindow(box)!).OfType<TextBox>(), t => AutomationProperties.GetAutomationId(t) == twin);
+        BuildsNothing(box, box, () => Key(box, 'b'), same);
         Assert.Equal("ab", box.Text);
+        Assert.Equal("ab", (same ?? box).Text);
     }
 
     [Fact]
@@ -142,7 +148,7 @@ public sealed class TypingKeepsPageTests
             b.EndTurn(session);
             b.Click("DetailOpenCardOther-w1-q1");
 
-            TypeTwo(b, "DetailOpenCardOtherText-w1-q1");
+            TypeTwo(b, "DetailOpenCardOtherText-w1-q1", twin: "InboxCardOtherText-w1-q1");
 
             Assert.Equal("ab", b.Hub.State.Drafts["w1"].Answers["q1"].Other);
         },
