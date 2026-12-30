@@ -24,6 +24,27 @@ internal sealed class BlockFigure
     private static readonly (double At, double Value)[] Swing = [(0, 0), (.25, 38), (.75, -38), (1, 0)];
     private static readonly (double At, double Value)[] Hop = [(0, 0), (.4, 14), (1, 0)];
 
+    // art-design looks at its color cards, then holds them against the picture and tilts its head.
+    private static readonly (double At, double Value)[] CardX = [(0, 84), (.28, 84), (.42, 76), (.88, 76), (1, 84)];
+    private static readonly (double At, double Value)[] CardZ = [(0, 10), (.28, 10), (.42, 46), (.56, 38), (.7, 52), (.88, 46), (1, 10)];
+    private static readonly (double At, double Value)[] LookY = [(0, -14), (.28, -14), (.42, -36), (.88, -36), (1, -14)];
+    private static readonly (double At, double Value)[] Tilt = [(0, 0), (.42, 0), (.54, 13), (.66, 13), (.78, -11), (.88, -11), (1, 0)];
+
+    // The architect measures its model storey by storey.
+    private static readonly (double At, double Value)[] Rule = [(0, 38), (.2, 38), (.28, 58), (.48, 58), (.56, 80), (.82, 80), (1, 38)];
+    private static readonly (double At, double Value)[] RuleHead = [(0, -18), (.2, -18), (.28, -10), (.48, -10), (.56, 0), (.82, 0), (1, -18)];
+
+    // normal-user taps its phone twice, then looks up and wonders.
+    private static readonly (double At, double Value)[] TapX = [(0, 34), (.12, 60), (.22, 38), (.34, 60), (.46, 34), (1, 34)];
+    private static readonly (double At, double Value)[] TapZ = [(0, 22), (.12, 36), (.22, 24), (.34, 36), (.46, 22), (1, 22)];
+    private static readonly (double At, double Value)[] Read = [(0, -20), (.5, -20), (.62, 5), (.88, 5), (1, -20)];
+    private static readonly (double At, double Value)[] Wonder = [(0, 0), (.5, 0), (.66, 15), (.86, 15), (1, 0)];
+
+    // pro-user moves its mouse there and back with a click at each end, and looks from one side of the screen to the other.
+    private static readonly (double At, double Value)[] Click = [(0, 54), (.06, 47), (.14, 54), (.38, 54), (.45, 47), (.53, 54), (1, 54)];
+    private static readonly (double At, double Value)[] MouseZ = [(0, 14), (.14, 14), (.32, -14), (.62, -14), (.8, 14), (1, 14)];
+    private static readonly (double At, double Value)[] Screens = [(0, -12), (.4, -12), (.48, 14), (.86, 14), (.94, -12), (1, -12)];
+
     // How long the lines of the terminal are, twice a second.
     private static readonly double[][] Lines = [[.2, .7, .45, .8], [.75, .4, .8, .25], [.45, .8, .15, .6]];
 
@@ -61,6 +82,10 @@ internal sealed class BlockFigure
         "implementer" => BlockRole.Implementer,
         "verifier" => BlockRole.Verifier,
         "ui-ux" => BlockRole.Designer,
+        "art-design" => BlockRole.ArtDesign,
+        "software-architect-designer" => BlockRole.Architect,
+        "normal-user" => BlockRole.NormalUser,
+        "pro-user" => BlockRole.ProUser,
         _ => BlockRole.Explorer,
     };
 
@@ -88,6 +113,8 @@ internal sealed class BlockFigure
             _legRight.Turn(80);
         }
 
+        var (workX, workZ) = look == FigureLook.Work ? LeftAtWork(time) : default;
+        _armLeft.Turn(workX, 0, workZ);
         PoseWork(look, time);
         if (acts.Say is { } say)
         {
@@ -121,6 +148,14 @@ internal sealed class BlockFigure
         }
     }
 
+    // Only two roles work with the left arm too; it hangs down for the others.
+    private (double X, double Z) LeftAtWork(double time) => _parts.Role switch
+    {
+        BlockRole.NormalUser => (Ease(TapX, time % 3.6 / 3.6), Ease(TapZ, time % 3.6 / 3.6)),
+        BlockRole.ProUser => (Between(46, 62, time % .4 / .4), 14),
+        _ => default,
+    };
+
     private void PoseWork(FigureLook look, double time)
     {
         switch (look)
@@ -128,6 +163,22 @@ internal sealed class BlockFigure
             case FigureLook.Work when _parts.Role == BlockRole.Explorer:
                 _armRight.Turn(78, 0, Between(22, -22, time % 4 / 4));
                 _head.Turn(0, Between(-34, 34, time % 4 / 4));
+                break;
+            case FigureLook.Work when _parts.Role == BlockRole.ArtDesign:
+                _armRight.Turn(Ease(CardX, time % 4 / 4), 0, Ease(CardZ, time % 4 / 4));
+                _head.Turn(-4, Ease(LookY, time % 4 / 4), Ease(Tilt, time % 4 / 4));
+                break;
+            case FigureLook.Work when _parts.Role == BlockRole.Architect:
+                _armRight.Turn(Ease(Rule, time % 3.6 / 3.6));
+                _head.Turn(Ease(RuleHead, time % 3.6 / 3.6), -16);
+                break;
+            case FigureLook.Work when _parts.Role == BlockRole.NormalUser:
+                _armRight.Turn(58, 0, -26);
+                _head.Turn(Ease(Read, time % 3.6 / 3.6), 0, Ease(Wonder, time % 3.6 / 3.6));
+                break;
+            case FigureLook.Work when _parts.Role == BlockRole.ProUser:
+                _armRight.Turn(Ease(Click, time % 1.6 / 1.6), 0, Ease(MouseZ, time % 1.6 / 1.6));
+                _head.Turn(-9, Ease(Screens, time % 2.4 / 2.4));
                 break;
             case FigureLook.Work:
                 if (_parts.Role == BlockRole.Implementer)

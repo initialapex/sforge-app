@@ -12,6 +12,10 @@ internal enum BlockRole
     Verifier,
     Designer,
     Explorer,
+    ArtDesign,
+    Architect,
+    NormalUser,
+    ProUser,
 }
 
 /// <summary>
@@ -37,6 +41,10 @@ internal sealed class BlockParts
             BlockRole.Implementer => ("#c98d62", "#b5542f", "#3f4650", "#2a1d15"),
             BlockRole.Verifier => ("#efc39c", "#3f7a5b", "#33403a", "#8a5a2b"),
             BlockRole.Designer => ("#d79f78", "#7c4f93", "#3b3346", "#1f1a1a"),
+            BlockRole.ArtDesign => ("#f0c8a4", "#c9577f", "#4a3a4f", "#b5583a"),
+            BlockRole.Architect => ("#b97f56", "#3d8fc4", "#5a4a3c", "#b4b9bf"),
+            BlockRole.NormalUser => ("#e3b08a", "#a39e95", "#3f6a9a", "#a8743a"),
+            BlockRole.ProUser => ("#8f5e3f", "#86b02c", "#33383f", "#1c1614"),
             _ => ("#e8b88e", "#c09a35", "#4b4433", "#6b3d20"),
         };
 
@@ -44,6 +52,13 @@ internal sealed class BlockParts
         {
             Box(p, 8, 8.6, 4.6, 0, 9, 0, shirt);
             Spot(p, 1.2, 8.6, 0, 9, 2.3, shirt, .8);
+            if (role == BlockRole.NormalUser)
+            {
+                // The strings and the pocket of its hoodie.
+                Spot(p, .6, 2.6, -1.4, 9, 2.4, White);
+                Spot(p, .6, 2.6, 1.4, 9, 2.4, White);
+                Spot(p, 5, 2.4, 0, 14, 2.4, shirt, .8);
+            }
         });
         Leg = Part(p =>
         {
@@ -69,6 +84,25 @@ internal sealed class BlockParts
                 case BlockRole.Explorer:
                     Box(p, 3, 3.6, 3, 0, 8.4, 1.7, "#f2c14e");
                     break;
+                case BlockRole.ArtDesign:
+                    // Three color cards.
+                    Box(p, 1.7, .6, 4.4, -1.8, 8, 1.6, "#ff7468");
+                    Box(p, 1.7, .6, 4.4, 0, 8.2, 2, "#ffe07a");
+                    Box(p, 1.7, .6, 4.4, 1.8, 8, 1.6, "#62c0ff");
+                    break;
+                case BlockRole.Architect:
+                    // A scale ruler.
+                    Box(p, 1.5, .6, 9, 0, 8, 1.5, "#f2c14e");
+                    break;
+                case BlockRole.NormalUser:
+                    // A phone.
+                    Box(p, 3.6, .8, 6, 0, 8, 1.6, "#55606d");
+                    Box(p, 1, .3, 1, -.9, 8.8, 3.4, "#dfe6ec");
+                    break;
+                case BlockRole.ProUser:
+                    // A mouse.
+                    Box(p, 2.6, 2.6, 1.6, 0, 7.8, 1, "#dfe6ec");
+                    break;
                 default:
                     Box(p, .9, 7, .9, 0, 7, 2, "#e0b050");
                     break;
@@ -92,6 +126,14 @@ internal sealed class BlockParts
             {
                 Face(p, 0, 2, 10, 1.1, "#c0392b", 5.05);
             }
+            else if (role == BlockRole.Architect)
+            {
+                // A beard.
+                Face(p, 0, 6, 1.4, 3, hair);
+                Face(p, 8.6, 6, 1.4, 3, hair);
+                Face(p, 1.4, 8.2, 7.2, .8, hair);
+                Face(p, 2.8, 6.5, 4.4, .7, hair);
+            }
         });
         Hat = Part(p =>
         {
@@ -107,6 +149,34 @@ internal sealed class BlockParts
                     break;
                 case BlockRole.Designer:
                     Box(p, 11.4, 1.9, 11.4, .5, -10.5, 0, "#a33b4a");
+                    break;
+                case BlockRole.ArtDesign:
+                    // Hair down to the chin, at both sides and at the back.
+                    Box(p, 11, 1.7, 11, 0, -9.8, 0, hair);
+                    Box(p, 1.2, 7.4, 8, -5.5, -8.2, -1.4, hair);
+                    Box(p, 1.2, 7.4, 8, 5.5, -8.2, -1.4, hair);
+                    Box(p, 11, 7.4, 1.2, 0, -8.2, -5.2, hair);
+                    break;
+                case BlockRole.Architect:
+                    // A pencil behind the ear.
+                    Box(p, 10.5, 1.6, 10.5, 0, -9.7, 0, hair);
+                    Box(p, .8, .8, 6, 5.5, -6.4, 1, "#e2703a");
+                    break;
+                case BlockRole.NormalUser:
+                    // A knitted hat.
+                    Box(p, 10.8, 2.6, 10.8, 0, -10.4, 0, "#2a9d94");
+                    Box(p, 11.3, 1.4, 11.3, 0, -7.9, 0, "#1f7a73");
+                    break;
+                case BlockRole.ProUser:
+                    // Big headphones.
+                    Box(p, 10.5, 1.4, 10.5, 0, -9.5, 0, hair);
+                    Box(p, 12, 1.1, 2.6, 0, -10.6, 0, "#6a7480");
+                    foreach (var side in (int[])[-1, 1])
+                    {
+                        Box(p, 1, 4, 2.6, side * 5.6, -9.6, 0, "#6a7480");
+                        Box(p, 1.8, 4.6, 5, side * 5.9, -6.6, 0, "#86b02c");
+                    }
+
                     break;
                 default:
                     Box(p, 10.5, 1.6, 10.5, 0, -9.7, 0, hair);
@@ -129,11 +199,45 @@ internal sealed class BlockParts
         MouthOpen = Part(p => Face(p, 3.6, 7.2, 2.8, 1.6, "#6b2f24"));
         Desk = role switch
         {
-            BlockRole.Explorer => null,
+            BlockRole.Explorer or BlockRole.NormalUser => null,
             BlockRole.Implementer => Part(p =>
             {
                 Box(p, 8, 6.4, 7, -5, 18.2, 13, "#777f87");
                 Box(p, 4, 1, 3, -5, 17.2, 13, "#e2703a");
+            }),
+            BlockRole.ArtDesign => Part(p =>
+            {
+                // An easel at its right hand, with a picture.
+                Box(p, 1, 17.6, 1, -16, 7, 0, "#80592f");
+                Box(p, 1, 17.6, 1, -9.6, 7, 0, "#80592f");
+                Box(p, 9.4, 1, 2, -12.8, 17, 1, "#a9794a");
+                Box(p, 9.4, 9.4, .8, -12.8, 7.6, 1, "#f4f0e6");
+                Spot(p, 7.8, 3.6, -12.8, 8.4, 1.4, "#7fc4e0");
+                Spot(p, 7.8, 4.2, -12.8, 12, 1.4, "#3f7a5b");
+                Spot(p, 2.4, 2.4, -14.6, 9, 1.5, "#f2c14e");
+                Spot(p, 2.8, 3.8, -11, 11, 1.5, "#e2504a");
+            }),
+            BlockRole.Architect => Part(p =>
+            {
+                // A model of three storeys on a blueprint.
+                Box(p, 12.6, 1.2, 8, -6, 18, 12, "#a9794a");
+                Box(p, 10.6, 5.4, 6, -6, 19.2, 12, "#80592f");
+                Box(p, 11.6, .4, 7, -6, 17.6, 12, "#2f6fb0");
+                Box(p, 5.4, 3, 5, -9.4, 14.6, 12, "#dfe6ec");
+                Box(p, 4, 2.8, 3.8, -9.4, 11.8, 12, "#7fc4e0");
+                Box(p, 2.4, 2.4, 2.4, -9.4, 9.4, 12, "#e2703a");
+                Spot(p, 1, 1.4, -10.7, 15.4, 14.5, "#2f6fb0");
+                Spot(p, 1, 1.4, -8.1, 15.4, 14.5, "#2f6fb0");
+            }),
+            BlockRole.ProUser => Part(p =>
+            {
+                // A high desk with a laptop.
+                Box(p, 15, 1.2, 9, -1, 15.6, 11.5, "#6a7480");
+                Box(p, 1.4, 7.8, 6, -7.2, 16.8, 11.5, "#4c545e");
+                Box(p, 1.4, 7.8, 6, 5.2, 16.8, 11.5, "#4c545e");
+                Box(p, 8, .5, 5, .6, 15.1, 10.5, "#aeb6bf");
+                Box(p, 8, 4.8, .7, .6, 10.6, 13.2, "#aeb6bf");
+                Spot(p, 1.6, 1.6, .6, 12.1, 13.55, "#86b02c");
             }),
             _ => Part(p =>
             {
