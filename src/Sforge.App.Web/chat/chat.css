@@ -166,6 +166,10 @@ button[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
 .ev-ask .clamp { max-height: 3lh; overflow: hidden; }
 .ev-ask .clamp :is(p, ul, ol, blockquote, div, pre) { margin-block: 0; }
 .ev-ask .clamp :is(.table, pre) { overflow: hidden; }
+/* Its tables fit their place (fitTables). */
+.ev-ask .natural { width: max-content; }
+.ev-ask .whole { white-space: nowrap; }
+.ev-ask .tight table { overflow-wrap: anywhere; }
 .ev-ask .clamp.cut { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 1lh), transparent);
           mask-image: linear-gradient(to bottom, #000 calc(100% - 1lh), transparent); }
 .ev-ask .qt { margin: 4px 0 8px; font-size: 15px; font-weight: 700; line-height: 1.5; white-space: pre-line; }

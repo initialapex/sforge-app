@@ -595,7 +595,16 @@ function createBackground(key) {
     // A link that may be out of sight must be no Tab stop.
     box.querySelectorAll('a').forEach((link) => { link.tabIndex = isCut ? -1 : 0; });
   }
-  const observer = new ResizeObserver(showCut);
+  let fittedWidth = 0;
+  function fit() {
+    // The height changes with the tables, which must not fit them again.
+    if (box.clientWidth !== fittedWidth) {
+      fittedWidth = box.clientWidth;
+      fitTables(box);
+    }
+    showCut();
+  }
+  const observer = new ResizeObserver(fit);
   observer.observe(box);
   return {
     element,
@@ -619,11 +628,42 @@ function createBackground(key) {
         blocks.prepend(create('p', {}, label));
       }
       box.replaceChildren(blocks);
-      showCut();
+      fittedWidth = 0;
+      fit();
       return true;
     },
     dispose: () => observer.disconnect(),
   };
+}
+
+/**
+ * Makes the tables of 背景 as wide as their place at most, by the rule of the card on the workshop (MarkdownTable): a
+ * column that needs no more than an equal share of the width stays on one line, the others wrap. Words break only when
+ * the table is still too wide with whole ones.
+ * @param {HTMLElement} box
+ */
+function fitTables(box) {
+  for (const table of box.querySelectorAll('table')) {
+    const place = /** @type {HTMLElement} */ (table.parentElement);
+    const cells = [...table.rows].flatMap((row) => [...row.cells]);
+    place.classList.remove('tight');
+    cells.forEach((cell) => cell.classList.remove('whole'));
+    table.classList.add('natural');
+    const widths = [...table.rows[0].cells].map((cell) => cell.getBoundingClientRect().width);
+    table.classList.remove('natural');
+
+    /** @type {Set<number>} */
+    const whole = new Set();
+    let left = place.clientWidth;
+    for (const column of [...widths.keys()].sort((a, b) => widths[a] - widths[b])) {
+      if (widths[column] <= left / (widths.length - whole.size)) {
+        whole.add(column);
+        left -= widths[column];
+      }
+    }
+    cells.forEach((cell) => cell.classList.toggle('whole', whole.has(cell.cellIndex)));
+    place.classList.toggle('tight', place.scrollWidth > place.clientWidth);
+  }
 }
 
 /**
