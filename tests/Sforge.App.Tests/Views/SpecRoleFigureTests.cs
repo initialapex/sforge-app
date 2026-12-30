@@ -263,4 +263,30 @@ public sealed class SpecRoleFigureTests
             Assert.True(Apart(before, Head(Figure(role, Start + (104 / 60.0))).Transform.Value) < .001, role);
         }
     });
+
+    [Fact]
+    [Trait("AC", "stage.speaking-head")]
+    public void WhoSpeaksAgain_WhileItStillNods_DoesNotJump() => Run(
+        (b, s) =>
+        {
+            s.Start("a", "sforge:" + Art, "spec");
+            b.Pass(TimeSpan.FromSeconds(1));
+            var before = Head((Model3DGroup)OnStage(b, "a")).Transform.Value;
+            for (var i = 0; i < 400; i++)
+            {
+                // Every 0.7 s another text, at another moment of its work.
+                if (i % 28 == 0)
+                {
+                    s.Say("a", $"Text {i}.");
+                }
+
+                b.Pass(TimeSpan.FromMilliseconds(25));
+                var now = Head((Model3DGroup)OnStage(b, "a")).Transform.Value;
+
+                // One frame of the stage, 1/15 s, turns the head by less than 20 degrees.
+                Assert.True(Apart(before, now) < .35, $"The head jumps after {i * 25} ms.");
+                before = now;
+            }
+        },
+        before: b => b.Motion.AnimationsEnabled = true);
 }
