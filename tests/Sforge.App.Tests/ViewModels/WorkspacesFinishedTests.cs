@@ -206,6 +206,22 @@ public sealed class WorkspacesFinishedTests
         Assert.Null(row.ReasonText);
     }
 
+    [Theory]
+    [Trait("AC", "detail.finished-mr-link")]
+    [InlineData("https://github.com/o/r/pull/29", "feat · #29 · ")]
+    [InlineData("https://gitlab.example.com/g/p/-/merge_requests/17", "feat · !17 · ")]
+    [InlineData("https://example.com/changes/latest", "feat · PR/MR · ")]
+    public void TheTooltip_NamesTheLinkAsItsPlatformDoes(string url, string text)
+    {
+        List();
+        Archive(Merged with { Pr = url });
+        var page = Create();
+
+        page.ShowFinished = true;
+
+        Assert.Contains(text, Row(page, Merged.Id).ToolTipText, StringComparison.Ordinal);
+    }
+
     [Fact]
     [Trait("AC", "finished.list")]
     public void AbandonedRow_ShowsItsReason_AndTheDayItClosed()
