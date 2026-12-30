@@ -100,6 +100,8 @@ internal sealed partial class StageFigure : Button
         Sleeping.Visibility = figure.Look.HasFlag(FigureLook.Sleep) ? Visibility.Visible : Visibility.Collapsed;
         if (figure.IsAction)
         {
+            // What it said before is old when it is back, also when this figure never showed it.
+            _lastText = figure.Said;
             SaidAt = SaidAt == 0 ? -order : SaidAt;
         }
         else if (figure.Speech != _lastText)

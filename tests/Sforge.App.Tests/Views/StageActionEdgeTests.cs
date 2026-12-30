@@ -34,7 +34,8 @@ public sealed class StageActionEdgeTests
         Assert.Equal("正在執行 dotnet test", Speech(b, "f"));
         Assert.Equal(["e"], Speaking(b));
 
-        // While the lead waits for an agent, its last words are back.
+        // The first of its actions stood for its 2 seconds. While the lead waits for an agent, its last words are back.
+        b.Pass(TimeSpan.FromSeconds(2));
         Assert.Equal("正在交辦 f", Speech(b, "lead"));
         s.Start("g", "implementer", "g", background: false);
         Assert.Equal("I hand it over.", Speech(b, "lead"));

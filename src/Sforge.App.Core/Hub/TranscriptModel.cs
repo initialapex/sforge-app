@@ -596,7 +596,15 @@ public static class TranscriptReducer
                     AgentRun.TaskOf(ClaudeLine.StringOf(called.Input, "description")),
                     called.ParentToolUseId,
                     at,
-                    conversation));
+                    conversation)
+                {
+                    AsksForBackground = ClaudeLine.PropertyOf(called.Input, "run_in_background") switch
+                    {
+                        { ValueKind: JsonValueKind.True } => true,
+                        { ValueKind: JsonValueKind.False } => false,
+                        _ => null,
+                    },
+                });
                 break;
 
             case ToolResult { OutputPath: { } path } launched:

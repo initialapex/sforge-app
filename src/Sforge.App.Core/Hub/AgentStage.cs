@@ -217,8 +217,17 @@ public sealed record AgentStage(StageAgent? Lead, ImmutableList<StageAgent> Agen
         private static bool HasOnlyAgentsOpen(Transcript transcript)
         {
             var open = transcript.Entries.OfType<ToolCallEntry>().Where(t => t is { State: ToolCallState.Running, Background: false }).ToList();
-            return open.Count > 0 && open.TrueForAll(t => transcript.Agents.Exists(r => r.ToolUseId == t.ToolUseId && r is { IsCommand: false, End: null }));
+            return open.Count > 0 && open.TrueForAll(t => transcript.Agents.Exists(r => r.ToolUseId == t.ToolUseId && r is { IsCommand: false, End: null } && IsWaitedFor(r, transcript)));
         }
+
+        // claude lists an agent in the background before it says that the agent started, and only then comes the call's
+        // result: until the start nobody knows whether the lead waits for it (handover-is-work decision).
+        private static bool IsWaitedFor(AgentRun run, Transcript transcript) => run.AsksForBackground switch
+        {
+            true => false,
+            false => true,
+            null => run.TaskId is { } task && !transcript.Subagents.Exists(s => s.Id == task),
+        };
 
         private StageAgent Listed(ListedSession listed, Transcript? transcript)
         {

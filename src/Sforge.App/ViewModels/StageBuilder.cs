@@ -377,7 +377,7 @@ internal sealed class StageBuilder(
             var speech = said.Kind is StageKind.Crashed or StageKind.Closed or StageKind.Limit ? (null, false)
                 : attention.Prompt?.Ask.Questions is [var first, ..] all && lead.State == StageAgentState.NeedsYou ? (F("stage.asks", all.Count, first.Question), false)
                 : Speech(lead);
-            figures.Add(Figure(lead.Id, lead.Name, null, null, look, chip, sub, speech, T("stage.act.lead")));
+            figures.Add(Figure(lead.Id, lead.Name, null, null, look, chip, sub, speech, T("stage.act.lead")) with { Said = Said(lead) });
         }
 
         figures.AddRange(onStage.Select(a =>
@@ -391,7 +391,7 @@ internal sealed class StageBuilder(
                 { State: StageAgentState.WaitsForCommand } => (FigureLook.Wait, F("stage.chip.wait", Minutes(a.WaitsSince))),
                 _ => (FigureLook.Work, null),
             };
-            return Figure(a.Id, NameOf(a), SourceOf(a), a.Task, look, chip, a.WaitsForAgents ? T("stage.sub.waits") : IsIdleLead(a) ? T("workspaces.state.idle") : a.Task, Speech(a), look == FigureLook.Stale ? T("stage.act.quiet") : ShowText(a));
+            return Figure(a.Id, NameOf(a), SourceOf(a), a.Task, look, chip, a.WaitsForAgents ? T("stage.sub.waits") : IsIdleLead(a) ? T("workspaces.state.idle") : a.Task, Speech(a), look == FigureLook.Stale ? T("stage.act.quiet") : ShowText(a)) with { Said = Said(a) };
         }));
         hold?.Keep([.. figures.Where(f => f.IsAction).Select(f => f.Id)]);
         return figures;

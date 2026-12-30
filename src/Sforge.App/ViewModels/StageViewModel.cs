@@ -69,6 +69,9 @@ public sealed record StageFigureViewModel(string Id, string Name, FigureLook Loo
     /// <summary>True when <see cref="Speech"/> is what it does now.</summary>
     public bool IsAction { get; init; }
 
+    /// <summary>The last thing it said, also while <see cref="Speech"/> is something else; null for nothing.</summary>
+    public string? Said { get; init; }
+
     /// <summary>目前顯示 for the one whose conversation is open, the lead's without another; null otherwise.</summary>
     public string? CurrentText { get; init; }
 
