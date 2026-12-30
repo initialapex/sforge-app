@@ -28,7 +28,7 @@ public sealed class DetailFinishedTests
         Verify(Result("x.one", "PASS"), Result("x.two", "PASS")),
         b =>
         {
-            Assert.Equal("規格,鎖定測試,實作,驗證,整合,PR", b.Text("DetailPhaseBar").Replace('\n', ','));
+            Assert.Equal("規格,鎖定測試,實作,驗證,整合,PR/MR", b.Text("DetailPhaseBar").Replace('\n', ','));
             Assert.Contains(progress, b.Text("DetailProgressText"), StringComparison.Ordinal);
             Assert.Equal("2/2", b.Text("DetailChecksCountText"));
             Assert.False(b.Shows("ProgressLine-17"));
@@ -38,6 +38,22 @@ public sealed class DetailFinishedTests
             b.Click("DetailStepsToggle");
             Assert.Contains("Step 17", b.Text("ProgressLine-17"), StringComparison.Ordinal);
         });
+
+    [Theory]
+    [Trait("AC", "detail.finished-mr-link")]
+    [InlineData("https://github.com/o/r/pull/29", "開啟 PR #29 ↗")]
+    [InlineData("https://gitlab.example.com/g/p/-/merge_requests/17", "開啟 MR !17 ↗")]
+    [InlineData("https://example.com/changes/latest", "開啟 PR/MR ↗")]
+    public void TheLinkButton_NamesItAsItsPlatformDoes(string url, string button) => OneCardBench.Run(() => new OneCardBench(), null, b =>
+    {
+        var task = new ArchivedTask("20261201-old", "Old", "feat", "merged", Now.AddDays(-2), Now.AddDays(-1), url, null, "feat/old");
+        var req = DetailProgressTests.Steps(17) with { Frontmatter = new Dictionary<string, string> { ["phase"] = "pr" } };
+        b.Archive.Details[task.Id] = new ArchivedTaskDetail(task, req, Verify());
+        b.Page.OpenFinishedAsync(task.Id).GetAwaiter().GetResult();
+        ViewHost.Drain();
+
+        Assert.Equal(button, b.Page.OpenPrText);
+    });
 
     [Fact]
     [Trait("AC", "detail-finished.same-parts")]
