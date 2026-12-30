@@ -121,7 +121,11 @@ internal sealed class BlockFigure
             if (say < 1.68)
             {
                 var nod = Between(0, 1, say % .42 / .42);
-                _head.Turn(-9 * nod, 6 * nod);
+
+                // Away from what it does and back to it, each in the time of one nod.
+                var speaks = Smooth(Math.Min(1, Math.Min(say, 1.68 - say) / .42));
+                var (x, y, z) = _head.Angles;
+                _head.Turn(x + (((-9 * nod) - x) * speaks), y + (((6 * nod) - y) * speaks), z * (1 - speaks));
                 var wave = Between(0, 1, say % .84 / .84);
                 _armLeft.Turn(workX + ((58 - workX) * wave), 0, workZ + ((12 - workZ) * wave));
             }
@@ -313,6 +317,8 @@ internal sealed class BlockFigure
         private readonly AxisAngleRotation3D _x = new(new Vector3D(1, 0, 0), 0);
         private readonly AxisAngleRotation3D _y = new(new Vector3D(0, 1, 0), 0);
         private readonly AxisAngleRotation3D _z = new(new Vector3D(0, 0, 1), 0);
+
+        public (double X, double Y, double Z) Angles => (_x.Angle, _y.Angle, _z.Angle);
 
         public void Turn(double x, double y = 0, double z = 0) => (_x.Angle, _y.Angle, _z.Angle) = (x, y, z);
 
