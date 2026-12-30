@@ -56,6 +56,9 @@ public enum FigureLook
 /// </summary>
 public sealed record StageFigureViewModel(string Id, string Name, FigureLook Look, string SpokenName)
 {
+    /// <summary>The name below the figure, where the longest role has no room for its whole <see cref="Name"/>.</summary>
+    public string ShownName => Name == "software-architect-designer" ? "architect" : Name;
+
     /// <summary>會議室 or 終端機; null for the app's own.</summary>
     public string? Source { get; init; }
 
