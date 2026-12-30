@@ -35,11 +35,43 @@ export function isWebLink(url) {
 }
 
 /**
+ * The blocks of a text.
  * @param {string} text
+ */
+export function render(text) {
+  return sanitize(markdown.render(text));
+}
+
+/**
+ * A text without blocks, for a place that holds words only; its line breaks stay.
+ * @param {string} text
+ * @param {{ hasLinks?: boolean }} [options] Without links they are their words, for a text inside a button.
+ */
+export function renderInline(text, { hasLinks = true } = {}) {
+  // The line break after a <br> would show as a second one where white-space keeps it.
+  const fragment = sanitize(markdown.renderInline(text).replaceAll('<br>\n', '<br>'));
+  if (!hasLinks) {
+    fragment.querySelectorAll('a').forEach((link) => link.replaceWith(...link.childNodes));
+  }
+  return fragment;
+}
+
+/**
+ * The words of a text without its markdown symbols, for a name.
+ * @param {string} text
+ */
+export function plainText(text) {
+  const fragment = renderInline(text);
+  fragment.querySelectorAll('br').forEach((br) => br.replaceWith('\n'));
+  return fragment.textContent ?? '';
+}
+
+/**
+ * @param {string} html
  * @returns {DocumentFragment}
  */
-function render(text) {
-  const fragment = /** @type {DocumentFragment} */ (/** @type {unknown} */ (DOMPurify.sanitize(markdown.render(text), SANITIZE)));
+function sanitize(html) {
+  const fragment = /** @type {DocumentFragment} */ (/** @type {unknown} */ (DOMPurify.sanitize(html, SANITIZE)));
   for (const link of fragment.querySelectorAll('a')) {
     const url = link.getAttribute('href') ?? '';
     if (isWebLink(url)) {

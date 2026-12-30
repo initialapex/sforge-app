@@ -4,6 +4,7 @@
 import { send, t } from '../shared/bridge.js';
 import { createEarlyHint, guardArrival } from './arrival.js';
 import { create, createButton, setText, showText } from './dom.js';
+import { plainText, render, renderInline } from './markdown.js';
 
 /** @typedef {import('../shared/bridge.js').EntryView} EntryView */
 /** @typedef {import('../shared/bridge.js').AskView} AskView */
@@ -240,7 +241,7 @@ export function ask(first) {
     if (!countdown || !isCounting()) {
       return;
     }
-    setText(countText, countdown.text);
+    setText(countText, plainText(countdown.text));
     const held = countdown.heldSeconds ?? null;
     const left = held === null ? Math.max(0, Date.parse(countdown.endsAt) - Date.now()) : held * 1000;
     const seconds = Math.ceil(left / 1000);
@@ -319,7 +320,7 @@ function createQuestion(requestId, question, index, onChange) {
   const key = `${requestId}-${index}`;
   const content = /** @type {import('../shared/bridge.js').AskContentView} */ (question.content);
   const isMulti = question.multiSelect;
-  const name = question.header || content.question;
+  const name = question.header || plainText(content.question);
 
   // What the developer picked here, and what the app said last. They differ until the app has every pick of `unanswered`.
   let pick = NO_PICK;
@@ -340,17 +341,17 @@ function createQuestion(requestId, question, index, onChange) {
 
   const cause = createLabelled('decision.cause', content.cause, `ask-cause-${key}`);
   const background = createBackground(key);
-  const text = create('div', { class: 'qt', text: content.question, dataId: `ask-question-${key}` });
+  const text = create('div', { class: 'qt', dataId: `ask-question-${key}` }, renderInline(content.question));
   text.id = `ask-q-${key}`;
   const formatHint = create('div', { class: 'note', dataId: `ask-hint-${key}` });
   showText(formatHint, content.hintText);
 
   const tiles = content.options.map((option, o) => createOption(option, `${key}-${o}`, isMulti, () => pickOption(o)));
-  const otherButton = createPickButton(t('inbox.card.other'), `ask-other-${key}`, isMulti, pickOther);
+  const otherButton = createPickButton(document.createTextNode(t('inbox.card.other')), `ask-other-${key}`, isMulti, pickOther);
   const other = create('input', { class: 'other', dataId: `ask-other-text-${key}` });
   other.type = 'text';
   other.placeholder = t('inbox.card.otherPlaceholder');
-  other.ariaLabel = `${t('inbox.card.other')}: ${content.question}`;
+  other.ariaLabel = `${t('inbox.card.other')}: ${plainText(content.question)}`;
   const buttons = [...tiles.map((tile) => tile.button), otherButton];
   const options = create('div', { class: 'opts' }, ...tiles.map((tile) => tile.element),
     create('div', { class: 'tile' }, otherButton, other));
@@ -358,7 +359,7 @@ function createQuestion(requestId, question, index, onChange) {
   options.setAttribute('aria-labelledby', text.id);
 
   const advice = create('div', { class: 'advice', dataId: `ask-recommend-text-${key}` },
-    create('b', { text: t('inbox.card.recommend') }), document.createTextNode(content.recommendText ?? ''));
+    create('b', { text: t('inbox.card.recommend') }), renderInline(content.recommendText ?? ''));
   const adviceNote = create('div', { class: 'note' });
   showText(adviceNote, content.recommendNote);
   advice.append(adviceNote);
@@ -490,7 +491,7 @@ function createQuestion(requestId, question, index, onChange) {
   const isAnswered = () => pick.other !== null ? pick.other.trim() !== '' : pick.options.length > 0;
 
   function answerText() {
-    const parts = pick.options.map((o) => content.options[o].label);
+    const parts = pick.options.map((o) => plainText(content.options[o].label));
     return [...parts, ...(pick.other?.trim() ? [pick.other.trim()] : [])].join(t('ask.headerSep'));
   }
 
@@ -564,18 +565,18 @@ function keyOfPick(pick) {
  * @param {string} dataId
  */
 function createLabelled(labelKey, text, dataId) {
-  const element = create('div', { class: 'labelled', dataId }, create('b', { text: t(labelKey) }), document.createTextNode(text ?? ''));
+  const element = create('div', { class: 'labelled', dataId }, create('b', { text: t(labelKey) }), renderInline(text ?? ''));
   element.hidden = !text;
   return element;
 }
 
 /**
- * 背景: what the agent wrote before it asked, three lines of it until it is opened (background-fallback).
+ * 背景: what the agent wrote before it asked, with its tables, three lines high until it is opened (background-fallback).
  * @param {string} key
  */
 function createBackground(key) {
-  const text = create('span');
-  const box = create('div', { class: 'labelled clamp', dataId: `ask-background-${key}` }, create('b', { text: t('decision.background') }), text);
+  let shown = '';
+  const box = create('div', { class: 'labelled md clamp', dataId: `ask-background-${key}` });
   box.id = `ask-background-${key}`;
   const toggle = createToggle(`ask-background-toggle-${key}`, box.id, (isOpen) => {
     box.classList.toggle('clamp', !isOpen);
@@ -584,11 +585,17 @@ function createBackground(key) {
   const element = create('div', {}, box, toggle);
   element.hidden = true;
   // Only a text that is cut needs the toggle, and that depends on the width.
-  const observer = new ResizeObserver(() => {
-    if (toggle.ariaExpanded === 'false') {
+  function showCut() {
+    const isFolded = toggle.ariaExpanded === 'false';
+    if (isFolded) {
       toggle.hidden = box.scrollHeight <= box.clientHeight + 1;
     }
-  });
+    const isCut = isFolded && !toggle.hidden;
+    box.classList.toggle('cut', isCut);
+    // A link that may be out of sight must be no Tab stop.
+    box.querySelectorAll('a').forEach((link) => { link.tabIndex = isCut ? -1 : 0; });
+  }
+  const observer = new ResizeObserver(showCut);
   observer.observe(box);
   return {
     element,
@@ -597,10 +604,23 @@ function createBackground(key) {
      * @returns {boolean} True when it changed.
      */
     update(value) {
-      const isChanged = text.textContent !== (value ?? '');
-      element.hidden = !value;
-      setText(text, value ?? '');
-      return isChanged;
+      const next = value ?? '';
+      if (next === shown) {
+        return false;
+      }
+      shown = next;
+      element.hidden = !next;
+      const blocks = render(next);
+      const label = create('b', { text: t('decision.background') });
+      const first = blocks.firstElementChild;
+      if (first?.matches('p')) {
+        first.prepend(label);
+      } else {
+        blocks.prepend(create('p', {}, label));
+      }
+      box.replaceChildren(blocks);
+      showCut();
+      return true;
     },
     dispose: () => observer.disconnect(),
   };
@@ -631,7 +651,7 @@ function createToggle(dataId, controls, show) {
 
 /**
  * The button that picks: a dot (a box when several can be picked) and the label in bold.
- * @param {string} label
+ * @param {Node} label
  * @param {string} dataId
  * @param {boolean} isBox
  * @param {() => void} onPick
@@ -641,7 +661,7 @@ function createPickButton(label, dataId, isBox, onPick) {
   dot.ariaHidden = 'true';
   const button = createButton('', dataId, onPick, isBox ? 'opt box' : 'opt');
   button.role = isBox ? 'checkbox' : 'radio';
-  const labelText = create('span', { class: 'l', text: label });
+  const labelText = create('span', { class: 'l' }, label);
   labelText.id = `${dataId}-label`;
   button.setAttribute('aria-labelledby', labelText.id);
   button.append(dot, create('span', {}, labelText));
@@ -657,7 +677,7 @@ function createPickButton(label, dataId, isBox, onPick) {
  * @param {() => void} onPick
  */
 function createOption(option, key, isBox, onPick) {
-  const button = createPickButton(option.label, `ask-option-${key}`, isBox, onPick);
+  const button = createPickButton(renderInline(option.label, { hasLinks: false }), `ask-option-${key}`, isBox, onPick);
   const body = /** @type {HTMLElement} */ (button.lastElementChild);
   if (option.isRecommended) {
     const chip = create('span', { class: 'rec', text: t('inbox.card.recommend'), dataId: `ask-option-recommend-${key}` });
@@ -669,7 +689,7 @@ function createOption(option, key, isBox, onPick) {
   /** @type {HTMLElement[]} */
   const details = [];
   if (option.description) {
-    details.push(create('span', { class: 'd', text: option.description }));
+    details.push(create('span', { class: 'd' }, renderInline(option.description, { hasLinks: false })));
     body.append(details[0]);
   }
   const sides = [
@@ -692,7 +712,7 @@ function createOption(option, key, isBox, onPick) {
     // It scrolls, so the keyboard must reach it.
     preview.tabIndex = 0;
     preview.role = 'group';
-    preview.ariaLabel = `${t('decision.preview')} · ${option.label}`;
+    preview.ariaLabel = `${t('decision.preview')} · ${plainText(option.label)}`;
     element.append(createToggle(`ask-option-evidence-${key}`, preview.id, (isOpen) => {
       preview.hidden = !isOpen;
       return t('decision.preview');
@@ -710,5 +730,5 @@ function createOption(option, key, isBox, onPick) {
  */
 function createSide(side, labelKey, items, dataId) {
   return create('span', { class: side, dataId }, create('em', { text: t(labelKey) }),
-    create('span', {}, ...items.map((item) => create('span', { class: 'item', text: item }))));
+    create('span', {}, ...items.map((item) => create('span', { class: 'item' }, renderInline(item, { hasLinks: false })))));
 }

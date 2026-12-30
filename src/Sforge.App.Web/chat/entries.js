@@ -5,11 +5,12 @@ import { createEarlyHint, guardArrival } from './arrival.js';
 import { ask } from './ask.js';
 import { createCopyButton, createCopyTextButton, setCopy } from './copy.js';
 import { create, createButton, setText, showText } from './dom.js';
-import { renderInto } from './markdown.js';
+import { plainText, renderInline, renderInto } from './markdown.js';
 
 /** @typedef {import('../shared/bridge.js').EntryView} EntryView */
 /** @typedef {import('../shared/bridge.js').PermissionView} PermissionView */
 /** @typedef {import('../shared/bridge.js').AskView} AskView */
+/** @typedef {import('../shared/bridge.js').AskQuestionView} AskQuestionView */
 /** @typedef {import('../shared/bridge.js').SentMentionView} SentMentionView */
 /** @typedef {import('../shared/bridge.js').SentAttachmentView} SentAttachmentView */
 /**
@@ -735,6 +736,18 @@ function createSessionButton(requestId, label, rule, onClick) {
 }
 
 /**
+ * An answer with the picked options without their markdown symbols; what the developer typed stays as typed.
+ * @param {AskQuestionView} question
+ */
+function answerText({ answer, options }) {
+  return options.reduce((text, { label }) => {
+    // The card leaves (Recommended) out of the name.
+    const name = text.includes(label) ? label : label.replace(/\s*[(（]\s*(?:Recommended|建議)\s*[)）]\s*$/i, '');
+    return text.replace(name, () => plainText(name));
+  }, answer ?? '');
+}
+
+/**
  * The summary that replaces an answered question card: 你回答了, then header -> answer per question.
  * @returns {Shown}
  */
@@ -746,8 +759,8 @@ function answered() {
     update(view) {
       setText(label, view.ask?.title || t('chat.ask.answered'));
       list.replaceChildren(...(view.ask?.questions ?? []).flatMap((question) => [
-        create('dt', { text: question.header || question.question }),
-        create('dd', { text: question.answer ?? '' }),
+        create('dt', { text: question.header || plainText(question.question) }),
+        create('dd', { text: answerText(question) }),
       ]));
     },
   };
@@ -778,8 +791,8 @@ function withdrawn({ requestId, title, questions }) {
   heading.tabIndex = -1;
   heading.dataset.focus = '';
   const begun = questions.flatMap((question, index) => question.answer ? [{ ...question, answer: question.answer, index }] : []);
-  const answers = begun.map(({ question, content, answer, index }) => create('div', { class: 'qa', dataId: `ask-cancelled-answer-${requestId}-${index}` },
-    create('div', { class: 'qt', text: content?.question ?? question }), create('div', { class: 'qv', text: answer })));
+  const answers = begun.map((each) => create('div', { class: 'qa', dataId: `ask-cancelled-answer-${requestId}-${each.index}` },
+    create('div', { class: 'qt' }, renderInline(each.content?.question ?? each.question)), create('div', { class: 'qv', text: answerText(each) })));
   const copy = createCopyTextButton(`ask-copy-answer-${requestId}`, t('ask.copyAnswer'),
     begun.map(({ question, answer }) => `${question}\n${answer}`).join('\n\n'), t('ask.copied'));
   const early = createEarlyHint(`ask-early-${requestId}`);
