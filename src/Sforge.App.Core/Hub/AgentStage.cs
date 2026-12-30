@@ -65,6 +65,12 @@ public sealed record StageAgent(string Id, StageAgentKind Kind, string Name, str
     /// <summary>The last thing it said; null when it said nothing or nobody can read it.</summary>
     public string? LastText { get; init; }
 
+    /// <summary>When it said <see cref="LastText"/>; null without one.</summary>
+    public DateTimeOffset? LastTextAt { get; init; }
+
+    /// <summary>Its newest tool call, also when that is over; null when it said something, or got a message, after it.</summary>
+    public ToolCallEntry? Action { get; init; }
+
     /// <summary>claude's task id of a subagent or a command, which stops it.</summary>
     public string? TaskId { get; init; }
 
@@ -214,8 +220,17 @@ public sealed record AgentStage(StageAgent? Lead, ImmutableList<StageAgent> Agen
         private static bool HasOnlyAgentsOpen(Transcript transcript)
         {
             var open = transcript.Entries.OfType<ToolCallEntry>().Where(t => t is { State: ToolCallState.Running, Background: false }).ToList();
-            return open.Count > 0 && open.TrueForAll(t => transcript.Agents.Exists(r => r.ToolUseId == t.ToolUseId && r is { IsCommand: false, End: null }));
+            return open.Count > 0 && open.TrueForAll(t => transcript.Agents.Exists(r => r.ToolUseId == t.ToolUseId && r is { IsCommand: false, End: null } && IsWaitedFor(r, transcript)));
         }
+
+        // claude lists an agent in the background before it says that the agent started, and only then comes the call's
+        // result: until the start nobody knows whether the lead waits for it (handover-is-work decision).
+        private static bool IsWaitedFor(AgentRun run, Transcript transcript) => run.AsksForBackground switch
+        {
+            true => false,
+            false => true,
+            null => run.TaskId is { } task && !transcript.Subagents.Exists(s => s.Id == task),
+        };
 
         private StageAgent Listed(ListedSession listed, Transcript? transcript)
         {
@@ -239,11 +254,14 @@ public sealed record AgentStage(StageAgent? Lead, ImmutableList<StageAgent> Agen
             var entries = transcript?.Entries ?? [];
             var message = entries.FindLastIndex(e => e is DeveloperMessage);
             var said = entries.FindLastIndex(IsText);
+            var text = said > message ? (AgentMessage)entries[said] : null;
             return new(id, kind, name, message < 0 ? string.Empty : AgentRun.TaskOf(((DeveloperMessage)entries[message]).Text), agentState)
             {
                 StartedAt = message < 0 ? null : entries[message].At,
                 LastActionAt = transcript?.LastActionAt,
-                LastText = said > message ? ((AgentMessage)entries[said]).Text : null,
+                LastText = text?.Text,
+                LastTextAt = text?.SaidAt,
+                Action = ActionAfter(entries, Math.Max(said, message)),
             };
         }
 
@@ -270,21 +288,29 @@ public sealed record AgentStage(StageAgent? Lead, ImmutableList<StageAgent> Agen
             }
         }
 
-        private static StageAgent Agent(AgentRun run, StageAgentState agentState) => new(
-            run.ToolUseId,
-            run.IsCommand ? StageAgentKind.Command : StageAgentKind.Subagent,
-            run.Name[(run.Name.LastIndexOf(':') + 1)..],
-            run.Task,
-            agentState)
+        private static StageAgent Agent(AgentRun run, StageAgentState agentState)
         {
-            Parent = run.Parent,
-            StartedAt = run.StartedAt,
-            LastActionAt = run.LastActionAt,
-            WaitsSince = run.WaitsSince,
-            EndedAt = run.EndedAt,
-            LastText = (run.Conversation.Entries.FindLast(IsText) as AgentMessage)?.Text,
-            TaskId = run.TaskId,
-        };
+            var entries = run.Conversation.Entries;
+            var said = entries.FindLastIndex(IsText);
+            var text = said < 0 ? null : (AgentMessage)entries[said];
+            return new(
+                run.ToolUseId,
+                run.IsCommand ? StageAgentKind.Command : StageAgentKind.Subagent,
+                run.Name[(run.Name.LastIndexOf(':') + 1)..],
+                run.Task,
+                agentState)
+            {
+                Parent = run.Parent,
+                StartedAt = run.StartedAt,
+                LastActionAt = run.LastActionAt,
+                WaitsSince = run.WaitsSince,
+                EndedAt = run.EndedAt,
+                LastText = text?.Text,
+                LastTextAt = text?.SaidAt,
+                Action = ActionAfter(entries, said),
+                TaskId = run.TaskId,
+            };
+        }
 
         private StageAgentState StateOf(AgentRun run, bool isAsking) => run.End switch
         {
@@ -299,6 +325,12 @@ public sealed record AgentStage(StageAgent? Lead, ImmutableList<StageAgent> Agen
         };
 
         private bool IsQuiet(DateTimeOffset? lastActionAt) => now - lastActionAt >= quietAfter;
+
+        private static ToolCallEntry? ActionAfter(ImmutableList<TranscriptEntry> entries, int at)
+        {
+            var call = entries.FindLastIndex(e => e is ToolCallEntry);
+            return call > at ? (ToolCallEntry)entries[call] : null;
+        }
 
         // A text that still grows is said when it is whole.
         private static bool IsText(TranscriptEntry entry) => entry is AgentMessage { IsComplete: true } said && !string.IsNullOrWhiteSpace(said.Text);
