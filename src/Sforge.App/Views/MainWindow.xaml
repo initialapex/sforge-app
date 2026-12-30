@@ -6,6 +6,7 @@
         xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
         xmlns:vm="clr-namespace:Sforge.App.ViewModels"
         xmlns:views="clr-namespace:Sforge.App.Views"
+        xmlns:md="clr-namespace:Sforge.App.Views.Markdown"
         xmlns:system="clr-namespace:System;assembly=System.Runtime"
         mc:Ignorable="d"
         d:DataContext="{d:DesignInstance Type=vm:AppWindowViewModel, IsDesignTimeCreatable=False}"
@@ -62,8 +63,8 @@
         <!-- What happened to an answer, for a screen reader: read once, seen by nobody. In the window, not in a page: one voice
              whichever screens show the question. -->
         <TextBlock Width="1" Height="1" Margin="0,0,-1,0" Opacity="0" DockPanel.Dock="Left" VerticalAlignment="Top" IsHitTestVisible="False"
-                   Text="{Binding QuestionStatus.Text}"
-                   AutomationProperties.LiveSetting="Polite" views:ManualCheckBehavior.Announces="{Binding QuestionStatus.Text}"
+                   Text="{Binding QuestionStatus.Text, Converter={x:Static md:MarkdownPlainTextConverter.Instance}}"
+                   AutomationProperties.LiveSetting="Polite" views:ManualCheckBehavior.Announces="{Binding QuestionStatus.Text, Converter={x:Static md:MarkdownPlainTextConverter.Instance}}"
                    AutomationProperties.AutomationId="QuestionStatus" />
 
         <!-- Title bar: the sforge mark, the app name, the opened repository, the model, language and environment

@@ -6,6 +6,7 @@
              xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
              xmlns:vm="clr-namespace:Sforge.App.ViewModels"
              xmlns:views="clr-namespace:Sforge.App.Views"
+             xmlns:md="clr-namespace:Sforge.App.Views.Markdown"
              xmlns:stage="clr-namespace:Sforge.App.Views.Stage"
              xmlns:web="clr-namespace:Sforge.App.Views.Web"
              mc:Ignorable="d"
@@ -94,7 +95,7 @@
                     <Setter Property="Text">
                         <Setter.Value>
                             <MultiBinding StringFormat="{}{0} · {1}">
-                                <Binding Path="Countdown.Text" />
+                                <Binding Path="Countdown.Text" Converter="{x:Static md:MarkdownPlainTextConverter.Instance}" />
                                 <Binding Path="Countdown.RemainingText" />
                             </MultiBinding>
                         </Setter.Value>
@@ -219,7 +220,7 @@
                         <Button DockPanel.Dock="Right" Style="{StaticResource RowButton}" Background="{DynamicResource App.Brush.Primary}" Foreground="{DynamicResource App.Brush.OnPrimary}"
                                 Content="{Binding Countdown.UndoLabel}" Command="{Binding Countdown.UndoCommand}"
                                 Visibility="{Binding Countdown, Converter={StaticResource PresenceToVisibilityConverter}}"
-                                views:CountdownArea.Countdown="{Binding Countdown}" AutomationProperties.HelpText="{Binding Countdown.Text}"
+                                views:CountdownArea.Countdown="{Binding Countdown}" AutomationProperties.HelpText="{Binding Countdown.Text, Converter={x:Static md:MarkdownPlainTextConverter.Instance}}"
                                 AutomationProperties.AutomationId="{Binding UndoAutomationId}" />
                         <Ellipse DockPanel.Dock="Left" Style="{StaticResource RowDot}" />
                         <TextBlock Style="{StaticResource RowState}" Text="{Binding StateLine}" AutomationProperties.AutomationId="{Binding StateAutomationId}" />

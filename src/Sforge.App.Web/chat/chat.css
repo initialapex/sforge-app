@@ -160,7 +160,18 @@ button[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
 .ev-ask .body { padding: 8px 10px 10px; }
 .ev-ask .labelled { color: var(--mute); white-space: pre-line; }
 .ev-ask .labelled b, .ev-ask .advice b { margin-right: 6px; color: var(--ink); }
-.ev-ask .clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+/* 背景 has blocks and tables, which -webkit-line-clamp does not count: three lines high, and the last one fades out when
+   something is cut. */
+.ev-ask .labelled.md { white-space: normal; }
+.ev-ask .clamp { max-height: 3lh; overflow: hidden; }
+.ev-ask .clamp :is(p, ul, ol, blockquote, div, pre) { margin-block: 0; }
+.ev-ask .clamp :is(.table, pre) { overflow: hidden; }
+/* Its tables fit their place (fitTables). */
+.ev-ask .natural { width: max-content; }
+.ev-ask .whole { white-space: nowrap; }
+.ev-ask .tight table { overflow-wrap: anywhere; }
+.ev-ask .clamp.cut { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 1lh), transparent);
+          mask-image: linear-gradient(to bottom, #000 calc(100% - 1lh), transparent); }
 .ev-ask .qt { margin: 4px 0 8px; font-size: 15px; font-weight: 700; line-height: 1.5; white-space: pre-line; }
 .ev-ask .note { color: var(--mute); font-size: 13px; }
 .ev-ask .link { border: 0; background: none; padding: 3px 0; font-size: 13px; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
@@ -184,9 +195,9 @@ button[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
 .ev-ask .sides { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 20px; margin-top: 2px; font-size: 13px; }
 @container (max-width: 540px) { .ev-ask .sides { grid-template-columns: 1fr; } }
 .ev-ask :is(.pro, .con) { display: grid; grid-template-columns: minmax(2.6em, max-content) minmax(0, 1fr); gap: 0 8px; align-items: start; }
-.ev-ask :is(.pro, .con) em { font-style: normal; }
-.ev-ask .pro em { color: var(--add-ink); }
-.ev-ask .con em { color: var(--del-ink); }
+.ev-ask :is(.pro, .con) > em { font-style: normal; }
+.ev-ask .pro > em { color: var(--add-ink); }
+.ev-ask .con > em { color: var(--del-ink); }
 .ev-ask .item { display: block; }
 .ev-ask .tile > .link { margin: 0 10px 5px 32px; }
 .ev-ask pre { max-height: 260px; margin: 0 10px 10px 32px; padding: 8px 10px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--sunk); font: 12px/1.45 "Roboto Mono", Consolas, monospace; white-space: pre; }
@@ -245,10 +256,11 @@ p.early { position: sticky; bottom: 0; z-index: 2; margin: 6px 0 0; padding: 2px
 .md :is(h1, h2, h3, h4, h5, h6) { font-size: 15px; font-weight: 700; line-height: 1.4; margin: 12px 0 4px; }
 .md > :first-child { margin-top: 0; }
 .md > :last-child { margin-bottom: 0; }
-.md a { color: inherit; }
+/* The cards of a question show words in between, without blocks. */
+:is(.md, .ev-ask, .ev-withdrawn) a { color: inherit; }
 .md hr { border: 0; border-top: 1px solid var(--line); }
 .md blockquote { padding-left: 10px; border-left: 3px solid var(--line); color: var(--mute); }
-.md code { font: .86em/1.5 "Roboto Mono", Consolas, monospace; background: var(--sunk); border-radius: 4px; padding: 1px 4px; }
+:is(.md, .ev-ask, .ev-withdrawn) code { font: .86em/1.5 "Roboto Mono", Consolas, monospace; background: var(--sunk); border-radius: 4px; padding: 1px 4px; }
 .md .code { margin: 0; background: var(--sunk); border: 1px solid var(--line); border-radius: 8px; }
 .md pre { margin: 0; padding: 6px 8px; overflow-x: auto; border-radius: 7px 0 0 7px; font: 12px/1.5 "Roboto Mono", Consolas, monospace; }
 .md pre code { background: none; padding: 0; font: inherit; overflow-wrap: normal; }
