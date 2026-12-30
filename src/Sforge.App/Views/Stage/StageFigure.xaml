@@ -64,7 +64,7 @@
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                     <!-- Its conversation is open: a line below the name, which takes no room. -->
                     <Grid>
-                        <TextBlock Style="{StaticResource Line}" FontWeight="Bold" Text="{Binding Name}" />
+                        <TextBlock Style="{StaticResource Line}" FontWeight="Bold" Text="{Binding ShownName}" />
                         <Rectangle Height="2" Margin="0,0,0,-1" VerticalAlignment="Bottom" Fill="{DynamicResource App.Brush.Ink}">
                             <Rectangle.Style>
                                 <Style TargetType="Rectangle">

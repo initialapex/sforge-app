@@ -56,6 +56,9 @@ public enum FigureLook
 /// </summary>
 public sealed record StageFigureViewModel(string Id, string Name, FigureLook Look, string SpokenName)
 {
+    /// <summary>The name below the figure, where the longest role has no room for its whole <see cref="Name"/>.</summary>
+    public string ShownName => Name == "software-architect-designer" ? "architect" : Name;
+
     /// <summary>How many seconds the bubble takes to type one letter of what the agent said.</summary>
     public const double LetterTime = .045;
 
