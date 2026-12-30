@@ -10,6 +10,28 @@ const markdown = /** @type {any} */ (globalThis).markdownit({ html: false, linki
 // Only addresses with a scheme: README.md and run.sh would otherwise become links (md and sh are country domains).
 markdown.linkify.set({ fuzzyLink: false, fuzzyEmail: false });
 
+// CommonMark sees no emphasis between punctuation and a letter, which Chinese writes without a space: **重點：**說明.
+// Beside a CJK character a mark opens and closes there too (github.com/tats-u/markdown-cjk-friendly), as Markdig does in
+// the app. Only for * and ~: with _ the amendment changes nothing.
+const CJK = '[\\u1100-\\u11ff\\u20a9\\u2329\\u232a\\u2e80-\\u303e\\u3040-\\ua4cf\\ua960-\\ua97f\\uac00-\\ud7ff\\uf900-\\ufaff'
+  + '\\ufe10-\\ufe19\\ufe30-\\ufe6b\\uff01-\\uffbe\\uffc2-\\uffdc\\uffe0-\\uffe6\\uffe8-\\uffee\\u{16fe0}-\\u{18dff}'
+  + '\\u{1aff0}-\\u{1b2ff}\\u{1f200}-\\u{1f265}\\u{20000}-\\u{3fffd}]';
+const endsInCjk = new RegExp(`${CJK}$`, 'u');
+const startsWithCjk = new RegExp(`^${CJK}`, 'u');
+const inlineState = markdown.inline.State.prototype;
+const scanDelims = inlineState.scanDelims;
+inlineState.scanDelims = function (/** @type {number} */ start, /** @type {boolean} */ canSplitWord) {
+  const found = scanDelims.call(this, start, canSplitWord);
+  const end = start + found.length;
+  const before = this.src.slice(Math.max(0, start - 2), start);
+  const after = this.src.slice(end, Math.min(end + 2, this.posMax));
+  if (canSplitWord && (endsInCjk.test(before) || startsWithCjk.test(after))) {
+    found.can_open ||= /^\S/.test(after);
+    found.can_close ||= /\S$/.test(before);
+  }
+  return found;
+};
+
 const rules = markdown.renderer.rules;
 rules.table_open = () => '<div class="table"><table>';
 rules.table_close = () => '</table></div>';

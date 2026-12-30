@@ -24,11 +24,11 @@ namespace Sforge.App.Views.Markdown;
 /// </summary>
 public sealed partial class MarkdownRenderer
 {
-    // CommonMark without extensions: pipe tables stay paragraphs of text (markdown-subset).
-    private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder().Build();
+    // CommonMark, and bold also between punctuation and a Chinese character, as chat/markdown.js does: pipe tables stay paragraphs of text (markdown-subset).
+    private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder().UseCjkFriendlyEmphasis().Build();
 
     // Only for RenderBlocks, which has a place for a table.
-    private static readonly MarkdownPipeline TablePipeline = new MarkdownPipelineBuilder().UsePipeTables().Build();
+    private static readonly MarkdownPipeline TablePipeline = new MarkdownPipelineBuilder().UseCjkFriendlyEmphasis().UsePipeTables().Build();
 
     // The space between two blocks of RenderBlocks.
     private const double BlockGap = 10;

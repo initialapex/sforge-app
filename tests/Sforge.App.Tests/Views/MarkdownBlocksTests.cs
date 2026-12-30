@@ -112,6 +112,46 @@ public sealed class MarkdownBlocksTests
         Assert.Equal("✓ 上一題已送出：A → X, __init__.py、B → Z", ((TextBlock)view["DetailQuestionAnswered-q"]).Text);
     });
 
+    // chat/markdown.js must show the same: it has no tests of its own, so compare it by hand when these change.
+    [Theory]
+    [InlineData("**重點：**說明", "<b>重點：</b>說明")]
+    [InlineData("前文**（注意）**後文", "前文<b>（注意）</b>後文")]
+    [InlineData("這是**「引用」**的字", "這是<b>「引用」</b>的字")]
+    [InlineData("看**`a.cs`**這個檔", "看<b><c>a.cs</c></b>這個檔")]
+    [InlineData("用**“引號”**的字", "用<b>“引號”</b>的字")]
+    [InlineData("版本**(v2)**已發佈", "版本<b>(v2)</b>已發佈")]
+    [InlineData("說明*（斜體）*後文", "說明<i>（斜體）</i>後文")]
+    [InlineData("這是***「重點」***的字", "這是<i><b>「重點」</b></i>的字")]
+    [InlineData("**一：**甲、**二：**乙", "<b>一：</b>甲、<b>二：</b>乙")]
+    [InlineData("**注意！***很*重要", "<b>注意！</b><i>很</i>重要")]
+    [InlineData("한국어**(강조)**입니다", "한국어<b>(강조)</b>입니다")]
+    [InlineData("**Note:** text", "<b>Note:</b> text")]
+    [InlineData("**Note:**text", "**Note:**text")]
+    [InlineData("中文**粗體**中文", "中文<b>粗體</b>中文")]
+    [InlineData("** 重點：** 說明", "** 重點：** 說明")]
+    [InlineData("a**b", "a**b")]
+    [InlineData("2 ** 3 ** 4", "2 ** 3 ** 4")]
+    [InlineData("3*4*5", "3<i>4</i>5")]
+    [InlineData("檔名 src/**/*.cs 都算", "檔名 src/**/*.cs 都算")]
+    [InlineData("檔名src/**/*.cs都算", "檔名src/**/*.cs都算")]
+    [InlineData("寫成 `**重點：**說明` 才對", "寫成 <c>**重點：**說明</c> 才對")]
+    [InlineData("\\*\\*重點：\\*\\*說明", "**重點：**說明")]
+    [InlineData("改 __init__.py", "改 <b>init</b>.py")]
+    [InlineData("改__「引用」__的字", "改__「引用」__的字")]
+    public void EmphasisBesideChinese_IsAsInTheConversation(string markdown, string shown) => AppResources.Run(() =>
+    {
+        ViewLoadTests.EnsureAppResources();
+        Assert.Equal(shown, Marked(new MarkdownRenderer(new FakeLinkOpener()).RenderInlines(markdown)));
+    });
+
+    private static string Marked(IEnumerable<Inline> inlines) => string.Concat(inlines.Select(i => i switch
+    {
+        Bold bold => $"<b>{Marked(bold.Inlines)}</b>",
+        Italic italic => $"<i>{Marked(italic.Inlines)}</i>",
+        Run run => run.ReadLocalValue(TextElement.BackgroundProperty) == DependencyProperty.UnsetValue ? run.Text : $"<c>{run.Text}</c>",
+        _ => throw new InvalidOperationException(i.GetType().Name),
+    }));
+
     private static IReadOnlyList<FrameworkElement> Render(string markdown) => new MarkdownRenderer(new FakeLinkOpener()).RenderBlocks(markdown);
 
     private static IEnumerable<Hyperlink> Links(IEnumerable<Inline> inlines) =>
