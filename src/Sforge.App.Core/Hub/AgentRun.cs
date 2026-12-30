@@ -29,6 +29,9 @@ public sealed partial record AgentRun(string ToolUseId, bool IsCommand, string N
     /// <summary>True for a command, and for an agent that whoever started it does not wait for.</summary>
     public bool IsBackground { get; init; }
 
+    /// <summary>What its call says of running in the background; null when it says nothing, as most do, also of one that then does.</summary>
+    public bool? AsksForBackground { get; init; }
+
     /// <summary>When claude woke it last after it had ended its turn; null when it never did.</summary>
     public DateTimeOffset? WokenAt { get; init; }
 
