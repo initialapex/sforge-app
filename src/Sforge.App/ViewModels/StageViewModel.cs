@@ -56,6 +56,9 @@ public enum FigureLook
 /// </summary>
 public sealed record StageFigureViewModel(string Id, string Name, FigureLook Look, string SpokenName)
 {
+    /// <summary>How many seconds the bubble takes to type one letter of what the agent said.</summary>
+    public const double LetterTime = .045;
+
     /// <summary>會議室 or 終端機; null for the app's own.</summary>
     public string? Source { get; init; }
 
@@ -63,8 +66,14 @@ public sealed record StageFigureViewModel(string Id, string Name, FigureLook Loo
 
     public string? Sub { get; init; }
 
-    /// <summary>The last thing it said, in the bubble above it; null for none.</summary>
+    /// <summary>The last thing it said, or what it does now, in the bubble above it; null for none.</summary>
     public string? Speech { get; init; }
+
+    /// <summary>True when <see cref="Speech"/> is what it does now.</summary>
+    public bool IsAction { get; init; }
+
+    /// <summary>The last thing it said, also while <see cref="Speech"/> is something else; null for nothing.</summary>
+    public string? Said { get; init; }
 
     /// <summary>目前顯示 for the one whose conversation is open, the lead's without another; null otherwise.</summary>
     public string? CurrentText { get; init; }
@@ -116,6 +125,7 @@ public sealed partial class StageViewModel : ObservableObject
     // The results that the developer looked at, in every workspace: an agent has an id of its own.
     private readonly HashSet<string> _seen = new(StringComparer.Ordinal);
     private readonly Dictionary<string, StageRowViewModel> _rows = new(StringComparer.Ordinal);
+    private readonly ActionHold _hold;
     private WaitAddress? _address;
     private string? _addressSubject;
     private StageSnapshot? _shown;
@@ -135,6 +145,7 @@ public sealed partial class StageViewModel : ObservableObject
     {
         (_hub, _right, _detail, _chat, _waits, _settings) = (hub, right, detail, chat, waits, settings);
         (_localizer, _notifications, _time, _quietAfter) = (localizer, notifications, time, quietAfter);
+        _hold = new ActionHold(time);
         _isFolded = settings.LoadStageFolded();
         _timer = time.CreateTimer(_ => Post(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         PhasesLabel = localizer.Get("stage.phases");
@@ -460,6 +471,7 @@ public sealed partial class StageViewModel : ObservableObject
             if (!IsLinked(_address, _right.Address))
             {
                 _addressSubject = _right.Address?.WorkspaceId ?? _right.Address?.SessionId?.ToString();
+                _hold.Keep([]);
             }
 
             _address = _right.Address;
@@ -518,7 +530,7 @@ public sealed partial class StageViewModel : ObservableObject
         }
 
         return StageSubject.Of(state, address.WorkspaceId, address.SessionId) is { } subject
-            ? new StageBuilder(_localizer, _time, subject.State, subject.Workspace, subject.HasWorkspace || subject.IsBuilding, _quietAfter, _seen, _chat.AgentId, subject.IsBuilding).Build()
+            ? new StageBuilder(_localizer, _time, subject.State, subject.Workspace, subject.HasWorkspace || subject.IsBuilding, _quietAfter, _seen, _chat.AgentId, _hold, subject.IsBuilding).Build()
             : null;
     }
 

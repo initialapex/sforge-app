@@ -18,13 +18,14 @@ internal sealed partial class StageFigure : Button
     private const double ShadowWidth = 56;
     private const double HouseShadow = 50;
 
-    // How long one letter of a bubble takes.
-    private const double Letter = .045;
+    // How long all of an action takes at most: the next one may replace it soon (action-typed-fast decision).
+    private const double ActionTime = .6;
 
     private readonly ModelVisual3D _visual = new();
     private readonly string _role;
     private BlockFigure? _figure;
     private bool _isGray;
+    private string? _lastText;
     private double? _walkAt;
     private double? _sayAt;
     private double? _popAt;
@@ -66,7 +67,10 @@ internal sealed partial class StageFigure : Button
     /// <summary>The house beside it as it was drawn last; null without one.</summary>
     internal HouseState? House { get; private set; }
 
-    /// <summary>In which order the figures said what is in their bubbles.</summary>
+    /// <summary>
+    /// In which order the figures spoke. An action does not count (action-keeps-bubble-place decision): one that only did
+    /// something is below 0, the first of them the highest.
+    /// </summary>
     public int SaidAt { get; private set; }
 
     public bool IsLeaving { get; private set; }
@@ -97,8 +101,8 @@ internal sealed partial class StageFigure : Button
     /// <param name="now">The time of the clock for one that shows its movements; null for one that is only put in place.</param>
     public void Show(StageFigureViewModel figure, int order, double? now)
     {
+        var isNew = _figure is null;
         var before = View;
-        var said = SaidAt > 0 ? before.Speech : null;
         View = figure;
         if (figure.Look != FigureLook.Work || figure.IsBuilding)
         {
@@ -115,6 +119,10 @@ internal sealed partial class StageFigure : Button
         }
 
         DataContext = figure;
+
+        // WPF goes through the figures as they are drawn, and one with a bubble is drawn last: the Tab key needs the order from
+        // left to right.
+        TabIndex = order;
         ToolTip = string.Join('\u3000', new[] { figure.Name, figure.Source, figure.Sub, figure.Chip, figure.Speech is null ? null : $"「{figure.Speech}」" }.Where(t => !string.IsNullOrEmpty(t)));
         var isGray = figure.Look == FigureLook.Stale;
         if (_figure is null || isGray != _isGray)
@@ -127,9 +135,21 @@ internal sealed partial class StageFigure : Button
         Scene.Opacity = isGray ? .82 : 1;
         Shadow.Visibility = figure is { Look: FigureLook.Gone, IsBuilding: false } ? Visibility.Collapsed : Visibility.Visible;
         Sleeping.Visibility = figure.Look.HasFlag(FigureLook.Sleep) ? Visibility.Visible : Visibility.Collapsed;
-        if (figure.Speech != said || SaidAt == 0)
+        if (figure.IsAction)
         {
-            SaidAt = order;
+            // What it said before is old when it is back, also when this figure never showed it.
+            _lastText = figure.Said;
+            SaidAt = SaidAt == 0 ? -order : SaidAt;
+        }
+        else if (figure.Speech != _lastText)
+        {
+            // The same text again, after an action, is nothing new.
+            _lastText = figure.Speech;
+            SaidAt = figure.Speech is null ? 0 : order;
+        }
+
+        if (isNew || figure.Speech != before.Speech)
+        {
             Type(figure.Speech?.Length ?? 0);
 
             // A quiet one stays still.
@@ -194,9 +214,9 @@ internal sealed partial class StageFigure : Button
 
         if (_sayAt is { } sayAt && View.Speech is { } speech)
         {
-            var letters = (int)((now - sayAt) / Letter) + 1;
-            Type(letters);
-            if (now - sayAt > Math.Max(1.7, speech.Length * Letter))
+            var letter = View.IsAction ? Math.Min(StageFigureViewModel.LetterTime, ActionTime / speech.Length) : StageFigureViewModel.LetterTime;
+            Type((int)((now - sayAt) / letter) + 1);
+            if (now - sayAt > Math.Max(1.7, speech.Length * letter))
             {
                 _sayAt = null;
             }

@@ -32,7 +32,11 @@ public abstract record TranscriptEntry(int Id, DateTimeOffset At);
 public sealed record DeveloperMessage(int Id, DateTimeOffset At, string Text) : TranscriptEntry(Id, At);
 
 /// <summary>Text of the agent: it grows piece by piece until <see cref="IsComplete"/>.</summary>
-public sealed record AgentMessage(int Id, DateTimeOffset At, string Text, bool IsComplete) : TranscriptEntry(Id, At);
+public sealed record AgentMessage(int Id, DateTimeOffset At, string Text, bool IsComplete) : TranscriptEntry(Id, At)
+{
+    /// <summary>When it became whole; <see cref="TranscriptEntry.At"/> is when its first piece came.</summary>
+    public DateTimeOffset SaidAt { get; init; } = At;
+}
 
 /// <summary>A tool call (tool-line decision): <see cref="Output"/> is the last 200 lines of its result, null before it.</summary>
 public sealed record ToolCallEntry(int Id, DateTimeOffset At, string ToolUseId, string Name, string? Argument, ToolCallState State, string? Output)
@@ -229,6 +233,7 @@ public static class TranscriptReducer
         {
             "Bash" or "PowerShell" => "command",
             "Read" or "Write" or "Edit" => "file_path",
+            "NotebookEdit" => "notebook_path",
             "Grep" or "Glob" => "pattern",
             "WebFetch" => "url",
             "Task" or "Agent" => "description",
@@ -535,7 +540,7 @@ public static class TranscriptReducer
 
             // Only the text of the app's lead comes in pieces.
             case AssistantText full:
-                if (!edit.IsLead || !edit.Update<AgentMessage>(m => !m.IsComplete, m => m with { Text = full.Text, IsComplete = true }))
+                if (!edit.IsLead || !edit.Update<AgentMessage>(m => !m.IsComplete, m => m with { Text = full.Text, IsComplete = true, SaidAt = at }))
                 {
                     edit.Add(id => new AgentMessage(id, at, full.Text, true));
                 }
@@ -595,7 +600,15 @@ public static class TranscriptReducer
                     AgentRun.TaskOf(ClaudeLine.StringOf(called.Input, "description")),
                     called.ParentToolUseId,
                     at,
-                    conversation));
+                    conversation)
+                {
+                    AsksForBackground = ClaudeLine.PropertyOf(called.Input, "run_in_background") switch
+                    {
+                        { ValueKind: JsonValueKind.True } => true,
+                        { ValueKind: JsonValueKind.False } => false,
+                        _ => null,
+                    },
+                });
                 break;
 
             case ToolResult { OutputPath: { } path } launched:
@@ -829,7 +842,7 @@ public static class TranscriptReducer
                 switch (Transcript.Entries[i])
                 {
                     case AgentMessage { IsComplete: false } text:
-                        Replace(i, text with { IsComplete = true });
+                        Replace(i, text with { IsComplete = true, SaidAt = at });
                         break;
                     case ToolCallEntry { State: ToolCallState.Running } tool when processEnded || !tool.Background:
                         // A background subagent or command outlives the lead's turn: only the end of claude ends its row.

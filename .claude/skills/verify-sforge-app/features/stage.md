@@ -69,7 +69,12 @@ meeting thread. Without the app's lead an idle terminal lead stands there, else 
 - Folded, with more than one at work and nothing that needs you, the rows of those at work show in its place.
 - Height of the right side: under 600 the stage is lower and has no bubbles, under 440 there is none. It is also lower on
   規格 and 草圖 in 內容, and while the lead is stopped, at a limit, crashed or closed.
-- A figure has a name, a state line and, in a bubble, the last whole text it said (the lead's question: "有 N 題要問你：…"). A figure
+- A figure has a name, a state line and, in a bubble, the last whole text it said (the lead's question: "有 N 題要問你：…"). Once one at
+  work calls a tool after that text, the bubble says its newest action until it speaks again: 正在修改 / 正在讀取 <file name>, 正在執行
+  <first line of the command>, 正在搜尋 <pattern>, 正在讀取網頁 <url>, 正在交辦 <task>, 正在使用 <tool>. An action stands at least 2 s, then the
+  newest one shows; it is typed within 0.6 s. A text is typed at 0.045 s a letter and stands 2 s more, at most 6 s since it was said,
+  before an action takes its place. A new text or another state shows at once. One that asks, is
+  quiet or waits (the lead for an agent: 等 agent) shows no action. Where only one bubble fits, the last one that spoke has it. A figure
   that waits, is quiet or stopped has a chip instead of the state line: ◆ what it needs from you (◆ 等你允許, ◆ 等你回答, …), "⧗ 等指令 N 分",
   "◷ 沒動靜 N 分", "‖ 停下來了", "‖ <time> 重置", "✕ 異常結束", "✓ 已結案".
 - A figure needs 118 px. When not all fit, those that need you stay first, then the lead, the quiet ones, the others; the last
@@ -82,7 +87,7 @@ meeting thread. Without the app's lead an idle terminal lead stands there, else 
   Windows animation effects are off, or no figure works.
 - The one whose conversation shows is underlined (UIA ItemStatus 目前顯示).
 - Keys: the stage and the list are one Tab stop each; Left / Right, Home and End move, Enter is a click. A screen reader hears the
-  name, source, task (at most 80 characters), state, "最後說：…" and what a press does (看對話, 看輸出, 開啟可以做的事, 回到 lead 的對話).
+  name, source, task (at most 80 characters), state, "最後說：…" (an action without 最後說) and what a press does (看對話, 看輸出, 開啟可以做的事, 回到 lead 的對話).
   When the figure or row with the focus goes, the same agent's other row or the neighbour gets it, else the sentence: Tab and the
   arrows go on from there.
 
@@ -199,6 +204,22 @@ Texts that do not know the platform say PR/MR: `dotnet test -c Release --filter 
 ### stage.figure-looks / stage.crowd / stage.list / stage.result / stage.keys / stage.motion  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (StageFigureTests, StageCrowdTests, StageListTests, StageResultTests,
   StageKeysTests, StageEscTests, StageKeepFocusTests, LongTaskTests, StageRealAgentTests, StageMotionTests).
+
+### bubble-action.replaces-old-text / .lead-and-others / .words / .hold / .other-states / .bubble-stays / .spoken / .typed-fast / .handover / .text-hold  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (StageActionTests, StageActionFlowTests, StageTextHoldTests; without a case StageActionEdgeTests).
+
+### bubble-action.live  [agent]
+- Preconditions: a workspace in the probe repository, launched as in Driving it, Windows animation effects on. Sample the bubble
+  of `agent-lead` and the newest tool of the conversation several times a second.
+- Steps:
+  1. Ask the lead to say a sentence, then to read files, search and run commands without text -> the bubble follows the newest tool of
+     the conversation, each action about 2 s or more.
+  2. It says its conclusion -> the bubble has the last text it said.
+  3. Ask for commands of 60 letters and more in a row -> each is typed completely before the next one comes.
+  4. Ask for a command and then, without text, for a background agent, with and without run_in_background in the call -> the bubble
+     goes to 正在交辦 …, and the old text does not come back.
+  5. Ask for a sentence and a command right after it -> the sentence is typed, stands about 2 s more, then the action shows.
+- Evidence: the samples as a time series, screenshots of the stage.
 
 ### stage.live  [agent]
 - Preconditions: a workspace in the probe repository, launched as in Driving it.
