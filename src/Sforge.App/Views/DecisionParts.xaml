@@ -6,7 +6,7 @@
 
     <!-- The parts that the card of a question (AgentCards.xaml) and the card of an Open entry (DecisionCards.xaml) share
          (shared-layout). The card sets views:AgentCards.IdPrefix (DetailQuestion, InboxCard or DetailOpenCard), which starts their
-         AutomationIds, and views:DecisionText.IsMarkdown when its texts are markdown. -->
+         AutomationIds, and views:DecisionText.IsMarkdown, because its texts are markdown. -->
 
     <views:LinesConverter x:Key="Decision.Lines" />
 
@@ -277,7 +277,7 @@
     <DataTemplate x:Key="Decision.OptionPreview" DataType="{x:Type vm:DecisionOptionViewModel}">
         <StackPanel Margin="33,0,11,6" Visibility="{Binding Option.Preview, Converter={StaticResource PresenceToVisibilityConverter}}">
             <ToggleButton x:Name="Toggle" Style="{StaticResource Decision.Toggle}" Content="{Binding Texts.Preview}"
-                          AutomationProperties.HelpText="{Binding Label}"
+                          views:DecisionText.Help="{Binding Label}"
                           AutomationProperties.AutomationId="{views:CardId OptionEvidence-, Path=Key}" />
             <Border Style="{StaticResource Decision.Box}" Margin="0,4,0,4"
                     Visibility="{Binding IsChecked, ElementName=Toggle, Converter={StaticResource BooleanToVisibilityConverter}}">

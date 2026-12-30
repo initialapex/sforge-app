@@ -8,8 +8,8 @@ using Sforge.App.Services;
 
 namespace Sforge.App.ViewModels;
 
-/// <summary>A question that had an answer when it was cancelled.</summary>
-public sealed record CancelledAnswer(string Question, string Answer, string AutomationId);
+/// <summary>A question that had an answer when it was cancelled; <paramref name="TypedText"/> is the part of 其他 in it.</summary>
+public sealed record CancelledAnswer(string Question, string Answer, string AutomationId, string? TypedText);
 
 /// <summary>A question of the cancelled prompt as the agent asked it, to read only.</summary>
 public sealed record CancelledQuestion(string Header, DecisionContent Content)
@@ -57,9 +57,9 @@ public sealed partial class CancelledQuestionsViewModel : ObservableObject, IArr
         Answers =
         [
             .. Questions.Zip(questions.Draft.Picks)
-                .Select((q, index) => (q.First.Content, Answer: DecisionTexts.PickText(q.First.Content, q.Second, localizer), Index: index))
+                .Select((q, index) => (q.First.Content, Answer: DecisionTexts.PickText(q.First.Content, q.Second, localizer), TypedText: q.Second.Other, Index: index))
                 .Where(q => q.Answer is not null)
-                .Select(q => new CancelledAnswer(q.Content.Question, q.Answer!, $"DetailQuestionCancelledAnswer-{RequestId}-{q.Index}")),
+                .Select(q => new CancelledAnswer(q.Content.Question, q.Answer!, $"DetailQuestionCancelledAnswer-{RequestId}-{q.Index}", q.TypedText)),
         ];
     }
 
