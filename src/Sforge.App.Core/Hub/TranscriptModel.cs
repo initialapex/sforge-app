@@ -229,6 +229,7 @@ public static class TranscriptReducer
         {
             "Bash" or "PowerShell" => "command",
             "Read" or "Write" or "Edit" => "file_path",
+            "NotebookEdit" => "notebook_path",
             "Grep" or "Glob" => "pattern",
             "WebFetch" => "url",
             "Task" or "Agent" => "description",

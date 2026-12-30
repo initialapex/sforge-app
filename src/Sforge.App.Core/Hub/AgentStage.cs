@@ -65,6 +65,9 @@ public sealed record StageAgent(string Id, StageAgentKind Kind, string Name, str
     /// <summary>The last thing it said; null when it said nothing or nobody can read it.</summary>
     public string? LastText { get; init; }
 
+    /// <summary>Its newest tool call, also when that is over; null when it said something, or got a message, after it.</summary>
+    public ToolCallEntry? Action { get; init; }
+
     /// <summary>claude's task id of a subagent or a command, which stops it.</summary>
     public string? TaskId { get; init; }
 
@@ -244,6 +247,7 @@ public sealed record AgentStage(StageAgent? Lead, ImmutableList<StageAgent> Agen
                 StartedAt = message < 0 ? null : entries[message].At,
                 LastActionAt = transcript?.LastActionAt,
                 LastText = said > message ? ((AgentMessage)entries[said]).Text : null,
+                Action = ActionAfter(entries, Math.Max(said, message)),
             };
         }
 
@@ -283,6 +287,7 @@ public sealed record AgentStage(StageAgent? Lead, ImmutableList<StageAgent> Agen
             WaitsSince = run.WaitsSince,
             EndedAt = run.EndedAt,
             LastText = (run.Conversation.Entries.FindLast(IsText) as AgentMessage)?.Text,
+            Action = ActionAfter(run.Conversation.Entries, run.Conversation.Entries.FindLastIndex(IsText)),
             TaskId = run.TaskId,
         };
 
@@ -299,6 +304,12 @@ public sealed record AgentStage(StageAgent? Lead, ImmutableList<StageAgent> Agen
         };
 
         private bool IsQuiet(DateTimeOffset? lastActionAt) => now - lastActionAt >= quietAfter;
+
+        private static ToolCallEntry? ActionAfter(ImmutableList<TranscriptEntry> entries, int at)
+        {
+            var call = entries.FindLastIndex(e => e is ToolCallEntry);
+            return call > at ? (ToolCallEntry)entries[call] : null;
+        }
 
         // A text that still grows is said when it is whole.
         private static bool IsText(TranscriptEntry entry) => entry is AgentMessage { IsComplete: true } said && !string.IsNullOrWhiteSpace(said.Text);
