@@ -115,7 +115,16 @@ public sealed record BannerViewModel(BannerState State)
 /// The green receipt on 概要 after a question was answered (receipt decision): 你回答了 or app 已替你回答 &lt;header&gt; 卡,
 /// one "header → answer" line per question, and for the app's answer <see cref="MergeText"/>.
 /// </summary>
-public sealed record ReceiptViewModel(string RequestId, string TitleText, IReadOnlyList<string> Lines, string? MergeText, bool ByApp);
+public sealed record ReceiptViewModel(string RequestId, string TitleText, IReadOnlyList<AnswerLine> Answers, string? MergeText, bool ByApp)
+{
+    public IReadOnlyList<string> Lines => [.. Answers.Select(a => a.Text)];
+}
+
+/// <summary>
+/// A line that quotes an answer. The names of the options in it are the agent's markdown; <paramref name="TypedText"/>, which ends
+/// the line when it is not null, is what the developer typed.
+/// </summary>
+public sealed record AnswerLine(string Text, string? TypedText = null);
 
 public sealed record OptionViewModel(string Text, bool IsRecommended);
 

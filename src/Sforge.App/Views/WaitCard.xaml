@@ -6,6 +6,7 @@
              xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
              xmlns:vm="clr-namespace:Sforge.App.ViewModels"
              xmlns:views="clr-namespace:Sforge.App.Views"
+             xmlns:md="clr-namespace:Sforge.App.Views.Markdown"
              mc:Ignorable="d" Focusable="False"
              d:DataContext="{d:DesignInstance Type=vm:WaitCardViewModel, IsDesignTimeCreatable=False}">
 
@@ -179,7 +180,7 @@
                             Content="{Binding Countdown.UndoLabel}" Command="{Binding Countdown.UndoCommand}" Click="OnUndo"
                             views:CountdownArea.Countdown="{Binding Countdown}"
                             Visibility="{Binding Countdown, Converter={StaticResource PresenceToVisibilityConverter}}"
-                            AutomationProperties.HelpText="{Binding Countdown.Text}"
+                            AutomationProperties.HelpText="{Binding Countdown.Text, Converter={x:Static md:MarkdownPlainTextConverter.Instance}}"
                             AutomationProperties.AutomationId="DetailBannerUndo" />
                     <Button x:Name="Line" Style="{StaticResource MaterialDesignFlatButton}" Height="Auto" MinHeight="40" Padding="12,6"
                             HorizontalContentAlignment="Stretch" Foreground="{DynamicResource App.Brush.Ink}" Command="{Binding OpenCommand}"
@@ -195,8 +196,8 @@
                                     <Grid VerticalAlignment="Center">
                                         <TextBlock FontSize="14" TextWrapping="Wrap" Margin="0,0,10,0" Text="{Binding Item.TitleText}"
                                                    Visibility="{Binding Countdown, Converter={StaticResource PresenceToVisibilityConverter}, ConverterParameter=Invert}" />
-                                        <TextBlock FontSize="14" TextWrapping="Wrap" Margin="0,0,10,0" Visibility="Hidden" Text="{Binding Countdown.BannerRoomText}" />
-                                        <TextBlock FontSize="14" TextWrapping="Wrap" Margin="0,0,10,0" Text="{Binding Countdown.BannerText}"
+                                        <TextBlock FontSize="14" TextWrapping="Wrap" Margin="0,0,10,0" Visibility="Hidden" Text="{Binding Countdown.BannerRoomText, Converter={x:Static md:MarkdownPlainTextConverter.Instance}}" />
+                                        <TextBlock FontSize="14" TextWrapping="Wrap" Margin="0,0,10,0" Text="{Binding Countdown.BannerText, Converter={x:Static md:MarkdownPlainTextConverter.Instance}}"
                                                    Visibility="{Binding Countdown, Converter={StaticResource PresenceToVisibilityConverter}}"
                                                    AutomationProperties.AutomationId="DetailBannerCountdown" />
                                     </Grid>
@@ -253,7 +254,7 @@
                         </views:TextAndActionsPanel>
                     </DockPanel>
                     <TextBlock FontSize="13" TextWrapping="Wrap" Margin="14,0,14,8" Foreground="{DynamicResource App.Brush.Ok}"
-                               Text="{Binding Sent.Text, StringFormat='✓ {0}'}"
+                               Text="{Binding Sent.Parts, Converter={x:Static md:AnswerLinesConverter.Instance}, StringFormat='✓ {0}'}"
                                Visibility="{Binding Sent, Converter={StaticResource PresenceToVisibilityConverter}}"
                                AutomationProperties.AutomationId="{Binding Sent.RequestId, StringFormat='DetailQuestionAnswered-{0}'}" />
                     </StackPanel>

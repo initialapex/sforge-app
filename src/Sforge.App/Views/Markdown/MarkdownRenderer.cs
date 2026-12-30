@@ -1,12 +1,17 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Documents;
 using Markdig;
+using Markdig.Extensions.Tables;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
 using Sforge.App.Services;
 using MdBlock = Markdig.Syntax.Block;
 using MdInline = Markdig.Syntax.Inlines.Inline;
+using MdTable = Markdig.Extensions.Tables.Table;
+using MdTableRow = Markdig.Extensions.Tables.TableRow;
 using WpfBlock = System.Windows.Documents.Block;
 using WpfInline = System.Windows.Documents.Inline;
 
@@ -17,10 +22,16 @@ namespace Sforge.App.Views.Markdown;
 /// italic, inline code in the mono font on the code background, lists, and http/https links that open through
 /// <see cref="ILinkOpener"/> (markdown-links); anything else shows as its plain text.
 /// </summary>
-public sealed class MarkdownRenderer
+public sealed partial class MarkdownRenderer
 {
-    // CommonMark without extensions: pipe tables stay paragraphs of text (markdown-subset).
-    private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder().Build();
+    // CommonMark, and bold also between punctuation and a Chinese character, as chat/markdown.js does: pipe tables stay paragraphs of text (markdown-subset).
+    private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder().UseCjkFriendlyEmphasis().Build();
+
+    // Only for RenderBlocks, which has a place for a table.
+    private static readonly MarkdownPipeline TablePipeline = new MarkdownPipelineBuilder().UseCjkFriendlyEmphasis().UsePipeTables().Build();
+
+    // The space between two blocks of RenderBlocks.
+    private const double BlockGap = 10;
 
     private readonly ILinkOpener _links;
 
@@ -88,11 +99,127 @@ public sealed class MarkdownRenderer
         return inlines;
     }
 
+    /// <summary>
+    /// The blocks of <paramref name="markdown"/> to show below each other: a <see cref="MarkdownTable"/> for each pipe table,
+    /// else a TextBlock; none for null or empty text.
+    /// </summary>
+    public IReadOnlyList<FrameworkElement> RenderBlocks(string? markdown)
+    {
+        var blocks = new List<FrameworkElement>();
+        if (string.IsNullOrEmpty(markdown))
+        {
+            return blocks;
+        }
+
+        MdBlock? previous = null;
+        foreach (var block in Markdig.Markdown.Parse(ApartFromTables(markdown), TablePipeline))
+        {
+            if (ToElement(block) is not { } element)
+            {
+                continue;
+            }
+
+            // As in RenderInlines, a list that follows a paragraph starts on the next line.
+            var isClose = previous is null || (block is ListBlock && previous is not ListBlock);
+            element.Margin = new Thickness(0, isClose ? 0 : BlockGap, 0, 0);
+            blocks.Add(element);
+            previous = block;
+        }
+
+        return blocks;
+    }
+
+    private FrameworkElement? ToElement(MdBlock block)
+    {
+        if (block is MdTable table)
+        {
+            var columns = table.OfType<MdTableRow>().Max(r => r.Count);
+            return new MarkdownTable(
+                table.OfType<MdTableRow>().SelectMany(row => Enumerable.Range(0, columns).Select(c => Cell(table, row, c))), columns);
+        }
+
+        var inlines = new List<WpfInline>();
+        AddFlat(block, inlines, string.Empty);
+        if (inlines.Count == 0)
+        {
+            return null;
+        }
+
+        var text = new TextBlock();
+        text.Inlines.AddRange(inlines);
+        if (block is HeadingBlock)
+        {
+            text.FontWeight = FontWeights.Bold;
+        }
+        else if (block is CodeBlock)
+        {
+            text.SetResourceReference(TextBlock.FontFamilyProperty, "App.Font.Mono");
+            text.SetResourceReference(TextBlock.BackgroundProperty, "App.Brush.Sunken");
+        }
+
+        return text;
+    }
+
+    private TextBlock Cell(MdTable table, MdTableRow row, int column)
+    {
+        var inlines = new List<WpfInline>();
+        if (column < row.Count)
+        {
+            AddFlat(row[column], inlines, string.Empty);
+        }
+
+        var alignment = column < table.ColumnDefinitions.Count ? table.ColumnDefinitions[column].Alignment : null;
+        var cell = new TextBlock
+        {
+            TextAlignment = alignment switch
+            {
+                TableColumnAlign.Center => TextAlignment.Center,
+                TableColumnAlign.Right => TextAlignment.Right,
+                _ => TextAlignment.Left,
+            },
+        };
+        cell.Inlines.AddRange(inlines);
+        return cell;
+    }
+
+    // Markdig takes a table only after a blank line, but agents write one right below its introduction, and the page of the
+    // conversation shows that as a table too.
+    private static string ApartFromTables(string markdown)
+    {
+        var lines = markdown.ReplaceLineEndings("\n").Split('\n').ToList();
+        var isCode = false;
+        for (var i = 0; i < lines.Count; i++)
+        {
+            if (CodeFence().IsMatch(lines[i]))
+            {
+                isCode = !isCode;
+            }
+            else if (!isCode && i > 1 && lines[i].Contains('|', StringComparison.Ordinal) && TableRule().IsMatch(lines[i])
+                && lines[i - 1].Contains('|', StringComparison.Ordinal) && !string.IsNullOrWhiteSpace(lines[i - 2]))
+            {
+                lines.Insert(i - 1, string.Empty);
+                i++;
+            }
+        }
+
+        return string.Join('\n', lines);
+    }
+
+    [GeneratedRegex(@"^\s*(```|~~~)")]
+    private static partial Regex CodeFence();
+
+    // The line below the header of a table, such as |---|:-:|.
+    [GeneratedRegex(@"^ {0,3}\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$")]
+    private static partial Regex TableRule();
+
     /// <summary>The words of <paramref name="markdown"/> without its symbols, as <see cref="RenderInlines"/> shows them.</summary>
-    public static string PlainText(string? markdown)
+    public static string PlainText(string? markdown) => PlainText(new MarkdownRenderer(NoLinks.Instance).RenderInlines(markdown));
+
+    /// <summary>The words of rendered inlines.</summary>
+    internal static string PlainText(IEnumerable<WpfInline> inlines)
     {
         var text = new StringBuilder();
-        Append(new MarkdownRenderer(NoLinks.Instance).RenderInlines(markdown), text);
+        Append(inlines, text);
         return text.ToString();
     }
 
@@ -302,6 +429,7 @@ public sealed class MarkdownRenderer
     {
         link.NavigateUri = new Uri(url);
         link.ToolTip = url;
+        link.SetResourceReference(TextElement.ForegroundProperty, "App.Brush.Running");
         link.Click += (_, _) => _links.Open(url);
         return link;
     }

@@ -152,8 +152,8 @@ public sealed partial class WaitCardViewModel : ObservableObject
     }
 }
 
-/// <summary>"上一題已送出：…", or that the app answered; <paramref name="RequestId"/> ends its AutomationId.</summary>
-public sealed record SentLine(string RequestId, string Text);
+/// <summary>"上一題已送出：…", or that the app answered, as parts one after the other; <paramref name="RequestId"/> ends its AutomationId.</summary>
+public sealed record SentLine(string RequestId, IReadOnlyList<AnswerLine> Parts);
 
 /// <summary>What the card can show: a prompt of the agent, or the Open entries of the spec.</summary>
 public interface IWaitItem : IArriving
