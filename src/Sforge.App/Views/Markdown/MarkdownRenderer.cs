@@ -429,6 +429,7 @@ public sealed partial class MarkdownRenderer
     {
         link.NavigateUri = new Uri(url);
         link.ToolTip = url;
+        link.SetResourceReference(TextElement.ForegroundProperty, "App.Brush.Running");
         link.Click += (_, _) => _links.Open(url);
         return link;
     }

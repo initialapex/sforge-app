@@ -161,7 +161,6 @@ public static class DecisionText
 
         if (address is not null)
         {
-            address.SetResourceReference(TextElement.ForegroundProperty, "App.Brush.Running");
             AutomationProperties.SetName(address, link.Url);
             address.SetBinding(AutomationProperties.AutomationIdProperty, new Binding
             {
