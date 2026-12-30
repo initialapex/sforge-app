@@ -56,6 +56,9 @@ public enum FigureLook
 /// </summary>
 public sealed record StageFigureViewModel(string Id, string Name, FigureLook Look, string SpokenName)
 {
+    /// <summary>How many seconds the bubble takes to type one letter of what the agent said.</summary>
+    public const double LetterTime = .045;
+
     /// <summary>會議室 or 終端機; null for the app's own.</summary>
     public string? Source { get; init; }
 

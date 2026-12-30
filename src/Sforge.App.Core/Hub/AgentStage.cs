@@ -65,6 +65,9 @@ public sealed record StageAgent(string Id, StageAgentKind Kind, string Name, str
     /// <summary>The last thing it said; null when it said nothing or nobody can read it.</summary>
     public string? LastText { get; init; }
 
+    /// <summary>When it said <see cref="LastText"/>; null without one.</summary>
+    public DateTimeOffset? LastTextAt { get; init; }
+
     /// <summary>Its newest tool call, also when that is over; null when it said something, or got a message, after it.</summary>
     public ToolCallEntry? Action { get; init; }
 
@@ -251,11 +254,13 @@ public sealed record AgentStage(StageAgent? Lead, ImmutableList<StageAgent> Agen
             var entries = transcript?.Entries ?? [];
             var message = entries.FindLastIndex(e => e is DeveloperMessage);
             var said = entries.FindLastIndex(IsText);
+            var text = said > message ? (AgentMessage)entries[said] : null;
             return new(id, kind, name, message < 0 ? string.Empty : AgentRun.TaskOf(((DeveloperMessage)entries[message]).Text), agentState)
             {
                 StartedAt = message < 0 ? null : entries[message].At,
                 LastActionAt = transcript?.LastActionAt,
-                LastText = said > message ? ((AgentMessage)entries[said]).Text : null,
+                LastText = text?.Text,
+                LastTextAt = text?.SaidAt,
                 Action = ActionAfter(entries, Math.Max(said, message)),
             };
         }
@@ -283,22 +288,29 @@ public sealed record AgentStage(StageAgent? Lead, ImmutableList<StageAgent> Agen
             }
         }
 
-        private static StageAgent Agent(AgentRun run, StageAgentState agentState) => new(
-            run.ToolUseId,
-            run.IsCommand ? StageAgentKind.Command : StageAgentKind.Subagent,
-            run.Name[(run.Name.LastIndexOf(':') + 1)..],
-            run.Task,
-            agentState)
+        private static StageAgent Agent(AgentRun run, StageAgentState agentState)
         {
-            Parent = run.Parent,
-            StartedAt = run.StartedAt,
-            LastActionAt = run.LastActionAt,
-            WaitsSince = run.WaitsSince,
-            EndedAt = run.EndedAt,
-            LastText = (run.Conversation.Entries.FindLast(IsText) as AgentMessage)?.Text,
-            Action = ActionAfter(run.Conversation.Entries, run.Conversation.Entries.FindLastIndex(IsText)),
-            TaskId = run.TaskId,
-        };
+            var entries = run.Conversation.Entries;
+            var said = entries.FindLastIndex(IsText);
+            var text = said < 0 ? null : (AgentMessage)entries[said];
+            return new(
+                run.ToolUseId,
+                run.IsCommand ? StageAgentKind.Command : StageAgentKind.Subagent,
+                run.Name[(run.Name.LastIndexOf(':') + 1)..],
+                run.Task,
+                agentState)
+            {
+                Parent = run.Parent,
+                StartedAt = run.StartedAt,
+                LastActionAt = run.LastActionAt,
+                WaitsSince = run.WaitsSince,
+                EndedAt = run.EndedAt,
+                LastText = text?.Text,
+                LastTextAt = text?.SaidAt,
+                Action = ActionAfter(entries, said),
+                TaskId = run.TaskId,
+            };
+        }
 
         private StageAgentState StateOf(AgentRun run, bool isAsking) => run.End switch
         {

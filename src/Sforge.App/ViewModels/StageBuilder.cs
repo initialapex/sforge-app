@@ -111,10 +111,17 @@ internal sealed class StageBuilder(
     // As much of a task as a screen reader says: a terminal's lead has the whole first line of its prompt.
     private const int SpokenTask = 80;
 
+    // How many seconds a text stands once it is typed, and at most since it was said (text-stands-first decision).
+    private const double TextRest = 2;
+    private const double TextMost = 6;
+
     private static readonly string[] Doers = ["verifier", "Explore"];
 
     private readonly DateTimeOffset _now = time.GetUtcNow();
     private readonly WorkspaceDetail? _detail = state.Details.GetValueOrDefault(workspace.Id);
+
+    // Whose bubble shows an action, or will when the text in it stood long enough.
+    private readonly HashSet<string> _acting = new(StringComparer.Ordinal);
     private TimeSpan? _next;
 
     public StageSnapshot Build()
@@ -393,7 +400,7 @@ internal sealed class StageBuilder(
             };
             return Figure(a.Id, NameOf(a), SourceOf(a), a.Task, look, chip, a.WaitsForAgents ? T("stage.sub.waits") : IsIdleLead(a) ? T("workspaces.state.idle") : a.Task, Speech(a), look == FigureLook.Stale ? T("stage.act.quiet") : ShowText(a)) with { Said = Said(a) };
         }));
-        hold?.Keep([.. figures.Where(f => f.IsAction).Select(f => f.Id)]);
+        hold?.Keep(_acting);
         return figures;
     }
 
@@ -507,25 +514,37 @@ internal sealed class StageBuilder(
 
     private string ShowText(StageAgent agent) => T(agent.Kind == StageAgentKind.Command ? "stage.act.output" : "stage.act.chat");
 
-    // What it does now, once that is newer than what it said (bubble-shows-action, action-only-at-work decisions).
+    // What it does now, once that is newer than what it said and that could be read (bubble-shows-action,
+    // action-only-at-work, text-stands-first decisions).
     private (string? Text, bool IsAction) Speech(StageAgent agent) => agent switch
     {
         { State: StageAgentState.Quiet } => (QuietText(agent), false),
-        { State: StageAgentState.Working, WaitsForAgents: false, Kind: not StageAgentKind.Command, Action: { } action } => (Held(agent.Id, ActionText(action)), true),
+        { State: StageAgentState.Working, WaitsForAgents: false, Kind: not StageAgentKind.Command, Action: { } action } => Acting(agent, ActionText(action)),
         _ => (Said(agent), false),
     };
 
-    private string Held(string id, string newest)
+    private (string? Text, bool IsAction) Acting(StageAgent agent, string newest)
     {
-        if (hold is null)
+        _acting.Add(agent.Id);
+        if (Said(agent) is { } said && TextLeft(agent, said) is { } textLeft && textLeft > TimeSpan.Zero)
         {
-            return newest;
+            hold?.Expect(agent.Id, newest, textLeft);
+            Await(_now + textLeft);
+            return (said, false);
         }
 
-        var (text, left) = hold.Show(id, newest);
+        if (hold is null)
+        {
+            return (newest, true);
+        }
+
+        var (text, left) = hold.Show(agent.Id, newest);
         Await(_now + left);
-        return text;
+        return (text, true);
     }
+
+    private TimeSpan? TextLeft(StageAgent agent, string said) =>
+        agent.LastTextAt + TimeSpan.FromSeconds(Math.Min((said.Length * StageFigureViewModel.LetterTime) + TextRest, TextMost)) - _now;
 
     // One line; of a file only its name (action-words decision).
     private string ActionText(ToolCallEntry action)

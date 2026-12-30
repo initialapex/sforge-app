@@ -1,3 +1,4 @@
+using Sforge.App.Core.Chat;
 using Sforge.App.Tests.Fakes;
 using static Sforge.App.Tests.Fakes.StageScene;
 
@@ -34,8 +35,8 @@ public sealed class StageActionEdgeTests
         Assert.Equal("正在執行 dotnet test", Speech(b, "f"));
         Assert.Equal(["e"], Speaking(b));
 
-        // The first of its actions stood for its 2 seconds. While the lead waits for an agent, its last words are back.
-        b.Pass(TimeSpan.FromSeconds(2));
+        // Its text stood for its time. While the lead waits for an agent, its last words are back.
+        b.Pass(TimeSpan.FromSeconds(3));
         Assert.Equal("正在交辦 f", Speech(b, "lead"));
         s.Start("g", "implementer", "g", background: false);
         Assert.Equal("I hand it over.", Speech(b, "lead"));
@@ -55,5 +56,34 @@ public sealed class StageActionEdgeTests
 
         Assert.Equal("進行中 lead 接著處理中", b.NameOf("status-text"));
         Assert.Equal("I wait for it.", Speech(b, "lead"));
+    });
+
+    [Fact]
+    public void ATextThatCameInPieces_StandsFromWhenItWasWhole() => Run((b, s) =>
+    {
+        s.Hear(new TextDelta(s.Session, "I look at "));
+        b.Pass(TimeSpan.FromSeconds(10));
+        s.Say(null, "I look at the tests first.");
+        s.Tool(null, "t1", "first");
+        b.Pass(TimeSpan.FromSeconds(3));
+        Assert.Equal("I look at the tests first.", Speech(b, "lead"));
+
+        b.Pass(TimeSpan.FromSeconds(.3));
+        Assert.Equal("正在執行 first", Speech(b, "lead"));
+    });
+
+    [Fact]
+    public void TheActionAfterAText_StandsItsOwnTwoSeconds() => Run((b, s) =>
+    {
+        s.Start("a", "implementer", "one");
+        s.Say("a", "I look at the tests first.");
+        s.Tool("a", "t1", "first");
+        b.Pass(TimeSpan.FromSeconds(3.2));
+        s.Tool("a", "t2", "second");
+        b.Pass(TimeSpan.FromSeconds(1.9));
+        Assert.Equal("正在執行 first", Speech(b, "a"));
+
+        b.Pass(TimeSpan.FromSeconds(.1));
+        Assert.Equal("正在執行 second", Speech(b, "a"));
     });
 }

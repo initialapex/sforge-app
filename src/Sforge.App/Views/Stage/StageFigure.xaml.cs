@@ -14,9 +14,7 @@ internal sealed partial class StageFigure : Button
 {
     private const double WalkTime = .7;
 
-    // How long one letter of a bubble takes, and all of an action at most: the next one may replace it soon
-    // (action-typed-fast decision).
-    private const double Letter = .045;
+    // How long all of an action takes at most: the next one may replace it soon (action-typed-fast decision).
     private const double ActionTime = .6;
 
     private readonly ModelVisual3D _visual = new();
@@ -169,7 +167,7 @@ internal sealed partial class StageFigure : Button
 
         if (_sayAt is { } sayAt && View.Speech is { } speech)
         {
-            var letter = View.IsAction ? Math.Min(Letter, ActionTime / speech.Length) : Letter;
+            var letter = View.IsAction ? Math.Min(StageFigureViewModel.LetterTime, ActionTime / speech.Length) : StageFigureViewModel.LetterTime;
             Type((int)((now - sayAt) / letter) + 1);
             if (now - sayAt > Math.Max(1.7, speech.Length * letter))
             {

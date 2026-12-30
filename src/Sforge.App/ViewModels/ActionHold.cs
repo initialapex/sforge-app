@@ -30,7 +30,14 @@ internal sealed class ActionHold(TimeProvider time)
         return (newest, TimeSpan.Zero);
     }
 
-    /// <summary>Forgets every bubble but those of <paramref name="ids"/>: the others show no action now.</summary>
+    /// <summary>
+    /// A text stands in the bubble of <paramref name="id"/> for <paramref name="left"/>; then <paramref name="newest"/>
+    /// shows, and its own time counts from there, also when the stage is drawn later than that.
+    /// </summary>
+    public void Expect(string id, string newest, TimeSpan left) =>
+        _shown[id] = (newest, time.GetTimestamp() + (left.Ticks * time.TimestampFrequency / TimeSpan.TicksPerSecond));
+
+    /// <summary>Forgets every bubble but those of <paramref name="ids"/>: the others neither show nor expect an action now.</summary>
     public void Keep(IReadOnlyCollection<string> ids)
     {
         foreach (var gone in _shown.Keys.Except(ids).ToList())
