@@ -117,7 +117,10 @@ public sealed class LiveClaudeTests : IDisposable
                 : PermissionAnswer.AllowOnce);
         };
         var launcher = Launcher(broker);
-        var (session, log) = Create(launcher, ClaudeSessionSpec.New(Guid.NewGuid(), "sforge-app-live-permission", ProbeRepo, SforgeExe(), KeepDeveloperSettingsOut));
+        // Auto mode, the default, runs a harmless command without asking.
+        var spec = ClaudeSessionSpec.New(Guid.NewGuid(), "sforge-app-live-permission", ProbeRepo, SforgeExe(), KeepDeveloperSettingsOut)
+            with { PermissionMode = PermissionMode.Manual };
+        var (session, log) = Create(launcher, spec);
         try
         {
             await session.StartAsync();
