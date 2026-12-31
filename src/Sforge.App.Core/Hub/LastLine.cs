@@ -39,7 +39,7 @@ public sealed partial record LastLine(string Text, DateTimeOffset At)
     public static string? FirstOf(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        List<(bool IsHeading, string Text)> lines = [.. Prose(text, isComplete: true).Select(l => (HeadingPattern().IsMatch(l), PlainText(l))).Where(l => HasWords(l.Item2))];
+        List<(bool IsHeading, string Text)> lines = [.. Prose(text).Select(l => (HeadingPattern().IsMatch(l), PlainText(l))).Where(l => HasWords(l.Item2))];
         return lines.Find(l => !l.IsHeading).Text ?? lines.FirstOrDefault().Text;
     }
 
@@ -51,39 +51,20 @@ public sealed partial record LastLine(string Text, DateTimeOffset At)
     }
 
     private static string? LastOf(AgentMessage message) =>
-        Prose(message.Text, message.IsComplete).AsEnumerable().Reverse().Select(PlainText).FirstOrDefault(HasWords);
+        Prose(message.IsComplete ? message.Text : Finished(message.Text)).Reverse().Select(PlainText).FirstOrDefault(HasWords);
 
     // A line without a letter or a digit is only a mark, such as a rule or the edge of a table.
     private static bool HasWords(string line) => line.Any(char.IsLetterOrDigit);
 
-    // The finished lines outside code blocks. A block that is not closed yet is code to its end.
-    private static List<string> Prose(string text, bool isComplete)
-    {
-        var lines = text.Split('\n');
-        List<string> prose = [];
-        string? open = null;
-        for (var i = 0; i < lines.Length; i++)
-        {
-            var fence = FencePattern().Match(lines[i]);
-            var mark = fence.Groups["mark"].Value;
-            if (open is not null)
-            {
-                if (fence.Success && mark[0] == open[0] && mark.Length >= open.Length && string.IsNullOrWhiteSpace(fence.Groups["info"].Value))
-                {
-                    open = null;
-                }
-            }
-            else if (fence.Success)
-            {
-                open = mark;
-            }
-            else
-            {
-                prose.Add(isComplete || i < lines.Length - 1 ? lines[i] : UpToLastMark(lines[i]));
-            }
-        }
+    // The lines outside code blocks, a table row as its cells: one line alone does not show that it is a row.
+    private static IEnumerable<string> Prose(string text) =>
+        CodeFences.Scan(MarkdownTables.Flatten(text).Split('\n')).Where(l => l.Part == CodePart.None).Select(l => l.Text);
 
-        return prose;
+    // A text that is still being written, its last line up to the last sentence mark.
+    private static string Finished(string text)
+    {
+        var last = text.LastIndexOf('\n') + 1;
+        return text[..last] + UpToLastMark(text[last..]);
     }
 
     // The dot inside "v1.2" or "a.cs" ends no sentence.
@@ -119,8 +100,4 @@ public sealed partial record LastLine(string Text, DateTimeOffset At)
     // A line that begins with #, or that is bold as a whole without the end of a sentence.
     [GeneratedRegex(@"^\s*(#{1,6}\s|\*\*[^*]*[^*。！？.!?]\*\*\s*$)", RegexOptions.ExplicitCapture)]
     private static partial Regex HeadingPattern();
-
-    // A code fence, also in a quote or a list; `code` between three backticks in one line is none.
-    [GeneratedRegex(@"^\s*(?:(?:>|[-*+]|\d+[.)])\s+)*(?:(?<mark>`{3,})(?<info>[^`]*)|(?<mark>~{3,})(?<info>.*))$", RegexOptions.ExplicitCapture)]
-    private static partial Regex FencePattern();
 }

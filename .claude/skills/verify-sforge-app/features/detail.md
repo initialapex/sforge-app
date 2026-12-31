@@ -549,6 +549,20 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
   3. `DetailPausedToggle` again -> the same 3 lines; open once more -> it starts at the top; Shift+Tab from the toggle stops at the text, and PageDown scrolls it.
 - Evidence: UI trees, screenshots.
 
+### summary-marks.last-line / summary-marks.first-line / summary-marks.folded-code  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (SummaryMarksTests, LastLineTableTests). A table row in any one-line
+  summary is its cells, "a · b"; a folded card that starts inside a code block shows the code as written and the text below it formatted.
+
+### summary-marks.live  [agent]
+- Preconditions: as stopped-card.live, with two workspaces (`sforge start` in the fixture repository makes the second) and
+  `scripts/stopped-agent.ps1` run for each: one text ends in a table with the last row `| CLI 入口 | 1 |` right below its introduction,
+  the other in a code block, a line with bold and a link, and a last line.
+- Steps:
+  1. The list -> `WorkspaceReason-<table>` ends in "CLI 入口 · 1".
+  2. Open it -> `status-text` and the name of `agent-lead` have no `|` and no rule.
+  3. Open the other -> `DetailPausedText` has bold and a link, no `**`, no `](` and no backticks; `DetailPausedToggle` twice -> the same text.
+- Evidence: UI trees, screenshots.
+
 ### detail.abandon-live  [agent]
 - Preconditions: a fixture repository (workspaces.md) with workspace A that has one commit and one uncommitted file,
   and workspace B in which `sforge state set running` was run; the app launched with `--repo` on the fixture's main

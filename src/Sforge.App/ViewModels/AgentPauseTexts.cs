@@ -31,20 +31,39 @@ internal static class AgentPauseTexts
             : localizer.Format(key + (at > time.GetUtcNow() ? ".at" : ".over"), At(localizer, time, at));
     }
 
-    /// <summary>The last lines that say something, as they were written but for the rows of a table; all of a short text.</summary>
-    public static string Tail(string text) => string.Join('\n', TextLines(text).TakeLast(TailLines));
+    /// <summary>
+    /// The last lines that say something, as they were written but for the rows of a table; all of a short text. When they
+    /// begin inside a code block, its fence comes first, so that they still read as code (repeat-the-fence decision).
+    /// </summary>
+    public static string Tail(string text)
+    {
+        List<FencedLine> tail = [.. CodeFences.Scan(TextLines(text)).TakeLast(TailLines)];
+        List<string> lines = [.. tail.Select(l => l.Text)];
+
+        // A block without what is above it: not one whose list item or quote starts on the line of its fence.
+        if (tail is [{ Mark: { } mark } first, ..] && (first.Part != CodePart.Open || first.Text.TrimStart().StartsWith(mark, StringComparison.Ordinal)))
+        {
+            // An indented fence belongs to a list item that is cut off; the repeated one needs its end at the start of the line.
+            if (tail.FindIndex(l => l.Part == CodePart.Close) is >= 0 and var end)
+            {
+                lines[end] = mark;
+            }
+
+            lines = [mark, .. first.Part == CodePart.Open ? lines.Skip(1) : lines];
+        }
+
+        return string.Join('\n', lines);
+    }
 
     /// <summary>True when <see cref="Tail"/> leaves something out.</summary>
     public static bool IsCut(string text) => TextLines(text).Skip(TailLines).Any();
 
     // The last lines alone do not show that they are rows of a table, so tables become text first.
-    private static IEnumerable<string> TextLines(string text) => Lines(MarkdownTables.Flatten(text));
-
-    private static IEnumerable<string> Lines(string text) => text.Split('\n').Select(l => l.TrimEnd()).Where(l => l.Length > 0);
+    private static IEnumerable<string> TextLines(string text) => MarkdownTables.Flatten(text).Split('\n').Select(l => l.TrimEnd()).Where(l => l.Length > 0);
 
     // A line that is only a mark, such as the end of a code block, says nothing.
     private static string? LastLine(string? text) =>
-        text is null ? null : Lines(text).Reverse().Select(Core.Hub.LastLine.PlainText).FirstOrDefault(l => l.Length > 0);
+        text is null ? null : TextLines(text).Reverse().Select(Core.Hub.LastLine.PlainText).FirstOrDefault(l => l.Length > 0);
 
     internal static string At(Localizer localizer, TimeProvider time, DateTimeOffset at)
     {

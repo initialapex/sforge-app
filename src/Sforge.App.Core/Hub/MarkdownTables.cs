@@ -42,16 +42,11 @@ public static partial class MarkdownTables
     {
         ArgumentNullException.ThrowIfNull(markdown);
         List<(string Line, Part Part)> parts = [];
-        var isCode = false;
-        foreach (var line in markdown.ReplaceLineEndings("\n").Split('\n'))
+        foreach (var (line, code, _) in CodeFences.Scan(markdown.ReplaceLineEndings("\n").Split('\n')))
         {
             var (above, before) = parts.Count > 0 ? parts[^1] : (string.Empty, Part.None);
             var part = Part.None;
-            if (CodeFence().IsMatch(line))
-            {
-                isCode = !isCode;
-            }
-            else if (!isCode && HasPipe(line))
+            if (code == CodePart.None && HasPipe(line))
             {
                 if (before is Part.None or Part.Row && HasPipe(above) && TableRule().IsMatch(line))
                 {
@@ -90,9 +85,6 @@ public static partial class MarkdownTables
         // A cell such as "#", "-" or "1." starts no heading or list.
         return BlockMark().Replace(string.Join(" · ", cells), m => m.Groups["number"].Value + "\\" + m.Groups["mark"].Value);
     }
-
-    [GeneratedRegex(@"^\s*(```|~~~)")]
-    private static partial Regex CodeFence();
 
     // Such as |---|:-:|.
     [GeneratedRegex(@"^ {0,3}\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$")]
