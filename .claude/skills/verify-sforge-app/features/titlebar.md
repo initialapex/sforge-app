@@ -21,6 +21,7 @@ bar stays on the screen.
 - `TitleBarMinimize`, `TitleBarMaximize`, `TitleBarClose`: Buttons named 最小化 / 最大化 (向下還原 while maximized) /
   關閉 (Minimize / Maximize / Restore Down / Close).
 - `TopBarRepoButton` (in the app): opens the repository menu below it.
+- `TitleBarVersion`: a click, or Tab to it and Enter, copies the version.
 - Keyboard: Alt+Space (the window buttons are not tab stops).
 
 ## UI map
@@ -106,7 +107,8 @@ button, 10 left, 12 top, 17 bottom-right.
   1. `TitleBarLogo` is left of `TitleBarAppName`: 17.73 x 20 DIP (whole px: 17.5 at 200 %), 16 DIP from the
      window's left edge, 12 DIP before `TitleBarAppName`, centered in the 46 DIP bar (within 1 physical px).
   2. `window-frame.ps1 hit -Id TitleBarLogo` -> 2.
-  3. In the app the order is `TitleBarLogo`, `TitleBarAppName`, `TitleBarVersion`, `TopBarRepoButton`, `TopBarEnvironment`, the window
+  3. In the app the order is `TitleBarLogo`, `TitleBarAppName`, `TitleBarVersion`, `TopBarRepoButton`, `TopBarModel`, `TopBarLanguage`,
+     `TopBarEnvironment`, the window
      buttons.
   4. A zoomed crop (8x or more, nearest neighbour) of the mark on a live screenshot: no background line inside the
      S, no fringe; with the window inactive the mark's pixels are unchanged while the text dims.
@@ -137,7 +139,7 @@ button, 10 left, 12 top, 17 bottom-right.
   icons are not in the tree; compare their left edge on the screenshot.
 
 ### titlebar.window-title-app  [agent]
-- Steps: in the app `window-frame.ps1 title` -> "20261210-custom-title-bar - sforge" (the worktree's folder name);
+- Steps: in the app `window-frame.ps1 title` -> "<the worktree's folder name> - sforge";
   on the start screen -> "sforge".
 - Evidence: helper output.
 
@@ -156,7 +158,7 @@ button, 10 left, 12 top, 17 bottom-right.
      ProductVersion of `sforge-app.exe`; its left edge is 8 DIP right of `TitleBarAppName`.
   2. Launch with `--repo`, 1280 wide -> whole, between `TitleBarAppName` and `TopBarRepoButton`.
   3. Activate another window -> it dims with the other texts of the bar.
-  4. Light and dark theme -> the same dark bar and white text.
+  4. Light and dark theme -> white text on the bar (#232323 in light, #000000 in dark).
 - Evidence: tree.txt, rectangles, screenshots, the ProductVersion.
 
 ### titlebar.version-narrow  [agent]
