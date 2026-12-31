@@ -79,8 +79,8 @@ meeting thread. Without the app's lead an idle terminal lead stands there, else 
   quiet or waits (the lead for an agent: 等 agent) shows no action. Where only one bubble fits, the last one that spoke has it. A figure
   that waits, is quiet or stopped has a chip instead of the state line: ◆ what it needs from you (◆ 等你允許, ◆ 等你回答, …), "⧗ 等指令 N 分",
   "◷ 沒動靜 N 分", "‖ 停下來了", "‖ <time> 重置", "✕ 異常結束", "✓ 已結案".
-- lead, implementer, verifier, ui-ux and the four that review a spec have a look and a movement of their own; every other agent
-  looks like Explore. art-design holds color cards against a picture on an easel, software-architect-designer measures a model
+- lead, implementer, verifier, test-lead, ui-ux and the four that review a spec have a look and a movement of their own; every other
+  agent looks like Explore. test-lead (a high bun) sorts cards into an orange and a blue box, art-design holds color cards against a picture on an easel, software-architect-designer measures a model
   storey by storey, normal-user (no desk) taps a phone and wonders, pro-user works a laptop and a mouse with both hands.
 - Below its figure software-architect-designer is `architect`; the tooltip, the UIA name, the sentence, the list and the
   conversation have the whole name.
@@ -229,6 +229,20 @@ Texts that do not know the platform say PR/MR: `dotnet test -c Release --filter 
 - Preconditions: the four spec roles at work, as in stage.spec-role-app.
 - Steps:
   1. Watch a few rounds of each -> smooth, at a good speed, and each is told apart at a glance.
+- Evidence: the developer's judgement.
+
+### stage.test-lead-look / stage.test-lead-work / stage.test-lead-speaks  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (TestLeadFigureTests).
+
+### stage.test-lead-app  [agent]
+- Preconditions: as stage.spec-role-app, with `sforge:test-lead` beside other roles.
+- Steps: those of stage.spec-role-app. Its bun shows also when it is gray, and the bubble does not cover its face.
+- Evidence: screenshots, UI trees.
+
+### stage.test-lead-motion-you  [manual]
+- Preconditions: test-lead at work, as in stage.test-lead-app.
+- Steps:
+  1. Watch a few rounds -> smooth, at a good speed, and it is clear that it sorts.
 - Evidence: the developer's judgement.
 
 ### bubble-action.replaces-old-text / .lead-and-others / .words / .hold / .other-states / .bubble-stays / .spoken / .typed-fast / .handover / .text-hold  [auto]

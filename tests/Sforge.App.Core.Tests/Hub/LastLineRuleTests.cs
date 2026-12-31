@@ -22,7 +22,7 @@ public sealed class LastLineRuleTests
     [InlineData("before\n````\n```\ncode\n```\n````\n", "before")]
     [InlineData("before\n- item\n  ```sh\n  run\n  ```\n", "item")]
     [InlineData("before\n~~~\ncode\n~~~\nafter\n", "after")]
-    [InlineData("| a | b |\n|---|---|\n\n---\n", "| a | b |")]
+    [InlineData("| a | b |\n|---|---|\n\n---\n", "a · b")]
     public void CodeAndMarksAlone_AreNoLine(string text, string line) => Assert.Equal(line, Of(text, isComplete: true));
 
     [Theory]

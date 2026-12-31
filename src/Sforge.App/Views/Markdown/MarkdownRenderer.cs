@@ -1,5 +1,4 @@
 using System.Text;
-using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
@@ -7,6 +6,7 @@ using Markdig;
 using Markdig.Extensions.Tables;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
+using Sforge.App.Core.Hub;
 using Sforge.App.Services;
 using MdBlock = Markdig.Syntax.Block;
 using MdInline = Markdig.Syntax.Inlines.Inline;
@@ -22,7 +22,7 @@ namespace Sforge.App.Views.Markdown;
 /// italic, inline code in the mono font on the code background, lists, and http/https links that open through
 /// <see cref="ILinkOpener"/> (markdown-links); anything else shows as its plain text.
 /// </summary>
-public sealed partial class MarkdownRenderer
+public sealed class MarkdownRenderer
 {
     // CommonMark, and bold also between punctuation and a Chinese character, as chat/markdown.js does: pipe tables stay paragraphs of text (markdown-subset).
     private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder().UseCjkFriendlyEmphasis().Build();
@@ -112,7 +112,7 @@ public sealed partial class MarkdownRenderer
         }
 
         MdBlock? previous = null;
-        foreach (var block in Markdig.Markdown.Parse(ApartFromTables(markdown), TablePipeline))
+        foreach (var block in Markdig.Markdown.Parse(MarkdownTables.Apart(markdown), TablePipeline))
         {
             if (ToElement(block) is not { } element)
             {
@@ -165,6 +165,12 @@ public sealed partial class MarkdownRenderer
         var inlines = new List<WpfInline>();
         if (column < row.Count)
         {
+            // Between the pipes of a table, an escaped pipe in inline code is a pipe too.
+            foreach (var code in row[column].Descendants<CodeInline>())
+            {
+                code.Content = code.Content.Replace("\\|", "|", StringComparison.Ordinal);
+            }
+
             AddFlat(row[column], inlines, string.Empty);
         }
 
@@ -181,36 +187,6 @@ public sealed partial class MarkdownRenderer
         cell.Inlines.AddRange(inlines);
         return cell;
     }
-
-    // Markdig takes a table only after a blank line, but agents write one right below its introduction, and the page of the
-    // conversation shows that as a table too.
-    private static string ApartFromTables(string markdown)
-    {
-        var lines = markdown.ReplaceLineEndings("\n").Split('\n').ToList();
-        var isCode = false;
-        for (var i = 0; i < lines.Count; i++)
-        {
-            if (CodeFence().IsMatch(lines[i]))
-            {
-                isCode = !isCode;
-            }
-            else if (!isCode && i > 1 && lines[i].Contains('|', StringComparison.Ordinal) && TableRule().IsMatch(lines[i])
-                && lines[i - 1].Contains('|', StringComparison.Ordinal) && !string.IsNullOrWhiteSpace(lines[i - 2]))
-            {
-                lines.Insert(i - 1, string.Empty);
-                i++;
-            }
-        }
-
-        return string.Join('\n', lines);
-    }
-
-    [GeneratedRegex(@"^\s*(```|~~~)")]
-    private static partial Regex CodeFence();
-
-    // The line below the header of a table, such as |---|:-:|.
-    [GeneratedRegex(@"^ {0,3}\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$")]
-    private static partial Regex TableRule();
 
     /// <summary>The words of <paramref name="markdown"/> without its symbols, as <see cref="RenderInlines"/> shows them.</summary>
     public static string PlainText(string? markdown) => PlainText(new MarkdownRenderer(NoLinks.Instance).RenderInlines(markdown));
