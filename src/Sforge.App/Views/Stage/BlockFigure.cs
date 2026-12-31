@@ -62,6 +62,13 @@ internal sealed class BlockFigure
     private static readonly (double At, double Value)[] MouseZ = [(0, 14), (.14, 14), (.32, -14), (.62, -14), (.8, 14), (1, 14)];
     private static readonly (double At, double Value)[] Screens = [(0, -12), (.4, -12), (.48, 14), (.86, 14), (.94, -12), (1, -12)];
 
+    // test-lead takes a card, looks at both boxes and puts it into the orange one; the next goes into the blue one at once.
+    private static readonly (double At, double Value)[] SortX = [(0, 46), (.07, 76), (.3, 76), (.36, 44), (.42, 76), (.5, 46), (.57, 76), (.74, 76), (.8, 38), (.87, 76), (1, 46)];
+    private static readonly (double At, double Value)[] SortZ = [(0, 0), (.22, 0), (.3, 27), (.42, 27), (.5, 0), (.64, 0), (.74, -36), (.87, -36), (1, 0)];
+    private static readonly (double At, double Value)[] SortHeadX = [(0, -18), (.07, -9), (.25, -9), (.33, -18), (.5, -18), (.57, -9), (.68, -9), (.77, -18), (1, -18)];
+    private static readonly (double At, double Value)[] SortHeadY = [(0, -10), (.07, -10), (.12, -30), (.16, -30), (.21, 14), (.24, 14), (.3, -30), (.42, -30), (.5, -10), (.64, -10), (.72, 14), (.87, 14), (1, -10)];
+    private static readonly (double At, double Value)[] SortHeadZ = [(0, 0), (.07, 0), (.12, 8), (.16, 8), (.21, -8), (.24, -8), (.3, 0), (1, 0)];
+
     // How long the lines of the terminal are, twice a second.
     private static readonly double[][] Lines = [[.2, .7, .45, .8], [.75, .4, .8, .25], [.45, .8, .15, .6]];
 
@@ -112,6 +119,7 @@ internal sealed class BlockFigure
         "software-architect-designer" => BlockRole.Architect,
         "normal-user" => BlockRole.NormalUser,
         "pro-user" => BlockRole.ProUser,
+        "test-lead" => BlockRole.TestLead,
         _ => BlockRole.Explorer,
     };
 
@@ -188,11 +196,12 @@ internal sealed class BlockFigure
         }
     }
 
-    // Only two roles work with the left arm too; it hangs down for the others.
+    // Two roles work with the left arm too, and test-lead rests it on the edge of the desk; it hangs down for the others.
     private (double X, double Z) LeftAtWork(double time) => _parts.Role switch
     {
         BlockRole.NormalUser => (Ease(TapX, time % 3.6 / 3.6), Ease(TapZ, time % 3.6 / 3.6)),
         BlockRole.ProUser => (Between(46, 62, time % .4 / .4), 14),
+        BlockRole.TestLead => (44, 10),
         _ => default,
     };
 
@@ -258,6 +267,11 @@ internal sealed class BlockFigure
             case FigureLook.Work when _parts.Role == BlockRole.ProUser:
                 _armRight.Turn(Ease(Click, time % 1.6 / 1.6), 0, Ease(MouseZ, time % 1.6 / 1.6));
                 _head.Turn(-9, Ease(Screens, time % 2.4 / 2.4));
+                break;
+            case FigureLook.Work when _parts.Role == BlockRole.TestLead:
+                var sort = time % 4.8 / 4.8;
+                _armRight.Turn(Ease(SortX, sort), 0, Ease(SortZ, sort));
+                _head.Turn(Ease(SortHeadX, sort), Ease(SortHeadY, sort), Ease(SortHeadZ, sort));
                 break;
             case FigureLook.Work:
                 if (_parts.Role == BlockRole.Implementer)
