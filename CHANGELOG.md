@@ -13,8 +13,11 @@
 - keep typing in a card's box fast on a large spec (#83)
 - name the MR as well as the PR for GitLab users (#84)
 - show the texts of the question card as markdown (#85)
-- test(core): wait for the file writes before a wait-start test ends (#86)
-- test: run one test at a time on the shared view thread (#90)
+
+### Other changes
+
+- wait for the file writes before a wait-start test ends (#86)
+- run one test at a time on the shared view thread (#90)
 
 ## v0.7.0 (2026-12-30)
 
