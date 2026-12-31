@@ -16,9 +16,28 @@ internal static class AppResources
     public const string DarkPalette = "pack://application:,,,/sforge-app;component/Themes/Palette.Dark.xaml";
 
     private static readonly Lazy<Dispatcher> Thread = new(StartThread);
+    private static readonly Lock Turn = new();
 
-    /// <summary>Runs <paramref name="work"/> on the shared STA thread, with the Application and Brand.xaml set up.</summary>
+    /// <summary>
+    /// Runs <paramref name="work"/> on the shared STA thread, with the Application and Brand.xaml set up. One work at a time:
+    /// when it pumps the dispatcher, the work of another test must not run in between. WPF would, for example, take the radio
+    /// buttons of both tests' views as one group, as long as the views have no window.
+    /// </summary>
     public static T Run<T>(Func<T> work)
+    {
+        // Work that calls Run again already has the turn.
+        if (Thread.Value.CheckAccess())
+        {
+            return Invoke(work);
+        }
+
+        lock (Turn)
+        {
+            return Invoke(work);
+        }
+    }
+
+    private static T Invoke<T>(Func<T> work)
     {
         T result = default!;
         Exception? failure = null;
