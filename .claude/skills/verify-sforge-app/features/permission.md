@@ -40,7 +40,8 @@ broker allows that request at once, without guard or a card.
   `PermissionRefusedHubTests`: the hub). The cards themselves: [wait-card.md](wait-card.md).
 
 ### permission.mcp-mode  [agent]
-- Preconditions: a logged-in claude; the probe repo; the Release build; see "Live claude" in the verify skill.
+- Preconditions: a logged-in claude; the probe repo; the Release build; a session in manual mode (auto mode, the
+  default, runs the harmless command of step 1 without asking); see "Live claude" in the verify skill.
 - Steps:
   1. Ask the session to run Bash `echo live > perm-live.txt` -> PermissionAsked Normal, no tool process with a
      window; allow -> the file exists.

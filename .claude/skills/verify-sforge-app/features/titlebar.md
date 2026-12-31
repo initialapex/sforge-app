@@ -2,10 +2,15 @@
 
 The main window has no Windows title bar: the dark bar at the top is the title bar (WPF `WindowChrome`). Left:
 the sforge mark (`TitleBarLogo`, paper S with ember, 17.73 x 20 DIP, 16 DIP from the edge, the same in both themes
-and at full opacity when the window is inactive), 12 DIP later "sforge" (16 Bold), and in the app a divider and the repository button "<repo> ⌄", whose menu holds the full
+and at full opacity when the window is inactive), 12 DIP later "sforge" (16 Bold), 8 DIP later the version of the app (`TitleBarVersion`, 12 px, the whole
+version of the build, on every screen; a click copies it), and in the app a divider and the repository button "<repo> ⌄", whose menu holds the full
 path and what to do with it. Right: in the app the model button (agent-model.md), the language button (theme.md; on every screen), in the app the environment button (envcheck.md), then minimize,
 maximize/restore and close (46 DIP wide, Segoe Fluent Icons glyphs, close turns red on hover). The bar is dark in
 both themes. The window title is "sforge" on the start screen and the check, "<repo> - sforge" in the app.
+
+When the left part has too little room, the version gives way first (it ends in "…", at least 64 DIP; a shorter one is
+never cut), then the repository name, and when less than 40 DIP of the name would be left the version is hidden. It
+comes back with the room (`VersionRoom`, `TitleBarPanel`).
 
 Window behavior stays Windows': drag and double-click on the bar's caption area, Aero Snap, Snap Layouts on the
 maximize button (it answers WM_NCHITTEST with HTMAXBUTTON), resize from the edges, the shadow, Alt+Space and the
@@ -16,6 +21,7 @@ bar stays on the screen.
 - `TitleBarMinimize`, `TitleBarMaximize`, `TitleBarClose`: Buttons named 最小化 / 最大化 (向下還原 while maximized) /
   關閉 (Minimize / Maximize / Restore Down / Close).
 - `TopBarRepoButton` (in the app): opens the repository menu below it.
+- `TitleBarVersion`: a click, or Tab to it and Enter, copies the version.
 - Keyboard: Alt+Space (the window buttons are not tab stops).
 
 ## UI map
@@ -24,6 +30,7 @@ bar stays on the screen.
 |---|---|
 | `TitleBarLogo` | The sforge mark (Image, `Brand.Image.MarkOnDark`); caption area: drag and the system menu, no click of its own |
 | `TitleBarAppName` | "sforge" |
+| `TitleBarVersion` | Button; Name and tooltip "sforge-app <version>，按一下複製" (en "sforge-app <version> - click to copy"). The Text below it is the version alone, whole also when it is cut on the screen. Copies the version without the app name: Snackbar 已複製版本號 / Version copied (a refused write: [clipboard.md](clipboard.md)). Not caption: it does not drag the window. Absent from the tree while hidden |
 | `TopBarRepoButton` | Repository button; contains `TopBarRepoName` (folder name); tooltip = full path |
 | `RepoMenuGroupName`, `RepoMenuRepo-<r>`, `RepoMenuAgentReads`, `RepoMenuEditGroup` | With a repository group open, above the header: its repositories, each with 件等你 or why it cannot be read ([groups.md](groups.md)) |
 | `RepoMenuHeader` | Menu header (not clickable): 完整路徑 and `TopBarRepoPath`, the full path in mono; a separator below it |
@@ -61,7 +68,7 @@ button, 10 left, 12 top, 17 bottom-right.
 ### titlebar.app-layout  [agent]
 - Preconditions: `--repo` this worktree, `--sforge` 0.3.0 or later, all doctor items ok.
 - Steps:
-  1. Launch -> the app; left edges in this order: `TitleBarLogo`, `TitleBarAppName`, `TopBarRepoButton` (`TopBarRepoName` = folder
+  1. Launch -> the app; left edges in this order: `TitleBarLogo`, `TitleBarAppName`, `TitleBarVersion`, `TopBarRepoButton` (`TopBarRepoName` = folder
      name), `TopBarModel`, `TopBarLanguage`, `TopBarEnvironment`, `TitleBarMinimize`, `TitleBarMaximize`, `TitleBarClose`; no `TopBarRepoPath`.
   2. Click `TopBarEnvironment` -> `CheckPage`.
 - Evidence: tree.txt, `window-frame.ps1 rect` output, screenshot.
@@ -90,8 +97,8 @@ button, 10 left, 12 top, 17 bottom-right.
 
 ### titlebar.close  [agent]
 - Steps: click `TitleBarClose` -> the main window hides to the tray and the process keeps running (tray.close-hides,
-  quick-notes.md); the first time, a tray notice says so. The app ends only from the tray menu's 結束.
-- Evidence: `sforge ui doctor` (only the quick-note windows left), `Get-Process -Id <pid>`, `<data-dir>\quick-notes.json`
+  [tray.md](tray.md)); the first time, a tray notice says so. The app ends only from the tray menu's 結束.
+- Evidence: `sforge ui doctor` (no main window), `Get-Process -Id <pid>`, `<data-dir>\quick-notes.json`
   with `stillRunningShown: true`.
 
 ### titlebar.logo  [agent]
@@ -100,7 +107,8 @@ button, 10 left, 12 top, 17 bottom-right.
   1. `TitleBarLogo` is left of `TitleBarAppName`: 17.73 x 20 DIP (whole px: 17.5 at 200 %), 16 DIP from the
      window's left edge, 12 DIP before `TitleBarAppName`, centered in the 46 DIP bar (within 1 physical px).
   2. `window-frame.ps1 hit -Id TitleBarLogo` -> 2.
-  3. In the app the order is `TitleBarLogo`, `TitleBarAppName`, `TopBarRepoButton`, `TopBarEnvironment`, the window
+  3. In the app the order is `TitleBarLogo`, `TitleBarAppName`, `TitleBarVersion`, `TopBarRepoButton`, `TopBarModel`, `TopBarLanguage`,
+     `TopBarEnvironment`, the window
      buttons.
   4. A zoomed crop (8x or more, nearest neighbour) of the mark on a live screenshot: no background line inside the
      S, no fringe; with the window inactive the mark's pixels are unchanged while the text dims.
@@ -131,7 +139,7 @@ button, 10 left, 12 top, 17 bottom-right.
   icons are not in the tree; compare their left edge on the screenshot.
 
 ### titlebar.window-title-app  [agent]
-- Steps: in the app `window-frame.ps1 title` -> "20261210-custom-title-bar - sforge" (the worktree's folder name);
+- Steps: in the app `window-frame.ps1 title` -> "<the worktree's folder name> - sforge";
   on the start screen -> "sforge".
 - Evidence: helper output.
 
@@ -140,11 +148,43 @@ button, 10 left, 12 top, 17 bottom-right.
   Layouts flyout; checks the hover, pressed and inactive looks, the bar's typography, and Alt+Space and the
   right-click system menu. The agent watches `window-frame.ps1 state` meanwhile.
 
+### titlebar.version-text / titlebar.version-copy / titlebar.version-room  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (VersionViewModelTests, VersionRoomTests).
+
+### titlebar.version-shown  [agent]
+- Preconditions: new `--data-dir`, `--locale zh-TW`.
+- Steps:
+  1. Launch without `--repo` -> the Text under `TitleBarVersion` (`sforge ui tree --id TitleBarVersion`) = the
+     ProductVersion of `sforge-app.exe`; its left edge is 8 DIP right of `TitleBarAppName`.
+  2. Launch with `--repo`, 1280 wide -> whole, between `TitleBarAppName` and `TopBarRepoButton`.
+  3. Activate another window -> it dims with the other texts of the bar.
+  4. Light and dark theme -> white text on the bar (#232323 in light, #000000 in dark).
+- Evidence: tree.txt, rectangles, screenshots, the ProductVersion.
+
+### titlebar.version-narrow  [agent]
+- Preconditions: a development build (long version); `--repo` a repository with a long folder name.
+- Steps:
+  1. 800 wide -> the version ends in "…", 64 DIP; the repository name can still be read; nothing overlaps.
+  2. `read-tooltip.ps1 -Id TitleBarVersion` -> the whole version.
+  3. Launch with `--claude-args --model=<a full model name>` while the environment has items to fix, 800 wide -> no
+     `TitleBarVersion` in the tree; the repository name can still be read.
+  4. Back to 1280 -> the whole version again.
+- Evidence: rectangles, screenshots.
+
+### titlebar.version-copy-live  [agent]
+- Preconditions: an unlocked screen; the developer's clipboard saved, and restored after.
+- Steps:
+  1. 800 wide with a cut version, a real mouse click on `TitleBarVersion` -> the clipboard holds the whole version alone;
+     the Text 已複製版本號. The same on the start screen, and with Tab and Enter.
+  2. `hold-clipboard.ps1`, then a click -> the failure text only; the clipboard sequence number is unchanged.
+  3. `window-frame.ps1 hit -Id TitleBarVersion` -> 1; `-Id TitleBarAppName` and `-Edge barempty` -> 2.
+- Evidence: clipboard text, tree.txt, helper output.
+
 ## States
 inactive also: the mark stays at full opacity /
 default: normal window / maximized: restore glyph and name, inset / inactive: bar text, repo button, ok-state
-environment button and glyphs at half opacity; the need state (white frame, wrench) stays / start and check pages: only "sforge"
-and the three buttons / menu open: a popup below the repository button.
+environment button and glyphs at half opacity; the need state (white frame, wrench) stays / start and check pages: only "sforge",
+its version, the language button and the three window buttons / menu open: a popup below the repository button.
 
 ## Gotchas
 - `sforge ui click` invokes the window buttons through UI Automation, so it works for the maximize button too,

@@ -5,9 +5,7 @@ using Sforge.App.Core;
 using Sforge.App.Core.Checks;
 using Sforge.App.Core.Groups;
 using Sforge.App.Core.Hub;
-using Sforge.App.Core.Issues;
 using Sforge.App.Core.Localization;
-using Sforge.App.Core.Notes;
 using Sforge.App.Core.Setup;
 using Sforge.App.Services;
 
@@ -32,26 +30,24 @@ public partial class AppWindowViewModel(
     IWorkspaceCloser? closer = null,
     IConversations? conversations = null,
     ForgeHub? hub = null,
-    NotesViewModel? notes = null,
-    QuickNoteSettingsFile? noteSettings = null,
     ITrayNotices? trayNotices = null,
     LanguageMenuViewModel? languageMenu = null,
     IAppRelauncher? relauncher = null,
     IWorkspaceAbandoner? abandoner = null,
     IArchiveReader? archive = null,
     ClaudeAvailability? claude = null,
-    IIssueSource? issues = null,
     GroupServices? groups = null,
     INotificationService? notifications = null,
     ModelMenuViewModel? modelMenu = null,
     ICheckRecorder? checkRecorder = null,
     ManualCheckDesk? checkDesk = null,
-    QuestionStatusViewModel? questionStatus = null) : ObservableObject
+    QuestionStatusViewModel? questionStatus = null,
+    TraySettingsFile? traySettings = null,
+    VersionViewModel? version = null) : ObservableObject
 {
     // True from 結束 until 取消; the notice of the first hide, read once from the data folder.
     private bool _exiting;
     private bool? _stillRunningShown;
-    private bool _notesHooked;
 
     /// <summary>True after 結束 (tray menu) until 取消: closing the window then ends the app instead of hiding it.</summary>
     public bool IsExiting => _exiting;
@@ -67,12 +63,12 @@ public partial class AppWindowViewModel(
     public void OnWindowHidden()
     {
         _ = checkDesk?.LeaveAllAsync();
-        if (noteSettings is null || trayNotices is null)
+        if (traySettings is null || trayNotices is null)
         {
             return;
         }
 
-        _stillRunningShown ??= noteSettings.Load().StillRunningShown;
+        _stillRunningShown ??= traySettings.Load().StillRunningShown;
         if (_stillRunningShown.Value)
         {
             return;
@@ -80,7 +76,7 @@ public partial class AppWindowViewModel(
 
         _stillRunningShown = true;
         trayNotices.Show(localizer.Get("tray.stillRunning"));
-        noteSettings.Save(noteSettings.Load() with { StillRunningShown = true });
+        traySettings.Save(traySettings.Load() with { StillRunningShown = true });
     }
 
     /// <summary>
@@ -106,6 +102,9 @@ public partial class AppWindowViewModel(
 
     /// <summary>The model button's menu on the title bar (in the app only, where agents start); null when not given.</summary>
     public ModelMenuViewModel? ModelMenu { get; } = modelMenu;
+
+    /// <summary>The version of this app on the title bar (every screen); null when not given.</summary>
+    public VersionViewModel? Version { get; } = version;
 
     /// <summary>What happened to an answer, for a screen reader; one voice for all screens, so it is in the window.</summary>
     public QuestionStatusViewModel? QuestionStatus { get; } = questionStatus;
@@ -210,8 +209,7 @@ public partial class AppWindowViewModel(
 
     /// <summary>
     /// The full-window page: a <see cref="StartViewModel"/>, a <see cref="CloneViewModel"/>, an
-    /// <see cref="EnvironmentCheckViewModel"/>, a <see cref="GroupEditorViewModel"/> or the <see cref="NotesViewModel"/>;
-    /// null shows the app.
+    /// <see cref="EnvironmentCheckViewModel"/> or a <see cref="GroupEditorViewModel"/>; null shows the app.
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsShellVisible))]
@@ -400,7 +398,6 @@ public partial class AppWindowViewModel(
         // An event cannot await: the open runs on its own, and its check turns any failure into text on the page.
         start.FolderChosen += (_, folder) => _ = OpenFolderAsync(folder);
         start.CloneRequested += (_, _) => ShowClone();
-        start.NotesRequested += (_, _) => ShowNotes();
         start.GroupChosen += (_, group) => _ = OpenGroupAsync(group);
         start.GroupEditRequested += (_, group) => ShowGroupEditor(group);
         Page = start;
@@ -418,25 +415,6 @@ public partial class AppWindowViewModel(
         clone.BackRequested += (_, _) => _ = ShowStartAsync();
         clone.Cloned += (_, cloned) => _ = OpenClonedAsync(cloned);
         Page = clone;
-    }
-
-    // The Notes page full-window from the start screen, with ‹ 返回 (notes-from-start).
-    private void ShowNotes()
-    {
-        if (notes is null)
-        {
-            return;
-        }
-
-        if (!_notesHooked)
-        {
-            _notesHooked = true;
-            notes.BackRequested += (_, _) => _ = ShowStartAsync();
-        }
-
-        notes.CanGoBack = true;
-        notes.Refresh();
-        Page = notes;
     }
 
     private void Enter(EnvironmentCheckViewModel check)
@@ -495,11 +473,10 @@ public partial class AppWindowViewModel(
         }
 
         // 收尾 runs sforge close with the same exe in this repository (close-section); 放棄 runs sforge abandon and 已結束
-        // reads sforge archive the same way, and the Issues page sforge issue.
+        // reads sforge archive the same way.
         closer?.Use(check.Folder, exe);
         abandoner?.Use(check.Folder, exe);
         archive?.Use(check.Folder, exe);
-        issues?.Use(check.Folder, exe);
         checkRecorder?.Use(check.Folder, exe);
     }
 
@@ -524,17 +501,11 @@ public partial class AppWindowViewModel(
     }
 
     // The menu belongs to the app: any full-window page hides it, and entering the app makes a new one.
-    // The Notes page shows 返回 only as the full-window page; in the app it is a rail item.
     partial void OnPageChanged(object? value)
     {
         if (value is not null)
         {
             RepoMenu = null;
-        }
-
-        if (notes is not null && !ReferenceEquals(value, notes))
-        {
-            notes.CanGoBack = false;
         }
     }
 

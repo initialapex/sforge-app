@@ -1,6 +1,5 @@
 using Sforge.App.Core;
 using Sforge.App.Core.Localization;
-using Sforge.App.Core.Notes;
 using Sforge.App.Core.Setup;
 using Sforge.App.Core.Theming;
 using Sforge.App.Tests.Fakes;
@@ -8,7 +7,7 @@ using Sforge.App.ViewModels;
 
 namespace Sforge.App.Tests.ViewModels;
 
-/// <summary>暫停通知 is about what waits: the three notices of the tray itself still show, once each.</summary>
+/// <summary>暫停通知 is about what waits: the notice of the tray itself still shows, once.</summary>
 public sealed class TrayNoticesWhilePausedTests : IDisposable
 {
     private const string Data = @"C:\data";
@@ -31,25 +30,19 @@ public sealed class TrayNoticesWhilePausedTests : IDisposable
         var files = new FakeFileSystem();
         files.Directories.Add(Data);
         var tray = new FakeTrayNotices();
-        var settings = new QuickNoteSettingsFile(Data, files);
-        var window = Window(files, settings, tray);
-        var menu = new TrayViewModel(window, settings, tray, _h.App.Localizer);
+        var window = Window(files, new TraySettingsFile(Data, files), tray);
 
         window.OnWindowHidden();
         window.OnWindowHidden();
-        menu.IsFloatingVisible = false;
-        menu.IsFloatingVisible = true;
-        menu.IsFloatingVisible = false;
-        menu.OnHotkeyTaken();
 
-        Assert.Equal(["tray.stillRunning", "tray.iconHidden", "tray.hotkeyTaken"], tray.Shown.Select(KeyOf));
+        Assert.Equal(["tray.stillRunning"], tray.Shown.Select(KeyOf));
         Assert.Empty(_h.Windows.Popped);
     }
 
     private string KeyOf(string text) =>
-        new[] { "tray.stillRunning", "tray.iconHidden", "tray.hotkeyTaken" }.FirstOrDefault(k => _h.App.Localizer.Get(k) == text) ?? text;
+        new[] { "tray.stillRunning" }.FirstOrDefault(k => _h.App.Localizer.Get(k) == text) ?? text;
 
-    private AppWindowViewModel Window(FakeFileSystem files, QuickNoteSettingsFile settings, FakeTrayNotices tray)
+    private AppWindowViewModel Window(FakeFileSystem files, TraySettingsFile settings, FakeTrayNotices tray)
     {
         var localizer = new Localizer(AppLocale.TraditionalChinese);
         var sforge = new FakeSforgeService();
@@ -62,7 +55,7 @@ public sealed class TrayNoticesWhilePausedTests : IDisposable
             new FakeWorkspaceSource(),
             new AppOptions(Data, AppLocale.TraditionalChinese, null, null),
             localizer,
-            noteSettings: settings,
+            traySettings: settings,
             trayNotices: tray);
     }
 }

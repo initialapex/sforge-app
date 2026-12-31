@@ -84,7 +84,7 @@ public sealed class StageEscTests
         Assert.False(EscOnWindow(b));
 
         b.Click("DetailShowChat");
-        b.Click("NavIssues");
+        b.Click("NavChat");
         Assert.False(EscOnWindow(b));
 
         b.Click("NavWorkspaces");

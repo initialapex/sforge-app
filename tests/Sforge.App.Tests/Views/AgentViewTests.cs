@@ -153,7 +153,7 @@ public sealed class AgentViewTests
         Assert.False(b.Shows("agent-actions"));
 
         b.Click("agent-a");
-        b.Click("NavIssues");
+        b.Click("NavChat");
         b.Click("NavWorkspaces");
         Assert.False(b.Shows("agent-actions"));
     });

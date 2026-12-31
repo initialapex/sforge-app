@@ -43,7 +43,7 @@ public sealed class LostWindowFocusTests
     public void TheFocusedElement_IsStillKnown(bool isDrained) => AppBench.Alone(_ => { }, b =>
     {
         b.WaitFor("HomePage");
-        b.Click("NavIssues");
+        b.Click("NavChat");
         b.Click("NewTaskButton");
 
         TakeTheFocus();

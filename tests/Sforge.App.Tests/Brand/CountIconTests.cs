@@ -1,5 +1,5 @@
 using System.Drawing;
-using Sforge.App.Views.QuickNotes;
+using Sforge.App.Views.Tray;
 
 namespace Sforge.App.Tests.Brand;
 

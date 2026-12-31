@@ -27,7 +27,6 @@
     <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
     <views:PresenceToVisibilityConverter x:Key="PresenceToVisibilityConverter" />
     <views:ListWidthConverter x:Key="WorkspaceListWidth" Wide="300" Narrow="248" />
-    <views:ListWidthConverter x:Key="IssueListWidth" Wide="380" Narrow="320" />
     <views:NoBreakShortcutConverter x:Key="NoBreakShortcutConverter" />
     <views:InverseBooleanToVisibilityConverter x:Key="InverseBooleanToVisibilityConverter" />
 
@@ -198,6 +197,36 @@
                 <Setter Property="Background" Value="{DynamicResource App.Brush.CaptionPressed}" />
             </Trigger>
         </Style.Triggers>
+    </Style>
+
+    <!-- The version beside the app name: plain text that takes clicks like the repository button. The fill and the focus
+         mark reach 4 past the text on both sides, so the text itself keeps its distance to the name. -->
+    <Style x:Key="App.TitleBarVersion" TargetType="Button" BasedOn="{StaticResource App.TopBarRepoButton}">
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Padding" Value="4,0" />
+        <Setter Property="FocusVisualStyle">
+            <Setter.Value>
+                <Style TargetType="Control">
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="Control">
+                                <Rectangle Margin="-4,0" RadiusX="6" RadiusY="6" StrokeThickness="2" Stroke="{DynamicResource App.Brush.OnBar}" />
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </Setter.Value>
+        </Setter>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border Margin="-4,0" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter VerticalAlignment="Center" />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 
     <!-- A menu header (not an item): the Header alone, without Material's icon column, so its text starts at the

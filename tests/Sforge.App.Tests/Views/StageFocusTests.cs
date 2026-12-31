@@ -54,7 +54,7 @@ public sealed class StageFocusTests
     public void Next_WithoutACard_PutsTheFocusOnTheSentence() => Run((b, s) =>
     {
         s.Crash();
-        b.Click("NavIssues");
+        b.Click("NavChat");
 
         b.Shortcut(Key.F8);
 

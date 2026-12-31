@@ -183,7 +183,7 @@ public sealed class MessageBoxViewTests
         b.WaitFor("NewTaskBox");
         b.Type("NewTaskBox", "Add a dark mode");
         b.Click("NewTaskStart");
-        b.Click("NavNotes");
+        b.Click("NavChat");
         gate.SetResult();
         ViewHost.Drain();
 

@@ -110,7 +110,7 @@ writes your session's state file. Delete the fixture folder afterwards. A group 
 ### waiting-truth.live  [agent]
 - Preconditions: the group fixture of [groups.md](groups.md) with one repository of the four kinds and one workspace more whose
   app chat ended with a text question. It needs no claude: write its `session.json` and `events.jsonl` as delete-sync.live
-  says, the last event a completed turn. The issues of both repositories cannot be read.
+  says, the last event a completed turn.
 - Steps:
   1. `NavWorkspaces` -> `NavWorkspacesCount` 4; the row of the text question reads agent 停下來了 first in its repository's
      section, with the end of the text in its tooltip.

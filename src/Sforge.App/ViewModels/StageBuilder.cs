@@ -394,7 +394,7 @@ internal sealed class StageBuilder(
         {
             var (look, chip, sub) = Lead(lead, attention, onStage, said);
             var speech = said.Kind is StageKind.Crashed or StageKind.Closed or StageKind.Limit ? (null, false)
-                : attention.Prompt?.Ask.Questions is [var first, ..] all && lead.State == StageAgentState.NeedsYou ? (F("stage.asks", all.Count, first.Question), false)
+                : attention.Prompt?.Ask.Questions is [var first, ..] all && lead.State == StageAgentState.NeedsYou ? (F("stage.asks", all.Count, LastLine.PlainText(first.Question)), false)
                 : Speech(lead);
             figures.Add(Figure(lead.Id, lead.Name, null, null, look, chip, sub, speech, T("stage.act.lead")) with { Said = Said(lead), IsBuilding = isBuilding });
         }

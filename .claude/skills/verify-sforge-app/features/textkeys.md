@@ -45,7 +45,7 @@ browser drops a key WPF marks handled. A TabControl (the navigation rail) takes 
 
 ### textkeys.outside-keep
 - level: agent
-- Focus on `NavWorkspaces` (UI Automation SetFocus), Down (real key) -> `NavIssues` is selected.
+- Focus on `NavWorkspaces` (UI Automation SetFocus), Down (real key) -> `NavChat` is selected.
 
 ## Driving notes
 

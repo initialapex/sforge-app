@@ -57,7 +57,7 @@ DOMPurify; a link opens in the browser.
 ## Entry points
 - `WorkspaceChat-<id>` (list row), `DetailShowChat`, `DetailLastLineButton`, `status-said`, `status-go` 看原因,
   `ReviewStartSession`; `ChatRow-ws-<workspace id>` on the 對話 page ([chats.md](chats.md)).
-- A chat without a workspace: `NewTaskStart` ([home.md](home.md)), a start from an issue ([issues.md](issues.md)),
+- A chat without a workspace: `NewTaskStart` ([home.md](home.md)),
   `PendingChat-<session id>` and the row of a chat that waits ([workspaces.md](workspaces.md)).
 
 ## Native AutomationIds
@@ -124,14 +124,14 @@ that folder's `events.jsonl`).
 - Steps:
   1. With a conversation on the right, type into `chat-composer` and set a mark: `window.mark = 'keep'`; read it with
      `performance.timeOrigin`, and the box's text with `sforge ui read`.
-  2. `DetailShowContent`, `DetailShowChat`; `NavIssues`, `NavWorkspaces`; another workspace's 對話 and back -> each time the same
+  2. `DetailShowContent`, `DetailShowChat`; `NavChat`, `NavWorkspaces`; another workspace's 對話 and back -> each time the same
      mark, time origin and text: the page was not loaded again.
 - Evidence: the values before and after.
 
 ### chat.dialog  [agent]
 - Preconditions: an agent at work; a conversation on the right with unsent text and a mark as in chat.keeps-text.
 - Steps:
-  1. `TrayMenuExit` ([quick-notes.md](quick-notes.md)) -> `CloseQuestion`, `CloseCancel` and `CloseStopAndClose` are whole and no
+  1. `TrayMenuExit` ([tray.md](tray.md)) -> `CloseQuestion`, `CloseCancel` and `CloseStopAndClose` are whole and no
      web page covers them; `ChatWebView` is not in the tree.
   2. `CloseCancel` -> the conversation is back with the same mark and text. The same on the 對話 page, and with the question of a
      language restart ([titlebar.md](titlebar.md)).
@@ -199,10 +199,10 @@ that folder's `events.jsonl`).
 
 ### chat.live-close  [agent]
 - Steps:
-  1. `TrayMenuExit` ([quick-notes.md](quick-notes.md)) during a long answer -> the question shows, no web page covers it; 取消 ->
+  1. `TrayMenuExit` ([tray.md](tray.md)) during a long answer -> the question shows, no web page covers it; 取消 ->
      the text goes on.
   2. `TrayMenuExit`, 停止並結束 -> the app ends, and so does its claude process (closing the window only
-     hides it, quick-notes.md).
+     hides it, tray.md).
   3. Start the app with the same data folder -> the conversation is there and the next message is answered.
 - Evidence: UI tree, process ids, DOM dump.
 

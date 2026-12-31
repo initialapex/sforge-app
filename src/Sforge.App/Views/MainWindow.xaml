@@ -6,6 +6,7 @@
         xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
         xmlns:vm="clr-namespace:Sforge.App.ViewModels"
         xmlns:views="clr-namespace:Sforge.App.Views"
+        xmlns:chrome="clr-namespace:Sforge.App.Views.Chrome"
         xmlns:md="clr-namespace:Sforge.App.Views.Markdown"
         xmlns:system="clr-namespace:System;assembly=System.Runtime"
         mc:Ignorable="d"
@@ -67,7 +68,7 @@
                    AutomationProperties.LiveSetting="Polite" views:ManualCheckBehavior.Announces="{Binding QuestionStatus.Text, Converter={x:Static md:MarkdownPlainTextConverter.Instance}}"
                    AutomationProperties.AutomationId="QuestionStatus" />
 
-        <!-- Title bar: the sforge mark, the app name, the opened repository, the model, language and environment
+        <!-- Title bar: the sforge mark, the app name and version, the opened repository, the model, language and environment
              (APP-18) buttons, and the window buttons. Dark in both themes. Text is caption (drag, double-click, system menu); only buttons take clicks. -->
         <Grid x:Name="TitleBar" DockPanel.Dock="Top" Background="{DynamicResource App.Brush.Bar}" Height="46">
             <Grid.ColumnDefinitions>
@@ -86,11 +87,19 @@
                    Source="{StaticResource Brand.Image.MarkOnDark}"
                    AutomationProperties.AutomationId="TitleBarLogo" />
 
-            <!-- The app name (identity), a divider, and the repository button (where you are; its menu holds the path). -->
-            <DockPanel Grid.Column="1" Margin="12,0,12,0" LastChildFill="False" Style="{StaticResource App.TitleBarContent}">
+            <!-- The app name and its version (identity; a click copies the version), a divider, and the repository button
+                 (where you are; its menu holds the path). -->
+            <chrome:TitleBarPanel x:Name="TitleContent" Grid.Column="1" Margin="12,0,12,0" Style="{StaticResource App.TitleBarContent}">
                 <TextBlock VerticalAlignment="Center" FontSize="16" FontWeight="Bold"
                            Foreground="{DynamicResource App.Brush.OnBar}" Text="{Binding Shell.Title}"
                            AutomationProperties.AutomationId="TitleBarAppName" />
+                <Button Style="{StaticResource App.TitleBarVersion}" Command="{Binding Version.CopyCommand}"
+                        ToolTip="{Binding Version.ToolTipText}"
+                        AutomationProperties.AutomationId="TitleBarVersion"
+                        AutomationProperties.Name="{Binding Version.ToolTipText}">
+                    <!-- 3 down: on the baseline of the app name. -->
+                    <TextBlock Margin="0,3,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding Version.Text}" />
+                </Button>
                 <Border Width="1" Height="18" Margin="12,0" Background="{DynamicResource App.Brush.OnBarSubtle}"
                         Visibility="{Binding IsShellVisible, Converter={StaticResource BooleanToVisibilityConverter}}" />
                 <Button x:Name="RepoButton" Style="{StaticResource App.TopBarRepoButton}" Click="OnRepoButtonClick"
@@ -101,7 +110,7 @@
                     <DockPanel>
                         <materialDesign:PackIcon DockPanel.Dock="Right" Kind="ChevronDown" Width="16" Height="16" Margin="4,1,0,0"
                                                  VerticalAlignment="Center" />
-                        <TextBlock VerticalAlignment="Center" FontSize="14" TextTrimming="CharacterEllipsis"
+                        <TextBlock x:Name="RepoName" VerticalAlignment="Center" FontSize="14" TextTrimming="CharacterEllipsis"
                                    Text="{Binding RepositoryName}" AutomationProperties.AutomationId="TopBarRepoName" />
                     </DockPanel>
                     <!-- Opened below the button by a click (MainWindow.xaml.cs). A popup window, so it may overlap the
@@ -245,7 +254,7 @@
                         </ContextMenu>
                     </Button.ContextMenu>
                 </Button>
-            </DockPanel>
+            </chrome:TitleBarPanel>
 
             <!-- The model button (gui-design): the model of the agents started from now on; its menu holds the saved choice.
                  In the app only: no agent starts from the other screens. 8 DIP left of the language button, and before it
