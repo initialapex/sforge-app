@@ -69,7 +69,9 @@ meeting thread. Without the app's lead an idle terminal lead stands there, else 
 - Folded, with more than one at work and nothing that needs you, the rows of those at work show in its place.
 - Height of the right side: under 600 the stage is lower and has no bubbles, under 440 there is none. It is also lower on
   規格 and 草圖 in 內容, and while the lead is stopped, at a limit, crashed or closed.
-- A figure has a name, a state line and, in a bubble, the last whole text it said (the lead's question: "有 N 題要問你：…"). Once one at
+- A figure has a name, a state line and, in a bubble, the last whole text it said (the lead's question: "有 N 題要問你：…",
+  with the first question). Bubble, tooltip and spoken name have the words of a text or a question without markdown marks, but every
+  character of a command or a pattern. Once one at
   work calls a tool after that text, the bubble says its newest action until it speaks again: 正在修改 / 正在讀取 <file name>, 正在執行
   <first line of the command>, 正在搜尋 <pattern>, 正在讀取網頁 <url>, 正在交辦 <task>, 正在使用 <tool>. An action stands at least 2 s, then the
   newest one shows; it is typed within 0.6 s. A text is typed at 0.045 s a letter and stands 2 s more, at most 6 s since it was said,
@@ -231,6 +233,17 @@ Texts that do not know the platform say PR/MR: `dotnet test -c Release --filter 
 
 ### bubble-action.replaces-old-text / .lead-and-others / .words / .hold / .other-states / .bubble-stays / .spoken / .typed-fast / .handover / .text-hold  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (StageActionTests, StageActionFlowTests, StageTextHoldTests; without a case StageActionEdgeTests).
+
+### stage-question.no-symbols / .cjk-bold / .several / .literal-kept  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (StageQuestionTextTests).
+
+### stage-question.live  [agent]
+- Preconditions: a workspace in the probe repository, launched as in Driving it.
+- Steps:
+  1. Ask the lead to ask with AskUserQuestion "Format check: should the answer use **bold** and `code`?" -> the bubble, the name of
+     `agent-lead` and its tooltip have the words without `**` and backticks; the question card shows bold and code.
+  2. Answer, then ask for a command with `**` or backticks in it, without text -> 正在執行 shows the command as it is written.
+- Evidence: a screenshot of the stage and the card, the UI tree of `status-stage`, the tooltip.
 
 ### bubble-action.live  [agent]
 - Preconditions: a workspace in the probe repository, launched as in Driving it, Windows animation effects on. Sample the bubble
