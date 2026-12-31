@@ -17,6 +17,7 @@ public partial class MainWindow : Window
     public MainWindow(SnackbarMessageQueue messages)
     {
         InitializeComponent();
+        TitleContent.RepositoryName = RepoName;
         DataContextChanged += OnDataContextChanged;
 
         // Short messages from the ViewModels (INotificationService) arrive through this shared queue.
