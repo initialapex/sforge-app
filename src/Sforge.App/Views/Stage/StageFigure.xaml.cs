@@ -14,18 +14,35 @@ internal sealed partial class StageFigure : Button
 {
     private const double WalkTime = .7;
 
-    // How long one letter of a bubble takes.
-    private const double Letter = .045;
+    // The width of the shadow, and how much wider it is under a house.
+    private const double ShadowWidth = 56;
+    private const double HouseShadow = 50;
+
+    // How long all of an action takes at most: the next one may replace it soon (action-typed-fast decision).
+    private const double ActionTime = .6;
 
     private readonly ModelVisual3D _visual = new();
     private readonly string _role;
     private BlockFigure? _figure;
     private bool _isGray;
+    private string? _lastText;
     private double? _walkAt;
     private double? _sayAt;
+    private double? _nodAt;
     private double? _popAt;
     private double _from;
     private double _drawnAt;
+    private bool _isAtRest = true;
+
+    // When the lead began the house; null while it does not work on one.
+    private double? _buildAt;
+
+    // When its workspace was there, and for how long it had built then; null without a house that it finished.
+    private (double At, double Built)? _finished;
+
+    // How far beside the middle of its place it stands, in pixels, and how wide the stage is.
+    private double _beside;
+    private double _stageWidth;
 
     // A figure whose place changed slides there; only one that comes or goes walks.
     private bool _slidesOnly;
@@ -35,13 +52,26 @@ internal sealed partial class StageFigure : Button
         InitializeComponent();
         _role = figure.Id == Core.Hub.AgentStage.LeadId ? "lead" : figure.Name;
         Scene.Children.Add(_visual);
+        if (_role == "lead")
+        {
+            // Room for its house, at the same scale.
+            (Scene.Width, Scene.Height) = (270, 188);
+            (Camera.Width, Camera.Position) = (Scene.Width / BlockFigure.Block, new Point3D(0, -7.667, 100));
+        }
+
         AutomationProperties.SetAutomationId(this, "agent-" + figure.Id);
         View = figure;
     }
 
     public StageFigureViewModel View { get; private set; } = null!;
 
-    /// <summary>In which order the figures said what is in their bubbles.</summary>
+    /// <summary>The house beside it as it was drawn last; null without one.</summary>
+    internal HouseState? House { get; private set; }
+
+    /// <summary>
+    /// In which order the figures spoke. An action does not count (action-keeps-bubble-place decision): one that only did
+    /// something is below 0, the first of them the highest.
+    /// </summary>
     public int SaidAt { get; private set; }
 
     public bool IsLeaving { get; private set; }
@@ -72,9 +102,28 @@ internal sealed partial class StageFigure : Button
     /// <param name="now">The time of the clock for one that shows its movements; null for one that is only put in place.</param>
     public void Show(StageFigureViewModel figure, int order, double? now)
     {
-        var said = View is { } before && SaidAt > 0 ? before.Speech : null;
+        var isNew = _figure is null;
+        var before = View;
         View = figure;
+        if (figure.Look != FigureLook.Work || figure.IsBuilding)
+        {
+            _finished = null;
+        }
+        else if (before.IsBuilding && _buildAt is { } began && now is { } finishedAt)
+        {
+            _finished = (finishedAt, finishedAt - began);
+        }
+
+        if (figure is not { Look: FigureLook.Work, IsBuilding: true })
+        {
+            _buildAt = null;
+        }
+
         DataContext = figure;
+
+        // WPF goes through the figures as they are drawn, and one with a bubble is drawn last: the Tab key needs the order from
+        // left to right.
+        TabIndex = order;
         ToolTip = string.Join('\u3000', new[] { figure.Name, figure.Source, figure.Sub, figure.Chip, figure.Speech is null ? null : $"「{figure.Speech}」" }.Where(t => !string.IsNullOrEmpty(t)));
         var isGray = figure.Look == FigureLook.Stale;
         if (_figure is null || isGray != _isGray)
@@ -85,15 +134,30 @@ internal sealed partial class StageFigure : Button
         }
 
         Scene.Opacity = isGray ? .82 : 1;
-        Shadow.Visibility = figure.Look == FigureLook.Gone ? Visibility.Collapsed : Visibility.Visible;
+        Shadow.Visibility = figure is { Look: FigureLook.Gone, IsBuilding: false } ? Visibility.Collapsed : Visibility.Visible;
         Sleeping.Visibility = figure.Look.HasFlag(FigureLook.Sleep) ? Visibility.Visible : Visibility.Collapsed;
-        if (figure.Speech != said || SaidAt == 0)
+        if (figure.IsAction)
         {
-            SaidAt = order;
+            // What it said before is old when it is back, also when this figure never showed it.
+            _lastText = figure.Said;
+            SaidAt = SaidAt == 0 ? -order : SaidAt;
+        }
+        else if (figure.Speech != _lastText)
+        {
+            // The same text again, after an action, is nothing new.
+            _lastText = figure.Speech;
+            SaidAt = figure.Speech is null ? 0 : order;
+        }
+
+        if (isNew || figure.Speech != before.Speech)
+        {
             Type(figure.Speech?.Length ?? 0);
 
             // A quiet one stays still.
             _sayAt = figure.Speech is null || isGray ? null : now;
+
+            // One that still nods goes on with it: from the start again, its head would jump.
+            _nodAt = _sayAt is not null && now - _nodAt < BlockFigure.SpeakTime ? _nodAt : _sayAt;
         }
     }
 
@@ -123,14 +187,22 @@ internal sealed partial class StageFigure : Button
     public void Rest()
     {
         HasLeft |= IsLeaving;
-        _walkAt = _sayAt = _popAt = null;
+        _walkAt = _sayAt = _nodAt = _popAt = null;
+        _finished = null;
         Type(View.Speech?.Length ?? 0);
         Offset.X = 0;
     }
 
-    public void Draw(double now)
+    /// <param name="time">The time of the clock; null for a figure that does not move.</param>
+    public void Draw(double? time)
     {
-        _drawnAt = now;
+        var now = time ?? 0;
+        (_drawnAt, _isAtRest) = (now, time is null);
+        if (!_isAtRest && View is { Look: FigureLook.Work, IsBuilding: true })
+        {
+            _buildAt ??= now;
+        }
+
         if (_walkAt is { } walkAt)
         {
             var part = Math.Clamp((now - walkAt) / WalkTime, 0, 1);
@@ -146,11 +218,11 @@ internal sealed partial class StageFigure : Button
 
         if (_sayAt is { } sayAt && View.Speech is { } speech)
         {
-            var letters = (int)((now - sayAt) / Letter) + 1;
-            Type(letters);
-            if (now - sayAt > Math.Max(1.7, speech.Length * Letter))
+            var letter = View.IsAction ? Math.Min(StageFigureViewModel.LetterTime, ActionTime / speech.Length) : StageFigureViewModel.LetterTime;
+            Type((int)((now - sayAt) / letter) + 1);
+            if (now - sayAt > Math.Max(1.7, speech.Length * letter))
             {
-                _sayAt = null;
+                _sayAt = _nodAt = null;
             }
         }
 
@@ -162,8 +234,31 @@ internal sealed partial class StageFigure : Button
         Pose();
     }
 
-    private void Pose() =>
-        _figure?.Pose(View.Look, new(_slidesOnly ? null : _drawnAt - _walkAt, _drawnAt - _sayAt, _drawnAt - _popAt), Turn, _drawnAt);
+    private void Pose()
+    {
+        var scene = SceneNow();
+        House = scene.House;
+        _beside = (scene.Lead?.X ?? (House is null ? 0 : BuildingMotion.LeadX)) * BlockFigure.Block;
+
+        // After its house the usual work begins with its first moment.
+        var time = _finished is { } finished ? _drawnAt - finished.At - BuildingMotion.HandoverTime : _drawnAt;
+        _figure?.Pose(View.Look, new(_slidesOnly ? null : _drawnAt - _walkAt, _drawnAt - _nodAt, _drawnAt - _popAt), Turn, time, scene);
+        Follow();
+    }
+
+    private HouseScene SceneNow()
+    {
+        if (_finished is { } finished)
+        {
+            var since = _drawnAt - finished.At;
+            return since < BuildingMotion.HandoverTime ? new(BuildingMotion.HouseAfter(since, finished.Built), BuildingMotion.LeadAfter(since)) : default;
+        }
+
+        return !View.IsBuilding ? default
+            : View.Look != FigureLook.Work ? new(BuildingMotion.Still, null)
+            : _isAtRest || _buildAt is not { } began ? new(BuildingMotion.Still, BuildingMotion.LeadStill)
+            : new(BuildingMotion.HouseAt(_drawnAt - began), BuildingMotion.LeadAt(_drawnAt - began));
+    }
 
     /// <summary>Gives everything the width of its place, on a stage of <paramref name="stageWidth"/>, before it is measured.</summary>
     public void Fit(double width, double stageWidth, bool isTight, bool speaks)
@@ -178,13 +273,23 @@ internal sealed partial class StageFigure : Button
     public void Place(double left, double width, double stageWidth)
     {
         LastPlace = new Rect(left, 0, width, 0);
-        Canvas.SetLeft(Shadow, (width - Shadow.Width) / 2);
+        _stageWidth = stageWidth;
         Canvas.SetLeft(Scene, (width - Scene.Width) / 2);
-        Canvas.SetLeft(Sleeping, (width / 2) + 26);
+        Follow();
+    }
+
+    // The bubble goes with the lead that stands beside its house, and the shadow is under both; the name stays in the middle.
+    private void Follow()
+    {
+        var (left, width) = (LastPlace.Left, LastPlace.Width);
+        Shadow.Width = House is null || View.Look == FigureLook.Gone ? ShadowWidth
+            : ShadowWidth + (HouseShadow * _beside / (BuildingMotion.LeadX * BlockFigure.Block));
+        Canvas.SetLeft(Shadow, ((width - Shadow.Width) / 2) + (House is null ? _beside : 0));
+        Canvas.SetLeft(Sleeping, (width / 2) + 26 + _beside);
         var bubble = Bubble.DesiredSize.Width;
-        var x = Math.Max(8 - left, Math.Min(stageWidth - 8 - left - bubble, (width - bubble) / 2));
+        var x = Math.Max(8 - left, Math.Min(_stageWidth - 8 - left - bubble, ((width - bubble) / 2) + _beside));
         Canvas.SetLeft(Bubble, x);
-        Tail.X = (width / 2) - x;
+        Tail.X = (width / 2) + _beside - x;
     }
 
     // The letters to come are there from the start, only not to be seen: the bubble has its size at once.

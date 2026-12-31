@@ -120,7 +120,8 @@ public sealed class StageKeepFocusTests
 
     [Fact]
     [Trait("AC", "stage.keys")]
-    public void ATabThatFoldsTheStage_LeavesTheFocusToTheSentence() => Run(
+    [Trait("AC", "stage.dense-tabs")]
+    public void ATabWithTheLowStage_LeavesTheFocusOnTheFigure() => Run(
         (b, s) =>
         {
             s.Start("a1", "implementer", "one");
@@ -130,8 +131,8 @@ public sealed class StageKeepFocusTests
             Assert.IsType<RadioButton>(b["DetailTab-Spec"]).IsChecked = true;
             ViewHost.Drain();
 
-            Assert.False(b.Shows("status-stage"));
-            Assert.Equal(Sentence, AppBench.Focused);
+            Assert.True(b.Shows("status-stage"));
+            Assert.Equal("agent-a2", AppBench.Focused);
         },
         before: b => b.Motion.AnimationsEnabled = true);
 

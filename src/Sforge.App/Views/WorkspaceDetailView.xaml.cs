@@ -19,8 +19,11 @@ public partial class WorkspaceDetailView : UserControl
     // Room a jump leaves above its target, so a card's border and a thread's first line show whole.
     private const double TopRoom = 24;
 
+    // The same above the line of the program: in a low window the stage leaves little room for the line and the card.
+    private const double LineRoom = 12;
+
     // The least that a jump shows of a card below the line of the program: its head and its first step.
-    private const double CardStart = 100;
+    private const double CardStart = 80;
 
     // Room a jump keeps clear at the bottom of the page for the Snackbar, which lies over it.
     private const double SnackbarRoom = 72;
@@ -204,14 +207,15 @@ public partial class WorkspaceDetailView : UserControl
         Scroller.UpdateLayout();
         var top = card.TransformToAncestor(Scroller).Transform(new Point(0, 0)).Y;
         var bottom = top + card.ActualHeight;
-        if (line?.TransformToAncestor(Scroller).Transform(new Point(0, 0)).Y is { } lineTop && TopRoom + top - lineTop + CardStart <= Scroller.ViewportHeight)
+        var room = TopRoom;
+        if (line?.TransformToAncestor(Scroller).Transform(new Point(0, 0)).Y is { } lineTop && LineRoom + top - lineTop + CardStart <= Scroller.ViewportHeight)
         {
-            top = lineTop;
+            (top, room) = (lineTop, LineRoom);
         }
 
-        if (always || top < TopRoom || bottom > Scroller.ViewportHeight - SnackbarRoom)
+        if (always || top < room || bottom > Scroller.ViewportHeight - SnackbarRoom)
         {
-            Scroller.ScrollToVerticalOffset(Scroller.VerticalOffset + top - TopRoom);
+            Scroller.ScrollToVerticalOffset(Scroller.VerticalOffset + top - room);
         }
     }
 

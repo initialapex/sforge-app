@@ -100,18 +100,43 @@ public sealed record BannerViewModel(BannerState State)
 
     /// <summary>True when its agent failed or only stopped: 不用處理 shows (DetailDismiss).</summary>
     public bool CanDismiss { get; init; }
+
+    // Equal content is equal here and in the records below, so that what did not change keeps its controls.
+    public bool Equals(BannerViewModel? other) =>
+        other is not null && State == other.State && DetailText == other.DetailText && SentCountText == other.SentCountText
+        && NotTakenText == other.NotTakenText && NotTakenLines.SequenceEqual(other.NotTakenLines)
+        && CanClose == other.CanClose && CanRestart == other.CanRestart && CanDismiss == other.CanDismiss;
+
+    public override int GetHashCode() =>
+        HashCode.Combine(State, DetailText, SentCountText, NotTakenText, NotTakenLines.Count, CanClose, CanRestart, CanDismiss);
 }
 
 /// <summary>
 /// The green receipt on 概要 after a question was answered (receipt decision): 你回答了 or app 已替你回答 &lt;header&gt; 卡,
 /// one "header → answer" line per question, and for the app's answer <see cref="MergeText"/>.
 /// </summary>
-public sealed record ReceiptViewModel(string RequestId, string TitleText, IReadOnlyList<string> Lines, string? MergeText, bool ByApp);
+public sealed record ReceiptViewModel(string RequestId, string TitleText, IReadOnlyList<AnswerLine> Answers, string? MergeText, bool ByApp)
+{
+    public IReadOnlyList<string> Lines => [.. Answers.Select(a => a.Text)];
+}
+
+/// <summary>
+/// A line that quotes an answer. The names of the options in it are the agent's markdown; <paramref name="TypedText"/>, which ends
+/// the line when it is not null, is what the developer typed.
+/// </summary>
+public sealed record AnswerLine(string Text, string? TypedText = null);
 
 public sealed record OptionViewModel(string Text, bool IsRecommended);
 
 /// <summary>A read-only decision card of the 規格 tab; <see cref="LockedText"/> is set when <see cref="IsLocked"/>.</summary>
-public sealed record OpenCardViewModel(string Name, string Question, IReadOnlyList<OptionViewModel> Options, string? Why, bool IsLocked, string? LockedText);
+public sealed record OpenCardViewModel(string Name, string Question, IReadOnlyList<OptionViewModel> Options, string? Why, bool IsLocked, string? LockedText)
+{
+    public bool Equals(OpenCardViewModel? other) =>
+        other is not null && Name == other.Name && Question == other.Question && Options.SequenceEqual(other.Options)
+        && Why == other.Why && IsLocked == other.IsLocked && LockedText == other.LockedText;
+
+    public override int GetHashCode() => HashCode.Combine(Name, Question, Options.Count, Why, IsLocked, LockedText);
+}
 
 public sealed record DecisionItemViewModel(string Name, string Decision, string? Why, string? By)
 {
@@ -120,7 +145,14 @@ public sealed record DecisionItemViewModel(string Name, string Decision, string?
 }
 
 /// <summary>An acceptance case of the 規格 tab; <see cref="Steps"/> are numbered "1. …".</summary>
-public sealed record CaseItemViewModel(string Id, string? Level, string? Given, IReadOnlyList<string> Steps, string? Evidence);
+public sealed record CaseItemViewModel(string Id, string? Level, string? Given, IReadOnlyList<string> Steps, string? Evidence)
+{
+    public bool Equals(CaseItemViewModel? other) =>
+        other is not null && Id == other.Id && Level == other.Level && Given == other.Given
+        && Steps.SequenceEqual(other.Steps) && Evidence == other.Evidence;
+
+    public override int GetHashCode() => HashCode.Combine(Id, Level, Given, Steps.Count, Evidence);
+}
 
 /// <summary>
 /// A case of the 驗收 tab. <see cref="ByText"/> is "&lt;by&gt; · &lt;time&gt;" when a result is recorded;
@@ -139,6 +171,13 @@ public sealed record CheckCaseViewModel(
 {
     /// <summary>The archived evidence file or folder that 開啟證據 opens (CheckEvidenceOpen-&lt;case&gt;); null when none.</summary>
     public string? EvidencePath { get; init; }
+
+    public bool Equals(CheckCaseViewModel? other) =>
+        other is not null && Id == other.Id && Level == other.Level && Result == other.Result && ResultText == other.ResultText
+        && ByText == other.ByText && Note == other.Note && Given == other.Given && Steps.SequenceEqual(other.Steps)
+        && Evidence == other.Evidence && EvidencePath == other.EvidencePath;
+
+    public override int GetHashCode() => HashCode.Combine(Id, Level, Result, ResultText, ByText, Note, Given, Steps.Count);
 }
 
 /// <summary>
@@ -926,7 +965,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
     [NotifyCanExecuteChangedFor(nameof(OpenFolderCommand), nameof(OpenTerminalCommand), nameof(AbandonCommand))]
     private bool _isFinished;
 
-    /// <summary>"開啟 PR #n ↗" (DetailOpenPr); null without a PR.</summary>
+    /// <summary>"開啟 PR #n ↗" or "開啟 MR !n ↗" (DetailOpenPr); null without a link.</summary>
     [ObservableProperty]
     private string? _openPrText;
 
@@ -1062,7 +1101,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
             abandoned && !string.IsNullOrWhiteSpace(task.Reason) ? _localizer.Format("finished.reason", task.Reason) : null,
             abandoned && phase.Length > 0 ? _localizer.Format("finished.stopped", PhaseText) : null,
             string.IsNullOrWhiteSpace(task.Pr) ? null : task.Pr);
-        OpenPrText = Result.PrUrl is null ? null : _localizer.Format("finished.openPrButton", WorkspacesViewModel.PrNumber(Result.PrUrl)!);
+        OpenPrText = Result.PrUrl is null ? null : _localizer.Format("finished.openPrButton", WorkspacesViewModel.PrName(Result.PrUrl)!);
 
         var checks = ArchivedChecks(req, archived.Verify, folder);
         // Nothing waits for the developer: Open entries left at abandon can no longer be answered.
@@ -1384,15 +1423,15 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
 
         Goal = req.Goal;
         ProgressText = ProgressTexts.Line(_localizer, req.Progress);
-        Progress = ProgressTexts.Lines(req.Progress, CurrentLineText(Banner.State));
-        OpenCards = [.. req.Open.Select(o => OpenCard(o, req.Open))];
+        Progress = Collections.Keep(Progress, ProgressTexts.Lines(req.Progress, CurrentLineText(Banner.State)));
+        OpenCards = Collections.Keep(OpenCards, [.. req.Open.Select(o => OpenCard(o, req.Open))]);
         // The 規格 tab keeps showing the newest spec stop after its answer (its green or gray state).
         var shownSpec = ReviewStops.NewestSpec(detail.Stops);
         Review.Update(state, workspace, detail, req, OpenGroup, shownSpec, shownSpec is null ? null : ReviewStops.AnswerOf(shownSpec, detail.StopAnswers));
-        Decisions = [.. req.Decisions.Select(d => new DecisionItemViewModel(d.Name, d.Decision ?? string.Empty, d.Why, d.By))];
-        Cases = [.. req.Acceptance.Select(c => new CaseItemViewModel(c.Id, c.Level, c.Given, Numbered(c.Steps), c.Evidence))];
-        ManualCases = [.. checks.Where(c => WorkspaceAttention.IsManual(c.Level))];
-        AutoCases = [.. checks.Where(c => !WorkspaceAttention.IsManual(c.Level))];
+        Decisions = Collections.Keep(Decisions, [.. req.Decisions.Select(d => new DecisionItemViewModel(d.Name, d.Decision ?? string.Empty, d.Why, d.By))]);
+        Cases = Collections.Keep(Cases, [.. req.Acceptance.Select(c => new CaseItemViewModel(c.Id, c.Level, c.Given, Numbered(c.Steps), c.Evidence))]);
+        ManualCases = Collections.Keep(ManualCases, [.. checks.Where(c => WorkspaceAttention.IsManual(c.Level))]);
+        AutoCases = Collections.Keep(AutoCases, [.. checks.Where(c => !WorkspaceAttention.IsManual(c.Level))]);
         ChecksHint = WorkspaceAttention.HasVerificationStarted(workspace.Phase) ? null : _localizer.Format("wsChecks.hint", workspace.Phase);
     }
 
@@ -1423,7 +1462,7 @@ public partial class WorkspaceDetailViewModel : ObservableObject, IWorkspaceOpen
         Type = workspace.Type;
         PhaseText = WorkspacesViewModel.PhaseName(_localizer, workspace.Phase);
         var segments = WorkspacesViewModel.Segments(workspace.Phase);
-        Phases = PhaseSteps(segments);
+        Phases = Collections.Keep(Phases, PhaseSteps(segments));
     }
 
     // Only a group has repositories to tell apart; the names are the same as on the lists.

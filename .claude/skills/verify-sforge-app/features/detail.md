@@ -74,7 +74,8 @@ when others still wait). Questions still in Open after it count again, with `Det
 Markdown (bold, italic, inline code, lists, http/https links that open in the browser; other links, tables, code
 blocks and headings as plain text) renders in Goal, Progress step text and note, Decisions (decision, why), the
 decision cards (question, options, why) and Acceptance (given, steps), through `md:MarkdownText.Text` on a TextBlock
-(`Views/Markdown`, Markdig); UI Automation reads the words without the markdown symbols.
+(`Views/Markdown`, Markdig); UI Automation reads the words without the markdown symbols. Bold also works between punctuation and
+a Chinese character (`**重點：**說明`), in the conversation too. The 背景 of a question has tables ([ask.md](ask.md)).
 
 Page states: "正在讀取工作區內容…" before the first read; "無法讀取工作區內容：<message>" above the last content after
 a failed read.
@@ -113,7 +114,7 @@ folder the CLI refuses abandon, which shows as a read failure.
 same page read-only: no 內容 / 對話, 開啟資料夾, 開終端機 or 放棄 (the worktree and branch are gone). Instead of the block of [stage.md](stage.md) it has the result banner (`DetailResultBanner`): ok green with ✓ for 已合併 and
 已發佈, muted gray with ✕ for 已放棄; line 1 the result (`DetailResult`), the closing time "MM/dd（週）HH:mm"
 (`DetailClosed`) and, when abandoned, "原因：…" (`DetailReason`); line 2 "停在 <phase name>" when abandoned
-(`DetailStopped`), "開始 MM/dd HH:mm · 歷時 …" (`DetailDuration`) and "已結束，唯讀"; 「開啟 PR #n ↗」
+(`DetailStopped`), "開始 MM/dd HH:mm · 歷時 …" (`DetailDuration`) and "已結束，唯讀"; 「開啟 PR #n ↗」 (GitLab: 「開啟 MR !n ↗」, a link without a number: 「開啟 PR/MR ↗」)
 (`DetailOpenPr`) only with a PR. The phase bar (`DetailPhaseBar`) is all done when merged or released and stops at the archived req's
 phase when abandoned. 概要 has the same parts as a live one: a merged or released one reads "17 步都已完成" or "還有 N 步沒有完成，共 M 步"
 (a real archive always keeps at least 17 close, and 16.7 under 16) with no step current; an abandoned one "停在第 N 步，共 M 步", the step
@@ -561,6 +562,9 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
 ### finished.detail / finished.checks  [auto]
 `FinishedDetailTests`: `dotnet test -c Release --filter "AC=finished.detail|AC=finished.checks"`. Driven live by
 finished.live ([workspaces.md](workspaces.md)).
+
+### detail.finished-mr-link  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=detail.finished-mr-link"` (DetailFinishedTests, WorkspacesFinishedTests).
 
 ### detail-finished.same-parts  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=detail-finished.same-parts"` (DetailFinishedTests).

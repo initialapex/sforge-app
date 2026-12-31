@@ -100,20 +100,29 @@ internal sealed record StageSnapshot(StageKind Kind, string StateText, string Te
 }
 
 /// <summary>Reads the state of one workspace into the words of the accepted mockup (accepted-mockup decision).</summary>
-/// <param name="hasPhases">False for a chat without a workspace.</param>
+/// <param name="hasPhases">False for a chat that gets no workspace.</param>
 /// <param name="seen">The results that the developer looked at.</param>
 /// <param name="shownAgent">The agent whose conversation is open; null for the lead's.</param>
+/// <param name="hold">What the bubbles showed before; without it the newest action shows at once.</param>
+/// <param name="isBuilding">True for a new task whose workspace is not there yet (building-scene decision).</param>
 internal sealed class StageBuilder(
     Localizer localizer, TimeProvider time, HubState state, WorkspaceInfo workspace, bool hasPhases, TimeSpan quietAfter, IReadOnlySet<string> seen,
-    string? shownAgent = null)
+    string? shownAgent = null, ActionHold? hold = null, bool isBuilding = false)
 {
     // As much of a task as a screen reader says: a terminal's lead has the whole first line of its prompt.
     private const int SpokenTask = 80;
+
+    // How many seconds a text stands once it is typed, and at most since it was said (text-stands-first decision).
+    private const double TextRest = 2;
+    private const double TextMost = 6;
 
     private static readonly string[] Doers = ["verifier", "Explore"];
 
     private readonly DateTimeOffset _now = time.GetUtcNow();
     private readonly WorkspaceDetail? _detail = state.Details.GetValueOrDefault(workspace.Id);
+
+    // Whose bubble shows an action, or will when the text in it stood long enough.
+    private readonly HashSet<string> _acting = new(StringComparer.Ordinal);
     private TimeSpan? _next;
 
     public StageSnapshot Build()
@@ -124,7 +133,8 @@ internal sealed class StageBuilder(
         List<StageAgent> onStage = [.. stage.Agents.Where(IsOnStage)];
         if (running.Count == 0 && stage.Lead is { } waited && GoesOn(attention))
         {
-            stage = stage with { Lead = waited with { State = StageAgentState.Working } };
+            // What it did in the turn that is over is not what it does now.
+            stage = stage with { Lead = waited with { State = StageAgentState.Working, Action = null } };
             attention = attention with { Rule = AttentionRule.Working };
         }
 
@@ -182,7 +192,7 @@ internal sealed class StageBuilder(
     private StageSnapshot Sentence(AgentStage stage, WorkspaceAttention attention, List<StageAgent> running) => attention.Rule switch
     {
         AttentionRule.Prompt => Asked(stage, attention.Prompt!.Ask),
-        AttentionRule.Failed => new(StageKind.Crashed, T("stage.state.crash"), ExitText()) { GoText = T("stage.go.why") },
+        AttentionRule.Failed => new(StageKind.Crashed, T("stage.state.crash"), isBuilding ? F("stage.building.crash", ExitText()) : ExitText()) { GoText = T("stage.go.why") },
         AttentionRule.MockupStop => Need(F("stage.need.mockup", attention.MockupStop!.Version ?? 0), "stage.go.review"),
         AttentionRule.SpecStop => Need(
             attention.SpecStop!.Kind == ReviewStopKind.SpecFinal ? T("stage.need.specFinal") : F("stage.need.specMid", attention.LowConfidence), "stage.go.review"),
@@ -199,7 +209,7 @@ internal sealed class StageBuilder(
         AttentionRule.Paused when attention.Pause is { Limit: { } limit } => Limited(limit),
         AttentionRule.Paused => new(StageKind.Stopped, T("stage.state.stop"), Reason(attention.Pause?.Text) is { } reason ? F("stage.quote", reason) : T("stage.stop.silent")),
         AttentionRule.Working => Working(stage, attention, running),
-        _ => running.Count > 0 ? Working(stage, attention, running) : new(StageKind.Idle, T("workspaces.state.idle"), T("stage.idle")),
+        _ => running.Count > 0 ? Working(stage, attention, running) : new(StageKind.Idle, T("workspaces.state.idle"), T(isBuilding ? "stage.building.idle" : "stage.idle")),
     };
 
     private StageSnapshot Need(string text, string? goKey) => new(StageKind.Need, T("stage.state.need"), text) { GoText = goKey is null ? null : T(goKey) };
@@ -228,6 +238,17 @@ internal sealed class StageBuilder(
     private StageSnapshot Working(AgentStage stage, WorkspaceAttention attention, List<StageAgent> running)
     {
         var run = new StageSnapshot(StageKind.Running, T("stage.state.run"), string.Empty);
+        if (isBuilding)
+        {
+            return run with
+            {
+                Text = T("stage.building"),
+                SubText = stage.Lead is { State: StageAgentState.Quiet } still ? QuietText(still)
+                    : stage.Lead is { StartedAt: { } from } && Age(from).TotalMinutes >= 1 ? Since(stage.Lead)
+                    : null,
+            };
+        }
+
         var leadWorks = stage.Lead is { State: StageAgentState.Working or StageAgentState.Quiet };
         if (running.Count == 0 || (leadWorks && running.TrueForAll(a => a.Kind == StageAgentKind.Command)))
         {
@@ -372,10 +393,10 @@ internal sealed class StageBuilder(
         if (stage.Lead is { } lead)
         {
             var (look, chip, sub) = Lead(lead, attention, onStage, said);
-            var speech = said.Kind is StageKind.Crashed or StageKind.Closed or StageKind.Limit ? null
-                : attention.Prompt?.Ask.Questions is [var first, ..] all && lead.State == StageAgentState.NeedsYou ? F("stage.asks", all.Count, first.Question)
+            var speech = said.Kind is StageKind.Crashed or StageKind.Closed or StageKind.Limit ? (null, false)
+                : attention.Prompt?.Ask.Questions is [var first, ..] all && lead.State == StageAgentState.NeedsYou ? (F("stage.asks", all.Count, first.Question), false)
                 : Speech(lead);
-            figures.Add(Figure(lead.Id, lead.Name, null, null, look, chip, sub, speech, T("stage.act.lead")));
+            figures.Add(Figure(lead.Id, lead.Name, null, null, look, chip, sub, speech, T("stage.act.lead")) with { Said = Said(lead), IsBuilding = isBuilding });
         }
 
         figures.AddRange(onStage.Select(a =>
@@ -389,8 +410,9 @@ internal sealed class StageBuilder(
                 { State: StageAgentState.WaitsForCommand } => (FigureLook.Wait, F("stage.chip.wait", Minutes(a.WaitsSince))),
                 _ => (FigureLook.Work, null),
             };
-            return Figure(a.Id, NameOf(a), SourceOf(a), a.Task, look, chip, a.WaitsForAgents ? T("stage.sub.waits") : IsIdleLead(a) ? T("workspaces.state.idle") : a.Task, Speech(a), look == FigureLook.Stale ? T("stage.act.quiet") : ShowText(a));
+            return Figure(a.Id, NameOf(a), SourceOf(a), a.Task, look, chip, a.WaitsForAgents ? T("stage.sub.waits") : IsIdleLead(a) ? T("workspaces.state.idle") : a.Task, Speech(a), look == FigureLook.Stale ? T("stage.act.quiet") : ShowText(a)) with { Said = Said(a) };
         }));
+        hold?.Keep(_acting);
         return figures;
     }
 
@@ -403,6 +425,10 @@ internal sealed class StageBuilder(
         StageKind.Need when NeedChip(lead, attention) is { } key => (FigureLook.Need, T(key), null),
         _ => lead.State switch
         {
+            StageAgentState.Working when isBuilding => (FigureLook.Work, null, T("stage.building.sub")),
+
+            // The house stands where the terminal would be.
+            StageAgentState.WaitsForCommand when isBuilding => (FigureLook.Idle, F("stage.chip.wait", Minutes(lead.WaitsSince)), null),
             StageAgentState.Working when lead.WaitsForAgents => (FigureLook.Idle, null, T("stage.sub.waits")),
             StageAgentState.Working => (FigureLook.Work, null, T("stage.sub.working")),
             StageAgentState.WaitsForCommand => (FigureLook.Wait, F("stage.chip.wait", Minutes(lead.WaitsSince)), null),
@@ -424,19 +450,29 @@ internal sealed class StageBuilder(
         _ => "stage.chip.continue",
     };
 
-    private StageFigureViewModel Figure(string id, string name, string? source, string? task, FigureLook look, string? chip, string? sub, string? speech, string action)
+    private StageFigureViewModel Figure(string id, string name, string? source, string? task, FigureLook look, string? chip, string? sub, (string? Text, bool IsAction) speech, string action)
     {
         // A chip begins with its mark, which says nothing aloud.
         var status = chip is not null ? chip[(chip.IndexOf(' ', StringComparison.Ordinal) + 1)..]
+            : isBuilding && id == AgentStage.LeadId && look == FigureLook.Work ? T("stage.building.spoken")
             : look is FigureLook.Work or FigureLook.Command ? T("stage.spoken.running")
             : sub;
-        return new(id, name, look, Spoken(name, source, task is null ? null : Shortened(task), status, look == FigureLook.Stale ? null : speech, action)) { Source = source, Chip = chip, Sub = sub, Speech = speech };
+        return new(id, name, look, Spoken(name, source, task is null ? null : Shortened(task), status, look == FigureLook.Stale ? null : speech.IsAction ? speech.Text : LastSaid(speech.Text), action))
+        {
+            Source = source,
+            Chip = chip,
+            Sub = sub,
+            Speech = speech.Text,
+            IsAction = speech.IsAction,
+        };
     }
 
     private static string Shortened(string task) => task.Length > SpokenTask ? task[..(SpokenTask - 1)] + "…" : task;
 
-    private string Spoken(string name, string? source, string? task, string? status, string? said, string action) =>
-        string.Join(T("stage.spoken.comma"), new[] { name, source, task, status, said is null ? null : F("stage.spoken.said", said.TrimEnd('。', '.')), action }.Where(p => !string.IsNullOrEmpty(p)));
+    private string Spoken(string name, string? source, string? task, string? status, string? speech, string action) =>
+        string.Join(T("stage.spoken.comma"), new[] { name, source, task, status, speech, action }.Where(p => !string.IsNullOrEmpty(p)));
+
+    private string? LastSaid(string? said) => said is null ? null : F("stage.spoken.said", said.TrimEnd('。', '.'));
 
     // ---------- the list ----------
 
@@ -466,7 +502,7 @@ internal sealed class StageBuilder(
         var status = stateText ?? label?[(label.IndexOf(' ', StringComparison.Ordinal) + 1)..]
             ?? T(agent.State == StageAgentState.Idle ? "workspaces.state.idle" : agent.IsRunning ? "stage.spoken.running" : "stage.row.done");
         var action = agent.State == StageAgentState.Quiet ? T("stage.act.quiet") : ShowText(agent);
-        string SpokenWith(string task) => Spoken(NameOf(agent), SourceOf(agent), task, status, said, action);
+        string SpokenWith(string task) => Spoken(NameOf(agent), SourceOf(agent), task, status, LastSaid(said), action);
         return new(NameOf(agent), agent.Task, SpokenWith(Shortened(agent.Task)))
         {
             ToolTipText = SpokenWith(agent.Task),
@@ -495,7 +531,56 @@ internal sealed class StageBuilder(
 
     private string ShowText(StageAgent agent) => T(agent.Kind == StageAgentKind.Command ? "stage.act.output" : "stage.act.chat");
 
-    private string? Speech(StageAgent agent) => agent.State == StageAgentState.Quiet ? QuietText(agent) : Said(agent);
+    // What it does now, once that is newer than what it said and that could be read (bubble-shows-action,
+    // action-only-at-work, text-stands-first decisions).
+    private (string? Text, bool IsAction) Speech(StageAgent agent) => agent switch
+    {
+        { State: StageAgentState.Quiet } => (QuietText(agent), false),
+        { State: StageAgentState.Working, WaitsForAgents: false, Kind: not StageAgentKind.Command, Action: { } action } => Acting(agent, ActionText(action)),
+        _ => (Said(agent), false),
+    };
+
+    private (string? Text, bool IsAction) Acting(StageAgent agent, string newest)
+    {
+        _acting.Add(agent.Id);
+        if (Said(agent) is { } said && TextLeft(agent, said) is { } textLeft && textLeft > TimeSpan.Zero)
+        {
+            hold?.Expect(agent.Id, newest, textLeft);
+            Await(_now + textLeft);
+            return (said, false);
+        }
+
+        if (hold is null)
+        {
+            return (newest, true);
+        }
+
+        var (text, left) = hold.Show(agent.Id, newest);
+        Await(_now + left);
+        return (text, true);
+    }
+
+    private TimeSpan? TextLeft(StageAgent agent, string said) =>
+        agent.LastTextAt + TimeSpan.FromSeconds(Math.Min((said.Length * StageFigureViewModel.LetterTime) + TextRest, TextMost)) - _now;
+
+    // One line; of a file only its name (action-words decision).
+    private string ActionText(ToolCallEntry action)
+    {
+        var argument = action.Argument?.Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0);
+        var (key, text) = action.Name switch
+        {
+            "Edit" or "Write" or "NotebookEdit" => ("stage.action.edit", FileName(argument)),
+            "Read" => ("stage.action.read", FileName(argument)),
+            "Bash" or "PowerShell" => ("stage.action.run", argument),
+            "Grep" or "Glob" => ("stage.action.search", argument),
+            "WebFetch" => ("stage.action.fetch", argument),
+            "Agent" or "Task" => ("stage.action.agent", argument),
+            _ => (string.Empty, null),
+        };
+        return string.IsNullOrEmpty(text) ? F("stage.action.use", action.Name) : F(key, text);
+    }
+
+    private static string? FileName(string? path) => path?[(path.LastIndexOfAny(['\\', '/']) + 1)..];
 
     // The result of an ended agent is what its last text begins with: what comes after it may be a note. Of the others the end
     // of what they said.

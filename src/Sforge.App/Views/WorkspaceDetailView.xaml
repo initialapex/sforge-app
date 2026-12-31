@@ -8,6 +8,7 @@
              xmlns:views="clr-namespace:Sforge.App.Views"
              xmlns:md="clr-namespace:Sforge.App.Views.Markdown"
              xmlns:sketch="clr-namespace:Sforge.App.Views.Sketch"
+             xmlns:system="clr-namespace:System;assembly=System.Runtime"
              mc:Ignorable="d"
              d:DataContext="{d:DesignInstance Type=vm:WorkspaceDetailViewModel, IsDesignTimeCreatable=False}">
 
@@ -26,7 +27,6 @@
         </ResourceDictionary.MergedDictionaries>
         <views:EqualsParameterConverter x:Key="EqualsParameter" />
         <views:OrdinalConverter x:Key="Ordinal" />
-        <views:LinesConverter x:Key="Lines" />
 
         <!-- A container UI Automation can see (a Grid or StackPanel has no automation peer), drawing only its content. -->
         <Style x:Key="AutomationGroup" TargetType="GroupBox">
@@ -504,7 +504,7 @@
                                                        Text="{Binding Receipt.TitleText}"
                                                        AutomationProperties.AutomationId="{Binding Receipt.RequestId, StringFormat='DetailQuestionAnsweredBy-{0}'}" />
                                             <TextBlock FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource App.Brush.Ink}"
-                                                       Text="{Binding Receipt.Lines, Converter={StaticResource Lines}}"
+                                                       Text="{Binding Receipt.Answers, Converter={x:Static md:AnswerLinesConverter.Instance}, ConverterParameter={x:Static system:Environment.NewLine}}"
                                                        AutomationProperties.AutomationId="{Binding Receipt.RequestId, StringFormat='DetailQuestionAnsweredText-{0}'}" />
                                         </WrapPanel>
                                         <TextBlock Style="{StaticResource App.Muted}" FontSize="13" TextWrapping="Wrap" Margin="0,2,0,0" Text="{Binding Receipt.MergeText}"

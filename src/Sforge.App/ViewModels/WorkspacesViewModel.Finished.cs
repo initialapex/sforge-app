@@ -269,11 +269,20 @@ public partial class WorkspacesViewModel
 
     internal static bool IsAbandoned(string status) => string.Equals(status, "abandoned", StringComparison.Ordinal);
 
-    /// <summary>"#n" of a PR link that ends in its number; "PR" for another link; null without one.</summary>
+    /// <summary>"!n" of a GitLab MR link, "#n" of another link that ends in its number; "PR/MR" for any other link; null without one.</summary>
     internal static string? PrNumber(string? url) =>
         string.IsNullOrWhiteSpace(url) ? null
+        : Regex.Match(url, @"/merge_requests/(\d+)") is { Success: true } mr ? "!" + mr.Groups[1].Value
         : Regex.Match(url, @"(\d+)/?$") is { Success: true } match ? "#" + match.Groups[1].Value
-        : "PR";
+        : "PR/MR";
+
+    /// <summary>"PR #n" or "MR !n", as the platform names the link; "PR/MR" without a number; null without a link.</summary>
+    internal static string? PrName(string? url) => PrNumber(url) switch
+    {
+        ['#', ..] number => "PR " + number,
+        ['!', ..] number => "MR " + number,
+        var other => other,
+    };
 
     /// <summary>"MM/dd（週）HH:mm" in the local time zone.</summary>
     internal static string ClosedDay(Localizer localizer, TimeProvider time, DateTimeOffset at)

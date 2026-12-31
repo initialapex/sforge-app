@@ -22,7 +22,7 @@ public sealed class StagePhaseTests
         {
             s.Start("v", "verifier", "驗收案例");
 
-            Assert.Equal(["規格 ✓", "鎖定測試 ✓", "實作 ✓", "驗證", "之後你驗收 2 項", "整合", "PR"], Phases(b));
+            Assert.Equal(["規格 ✓", "鎖定測試 ✓", "實作 ✓", "驗證", "之後你驗收 2 項", "整合", "PR/MR"], Phases(b));
             Assert.StartsWith("進行中", b.NameOf("status-text"), StringComparison.Ordinal);
             Assert.True(WeightOf(b, "驗證") > WeightOf(b, "整合"));
         },
@@ -65,7 +65,7 @@ public sealed class StagePhaseTests
     public void WithoutManualCases_OnlyThePhases() => Run(
         (b, _) =>
         {
-            Assert.Equal(["規格", "鎖定測試", "實作", "驗證", "整合", "PR"], Phases(b));
+            Assert.Equal(["規格", "鎖定測試", "實作", "驗證", "整合", "PR/MR"], Phases(b));
             Assert.False(b.Shows("status-your-turn"));
         },
         new BenchWork(Id, "spec"));
@@ -77,7 +77,20 @@ public sealed class StagePhaseTests
         {
             var state = b.Hub.State;
             var stage = new StageBuilder(new Localizer(AppLocale.English), b.Time, state, state.Workspaces[0], true, TimeSpan.FromMinutes(10), new HashSet<string>()).Build();
-            Assert.Equal(["Spec", "Lock tests", "Build", "Verify", "Integrate", "PR"], stage.Phases.Select(p => p.Text));
+            Assert.Equal(["Spec", "Lock tests", "Build", "Verify", "Integrate", "PR/MR"], stage.Phases.Select(p => p.Text));
+        },
+        new BenchWork(Id, "spec"));
+
+    [Theory]
+    [Trait("AC", "stage.phase-pr-mr")]
+    [InlineData(AppLocale.TraditionalChinese, "規格,鎖定測試,實作,驗證,整合,PR/MR")]
+    [InlineData(AppLocale.English, "Spec,Lock tests,Build,Verify,Integrate,PR/MR")]
+    public void TheLastPhase_NamesThePrAndTheMr(AppLocale locale, string phases) => Run(
+        (b, _) =>
+        {
+            var state = b.Hub.State;
+            var stage = new StageBuilder(new Localizer(locale), b.Time, state, state.Workspaces[0], true, TimeSpan.FromMinutes(10), new HashSet<string>()).Build();
+            Assert.Equal(phases, string.Join(',', stage.Phases.Select(p => p.Text)));
         },
         new BenchWork(Id, "spec"));
 

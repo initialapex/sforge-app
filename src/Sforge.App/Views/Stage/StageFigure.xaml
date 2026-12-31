@@ -42,7 +42,7 @@
         <Rectangle x:Name="Shadow" Canvas.Bottom="38" Width="56" Height="12" Fill="{DynamicResource App.Brush.StageShadow}" />
         <Viewport3D x:Name="Scene" Canvas.Bottom="2" Width="150" Height="160" IsHitTestVisible="False">
             <Viewport3D.Camera>
-                <OrthographicCamera Position="0,-12.333,100" LookDirection="0,0,-1" UpDirection="0,1,0" Width="50" />
+                <OrthographicCamera x:Name="Camera" Position="0,-12.333,100" LookDirection="0,0,-1" UpDirection="0,1,0" Width="50" />
             </Viewport3D.Camera>
         </Viewport3D>
         <TextBlock x:Name="Sleeping" Canvas.Bottom="122" FontFamily="{StaticResource App.Font.Mono}" FontSize="15" FontWeight="Bold"
@@ -64,7 +64,7 @@
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                     <!-- Its conversation is open: a line below the name, which takes no room. -->
                     <Grid>
-                        <TextBlock Style="{StaticResource Line}" FontWeight="Bold" Text="{Binding Name}" />
+                        <TextBlock Style="{StaticResource Line}" FontWeight="Bold" Text="{Binding ShownName}" />
                         <Rectangle Height="2" Margin="0,0,0,-1" VerticalAlignment="Bottom" Fill="{DynamicResource App.Brush.Ink}">
                             <Rectangle.Style>
                                 <Style TargetType="Rectangle">
