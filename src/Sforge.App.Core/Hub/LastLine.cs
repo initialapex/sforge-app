@@ -10,8 +10,9 @@ public sealed partial record LastLine(string Text, DateTimeOffset At)
     private const string Marks = ".!?";
     private const string Closers = "」』）)】”\"'*_`";
 
-    // Without HTML, "List<int>" keeps its type name instead of losing it as a tag.
-    private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder().DisableHtml().Build();
+    // Without HTML, "List<int>" keeps its type name instead of losing it as a tag. Bold also ends between punctuation and a
+    // Chinese character, as the cards show it.
+    private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder().DisableHtml().UseCjkFriendlyEmphasis().Build();
 
     /// <summary>
     /// The last finished line of the lead's text that is neither blank nor code, without its markdown marks; a line still
@@ -42,11 +43,11 @@ public sealed partial record LastLine(string Text, DateTimeOffset At)
         return lines.Find(l => !l.IsHeading).Text ?? lines.FirstOrDefault().Text;
     }
 
-    /// <summary>A line of markdown as it reads, without its marks.</summary>
-    public static string PlainText(string line)
+    /// <summary>Markdown as it reads, without its marks.</summary>
+    public static string PlainText(string markdown)
     {
-        ArgumentNullException.ThrowIfNull(line);
-        return Markdown.ToPlainText(line.Trim(), Pipeline).Trim();
+        ArgumentNullException.ThrowIfNull(markdown);
+        return Markdown.ToPlainText(markdown.Trim(), Pipeline).Trim();
     }
 
     private static string? LastOf(AgentMessage message) =>
