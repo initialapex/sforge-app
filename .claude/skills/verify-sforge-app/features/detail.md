@@ -546,7 +546,7 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
 - Steps:
   1. Open the workspace -> `DetailPausedText` has the last 3 lines, without `|` and without the rule.
   2. `DetailPausedToggle` -> tables with borders, bold headings, code on its background; nothing cut off, and it scrolls.
-  3. `DetailPausedToggle` again -> the same 3 lines; open once more -> it starts at the top.
+  3. `DetailPausedToggle` again -> the same 3 lines; open once more -> it starts at the top; Shift+Tab from the toggle stops at the text, and PageDown scrolls it.
 - Evidence: UI trees, screenshots.
 
 ### detail.abandon-live  [agent]

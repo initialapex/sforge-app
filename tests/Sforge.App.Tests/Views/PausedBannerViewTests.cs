@@ -75,7 +75,7 @@ public sealed class PausedBannerViewTests
         var whole = DetailLayout.Element(view, "DetailPausedText");
         Assert.StartsWith("Line 1.", OneCardBench.TextOf(whole), StringComparison.Ordinal);
         var scroller = DetailLayout.Descendants(view).OfType<ScrollViewer>().Single(s => ReferenceEquals(s.Content, whole));
-        Assert.Equal((240, true), (scroller.ActualHeight, scroller.Focusable));
+        Assert.Equal((240, true, true), (scroller.ActualHeight, scroller.Focusable, scroller.IsTabStop));
         Assert.Equal(OneCardBench.TextOf(whole), System.Windows.Automation.AutomationProperties.GetName(scroller));
 
         Turn("Only this?");

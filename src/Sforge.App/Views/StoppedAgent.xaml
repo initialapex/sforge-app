@@ -46,7 +46,8 @@
                         </ScrollViewer>
                     </md:FoldedMarkdown>
                     <!-- All of it, block by block as the background of a question. -->
-                    <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsVisibleChanged="OnPausedTextShown"
+                    <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                  Focusable="True" IsTabStop="True" IsVisibleChanged="OnPausedTextShown"
                                   Visibility="{Binding IsExpanded, Converter={StaticResource BooleanToVisibilityConverter}}"
                                   AutomationProperties.Name="{Binding Content.(AutomationProperties.Name), RelativeSource={RelativeSource Self}}">
                         <md:FoldedMarkdownBlocks Text="{Binding Text}" TextStyle="{StaticResource StoppedAgent.Text}"
