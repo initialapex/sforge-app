@@ -46,7 +46,8 @@ public partial class AppWindowViewModel(
     ModelMenuViewModel? modelMenu = null,
     ICheckRecorder? checkRecorder = null,
     ManualCheckDesk? checkDesk = null,
-    QuestionStatusViewModel? questionStatus = null) : ObservableObject
+    QuestionStatusViewModel? questionStatus = null,
+    TraySettingsFile? traySettings = null) : ObservableObject
 {
     // True from 結束 until 取消; the notice of the first hide, read once from the data folder.
     private bool _exiting;
@@ -67,6 +68,7 @@ public partial class AppWindowViewModel(
     public void OnWindowHidden()
     {
         _ = checkDesk?.LeaveAllAsync();
+        _ = traySettings?.Load();
         if (noteSettings is null || trayNotices is null)
         {
             return;
