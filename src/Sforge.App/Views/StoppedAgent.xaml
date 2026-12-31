@@ -26,23 +26,51 @@
         <Setter Property="Background" Value="{DynamicResource App.Brush.Surface}" />
     </Style>
 
+    <Style x:Key="StoppedAgent.Text" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="Foreground" Value="{DynamicResource App.Brush.Ink}" />
+    </Style>
+
     <!-- What it said last and a reply. No focus of its own: the developer may be reading elsewhere. -->
     <DataTemplate x:Key="PausedAgent" DataType="{x:Type vm:PausedAgentViewModel}">
         <StackPanel>
             <Border Style="{StaticResource StoppedAgent.Strip}" Visibility="{Binding Text, Converter={StaticResource PresenceToVisibilityConverter}}">
                 <StackPanel>
-                    <md:FoldedMarkdown x:Name="PausedText" Text="{Binding ShownText}" TailText="{Binding TailText}" IsTailCut="{Binding IsCut}" IsExpanded="{Binding IsExpanded}">
-                        <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
-                                      Focusable="{Binding IsExpanded}" IsTabStop="{Binding IsExpanded}"
+                    <md:FoldedMarkdown x:Name="PausedText" TailText="{Binding TailText}" IsTailCut="{Binding IsCut}"
+                                       Visibility="{Binding IsExpanded, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
+                        <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
                                       AutomationProperties.Name="{Binding Content.Text, RelativeSource={RelativeSource Self}}">
-                            <TextBlock FontSize="14" TextWrapping="Wrap" Foreground="{DynamicResource App.Brush.Ink}"
+                            <TextBlock Style="{StaticResource StoppedAgent.Text}"
                                        views:TitleFocus.Of="paused" AutomationProperties.AutomationId="DetailPausedText" />
                         </ScrollViewer>
                     </md:FoldedMarkdown>
-                    <Button Style="{StaticResource MaterialDesignFlatButton}" Height="24" Padding="6,0" Margin="-6,4,0,0" FontSize="12" HorizontalAlignment="Left"
+                    <!-- All of it, block by block as the background of a question. -->
+                    <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                  Focusable="True" IsTabStop="True" IsVisibleChanged="OnPausedTextShown"
+                                  Visibility="{Binding IsExpanded, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                  AutomationProperties.Name="{Binding Content.(AutomationProperties.Name), RelativeSource={RelativeSource Self}}">
+                        <md:FoldedMarkdownBlocks Text="{Binding Text}" TextStyle="{StaticResource StoppedAgent.Text}"
+                                                 views:TitleFocus.Of="paused" AutomationProperties.AutomationId="DetailPausedText" />
+                    </ScrollViewer>
+                    <Button Height="24" Padding="6,0" Margin="-6,4,0,0" FontSize="12" HorizontalAlignment="Left"
                             Content="{Binding ToggleText}" Command="{Binding ToggleCommand}"
-                            Visibility="{Binding IsCut, ElementName=PausedText, Converter={StaticResource BooleanToVisibilityConverter}}"
-                            AutomationProperties.AutomationId="DetailPausedToggle" />
+                            AutomationProperties.AutomationId="DetailPausedToggle">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource MaterialDesignFlatButton}">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsCut, ElementName=PausedText}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                    <!-- The folded text is not laid out now. -->
+                                    <DataTrigger Binding="{Binding IsExpanded}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
                 </StackPanel>
             </Border>
             <Border Style="{StaticResource StoppedAgent.Strip}" Background="Transparent" Padding="0">

@@ -23,6 +23,7 @@ public sealed class MarkdownBlocksTests
     [Theory]
     [InlineData("Intro:\n" + Table, "TextBlock,MarkdownTable")]
     [InlineData("Intro:\n\n" + Table + "\n\nEnd", "TextBlock,MarkdownTable,TextBlock")]
+    [InlineData(Table + "\nEnd", "MarkdownTable,TextBlock")]
     [InlineData("```\nx\n" + Table + "\n```", "TextBlock")]
     [InlineData("a | b\nc | d", "TextBlock")]
     [InlineData("One | two\n---\nThree", "TextBlock,TextBlock")]
@@ -32,6 +33,19 @@ public sealed class MarkdownBlocksTests
     [Fact]
     public void ACodeBlock_KeepsItsLines() => AppResources.Run(() =>
         Assert.Equal("x\n" + Table, MarkdownRenderer.PlainText(Assert.IsType<TextBlock>(Assert.Single(Render("```\nx\n" + Table + "\n```"))).Inlines)));
+
+    [Theory]
+    [InlineData("| a | b |\n|---|---|\n| `x\\|y` | 2 |", "a,b,x|y,2")]
+    [InlineData("| a | b |\n|---|---|\n| x\\|y | `c|d` |", "a,b,x|y,c|d")]
+    [InlineData("| a | b |\n|---|---|\n| 1 | 2 |\nEnd", "a,b,1,2,End")]
+    [InlineData("a | b\n|---|\n1 | 2", "a,b,1,2")]
+    [InlineData("| a | b |\n|---|---|\n| | 2 |", "a,b,,2")]
+    public void ATable_ShowsItsCells_AndThePipesInThem(string markdown, string cells) => AppResources.Run(() =>
+        Assert.Equal(cells, string.Join(',', Render(markdown).SelectMany(OneCardBench.Shown).OfType<TextBlock>().Select(t => MarkdownRenderer.PlainText(t.Inlines)))));
+
+    [Fact]
+    public void InlineCodeOutsideATable_KeepsItsBackslash() => AppResources.Run(() =>
+        Assert.Equal(@"x\|y", MarkdownRenderer.PlainText(Assert.IsType<TextBlock>(Assert.Single(Render(@"`x\|y`"))).Inlines)));
 
     [Fact]
     public void ManyLongColumns_StayInTheirPlace() => AppResources.Run(() =>

@@ -116,7 +116,7 @@ public sealed class PausedAgentTests
 
         _s.Reread(Req(goal: "Another goal"));
 
-        Assert.Equal(("The fir", true, Text), (page.Paused!.ReplyText, page.Paused.IsExpanded, page.Paused.ShownText));
+        Assert.Equal(("The fir", true, Text), (page.Paused!.ReplyText, page.Paused.IsExpanded, page.Paused.Text));
     }
 
     [Fact]

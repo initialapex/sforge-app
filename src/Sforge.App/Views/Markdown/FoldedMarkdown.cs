@@ -7,7 +7,7 @@ using System.Windows.Media;
 namespace Sforge.App.Views.Markdown;
 
 /// <summary>
-/// Shows a markdown text in the TextBlock of its ScrollViewer: folded, at most the last 3 lines as they are displayed at
+/// Shows the end of a markdown text in the TextBlock of its ScrollViewer: at most the last 3 lines as they are displayed at
 /// the width it has, behind "… " when something is left out (screens decision). Only the view knows where lines wrap.
 /// </summary>
 public sealed class FoldedMarkdown : Decorator
@@ -16,10 +16,8 @@ public sealed class FoldedMarkdown : Decorator
     private const int LongestWord = 40;
     private const string Ellipsis = "… ";
 
-    public static readonly DependencyProperty TextProperty = Input<string?>(nameof(Text), null);
     public static readonly DependencyProperty TailTextProperty = Input<string?>(nameof(TailText), null);
     public static readonly DependencyProperty IsTailCutProperty = Input(nameof(IsTailCut), false);
-    public static readonly DependencyProperty IsExpandedProperty = Input(nameof(IsExpanded), false);
 
     private static readonly DependencyPropertyKey IsCutPropertyKey = DependencyProperty.RegisterReadOnly(
         nameof(IsCut), typeof(bool), typeof(FoldedMarkdown), new PropertyMetadata(false));
@@ -29,17 +27,8 @@ public sealed class FoldedMarkdown : Decorator
     // Lays candidates out. The shown block cannot: its content must not change while it is measured.
     private readonly TextBlock _probe = new() { TextWrapping = TextWrapping.Wrap };
     private Fold? _fold;
-    private int _start;
-    private (string? Text, int Start, bool IsCut)? _shown;
 
-    /// <summary>What shows while the text is expanded.</summary>
-    public string? Text
-    {
-        get => (string?)GetValue(TextProperty);
-        set => SetValue(TextProperty, value);
-    }
-
-    /// <summary>The end of the text, of which the last displayed lines show while it is folded.</summary>
+    /// <summary>The end of the text, of which the last displayed lines show.</summary>
     public string? TailText
     {
         get => (string?)GetValue(TailTextProperty);
@@ -53,13 +42,7 @@ public sealed class FoldedMarkdown : Decorator
         set => SetValue(IsTailCutProperty, value);
     }
 
-    public bool IsExpanded
-    {
-        get => (bool)GetValue(IsExpandedProperty);
-        set => SetValue(IsExpandedProperty, value);
-    }
-
-    /// <summary>True when the folded text leaves something out at this width, also while it is expanded.</summary>
+    /// <summary>True when the folded text leaves something out at this width.</summary>
     public bool IsCut => (bool)GetValue(IsCutProperty);
 
     protected override Size MeasureOverride(Size constraint)
@@ -71,15 +54,9 @@ public sealed class FoldedMarkdown : Decorator
             if (_fold != fold)
             {
                 _fold = fold;
-                _start = StartOf(fold, block);
-                SetValue(IsCutPropertyKey, fold.IsTailCut || _start > 0);
-            }
-
-            var shown = IsExpanded ? (Text, 0, false) : (TailText, _start, IsCut);
-            if (_shown != shown)
-            {
-                _shown = shown;
-                Fill(block, shown.Item1, shown.Item2, shown.Item3);
+                var start = StartOf(fold, block);
+                SetValue(IsCutPropertyKey, fold.IsTailCut || start > 0);
+                Fill(block, fold.Text, start, IsCut);
             }
         }
 

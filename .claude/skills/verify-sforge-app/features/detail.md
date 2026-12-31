@@ -42,7 +42,8 @@ A click shows the conversation at its end. The tooltip of a working agent's row 
 It shows while the app's agent works or is idle.
 
 The stopped strip: the last text folded to its last 3 lines at this width behind "… " (`DetailPausedToggle` 顯示全部 / 只看最後幾行,
-only when something is left out; open it is at most 240 high and scrolls), and a reply box that never takes the focus by itself
+only when something is left out; open it is at most 240 high, scrolls, and has tables, bold headings and code blocks as the 背景 of a
+question; folded, a table row is a line "a · b" without the rule), and a reply box that never takes the focus by itself
 (`DetailPausedSend` or Ctrl+Enter; what could not be sent stays, with `DetailPausedError`). After a usage limit claude's own text is left out: the
 state sentence names the reset time.
 
@@ -535,6 +536,18 @@ forge skill), then inside I: `progress set 1.1`..`1.5 done`, `progress set 2 doi
 ### cli.abandon / abandon.preview / abandon.run / agent-sessions.end-workspace / detail.abandon-button / detail.abandon-dialog / detail.abandon-confirm  [auto]
 - Evidence: `dotnet test -c Release --filter "AC=<case id>"` (SforgeCliAbandonTests, WorkspaceAbandonerTests,
   AgentSessionsEndWorkspaceTests, WorkspaceAbandonDialogTests).
+
+### stopped-card.expanded-blocks / stopped-card.folded-table  [auto]
+- Evidence: `dotnet test -c Release --filter "AC=<case id>"` (StoppedCardTableTests).
+
+### stopped-card.live  [agent]
+- Preconditions: a fixture repository (`scripts/waiting-fixture.ps1 -Empty`) and, before the launch, `scripts/stopped-agent.ps1` with a
+  text that has a heading, a table, a code block and a table at its end. It needs no claude.
+- Steps:
+  1. Open the workspace -> `DetailPausedText` has the last 3 lines, without `|` and without the rule.
+  2. `DetailPausedToggle` -> tables with borders, bold headings, code on its background; nothing cut off, and it scrolls.
+  3. `DetailPausedToggle` again -> the same 3 lines; open once more -> it starts at the top; Shift+Tab from the toggle stops at the text, and PageDown scrolls it.
+- Evidence: UI trees, screenshots.
 
 ### detail.abandon-live  [agent]
 - Preconditions: a fixture repository (workspaces.md) with workspace A that has one commit and one uncommitted file,

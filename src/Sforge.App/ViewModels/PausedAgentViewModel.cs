@@ -29,18 +29,17 @@ public sealed partial class PausedAgentViewModel : ObservableObject
 
     public string ReplyHint { get; }
 
-    /// <summary>All of the last text; null when there is none to show.</summary>
+    /// <summary>All of the last text, what shows while it is expanded; null when there is none to show.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShownText), nameof(IsCut))]
+    [NotifyPropertyChangedFor(nameof(IsCut))]
     private string? _text;
 
-    /// <summary>The end of the text, at most 3 lines; what shows while it is folded.</summary>
+    /// <summary>The end of the text, at most 3 lines; what shows while it is folded, less what is more than 3 lines at the width of the view.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShownText))]
     private string? _tailText;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShownText), nameof(ToggleText))]
+    [NotifyPropertyChangedFor(nameof(ToggleText))]
     private bool _isExpanded;
 
     [ObservableProperty]
@@ -55,9 +54,6 @@ public sealed partial class PausedAgentViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SendLabel))]
     private bool _isConfirming;
-
-    /// <summary>What DetailPausedText shows now; folded, the view leaves out what is more than 3 lines at its width.</summary>
-    public string? ShownText => IsExpanded ? Text : TailText;
 
     /// <summary>True when <see cref="TailText"/> leaves something out; the view may have to leave out more.</summary>
     public bool IsCut => Text is { } text && AgentPauseTexts.IsCut(text);

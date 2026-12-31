@@ -72,9 +72,11 @@ public sealed class PausedBannerViewTests
         page.Paused!.ToggleCommand.Execute(null);
         DetailLayout.Place(view, DetailLayout.Default, 1400);
 
-        Assert.StartsWith("Line 1.", text.Text, StringComparison.Ordinal);
-        var scroller = (ScrollViewer)System.Windows.Media.VisualTreeHelper.GetParent(System.Windows.Media.VisualTreeHelper.GetParent(System.Windows.Media.VisualTreeHelper.GetParent(text)));
-        Assert.Equal((240, true), (scroller.ActualHeight, scroller.Focusable));
+        var whole = DetailLayout.Element(view, "DetailPausedText");
+        Assert.StartsWith("Line 1.", OneCardBench.TextOf(whole), StringComparison.Ordinal);
+        var scroller = DetailLayout.Descendants(view).OfType<ScrollViewer>().Single(s => ReferenceEquals(s.Content, whole));
+        Assert.Equal((240, true, true), (scroller.ActualHeight, scroller.Focusable, scroller.IsTabStop));
+        Assert.Equal(OneCardBench.TextOf(whole), System.Windows.Automation.AutomationProperties.GetName(scroller));
 
         Turn("Only this?");
         DetailLayout.Place(view, DetailLayout.Default, 1401);
@@ -107,12 +109,14 @@ public sealed class PausedBannerViewTests
 
         page.Paused!.ToggleCommand.Execute(null);
         DetailLayout.Place(view, DetailLayout.Default, 1401);
-        Assert.StartsWith(start, text.Text, StringComparison.Ordinal);
-        Assert.EndsWith(end, text.Text, StringComparison.Ordinal);
+        var whole = OneCardBench.TextOf(DetailLayout.Element(view, "DetailPausedText"));
+        Assert.StartsWith(start, whole, StringComparison.Ordinal);
+        Assert.EndsWith(end, whole, StringComparison.Ordinal);
         Assert.NotNull(DetailLayout.Find(view, "DetailPausedToggle"));
 
         page.Paused.ToggleCommand.Execute(null);
         DetailLayout.Place(view, DetailLayout.Default, 1400);
+        Assert.Same(text, DetailLayout.Element(view, "DetailPausedText"));
         Assert.Equal(3, LinesOf(text));
     });
 
