@@ -316,6 +316,9 @@ public partial class App : Application
         // One model setting for the app: the title bar's menu changes what the next agent of AgentSessions starts with.
         services.AddSingleton(new AgentModelSetting(settings, options.ClaudeArguments));
         services.AddSingleton<ModelMenuViewModel>();
+
+        // The version on the title bar: the one that the start compares with an app that already runs.
+        services.AddSingleton(sp => ActivatorUtilities.CreateInstance<VersionViewModel>(sp, AppVersion.Of(typeof(App).Assembly)));
         services.AddSingleton(_ => new AppRelauncher());
         services.AddSingleton<IAppRelauncher>(sp => sp.GetRequiredService<AppRelauncher>());
         services.AddSingleton<IWindowsThemeSource, WindowsThemeSource>();

@@ -46,7 +46,8 @@ public partial class AppWindowViewModel(
     ModelMenuViewModel? modelMenu = null,
     ICheckRecorder? checkRecorder = null,
     ManualCheckDesk? checkDesk = null,
-    QuestionStatusViewModel? questionStatus = null) : ObservableObject
+    QuestionStatusViewModel? questionStatus = null,
+    VersionViewModel? version = null) : ObservableObject
 {
     // True from 結束 until 取消; the notice of the first hide, read once from the data folder.
     private bool _exiting;
@@ -106,6 +107,9 @@ public partial class AppWindowViewModel(
 
     /// <summary>The model button's menu on the title bar (in the app only, where agents start); null when not given.</summary>
     public ModelMenuViewModel? ModelMenu { get; } = modelMenu;
+
+    /// <summary>The version of this app on the title bar (every screen); null when not given.</summary>
+    public VersionViewModel? Version { get; } = version;
 
     /// <summary>What happened to an answer, for a screen reader; one voice for all screens, so it is in the window.</summary>
     public QuestionStatusViewModel? QuestionStatus { get; } = questionStatus;
