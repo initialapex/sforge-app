@@ -16,6 +16,7 @@ internal enum BlockRole
     Architect,
     NormalUser,
     ProUser,
+    TestLead,
 }
 
 /// <summary>What the lead of a new task builds its house of (building-scene decision); all of it is frozen.</summary>
@@ -59,6 +60,7 @@ internal sealed class BlockParts
             BlockRole.Architect => ("#b97f56", "#3d8fc4", "#5a4a3c", "#b4b9bf"),
             BlockRole.NormalUser => ("#e3b08a", "#a39e95", "#3f6a9a", "#a8743a"),
             BlockRole.ProUser => ("#8f5e3f", "#86b02c", "#33383f", "#1c1614"),
+            BlockRole.TestLead => ("#dca27a", "#f1ebdd", "#4d5a6e", "#d9b25a"),
             _ => ("#e8b88e", "#c09a35", "#4b4433", "#6b3d20"),
         };
 
@@ -72,6 +74,13 @@ internal sealed class BlockParts
                 Spot(p, .6, 2.6, -1.4, 9, 2.4, White);
                 Spot(p, .6, 2.6, 1.4, 9, 2.4, White);
                 Spot(p, 5, 2.4, 0, 14, 2.4, shirt, .8);
+            }
+            else if (role == BlockRole.TestLead)
+            {
+                // A vest over the shirt, and a tie.
+                Box(p, 8.4, 8.6, 5, 0, 8.95, 0, "#3f4753");
+                Spot(p, 2.6, 4.4, 0, 9, 2.5, shirt);
+                Spot(p, 1, 3.6, 0, 9, 2.56, "#c8452f");
             }
         });
         Leg = Part(p =>
@@ -115,6 +124,13 @@ internal sealed class BlockParts
                 case BlockRole.ProUser:
                     // A mouse.
                     Box(p, 2.6, 2.6, 1.6, 0, 7.8, 1, "#dfe6ec");
+                    break;
+                case BlockRole.TestLead:
+                    // A card with an acceptance case.
+                    Box(p, 4, 5.4, .5, 0, 7, 2, White);
+                    Spot(p, 4, 1.2, 0, 11.2, 2.25, "#4d5a6e");
+                    Spot(p, 2.6, .5, 0, 10, 2.25, "#8c949c");
+                    Spot(p, 2.6, .5, 0, 8.9, 2.25, "#8c949c");
                     break;
                 default:
                     Box(p, .9, 7, .9, 0, 7, 2, "#e0b050");
@@ -191,6 +207,12 @@ internal sealed class BlockParts
                     }
 
                     break;
+                case BlockRole.TestLead:
+                    // A high bun with a hairpin, far enough back to show over a bowed head.
+                    Box(p, 10.5, 1.6, 10.5, 0, -9.7, 0, hair);
+                    Box(p, 5.4, 3.6, 5, 0, -13.2, -2.8, hair);
+                    Box(p, 9.6, .9, .9, 0, -11.9, -2.8, "#c8452f");
+                    break;
                 default:
                     Box(p, 10.5, 1.6, 10.5, 0, -9.7, 0, hair);
                     break;
@@ -251,6 +273,19 @@ internal sealed class BlockParts
                 Box(p, 8, .5, 5, .6, 15.1, 10.5, "#aeb6bf");
                 Box(p, 8, 4.8, .7, .6, 10.6, 13.2, "#aeb6bf");
                 Spot(p, 1.6, 1.6, .6, 12.1, 13.55, "#86b02c");
+            }),
+            BlockRole.TestLead => Part(p =>
+            {
+                // The orange box takes what is verified again, the blue one what is carried; the cards between them wait.
+                Box(p, 17, 1.2, 8, -4.6, 18, 12, "#a9794a");
+                Box(p, 14.6, 5.4, 6, -4.6, 19.2, 12, "#80592f");
+                Box(p, 5, 2.4, .7, -10.3, 15.6, 14.4, "#e2703a");
+                Box(p, 5, 3.6, .7, -10.3, 14.4, 8.6, "#e2703a");
+                Box(p, 4, 3.4, .5, -10.3, 14.2, 13, White);
+                Box(p, 3.6, 1.2, 4.6, -4.6, 16.8, 12, "#dfe6ec");
+                Box(p, 5, 2.4, .7, 1.1, 15.6, 14.4, "#3f86c6");
+                Box(p, 5, 3.6, .7, 1.1, 14.4, 8.6, "#3f86c6");
+                Box(p, 4.2, 3.4, 2.6, 1.1, 14.6, 12.6, White);
             }),
             _ => Part(p =>
             {
