@@ -39,15 +39,17 @@ internal static class AgentPauseTexts
     {
         List<FencedLine> tail = [.. CodeFences.Scan(TextLines(text)).TakeLast(TailLines)];
         List<string> lines = [.. tail.Select(l => l.Text)];
-        if (tail is [{ Part: CodePart.Code or CodePart.Close, Mark: { } mark }, ..])
+
+        // A block without what is above it: not one whose list item or quote starts on the line of its fence.
+        if (tail is [{ Mark: { } mark } first, ..] && (first.Part != CodePart.Open || first.Text.TrimStart().StartsWith(mark, StringComparison.Ordinal)))
         {
-            // The indented end of a block in a list would not close the repeated fence.
+            // An indented fence belongs to a list item that is cut off; the repeated one needs its end at the start of the line.
             if (tail.FindIndex(l => l.Part == CodePart.Close) is >= 0 and var end)
             {
                 lines[end] = mark;
             }
 
-            lines.Insert(0, mark);
+            lines = [mark, .. first.Part == CodePart.Open ? lines.Skip(1) : lines];
         }
 
         return string.Join('\n', lines);

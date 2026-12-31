@@ -77,4 +77,9 @@ public sealed class SummaryMarksTests
     [InlineData("10. Run:\n    ```\n    one\n    **two**\n    ```\n**Then** go.", "…     **two**\n\nThen go.")]
     [Trait("AC", "summary-marks.folded-code")]
     public void TheCodeOfACutBlock_StaysAsWritten(string text, string folded) => AppResources.Run(() => Assert.Equal(folded, Folded(text).Text));
+
+    [Theory]
+    [InlineData("10. Run:\n    ```\n    **one**\n    ```", "…     **one**")]
+    [InlineData("Run:\n- ```\n  **one**\n  ```", "… • **one**")]
+    public void ABlockThatIsAllThere_ShowsItsCodeWithoutTheFence(string text, string folded) => AppResources.Run(() => Assert.Equal(folded, Folded(text).Text));
 }
