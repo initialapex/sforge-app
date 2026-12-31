@@ -210,6 +210,8 @@ data folder under `.sforge/scratch/` is ignored by git.
 - [scripts/window.ps1](scripts/window.ps1): bring your instance to the front, check it, capture it (Evidence).
 - [scripts/waiting-fixture.ps1](scripts/waiting-fixture.ps1): a throwaway repository with one workspace of each kind that
   waits (features/waiting.md); run it twice for a group (features/groups.md).
+- [scripts/stopped-agent.ps1](scripts/stopped-agent.ps1): writes a conversation whose agent stopped with a given text, without
+  claude; run it before the launch (features/detail.md, stopped-card.live).
 - [scripts/window-frame.ps1](scripts/window-frame.ps1): what `sforge ui` cannot read about the window frame:
   `hit` (the WM_NCHITTEST answer at an element's center, an edge, or the empty bar: 1 client, 2 caption, 9
   maximize button, 10 left, 12 top, 17 bottom-right), `state` (Normal/Maximized/Minimized with the window rect,
