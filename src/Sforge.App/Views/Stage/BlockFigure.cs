@@ -24,6 +24,9 @@ internal sealed class BlockFigure
 {
     public const double Block = 3;
 
+    /// <summary>How many seconds one that speaks nods and waves.</summary>
+    public const double SpeakTime = 1.68;
+
     // The turns of the working parts, in degrees over one round.
     internal static readonly (double At, double Value)[] Hammer = [(0, 58), (.5, 140), (.68, 56), (.78, 70), (1, 58)];
     private static readonly (double At, double Value)[] DrawX = [(0, 62), (.25, 56), (.5, 68), (.75, 60), (1, 62)];
@@ -37,6 +40,27 @@ internal sealed class BlockFigure
 
     // How far the stage is seen from above, in degrees.
     private const double Above = -14;
+
+    // art-design looks at its color cards, then holds them against the picture and tilts its head.
+    private static readonly (double At, double Value)[] CardX = [(0, 84), (.28, 84), (.42, 76), (.88, 76), (1, 84)];
+    private static readonly (double At, double Value)[] CardZ = [(0, 10), (.28, 10), (.42, 46), (.56, 38), (.7, 52), (.88, 46), (1, 10)];
+    private static readonly (double At, double Value)[] LookY = [(0, -14), (.28, -14), (.42, -36), (.88, -36), (1, -14)];
+    private static readonly (double At, double Value)[] Tilt = [(0, 0), (.42, 0), (.54, 13), (.66, 13), (.78, -11), (.88, -11), (1, 0)];
+
+    // The architect measures its model storey by storey.
+    private static readonly (double At, double Value)[] Rule = [(0, 38), (.2, 38), (.28, 58), (.48, 58), (.56, 80), (.82, 80), (1, 38)];
+    private static readonly (double At, double Value)[] RuleHead = [(0, -18), (.2, -18), (.28, -10), (.48, -10), (.56, 0), (.82, 0), (1, -18)];
+
+    // normal-user taps its phone twice, then looks up and wonders.
+    private static readonly (double At, double Value)[] TapX = [(0, 34), (.12, 60), (.22, 38), (.34, 60), (.46, 34), (1, 34)];
+    private static readonly (double At, double Value)[] TapZ = [(0, 22), (.12, 36), (.22, 24), (.34, 36), (.46, 22), (1, 22)];
+    private static readonly (double At, double Value)[] Read = [(0, -20), (.5, -20), (.62, 5), (.88, 5), (1, -20)];
+    private static readonly (double At, double Value)[] Wonder = [(0, 0), (.5, 0), (.66, 15), (.86, 15), (1, 0)];
+
+    // pro-user moves its mouse there and back with a click at each end, and looks from one side of the screen to the other.
+    private static readonly (double At, double Value)[] Click = [(0, 54), (.06, 47), (.14, 54), (.38, 54), (.45, 47), (.53, 54), (1, 54)];
+    private static readonly (double At, double Value)[] MouseZ = [(0, 14), (.14, 14), (.32, -14), (.62, -14), (.8, 14), (1, 14)];
+    private static readonly (double At, double Value)[] Screens = [(0, -12), (.4, -12), (.48, 14), (.86, 14), (.94, -12), (1, -12)];
 
     // How long the lines of the terminal are, twice a second.
     private static readonly double[][] Lines = [[.2, .7, .45, .8], [.75, .4, .8, .25], [.45, .8, .15, .6]];
@@ -84,6 +108,10 @@ internal sealed class BlockFigure
         "implementer" => BlockRole.Implementer,
         "verifier" => BlockRole.Verifier,
         "ui-ux" => BlockRole.Designer,
+        "art-design" => BlockRole.ArtDesign,
+        "software-architect-designer" => BlockRole.Architect,
+        "normal-user" => BlockRole.NormalUser,
+        "pro-user" => BlockRole.ProUser,
         _ => BlockRole.Explorer,
     };
 
@@ -126,17 +154,22 @@ internal sealed class BlockFigure
             _legRight.Turn(80);
         }
 
+        var (workX, workZ) = look == FigureLook.Work ? LeftAtWork(time) : default;
+        _armLeft.Turn(workX, 0, workZ);
         PoseWork(look, time);
         if (acts.Say is { } say)
         {
-            if (say < 1.68)
+            if (say < SpeakTime)
             {
                 var nod = Between(0, 1, say % .42 / .42);
-                _head.Turn(-9 * nod, 6 * nod);
-                var wave = Between(0, 1, say % .84 / .84);
-                _armLeft.Turn(58 * wave, 0, 12 * wave);
-            }
 
+                // Away from what it does and back to it, each in the time of one nod.
+                var speaks = Smooth(Math.Min(1, Math.Min(say, SpeakTime - say) / .42));
+                var (x, y, z) = _head.Angles;
+                _head.Turn(x + (((-9 * nod) - x) * speaks), y + (((6 * nod) - y) * speaks), z * (1 - speaks));
+                var wave = Between(0, 1, say % .84 / .84);
+                _armLeft.Turn(workX + ((58 - workX) * wave), 0, workZ + ((12 - workZ) * wave));
+            }
         }
 
         Speak(acts.Say);
@@ -154,6 +187,14 @@ internal sealed class BlockFigure
             _armRight.Turn(165);
         }
     }
+
+    // Only two roles work with the left arm too; it hangs down for the others.
+    private (double X, double Z) LeftAtWork(double time) => _parts.Role switch
+    {
+        BlockRole.NormalUser => (Ease(TapX, time % 3.6 / 3.6), Ease(TapZ, time % 3.6 / 3.6)),
+        BlockRole.ProUser => (Between(46, 62, time % .4 / .4), 14),
+        _ => default,
+    };
 
     // The lead builds, or finishes the house and goes to its desk.
     private void PoseBuilder(FigureLook look, BuilderPose lead, HouseState? house, double? say, double turn)
@@ -201,6 +242,22 @@ internal sealed class BlockFigure
             case FigureLook.Work when _parts.Role == BlockRole.Explorer:
                 _armRight.Turn(78, 0, Between(22, -22, time % 4 / 4));
                 _head.Turn(0, Between(-34, 34, time % 4 / 4));
+                break;
+            case FigureLook.Work when _parts.Role == BlockRole.ArtDesign:
+                _armRight.Turn(Ease(CardX, time % 4 / 4), 0, Ease(CardZ, time % 4 / 4));
+                _head.Turn(-4, Ease(LookY, time % 4 / 4), Ease(Tilt, time % 4 / 4));
+                break;
+            case FigureLook.Work when _parts.Role == BlockRole.Architect:
+                _armRight.Turn(Ease(Rule, time % 3.6 / 3.6));
+                _head.Turn(Ease(RuleHead, time % 3.6 / 3.6), -16);
+                break;
+            case FigureLook.Work when _parts.Role == BlockRole.NormalUser:
+                _armRight.Turn(58, 0, -26);
+                _head.Turn(Ease(Read, time % 3.6 / 3.6), 0, Ease(Wonder, time % 3.6 / 3.6));
+                break;
+            case FigureLook.Work when _parts.Role == BlockRole.ProUser:
+                _armRight.Turn(Ease(Click, time % 1.6 / 1.6), 0, Ease(MouseZ, time % 1.6 / 1.6));
+                _head.Turn(-9, Ease(Screens, time % 2.4 / 2.4));
                 break;
             case FigureLook.Work:
                 if (_parts.Role == BlockRole.Implementer)
@@ -386,6 +443,8 @@ internal sealed class BlockFigure
         private readonly AxisAngleRotation3D _x = new(new Vector3D(1, 0, 0), 0);
         private readonly AxisAngleRotation3D _y = new(new Vector3D(0, 1, 0), 0);
         private readonly AxisAngleRotation3D _z = new(new Vector3D(0, 0, 1), 0);
+
+        public (double X, double Y, double Z) Angles => (_x.Angle, _y.Angle, _z.Angle);
 
         public void Turn(double x, double y = 0, double z = 0) => (_x.Angle, _y.Angle, _z.Angle) = (x, y, z);
 
