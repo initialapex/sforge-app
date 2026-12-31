@@ -6,8 +6,9 @@ using H.NotifyIcon;
 using H.NotifyIcon.Core;
 using Sforge.App.Services;
 using Sforge.App.ViewModels;
+using Sforge.App.Views.QuickNotes;
 
-namespace Sforge.App.Views.QuickNotes;
+namespace Sforge.App.Views.Tray;
 
 /// <summary>The tray icon with its menu and the count of what waits; its Windows notices are the app's <see cref="ITrayNotices"/>.</summary>
 public partial class TrayIcon : TaskbarIcon, ITrayNotices

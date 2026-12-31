@@ -32,6 +32,7 @@ using Sforge.App.ViewModels;
 using Sforge.App.Views;
 using Sforge.App.Views.Markdown;
 using Sforge.App.Views.QuickNotes;
+using Sforge.App.Views.Tray;
 using Sforge.App.Views.Web;
 
 namespace Sforge.App;

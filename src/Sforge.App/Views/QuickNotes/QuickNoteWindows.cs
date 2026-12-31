@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Windows;
 using Sforge.App.Core.Notes;
 using Sforge.App.ViewModels;
+using Sforge.App.Views.Tray;
 
 namespace Sforge.App.Views.QuickNotes;
 
