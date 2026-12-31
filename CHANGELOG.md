@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.10.0 (2027-01-01)
+
+### Features
+
+- give the test lead its own figure (#98)
+
+### Fixes
+
+- show tables and headings in the stopped agent's card (#96)
+- show no markdown marks in summaries and the folded stopped card (#97)
+
 ## v0.9.0 (2026-12-31)
 
 ### Features
