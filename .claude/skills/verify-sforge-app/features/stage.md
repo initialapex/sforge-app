@@ -40,7 +40,7 @@ it go; the all-passed one has no button and goes when the next agent starts. Not
 
 ### Before the workspace is there
 
-A new task (`NewTaskStart`, a start from an issue, an agent's open_task) whose workspace is not there yet says instead:
+A new task (`NewTaskStart`, an agent's open_task) whose workspace is not there yet says instead:
 
 | State | Sentence |
 |---|---|
@@ -370,7 +370,7 @@ Texts that do not know the platform say PR/MR: `dotnet test -c Release --filter 
 - Preconditions: 對話 shows; a quiet figure.
 - Steps:
   1. Click it -> the whole panel is over the web page.
-  2. Open it again and move the window; again and `DetailShowContent`; again and `NavIssues` -> it is closed each time.
+  2. Open it again and move the window; again and `DetailShowContent`; again and `NavChat` -> it is closed each time.
 - Evidence: screen shots, UI trees.
 
 ### chat.stop-turn  [auto]

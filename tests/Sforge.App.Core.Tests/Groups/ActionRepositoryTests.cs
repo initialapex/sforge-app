@@ -87,9 +87,9 @@ public sealed class ActionRepositoryTests
     }
 
     [Fact]
-    public async Task AnIssuesTask_StartsInTheRepositoryAndWithTheExeItWasAskedFor()
+    public async Task ANewTask_StartsInTheRepositoryAndWithTheExeItWasAskedFor()
     {
-        var session = await _sessions.StartIssueTaskAsync(A, 7, "Fix it");
+        var session = await _sessions.StartNewTaskAsync(A, "Fix it");
 
         Assert.Equal((A, session), (Assert.Single(_hub.State.Sessions).Repository, _hub.State.Sessions[0].SessionId));
         Assert.Equal((A, ExeA), (_launcher.Created[0].Spec.WorkingDirectory, _launcher.Created[0].Spec.SforgeExe));

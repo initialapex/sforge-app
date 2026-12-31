@@ -5,7 +5,7 @@ description: Drive the real sforge-app WPF desktop app (sforge-app.exe) to prove
 
 # Verify sforge-app
 
-sforge-app is a WPF window: a navigation rail (New task, Workspaces, Issues, Chat, Notes) and the page of the selected
+sforge-app is a WPF window: a navigation rail (New task, Workspaces, Chat) and the page of the selected
 item. The conversations, beside the workspace list and on the Chat page, are WebView2 pages that talk to C# through
 `bridge.js`. Drive it only with `sforge ui` and AutomationIds, never with coordinates.
 
@@ -87,7 +87,7 @@ It must report the process as running and responding with the main window: "sfor
 environment check, "<repository folder name> - sforge" in the app ([features/titlebar.md](features/titlebar.md)). A window
 "sforge-app" is the start-up error dialog: see "Launches that must fail". Anything else: close it and launch
 again; do not drive an instance this run did not start. After the main window was hidden to the tray, doctor
-sees only the quick-note windows (`FloatingNoteWindow`): the process still runs.
+finds no main window: the process still runs.
 
 ## Drive
 
@@ -95,10 +95,9 @@ sees only the quick-note windows (`FloatingNoteWindow`): the process still runs.
 |---|---|
 | `TitleBarAppName`, `TopBarRepoButton`, `TopBarLanguage`, `TopBarEnvironment`, `TitleBarMinimize`, `TitleBarMaximize`, `TitleBarClose` | The title bar: see [features/titlebar.md](features/titlebar.md) (the repository menu, window state, hit areas) |
 | `Navigation` | The navigation rail (tab control) |
-| `NewTaskButton`, `NavWorkspaces`, `NavIssues`, `NavChat`, `NavNotes` | Navigation items; `click` selects the page. What waits is counted in `NavWorkspacesCount` and `NavChatCount`: [features/waiting.md](features/waiting.md) |
+| `NewTaskButton`, `NavWorkspaces`, `NavChat` | Navigation items; `click` selects the page. What waits is counted in `NavWorkspacesCount` and `NavChatCount`: [features/waiting.md](features/waiting.md) |
 | `HomePage`, `NewTaskBox`, `NewTaskStart`, ... | The start page: see [features/home.md](features/home.md) |
-| `FloatingNoteButton`, `NoteBoxText`, `Notes...`, `Note...-<id>` | Quick notes: see [features/quick-notes.md](features/quick-notes.md); keys with [scripts/send-keys.ps1](scripts/send-keys.ps1) |
-| `HomePageTitle`, `WorkspacesPageTitle`, `IssuesPageTitle`, `NotesPageTitle` | Title text of each page; the Chat page has none, its list is `ChatListPane` |
+| `HomePageTitle`, `WorkspacesPageTitle` | Title text of each page; the Chat page has none, its list is `ChatListPane` |
 | `WorkspacesCount`, `WorkspaceGroup-<key>`, `WorkspaceRow-<id>`, ... | The workspace list: see [features/workspaces.md](features/workspaces.md), which also says how to make a fixture repository |
 | `WorkspaceOpen-<id>`, `DetailTitle`, `DetailTab-<tab>`, ... | The workspace's content beside the list: see [features/detail.md](features/detail.md) |
 | `status-text`, `status-go`, `status-stage`, `agent-<id>`, ... | The state, the phases and the agents over the content and the conversation: see [features/stage.md](features/stage.md) |
@@ -234,7 +233,7 @@ data folder under `.sforge/scratch/` is ignored by git.
   that the app starts, per minute (features/workspaces.md).
 - [scripts/click-notice.ps1](scripts/click-notice.ps1) `-Text <part>`: clicks a Windows notice (features/notices.md).
 - [scripts/tray-menu.ps1](scripts/tray-menu.ps1) `-ProcessId <pid> -Item <id>`: presses an item of the tray menu of that
-  process ([features/quick-notes.md](features/quick-notes.md)). It moves the real mouse.
+  process ([features/tray.md](features/tray.md)). It moves the real mouse.
 - [scripts/read-tooltip.ps1](scripts/read-tooltip.ps1) `-ProcessId <pid> -Id <AutomationId>`: hovers the element with the
   real mouse and prints its tooltip.
 - A folder that must not be a git repository (for example for `envcheck.not-a-repo`) has to be outside this

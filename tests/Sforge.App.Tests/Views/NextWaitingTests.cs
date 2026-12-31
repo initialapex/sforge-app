@@ -117,7 +117,6 @@ public sealed class NextWaitingTests
     [Theory]
     [Trait("AC", "next-waiting.lists")]
     [InlineData("NavChat")]
-    [InlineData("NavIssues")]
     public void F8_OpensWhatWaits_FromTheOtherPages(string page) => PagesBench.Run(TwoOfThree, b =>
     {
         b.H.Shell.Show(page);

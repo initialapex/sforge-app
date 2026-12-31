@@ -90,8 +90,8 @@ button, 10 left, 12 top, 17 bottom-right.
 
 ### titlebar.close  [agent]
 - Steps: click `TitleBarClose` -> the main window hides to the tray and the process keeps running (tray.close-hides,
-  quick-notes.md); the first time, a tray notice says so. The app ends only from the tray menu's 結束.
-- Evidence: `sforge ui doctor` (only the quick-note windows left), `Get-Process -Id <pid>`, `<data-dir>\quick-notes.json`
+  [tray.md](tray.md)); the first time, a tray notice says so. The app ends only from the tray menu's 結束.
+- Evidence: `sforge ui doctor` (no main window), `Get-Process -Id <pid>`, `<data-dir>\quick-notes.json`
   with `stillRunningShown: true`.
 
 ### titlebar.logo  [agent]

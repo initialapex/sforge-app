@@ -22,10 +22,10 @@ public sealed class RetryResendTests
 
     [Fact]
     [Trait("AC", "workspaces.pending-retry-resend")]
-    public async Task RetryOfAnIssueTaskThatNeverAnswered_SendsTheFirstMessageAgain_Once()
+    public async Task RetryOfATaskThatNeverAnswered_SendsTheFirstMessageAgain_Once()
     {
-        var message = NewTaskPrompt.ComposeForIssue(12, "Crash on reconnect");
-        var id = (await _f.Conversations.StartIssueTaskAsync(12, "Crash on reconnect")).GetValueOrDefault();
+        var message = NewTaskPrompt.Compose("Crash on reconnect");
+        var id = (await _f.Conversations.StartNewTaskAsync("Crash on reconnect")).GetValueOrDefault();
         await EndWithoutAnswerAsync();
 
         await _f.Sessions.RestartAsync(id).WaitAsync(Limit);
@@ -53,7 +53,7 @@ public sealed class RetryResendTests
     [Trait("AC", "workspaces.pending-retry-resend")]
     public async Task RetryOfATaskWhoseClaudeAnswered_SendsNothing()
     {
-        var id = (await _f.Conversations.StartIssueTaskAsync(12, "Crash on reconnect")).GetValueOrDefault();
+        var id = (await _f.Conversations.StartNewTaskAsync("Crash on reconnect")).GetValueOrDefault();
         await _f.AnswerAndEndAsync().WaitAsync(Limit);
 
         await _f.Sessions.RestartAsync(id).WaitAsync(Limit);

@@ -116,7 +116,7 @@ overlap and queue one more; there is no periodic re-read. Every read also reads 
 
 ## Entry points
 - `NavWorkspaces` in the rail; F8 and a notice, which open what waits ([waiting.md](waiting.md), [notices.md](notices.md)); a start from
-  the start page or an issue, which shows the new task's conversation.
+  the start page, which shows the new task's conversation.
 - Changes made by `sforge` in a terminal (start, state, phase, abandon, close) show without a click.
 
 ## AutomationIds

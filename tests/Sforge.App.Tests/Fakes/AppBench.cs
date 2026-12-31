@@ -19,7 +19,6 @@ using Sforge.App.Core.Checks;
 using Sforge.App.Core.Cli;
 using Sforge.App.Core.Groups;
 using Sforge.App.Core.Hub;
-using Sforge.App.Core.Issues;
 using Sforge.App.Core.Localization;
 using Sforge.App.Core.Mentions;
 using Sforge.App.Core.Permissions;
@@ -123,8 +122,6 @@ public sealed class AppBench : IDisposable
     public FakeTimeProvider Time { get; } = new(Now);
 
     public FakeFileSystem Files { get; } = new();
-
-    public FakeGroupIssues Issues { get; } = new();
 
     public RepositoryArchives Archives { get; } = new();
 
@@ -770,8 +767,6 @@ public sealed class AppBench : IDisposable
         Put<IMergeSource>(new FakeMergeSource());
         Put<IReferenceCopies>(new NoReferenceCopies());
         Put<Func<string, IRepositoryFeed>>(_ => new SilentFeed());
-        Put<IGroupIssues>(Issues);
-        Put<IIssueSource>(new CurrentIssues(Issues));
         Put<IArchiveReader>(Archives);
         Put<IWorkspaceCloser>(Closer);
         Put<IWorkspaceAbandoner>(new FakeWorkspaceAbandoner());
@@ -831,23 +826,6 @@ public sealed class AppBench : IDisposable
         }
 
         public Task RefreshAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
-    }
-
-    // The current repository's issues are those that the group has of it, whichever way the page reads them.
-    private sealed class CurrentIssues(FakeGroupIssues issues) : IIssueSource
-    {
-        private string _repository = string.Empty;
-
-        public void Use(string repository, string exePath) => _repository = repository;
-
-        public Task<CliResult<IssueList>> ListAsync(bool assignedToMe, CancellationToken cancellationToken = default) =>
-            issues.ListAsync(_repository, assignedToMe, cancellationToken);
-
-        public Task<CliResult<IssueDetail>> ShowAsync(int number, CancellationToken cancellationToken = default) =>
-            issues.ShowAsync(_repository, number, cancellationToken);
-
-        public Task<CliResult<CreatedIssue>> CreateAsync(string title, string? body, CancellationToken cancellationToken = default) =>
-            issues.CreateAsync(_repository, title, body, cancellationToken);
     }
 
     private sealed class Permissions(List<string> answered) : IPermissionEvents

@@ -1,12 +1,11 @@
 using Microsoft.Extensions.Time.Testing;
-using Sforge.App.Core.Cli;
 using Sforge.App.Core.Groups;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Tests.Fakes;
 
 namespace Sforge.App.Core.Tests.Groups;
 
-/// <summary>What the open group does at its edges: a copy that takes long, an edit that removes the current repository, no CLI.</summary>
+/// <summary>What the open group does at its edges: a copy that takes long, an edit that removes the current repository.</summary>
 public sealed class GroupLimitsTests : IDisposable
 {
     private const string A = @"C:\work\a";
@@ -60,21 +59,6 @@ public sealed class GroupLimitsTests : IDisposable
 
         Assert.Null(_open.Current);
         Assert.Empty(_hub.State.Others);
-    }
-
-    [Fact]
-    public async Task Issues_AreThoseOfTheRepository_AndWithoutTheCli_TheReasonIsSaid()
-    {
-        var runner = new FakeProcessRunner().On(
-            r => r.WorkingDirectory == B && r.Arguments.SequenceEqual(["issue", "list", "--json"]),
-            FakeProcessRunner.Exited(0, """{"exitCode":0,"message":"","data":{"platform":"github","issues":[{"number":7,"title":"T","url":"u"}]}}"""));
-
-        var found = await new GroupIssues(@"C:\t\sforge.exe", new SforgeExeLocator(runner, _ => true), runner).ListAsync(B);
-        Assert.Equal(7, Assert.Single(found.Value!.Issues).Number);
-
-        var none = await new GroupIssues(null, new SforgeExeLocator(runner, _ => false), runner).ListAsync(B);
-        Assert.Equal(CliStatus.Failed, none.Status);
-        Assert.Contains(B, none.Message, StringComparison.Ordinal);
     }
 
     private sealed class Feed : IRepositoryFeed
