@@ -8,6 +8,7 @@ after about 1.1 s, in which the window does not respond: WPF retries for that lo
 | Button | Where the text shows | After a copy |
 |---|---|---|
 | `RepoMenuCopyPath` ([titlebar.md](titlebar.md)) | Snackbar | 已複製路徑 |
+| `TitleBarVersion` ([titlebar.md](titlebar.md)) | Snackbar | 已複製版本號 |
 | `CloneCopyTest` ([clone.md](clone.md)) | `CloneMessage` | 已複製指令 |
 | `CheckCopy_<id>` ([envcheck.md](envcheck.md)) | `CheckCopyMessage_<id>` under the commands (the Snackbar is hidden on that page) | 已複製指令 |
 | The chat page's buttons ([chat-copy.md](chat-copy.md)) | `copy-status` beside the button, a refusal in `copy-error` under the block | 已複製… |
