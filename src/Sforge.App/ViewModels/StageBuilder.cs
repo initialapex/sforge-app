@@ -321,7 +321,7 @@ internal sealed class StageBuilder(
 
     // Why it stopped is what it said first; what comes after it may be about something else.
     private static string? Reason(string? text) =>
-        text?.Replace("\r", string.Empty, StringComparison.Ordinal).Split("\n\n").Select(p => string.Join(' ', p.Split('\n').Select(LastLine.PlainText)).Trim()).FirstOrDefault(p => p.Length > 0);
+        text is null ? null : MarkdownTables.Flatten(text).Split("\n\n").Select(p => string.Join(' ', p.Split('\n').Select(LastLine.PlainText)).Trim()).FirstOrDefault(p => p.Length > 0);
 
     // ---------- the phases ----------
 
@@ -585,7 +585,7 @@ internal sealed class StageBuilder(
     // The result of an ended agent is what its last text begins with: what comes after it may be a note. Of the others the end
     // of what they said.
     private static string? Said(StageAgent agent) => agent is { EndedAt: not null, LastText: { } result } ? LastLine.FirstOf(result)
-        : agent.LastText?.Split('\n').Reverse().Select(LastLine.PlainText).FirstOrDefault(l => l.Any(char.IsLetterOrDigit));
+        : agent.LastText is not { } text ? null : MarkdownTables.Flatten(text).Split('\n').Reverse().Select(LastLine.PlainText).FirstOrDefault(l => l.Any(char.IsLetterOrDigit));
 
     private TimeSpan Age(DateTimeOffset at)
     {
