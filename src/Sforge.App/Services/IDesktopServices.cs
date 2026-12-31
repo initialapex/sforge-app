@@ -49,7 +49,7 @@ public interface INotificationService
     void Show(string message, string actionLabel, Action action, TimeSpan duration) => Show(message, actionLabel, action);
 }
 
-/// <summary>A Windows notice from the tray icon (the main window hidden, the hotkey taken).</summary>
+/// <summary>A Windows notice from the tray icon (the main window hidden).</summary>
 public interface ITrayNotices
 {
     void Show(string text);

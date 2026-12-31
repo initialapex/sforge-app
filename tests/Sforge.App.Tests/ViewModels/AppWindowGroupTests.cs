@@ -33,7 +33,7 @@ public sealed class AppWindowGroupTests : IDisposable
 
         Assert.True(window.IsShellVisible);
         Assert.Equal((A, "a", "g1"), (window.RepositoryPath, window.RepositoryName, window.Group?.Id));
-        Assert.Equal(["NewTaskButton", "NavWorkspaces", "NavChat", "NavNotes"], Rail);
+        Assert.Equal(["NewTaskButton", "NavWorkspaces", "NavChat"], Rail);
         Assert.Equal("NewTaskButton", _h.Shell.SelectedNavigationItem?.AutomationId);
         Assert.Equal(typeof(HomeViewModel), _h.Navigation.Requested[^1]);
         Assert.Equal([B, C], _h.Feeds.Where(f => !f.Value.Disposed).Select(f => f.Key).Order());
@@ -81,7 +81,7 @@ public sealed class AppWindowGroupTests : IDisposable
         await window.OpenFolderAsync(B);
 
         Assert.Null(window.Group);
-        Assert.Equal(["NewTaskButton", "NavWorkspaces", "NavChat", "NavNotes"], Rail);
+        Assert.Equal(["NewTaskButton", "NavWorkspaces", "NavChat"], Rail);
         Assert.Equal("NewTaskButton", _h.Shell.SelectedNavigationItem?.AutomationId);
         Assert.All(_h.Feeds.Values, f => Assert.True(f.Disposed));
         Assert.Empty(window.RepoMenu!.Repositories);

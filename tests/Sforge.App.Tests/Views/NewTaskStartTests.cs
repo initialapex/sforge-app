@@ -50,7 +50,7 @@ public sealed class NewTaskStartTests
         Assert.False(b.Shows("NewTaskHint"));
         Assert.Contains("tools", b.Text("NewTaskRepoComboBox"), StringComparison.Ordinal);
 
-        b.Click("NavNotes");
+        b.Click("NavChat");
         b.Click("NewTaskButton");
         Assert.Contains("claude is gone", b.Text("NewTaskError"), StringComparison.Ordinal);
 
@@ -149,12 +149,12 @@ public sealed class NewTaskStartTests
             b.Type("NewTaskBox", Request);
             b.Click("NewTaskStart");
             Assert.False(b.IsEnabled("NewTaskBox"));
-            b.Click("NavNotes");
+            b.Click("NavChat");
 
             gate.SetResult();
             ViewHost.Drain();
 
-            Assert.True(b.IsSelected("NavNotes"));
+            Assert.True(b.IsSelected("NavChat"));
             Assert.Equal("app", b.Repository);
             b.Click("NavWorkspaces");
             Assert.True(b.Shows($"PendingRow-{(repository is null ? string.Empty : repository + "-")}{Assert.Single(b.Claudes).SessionId:D}"));

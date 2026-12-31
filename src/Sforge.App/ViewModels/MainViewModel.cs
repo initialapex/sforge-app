@@ -31,7 +31,6 @@ public partial class MainViewModel : ObservableObject
             new NavigationItem(localizer.Get("nav.newTask"), "Plus", NewTask, ShowHome) { IsAction = true, ToolTipText = localizer.Get("nav.newTaskTip") },
             new NavigationItem(localizer.Get("nav.workspaces"), "FolderOutline", "NavWorkspaces", () => navigation.NavigateTo<WorkspacesViewModel>()),
             new NavigationItem(localizer.Get("nav.chat"), "MessageOutline", "NavChat", () => navigation.NavigateTo<ChatsViewModel>()) { IsCountIncluded = true },
-            new NavigationItem(localizer.Get("nav.notes"), "NoteTextOutline", "NavNotes", () => navigation.NavigateTo<NotesViewModel>()),
         ];
 
         if (hub is not null)

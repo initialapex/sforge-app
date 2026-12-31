@@ -1,6 +1,5 @@
 using Sforge.App.Core;
 using Sforge.App.Core.Localization;
-using Sforge.App.Core.Notes;
 using Sforge.App.Core.Setup;
 using Sforge.App.Core.Theming;
 using Sforge.App.Tests.Fakes;
@@ -46,7 +45,7 @@ public sealed class TrayExitTests : IDisposable
             localizer,
             conversations: _conversations,
             hub: _h.Hub,
-            noteSettings: new QuickNoteSettingsFile(Data, _files),
+            traySettings: new TraySettingsFile(Data, _files),
             trayNotices: _tray);
         window.CloseConfirmed += (_, _) => _confirmed++;
         window.ShowRequested += (_, _) => _shown++;

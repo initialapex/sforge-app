@@ -5,7 +5,6 @@ using System.Windows.Media.Imaging;
 using System.Xml;
 using System.Xml.Linq;
 using Microsoft.Win32;
-using Sforge.App.Views.QuickNotes;
 using Sforge.App.Views.Tray;
 using Windows.UI.Notifications;
 

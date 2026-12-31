@@ -368,7 +368,6 @@ public sealed class WorkspacesPageTests
     [InlineData(null)]
     [InlineData("NavWorkspaces")]
     [InlineData("NavChat")]
-    [InlineData("NavNotes")]
     [Trait("AC", "workspaces.next-waiting")]
     public void F8_GoesThroughWhatWaits_FromEveryPage(string? page) => InGroup(OneWaitsInEach, b =>
     {

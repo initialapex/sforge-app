@@ -6,7 +6,6 @@ using H.NotifyIcon;
 using H.NotifyIcon.Core;
 using Sforge.App.Services;
 using Sforge.App.ViewModels;
-using Sforge.App.Views.QuickNotes;
 
 namespace Sforge.App.Views.Tray;
 
@@ -34,7 +33,7 @@ public partial class TrayIcon : TaskbarIcon, ITrayNotices
 
         // Not IconSource: H.NotifyIcon divides the icon size by the display scale, so at 200 % it would load the
         // 16 px image and Windows would enlarge it.
-        Icon = LoadBrandIcon(QuickNoteNative.SmallIconPixels);
+        Icon = LoadBrandIcon(WindowNative.SmallIconPixels);
         SetBinding(BadgeProperty, nameof(TrayViewModel.Badge));
         SetBinding(TipProperty, nameof(TrayViewModel.ToolTipText));
     }
@@ -46,7 +45,7 @@ public partial class TrayIcon : TaskbarIcon, ITrayNotices
     public void Redraw()
     {
         var before = Icon;
-        Change(t => t.Icon = LoadCountIcon(QuickNoteNative.SmallIconPixels, t.Badge));
+        Change(t => t.Icon = LoadCountIcon(WindowNative.SmallIconPixels, t.Badge));
         before?.Dispose();
     }
 

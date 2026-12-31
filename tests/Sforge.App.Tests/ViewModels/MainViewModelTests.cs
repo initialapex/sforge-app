@@ -21,10 +21,10 @@ public sealed class MainViewModelTests : IDisposable
 
     [Fact]
     [Trait("AC", "shell.navigation")]
-    public void NavigationItems_AreNewTaskWorkspacesChatNotes()
+    public void NavigationItems_AreNewTaskWorkspacesChat()
     {
-        Assert.Equal(["New task", "Workspaces", "Chat", "Notes"], _viewModel.NavigationItems.Select(i => i.Title));
-        Assert.Equal(["NewTaskButton", "NavWorkspaces", "NavChat", "NavNotes"], _viewModel.NavigationItems.Select(i => i.AutomationId));
+        Assert.Equal(["New task", "Workspaces", "Chat"], _viewModel.NavigationItems.Select(i => i.Title));
+        Assert.Equal(["NewTaskButton", "NavWorkspaces", "NavChat"], _viewModel.NavigationItems.Select(i => i.AutomationId));
     }
 
     [Fact]
@@ -35,7 +35,7 @@ public sealed class MainViewModelTests : IDisposable
 
         Assert.Equal([typeof(HomeViewModel)], _navigation.Requested);
         Assert.Same(_viewModel.NavigationItems[0], _viewModel.SelectedNavigationItem);
-        Assert.Equal(["New task", "Workspaces", "Chat", "Notes"], _viewModel.NavigationItems.Select(i => i.Title));
+        Assert.Equal(["New task", "Workspaces", "Chat"], _viewModel.NavigationItems.Select(i => i.Title));
     }
 
     [Fact]
@@ -56,6 +56,6 @@ public sealed class MainViewModelTests : IDisposable
         var localizer = new Localizer(AppLocale.TraditionalChinese);
         var main = new MainViewModel(new FakeNavigationService(), localizer);
 
-        Assert.Equal(["新工作", "工作區", "對話", "筆記"], main.NavigationItems.Select(i => i.Title));
+        Assert.Equal(["新工作", "工作區", "對話"], main.NavigationItems.Select(i => i.Title));
     }
 }

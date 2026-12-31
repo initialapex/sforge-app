@@ -19,7 +19,7 @@ public sealed class OneChatPlaceTests
     [Trait("AC", "chat.no-panel")]
     public void NoPageHasAChatPanel() => Alone(OneAsks, b =>
     {
-        foreach (var page in (string[])["NavWorkspaces", "NavChat", "NavNotes", "NewTaskButton"])
+        foreach (var page in (string[])["NavWorkspaces", "NavChat", "NewTaskButton"])
         {
             b.Click(page);
             Assert.Empty(b.Ids("ChatPanel"));
@@ -50,7 +50,7 @@ public sealed class OneChatPlaceTests
     [Trait("AC", "overview.removed")]
     public void NoPageIsAnOverview() => InGroup(OneAsks, b =>
     {
-        foreach (var page in (string?[])[null, "NavWorkspaces", "NavChat", "NavNotes", "NewTaskButton"])
+        foreach (var page in (string?[])[null, "NavWorkspaces", "NavChat", "NewTaskButton"])
         {
             if (page is not null)
             {
