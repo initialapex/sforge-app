@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.9.0 (2026-12-31)
+
+### Features
+
+- remove the quick notes and the Issues page (#94)
+- show the app version (#95)
+
+### Fixes
+
+- test(live): run the permission test in manual mode (#91)
+- show the lead's question without markdown marks in its bubble (#92)
+- keep a bold word as bold as its bold title (#93)
+
 ## v0.8.0 (2026-12-31)
 
 ### Features
