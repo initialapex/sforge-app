@@ -801,6 +801,8 @@ public static class Strings
         ("titleBar.restore",     "向下還原",                           "Restore Down"),
         ("titleBar.close",       "關閉",                               "Close"),
         ("titleBar.windowTitle", "{0} - {1}",                          "{0} - {1}"),
+        ("titleBar.version",     "sforge-app {0}，按一下複製",          "sforge-app {0} - click to copy"),
+        ("titleBar.versionCopied", "已複製版本號",                     "Version copied"),
 
         // Menu of the repository button on the title bar
         ("repoMenu.header",      "完整路徑",                           "Full path"),
