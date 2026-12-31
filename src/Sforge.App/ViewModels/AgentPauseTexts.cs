@@ -31,11 +31,14 @@ internal static class AgentPauseTexts
             : localizer.Format(key + (at > time.GetUtcNow() ? ".at" : ".over"), At(localizer, time, at));
     }
 
-    /// <summary>The last lines that say something, as they were written; all of a short text.</summary>
-    public static string Tail(string text) => string.Join('\n', Lines(text).TakeLast(TailLines));
+    /// <summary>The last lines that say something, as they were written but for the rows of a table; all of a short text.</summary>
+    public static string Tail(string text) => string.Join('\n', TextLines(text).TakeLast(TailLines));
 
     /// <summary>True when <see cref="Tail"/> leaves something out.</summary>
-    public static bool IsCut(string text) => Lines(text).Skip(TailLines).Any();
+    public static bool IsCut(string text) => TextLines(text).Skip(TailLines).Any();
+
+    // The last lines alone do not show that they are rows of a table, so tables become text first.
+    private static IEnumerable<string> TextLines(string text) => Lines(MarkdownTables.Flatten(text));
 
     private static IEnumerable<string> Lines(string text) => text.Split('\n').Select(l => l.TrimEnd()).Where(l => l.Length > 0);
 
