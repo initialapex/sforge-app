@@ -7,8 +7,8 @@ The default passes no `--model`, so claude follows the developer's Claude Code s
 
 An agent that runs is never touched. A conversation that resumes gets `--model` with the model its last init line
 reported, not the setting: after a `/clear` without a new answer claude would fall back to its default model. One that
-never answered starts over with the setting. Subagents follow their lead, meeting roles are started by sforge-cli, and
-the note sorter always uses haiku ([quick-notes.md](quick-notes.md)).
+never answered starts over with the setting. Subagents follow their lead, and meeting roles are started by
+sforge-cli.
 
 A `--model X` or `--model=X` in `--claude-args` comes last on the command line, so it wins for the whole run, also for
 resumed conversations. The resumed conversation then reports that model, and keeps it in later runs.
@@ -30,7 +30,7 @@ resumed conversations. The resumed conversation then reports that model, and kee
 
 ## Cases
 
-### agent-model.setting / agent-model.start-args / agent-model.new-sessions / agent-model.resume / agent-model.menu-pick / agent-model.save-failed / agent-model.launch-override / agent-model.notes-unchanged  [auto]
+### agent-model.setting / agent-model.start-args / agent-model.new-sessions / agent-model.resume / agent-model.menu-pick / agent-model.save-failed / agent-model.launch-override  [auto]
 - `dotnet test Sforge.App.slnx -c Release --filter "AC=<case id>"` (AppSettingsModelTests, ClaudeSessionModelTests,
   AgentModelSessionsTests, NoteSorterModelTests, ModelMenuTests).
 

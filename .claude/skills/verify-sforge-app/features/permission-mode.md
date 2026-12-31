@@ -23,8 +23,7 @@ Every start and restart checks the sforge.exe the app knows (`SforgeFinder`, cal
 unknown or its file is gone, for example after a plugin update, the app looks again in the order of the environment
 check: `--sforge`, the repository's git config `sforge.exe`, the plugin. Without any, no claude starts: the session is
 失敗 and the conversation shows "無法啟動 agent：找不到 sforge.exe，沒有它就沒有 sforge 的防護。請到環境檢查處理，再試一次。"
-A new chat keeps its message and 再試一次 sends it ([chats.md](chats.md)). Only the note sorter starts claude without this
-check: it has no tools ([quick-notes.md](quick-notes.md)).
+A new chat keeps its message and 再試一次 sends it ([chats.md](chats.md)).
 
 A Normal permission prompt with a rule (see [permission.md](permission.md), `SessionRules.For`) offers 拒絕… |
 這段 session 都允許 `<rule>` | 允許一次 (default): `DetailPermissionAllowSession-<request>` on the detail page and

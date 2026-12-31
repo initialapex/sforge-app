@@ -3,11 +3,10 @@
     Sends real keyboard input (SendInput) to whatever window has the focus: a chord, and/or text.
 
 .DESCRIPTION
-    For the cases that need the keyboard itself rather than UI Automation, such as the global hotkey Ctrl+Alt+N
-    (quick-notes.app-flow), Enter in the note box, or Esc. Windows PowerShell 5.1.
+    For the cases that need the keyboard itself rather than UI Automation, such as Enter in a text box, or Esc. Windows PowerShell 5.1.
 
 .PARAMETER Keys
-    One chord: modifiers and one key joined by '+', for example 'Ctrl+Alt+N', 'Enter', 'Esc', 'Shift+Enter', 'F5'.
+    One chord: modifiers and one key joined by '+', for example 'Ctrl+Enter', 'Enter', 'Esc', 'Shift+Enter', 'F5'.
     Modifiers: Ctrl, Alt, Shift, Win. Keys: a letter or digit, Enter, Esc, Tab, Space, Backspace, Delete, Up, Down,
     Left, Right, Home, End, PageUp, PageDown, F1-F12.
 
@@ -18,13 +17,12 @@
 .PARAMETER ProcessId
     Sends only when the foreground window belongs to this process (the app instance of this run); otherwise it
     sends nothing and fails, so keys never reach another program (or a locked screen). Give it for text, Enter,
-    and Esc; leave it out for a global hotkey such as Ctrl+Alt+N, which Windows takes before any window sees it.
+    and Esc; leave it out only for a global hotkey, which Windows takes before any window sees it.
 
 .PARAMETER DelayMs
     Pause before sending, in milliseconds (default 200), so a window that just opened has the focus.
 
 .EXAMPLE
-    powershell -NoProfile -File send-keys.ps1 -Keys Ctrl+Alt+N
     powershell -NoProfile -File send-keys.ps1 -ProcessId $pid -Text '問 amy release 日期' -Keys Enter
 #>
 param(
