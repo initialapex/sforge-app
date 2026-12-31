@@ -104,6 +104,17 @@ The Open cards of 規格 have the same parts as `InboxCard…-<ws>-<slug>` ([wai
   2. Pick, look at another tab and the list, let it be sent -> the option's words without symbols everywhere; claude's transcript has
      the original label.
 
+### page-bold.in-bold-text, .in-plain-text  [auto]
+- `dotnet test -c Release --filter "AC=page-bold.<name>"` (PageBoldTests: a real WebView2 with the page's styles).
+
+### page-bold.live  [agent]
+- Preconditions: Live cases in [conversation.md](conversation.md).
+- Steps:
+  1. The lead asks "Format check: should the answer use **bold** and `code`?" with bold in the option descriptions -> in the title,
+     bold as a whole, the marked word is as bold as its neighbours; in a description it stands out.
+  2. The lead writes a heading with a bold Latin word -> the word is not thinner than the rest.
+- Evidence: a screenshot, and `getComputedStyle` of the page's `strong` elements ([scripts/chat-page.ps1](../scripts/chat-page.ps1)).
+
 ### decision-card.keyboard  [agent]
 - Preconditions: a waiting single-select question on the detail page; then the same in the chat (對話 page).
 - Steps:

@@ -1,14 +1,14 @@
 # Repository groups: several repositories together
 
 A group is a named list of repositories in `<data-dir>\groups.json` (only this computer; no repository changes). With a
-group open, one repository is the current one (the title bar and the 對話 page are of it; the workspace list and the issues show
+group open, one repository is the current one (the title bar and the 對話 page are of it; the workspace list shows
 all of them) and the others are followed in the background by the same sources (`RepositoryFeed`).
 
 - Start screen: 專案組 above 最近開過的; a row opens the group at its last repository (the first whose folder exists when
   that one is gone), the pencil edits it. The editor needs a name and two git repositories; a missing folder stays in the
   group until it is located again or removed. Delete asks once and deletes the list only.
 - 工作區 lists what waits in every repository on top, then a section per repository, and in 已結束 those of all of them
-  ([workspaces.md](workspaces.md)); Issues is one list of all of them ([issues.md](issues.md)). A new task and a new issue pick their
+  ([workspaces.md](workspaces.md)). A new task picks its
   repository ([home.md](home.md)).
 - A repository that cannot be read says why in its section, with a button: no `.sforge.json` -> its environment check (Back
   returns to 工作區); folder gone -> the editor.
@@ -17,7 +17,7 @@ all of them) and the others are followed in the background by the same sources (
   whose check was ok in this run is not checked again.
 - Opening a workspace, a chat or a notice of another repository makes that one current at once: its check runs meanwhile, and
   only `TopBarEnvironment` says what it found.
-- What is typed or picked and not sent (chat text, new task, new issue, decisions) stays in its repository; an action that
+- What is typed or picked and not sent (chat text, new task, decisions) stays in its repository; an action that
   still runs ends in the repository it started in.
 - Reading other repositories (switch in the editor, on by default): an agent of a group's repository gets a copy of each
   other one in `<data-dir>\references\<name>-<hash>`, at the newest base branch of its remote, refreshed when a session
@@ -116,7 +116,7 @@ $groups = @{ version = 1; groups = @(@{ id = 'g1'; name = 'verify'; agentsRead =
      moves to those that wait within seconds.
   6. 換資料夾, then click the same group again -> the start page, and 工作區 with everything loaded.
   7. Close the app and start it with `--group` -> the same group at the last repository.
-  8. Change the language and restart from the Snackbar -> the same group and repository, and the Issues list loads.
+  8. Change the language and restart from the Snackbar -> the same group and repository, and the workspace list loads.
   9. Open the title bar's menu and make a count of another repository change -> the menu stays open, the count is new.
 - Evidence: UI trees, screenshots, `groups.json`.
 

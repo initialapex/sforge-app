@@ -37,7 +37,7 @@ public sealed class StageMotionTests
         b.Click("status-figures");
         Assert.Equal(15, InASecond(b));
 
-        b.Click("NavNotes");
+        b.Click("NavChat");
         Assert.Equal(0, InASecond(b));
         b.Click("NavWorkspaces");
         Assert.Equal(15, InASecond(b));

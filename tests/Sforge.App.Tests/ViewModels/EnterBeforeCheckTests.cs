@@ -40,7 +40,6 @@ public sealed class EnterBeforeCheckTests : IDisposable
             closer: _h.Closer,
             hub: _h.Hub,
             claude: _claude,
-            issues: _h.IssueSource,
             groups: new GroupServices(
                 _h.Store,
                 _h.Open,
@@ -107,11 +106,10 @@ public sealed class EnterBeforeCheckTests : IDisposable
         Assert.Single(_h.Targets.Shown);
         Assert.Equal((B, string.Empty), _listed[^1]);
         Assert.DoesNotContain(_h.Closer.Used, u => u.Repository == B);
-        Assert.DoesNotContain(_h.IssueSource.Used, u => u.Repository == B);
 
         _checks.End(B, Doctor.Outcome(Doctor.AllOk(B)) with { ExePath = Exe });
 
-        await Until(() => _h.IssueSource.Used.Any(u => u.Repository == B));
+        await Until(() => _h.Closer.Used.Any(u => u.Repository == B));
         Assert.Equal("環境正常", window.EnvironmentText);
         Assert.Equal((B, Exe), _listed[^1]);
         Assert.Equal((B, Exe), _h.Closer.Used[^1]);

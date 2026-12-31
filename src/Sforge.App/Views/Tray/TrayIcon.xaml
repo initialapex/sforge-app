@@ -1,4 +1,4 @@
-<tb:TaskbarIcon x:Class="Sforge.App.Views.QuickNotes.TrayIcon"
+<tb:TaskbarIcon x:Class="Sforge.App.Views.Tray.TrayIcon"
                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                 xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -15,11 +15,6 @@
         <ContextMenu>
             <MenuItem Header="{Binding OpenText}" Command="{Binding OpenCommand}" FontWeight="Bold"
                       AutomationProperties.AutomationId="TrayMenuOpen" />
-            <MenuItem Header="{Binding NewNoteText}" Command="{Binding NewNoteCommand}"
-                      InputGestureText="{x:Static vm:TrayViewModel.HotkeyText}"
-                      AutomationProperties.AutomationId="TrayMenuNewNote" />
-            <MenuItem Header="{Binding FloatingIconText}" IsCheckable="True" IsChecked="{Binding IsFloatingVisible, Mode=TwoWay}"
-                      AutomationProperties.AutomationId="TrayMenuFloatingIcon" />
             <MenuItem Header="{Binding PauseNoticesText}" IsCheckable="True" IsChecked="{Binding Notices.IsPaused, Mode=TwoWay}"
                       AutomationProperties.AutomationId="TrayMenuPauseNotices" />
             <MenuItem Header="{Binding NamesOnlyText}" IsCheckable="True" IsChecked="{Binding Notices.NamesOnly, Mode=TwoWay}"

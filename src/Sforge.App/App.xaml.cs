@@ -14,11 +14,9 @@ using Sforge.App.Core.Clone;
 using Sforge.App.Core.Groups;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Instance;
-using Sforge.App.Core.Issues;
 using Sforge.App.Core.Localization;
 using Sforge.App.Core.Mentions;
 using Sforge.App.Core.Messages;
-using Sforge.App.Core.Notes;
 using Sforge.App.Core.Permissions;
 using Sforge.App.Core.Processes;
 using Sforge.App.Core.Review;
@@ -31,7 +29,7 @@ using Sforge.App.Services.Web;
 using Sforge.App.ViewModels;
 using Sforge.App.Views;
 using Sforge.App.Views.Markdown;
-using Sforge.App.Views.QuickNotes;
+using Sforge.App.Views.Tray;
 using Sforge.App.Views.Web;
 
 namespace Sforge.App;
@@ -43,7 +41,7 @@ public partial class App : Application
     private static readonly TimeSpan ChecksWait = TimeSpan.FromSeconds(35);
 
     private IHost? _host;
-    private QuickNoteWindows? _quickNoteWindows;
+    private TrayEntry? _tray;
     private AppInstance? _instance;
 
     // Done once the window shows and has opened what this start asked for: only then it can open something else.
@@ -152,15 +150,8 @@ public partial class App : Application
         taskbarCount = TaskbarCount.Attach(window, _host.Services.GetRequiredService<WaitingCount>());
         window.Show();
 
-        // The quick notes: the tray icon, the floating icon, the note box, and Ctrl+Alt+N. They do not depend on an
-        // opened repository, so they start with the start screen; notes left pending by the last run are sorted again.
-        _quickNoteWindows = new QuickNoteWindows(
-            _host.Services.GetRequiredService<TrayViewModel>(),
-            _host.Services.GetRequiredService<NoteBoxViewModel>(),
-            _host.Services.GetRequiredService<TrayIcon>(),
-            window);
-        _quickNoteWindows.Start();
-        _host.Services.GetRequiredService<QuickNotes>().ResumePending();
+        // The tray icon does not depend on an opened repository, so it starts with the start screen.
+        _tray = new TrayEntry(_host.Services.GetRequiredService<TrayViewModel>(), _host.Services.GetRequiredService<TrayIcon>(), window);
 
         // The start screen, or the environment check of --repo; the shell starts once a folder is entered.
         await app.StartAsync();
@@ -229,8 +220,8 @@ public partial class App : Application
         // A start from now on waits for the data folder instead of asking this app to open something.
         _instance?.BeginEnd();
 
-        // The tray icon goes at once (no stale icon in the notification area), and the hotkey is given back.
-        _quickNoteWindows?.Dispose();
+        // The tray icon goes at once (no stale icon in the notification area).
+        _tray?.Dispose();
 
         AppRelauncher? relauncher = null;
         if (_host is { } host)
@@ -390,15 +381,7 @@ public partial class App : Application
             sp.GetRequiredService<IPermissionRegistry>(),
             TimeProvider.System));
 
-        // Quick notes: save first to the notes folder, then sort in the background with one short claude session per
-        // note (the app's launcher; the sorter never joins the hub). The windows and the tray icon live in the View.
-        services.AddSingleton<INoteStore>(_ => new NoteStore(options.NotesFolder, TimeProvider.System));
-        services.AddSingleton(sp => new QuickNotes(
-            sp.GetRequiredService<INoteStore>(),
-            new ClaudeNoteSorter(sp.GetRequiredService<ClaudeSessionLauncher>().Create, options.NotesFolder, TimeProvider.System, options.ClaudeArguments),
-            sp.GetRequiredService<RecentFolders>().Load));
-        services.AddSingleton<INoteSubmitter>(sp => sp.GetRequiredService<QuickNotes>());
-        services.AddSingleton(sp => new QuickNoteSettingsFile(options.DataRoot, sp.GetRequiredService<IFileSystem>()));
+        services.AddSingleton(sp => new TraySettingsFile(options.DataRoot, sp.GetRequiredService<IFileSystem>()));
         services.AddSingleton(_ => new TrayIcon(options.DataRoot));
         services.AddSingleton<ITrayNotices>(sp => sp.GetRequiredService<TrayIcon>());
         services.AddSingleton<TrayViewModel>();
@@ -416,9 +399,6 @@ public partial class App : Application
         services.AddSingleton<Action<Action>>(action => dispatcher.BeginInvoke(action));
         services.AddSingleton<WaitingNotices>();
         services.AddSingleton<WaitingCount>();
-        services.AddSingleton<NoteBoxViewModel>();
-        // The Notes page follows the store; created with the main window, on the UI thread, where it shows the changes.
-        services.AddSingleton<NotesViewModel>();
 
         // Shell: one instance for the application's lifetime.
         services.AddSingleton(sp =>
@@ -449,8 +429,6 @@ public partial class App : Application
         services.AddSingleton<IGroupStore>(sp => new GroupStore(options.DataRoot, sp.GetRequiredService<IFileSystem>()));
         services.AddSingleton<IReferenceCopies>(sp => new ReferenceCopies(
             options.DataRoot, sp.GetRequiredService<IProcessRunner>(), sp.GetRequiredService<TimeProvider>()));
-        services.AddSingleton<IGroupIssues>(sp => new GroupIssues(
-            options.Sforge, sp.GetRequiredService<SforgeExeLocator>(), sp.GetRequiredService<IProcessRunner>()));
         services.AddSingleton<Func<string, IRepositoryFeed>>(sp => repository => new RepositoryFeed(
             sp.GetRequiredService<ForgeHub>(),
             repository,
@@ -522,9 +500,6 @@ public partial class App : Application
         services.AddSingleton<IArchiveReader>(sp => new ArchiveReader(
             sp.GetRequiredService<IProcessRunner>(),
             async (repository, cancellationToken) => (await sp.GetRequiredService<SforgeExeLocator>().LocateAsync(options.Sforge, repository, cancellationToken)).Path));
-        // The Issues page reads and creates the tracker's issues with sforge issue; issues.json keeps 只看指派給我.
-        services.AddSingleton<IIssueSource, IssueSource>();
-        services.AddSingleton(sp => new IssueSettings(options.DataRoot, sp.GetRequiredService<IFileSystem>()));
 
         // Pages. The workspace list subscribes to the hub once, so it lives as long as the app.
         services.AddSingleton<ClaudeAvailability>();
@@ -582,21 +557,6 @@ public partial class App : Application
         // The 對話 page subscribes once too; Claude Code's transcripts tell which chats can only be read.
         services.AddSingleton<IClaudeTranscripts>(_ => new ClaudeTranscripts(new SystemEnvironmentSource()));
         services.AddSingleton<ChatsViewModel>();
-        // The Issues page subscribes once too; it reads the list every time it shows.
-        services.AddSingleton(sp => new IssuesViewModel(
-            sp.GetRequiredService<ForgeHub>(),
-            sp.GetRequiredService<IIssueSource>(),
-            sp.GetRequiredService<IssueSettings>(),
-            sp.GetRequiredService<Localizer>(),
-            sp.GetRequiredService<TimeProvider>(),
-            sp.GetRequiredService<ILinkOpener>(),
-            sp.GetRequiredService<IConversations>(),
-            sp.GetRequiredService<IAgentSessions>(),
-            sp.GetRequiredService<IClaudeAvailability>(),
-            sp.GetRequiredService<INotificationService>(),
-            sp.GetRequiredService<IOpenGroup>(),
-            sp.GetRequiredService<IGroupIssues>(),
-            sp.GetRequiredService<IFileSystem>()));
 
         // Repository groups: the editor per use, and the state of the open group, which subscribes to the hub once too.
         services.AddSingleton<GroupStatus>();
@@ -613,8 +573,7 @@ public partial class App : Application
                 sp.GetRequiredService<Localizer>()),
             sp.GetRequiredService<GroupStatus>(),
             sp.GetRequiredService<IOpenTargets>(),
-            sp.GetRequiredService<WorkspacesViewModel>(),
-            sp.GetRequiredService<IssuesViewModel>()));
+            sp.GetRequiredService<WorkspacesViewModel>()));
 
         replace?.Invoke(services);
         return builder.Build();

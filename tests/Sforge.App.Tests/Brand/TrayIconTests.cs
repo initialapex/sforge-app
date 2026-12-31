@@ -1,7 +1,7 @@
 using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Windows;
-using Sforge.App.Views.QuickNotes;
+using Sforge.App.Views.Tray;
 
 namespace Sforge.App.Tests.Brand;
 

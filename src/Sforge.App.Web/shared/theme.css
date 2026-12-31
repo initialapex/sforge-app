@@ -40,4 +40,7 @@ body {
   font: 15px/1.6 Roboto, "Microsoft JhengHei UI", "Noto Sans TC", sans-serif;
 }
 
+/* Not "bolder" than bold text: Roboto has no 900, so the word would come from another font and look thinner. */
+strong { font-weight: 700; }
+
 .mono { font-family: "Roboto Mono", Consolas, monospace; }

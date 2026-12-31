@@ -148,7 +148,7 @@ public sealed class WaitingNoticesTests : IDisposable
         _h.Foreground.IsForeground = foreground;
         if (foreground)
         {
-            _h.App.Shell.Show("NavNotes");
+            _h.App.Shell.Show("NavChat");
         }
 
         _h.App.Put(A, new Shop("a") { Questions = 1 });
@@ -327,7 +327,7 @@ public sealed class WaitingNoticesTests : IDisposable
     public async Task AnAgentThatStopped_IsNotTold_WhileTheWindowIsInTheForeground()
     {
         await _h.StartSingleAsync(new Shop("a"));
-        _h.App.Shell.Show("NavNotes");
+        _h.App.Shell.Show("NavChat");
         _h.Foreground.IsForeground = true;
 
         _h.App.EndTurn(Working("a"));

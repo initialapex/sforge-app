@@ -54,7 +54,7 @@ public sealed class WaitingNoticeClickTests : IDisposable
     {
         Shop[] idle = [new Shop("a"), new Shop("b")];
         await (group ? _h.StartGroupAsync(idle, []) : _h.StartSingleAsync(idle));
-        _h.App.Shell.Show("NavNotes");
+        _h.App.Shell.Show("NavChat");
         _h.App.Put(A, new Shop("a") { Questions = 1 }, new Shop("b") { Questions = 1 });
         _h.Settle();
 
@@ -96,7 +96,7 @@ public sealed class WaitingNoticeClickTests : IDisposable
         var notice = Assert.Single(_h.Windows.Popped);
         _h.App.Hub.Apply(new WorkspaceEnded(A, "a", Now));
         _h.App.Put(A, new Shop("b"));
-        _h.App.Shell.Show("NavNotes");
+        _h.App.Shell.Show("NavChat");
 
         await _h.Notices.OpenAsync(notice.Argument);
 

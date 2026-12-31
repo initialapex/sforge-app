@@ -83,6 +83,10 @@ them with `[System.Windows.Forms.SendKeys]::SendWait('^n')` after `Add-Type -Ass
 - `dotnet test -c Release --filter "AC=<case id>"` (WorktreeEnteredParseTests, WorktreeLinkTests,
   WorktreeLinkScreensTests).
 
+### chat.old-issue-title  [agent]
+- A chat that a version up to 0.8.0 started from an issue shows `#N title`, not the instruction to the agent. Nothing writes that
+  first message any more. Evidence: `dotnet test -c Release --filter "FullyQualifiedName~OldIssueChatTests"`.
+
 ### chats.page  [agent]
 - Preconditions: a throwaway repository with sforge set up (`git init`, one commit, `sforge setup`), not the probe
   repository of conversation.md if it has workspaces you need; the app launched on it with `--claude-args` as in

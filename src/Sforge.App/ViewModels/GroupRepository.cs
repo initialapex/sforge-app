@@ -71,7 +71,7 @@ internal sealed record GroupRepository(
     {
         var readable = repositories.Where(p => p is { IsUnreadable: false, State: not null }).Select(p => p.State!).ToList();
         return readable.Min(s => s.RefreshedAt) is { } at
-            ? localizer.Format(readable.Any(s => s.Error is not null) ? "issues.refreshFailed" : "workspaces.refreshed", WorkspacesViewModel.Ago(localizer, time, at))
+            ? localizer.Format(readable.Any(s => s.Error is not null) ? "workspaces.refreshFailed" : "workspaces.refreshed", WorkspacesViewModel.Ago(localizer, time, at))
             : string.Empty;
     }
 }

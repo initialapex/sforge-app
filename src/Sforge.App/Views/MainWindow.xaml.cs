@@ -91,7 +91,7 @@ public partial class MainWindow : Window
         if (!window.RequestClose())
         {
             e.Cancel = true;
-            QuickNotes.QuickNoteWindows.ShowWindow(this);
+            Tray.TrayEntry.ShowWindow(this);
         }
     }
 
@@ -112,11 +112,11 @@ public partial class MainWindow : Window
         }
     }
 
-    // The app ends here: the hidden main window, the floating icon, and the note box never end it themselves.
+    // The app ends here: the hidden main window never ends it itself.
     private void OnCloseConfirmed(object? sender, EventArgs e) => Application.Current.Shutdown();
 
     // 結束 asks while agents work: the question must be seen, also from the tray.
-    private void OnShowRequested(object? sender, EventArgs e) => QuickNotes.QuickNoteWindows.ShowWindow(this);
+    private void OnShowRequested(object? sender, EventArgs e) => Tray.TrayEntry.ShowWindow(this);
 
     private void OnTitleFocusRequested(object? sender, string? matter) => TitleFocus.Request(this, matter);
 
