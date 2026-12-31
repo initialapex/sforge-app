@@ -29,7 +29,6 @@ public sealed class AgentSessionsReferencesTests
     [Theory]
     [InlineData("chat")]
     [InlineData("task")]
-    [InlineData("issue")]
     [InlineData("workspace")]
     [Trait("AC", "references.which")]
     public async Task EveryStart_GetsTheCopiesOfItsFolder(string start)
@@ -38,7 +37,6 @@ public sealed class AgentSessionsReferencesTests
         {
             "chat" => await _sessions.StartChatAsync("hi") is not null,
             "task" => await _sessions.StartNewTaskAsync("hi") is not null,
-            "issue" => await _sessions.StartIssueTaskAsync(1, "x") is not null,
             _ => await _sessions.SendAsync(_w.Id, "hi"),
         };
 

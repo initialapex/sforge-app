@@ -30,7 +30,6 @@ public partial class MainViewModel : ObservableObject
         [
             new NavigationItem(localizer.Get("nav.newTask"), "Plus", NewTask, ShowHome) { IsAction = true, ToolTipText = localizer.Get("nav.newTaskTip") },
             new NavigationItem(localizer.Get("nav.workspaces"), "FolderOutline", "NavWorkspaces", () => navigation.NavigateTo<WorkspacesViewModel>()),
-            new NavigationItem(localizer.Get("nav.issues"), "RecordCircleOutline", "NavIssues", () => navigation.NavigateTo<IssuesViewModel>()),
             new NavigationItem(localizer.Get("nav.chat"), "MessageOutline", "NavChat", () => navigation.NavigateTo<ChatsViewModel>()) { IsCountIncluded = true },
             new NavigationItem(localizer.Get("nav.notes"), "NoteTextOutline", "NavNotes", () => navigation.NavigateTo<NotesViewModel>()),
         ];
@@ -140,8 +139,7 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
-    // The workspaces page and the 對話 page are opened from other screens too: their rail item follows. The Issues page reads
-    // its list every time it shows (refresh-trigger).
+    // The workspaces page and the 對話 page are opened from other screens too: their rail item follows.
     partial void OnCurrentViewModelChanged(object? oldValue, object? newValue)
     {
         (oldValue as WorkspacesViewModel)?.IsShown = false;
@@ -154,9 +152,6 @@ public partial class MainViewModel : ObservableObject
                 break;
             case ChatsViewModel:
                 Follow(Chat);
-                break;
-            case IssuesViewModel issues:
-                _ = issues.ShowAsync();
                 break;
         }
     }

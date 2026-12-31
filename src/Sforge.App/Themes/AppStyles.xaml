@@ -27,7 +27,6 @@
     <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
     <views:PresenceToVisibilityConverter x:Key="PresenceToVisibilityConverter" />
     <views:ListWidthConverter x:Key="WorkspaceListWidth" Wide="300" Narrow="248" />
-    <views:ListWidthConverter x:Key="IssueListWidth" Wide="380" Narrow="320" />
     <views:NoBreakShortcutConverter x:Key="NoBreakShortcutConverter" />
     <views:InverseBooleanToVisibilityConverter x:Key="InverseBooleanToVisibilityConverter" />
 

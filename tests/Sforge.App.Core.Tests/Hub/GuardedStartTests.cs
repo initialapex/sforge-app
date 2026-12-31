@@ -22,7 +22,6 @@ public sealed class GuardedStartTests
     [Theory]
     [InlineData("chat")]
     [InlineData("task")]
-    [InlineData("issue")]
     [InlineData("workspace")]
     [Trait("AC", "guard.find-again")]
     public async Task EveryStart_RunsTheGuardOfTheExeThatWasFound(string start)
@@ -31,7 +30,6 @@ public sealed class GuardedStartTests
         {
             "chat" => await _f.Conversations.StartChatAsync("hi") is not null,
             "task" => await _f.Conversations.StartNewTaskAsync("hi") is not null,
-            "issue" => await _f.Conversations.StartIssueTaskAsync(12, "Crash") is not null,
             _ => await _f.Conversations.SendAsync(_f.W.Id, "hi"),
         };
 

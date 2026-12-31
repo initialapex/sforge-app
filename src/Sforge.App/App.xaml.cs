@@ -14,7 +14,6 @@ using Sforge.App.Core.Clone;
 using Sforge.App.Core.Groups;
 using Sforge.App.Core.Hub;
 using Sforge.App.Core.Instance;
-using Sforge.App.Core.Issues;
 using Sforge.App.Core.Localization;
 using Sforge.App.Core.Mentions;
 using Sforge.App.Core.Messages;
@@ -447,8 +446,6 @@ public partial class App : Application
         services.AddSingleton<IGroupStore>(sp => new GroupStore(options.DataRoot, sp.GetRequiredService<IFileSystem>()));
         services.AddSingleton<IReferenceCopies>(sp => new ReferenceCopies(
             options.DataRoot, sp.GetRequiredService<IProcessRunner>(), sp.GetRequiredService<TimeProvider>()));
-        services.AddSingleton<IGroupIssues>(sp => new GroupIssues(
-            options.Sforge, sp.GetRequiredService<SforgeExeLocator>(), sp.GetRequiredService<IProcessRunner>()));
         services.AddSingleton<Func<string, IRepositoryFeed>>(sp => repository => new RepositoryFeed(
             sp.GetRequiredService<ForgeHub>(),
             repository,
@@ -520,9 +517,6 @@ public partial class App : Application
         services.AddSingleton<IArchiveReader>(sp => new ArchiveReader(
             sp.GetRequiredService<IProcessRunner>(),
             async (repository, cancellationToken) => (await sp.GetRequiredService<SforgeExeLocator>().LocateAsync(options.Sforge, repository, cancellationToken)).Path));
-        // The Issues page reads and creates the tracker's issues with sforge issue; issues.json keeps 只看指派給我.
-        services.AddSingleton<IIssueSource, IssueSource>();
-        services.AddSingleton(sp => new IssueSettings(options.DataRoot, sp.GetRequiredService<IFileSystem>()));
 
         // Pages. The workspace list subscribes to the hub once, so it lives as long as the app.
         services.AddSingleton<ClaudeAvailability>();
@@ -580,21 +574,6 @@ public partial class App : Application
         // The 對話 page subscribes once too; Claude Code's transcripts tell which chats can only be read.
         services.AddSingleton<IClaudeTranscripts>(_ => new ClaudeTranscripts(new SystemEnvironmentSource()));
         services.AddSingleton<ChatsViewModel>();
-        // The Issues page subscribes once too; it reads the list every time it shows.
-        services.AddSingleton(sp => new IssuesViewModel(
-            sp.GetRequiredService<ForgeHub>(),
-            sp.GetRequiredService<IIssueSource>(),
-            sp.GetRequiredService<IssueSettings>(),
-            sp.GetRequiredService<Localizer>(),
-            sp.GetRequiredService<TimeProvider>(),
-            sp.GetRequiredService<ILinkOpener>(),
-            sp.GetRequiredService<IConversations>(),
-            sp.GetRequiredService<IAgentSessions>(),
-            sp.GetRequiredService<IClaudeAvailability>(),
-            sp.GetRequiredService<INotificationService>(),
-            sp.GetRequiredService<IOpenGroup>(),
-            sp.GetRequiredService<IGroupIssues>(),
-            sp.GetRequiredService<IFileSystem>()));
 
         // Repository groups: the editor per use, and the state of the open group, which subscribes to the hub once too.
         services.AddSingleton<GroupStatus>();
@@ -611,8 +590,7 @@ public partial class App : Application
                 sp.GetRequiredService<Localizer>()),
             sp.GetRequiredService<GroupStatus>(),
             sp.GetRequiredService<IOpenTargets>(),
-            sp.GetRequiredService<WorkspacesViewModel>(),
-            sp.GetRequiredService<IssuesViewModel>()));
+            sp.GetRequiredService<WorkspacesViewModel>()));
 
         replace?.Invoke(services);
         return builder.Build();

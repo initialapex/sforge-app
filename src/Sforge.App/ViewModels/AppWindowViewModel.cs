@@ -5,7 +5,6 @@ using Sforge.App.Core;
 using Sforge.App.Core.Checks;
 using Sforge.App.Core.Groups;
 using Sforge.App.Core.Hub;
-using Sforge.App.Core.Issues;
 using Sforge.App.Core.Localization;
 using Sforge.App.Core.Notes;
 using Sforge.App.Core.Setup;
@@ -40,7 +39,6 @@ public partial class AppWindowViewModel(
     IWorkspaceAbandoner? abandoner = null,
     IArchiveReader? archive = null,
     ClaudeAvailability? claude = null,
-    IIssueSource? issues = null,
     GroupServices? groups = null,
     INotificationService? notifications = null,
     ModelMenuViewModel? modelMenu = null,
@@ -497,11 +495,10 @@ public partial class AppWindowViewModel(
         }
 
         // 收尾 runs sforge close with the same exe in this repository (close-section); 放棄 runs sforge abandon and 已結束
-        // reads sforge archive the same way, and the Issues page sforge issue.
+        // reads sforge archive the same way.
         closer?.Use(check.Folder, exe);
         abandoner?.Use(check.Folder, exe);
         archive?.Use(check.Folder, exe);
-        issues?.Use(check.Folder, exe);
         checkRecorder?.Use(check.Folder, exe);
     }
 

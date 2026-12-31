@@ -92,7 +92,7 @@ public sealed class WorkspacesPageTests
             var (offset, pages) = (b.ScrollerOf("WorkspacesListBox").VerticalOffset, b.PagesLoaded);
             Assert.True(offset > 0, "The list did not scroll.");
 
-            b.Click("NavIssues");
+            b.Click("NavChat");
             Assert.False(b.Shows("WorkspacesListPane"));
             b.Click("NavWorkspaces");
 
@@ -367,7 +367,6 @@ public sealed class WorkspacesPageTests
     [Theory]
     [InlineData(null)]
     [InlineData("NavWorkspaces")]
-    [InlineData("NavIssues")]
     [InlineData("NavChat")]
     [InlineData("NavNotes")]
     [Trait("AC", "workspaces.next-waiting")]

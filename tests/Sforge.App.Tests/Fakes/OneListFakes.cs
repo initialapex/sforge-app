@@ -221,7 +221,6 @@ public sealed class OneListHarness : IDisposable
         var navigation = new ShellNavigation(this);
         var right = new RightSide(navigation);
         Panel = new FakeSessionChatPanel { Right = right, Repository = () => Hub.State.RepositoryPath };
-        var issues = new FakeIssueSource();
         Detail = new WorkspaceDetailViewModel(
             Hub, new FakeWorkspaceDetailSource(), navigation, Folders, new FakeTerminalLauncher(), Localizer, Time, Panel, null,
             talks, new FakeNotifications(), null, Archives, null, null, hasPages ? Reviews : null, Sessions, closer: Closer,
@@ -232,8 +231,7 @@ public sealed class OneListHarness : IDisposable
         Chats = new ChatsViewModel(Hub, Agents, Sessions, new FakeClaudeTranscripts(), Localizer, Time, _theme, new FakeLinkOpener(), Detail, navigation);
         Home = new HomeViewModel(Hub, Localizer, Agents, new FakeClaudeAvailability(isAvailable: true), Open, Files);
         Shell = new MainViewModel(navigation, Localizer, Hub, Chats, Home);
-        var issuesPage = new IssuesViewModel(Hub, issues, null, Localizer, Time, null, null, null, null, null);
-        Pages = [Home, Workspaces, Detail, Chats, issuesPage];
+        Pages = [Home, Workspaces, Detail, Chats];
         Closer.OnClosed = (repository, id) =>
         {
             var folder = repository ?? Hub.State.RepositoryPath!;
@@ -261,8 +259,7 @@ public sealed class OneListHarness : IDisposable
                 g => new GroupEditorViewModel(g, Store, recent, new FakeFolderPicker(), Files, Localizer),
                 Status,
                 new OpenTargets(Detail, Panel),
-                Workspaces,
-                issuesPage));
+                Workspaces));
     }
 
     private readonly Dictionary<string, Shop[]> _shops = new(StringComparer.OrdinalIgnoreCase);

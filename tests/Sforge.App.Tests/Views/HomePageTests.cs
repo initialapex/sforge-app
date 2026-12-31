@@ -39,7 +39,7 @@ public sealed class HomePageTests
             Assert.Equal("NewTaskBox", Focused);
 
             string[] rail = [.. b.Ids("N").Where(id => id is "NewTaskButton" || (id.StartsWith("Nav", StringComparison.Ordinal) && id != "Navigation" && !id.EndsWith("Count", StringComparison.Ordinal)))];
-            Assert.Equal(["NewTaskButton", "NavWorkspaces", "NavIssues", "NavChat", "NavNotes"], rail);
+            Assert.Equal(["NewTaskButton", "NavWorkspaces", "NavChat", "NavNotes"], rail);
             Assert.Equal("2", b.Text("NavWorkspacesCount"));
         }
 
@@ -174,7 +174,6 @@ public sealed class HomePageTests
 
     [Theory]
     [InlineData("NavWorkspaces")]
-    [InlineData("NavIssues")]
     [InlineData("NavChat")]
     [InlineData("NavNotes")]
     [Trait("AC", "home.shortcuts")]

@@ -38,50 +38,6 @@ public sealed class NoReferenceCopies : IReferenceCopies
     }
 }
 
-/// <summary>The issues of each repository; one without an entry has none.</summary>
-public sealed class FakeGroupIssues : IGroupIssues
-{
-    public List<string> Read { get; } = [];
-
-    public Dictionary<string, CliResult<IssueList>> Results { get; } = new(StringComparer.OrdinalIgnoreCase);
-
-    public void Set(string repository, params (int Number, string Title, DateTimeOffset At)[] issues) =>
-        Results[repository] = CliResult<IssueList>.Ok(
-            new IssueList("github", [.. issues.Select(i => new IssueSummary(i.Number, i.Title, "https://x/" + i.Number, [], [], null, null, i.At, null))]),
-            string.Empty);
-
-    public Task<CliResult<IssueList>> ListAsync(string repository, CancellationToken cancellationToken = default)
-    {
-        lock (Read)
-        {
-            Read.Add(repository);
-        }
-
-        return Task.FromResult(Results.GetValueOrDefault(repository) ?? CliResult<IssueList>.Ok(new IssueList("github", []), string.Empty));
-    }
-
-    public Task<CliResult<IssueList>> ListAsync(string repository, bool assignedToMe, CancellationToken cancellationToken = default) => ListAsync(repository, cancellationToken);
-
-    /// <summary>The bodies by repository and number.</summary>
-    public Dictionary<(string Repository, int Number), string> Bodies { get; } = [];
-
-    public List<(string Repository, string Title)> Created { get; } = [];
-
-    public Task<CliResult<IssueDetail>> ShowAsync(string repository, int number, CancellationToken cancellationToken = default)
-    {
-        var issue = Results[repository].Value!.Issues.Single(i => i.Number == number);
-        return Task.FromResult(CliResult<IssueDetail>.Ok(
-            new IssueDetail(number, issue.Title, issue.Url, [], [], null, null, issue.UpdatedAt, null, Bodies.GetValueOrDefault((repository, number)) ?? string.Empty, "open", issue.UpdatedAt),
-            string.Empty));
-    }
-
-    public Task<CliResult<CreatedIssue>> CreateAsync(string repository, string title, string? body, CancellationToken cancellationToken = default)
-    {
-        Created.Add((repository, title));
-        return Task.FromResult(CliResult<CreatedIssue>.Ok(new CreatedIssue(99, "https://x/99"), string.Empty));
-    }
-}
-
 public sealed class FakeOpenTargets : IOpenTargets
 {
     public List<OpenTarget> Shown { get; } = [];
@@ -133,8 +89,6 @@ public sealed class GroupHarness : IDisposable
 
     public FakeNavigationService Navigation { get; } = new();
 
-    public FakeIssueSource IssueSource { get; } = new();
-
     public FakeWorkspaceCloser Closer { get; } = new();
 
     public FakeOpenTargets Targets { get; } = new();
@@ -172,7 +126,6 @@ public sealed class GroupHarness : IDisposable
             closer: Closer,
             hub: Hub,
             relauncher: Relauncher,
-            issues: IssueSource,
             groups: new GroupServices(
                 Store,
                 Open,

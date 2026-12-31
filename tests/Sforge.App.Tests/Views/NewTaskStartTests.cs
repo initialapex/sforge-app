@@ -130,47 +130,6 @@ public sealed class NewTaskStartTests
     });
 
     [Theory]
-    [InlineData("")]
-    [InlineData("app-")]
-    [InlineData("tools-")]
-    [Trait("AC", "issues.start")]
-    public void AnIssueWhoseStartEndsAfterTheDeveloperWentOn_LeavesThemWhereTheyAre(string repository)
-    {
-        void Issues(AppBench b)
-        {
-            b.Issues.Set(A, (1, "Crash on start", Now));
-            b.Issues.Set(B, (1, "Slow list", Now));
-        }
-
-        void Test(AppBench b)
-        {
-            var gate = new TaskCompletionSource();
-            b.Hub.Changed += (_, _) => b.Claudes.ForEach(c => c.NextGate = gate);
-            b.Click("NavIssues");
-            b.WaitFor($"IssueRow-{repository}1");
-            b.Click($"IssueStart-{repository}1");
-            b.Click("NavNotes");
-
-            gate.SetResult();
-            ViewHost.Drain();
-
-            Assert.True(b.IsSelected("NavNotes"));
-            Assert.Equal("app", b.Repository);
-            b.Click("NavWorkspaces");
-            Assert.True(b.Shows($"PendingRow-{repository}{Assert.Single(b.Claudes).SessionId:D}"));
-        }
-
-        if (repository.Length == 0)
-        {
-            Alone(Issues, Test);
-        }
-        else
-        {
-            InGroup(Issues, Test);
-        }
-    }
-
-    [Theory]
     [InlineData(null)]
     [InlineData("app")]
     [InlineData("tools")]

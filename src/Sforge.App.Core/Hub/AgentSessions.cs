@@ -234,12 +234,6 @@ public sealed class AgentSessions : IAgentSessions, IConversations, ITaskOpener,
             ? Task.FromResult<Guid?>(null)
             : StartChatAsync(repository, NewTaskPrompt.Compose(request), newTask: true, cancellationToken);
 
-    public Task<Guid?> StartIssueTaskAsync(int number, string title, CancellationToken cancellationToken = default) =>
-        StartIssueTaskAsync(null, number, title, cancellationToken);
-
-    public Task<Guid?> StartIssueTaskAsync(string? repository, int number, string title, CancellationToken cancellationToken = default) =>
-        StartChatAsync(repository, NewTaskPrompt.ComposeForIssue(number, title), newTask: true, cancellationToken);
-
     // Called from the broker's thread. One snapshot decides, and what follows only posts to the hub and never reads back
     // what it posted. No screen follows a session that opens here: only the screen that sent a request shows its answer
     // (open-task-quiet). The reasons are read by claude, so they are English.

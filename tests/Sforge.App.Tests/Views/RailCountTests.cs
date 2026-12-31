@@ -32,7 +32,7 @@ public sealed class RailCountTests
         Assert.Equal((1, 1), (OpacityOf(b["NavWorkspacesCount"]), OpacityOf(b["NavChatCount"])));
         var title = Find(b["NavWorkspaces"], "工作區");
         Assert.Equal(isShown ? 1 : 0.52, OpacityOf(title), 3);
-        Assert.Equal(0.52, OpacityOf(Find(b["NavIssues"], "Issues")), 3);
+        Assert.Equal(0.52, OpacityOf(Find(b["NavChat"], "對話")), 3);
         Assert.Equal(1, OpacityOf(Find(b["NewTaskButton"], "新工作")));
     });
 
